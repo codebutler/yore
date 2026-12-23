@@ -13,7 +13,13 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
+import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts";
+import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
+import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
+import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
@@ -23,6 +29,7 @@ import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.t
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
@@ -48,10 +55,13 @@ import {
 import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
 import { linuxNetwork } from "../linux-app/network.ts";
 import { busNotices } from "../linux-app/notices.ts";
-import { openSharedYoreStore } from "../macos-app/shared-store.ts";
+import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
+import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
+import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
-import { neighborsVolume, type NeighborFiles } from "./volume.ts";
+import { publishSharing } from "./shared-folders.ts";
+import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
 const RETRY_FIRST_MS = 15_000;
@@ -94,10 +104,10 @@ const files: NeighborFiles = {
   write: client.write,
 };
 
-/** Keeps the computer connected as the user has it set: at login, and again
- *  when it could not be (no network yet) or was lost. */
-function stayConnected() {
-  let wanted = getAutoConnect();
+/** Keeps the computer connected as the user has it set, or `always`: from the
+ *  start, and again when it could not be (no network yet) or was lost. */
+function stayConnected(always: boolean) {
+  let wanted = always || getAutoConnect();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let wait = RETRY_FIRST_MS;
   const attempt = async () => {
@@ -136,6 +146,17 @@ function stayConnected() {
       quiet();
       return disconnect();
     },
+    /** What it was connected to has given it up meanwhile. */
+    again() {
+      if (!wanted) return;
+      wait = RETRY_FIRST_MS;
+      disconnect()
+        .then(() => {
+          quiet();
+          return wanted ? attempt() : undefined;
+        })
+        .catch(() => {});
+    },
     stop() {
       wanted = false;
       quiet();
@@ -149,6 +170,11 @@ export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
   /** The WebRTC library. */
   readonly rtc: string;
+  /** What reads the mount's requests (fuse/reader.c). */
+  readonly fuse: string;
+  /** Nobody is logged in: the synced folders and the web site go on, and
+   *  nothing else does. */
+  readonly away: boolean;
   readonly ended: AbortSignal;
 }): Promise<void> {
   const { folders, ended } = options;
@@ -160,7 +186,10 @@ export async function runYoreNetDaemon(options: {
     push(() => {
       store.dispose();
     });
-    push(bindSeam("bindStorageHost", () => bindStorageHost(store.preferences)));
+    push(bindSeam("bindStorageHost", () => bindStorageHost(followOtherProcesses(store))));
+    const services = createNativeServiceStorage(own.records);
+    push(() => services.dispose());
+    push(bindSeam("bindServiceStorageHost", () => bindServiceStorageHost(services)));
     push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(store.identity)));
     const system = connectDBus(systemBusAddress());
     push(
@@ -169,6 +198,7 @@ export async function runYoreNetDaemon(options: {
     const ops = bunRealFileOperations(linuxInodePath, {
       renameNew: bunRenameNew(),
       openBlob: createFileBlobs().open,
+      watchPath: watchFolder,
     });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
     const real = createRealFileSystem({
@@ -177,6 +207,21 @@ export async function runYoreNetDaemon(options: {
       folders: linuxNamedFolders(folders),
     });
     push(bindSeam("bindFileSystem", () => bindFileSystem(real)));
+    // What was deleted on another computer goes to the Trash here.
+    const trash = createXdgTrash({
+      home: join(folders.data, "Trash"),
+      uid: process.getuid?.() ?? -1,
+      volumes: mountedVolumes,
+    });
+    push(
+      bindSeam("bindFilePanelHost", () =>
+        bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.reject(new Error("yore-netd has no windows")),
+          trash: (path) => trash.trash(path),
+        }),
+      ),
+    );
     let peers: typeof RTCPeerConnection | null = null;
     const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
@@ -184,10 +229,19 @@ export async function runYoreNetDaemon(options: {
 
     // Nothing here draws: neighbors keep their glyphs for this computer's files.
     push(useThumbnailMaker(() => "none"));
-    await neighbors.startNeighbors();
+    // The site has its name from here, so also when no file is shared.
+    await neighbors.startNeighbors({ files: !options.away });
     push(neighbors.stop);
     push(() => disconnect());
-    const connection = stayConnected();
+    if (folders.runtime && !options.away)
+      push(
+        publishSharing({
+          home: folders.home,
+          settings: own.settings,
+          runtime: folders.runtime,
+        }),
+      );
+    const connection = stayConnected(options.away);
     push(() => {
       connection.stop();
     });
@@ -224,44 +278,61 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
-    if (runtime) push(await startRemoteDesktop({ runtime, bus }));
+    const desktop = runtime && !options.away ? await startRemoteDesktop({ runtime, bus }) : null;
+    if (desktop) push(() => desktop.stop());
+    // It reads what was set as it is loaded.
+    const { startSharingService } = await import("./sharing.ts");
+    push(await startSharingService(bus, desktop?.user ?? null));
+    push(startSyncService(bus));
+    push(
+      onAwake(await system, () => {
+        connection.again();
+      }),
+    );
 
+    const over = new Promise<void>((done) => {
+      if (ended.aborted) done();
+      ended.addEventListener("abort", () => {
+        done();
+      });
+    });
+    if (options.away) {
+      console.log("[yore-netd] nobody is logged in: the synced folders and the web site go on");
+      await over;
+      return;
+    }
     const folder = neighborsFolder(folders);
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
+    const { startComputersService } = await import("./computers.ts");
+    push(startComputersService(bus, { root: folder, folders: () => neighborFolders(files) }));
     // What one that was killed left behind. (Nothing is mounted: it says so.)
     spawnSync("fusermount3", ["-u", "-z", "-q", "--", folder], { stdio: "ignore" });
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
+    const unsent = (path: string, bytes: Uint8Array, error: unknown) => {
+      console.warn("[yore-netd] a file was not taken:", path, error);
+      const kept = keepIn(folders.user.downloads, basename(path), bytes);
+      notices.show(`It is kept as ${kept}.`, {
+        title: `“${basename(path)}” could not be put on the other computer`,
+        timeout: 0,
+      });
+      return Promise.resolve();
+    };
     const mount = await mountFuse(
       folder,
       "yore-neighbors",
-      neighborsVolume(files),
-      (path, bytes, error) => {
-        console.warn("[yore-netd] a file was not taken:", path, error);
-        const kept = keepIn(folders.user.downloads, basename(path), bytes);
-        notices.show(`It is kept as ${kept}.`, {
-          title: `“${basename(path)}” could not be put on the other computer`,
-          timeout: 0,
-        });
-        return Promise.resolve();
-      },
+      (host) => createFuseServer(neighborsVolume(files), { ...host, unsent }),
+      options.fuse,
     );
-    push(() => {
-      mount.unmount();
-    });
+    push(() => mount.unmount(true));
     push(() => mount.finish(LAST_FILES_MS));
     console.log(`[yore-netd] neighbors are in ${folder}`);
     await Promise.race([
       mount.ended.then(() => {
         throw new Error(`${folder} was unmounted`);
       }),
-      new Promise<void>((done) => {
-        if (ended.aborted) done();
-        ended.addEventListener("abort", () => {
-          done();
-        });
-      }),
+      over,
     ]);
   } finally {
     for (const release of releases.reverse()) {
@@ -283,7 +354,13 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
     });
   let status = 0;
   try {
-    await runYoreNetDaemon({ folders, rtc: join(lib, "libyore-rtc.so"), ended: ended.signal });
+    await runYoreNetDaemon({
+      folders,
+      rtc: join(lib, "libyore-rtc.so"),
+      fuse: join(lib, "libyore-fuse.so"),
+      away: process.argv.includes("--away"),
+      ended: ended.signal,
+    });
   } catch (error) {
     console.error("[yore-netd]", error instanceof Error ? error.message : error);
     status = 1;

@@ -160,7 +160,8 @@ export async function ensureGuestServices() {
       // RFC 1928 SOCKS5 gateway proxy (M8.4) routed through vnet's hostConnect FIB.
       serveSocks5Tcp(async (host, port) => {
         const { hostConnect } = await import("../../vnet.ts");
-        return hostConnect(host, port);
+        // Only guests reach the proxy (reach.ts), so it asks as one.
+        return hostConnect(host, port, "guest");
       });
 
       registered = true;

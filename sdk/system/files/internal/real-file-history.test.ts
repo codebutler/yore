@@ -4,6 +4,7 @@
 
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { randomBytes } from "node:crypto";
 import {
   appendFile,
   link,
@@ -34,6 +35,7 @@ import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
 import {
   bindRealFileVersions,
+  bringVersion,
   earlierVersions,
   takeOverVersions,
   versionsNotice,
@@ -302,6 +304,49 @@ test("a named version stays when the others go", async () => {
   // The same content can be kept again.
   await fs.checkpoint(path);
   expect(await kept(path)).toEqual(["draft"]);
+});
+
+test("a version that comes from elsewhere is kept once, with its time and name", async () => {
+  const path = join(docs, "letter.txt");
+  await writeFile(path, "now");
+  const id = await idOf(path);
+  const version = {
+    ts: Date.now() - HOUR,
+    name: "draft.txt",
+    reason: "checkpoint",
+    label: "Sent",
+    bytes: new TextEncoder().encode("then"),
+  };
+  expect(await bringVersion(id, version)).toBe(true);
+  expect(await bringVersion(id, version)).toBe(true);
+  const rows = await fs.listVersionsById(id);
+  expect(rows.map(({ ts, label }) => ({ ts, label }))).toEqual([{ ts: version.ts, label: "Sent" }]);
+  expect(await kept(path)).toEqual(["then"]);
+  expect(await readFile(path, "utf8")).toBe("now");
+});
+
+test("what comes from elsewhere takes the place of nothing that was kept here", async () => {
+  const cap = 70_000;
+  await restart({ cap });
+  const path = join(docs, "own.txt");
+  await writeFile(path, "first");
+  await fs.checkpoint(path);
+  const before = await kept(path);
+  const id = await idOf(path);
+  const versions = Array.from({ length: 5 }, (_, nth) => ({
+    ts: Date.now() + (nth + 1) * 1000 * HOUR,
+    name: "own.txt",
+    reason: "checkpoint",
+    label: nth % 2 ? "Named" : null,
+    bytes: randomBytes(12_000),
+  }));
+  const brought: boolean[] = [];
+  for (const version of versions) brought.push(await bringVersion(id, version));
+  // They fill the store to its half, one with a name like any other.
+  expect(brought.filter(Boolean).length).toBeLessThan(3);
+  expect(brought.at(-1)).toBe(false);
+  for (const one of before) expect(await kept(path)).toContain(one);
+  for (const { ts } of await fs.listVersionsById(id)) expect(ts).toBeLessThanOrEqual(Date.now());
 });
 
 test("a large file is kept too, and one that never changes much takes little more", async () => {

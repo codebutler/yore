@@ -4722,6 +4722,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .minH(0)
       .children([
         new Text("Preview").p(6),
+        preview.pictureBar(),
         new Box().grow().minH(0).scrollY().background(bgWindow()).child(preview),
       ]);
     return new SplitView(sourcePane, previewPane, {

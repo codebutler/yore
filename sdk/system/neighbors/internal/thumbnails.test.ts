@@ -235,6 +235,19 @@ test("a shared picture comes as a small JPEG, made once", async () => {
   expect(drawn).toHaveLength(1);
 });
 
+test("a computer that is only known shares nothing, whatever is set", async () => {
+  const ask = await put("/Shared/known.png", image());
+  host.stop();
+  host.start({ files: false });
+  try {
+    expect(await failure(client.thumbnail(BOB, "/Shared/known.png", ask))).toBe("EOFFLINE");
+  } finally {
+    host.stop();
+    host.start();
+  }
+  expect(await client.thumbnail(BOB, "/Shared/known.png", ask)).not.toBeNull();
+});
+
 test("notes have one, an alias, a folder and a missing file have none", async () => {
   const note = await put("/Shared/note", { type: "note", body: "Milk\nBread" });
   expect(await client.thumbnail(BOB, "/Shared/note", note)).not.toBeNull();

@@ -43,11 +43,17 @@ function readVisitors(value: unknown): readonly Visitor[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((each: unknown) => {
     if (typeof each !== "object" || each === null) return [];
-    const { id, name, key, control } = each as Record<string, unknown>;
+    const { id, name, key, control, shell } = each as Record<string, unknown>;
     // The user would know nothing of one without a key: the name is only said.
     if (!text(id, 80) || !text(key, 200)) return [];
     return [
-      { id: text(id, 80), name: text(name, 200), key: text(key, 200), control: control === true },
+      {
+        id: text(id, 80),
+        name: text(name, 200),
+        key: text(key, 200),
+        control: control === true && shell !== true,
+        shell: shell === true,
+      },
     ];
   });
 }
@@ -55,7 +61,8 @@ function readVisitors(value: unknown): readonly Visitor[] {
 function readQuestion(value: unknown): VisitQuestion | null {
   if (typeof value !== "object" || value === null) return null;
   const { grant, name, key } = value as Record<string, unknown>;
-  if ((grant !== "view" && grant !== "control") || !text(key, 200)) return null;
+  if ((grant !== "view" && grant !== "control" && grant !== "shell") || !text(key, 200))
+    return null;
   return { grant, name: text(name, 200), key: text(key, 200) };
 }
 
@@ -70,10 +77,7 @@ export interface VisitPort {
 
 export async function openVisitPort(options: {
   readonly path: string;
-  readonly gate: Pick<
-    VisitorGate,
-    "visiting" | "onChange" | "keepPrivate" | "waitsFor" | "cancel"
-  >;
+  readonly gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate" | "waitsFor" | "cancel">;
   readonly remote: Pick<RemoteInput, "input" | "start" | "stop" | "active" | "sinceHere">;
   readonly pixels: Pick<ScreenPixels, "track">;
   readonly tray: Parameters<typeof createVisitors>[0]["tray"];
@@ -230,7 +234,7 @@ export async function openVisitPort(options: {
         gone = new Set(named.filter((id) => gate.visiting() === "no" || gone.has(id)));
         const now = said.filter(({ id }) => !gone.has(id));
         visitors.set(now);
-        watch(now.length > 0);
+        watch(now.some(({ shell }) => !shell));
         if (asked) void picture();
         const next = now.find((visitor) => visitor.control)?.id ?? "";
         if (next !== takenFrom) takenFrom = "";

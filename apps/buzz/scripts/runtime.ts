@@ -97,11 +97,13 @@ function wrenJsonLiteral(value: { chan: string; text?: string; args?: readonly s
  * @param {string} source Wren source to run after the prelude
  * @param {(chan: string) => void} requestAttentionForChannel window-attention
  *   seam for Chat.flash, injected by the app-level index.ts
+ * @param {string} folder the folder its file is in
  */
 export async function loadScript(
   name: string,
   source: string,
   requestAttentionForChannel: (chan: string) => void,
+  folder = "",
 ) {
   const aliases = new Set<string>();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
@@ -326,7 +328,7 @@ export async function loadScript(
     stdlib: true,
     // The module reaches the host through the stdlib's bridge in "main".
     modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
-    program: { title: () => name },
+    program: { title: () => name, path: () => folder, source: () => ({ text: source }) },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");

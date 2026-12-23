@@ -4,6 +4,12 @@ export function vfsToFileUrl(path: string): string {
   return "file://" + path;
 }
 
+/** The address of the file at `path`, whose name may hold what ends or changes
+ *  a path in an address: `50%.html`, `a#b.html`. */
+export function fileAddress(path: string): string {
+  return vfsToFileUrl(path.replace(/[%#?]/g, encodeURIComponent));
+}
+
 export function fileUrlToVfs(url: string): string | null {
   if (url.startsWith("file:///")) return "/" + url.slice("file:///".length);
   if (url.startsWith("file://")) return url.slice("file://".length) || "/";

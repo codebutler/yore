@@ -32,6 +32,7 @@ import {
   type NearbyQuestion,
   type NearbyThing,
 } from "../../../../sdk/system/nearby.ts";
+import { openOffer } from "./open.ts";
 import {
   batteryIcon,
   detailOf,
@@ -40,8 +41,11 @@ import {
   KINDS,
   markOf,
   nothingOf,
+  OFFERS,
+  offersOf,
   signalLook,
   statusOf,
+  switchOnOf,
   verbsOf,
 } from "./words.ts";
 
@@ -57,7 +61,8 @@ const button = (label: string, press: () => void) => new Button(label).minW(0).o
 const line = () => new Box().flexRow().items("center").gap(8);
 
 export interface ChooserView {
-  /** Shows a kind (`wifi`, `sound`, `input`); any other name changes nothing. */
+  /** Shows a kind (`wifi`, `sound`, `input`, `printer`, `computer`); any other
+   *  name changes nothing. */
   choose(kind: string): void;
   /** The icons have the keyboard, to begin with. */
   focus(): void;
@@ -104,7 +109,10 @@ function chooserView(cx: ViewCx) {
   cx.window.onSuspendedChange((suspended) => {
     isSeen.set(!suspended);
   });
-  const isOn = computed(() => shown.get()?.radio?.on ?? false);
+  // Printers and computers are looked for with no radio.
+  const isOn = computed(
+    () => shown.get()?.radio?.on ?? ["printer", "computer"].includes(kindId.get() ?? ""),
+  );
   effect(() => {
     const kind = kindId.get();
     if (kind && isOn.get() && isSeen.get()) onCleanup(untrack(() => nearby.look(kind)));
@@ -225,7 +233,9 @@ function chooserView(cx: ViewCx) {
   const connect = () => {
     const [kind, thing] = [kindId.get(), picked.get()];
     if (!kind || !thing) return;
+    const [offer] = offersOf(thing);
     if (thing.question) focusField();
+    else if (offer) openOffer(...offer, cx.window);
     else if (thing.can.includes("connect")) {
       // It stays the one picked when it moves up as the one in use.
       pick(thing.id);
@@ -250,7 +260,7 @@ function chooserView(cx: ViewCx) {
     return field !== null;
   };
   const bodyOf = (kind: NearbyKindId, thing: NearbyThing): Widget => {
-    const { question, why, can, id, label } = thing;
+    const { question, why, can, id, label, trouble, about } = thing;
     const verbs = verbsOf(kind, thing);
     const answer = (asked: NearbyQuestion, text: string, options?: { byItself?: boolean }) => {
       nearby.answer(kind, id, asked, text, options);
@@ -365,9 +375,11 @@ function chooserView(cx: ViewCx) {
           say(
             kind === "wifi"
               ? "Joining…"
-              : thing.known
-                ? "Connecting…"
-                : "Hold its button until the light blinks. Keep it close.",
+              : kind === "printer"
+                ? "Asking the printer…"
+                : thing.known
+                  ? "Connecting…"
+                  : "Hold its button until the light blinks. Keep it close.",
           )
             .grow()
             .minW(0),
@@ -375,17 +387,26 @@ function chooserView(cx: ViewCx) {
         ]),
       );
     const row = line();
-    if (why !== null)
-      row.child(new Text(why).size(14).foreground(danger()).grow().minW(0).role("status"));
+    if (why !== null || trouble !== null)
+      row.child(
+        new Text(why ?? trouble ?? "").size(14).foreground(danger()).grow().minW(0).role("status"),
+      );
+    else if (about) row.child(say(about).ellipsis().grow().minW(0));
     else if (thing.wired)
       row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
     else if (kind === "wifi" && thing.state === "new")
       // Off: anybody can offer an open network of the same name.
       row.child((again = joinsByItself(false)));
     else row.child(new Box().grow());
+    for (const [offer, where] of offersOf(thing))
+      row.child(
+        button(OFFERS[offer], () => {
+          openOffer(offer, where, cx.window);
+        }),
+      );
     if (can.includes("forget"))
       row.child(
-        button("Forget", () => {
+        button(verbs.forget, () => {
           nearby.forget(kind, id);
         }),
       );
@@ -458,7 +479,8 @@ function chooserView(cx: ViewCx) {
   effect(() => {
     const [kind, thing] = [kindId.get(), picked.get()];
     const { question = null, why = null, can = [], known = false } = thing ?? {};
-    const key = JSON.stringify([kind, thing?.id, thing?.state, why, can, known, question]);
+    const says = [thing?.trouble, thing?.about, thing?.offers];
+    const key = JSON.stringify([kind, thing?.id, thing?.state, why, says, can, known, question]);
     if (key === built && question === asked) return;
     const isNew = question !== null && question !== asked;
     built = key;
@@ -478,7 +500,10 @@ function chooserView(cx: ViewCx) {
     const kind = shown.get();
     return kind
       ? nothingOf(kind)
-      : (["Nothing can be chosen here.", "This computer has no Wi-Fi and no Bluetooth."] as const);
+      : ([
+          "Nothing can be chosen here.",
+          "This computer has no Wi-Fi, no Bluetooth, no printing and no network.",
+        ] as const);
   });
   const none = new Box()
     .flexCol()
@@ -503,6 +528,48 @@ function chooserView(cx: ViewCx) {
         .textAlign("center")
         .bindText(computed(() => nothing.get()[1])),
     ]);
+  // What does not run is switched on from here, also while printers of before
+  // are in the list.
+  const isSwitching = signal(false);
+  const staysOff = signal<string | null>(null);
+  const isOff = computed(() => shown.get()?.isOff ?? false);
+  const offer = new Box()
+    .flexCol()
+    .items("center")
+    .gap(8)
+    .p(10)
+    .flexNone()
+    .bindVisible(isOff)
+    .children([
+      new Text()
+        .size(14)
+        .foreground(danger())
+        .role("status")
+        .bindVisible(computed(() => staysOff.get() !== null))
+        .bindText(computed(() => staysOff.get() ?? "")),
+      new Button()
+        .bindText(computed(() => switchOnOf(kindOf(shown.get())).verb))
+        .bindEnabled(computed(() => !isSwitching.get()))
+        .onClick(() => {
+          const kind = kindId.get();
+          if (!kind) return;
+          isSwitching.set(true);
+          staysOff.set(null);
+          nearby
+            .switchOn(kind)
+            .catch((error: unknown) => {
+              staysOff.set(error instanceof Error ? error.message : String(error));
+            })
+            .finally(() => {
+              isSwitching.set(false);
+            });
+        }),
+      new Text()
+        .bindText(computed(() => switchOnOf(kindOf(shown.get())).note))
+        .size(14)
+        .foreground(fg(0.65))
+        .textAlign("center"),
+    ]);
   const main = new Box()
     .flexCol()
     .grow()
@@ -517,6 +584,7 @@ function chooserView(cx: ViewCx) {
         .bindText(computed(() => (shown.get() ? KINDS[kindOf(shown.get())].ask : ""))),
       list.bindVisible(computed(() => !isEmpty.get())),
       none,
+      offer,
       card,
     ])
     .onKeyStroke((sample) =>

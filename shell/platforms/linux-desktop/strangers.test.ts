@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import type { KeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
+import { join } from "node:path";
+import {
+  openKeyboardList,
+  openLoginKeyboardList,
+  type KeyboardList,
+} from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import { createStrangers } from "./strangers.ts";
 
 const KEYS = "38:18:4C:AA:BB:CC";
@@ -207,4 +214,45 @@ test("what another program lets in or forgets counts at once", () => {
   const { said, list } = display();
   list.remove(OLD);
   expect(said.at(-1)).toEqual([]);
+});
+
+test("where nothing can be kept the number on the screen is still a way in", () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-keyboards-"));
+  const settings = join(home, ".config");
+  mkdirSync(settings);
+  chmodSync(settings, 0o500);
+  const { uid } = userInfo();
+  const options = {
+    home,
+    file: join(settings, "yore/bluetooth-keyboards"),
+    shared: join(home, "none"),
+    administrators: join(home, "administrators"),
+    root: uid,
+  };
+  // As the login screen has it, and a desktop that cannot keep the answer.
+  for (const [list, lasting, first] of [
+    [openLoginKeyboardList({ ...options, users: () => [uid] }), false, []],
+    [openKeyboardList(options), true, null],
+  ] as const) {
+    const said: (readonly string[] | null)[] = [];
+    const strangers = createStrangers({
+      letIn: (each) => said.push(each),
+      list,
+      lasting: () => lasting,
+      code: () => "482913",
+    });
+    strangers.start();
+    const tell = (what: number, digit: number) =>
+      strangers.take({
+        values: Float64Array.from([41, 0, 0, 0, what, digit, 1]),
+        text: `${KEYS}\nTravel`,
+      });
+    tell(0, 0);
+    for (const digit of [4, 8, 2, 9, 1, 3]) tell(2, digit);
+    // With no list at all everything is heard, and goes on being so.
+    expect(said).toEqual([first, first && [KEYS]]);
+    strangers.dispose();
+  }
+  chmodSync(settings, 0o700);
+  rmSync(home, { recursive: true });
 });

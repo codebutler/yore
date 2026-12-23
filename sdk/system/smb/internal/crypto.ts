@@ -504,7 +504,8 @@ export async function computeSmb2Signature(
   message: Uint8Array,
 ): Promise<Uint8Array> {
   // Step 1: zero out the 16-byte signature field (bytes 48..63 of SMB2 Header)
-  const copy = message.slice();
+  // (A copy even of a Node Buffer, whose own slice() is a view.)
+  const copy = new Uint8Array(message);
   copy.fill(0, 48, 64);
   // Step 2: SMB 3.x uses AES-128-CMAC
   if (dialect >= 0x0300) {

@@ -28,6 +28,9 @@ import { bindAudioMedia } from "../../../sdk/platform/media.ts";
 import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
 import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
 import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
+import { bindVideoMedia } from "../../../sdk/platform/video-media.ts";
+import { openApartFilm, openApartSound } from "../../../sdk/platform/native/linux/apart.ts";
+import { linuxVideoMedia } from "../../../sdk/platform/native/linux/video-media.ts";
 import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
@@ -35,6 +38,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
@@ -192,8 +196,8 @@ import {
 import {
   startLinuxPrograms,
   type LinuxPrograms,
-  isRunning,
 } from "../../../shell/platforms/linux-desktop/programs.ts";
+import { isRunning } from "../../../sdk/platform/native/linux/scopes.ts";
 import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
 import {
   outputDamageTotals,
@@ -414,14 +418,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         audio.dispose();
       });
       const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
+      const read = async (path: string) => new Uint8Array(await platform.readAsset(path));
       push(bindAudioHost(audio.output));
-      push(
-        bindAudioMedia(
-          nativeAudioMedia(audio.output, {
-            read: async (path) => new Uint8Array(await platform.readAsset(path)),
-          }),
-        ),
-      );
+      // What is in a sound or a film is no concern of this process: if it
+      // falls, everything on the screen goes with it.
+      push(bindAudioMedia(nativeAudioMedia(audio.output, { read }, openApartSound)));
+      push(bindVideoMedia(linuxVideoMedia(read, openApartFilm)));
       const tasks = nativeAudioTasks(audio.output, resources);
       push(() => tasks.dispose());
       push(bindAudioTasks(tasks.create));
@@ -447,7 +449,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
     // The desktop folder's icons show their files' content.
-    const thumbnails = createNativeThumbnails(options.library);
+    const thumbnails = createNativeThumbnails(options.library, { films: openApartFilm });
     push(() => thumbnails.dispose());
     push(bindThumbnailEngine(thumbnails.engine));
     const pdf = createPdfiumEngine();
@@ -559,6 +561,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         });
         try {
           releases.push(bindPreferences(surface.preferences));
+          if (options.display) {
+            const leave = () => {
+              const { colorScheme } = surface.preferences.read();
+              leaveLoginLook(colorScheme === "dark" ? "dark" : "light");
+            };
+            leave();
+            releases.push(surface.preferences.subscribe(leave));
+          }
           releases.push(
             bindLifecycleHost({
               onUnhandledRejection(callback) {
@@ -720,9 +730,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
-          releases.push(
-            bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }),
-          );
+          releases.push(bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }));
           const unfollowSaver = screensaverActive.on(() => {
             gate.changed();
           });
@@ -1058,7 +1066,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               tray,
               ask: askAboutVisit,
               notify(text) {
-                notify(text, { title: "Remote Desktop" });
+                notify(text, { title: "YoreNet" });
               },
               area: primaryScreen,
             });
@@ -1122,12 +1130,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               return unknown ? null : label;
             },
             portal: {
-              more: (bus) =>
-                capturePortal(bus, {
-                  capture,
-                  nameOf,
-                  confirm: ({ message, ...asked }) => confirmDialog(message, asked),
-                }),
+              more: [
+                (bus) =>
+                  capturePortal(bus, {
+                    capture,
+                    nameOf,
+                    confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                  }),
+              ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
@@ -1136,6 +1146,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               },
               onLook: (changed) => surface.preferences.subscribe(changed),
             },
+            askPrint: (request, asker, closed) => apps.askPrint(request, asker, closed),
+            library: options.library,
             icons: named,
             decode,
             activationToken: () => tokens.make(),
@@ -1170,6 +1182,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               void sessionEnd.ask("restart");
             },
             cache: folders.cache,
+            config: folders.config,
             dataFolder: folders.data,
             keyring: {
               runtime,

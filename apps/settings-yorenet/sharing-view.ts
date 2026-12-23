@@ -24,7 +24,10 @@ import {
   Style,
   Text,
   Badge,
+  type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { folderSharing } from "../../sdk/system/folder-sharing.ts";
+import { networkFolders } from "./network-folders.ts";
 import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -33,6 +36,7 @@ import {
   setSharingEnabled,
   sharingEnabledProp,
   getSharedPaths,
+  hostnameProp,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
   shellPeers,
@@ -83,8 +87,14 @@ import { folder } from "../../sdk/system/files.ts";
 
 // One row of a removable list (a shared folder, a blocked requester): its
 // glyph, its label, and a ghost × that removes it.
-function removableRow(icon: string, label: string, tooltip: string, onRemove: () => void): Box {
-  return new Box()
+function removableRow(
+  icon: string,
+  label: string,
+  tooltip: string,
+  onRemove: () => void,
+  beside?: Widget,
+): Box {
+  const row = new Box()
     .flexRow()
     .gap(8)
     .padY(4)
@@ -92,21 +102,22 @@ function removableRow(icon: string, label: string, tooltip: string, onRemove: ()
     .padR(10)
     .hover(new Style().background(accent(0.08)))
     .child(new Icon(icon).w(16).h(16).foreground(accent(0.8)).flexNone())
-    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label))
-    .child(
-      new Button()
-        .look("ghost")
-        .size(16)
-        .lineHeight(1)
-        .rounded(0)
-        .padY(0)
-        .padX(5)
-        .foreground(fg(0.6))
-        .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
-        .tooltip(tooltip)
-        .onClick(onRemove)
-        .child(new Icon("cancel")),
-    );
+    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label));
+  if (beside) row.child(beside);
+  return row.child(
+    new Button()
+      .look("ghost")
+      .size(16)
+      .lineHeight(1)
+      .rounded(0)
+      .padY(0)
+      .padX(5)
+      .foreground(fg(0.6))
+      .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
+      .tooltip(tooltip)
+      .onClick(onRemove)
+      .child(new Icon("cancel")),
+  );
 }
 
 const REMOTE_DESKTOP_GRANTS: Readonly<Record<string, string>> = {
@@ -466,10 +477,16 @@ export function buildSharingTabs(): SharingTabsHandle {
     notify(on ? "File sharing on." : "File sharing off.");
   }
 
+  // Only the virtual network of the desktop's machines has telnet and SSH.
+  const onLan = canOffer("virtual-lan");
   function toggleShell(on: boolean): void {
     setShellServing(on);
     // `shellOn` updates via the shellServingEnabledProp subscription above.
-    notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
+    notify(
+      on
+        ? `Remote shell on${onLan ? " (telnet :23, ssh :22, YoreNet)" : ""}.`
+        : "Remote shell off.",
+    );
   }
 
   function toggleRemote(on: boolean): void {
@@ -620,8 +637,9 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
-    if (!picked.startsWith(`${folder("home")}/`)) {
-      notify("Only folders in your home folder can be shared.");
+    // Neighbors see the home folder's folders and nothing else.
+    if (picked !== folder("home") && !picked.startsWith(`${folder("home")}/`)) {
+      notify("Only a folder in your home folder can be shared.");
       return;
     }
     // A new folder restarts the AppleShare server (Macs see the new volume
@@ -660,12 +678,21 @@ export function buildSharingTabs(): SharingTabsHandle {
     onToggle: (on) => void toggleSharing(on),
   });
 
+  const server = folderSharing();
+  const others = server && networkFolders(server, () => hostnameProp.get());
+
   const folderRows = each(
     computed(() => (folders.get().length ? folders.get() : [" empty"])),
     (path) =>
       path === " empty"
         ? new EmptyState("No folders shared.").padY(8)
-        : removableRow("folder", path, "Stop sharing", () => void removeFolder(path)),
+        : removableRow(
+            "folder",
+            path,
+            "Stop sharing",
+            () => void removeFolder(path),
+            others?.changeBox(path),
+          ),
   )
     .flexCol()
     // Natural height with a scroll cap — growing this list instead pins the
@@ -700,6 +727,8 @@ export function buildSharingTabs(): SharingTabsHandle {
             .onClick(() => void addFolder()),
         ),
     );
+
+  if (others) foldersBlock.child(others.widget);
 
   // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
   // folders to classic Macs in Machines; its state, one line.
@@ -772,7 +801,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .child(fileSharingHeader)
     .child(foldersBlock);
   // Only where the desktop itself keeps the virtual network its machines are on.
-  if (canOffer("virtual-lan")) fileSharingWidget.child(appleTalkRow).child(smbRow);
+  if (onLan) fileSharingWidget.child(appleTalkRow).child(smbRow);
   else for (const row of [appleTalkRow, smbRow]) row.dispose();
 
   // ── Remote Shell tab ──
@@ -780,13 +809,31 @@ export function buildSharingTabs(): SharingTabsHandle {
   const remoteShellHeader = serviceHeader({
     icon: "terminal",
     name: "Remote Shell",
-    desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
+    desc: onLan
+      ? "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required)."
+      : "Someone at another computer opens one in its Terminal, once you let them.",
     on: shellOn,
     tooltip: "Allow remote shell",
     onToggle: (on) => {
       toggleShell(on);
     },
   });
+
+  const shellHints = (
+    onLan
+      ? [
+          "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
+            "ssh where possible. A YoreNet request asks you first, naming the " +
+            "requester, unless you trusted or blocked them below.",
+          "Off by default. SSH uses a persisted host key; with no password set, " +
+            "auth is open on the LAN (encrypted, host-keyed).",
+        ]
+      : [
+          "You are asked each time, unless you trusted or blocked them below. Whoever " +
+            "has a shell can do everything you can.",
+          "A shell ends when the screen locks or the screen saver starts.",
+        ]
+  ).map((text) => hint(text));
 
   const shellAccessPanel = new Box()
     .flexCol()
@@ -798,19 +845,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
     .bindPointerEnabled(shellOn)
-    .child(
-      hint(
-        "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
-          "ssh where possible. A YoreNet request asks you first, naming the " +
-          "requester, unless you trusted or blocked them below.",
-      ),
-    )
-    .child(
-      hint(
-        "Off by default. SSH uses a persisted host key; with no password set, " +
-          "auth is open on the LAN (encrypted, host-keyed).",
-      ),
-    )
+    .children(shellHints)
     .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()

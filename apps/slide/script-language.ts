@@ -30,7 +30,7 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   beep: "Play the system beep.",
   wait: "Pause the script for a number of seconds.",
   openUrl: "Open a URL (a web page, or any app's scheme).",
-  openFile: "Open a file at a path, in the app that opens it.",
+  openFile: "Show the file at a path in Filer, for the user to open.",
   current: "The current card's number, counting from 1.",
   go: "Go to card n, counting from 1.",
   next: "Go to the next card.",

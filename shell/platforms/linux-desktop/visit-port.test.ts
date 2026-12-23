@@ -442,7 +442,7 @@ test("the tray takes the control back, at once and until it is given anew", asyn
   const line = await uses();
   await until(() => icon?.attention === true);
   expect(rows()).toEqual([
-    "Remote Desktop",
+    "From Other Computers",
     "Controlled by Ada (ada012345678…)",
     "Revoke Control",
     "Disconnect",

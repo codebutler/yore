@@ -9,3 +9,12 @@ BusName=computer.yore.YoreNet
 ExecStart=/usr/bin/yore-netd
 Restart=on-failure
 RestartSec=5
+# Files on their way have 5 seconds, and shells and the site end.
+TimeoutStopSec=15
+# What strangers ask for costs no more than this. (Weights, and no nice level: a
+# visitor's shell, in a scope of its own, would inherit one.)
+MemoryHigh=1G
+MemoryMax=1536M
+TasksMax=256
+CPUWeight=50
+IOWeight=50

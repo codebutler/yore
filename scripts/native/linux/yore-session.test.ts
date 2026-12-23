@@ -78,24 +78,27 @@ exit "$1"
   };
 }
 
-test("it types as the text console does, where nothing else says how", () => {
+test("it types as the computer does, and else as the text console", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-console-"));
   made.push(folder);
   const YORE_VCONSOLE = join(folder, "vconsole.conf");
   const YORE_KEYMAPS = join(folder, "map");
   const YORE_KEYBOARD = join(folder, "keyboard");
+  const YORE_XKB_CONF = join(folder, "00-keyboard.conf");
+  const files = {
+    YORE_LOGIN_KEYBOARD: join(import.meta.dir, "session/login-keyboard"),
+    YORE_VCONSOLE,
+    YORE_KEYMAPS,
+    YORE_KEYBOARD,
+    YORE_XKB_CONF,
+  };
   writeFileSync(
     YORE_KEYMAPS,
     "# a table\nsg\t\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\nde-latin1\tde\tpc105\t-\tterminate:x\t-\n",
   );
   const typed = (says: string, own: Readonly<Record<string, string>> = {}) => {
     writeFileSync(YORE_VCONSOLE, says);
-    const { keyboard } = session([END_STATUS.logoff], {
-      YORE_VCONSOLE,
-      YORE_KEYMAPS,
-      YORE_KEYBOARD,
-      ...own,
-    });
+    const { keyboard } = session([END_STATUS.logoff], { ...files, ...own });
     return keyboard;
   };
   expect(typed("KEYMAP=de-latin1\nFONT=x\n")).toBe("de/");
@@ -108,6 +111,10 @@ test("it types as the text console does, where nothing else says how", () => {
   expect(typed("KEYMAP=sg\n")).toBe("us,ru/,phonetic");
   writeFileSync(YORE_KEYBOARD, "# nothing\n");
   expect(typed("KEYMAP=sg\n")).toBe("ch/de_nodeadkeys");
+  writeFileSync(YORE_XKB_CONF, '  Option "XkbLayout" "cz"\n  Option "XkbVariant" "qwerty"\n');
+  expect(typed("KEYMAP=sg\n")).toBe("cz/qwerty");
+  // A computer without that part types by its own default.
+  expect(typed("KEYMAP=sg\n", { YORE_LOGIN_KEYBOARD: "/nowhere" })).toBe("/");
 });
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {

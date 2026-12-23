@@ -255,6 +255,8 @@ export function createDocumentHost(options: {
             return session;
           });
         },
+        // A link's invite is asked about, answered as any dialog (Fake.dialogs).
+        confirmJoin: () => promiseFrom(() => dialogs.take<boolean>("Join This Document?", false)),
         noteParticipants: () => {},
         showInvite: (session) => {
           return promiseFrom(() => {

@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { createStrangers } from "../../../../shell/platforms/linux-desktop/strangers.ts";
 import { openKeyboardList, openLoginKeyboardList } from "./bluetooth-keyboards.ts";
 
 const MINE = "38:18:4C:AA:BB:CC";
@@ -169,38 +168,6 @@ test("a list that cannot be read is not one that was never made", () => {
   expect(open().addresses()).toEqual([]);
   rmSync(shared, { recursive: true });
   expect(login().addresses()).toEqual([]);
-});
-
-test("where nothing can be kept the number on the screen is still a way in", () => {
-  const { open, login, shared, home } = computer();
-  rmSync(shared, { recursive: true });
-  mkdirSync(join(home, ".config"));
-  chmodSync(join(home, ".config"), 0o500);
-  // As the login screen has it, and a desktop that cannot keep the answer.
-  for (const [list, lasting, first] of [
-    [login(), false, []],
-    [open(), true, null],
-  ] as const) {
-    const said: (readonly string[] | null)[] = [];
-    const strangers = createStrangers({
-      letIn: (each) => said.push(each),
-      list,
-      lasting: () => lasting,
-      code: () => "482913",
-    });
-    strangers.start();
-    const tell = (what: number, digit: number) =>
-      strangers.take({
-        values: Float64Array.from([41, 0, 0, 0, what, digit, 1]),
-        text: `${MINE}\nTravel`,
-      });
-    tell(0, 0);
-    for (const digit of [4, 8, 2, 9, 1, 3]) tell(2, digit);
-    // With no list at all everything is heard, and goes on being so.
-    expect(said).toEqual([first, first && [MINE]]);
-    strangers.dispose();
-  }
-  chmodSync(join(home, ".config"), 0o700);
 });
 
 test("a list changed by hand is heard and copied, also when there was no folder for it", async () => {

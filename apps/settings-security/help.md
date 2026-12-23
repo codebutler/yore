@@ -25,7 +25,30 @@ On a computer's own disk no versions are kept of very large files, of keys, pass
 
 The first time you run a script or a Wrench app that was not written on this computer — a neighbor's, a download, one from an archive or a disc — you're asked whether it may run, with its name and where it is. No button is chosen for you, and closing the question (Esc) means not now: nothing runs and nothing is remembered. The answer is kept for that exact program: moving or renaming it changes nothing, and a changed copy is asked about again. Saved answers are listed under **Programs Acting as You**; **Ask** forgets one. **Run** in Scribe and **Start** in Wrench are not asked about: you have the program in front of you. Nor is an app you made here with **Make App**.
 
+## The network
+
+A program that uses `Http` or `Socket` can send what it reads to another computer. For a script or app from elsewhere the question before its first run says "It can also use the network", and the answer is good for both. If a program gets there in another way, you're asked when it first tries. The answer is a row of its own in the list: with **Never** the program goes on, and its call fails with an error it can handle; only you can take a **Never** back, here. What you wrote on this computer, what comes with Yore, and Yore's own files are not asked about.
+
+This answer is only about `Http` and `Socket`. A program that shows a picture, a film or a page from the web still loads it from its address, and one that joins a YoreNet room still talks to whoever is in it, also after **Never**, so for a program you do not trust choose **Never** at the question before its first run.
+
+## Windows and Mac programs
+
+A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder without its Library and hidden files, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.
+
+On Linux, Windows programs run in the system's Wine. There **Run** gives one no sound either, and one that runs with your files can do whatever you can: Wine is no wall. Everything you open in Yore is asked about, wherever it came from. A terminal does not ask: a program you start there by its name, or with `wine`, runs with all your files.
+
 ## Profile Transfer
+
+On Linux, **Choose a Profile…** opens an archive that Yore exported in a web browser and brings what is in it to this computer. It is read through first, so a damaged or incomplete one brings nothing. Then you choose:
+
+- **Documents** go into your own folders: Documents, Pictures, Music and so on, with their dates and older versions. Nothing of yours is replaced: another file of the same name keeps it, and the one that comes gets a number. Whatever may be a program or a script (apps you installed, Buzz’s scripts, droplets, the pages of your site, the emulators’ software) and hidden files go into a folder _Yore Profile_ in your documents, under _Set Aside_. Nothing there starts by itself; open or move only what you know.
+- **What apps keep**: their files, and how they look. Where an app or a setting is something else on this computer, this computer’s stays, unless you choose the profile’s. The app’s other files go into the _Yore Profile_ folder; a setting that is replaced is not kept. A setting that says what an app loads or runs is not brought, nor one of the lock, the network, sharing or permissions. Quit the apps first.
+- **Letters, contacts, calendars, chats, posts and buddies** speak for other people, so they come only when the profile is shown to be yours: enter the passphrase it was exported with. If its user is not who you are here, choose to **be its user on this computer** too. Without that the files are set aside, and you are asked about the buddies by name.
+- **Who you are** changes only when you say so, and once Yore was restarted. Who you were is kept, and **Be Again…** makes you that one again.
+
+It then says what was brought, and what was not: packages and the disks of Linux and Mac systems are installed again, synced folders are joined again in Settings ▸ Sync, and what was in the Trash stays behind. An archive that is brought twice brings nothing the second time.
+
+One person on two computers at once: mail and messages go to the one that came online last, and only one of them shows its shared folders to neighbors. To have your files on several, use Settings ▸ Sync.
 
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 

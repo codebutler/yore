@@ -1,0 +1,84 @@
+#!/bin/sh
+# From the start-up picture to Yore's login screen, without a dark moment
+# between: the picture stays until the login screen can draw. A display belongs
+# to one program at a time, and a login hidden behind a picture shuts everybody
+# out, so each step here has an end.
+#   begin  before `plymouth quit` (plymouth-quit.conf), which is not to come if
+#          this ends well
+#   wait   the same before `plymouth --wait`, which is what greetd waits for
+#   run    yore-hand-over.service: until the login screen is there
+#   end    after it, however it went
+run=${YORE_HAND_OVER_RUN:-/run/yore-start-up}
+greeter=${YORE_GREETER_RUN:-/run/yore-greeter}
+# How long the login screen has to ask for the display, and then to show itself,
+# in tenths of a second.
+ASKS=${YORE_HAND_OVER_ASKS:-150} SHOWS=${YORE_HAND_OVER_SHOWS:-300}
+
+ply() { timeout -k 1 5 plymouth "$@"; }
+over() {
+  rm -f "${run:?}/waiting" "${run:?}/free"
+  rmdir "$run" 2>/dev/null
+}
+# Until one of the files is there, or `$1` tenths have passed.
+until_there() {
+  left=$1
+  shift
+  while [ "$left" -gt 0 ]; do
+    for file; do [ ! -e "$file" ] || return 0; done
+    left=$((left - 1))
+    sleep 0.1
+  done
+  return 1
+}
+# Yore's login screen comes next, and not somebody's desktop at once: that one
+# asks for nothing. `check` says so in a second line.
+login_comes() {
+  [ "$(yore-login-screen status 2>/dev/null | head -n 1)" = on ] || return 1
+  systemctl is-enabled --quiet greetd || return 1
+  said=$(timeout 5 "${YORE_GREETD_OPTIONS:-/usr/lib/yore/greetd/greetd-options}" check 2>/dev/null) || return 1
+  [ "$(printf '%s\n' "$said" | wc -l)" -eq 1 ]
+}
+
+case $1 in
+  begin)
+    over
+    ply --ping && login_comes || exit 1
+    # There before greetd is let go, so that the login screen sees it.
+    mkdir -p "$run" && : >"$run/waiting" && systemctl start --no-block yore-hand-over.service && exit 0
+    over
+    exit 1
+    ;;
+  wait) [ -e "$run/waiting" ] ;;
+  run)
+    ply update --status=yore:log-on
+    until_there "$ASKS" "$greeter/ready" "$greeter/text" || exit 1
+    # A login in text needs a plymouth that is gone altogether.
+    [ ! -e "$greeter/text" ] || exit 1
+    # What is on the display stays there until the next one draws.
+    ply deactivate || exit 1
+    : >"$run/free"
+    until_there "$SHOWS" "$greeter/beat" "$greeter/text"
+    exit 0
+    ;;
+  end)
+    # The picture stays only under a login screen that is shown. Whatever else
+    # came, a login in text or nothing at all, needs a plymouth that is gone
+    # altogether, also when the display was given away already.
+    if [ -e "$run/free" ] && [ -e "$greeter/beat" ] && [ ! -e "$greeter/text" ]; then
+      ply quit --retain-splash
+    else
+      ply quit
+    fi
+    # One that does not go is made to; it may not even answer.
+    left=20
+    while [ "$left" -gt 0 ] && pgrep -x plymouthd >/dev/null; do
+      left=$((left - 1))
+      sleep 0.1
+    done
+    [ "$left" -gt 0 ] || pkill -KILL -x plymouthd
+    # Only now, for a login in text waits for this.
+    over
+    exit 0
+    ;;
+  *) exit 2 ;;
+esac

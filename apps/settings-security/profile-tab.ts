@@ -1,6 +1,7 @@
 // Profile Transfer tab for Settings ▸ Security (#2706).
 // Browser hosts render the unified atomic single-file profile exporter;
-// native desktop hosts render imported browser folder-grant reauthorization.
+// native desktop hosts render imported browser folder-grant reauthorization;
+// Yore on Linux renders what brings an exported profile to the computer.
 
 import { computed, signal } from "../../sdk/std/signal.ts";
 import {
@@ -21,6 +22,7 @@ import {
   foregroundColor as fg,
   successColor as success,
   warningColor as warn,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
 import {
   dismissImportedHostMount,
@@ -33,16 +35,13 @@ import {
   type ProfileMigrationStatus,
 } from "../../sdk/system/profile-migration.ts";
 
+import { formatBytes, hostProfileImport } from "./profile-import.ts";
+import { buildProfileImportPanel } from "./profile-import-panel.ts";
+
 export interface ProfileTransferTab {
   readonly widget: Box;
   refresh(): Promise<void>;
   readonly pendingCount: ReturnType<typeof computed<number>>;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
 function backendLabel(backend: ProfileMigrationStatus["homeBackend"]): string {
@@ -61,7 +60,28 @@ function hint(text: string): Text {
   return new Text().size(13).lineHeight(1.4).foreground(fg(0.55)).text(text);
 }
 
-export function buildProfileTransferTab(): ProfileTransferTab {
+/** The tab where profiles are brought to the computer. */
+function buildImportTab(
+  profile: NonNullable<ReturnType<typeof hostProfileImport>>,
+  window: Window,
+): ProfileTransferTab {
+  return {
+    widget: new Box()
+      .flexCol()
+      .p(8)
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(buildProfileImportPanel(profile, window)),
+    refresh: () => profile.refresh(),
+    pendingCount: computed(() => 0),
+  };
+}
+
+export function buildProfileTransferTab(window: Window): ProfileTransferTab {
+  const profile = hostProfileImport();
+  if (profile) return buildImportTab(profile, window);
+
   const status = signal<ProfileMigrationStatus | null>(null);
   const loadError = signal<string | null>(null);
   const loading = signal(false);
@@ -318,7 +338,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
     const r = receipt.get();
     if (!r) return "";
     const deferFlag = r.hostMountGrants.length > 0 ? " --defer-host-mounts" : "";
-    return `SHA-256: ${r.sha256.slice(0, 16)}… · Import on macOS: bun scripts/native/compose-profile-transfer.ts${deferFlag} ${r.filename} <new-profile-dir>`;
+    return `SHA-256: ${r.sha256.slice(0, 16)}… · On Linux, open it in Settings ▸ Security ▸ Profile Transfer. On macOS: bun scripts/native/compose-profile-transfer.ts${deferFlag} ${r.filename} <new-profile-dir>`;
   });
 
   const exportPanel = flushPanel("Export Profile Archive")

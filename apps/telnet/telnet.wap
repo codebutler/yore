@@ -250,7 +250,8 @@ windows:
           panelsButton.menu(dock.viewMenu())
           Program.onUrl {|event as UrlEvent|
             var target = TelnetSession.parseAddress(event.url)
-            if (target != null) open_(target)
+            // A link only fills in the dialog: connecting is the user's.
+            if (target != null) connectTo_(target)
           }
         }
 
@@ -262,9 +263,15 @@ windows:
         connectRun(e as CommandRunEvent) {
           var picked = favorites.selection.value
           var start as TelnetTarget or Null = picked == null ? null : {"host": picked.host.value, "port": picked.port.value}
+          connectTo_(start)
+        }
+
+        // Ask where to connect, with `start` filled in, and connect there.
+        connectTo_(start as TelnetTarget or Null) {
           var target as TelnetTarget or Null = Windows.ConnectHost.showDialog(start)
           if (target != null) open_(target)
         }
+
         reconnectRun(e as CommandRunEvent) {
           var session = active.value
           if (session != null) session.connect()
@@ -909,6 +916,15 @@ tests:
           form.doubleClick("favoriteList")
           Expect.value(form["sessions"].focusedTabs()).toEqual(["telehack.com:23"])
           Expect.value(form["sessions"].getActiveTab()).toEqual("telehack.com:23")
+        }
+        it.should("ask before it connects where a link says") {
+          var form = TestRun.open("TelnetWindow")
+          form.nextDialog("ConnectHost").click("cancelButton")
+          form.app.openUrl("telnet://example.org:2305")
+          Expect.value(form["sessions"].focusedTabs().count).toEqual(0)
+          form.nextDialog("ConnectHost").click("connectButton")
+          form.app.openUrl("telnet://example.org:2305")
+          Expect.value(form["sessions"].getActiveTab()).toEqual("example.org:2305")
         }
       }
 

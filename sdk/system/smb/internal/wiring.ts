@@ -82,6 +82,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
         registerService({
           port,
           label,
+          service: "smb",
           onConnection(rawConn) {
             onConn(connSurface(rawConn));
           },
@@ -90,6 +91,7 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
         registerUdpService({
           port,
           label,
+          service: "smb",
           onDatagram,
         }),
     };
@@ -161,9 +163,9 @@ export async function wireSmb(setStatus: (status: SmbStatus) => void): Promise<S
       },
       selfIp: () => vnet.hostAddress(),
       ownNames: () => service.ownNames(),
-      connectTcp: (host, port) => vnet.hostConnect(host, port),
+      connectTcp: (host, port) => vnet.hostConnect(host, port, "desktop"),
       udpRoundTrip: async (host, port, data, timeoutMs) => {
-        const sock = await vnet.hostUdpConnect(host, port);
+        const sock = await vnet.hostUdpConnect(host, port, "desktop");
         return await new Promise<Uint8Array | null>((resolve) => {
           let done = false;
           const finish = (val: Uint8Array | null) => {

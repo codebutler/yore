@@ -22,7 +22,7 @@ export function contentPolicy(sandbox: WebViewSandbox | undefined): string | nul
   return directives.length ? directives.join("; ") : null;
 }
 
-const DOCTYPE = /^\s*<!doctype[^>]*>/i;
+const DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
 
 /** The document with its sandbox's policy as the first thing it parses (after
  *  a doctype, so the page keeps its rendering mode). */

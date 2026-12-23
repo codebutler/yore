@@ -584,7 +584,11 @@ export class AddressField extends Widget {
       this.#add(this, lead);
     }
 
-    const scroll = widgetKernel(new Box().growAuto().minW(0).flexRow().items("center").gap(2))
+    // As tall as the field, so that its empty space can be pressed even when
+    // every crumb is pinned beside it.
+    const scroll = widgetKernel(
+      new Box().growAuto().minW(0).alignSelf("stretch").flexRow().items("center").gap(2),
+    )
       .layout({ overflowX: "auto", overflowY: "hidden" })
       .hideScrollbar();
     this.#add(this, scroll);

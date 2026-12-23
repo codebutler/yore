@@ -45,6 +45,10 @@ export async function serveLinuxPackage(request, bucket, key, headers) {
     return new Response(null, { status: 204, headers });
   }
 
+  // Packages are read by programs. Opened as a page, one runs no scripts and
+  // has an origin of its own.
+  headers.set("Content-Security-Policy", "sandbox");
+  headers.set("X-Content-Type-Options", "nosniff");
   headers.set(
     "Access-Control-Expose-Headers",
     "Content-Range, Accept-Ranges, ETag, Content-Length",

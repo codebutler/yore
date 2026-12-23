@@ -29,7 +29,8 @@ export function create(context: AppFactoryContext) {
   );
   return {
     ...app,
-    /** `chooser:wifi`, `chooser:sound`, `chooser:input`. */
+    /** `chooser:wifi`, `chooser:sound`, `chooser:input`, `chooser:printer`,
+     *  `chooser:computer`. */
     async openUrl(url: string | URL) {
       await app.show();
       app.active()?.choose(String(url).replace(/^chooser:\/*/i, ""));

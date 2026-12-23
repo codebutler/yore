@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
@@ -85,7 +90,7 @@ import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
-  nativeGamepadEvent,
+  hearNativeGamepad,
   nativeGamepadHost,
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -486,9 +491,13 @@ export async function createNativeRenderer(options: {
       // Print shows the macOS print panel as a sheet on the desktop window.
       // A failure to make the document or to print it is reported here; a
       // cancelled panel is not a failure.
-      async printDocument(pdf, print) {
+      async printDocument(layOut, print) {
         try {
-          window.printPdf(await pdf, {
+          const pages = await layOut(print);
+          const pdf = await pages.pdf().finally(() => {
+            pages.release();
+          });
+          window.printPdf(pdf, {
             title: print.title ?? "",
             landscape: print.orientation === "landscape",
             destination: options.printDestination,
@@ -1530,15 +1539,7 @@ export async function startNativeDesktop(options: {
         const eventValue = (index: number): number =>
           requiredValue(v[index], `native event slot ${String(index)}`);
         const kind = eventValue(0);
-        if (kind >= 22 && kind <= 25) {
-          nativeGamepadEvent(
-            kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            eventValue(2),
-            eventValue(3),
-            eventValue(4),
-          );
-          continue;
-        }
+        if (hearNativeGamepad(v)) continue;
         if (kind === 20 || kind === 21) {
           renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;
@@ -1644,10 +1645,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
-          const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2)
-            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
+          const button = pointerButtonOfSdl(eventValue(4));
+          const bit = pointerButtonBit(button);
+          if (kind === 2) buttons = pointerButtonsOfSdl(eventValue(5));
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: eventValue(2), y: eventValue(3) };

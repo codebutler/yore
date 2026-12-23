@@ -41,6 +41,8 @@ import { notify } from "../../../sdk/system/notify.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { createAudioMedia } from "../../../sdk/platform/media.ts";
+import { boundVideoMedia } from "../../../sdk/platform/video-media.ts";
 import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { requiredValue } from "../../../sdk/platform/required-value.ts";
@@ -253,6 +255,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     pictureContext: native.kit,
     effects: native.effects,
     workerSurfaces,
+    audioMedia: createAudioMedia,
+    videoMedia: boundVideoMedia(native.kit),
     layout: options.layout,
     editingHost: {
       keyboardPlatform: "other",

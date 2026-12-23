@@ -9,9 +9,11 @@
 // before it shows anything. Only a new login removes it.
 import { mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
+import { EMPTY_LINE, editLine, selectAll, selected, typeInto } from "./typed-line.ts";
 import type { Typing } from "./typing.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
@@ -21,12 +23,13 @@ const TEXT = 8;
 const PRESS = 3;
 const RELEASE = 4;
 const FINGER = 39;
-/** SDL's codes of the keys that edit a password. */
+/** SDL's codes of keys. */
 const ENTER = new Set([13, 0x40000058]);
-const BACKSPACE = 8;
 const TAB = 9;
 const SPACE = 32;
 const ESCAPE = 27;
+/** Where a US keyboard has the A. */
+const KEY_A = 4;
 /** The space bar, wherever its layout has the space. */
 const SPACE_BAR = 44;
 /** The mouse's left button. */
@@ -36,6 +39,11 @@ const DOWN = 1;
 const LIFTED = 3;
 const CANCELLED = 4;
 const LONGEST = 512;
+
+/** Whether a key means A in a shortcut, by the layout it types. */
+const isLetterA = (code: number, key: number) =>
+  code <= 0x10ffff &&
+  latinKey(String.fromCodePoint(code), key, key === KEY_A ? "KeyA" : "").toLowerCase() === "a";
 /** How long a check goes on before it can be given up. PAM makes a wrong
  *  password wait, and counts it: one given up sooner would skip both. */
 const HUNG_MS = 10_000;
@@ -92,7 +100,7 @@ export function createScreenLock(options: {
 }): ScreenLock {
   let screen: LockScreen | null = null;
   let locked = false;
-  let password = "";
+  let line = EMPTY_LINE;
   let state = LOCK_STATE;
   /** Keys and buttons pressed here: their releases are the lock's too, even
    *  after it opens. Others were held when it closed, and whoever has them
@@ -115,9 +123,14 @@ export function createScreenLock(options: {
       canSleep: options.sleep?.offered() ?? false,
       keyboard: options.keyboard?.inUse() ?? null,
       ...next,
-      typed: Array.from(password).length,
+      typed: line.characters.length,
+      caret: line.caret,
+      selected: selected(line),
     };
-    screen?.show({ ...state, answer: state.question?.secret === false ? password : "" });
+    screen?.show({
+      ...state,
+      answer: state.question?.secret === false ? line.characters.join("") : "",
+    });
   };
   /** Its answer no longer counts. */
   const giveUp = () => {
@@ -143,7 +156,7 @@ export function createScreenLock(options: {
   };
   const unlock = () => {
     if (!locked) return;
-    password = "";
+    line = EMPTY_LINE;
     giveUp();
     // The file first: one that stays would lock a desktop started later.
     try {
@@ -158,12 +171,12 @@ export function createScreenLock(options: {
   };
   /** Back to the password, with nothing typed. */
   const startOver = (next: Partial<LockState>) => {
-    password = "";
+    line = EMPTY_LINE;
     show({ mode: "waiting", question: null, message: "", ...next });
   };
   const submit = () => {
     if (state.mode === "checking") return;
-    const given = password;
+    const given = line.characters.join("");
     if (reply) {
       // Nobody means to say nothing to a secret; "Touch the key, then press
       // Enter" is answered so.
@@ -189,7 +202,7 @@ export function createScreenLock(options: {
           reply = resolve;
           early = false;
           // What was meant for a secret is not shown.
-          if (!secret) password = "";
+          if (!secret) line = EMPTY_LINE;
           show({ mode: "waiting", question: { text, secret } });
         });
       },
@@ -214,10 +227,12 @@ export function createScreenLock(options: {
       },
     );
   };
-  const type = (text: string) => {
+  const edit = (next: typeof line) => {
     if (state.mode === "checking" && !early) return;
-    password = (password + text).slice(0, LONGEST);
-    show(early ? { focus: "answer" } : { mode: "waiting", message: "", focus: "answer" });
+    const same = next.characters.join("") === line.characters.join("");
+    line = next;
+    // What is said of the last answer stays until there is another.
+    show(early || same ? { focus: "answer" } : { mode: "waiting", message: "", focus: "answer" });
   };
   const press = (control: LockControl | null) => {
     if (control === "ok") submit();
@@ -280,7 +295,7 @@ export function createScreenLock(options: {
       } catch (error) {
         console.warn("[lock] nothing says the screen is locked:", error);
       }
-      password = "";
+      line = EMPTY_LINE;
       state = LOCK_STATE;
       screen = options.open();
       options.changed?.(true);
@@ -317,7 +332,8 @@ export function createScreenLock(options: {
         if (button === PRIMARY) point(x, y, true);
       }
       // Space presses the button it is on.
-      if (kind === TEXT && !(text === " " && state.focus !== "answer")) type(text);
+      if (kind === TEXT && !(text === " " && state.focus !== "answer"))
+        edit(typeInto(line, text, LONGEST));
       if (kind === KEY_DOWN) {
         pressed.add(key);
         const { shift, ctrl, alt, meta, capsLock } = nativeShortcutModifiers(values[8] ?? 0);
@@ -336,13 +352,14 @@ export function createScreenLock(options: {
         else if (ENTER.has(code) || (code === SPACE && onButton)) {
           // One that is held does it once.
           if (!values[9]) press(onButton ? state.focus : "ok");
-        } else if (code === BACKSPACE && (state.mode !== "checking" || early)) {
-          password = Array.from(password).slice(0, -1).join("");
-          show(early ? {} : { mode: "waiting", message: "" });
         } else if (code === ESCAPE && (state.mode !== "checking" || hung)) {
           // A check can wait on a server that is not there.
           giveUp();
           startOver({ focus: "answer" });
+        } else if (!alt && !meta) {
+          const next =
+            ctrl && isLetterA(code, key) ? selectAll(line) : editLine(line, { code, shift, ctrl });
+          if (next) edit(next);
         }
       }
       return true;

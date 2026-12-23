@@ -6,6 +6,7 @@ import { dbg } from "./debug.ts";
 import type { ShellActions } from "./lobby.ts";
 import {
   PROTOCOL_VERSION,
+  terminalSize,
   type OfferPayload,
   type DecidePayload,
   type ResizePayload,
@@ -30,6 +31,13 @@ export const hostLive = new Map<
     resize(cols: number, rows: number): void;
   }
 >();
+
+/** Whose offer the user is asked about now: one for each computer and key. */
+export const hostAsking = new Set<{
+  readonly peerId: string;
+  readonly pubkey: string;
+  withdraw(): void;
+}>();
 
 /** sid → client-side push/hangup */
 export const clientLive = new Map<
@@ -92,6 +100,7 @@ export function hangUpUnproven(peerId: string): void {
   const over = (row: { peerId: string; pubkey: string }) =>
     row.peerId === peerId && !isProven(peerId, row.pubkey);
   for (const row of hostLive.values()) if (over(row)) row.hangup();
+  for (const row of hostAsking) if (over(row)) row.withdraw();
   for (const row of clientLive.values())
     if (over(row)) row.hangup("The connection to this computer has ended.");
 }
@@ -150,10 +159,9 @@ export function wireP2pRecv(actions: ShellActions, proven: IsProven) {
 
   actions.recvResize((payload: unknown, peerId) => {
     if (!isResizePayload(payload) || payload.v !== PROTOCOL_VERSION || !payload.sid) return;
-    if (payload.cols > 0 && payload.rows > 0) {
-      const host = hostLive.get(payload.sid);
-      if (host && fromBoundPeer(host, peerId, "resize")) host.resize(payload.cols, payload.rows);
-    }
+    const size = terminalSize(payload.cols, payload.rows);
+    const host = hostLive.get(payload.sid);
+    if (size && host && fromBoundPeer(host, peerId, "resize")) host.resize(size.cols, size.rows);
   });
 
   actions.recvHangup((payload: unknown, peerId) => {
@@ -169,6 +177,7 @@ export function resetP2pWireForTests() {
   offerHandlers.clear();
   decideHandlers.clear();
   hostLive.clear();
+  hostAsking.clear();
   clientLive.clear();
   wired = null;
   isProven = () => false;

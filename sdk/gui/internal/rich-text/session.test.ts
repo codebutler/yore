@@ -558,7 +558,7 @@ test("initial empty paragraph caret keeps typing and composition inside its auth
     ["<P></P>", "<p>X</p>"],
     ["<p><b></b></p>", "<p><b>X</b></p>"],
     ["<p></p><p>next</p>", "<p>X</p><p>next</p>"],
-    ["<p><!--note--></p><p>next</p>", "<p>X<!--note--></p><p>next</p>"],
+    ["<p><!--note--></p><p>next</p>", "<p>X</p><p>next</p>"],
   ]) {
     for (const composition of [false, true]) {
       const owner = new RichEditingSession(source, options);

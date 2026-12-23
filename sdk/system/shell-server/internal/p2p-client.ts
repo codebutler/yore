@@ -4,6 +4,7 @@
 import { ensureOnline } from "../../yorenet.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem } from "../../identity/internal/system-signature.ts";
+import { getIdentitySync } from "../../neighbors/identity.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import {
   start as startLobby,
@@ -219,9 +220,11 @@ function attachClientSession(sid: string, peerId: string, pubkey: string): Shell
   };
 }
 
-/** Serving peers currently announcing (for pickers / menus). */
+/** Serving peers currently announcing (for pickers / menus). This computer is
+ *  one of them where a process apart from this one gives the shell. */
 export function listRemoteShells() {
-  return getRoster();
+  const own = getIdentitySync()?.pubkey;
+  return getRoster().filter(({ pubkey }) => pubkey !== own);
 }
 
 /** Those that have not proven the key they announce, and what is said of them:

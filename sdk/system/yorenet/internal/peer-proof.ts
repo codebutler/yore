@@ -18,6 +18,7 @@ import {
   type ConnectionPrints,
 } from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
+import type { RemoteTrysteroRoom } from "./rooms-transport.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 
 export const PROOF_ACTION = "proof";
@@ -87,6 +88,10 @@ export interface PeerProof {
   /** The same for every peer at once, by peer id. */
   keys(): Map<string, string>;
   standing(peerId: string): Standing;
+  /** Which connection `peerId` stands for now: a number no other one ever has,
+   *  for whatever is kept about this one alone. Null when it is not here or its
+   *  certificate has changed. */
+  linkOf(peerId: string): number | null;
   /** What is to be said of a peer when there is no more time to wait for it. */
   verdict(peerId: string): "old" | "failed";
   /** Asks a computer again that has proven nothing, or another key than the one
@@ -101,6 +106,12 @@ export interface PeerProof {
   stop(): void;
 }
 
+/** What a room says of its peers wherever its program runs. */
+export type RoomProof = Pick<
+  PeerProof,
+  "keyOf" | "standing" | "linkOf" | "ask" | "onChange" | "stop"
+>;
+
 interface Round {
   readonly challenge: string;
   readonly timers: ReturnType<typeof setTimeout>[];
@@ -109,6 +120,7 @@ interface Round {
 interface Peer {
   readonly id: string;
   readonly connection: object;
+  readonly link: number;
   readonly offChanged: () => void;
   standing: Standing;
   key: string | null;
@@ -121,6 +133,8 @@ interface Peer {
   speaks: boolean;
   answered: number[];
 }
+
+let links = 0;
 
 function dbg(message: string, ...details: unknown[]): void {
   if (readLocalStorage("yore.net.proofDebug") === "1")
@@ -220,11 +234,14 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
     if (known) {
       drop(known);
       changed(peerId);
+      // Whoever heard of it may have met the new one already.
+      return meet(peerId);
     }
     if (!connection) return null;
     const peer: Peer = {
       id: peerId,
       connection,
+      link: ++links,
       offChanged: onPrintsChanged(connection, () => {
         endRound(peer);
         settle(peer, "failed");
@@ -370,6 +387,10 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
       if (!peer) return "waiting";
       return peer.key && !current(peer) ? "failed" : peer.standing;
     },
+    linkOf(peerId) {
+      const peer = meet(peerId);
+      return peer && current(peer) ? peer.link : null;
+    },
     verdict(peerId) {
       const peer = peers.get(peerId);
       return !peer || peer.speaks || printsChanged(peer.connection) ? "failed" : "old";
@@ -401,4 +422,14 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
       listeners.clear();
     },
   };
+}
+
+/** The proofs of the peers in `room`, a room of this realm or one an app worker
+ *  has from the page: there the page proves and the worker is told. At most
+ *  once for each room. */
+export function proofOf(
+  room: ProofRoom | (ProofRoom & RemoteTrysteroRoom),
+  options: Omit<PeerProofOptions, "timeMs" | "sign" | "verify">,
+): RoomProof {
+  return "prove" in room ? room.prove() : installPeerProof(room, options);
 }

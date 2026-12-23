@@ -73,6 +73,7 @@ record MessageDialogOptions {
   title as String or Null
   okLabel as String or Null
   cancelLabel as String or Null
+  defaultButton as "ok" or "cancel" or Null
 }
 
 record OpenFileOptions {

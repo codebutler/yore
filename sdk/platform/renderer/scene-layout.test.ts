@@ -4,6 +4,7 @@ import { FRAME_PAPER, FRAME_TITLEBAR } from "./frame-defaults.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { EmptyState } from "../../gui/internal/widgets/empty-state.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Link } from "../../gui/internal/widgets/link.ts";
@@ -1787,6 +1788,36 @@ test("a scroll container reserves its scrollbar's gutter only while it overflows
     layout.flush(scene, environment);
     expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
     expect(layout.get(rows[0].id).rect.width).toBe(200 - 2);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a note laid over a padded scroll pane makes nothing to scroll to", () => {
+  const row = new Box().w(50).h(20);
+  // As the DOM: a pane's end padding comes after what flows, not after what is
+  // placed over it.
+  const pane = new Box()
+    .relative()
+    .w(200)
+    .h(100)
+    .padding(10)
+    .scroll()
+    .children([new EmptyState("Nothing here.", { overlay: true }), row]);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  const size = (height: number) => {
+    scene.apply([
+      { type: "layout", id: row.id, changes: { height: { value: height, unit: "px" } } },
+    ]);
+    layout.flush(scene, environment);
+  };
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
+    // A row that ends in the pane's own end padding still scrolls past it.
+    size(85);
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
   } finally {
     layout.dispose();
   }

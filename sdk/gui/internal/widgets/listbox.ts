@@ -144,7 +144,7 @@ export class Listbox extends Widget {
         .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
           if (event.phase === "enter") this.#hover.get()?.({ index });
-          if (event.phase !== "down") return;
+          if (event.phase !== "down" || event.button !== 0) return;
           this.#activate.get()?.({ index });
           return { type: "consume" };
         });

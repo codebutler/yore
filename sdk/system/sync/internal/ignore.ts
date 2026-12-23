@@ -28,7 +28,7 @@ function escapeRegexChar(ch: string): string {
 }
 
 /** Compile a single glob pattern (posix `/` separated) into a full-match RegExp. */
-function globToRegex(pattern: string): RegExp {
+function globToRegex(pattern: string, foldsCase: boolean): RegExp {
   let out = "^";
   let i = 0;
   while (i < pattern.length) {
@@ -91,7 +91,7 @@ function globToRegex(pattern: string): RegExp {
     i++;
   }
   out += "$";
-  return new RegExp(out);
+  return new RegExp(out, foldsCase ? "i" : "");
 }
 
 /** Strip trailing unescaped spaces/tabs (preserving `\ `). */
@@ -106,8 +106,8 @@ function stripTrailingSpaces(line: string): string {
   return line.slice(0, end);
 }
 
-function parseRule(rawLine: string): CompiledRule | null {
-  const trimmed = stripTrailingSpaces(rawLine.replace(/\r$/, ""));
+function parseRule(rawLine: string, foldsCase: boolean): CompiledRule | null {
+  const trimmed = stripTrailingSpaces(rawLine.replace(/\r$/, "")).normalize("NFC");
   if (!trimmed) return null;
   if (trimmed.startsWith("#")) return null;
 
@@ -142,8 +142,12 @@ function parseRule(rawLine: string): CompiledRule | null {
     negated,
     dirOnly,
     anchored,
-    regex: globToRegex(pattern),
+    regex: globToRegex(pattern, foldsCase),
   };
+}
+
+function rulesOf(text: string, foldsCase = false): CompiledRule[] {
+  return text.split("\n").flatMap((line) => parseRule(line, foldsCase) ?? []);
 }
 
 function evaluateSinglePath(rules: readonly CompiledRule[], rel: string, isDir: boolean): boolean {
@@ -169,20 +173,17 @@ export const EMPTY_SYNC_IGNORE: SyncIgnoreMatcher = {
  * Compile a `.syncignore` file's text into a reusable matcher.
  * Evaluates ancestor directories top-down: once a parent directory is ignored,
  * its descendants are always ignored (matching `.gitignore` semantics).
+ * `foldsCase`: the disk takes "Private" and "private" for one name, so the
+ * rules do too. (The forms of one accented letter are always one.)
  */
-export function compileSyncIgnore(text: string): SyncIgnoreMatcher {
-  if (!text) return EMPTY_SYNC_IGNORE;
-  const rules: CompiledRule[] = [];
-  for (const line of text.split("\n")) {
-    const parsed = parseRule(line);
-    if (parsed) rules.push(parsed);
-  }
+export function compileSyncIgnore(text: string, foldsCase = false): SyncIgnoreMatcher {
+  const rules = rulesOf(text, foldsCase);
   if (!rules.length) return EMPTY_SYNC_IGNORE;
 
   return {
     ruleCount: rules.length,
     isIgnored(relPath: string, isDir = false): boolean {
-      const normalized = sanitizeRelPath(relPath);
+      const normalized = sanitizeRelPath(relPath.normalize("NFC"));
       if (!normalized) return false;
       const parts = normalized.split("/");
       // Check each ancestor directory first. If an ancestor directory is ignored,
@@ -197,4 +198,34 @@ export function compileSyncIgnore(text: string): SyncIgnoreMatcher {
       return evaluateSinglePath(rules, normalized, isDir);
     },
   };
+}
+
+/** Ignores what any of `lists` does. The first is the one in the folder. */
+export function anyIgnores(lists: readonly SyncIgnoreMatcher[]): SyncIgnoreMatcher {
+  return {
+    ruleCount: lists[0]?.ruleCount ?? 0,
+    isIgnored: (relPath, isDir) => lists.some((list) => list.isIgnored(relPath, isDir)),
+  };
+}
+
+/** The rules by which the list `now` may ignore less than `before`: those it
+ *  lacks, and the exceptions it adds. None: it ignores all that `before` did. */
+export function letOut(before: string, now: string): string[] {
+  const later = rulesOf(now);
+  const raws = later.map(({ raw }) => raw);
+  const out: string[] = [];
+  const kept = new Set<number>();
+  // The last rule that fits decides, so they are compared from the end.
+  let end = later.length;
+  for (const rule of rulesOf(before).reverse()) {
+    const at = raws.slice(0, end).lastIndexOf(rule.raw);
+    if (at >= 0) {
+      kept.add(at);
+      end = at;
+    } else if (!rule.negated) out.unshift(rule.raw);
+  }
+  later.forEach(({ raw, negated }, at) => {
+    if (at > end && negated && !kept.has(at)) out.push(raw);
+  });
+  return [...new Set(out)];
 }

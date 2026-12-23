@@ -123,12 +123,13 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/sound.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/sound.ts` },
   // The modules that make links: the Link widget, a styled run's
-  // `link(href)` and Markdown's links. The opener itself is read by the
+  // `link(href)`, Markdown's links and a web page's. The opener itself is read by the
   // presenting host's link service, not imported by the app.
   { service: "sdk/platform/link-opener.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/internal/widgets/link.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/styled-text.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/internal/markdown-runs.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/gui/internal/widgets/web-view.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/platform/clipboard.ts", binding: `${SERVICES}/clipboard.ts` },
   // The toolkit's file-drop targets read the externalFiles host service.
   { service: "sdk/gui/internal/drag-drop.ts", binding: `${SERVICES}/external-files.ts` },

@@ -13,7 +13,7 @@ export const WebView = defineClass("WebView", {
   module: "gui/content",
   wire: "gui/content.WebView",
   description:
-    "A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.",
+    "A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop; a link nobody listens for opens as one in a text does.",
   docs: '```wren\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({}).document("<h1>Hello</h1>")\npage.onLink {|e| System.print(e.href) }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty view.", { host: true }) },

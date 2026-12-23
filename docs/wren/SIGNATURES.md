@@ -581,7 +581,7 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 ## WebView (class is Widget, import "gui/content")
 
-A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.
+A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop; a link nobody listens for opens as one in a text does.
 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source` (Wren) — `source as String or Null`. Shows the page at an address (null: nothing).

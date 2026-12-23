@@ -383,7 +383,10 @@ export class DesktopWindowSystem {
 
   #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const record = this.#registrations.get(win);
-    if (!record?.active) return null;
+    // A closing window is on its way out: raising it, as the OS giving it the
+    // keyboard back asks, would keep it for good. Showing it again clears
+    // `closed` before it is raised.
+    if (!record?.active || windowSystem(win).frameState().closed) return null;
     const operation = ++this.#activationOperation;
     const ownsOperation = () => this.#current(record) && operation === this.#activationOperation;
     const group = this.members(win);

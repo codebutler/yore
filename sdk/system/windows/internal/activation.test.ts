@@ -838,3 +838,16 @@ test("a window that is closing is not activated as another goes: its close goes 
   system.dispose();
   scheduler.dispose();
 });
+
+test("a closing window the OS gives the keyboard to is not raised, and its close goes on", () => {
+  const scheduler = new ManualUiScheduler();
+  const system = new DesktopWindowSystem(scheduler, callbacks().value);
+  const a = fakeWindow({ app: "a" });
+  system.register(a.window);
+  const closing = system.prepareDetach(a.window);
+  expect(system.bringToFront(a.window)).toBeNull();
+  expect(a.window.frameState()).toMatchObject({ closed: true, active: false });
+  expect(closing?.current()).toBe(true);
+  system.dispose();
+  scheduler.dispose();
+});

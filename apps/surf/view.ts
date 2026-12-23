@@ -40,7 +40,7 @@ import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/g
 import { isMobile } from "../../sdk/system/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { getServers, onServersChanged } from "../../sdk/system/web.ts";
+import { getServers, onReady } from "../../sdk/system/web.ts";
 import type { ServerInfo } from "./store.ts";
 import { createSurfTabPosition, createSurfTabs, type SurfTabPosition } from "./tabs.ts";
 import {
@@ -796,7 +796,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
   // Live sidebar/server updates. Surf is multi-instance (each window has its
   // own subscription), so cleanup rides the view's own ownership root.
   onCleanup(
-    onServersChanged(() => {
+    onReady(() => {
       serversTick.set(serversTick.get() + 1);
     }),
   );

@@ -117,6 +117,11 @@ function stopAll() {
 // Lazy dial helper — Surf calls this on open so the network connect modal
 // appears when offline. Idempotent and non-throwing.
 export function ensureNetworkForBrowse() {
+  // Where the desktop's services are not this process's, the first who browses
+  // starts this one.
+  start().catch((e: unknown) => {
+    console.warn("[net-web] start failed:", e);
+  });
   const state = getState();
   if (state === "online" || state === "connecting") return;
   if (pendingEnsure) return;

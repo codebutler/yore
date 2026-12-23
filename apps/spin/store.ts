@@ -27,6 +27,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
+import { isPage, pageText } from "../../sdk/system/web/pages.ts";
 import { registerPageVmFactory, renderPage } from "../../sdk/system/web/render.ts";
 import { createVM } from "../../sdk/wren/index.ts";
 
@@ -215,9 +216,7 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
   const folders = entries
     .filter((e) => e.type === "folder")
     .sort((a, b) => a.name.localeCompare(b.name));
-  const files = entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const files = entries.filter(isPage).sort((a, b) => a.name.localeCompare(b.name));
   const nodes: TreeNode[] = [];
   const pages: PageRef[] = [];
   for (const f of folders) {
@@ -235,7 +234,8 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
 // Read a page's record (for the editor to load) — null if missing.
 export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    return (await vfsStat(path)) as FileEntry;
+    const entry = (await vfsStat(path)) as FileEntry;
+    return { ...entry, body: await pageText(entry) };
   } catch {
     return null;
   }

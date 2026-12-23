@@ -55,7 +55,7 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
-import { bothInputs, type RemoteInput } from "./remote-input.ts";
+import { bothInputs, isComposed, type RemoteInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -65,6 +65,12 @@ import {
   turnWait,
   waitWhileIdle,
 } from "../macos-app/loop-pacing.ts";
+
+/** The pointer's events: it moved, was pressed or let go, or the wheel turned. */
+const MOTION = 2;
+const WHEEL = 5;
+/** The pointer in a visitor's hand, in the colour of what is shared. */
+const VISITOR_COLOR = [80, 214, 162] as const;
 
 type NativeSkia = ReturnType<typeof createNativeSkiaFromBindings>;
 
@@ -93,8 +99,13 @@ export interface LinuxSurfaceSession {
   ): void;
   /** A press is taken back, where it is: nothing is clicked or dropped. */
   letGo(): void;
+  /** Writes text of a visitor's that no key made in the program that has the
+   *  keyboard. */
+  write(text: string): void;
   /** Someone who uses the desktop from another computer. */
-  readonly visitor: Pick<RemoteInput, "here" | "events" | "end">;
+  readonly visitor: Pick<RemoteInput, "here" | "events" | "end" | "active">;
+  /** The visitor moved the pointer there; it is one pointer. */
+  placePointer(x: number, y: number): void;
   /** Hands files dragged over a program on to it. */
   dragPaths(paths: readonly string[], x: number, y: number): boolean;
   /** Whether something is dragged between programs. */
@@ -347,7 +358,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   releases.push(() => {
     void externalDrop.dispose();
   });
-  const pointer = { x: 0, y: 0, known: false, stale: false };
+  /** `visitor`: somebody at another computer moved it last. */
+    const pointer = { x: 0, y: 0, known: false, stale: false, visitor: false };
   let session: LinuxSurfaceSession | null = null;
   let loopWait: ReturnType<NativeSkiaApp["installLoopWait"]> | null = null;
   try {
@@ -555,8 +567,16 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         if (from === "visitor") {
           // What fails is their visit, not the desktop.
           try {
-            if (event) dispatch(event);
-            else {
+            if (event && isComposed(event) && !host.renderer.editingTarget())
+              running.write(event.text);
+            else if (event) {
+              const [kind = 0, , x = 0, y = 0] = event.values;
+              if (kind >= MOTION && kind <= WHEEL) {
+                pointer.visitor = true;
+                running.placePointer(x, y);
+              }
+              dispatch(event);
+            } else {
               running.letGo();
               input.cancel();
             }
@@ -576,7 +596,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           unshown = true;
           continue;
         }
+        const [kind = 0] = event.values;
+        if (kind >= MOTION && kind <= WHEEL) pointer.visitor = false;
         dispatch(event);
+      }
+      if (pointer.visitor && !running.visitor.active()) {
+        pointer.visitor = false;
+        pointer.stale = true;
       }
       // Before it draws, which may take a while.
       if (busy) running.flush();
@@ -608,6 +634,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
             (typeof shape === "string" && shape !== "none"
               ? (nativeCursorArtwork(artwork, shape, scheme()) ?? shape)
               : shape),
+          pointer.visitor ? VISITOR_COLOR : undefined,
         );
       }
       parts?.mark("the pointer's picture");

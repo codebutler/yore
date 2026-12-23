@@ -21,7 +21,7 @@ import {
   MAX_PIXELS,
   parseRemoteInput,
 } from "../../../sdk/net/remote-desktop/internal/protocol.ts";
-import type { RemoteInput } from "./remote-input.ts";
+import { toldSize, type RemoteInput } from "./remote-input.ts";
 import type { PictureTrack, ScreenPixels } from "./screen-pixels.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
 import { createVisitors, type Visitors } from "./visitors.ts";
@@ -182,6 +182,7 @@ export async function openVisitPort(options: {
     reading = false;
     // What a new one keeps begins with a whole picture.
     if (to === line && mine === track) {
+      const told = toldSize(area);
       if (taken)
         say(
           {
@@ -189,9 +190,8 @@ export async function openVisitPort(options: {
             width: taken.width,
             height: taken.height,
             parts: taken.parts.map(({ x, y, width, height }) => [x, y, width, height]),
-            // A scale may leave part of a pixel; what is said is whole ones.
-            logicalWidth: Math.round(area.width),
-            logicalHeight: Math.round(area.height),
+            logicalWidth: told.width,
+            logicalHeight: told.height,
           },
           taken.data,
         );

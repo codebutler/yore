@@ -12,6 +12,7 @@ use smithay::wayland::input_method::{
     InputMethodHandler, InputMethodKeyboardUserData, InputMethodManagerGlobalData,
     InputMethodManagerState, InputMethodPopupSurfaceUserData, PopupSurface,
 };
+use smithay::wayland::text_input::TextInputSeat;
 
 use super::{Kind, Role, State, surfaces};
 
@@ -38,6 +39,21 @@ impl State {
     /// The surface the text cursor is on.
     fn composing_on(popup: &PopupSurface) -> Option<WlSurface> {
         popup.get_parent().map(|parent| parent.surface.clone())
+    }
+
+    /// Writes `text` in the text field the keyboard is on, as an input method
+    /// does. False when the program has not said that it has one.
+    pub(super) fn write_text(&mut self, text: &str) -> bool {
+        let field = self.seat.text_input();
+        let mut written = false;
+        field.with_active_text_input(|field, _| {
+            field.commit_string(Some(text.into()));
+            written = true;
+        });
+        if written {
+            field.done(false);
+        }
+        written
     }
 
     /// Asks for the room the list has.

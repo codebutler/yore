@@ -1240,6 +1240,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               // What only watches the input forgets the press too.
               observed.event({ values: Float64Array.of(10) });
             },
+            placePointer: (x, y) => {
+              options.display?.placePointer(x, y);
+            },
+            write: (text) => {
+              made.write(text);
+            },
             typing: () => lock.locked(),
             flush: () => {
               made.flush();

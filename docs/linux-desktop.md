@@ -410,6 +410,29 @@ text at once. PAM's questions are asked one after another, as greetd passes them
 on. Only who was let in is remembered. It is installed and
 not switched on (`yore-login-screen`, below).
 
+**Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
+Porthole, and lets it be used from there once the user agrees. Two processes do it:
+- `yore-netd` (`linux-netd/remote-desktop.ts`) has the network, the peer's proof, the
+  switch and who is always let in, and encodes the pictures. Off, it is not in the
+  room at all. `computer.yore.RemoteDesktop` is how Settings reads and changes it;
+  nothing that gives more is taken while somebody uses the desktop from afar.
+- The desktop gives the picture and takes the input over a socket of its own
+  (`visit.sock`, `visit-port.ts`), which it opens to nobody but the installed
+  `yore-netd`. It asks the user (`visit-question.ts`: one question at a time, with
+  the peer's name and short key; Enter does not agree), has the tray icon, and
+  feeds a visitor's keys and pointer in where a keyboard's come in
+  (`remote-input.ts`), so the lock and the shortcuts hold for them too.
+
+A key, press or wheel at the computer itself takes the desktop back at once.
+Locking, the screen saver and logging off end a visit. While the desktop asks for a
+password or shows one, a visitor sees neither it nor anything else and can only
+cancel the question (`visitor-gate.ts`); a password field in another program's
+window is not known from any other. Whoever is sent away is asked about the next
+time, "Always Allow" or not. A visitor sees the main monitor. Only what the renderer
+says has changed is read back, sent and compared (`ScreenPixels.track`), and a
+desktop larger than the protocol takes (4096 pixels a side, 8 megapixels) is made
+smaller. While a visitor moves the pointer it is green.
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's
@@ -883,7 +906,11 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
+- Sharing `~/Site` or a shell with neighbors: only files and the desktop are.
+- Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
+  pointer. A letter goes to a program by its place on the keyboard, so a visitor
+  with another layout types this computer's; an accent put together, or an emoji,
+  reaches only programs that say they have a text field.
 - YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.

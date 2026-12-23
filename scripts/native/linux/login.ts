@@ -292,7 +292,9 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             return false;
           },
           // Nobody uses the login screen from another computer.
-          visitor: { here() {}, events: () => [], end() {} },
+          visitor: { here() {}, events: () => [], end() {}, active: () => false },
+          placePointer() {},
+          write() {},
           letGo() {},
           typing: () => false,
           key({ evdev, down }, route) {

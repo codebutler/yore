@@ -318,6 +318,9 @@ export interface LinuxClients {
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
   /** What is dragged goes nowhere. */
   letGo(): void;
+  /** Writes text no key makes where the program that has the keyboard takes
+   *  it; one that has not said that it has a text field gets none. */
+  write(text: string): void;
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
@@ -1719,6 +1722,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
+    write(text) {
+      server.write(text);
+    },
     dragFiles(paths) {
       if (!paths.length || dragging) return false;
       dragging = { files: true, own: paths };

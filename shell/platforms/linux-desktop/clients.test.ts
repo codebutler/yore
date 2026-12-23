@@ -169,6 +169,7 @@ function rig() {
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
+      write: (text) => calls.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },

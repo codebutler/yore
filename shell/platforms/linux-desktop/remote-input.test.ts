@@ -6,7 +6,7 @@ import {
   sdlKeyOf,
 } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { EVDEV_CODES } from "./evdev-codes.ts";
-import { bothInputs, createRemoteInput, type RemoteInput } from "./remote-input.ts";
+import { bothInputs, createRemoteInput, isComposed, toldSize, type RemoteInput } from "./remote-input.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
@@ -183,6 +183,26 @@ test("the keys that compose a word are not typed too", () => {
   key("up", "KeyN", "n");
   remote.input.text("に");
   expect(heard()).toEqual(["preedit に", "text に"]);
+});
+
+test("a desktop larger than the protocol takes is told smaller, and a place on it found again", () => {
+  expect(toldSize({ width: 5120, height: 1440 })).toEqual({ width: 4096, height: 1152 });
+  expect(toldSize({ width: 1280.4, height: 720 })).toEqual({ width: 1280, height: 720 });
+});
+
+test("text no key made is known from what a key typed", () => {
+  const composed = () =>
+    Array.from(remote.events()).flatMap((event) => (event?.text ? [isComposed(event)] : []));
+  key("down", "KeyA", "a");
+  remote.input.text("a");
+  remote.input.text("\u{1f642}");
+  // An accent waits for its letter: neither key is typed.
+  key("down", "Quote", "Dead");
+  remote.input.text("é");
+  expect(composed()).toEqual([false, true, true]);
+  key("down", "Quote", "Dead");
+  key("up", "Quote", "Dead");
+  expect(heard()).toEqual([]);
 });
 
 test("a keyboard on a screen, which has no places, still has Enter", () => {

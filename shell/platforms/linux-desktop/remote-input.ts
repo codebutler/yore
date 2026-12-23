@@ -9,12 +9,15 @@ import type {
 import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
 import { sdlKeyOf } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { MAX_DISPLAY_WIDTH } from "../../../sdk/net/remote-desktop/internal/protocol.ts";
 import { EVDEV_CODES } from "./evdev-codes.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
 
 const SLOTS = 20;
 const [MOTION, PRESS, RELEASE, WHEEL, KEY_DOWN, KEY_UP, TEXT, PREEDIT] = [2, 3, 4, 5, 6, 7, 8, 9];
 const FINGER = 39;
+/** Where a text says that no key made it. */
+const COMPOSED = 4;
 /** Not the number of a finger on a screen here. */
 const FIRST_FINGER = 100;
 const FINGER_PHASES = { down: 1, move: 2, up: 3, cancel: 4 } as const;
@@ -31,6 +34,21 @@ const BUTTONS = [
 /** Caps, Num and Scroll Lock. Each keyboard has its own: the one here has
  *  lamps for them, which a visitor's key would leave wrong. */
 const LOCKS: ReadonlySet<number> = new Set([58, 69, 70]);
+
+/** Whether an event is text that no key of the visitor's made: an accent put
+ *  together, an emoji. A program hears the keys, and never this. */
+export const isComposed = ({ values }: Pick<NativeSkiaEvent, "values">): boolean =>
+  values[0] === TEXT && values[COMPOSED] === 1;
+
+/** The size of the desktop as a visitor is told it, and gives places in: whole
+ *  numbers, and no more than the protocol takes. */
+export function toldSize({ width, height }: { readonly width: number; readonly height: number }) {
+  const less = Math.min(1, MAX_DISPLAY_WIDTH / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * less)),
+    height: Math.max(1, Math.round(height * less)),
+  };
+}
 
 /** An event; or null, for a press that is taken back. */
 export type RemoteEvent = NativeSkiaEvent | null;
@@ -89,6 +107,8 @@ export function createRemoteInput(options: {
   /** The held keys, by the kernel's numbers. */
   const keys = new Map<number, { readonly code: string; readonly slots: Record<number, number> }>();
   const fingers = new Map<number, { x: number; y: number }>();
+  /** What the last key pressed types, until it is heard as text. */
+  let typed = "";
   let buttons = 0;
   let pointer: { x: number; y: number } | null = null;
 
@@ -114,9 +134,12 @@ export function createRemoteInput(options: {
     return true;
   };
   const place = ({ x, y }: { readonly x: number; readonly y: number }) => {
-    const { left, top, width, height } = options.area();
-    const within = (at: number, size: number) => Math.min(Math.max(at, 0), size - 1);
-    return { x: left + within(x, width), y: top + within(y, height) };
+    const area = options.area();
+    const { left, top, width, height } = area;
+    const told = toldSize(area);
+    const within = (at: number, size: number, is: number) =>
+      Math.min(Math.max((at * size) / is, 0), size - 1);
+    return { x: left + within(x, width, told.width), y: top + within(y, height, told.height) };
   };
 
   function* move(sample: Pick<DesktopPointerSample, "x" | "y" | "modifiers">) {
@@ -219,8 +242,9 @@ export function createRemoteInput(options: {
           if (!/^(Meta|Shift|Control|Alt)/.test(held)) yield* released(other, modifiers);
       return;
     }
-    // What is being composed there comes as text once it is done.
-    if (sample.composing) return;
+    // What is being composed there comes as text once it is done; an accent
+    // that waits for its letter is part of it.
+    if (sample.composing || sample.key === "Dead" || sample.key === "Process") return;
     const key = sdlKeyOf(code, sample.key);
     const slots = {
       6: key?.keycode ?? 0,
@@ -228,6 +252,7 @@ export function createRemoteInput(options: {
       13: evdev,
       14: key?.location ?? 0,
     };
+    typed = sample.key === "Enter" ? "\n" : sample.key;
     const again = keys.has(evdev);
     keys.set(evdev, { code, slots });
     yield event(KEY_DOWN, { ...slots, 8: modifiers, 9: again ? 1 : 0 });
@@ -301,6 +326,11 @@ export function createRemoteInput(options: {
         if (next.type === "pointer") yield* pointed(next.sample);
         else if (next.type === "wheel") yield* turned(next.sample);
         else if (next.type === "key") yield* keyed(next.sample);
+        else if (next.event.values[0] === TEXT) {
+          const { text } = next.event;
+          yield event(TEXT, { [COMPOSED]: text === typed ? 0 : 1 }, text);
+          typed = "";
+        }
         else yield next.event;
       }
     },

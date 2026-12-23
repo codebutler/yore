@@ -14,7 +14,7 @@ export function create() {
   return {
     show(): void {},
     hide(): void {
-      for (const window of getAllInstanceWindows(APP)) hideWindowGroup(window);
+      for (const win of getAllInstanceWindows(APP)) hideWindowGroup(win);
     },
     isVisible: () => isAppWindowVisible(APP),
     /** Answers at once: the program asks for itself what there is to ask. */

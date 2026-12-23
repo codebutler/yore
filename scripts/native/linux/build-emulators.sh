@@ -4,8 +4,8 @@
 #   build-emulators.sh <folder they go to> <executor|…>…
 # Each is packaging/arch/<name>, built in the build container. Its source and
 # what is compiled stay in the volume yore-emulator-build for the next time;
-# remove it with `docker volume rm`. Nothing publishes them yet: publish.ts
-# knows only yore-desktop and yore-repository.
+# remove it with `docker volume rm`. repository/publish.ts builds and
+# publishes them.
 #   EMULATOR_SOURCE=<checkout>  build that one from there, at its own commit
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"

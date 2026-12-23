@@ -178,6 +178,7 @@ export const ICON_ASSETS = {
   article: "img/icons/pixelarticons/article.svg",
   bookmark: "img/icons/pixelarticons/bookmark.svg",
   folder: "img/icons/pixelarticons/folder.svg",
+  "folder-plus": "img/icons/pixelarticons/folder-plus.svg",
   home: "img/icons/pixelarticons/home.svg",
   toolcase: "img/icons/pixelarticons/tool-case-sharp.svg",
   sunglasses: "img/icons/pixelarticons/sunglasses.svg",

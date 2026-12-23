@@ -50,7 +50,7 @@ const ICON = 48;
 /** Two of its columns, and the rule beside them. */
 const LEFT = 2 * fileTileWidth(ICON) + 8 + 14 + 1;
 const icon = (name: IconName, size = 20) => new Icon(name).w(size).h(size).flexNone();
-const say = (text: string) => new Text(text).size(14).foreground(fg(0.8)).grow().minW(0);
+const say = (text: string) => new Text(text).size(14).foreground(fg(0.8));
 const button = (label: string, press: () => void) => new Button(label).minW(0).onClick(press);
 const line = () => new Box().flexRow().items("center").gap(8);
 
@@ -250,7 +250,7 @@ function chooserView(cx: ViewCx) {
     };
     const quit = button("Cancel", cancel);
     const box = new Box().flexCol().gap(8);
-    const ask = (asked: NearbyQuestion, name: string, verb: string, more: Widget) => {
+    const ask = (asked: NearbyQuestion, name: string, verb: string, ...more: Widget[]) => {
       const typed = new Input().ariaLabel(name).placeholder(name).grow().minW(0);
       const isEmpty = signal(true);
       const byItself = new Checkbox("Join by itself next time").checked(true).grow();
@@ -267,7 +267,7 @@ function chooserView(cx: ViewCx) {
       const isPassword = asked.kind === "password";
       return box.children([
         ...(why === null ? [] : [new Text(why).size(14).foreground(danger()).role("status")]),
-        line().children([typed, more]),
+        line().children([typed, ...more]),
         line().children([
           isPassword ? byItself : new Box().grow(),
           quit,
@@ -307,7 +307,6 @@ function chooserView(cx: ViewCx) {
           question,
           question.digits ? "The number it shows" : "The code it shows, or came with",
           "OK",
-          new Box(),
         );
       case "type-there": {
         const { code, typed } = question;
@@ -362,13 +361,17 @@ function chooserView(cx: ViewCx) {
               : thing.known
                 ? "Connecting…"
                 : "Hold its button until the light blinks. Keep it close.",
-          ),
+          )
+            .grow()
+            .minW(0),
           quit,
         ]),
       );
     const row = line();
-    if (why !== null) row.child(new Text(why).size(14).foreground(danger()).grow().role("status"));
-    else if (thing.wired) row.child(say(thing.builtIn ? "It is built in." : "It is plugged in."));
+    if (why !== null)
+      row.child(new Text(why).size(14).foreground(danger()).grow().minW(0).role("status"));
+    else if (thing.wired)
+      row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
     else row.child(new Box().grow());
     if (can.includes("forget"))
       row.child(

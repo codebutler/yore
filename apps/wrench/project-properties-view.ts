@@ -550,6 +550,7 @@ export function projectPropertiesBody(
     set: (value: string) => void,
   ) =>
     new Input()
+      .flexNone()
       .w(width)
       .value(value)
       .placeholder(hint)
@@ -586,7 +587,7 @@ export function projectPropertiesBody(
             .flexRow()
             .gap(6)
             .children([
-              actionField(m.ext, 130, "Offered on extensions", "zip, tar", (v) => (m.ext = v)),
+              actionField(m.ext, 136, "Offered on extensions", "zip, tar", (v) => (m.ext = v)),
               actionField(m.type, 60, "Offered on file type", "type", (v) => (m.type = v)),
               actionField(m.under, 124, "Offered in folder", "in /Folder", (v) => (m.under = v)),
               removeButton("Remove these files", () => {
@@ -664,6 +665,22 @@ export function projectPropertiesBody(
       r.value = next;
       syncCredits();
     };
+    const creditField = ({ key, label, width, hint }: (typeof CREDIT_FIELDS)[number]) =>
+      new Input()
+        .flexNone()
+        .w(width)
+        .value(credit[key] ?? "")
+        .placeholder(hint)
+        .ariaLabel(label)
+        .onInput((raw) => {
+          const typed = raw.trim();
+          if (typed || key === "name" || key === "license") {
+            change({ ...credit, [key]: typed });
+            return;
+          }
+          const { [key]: _, ...rest } = credit;
+          change(rest);
+        });
     const text = new TextArea()
       .w(342)
       .h(64)
@@ -680,27 +697,12 @@ export function projectPropertiesBody(
       .gap(6)
       .children([
         new Box()
-          .flexRow()
-          .wrap()
+          .flexCol()
           .gap(6)
           .w(342)
           .children([
-            ...CREDIT_FIELDS.map(({ key, label, width, hint }) =>
-              new Input()
-                .w(width)
-                .value(credit[key] ?? "")
-                .placeholder(hint)
-                .ariaLabel(label)
-                .onInput((raw) => {
-                  const typed = raw.trim();
-                  if (typed || key === "name" || key === "license") {
-                    change({ ...credit, [key]: typed });
-                    return;
-                  }
-                  const { [key]: _, ...rest } = credit;
-                  change(rest);
-                }),
-            ),
+            new Box().flexRow().gap(6).children(CREDIT_FIELDS.slice(0, 3).map(creditField)),
+            ...CREDIT_FIELDS.slice(3).map(creditField),
             text,
           ]),
         remove,
@@ -1103,7 +1105,7 @@ export function projectPropertiesBody(
         "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
       ),
       note(
-        "An app that only shows files (an archive viewer) never makes or writes one: no drafts, Save… or Undo. Its files are the ones in Manifest ▸ Opens files and Open With only, the form reads this.document.path itself, and a launch with no file shows the Open dialog.",
+        "An app that only shows files (a viewer) never makes or writes one: no drafts, Save… or Undo. Its files are the ones in Manifest ▸ Opens files and Open With only, the form reads this.document.path itself, and a launch with no file shows the Open dialog.",
       ),
       row("Export", docExports),
       row("YoreLink", docShare),

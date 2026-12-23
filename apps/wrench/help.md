@@ -2620,7 +2620,7 @@ import "system/files" for Files
 
 Program.onFileAction {|e|
   if (e.action == "count") {
-    System.print("%(Files.read(e.path).count) characters")
+    System.print("%(Files.readText(e.path).count) characters")
   }
 }
 ```

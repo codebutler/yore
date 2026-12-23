@@ -10,10 +10,10 @@
 // (scripts/native/scriptc/standalone/service-bindings.ts): each is given
 // the host (`SingleAppHost`) and binds one seam or fills one host service.
 // The host services a binding may fill (outside drops, floating dock
-// panels) are attached here as delegates over slots, because a UI
+// panels, a web engine) are attached here as delegates over slots, because a UI
 // environment takes its host services once, before any binding runs. One
-// no binding filled, the engine sessions (the macOS app has none) and PDF
-// documents without the PDF binding's engine fail with "… is not available
+// no binding filled, an engine no binding gave (the macOS app has none) and
+// PDF documents without the PDF binding's engine fail with "… is not available
 // in a standalone app".
 
 import { bindSeam } from "../seams.ts";
@@ -27,6 +27,7 @@ import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import {
   attachHostServices,
   type DockFloatHost,
@@ -83,6 +84,8 @@ import { boundFileHost, desktopWindowHost, storageWidgetState } from "../../core
 export interface SingleAppHostServices {
   readonly externalFiles: ExternalFileHost;
   readonly dockFloat: DockFloatHost;
+  /** Engines beside the app's own answer, which says there are none. */
+  readonly engines: Pick<SessionHost, "engine" | "webContent">;
 }
 
 /** What a binding is given: the app's environment and platform, and what
@@ -103,6 +106,9 @@ export interface SingleAppHost {
    *  it too (the PDF engine). Absent where it is linked into the executable
    *  (ScriptC). */
   readonly ffiLibrary?: string;
+  /** Canvases that show pictures made elsewhere in this process, where the
+   *  presenting host draws them (Linux). */
+  readonly pictures?: MadePictures;
   /** The sound output, opened on first use (the presenting host owns and
    *  closes it); null when the host has none. */
   readonly audio: (() => NativeAudioOutput) | null;
@@ -172,22 +178,28 @@ function noPdfEngine(platform: StandalonePlatform): PdfEngine {
   return { open: missing, rasterize: missing, textRuns: missing };
 }
 
-/** A packaged app has no engines: an EngineSurface or WebView starts, and
- *  shows the standalone message where it shows a failure. PdfPages opens
+/** A packaged app has the engines a binding gave it (Linux's web engine).
+ *  Any other EngineSurface or WebView starts, and shows the standalone
+ *  message where it shows a failure. PdfPages opens
  *  documents with the PDF engine the app's PDF binding bound (PDFium,
  *  services/pdf.ts) — the same one the Skia page draws with (`pdfEngine()`,
  *  skia-pdf-pages.ts) — and says it is not available without one. */
-function standaloneSessions(platform: StandalonePlatform): SessionHost {
+function standaloneSessions(
+  platform: StandalonePlatform,
+  engines: () => SingleAppHostServices["engines"] | null,
+): SessionHost {
   const none = noPdfEngine(platform);
   return {
-    engine: (kind) => ({
-      label: kind,
-      start: () => Promise.reject(standaloneError(`The ${kind} engine`, platform)),
-    }),
-    webContent: () => ({
-      label: "Web pages",
-      start: () => Promise.reject(standaloneError("Showing web pages", platform)),
-    }),
+    engine: (kind) =>
+      engines()?.engine(kind) ?? {
+        label: kind,
+        start: () => Promise.reject(standaloneError(`The ${kind} engine`, platform)),
+      },
+    webContent: () =>
+      engines()?.webContent() ?? {
+        label: "Web pages",
+        start: () => Promise.reject(standaloneError("Showing web pages", platform)),
+      },
     pdf: () => (pdfEngineBound() ? pdfEngine() : none),
   };
 }
@@ -198,7 +210,8 @@ function hostServiceSlots(platform: StandalonePlatform) {
   const slots: {
     externalFiles: ExternalFileHost | null;
     dockFloat: DockFloatHost | null;
-  } = { externalFiles: null, dockFloat: null };
+    engines: SingleAppHostServices["engines"] | null;
+  } = { externalFiles: null, dockFloat: null, engines: null };
   const externalFiles: ExternalFileHost = {
     import: (files) =>
       slots.externalFiles
@@ -222,7 +235,11 @@ function hostServiceSlots(platform: StandalonePlatform) {
     },
   };
   return {
-    services: { externalFiles, dockFloat },
+    services: {
+      externalFiles,
+      dockFloat,
+      sessions: standaloneSessions(platform, () => slots.engines),
+    },
     provide<K extends keyof SingleAppHostServices>(
       service: K,
       value: SingleAppHostServices[K],
@@ -286,7 +303,6 @@ export async function createSingleAppRuntime(
         files: boundFileHost,
         widgetState: storageWidgetState,
         ...slots.services,
-        sessions: standaloneSessions(platformName),
       });
     releases.push(installDesktopEnvironment(environment));
     // A fault shows the crash screen, whose Restart is the platform's.

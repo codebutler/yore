@@ -36,9 +36,9 @@
 // |                                 |   come with every package's launcher) |
 // | bindGeneratedBindingsSource,    | wren (a TypeScript app that runs      |
 // |   wrenWorkers                   |   scripts; Bun builds only)           |
-// | sessions host service (engines, | none: the runtime's own sessions say  |
-// |   web content)                  |   "… is not available in a standalone |
-// |                                 |   app" (the Mac app has no engines)   |
+// | sessions host service (engines, | web-engine: Linux only (WebKit). The  |
+// |   web content)                  |   runtime's own sessions say "… is    |
+// |                                 |   not available in a standalone app"  |
 // | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
 // |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
@@ -168,6 +168,17 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/platform/now-playing.ts",
     binding: "shell/platforms/linux-app/services/now-playing.ts",
+    linuxOnly: true,
+  },
+  // Surf's pages, and any app's WebView.
+  {
+    service: "sdk/gui/internal/widgets/engine-surface.ts",
+    binding: "shell/platforms/linux-app/services/web-engine.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/gui/internal/widgets/web-view.ts",
+    binding: "shell/platforms/linux-app/services/web-engine.ts",
     linuxOnly: true,
   },
   // The services that start a module worker of their own (a disc's verify

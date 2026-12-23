@@ -4,6 +4,7 @@
 // elsewhere, and here a program of the system's.
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as chooser } from "./chooser/manifest.ts";
+import { manifest as dosbox } from "./dosbox/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
 import { manifest as settingsDisplays } from "./settings-displays/manifest.ts";
 import { manifest as settingsKeyboard } from "./settings-keyboard/manifest.ts";
@@ -17,6 +18,7 @@ import { manifest as wallpaper } from "./wallpaper/manifest.ts";
 
 export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   chooser,
+  dosbox,
   "file-picker": filePicker,
   "settings-displays": settingsDisplays,
   "settings-keyboard": settingsKeyboard,

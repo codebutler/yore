@@ -664,6 +664,15 @@ export const CREDITS = {
     note: "Distributed under the GNU General Public License v2.0 with no warranty. Off-thread WebAssembly patches are documented in vendor/doom/SOURCE.md.",
     licenseFiles: [GPL_2_FILE],
   },
+  /** The system's own package, which has its licence. */
+  dosboxProgram: {
+    name: "DOSBox",
+    version: "0.74-3",
+    description: "x86 DOS emulator, from this system's software repositories.",
+    license: "GPL-2.0-or-later",
+    copyright: "Copyright (C) The DOSBox Team",
+    url: "https://www.dosbox.com/",
+  },
   dosbox: {
     name: "DOSBox & js-dos",
     version: "6.22",

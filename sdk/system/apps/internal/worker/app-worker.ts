@@ -1233,6 +1233,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
         keepAlive() {
           return () => {};
         },
+        isKept: () => false,
       };
     },
     appWindows: (id) => {

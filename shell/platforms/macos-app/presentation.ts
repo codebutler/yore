@@ -331,7 +331,7 @@ export async function presentPackage(
             openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
             if (waited) {
               await openRequests.idle();
-              if (owner.hasWindow()) return;
+              if (owner.hasWindow() || owner.isKept()) return;
               openDebug("nothing opened: the app opens by itself");
             }
             if (root.opensByItself?.() ?? true) await owner.openApp();

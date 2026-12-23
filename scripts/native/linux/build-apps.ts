@@ -227,8 +227,9 @@ async function buildLinuxApp(id: string, lib: string, sources?: string): Promise
     }
     stageBundleAssets(repository, resources, runTimeModules([...workers.keys()]));
     // A vendored engine goes whole: its own files name each other (a game's
-    // data, a second module), which no reading of the app's code finds.
-    for (const name of existsSync(join(resources, "vendor"))
+    // data, a second module), which no reading of the app's code finds. A program
+    // of the desktop's own runs the system's engine, and names what else it needs.
+    for (const name of !(id in LINUX_PROGRAMS) && existsSync(join(resources, "vendor"))
       ? readdirSync(join(resources, "vendor"))
       : [])
       cpSync(join(repository, "vendor", name), join(resources, "vendor", name), {

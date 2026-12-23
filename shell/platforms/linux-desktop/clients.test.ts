@@ -587,6 +587,21 @@ test("closing a window closes nothing its program still has a use for", async ()
   expect(asked(calls)).toEqual(["asked 1 to close", "asked 11 to close", "asked 21 to close"]);
 });
 
+test("two windows closed one after the other each take their palette along", async () => {
+  const { calls, say, appear, make, closing } = rig();
+  for (const id of [1, 2, 3, 4]) appear(id, 1);
+  await make();
+  say(child(3, 1), child(4, 2));
+  calls.length = 0;
+  for (const id of [1, 2]) {
+    closing.get(`wayland-${String(id)}`)?.();
+    say({ type: "destroyed", id });
+    await Bun.sleep(300);
+  }
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls).slice(2)).toEqual(["asked 3 to close", "asked 4 to close"]);
+});
+
 test("a window that was kept after all takes nothing along when it goes later", async () => {
   const { calls, say, appear, make, closing, keys } = rig();
   for (const id of [1, 2]) appear(id);

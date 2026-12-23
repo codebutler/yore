@@ -778,6 +778,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** Those whose window went, of all that went lately: none of them is another
+   *  window for the rest. */
+  const leftOver = new Set<Toplevel>();
   /** The windows that belonged to one the user closed are asked to close too:
    *  those that are left over once their program has had time to give them to
    *  another window, and has no other. Its program may say no. */
@@ -786,17 +789,19 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // all that is unsaved in it.
     const left = orphans.filter((each) => each.pid !== server.x11Speaker());
     if (!left.length) return;
+    for (const each of left) leftOver.add(each);
     setTimeout(() => {
       if (disposed) return;
-      const alone = left.filter((each) => toplevels.get(each.id) === each && !each.parent);
+      for (const each of leftOver)
+        if (toplevels.get(each.id) !== each || each.parent) leftOver.delete(each);
       const leadOf = (top: Toplevel): Toplevel => {
         let lead = top;
         for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
         return lead;
       };
-      const others = [...toplevels.values()].filter((each) => !alone.includes(leadOf(each)));
-      for (const each of alone) {
-        if (others.some((other) => other.pid === each.pid)) continue;
+      const others = [...toplevels.values()].filter((each) => !leftOver.has(leadOf(each)));
+      for (const each of left) {
+        if (!leftOver.has(each) || others.some((other) => other.pid === each.pid)) continue;
         each.closing = Infinity;
         server.close(each.id);
       }

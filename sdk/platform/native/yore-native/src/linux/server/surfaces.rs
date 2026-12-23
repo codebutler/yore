@@ -13,7 +13,7 @@ use smithay::desktop::utils::bbox_from_surface_tree;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
 use smithay::reexports::wayland_server::protocol::wl_shm::Format;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle};
+use smithay::utils::{Buffer as BufferCoord, Logical, Point, Rectangle, Size};
 use smithay::wayland::compositor::{
     RectangleKind, SurfaceAttributes, SurfaceData, TraversalAction, with_states,
     with_surface_tree_upward,
@@ -155,6 +155,15 @@ fn walk(surface: &WlSurface, mut each: impl FnMut(&SurfaceData, Point<i32, Logic
     );
 }
 
+/// Whether `regions`, where a client says its surface is opaque, is all of it.
+/// Its picture may have alpha there all the same (a game that blends its water
+/// writes it), which is not to be seen through.
+fn covers(regions: &[Rectangle<i32, Logical>], size: Size<i32, Logical>) -> bool {
+    Rectangle::from_size(size)
+        .subtract_rects(regions.iter().copied())
+        .is_empty()
+}
+
 /// Uploads every buffer of the tree that changed since it was last uploaded.
 pub fn upload(surface: &WlSurface, state: &mut State) {
     let mut uploaded = false;
@@ -196,6 +205,8 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
         return Ok(false);
     }
     let damage = data.damage_since(kept.commit);
+    let regions = data.opaque_regions().unwrap_or_default();
+    let said = data.view().is_some_and(|view| covers(regions, view.dst));
     let buffer: &WlBuffer = buffer;
     if let Ok(shared) = get_dmabuf(buffer) {
         let buffers = state.gpu_buffers.as_mut().ok_or("no GPU buffers here")?;
@@ -204,15 +215,18 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
             kept.number = number(&picture, state);
             kept.picture = Some(picture);
         }
-        kept.opaque = !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
+        kept.opaque =
+            said || !has_alpha(smithay::backend::allocator::Buffer::format(shared).code);
         kept.commit = Some(commit);
         return Ok(true);
     }
     let (width, height, format, opaque, pixel) = describe(buffer)?;
-    let fresh = kept.picture.as_ref().is_none_or(|picture| {
+    let opaque = opaque || said;
+    let mut whole = opaque != kept.opaque;
+    if kept.picture.as_ref().is_none_or(|picture| {
         (picture.width, picture.height, picture.format) != (width, height, format)
-    });
-    if fresh {
+    }) {
+        whole = true;
         let picture = Rc::new(Picture::new(width, height, format)?);
         kept.number = number(&picture, state);
         kept.picture = Some(picture);
@@ -223,7 +237,7 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
         return Ok(false);
     };
     let all = [(0, 0, width, height)];
-    let rects: Vec<_> = if fresh {
+    let rects: Vec<_> = if whole {
         all.to_vec()
     } else {
         let bounds = Rectangle::from_size((width, height).into());
@@ -234,14 +248,17 @@ fn upload_one(states: &SurfaceData, state: &mut State) -> Result<bool, String> {
             .collect()
     };
     if let Some(pixel) = pixel {
-        unsafe { picture.upload(pixel.as_ptr().cast(), 4, all.into_iter()) }?;
+        unsafe { picture.upload(pixel.as_ptr().cast(), 4, &all) }?;
         return Ok(true);
     }
     with_buffer_contents(buffer, |memory, length, data| {
         let start = covered(length, data)?;
-        unsafe { picture.upload(memory.add(start).cast(), data.stride, rects.into_iter()) }
+        unsafe { picture.upload(memory.add(start).cast(), data.stride, &rects) }
     })
     .map_err(|error| error.to_string())??;
+    if opaque {
+        picture.fill_alpha(&rects)?;
+    }
     Ok(true)
 }
 
@@ -375,5 +392,16 @@ mod tests {
         // Less than its window, or nothing at all.
         assert_eq!(past(window, Some(rect(30, 30, 10, 10))), [0; 4]);
         assert_eq!(past(window, None), [0; 4]);
+    }
+
+    #[test]
+    fn a_surface_is_opaque_when_its_client_says_so_of_all_of_it() {
+        let rect = |x, y, w, h| Rectangle::new((x, y).into(), (w, h).into());
+        let size = (640, 400).into();
+        assert!(covers(&[rect(0, 0, 640, 400)], size));
+        assert!(covers(&[rect(0, 0, 640, 100), rect(0, 100, 640, 300)], size));
+        // Rounded corners, or nothing said.
+        assert!(!covers(&[rect(0, 8, 640, 392), rect(8, 0, 624, 8)], size));
+        assert!(!covers(&[], size));
     }
 }

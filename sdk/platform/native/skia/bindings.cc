@@ -2504,7 +2504,10 @@ uint32_t yore_skia_borrow_gl_texture(uint32_t hostH, uint32_t texture, uint32_t 
     auto backend = GrBackendTextures::MakeGL(width, height, skgpu::Mipmapped::kNo, info);
     auto image = SkImages::BorrowTextureFrom(
         host->gpu(), backend, bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin,
-        format == 0x93A1 /* GL_BGRA8_EXT */ ? kBGRA_8888_SkColorType : kRGBA_8888_SkColorType,
+        // One with no alpha channel to Skia: what is in it would be drawn on.
+        format == 0x93A1 /* GL_BGRA8_EXT */ ? kBGRA_8888_SkColorType
+        : opaque                            ? kRGB_888x_SkColorType
+                                            : kRGBA_8888_SkColorType,
         opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType, SkColorSpace::MakeSRGB(), releaseFn,
         releaseCtx);
     require(bool(image), "Skia cannot borrow the client texture");

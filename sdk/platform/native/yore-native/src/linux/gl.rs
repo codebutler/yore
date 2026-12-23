@@ -65,7 +65,12 @@ table! {
     framebuffer_texture_2d: c"glFramebufferTexture2D", fn(u32, u32, u32, u32, c_int);
     check_framebuffer_status: c"glCheckFramebufferStatus", fn(u32) -> u32;
     blit_framebuffer: c"glBlitFramebuffer", fn(c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, u32, u32);
+    enable: c"glEnable", fn(u32);
     disable: c"glDisable", fn(u32);
+    scissor: c"glScissor", fn(c_int, c_int, c_int, c_int);
+    color_mask: c"glColorMask", fn(u8, u8, u8, u8);
+    clear_color: c"glClearColor", fn(f32, f32, f32, f32);
+    clear: c"glClear", fn(u32);
     get_string: c"glGetString", fn(u32) -> *const std::ffi::c_char;
     get_error: c"glGetError", fn() -> u32;
     finish: c"glFinish", fn();
@@ -280,7 +285,7 @@ impl Picture {
         &self,
         pixels: *const c_void,
         stride: c_int,
-        rects: impl Iterator<Item = (c_int, c_int, c_int, c_int)>,
+        rects: &[(c_int, c_int, c_int, c_int)],
     ) -> Result<(), String> {
         let gl = gl()?;
         let order = if self.format == BGRA8 { BGRA } else { RGBA };
@@ -288,7 +293,7 @@ impl Picture {
             (gl.bind_texture)(TEXTURE_2D, self.texture);
             (gl.pixel_storei)(UNPACK_ALIGNMENT, 4);
             (gl.pixel_storei)(UNPACK_ROW_LENGTH, stride / 4);
-            for (x, y, w, h) in rects {
+            for &(x, y, w, h) in rects {
                 (gl.pixel_storei)(UNPACK_SKIP_PIXELS, x);
                 (gl.pixel_storei)(UNPACK_SKIP_ROWS, y);
                 (gl.tex_sub_image_2d)(TEXTURE_2D, 0, x, y, w, h, order, UNSIGNED_BYTE, pixels);
@@ -297,6 +302,41 @@ impl Picture {
                 (gl.pixel_storei)(name, 0);
             }
             (gl.bind_texture)(TEXTURE_2D, 0);
+        }
+        Ok(())
+    }
+
+    /// Makes the rectangles opaque, whatever alpha was uploaded there.
+    pub fn fill_alpha(&self, rects: &[(c_int, c_int, c_int, c_int)]) -> Result<(), String> {
+        let gl = gl()?;
+        let mut framebuffer = 0;
+        unsafe {
+            (gl.gen_framebuffers)(1, &mut framebuffer);
+            (gl.bind_framebuffer)(FRAMEBUFFER, framebuffer);
+            (gl.framebuffer_texture_2d)(
+                FRAMEBUFFER,
+                COLOR_ATTACHMENT0,
+                TEXTURE_2D,
+                self.texture,
+                0,
+            );
+            let status = (gl.check_framebuffer_status)(FRAMEBUFFER);
+            if status == FRAMEBUFFER_COMPLETE {
+                (gl.enable)(SCISSOR_TEST);
+                (gl.color_mask)(0, 0, 0, 1);
+                (gl.clear_color)(0.0, 0.0, 0.0, 1.0);
+                for &(x, y, w, h) in rects {
+                    (gl.scissor)(x, y, w, h);
+                    (gl.clear)(COLOR_BUFFER_BIT);
+                }
+                (gl.color_mask)(1, 1, 1, 1);
+                (gl.disable)(SCISSOR_TEST);
+            }
+            (gl.bind_framebuffer)(FRAMEBUFFER, 0);
+            (gl.delete_framebuffers)(1, &framebuffer);
+            if status != FRAMEBUFFER_COMPLETE {
+                return Err(format!("client framebuffer incomplete ({status:#x})"));
+            }
         }
         Ok(())
     }

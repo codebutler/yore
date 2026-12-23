@@ -8,10 +8,10 @@
 // `serving` flag so peers only list machines that actually have a site,
 // and drop us promptly when we toggle serving off.
 //
-// These announcements are not signed. One is believed when the same page's signed
-// announcement in the file-sharing lobby has the same key (a page has one peer id
-// in every room). Then the computer goes by its name there. Until then its site
-// is listed with no name, and nothing is sent to it from here.
+// These announcements are not signed. A site gets a name when the file-sharing
+// lobby has a signed announcement of its key from a peer of the same id (a page
+// has one id in every room). An id is only what the other side says it is, so the
+// name is for the list: nothing is sent to a site because of it (client.ts).
 //
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
@@ -123,14 +123,6 @@ function notify() {
 /** The sites here now; `hostname` is empty while a site is not proven. */
 export function getRoster(): (Heard & { hostname: string })[] {
   return [...roster.values()].map((rec) => ({ ...rec, hostname: provenName(rec) ?? "" }));
-}
-
-export function findPeerByPubkey(pubkey: string): string | null {
-  let newest: Heard | null = null;
-  for (const rec of roster.values())
-    if (rec.pubkey === pubkey && (!newest || rec.ts >= newest.ts) && provenName(rec) !== null)
-      newest = rec;
-  return newest?.peerId ?? null;
 }
 
 export function getActions(): NetWebActions | null {

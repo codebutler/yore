@@ -91,8 +91,8 @@ describe("the name a computer is shown under", () => {
 
   test("a finished label stays as it is", () => {
     const pieces = [
-      ..."aZ09 -.:/\\'#·・•\u0387\u200b\u200d\ufe0f\u3164\u0301\u0308\u0338\u00a8",
-      ..."éßİıΣשלוםあパﾊﾟ、。한\u1112\u1161\u11abไทย👩🏽‍💻\ufdfa㍿①ﬁ",
+      ...Array.from("aZ09 -.:/\\'#·・•\u0387\u200b\u200d\ufe0f\u3164\u0301\u0308\u0338\u00a8"),
+      ...Array.from("éßİıΣשלוםあパﾊﾟ、。한\u1112\u1161\u11abไทย👩🏽‍💻\ufdfa㍿①ﬁ"),
       "local",
       "localhost",
       "0x",

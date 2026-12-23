@@ -48,7 +48,7 @@ import {
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";
 import { signPost } from "../post-signature.ts";
-import { PAGE_FAILED } from "../protocol.ts";
+import { PAGE_FAILED, SITE_UNREACHABLE } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** The Host without its port and the dot that may end a full name. */
@@ -540,7 +540,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     await writeHttpResponse(conn.socket.writable, {
       status,
       // The error may say why, which is for this computer's own side to know.
-      body: !failed ? code : !neighbor && err instanceof Error ? err.message : PAGE_FAILED,
+      body:
+        code === "EOFFLINE"
+          ? SITE_UNREACHABLE
+          : !failed
+            ? code
+            : !neighbor && err instanceof Error
+              ? err.message
+              : PAGE_FAILED,
     });
   }
 }

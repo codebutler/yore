@@ -1481,9 +1481,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held !== undefined) return held;
-      const { url } = await createReadUrl(await readBlob(path));
-      urls.set(id, url);
-      return url;
+      const made = createReadUrl(await readBlob(path));
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, made.url);
+      return made.url;
     },
     readFork: () => Promise.resolve(null),
     // Permissions are the host's: a write that is refused rejects with its error.

@@ -199,9 +199,10 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held) return held.url;
-      const { url } = await createReadUrl(await readBlob(path));
-      urls.set(id, { url, mount: m });
-      return url;
+      const made = createReadUrl(await readBlob(path));
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, { url: made.url, mount: m });
+      return made.url;
     },
     async readFork(path, name) {
       const m = owner(normalize(path));

@@ -1196,12 +1196,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // A file kept without a type is what its name says.
     const blob = read.type ? read : read.slice(0, read.size, mimeForName(basename(path)));
     const made = createReadUrl(blob, (content) => fileContent().createReadUrl(content));
-    // No wait for an object URL: a read that finished meanwhile would make a
-    // second one. A page's data: URL holds nothing to release.
-    const lease = made instanceof Promise ? await made : made;
-    liveUrls.set(id, { lease, timer: null });
+    // A page's is made while the file may be written, and holds nothing to
+    // release: it is this read's only.
+    if (made instanceof Promise) return (await made).url;
+    liveUrls.set(id, { lease: made, timer: null });
     scheduleRevoke(id);
-    return lease.url;
+    return made.url;
   }
 
   async function remove(path: string) {

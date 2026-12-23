@@ -114,6 +114,45 @@ test("concurrent device reads share one URL owner and disposal waits for both re
   }
 });
 
+test("a page written while its address is made is not kept at its old text", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vfs-content-page-"));
+  const vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: directory }),
+    fileContent: createFetchFileContentHost(site),
+  });
+  const path = "/Home/Documents/page.html";
+  const page = (text: string) => ({
+    type: "file" as const,
+    blob: new Blob([text], { type: "text/html" }),
+  });
+  // Hold the first conversion while the file is written.
+  // oxlint-disable-next-line typescript/unbound-method -- put back on the prototype it came from
+  const { arrayBuffer } = Blob.prototype;
+  const started = Promise.withResolvers<undefined>();
+  const go = Promise.withResolvers<undefined>();
+  try {
+    await vfs.init();
+    await vfs.write(path, page("old"));
+    Blob.prototype.arrayBuffer = async function () {
+      Blob.prototype.arrayBuffer = arrayBuffer;
+      started.resolve(undefined);
+      await go.promise;
+      return arrayBuffer.call(this);
+    };
+    const first = vfs.readURL(path);
+    await started.promise;
+    await vfs.write(path, page("new"));
+    go.resolve(undefined);
+    expect(await (await fetch(await first)).text()).toBe("old");
+    expect(await (await fetch(await vfs.readURL(path))).text()).toBe("new");
+  } finally {
+    Blob.prototype.arrayBuffer = arrayBuffer;
+    go.resolve(undefined);
+    await vfs.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("disposal releases every URL and its backend even if one host release throws", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vfs-content-release-"));
   const actual = createFetchFileContentHost(site);

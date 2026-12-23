@@ -505,7 +505,8 @@ static void on_told(uint32_t kind, const uint8_t *bytes, size_t size) {
     case HEAR_NEW_DISK:
       if (size > DISK) return;
       keep_disk(bytes, size);
-      // Fall through: a cartridge reads its disk as it begins.
+      // A cartridge reads its disk as it begins.
+      __attribute__((fallthrough));
     case HEAR_RESTART:
       if (cartridge && begin()) engine_say(SAY_RESTARTED, NULL, 0, NULL, 0);
       break;

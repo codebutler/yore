@@ -21,6 +21,7 @@ import {
   KIND_POST,
   MAX_BYTES,
   PROTOCOL_VERSION,
+  type WebReqBody,
   type WebReqPayload,
   type WebResp,
   type WebPageEntry,
@@ -44,6 +45,36 @@ import { webSiteTransport } from "./transport.ts";
  *  others are told to come back: pages with scripts are made one by one. */
 const VISITOR_REQUESTS = 4;
 const ALL_REQUESTS = 32;
+/** How long a visitor's path may be, and what their request says besides it. */
+const PATH_LENGTH = 2000;
+const FIELDS_LENGTH = 256 * 1024;
+
+const KINDS: readonly unknown[] = [KIND_INFO, KIND_HEAD, KIND_GET, KIND_POST];
+
+/** How long the names and values of a form or a query are together; endless for
+ *  what is neither. */
+function fieldsLength(fields: unknown): number {
+  if (fields === undefined || fields === null) return 0;
+  if (typeof fields !== "object") return Infinity;
+  let length = 0;
+  for (const [name, value] of Object.entries(fields)) {
+    if (typeof value !== "string") return Infinity;
+    length += name.length + value.length;
+  }
+  return length;
+}
+
+/** Whether a visitor's request is one, and no longer than a request is. */
+function isRequest(payload: WebReqPayload): boolean {
+  const { reqId, kind, path, query, body }: Record<keyof WebReqBody | "reqId", unknown> = payload;
+  return (
+    typeof reqId === "string" &&
+    reqId.length <= 200 &&
+    KINDS.includes(kind) &&
+    (kind === KIND_INFO || (typeof path === "string" && path.length <= PATH_LENGTH)) &&
+    fieldsLength(query) + fieldsLength(body) <= FIELDS_LENGTH
+  );
+}
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -190,6 +221,13 @@ export async function handleRequestOn(
 ) {
   const reqId = payload && payload.reqId;
   if (!reqId) return;
+  if (typeof peerId === "string" && !isRequest(payload)) {
+    // Not in the log of requests, which would keep whatever it is.
+    const id: unknown = reqId;
+    if (typeof id === "string" && id.length <= 200)
+      actions.sendResp({ ok: false, error: "EINVAL", v: PROTOCOL_VERSION, reqId }, peerId);
+    return;
+  }
   // A visitor, not this computer viewing its own site. Whoever comes proves
   // nothing in this room, so the visit is noted under nobody's name or key: a
   // peer id says nothing of who has the same one elsewhere.

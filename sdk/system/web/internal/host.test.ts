@@ -41,13 +41,17 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-async function ask(path: string, peer: string | typeof SELF): Promise<WebRespPayload> {
+async function ask(
+  path: string,
+  peer: string | typeof SELF,
+  query: Record<string, string> = {},
+): Promise<WebRespPayload> {
   const sent: WebRespPayload[] = [];
   const actions = {
     sendResp: (payload: WebRespPayload) => sent.push(payload),
   } as unknown as NetWebActions;
   await handleRequestOn(
-    { v: PROTOCOL_VERSION, reqId: "1", kind: KIND_GET, path, query: {} },
+    { v: PROTOCOL_VERSION, reqId: "1", kind: KIND_GET, path, query },
     peer,
     actions,
   );
@@ -102,6 +106,16 @@ test("a page whose script machine ends gives an error, not half a page", async (
     error: "ERENDER",
     why: "It took too long",
   });
+  setServingEnabled(false);
+});
+
+test("a visitor's request that is too long is refused, and is not in the log", async () => {
+  setServingEnabled(true);
+  const before = getLog().length;
+  expect((await ask(`/${"a".repeat(3000)}`, "visitor")).error).toBe("EINVAL");
+  expect((await ask("/index.md", "visitor", { all: "a".repeat(300_000) })).error).toBe("EINVAL");
+  expect(getLog()).toHaveLength(before);
+  expect((await ask("/index.md", "visitor", { page: "2" })).ok).toBe(true);
   setServingEnabled(false);
 });
 

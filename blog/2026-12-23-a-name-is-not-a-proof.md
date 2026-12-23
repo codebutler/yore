@@ -126,7 +126,9 @@ half came from somebody unproven starts over when the person's own computer appe
 
 Testing that turned up something older. Resuming a download in Wire had never worked:
 the sender numbers the pieces of each request from zero, and the receiver took piece
-zero for one it already had.
+zero for one it already had. My repair for that kept the number of the request, so a
+piece of the first request that was only late would have passed for one of the second.
+Each request has a number of its own now.
 
 ## Lessons
 

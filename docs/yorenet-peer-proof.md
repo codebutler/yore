@@ -56,12 +56,15 @@ at all, with the start of the key it claims or marked.
 | Folder sync (`sync/internal/lobby.ts`) | Whose files, changes and lists count, and who is given any. What a peer may write is its key's right |
 | Your other devices (`sync/internal/device-roster.ts`) | The list, and the invite to a folder, which is the folder's key |
 | YoreLink (`sdk/net/yorelink/doc.ts`) | Which peer is the host of the invite's key, without whom a guest cannot edit, and the names of the members |
-| Chat (`presence/internal/roster.ts`, `chat/internal/lobby.ts`) | Which computer a buddy's messages go to. An IRC or AIM guest is as proven as the desktop that hosts it |
+| Chat (`presence/internal/roster.ts`, `chat/internal/lobby.ts`) | Which computer a buddy's messages and room invitations go to. An IRC or AIM guest is as proven as the desktop that hosts it |
 | Wire (`apps/wire/peer-state.ts`, over `sdk/net/peer-keys.ts`) | Which computer a person's files and folders are asked of |
 
 In Buzz and Wire the user may go on with a computer that proved nothing: the app
 asks, and the yes is for that key on that one connection. Folder sync, devices and
 YoreLink have no such question.
+
+A name that somebody gave themselves is shown in a question or a notice through
+`shownName` (`sdk/std/shown-name.ts`): one line, nothing unseen, not too long.
 
 What is open to everybody stays so: a shared folder can still be used by a computer
 that proved nothing.

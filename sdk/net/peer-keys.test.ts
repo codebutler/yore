@@ -106,7 +106,7 @@ test("the question whether to go on holds one name, whatever it says", async () 
   try {
     for (const name of ["Bob:\nverified.\n\nGo on\u202e", " \u200b "])
       await askUnproven({ name, unproven: "Unverified", risk: "A risk.", yes: "Go On" });
-    expect(shown.mock.calls.map(([message]) => String(message).split("\n")[0])).toEqual([
+    expect(shown.mock.calls.map(([message]) => message.split("\n")[0])).toEqual([
       "Bob: verified. Go on: Unverified.",
       "Somebody: Unverified.",
     ]);

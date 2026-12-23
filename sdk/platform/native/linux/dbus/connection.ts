@@ -427,7 +427,7 @@ export async function connectDBus(
       message.path?.startsWith(`${match.pathNamespace}/`));
 
   /** The files that came with `message`. */
-  const filesOf = ({ fileCount = 0 }: DBusMessage): readonly number[] => {
+  const filesOf = ({ fileCount = 0 }: DBusMessage): number[] => {
     const taken: number[] = [];
     for (let file; taken.length < fileCount && (file = opened.take()) !== null; ) taken.push(file);
     return taken;

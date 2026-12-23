@@ -1,7 +1,7 @@
 // Printing for other programs (`org.freedesktop.impl.portal.Print`). A program
 // asks first how to print, makes its pages for that, and hands over a PDF of
 // them; or it hands over a PDF it has, and the user is asked then.
-import { fstat, read as readFile } from "node:fs";
+import { closeSync, fstat, read as readFile } from "node:fs";
 import { promisify } from "node:util";
 import type {
   DBusConnection,
@@ -18,12 +18,14 @@ import { CANCELLED, DONE, FAILED, NOTHING, runRequest } from "./portal-request.t
  *  to be read. */
 const MOST_BYTES = 512 * 1024 * 1024;
 const READ_MS = 60_000;
-/** Files read at once: each holds one of the desktop's threads, however long
- *  it takes. */
-const MOST_READS = 4;
+/** Dialogs, and files of programs, open at once. A file counts until it is
+ *  closed: one that does not answer holds a thread of the desktop's. */
+const MOST_OPEN = 8;
 /** Answers that wait for their document. */
 const MOST_ANSWERS = 32;
 const PART = 1024 * 1024;
+/** Where a PDF says that it is one. */
+const HEAD = 1024;
 
 export interface PrintPortalOptions {
   /** Asks how to print; null when the user calls it off. */
@@ -36,6 +38,7 @@ export interface PrintPortalOptions {
   nameOf(app: string): string;
   /** Null while nothing prints here. */
   printing(): Pick<PrintingHost, "print"> | null;
+  exists(path: string): Promise<boolean>;
   save(path: string, pdf: Uint8Array): Promise<unknown>;
   /** Tells the user that `title` was not printed or saved, and why. */
   failed(title: string, why: string): void;
@@ -50,31 +53,87 @@ const part = (file: number, into: Uint8Array): Promise<number> =>
     });
   });
 
-/** What is in `file` from where it stands. Only a file on a disk (or in
- *  memory) is read: another end, of a pipe, could hold a thread for ever. */
-export async function readDocument(file: number, most = MOST_BYTES): Promise<Uint8Array> {
-  if (!(await stat(file)).isFile()) throw new Error("The program gave no file to print.");
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const until = Date.now() + READ_MS;
-  for (;;) {
-    const into = new Uint8Array(PART);
-    const length = await part(file, into);
-    if (!length) break;
-    size += length;
-    if (size > most) throw new Error("The document is too large to be printed.");
-    if (Date.now() > until) throw new Error("The document takes too long to be read.");
-    parts.push(into.subarray(0, length));
+export interface GivenDocument {
+  /** Fails when it is nothing that can be printed. */
+  start(): Promise<void>;
+  /** All of it, while nothing says `closed`. */
+  read(closed?: AbortSignal): Promise<Uint8Array>;
+  /** Closes the file once nothing reads it, and then does `over`. */
+  close(over?: () => void): void;
+}
+
+/** A document a program hands over, from where `file` stands. The file is this
+ *  one's from now on, whatever becomes of the call it came with. */
+export function givenDocument(file: number, most = MOST_BYTES): GivenDocument {
+  let isClosed = false;
+  let under: Promise<unknown> = Promise.resolve();
+  /** What reads the file is waited for before it is closed. */
+  const using = <T>(work: () => Promise<T>): Promise<T> => {
+    const made = under.then(work);
+    under = made.catch(() => {});
+    return made;
+  };
+  const fill = async (into: Uint8Array, closed?: AbortSignal) => {
+    let at = 0;
+    while (at < into.length) {
+      if (isClosed || closed?.aborted) throw new Error("The document was taken back.");
+      const length = await part(file, into.subarray(at, at + PART));
+      if (!length) break;
+      at += length;
+    }
+    return into.subarray(0, at);
+  };
+  /** Its start, which says what it is, and how long it is at most. */
+  const start = using(async () => {
+    const about = await stat(file);
+    // Only a file on a disk (or in memory) is read: another end, of a pipe,
+    // could hold a thread for ever.
+    if (!about.isFile()) throw new Error("The program gave no file to print.");
+    if (about.size > most) throw new Error("The document is too large to be printed.");
+    const head = await fill(new Uint8Array(Math.min(about.size, HEAD)));
+    if (!new TextDecoder("latin1").decode(head).includes("%PDF-"))
+      throw new Error("The program gave no PDF, the only kind that can be printed here.");
+    return { head, size: about.size };
+  });
+  start.catch(() => {});
+  return {
+    start: async () => {
+      await start;
+    },
+    read: (closed) =>
+      using(async () => {
+        const { head, size } = await start;
+        const whole = new Uint8Array(size);
+        whole.set(head);
+        const rest = await fill(whole.subarray(head.length), closed);
+        return whole.subarray(0, head.length + rest.length);
+      }),
+    close(over) {
+      if (isClosed) return;
+      isClosed = true;
+      void under.then(() => {
+        closeSync(file);
+        over?.();
+      });
+    },
+  };
+}
+
+/** What `reading` gives, if it does in time. */
+async function within<T>(reading: Promise<T>): Promise<T> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      reading,
+      new Promise<never>((_, reject) => {
+        late = setTimeout(() => {
+          reject(new Error("The document takes too long to be read."));
+        }, READ_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(late);
   }
-  const whole = new Uint8Array(size);
-  let at = 0;
-  for (const each of parts) {
-    whole.set(each, at);
-    at += each.length;
-  }
-  if (!new TextDecoder("latin1").decode(whole.subarray(0, 1024)).includes("%PDF-"))
-    throw new Error("The program gave no PDF, the only kind that can be printed here.");
-  return whole;
 }
 
 type Given = Readonly<Record<string, DBusValue | undefined>>;
@@ -141,19 +200,31 @@ export function printPortal(
   bus: DBusConnection,
   options: PrintPortalOptions,
 ): { readonly interfaces: readonly DBusInterface[]; dispose(): void } {
-  /** What the user said, for the document that comes after: once each. */
-  const answers = new Map<number, PrintAnswer & { readonly app: string; readonly name: string }>();
+  /** What the user said, for the document that comes after: once each.
+   *  `isNew`: no file was there then, and nothing is replaced. */
+  const answers = new Map<
+    number,
+    PrintAnswer & { readonly app: string; readonly name: string; readonly isNew: boolean }
+  >();
   let last = 0;
-  let reads = 0;
-  const taken = async (file: number | undefined) => {
-    if (file === undefined) throw new Error("The program gave no file to print.");
-    if (reads >= MOST_READS) throw new Error("Too many documents are printed at once.");
-    reads++;
-    try {
-      return await readDocument(file);
-    } finally {
-      reads--;
-    }
+  let open = 0;
+  /** Counts one more of what is open; gives what counts it off. */
+  const opened = () => {
+    if (open >= MOST_OPEN) throw new Error("Too many documents are printed at once.");
+    open++;
+    let isOver = false;
+    return () => {
+      if (!isOver) open--;
+      isOver = true;
+    };
+  };
+  /** Documents are read and handed on one after the other: only one of them
+   *  is in memory. */
+  let line: Promise<unknown> = Promise.resolve();
+  const inTurn = (closed: AbortSignal, work: () => Promise<void>): Promise<void> => {
+    const mine = line.then(() => (closed.aborted ? undefined : work()));
+    line = mine.catch(() => {});
+    return mine;
   };
 
   // The title a program gives is its dialog's ("Print"), not the document's.
@@ -162,9 +233,18 @@ export function printPortal(
 
   /** Prints or saves a document as the user said. `made`: for that choice, so
    *  that it has only the pages chosen. */
-  async function carryOut(pdf: Uint8Array, name: string, answer: PrintAnswer, made: boolean) {
+  async function carryOut(
+    pdf: Uint8Array,
+    name: string,
+    answer: PrintAnswer,
+    { made, isNew }: { readonly made: boolean; readonly isNew: boolean },
+  ) {
     const { choice, path } = answer;
-    if (path !== null) await options.save(path, pdf);
+    if (path !== null) {
+      if (isNew && (await options.exists(path)))
+        throw new Error(`Another file is at ${path} by now. Print it again to choose.`);
+      await options.save(path, pdf);
+    }
     const host = options.printing();
     if (!host) {
       if (path !== null) return;
@@ -188,22 +268,26 @@ export function printPortal(
               const name = text(settings["output-basename"]) || nameOf(app);
               const paper = paperOf(text(setup["Name"]) || text(settings["paper-format"]));
               const lies = text(setup["Orientation"]) || text(settings["orientation"]);
-              const answer = await options.ask(
-                {
-                  id: text(handle),
-                  name,
-                  isMade: false,
-                  ...(lies
-                    ? { orientation: lies.endsWith("landscape") ? "landscape" : "portrait" }
-                    : {}),
-                  ...(paper ? { paper } : {}),
-                },
-                { parent: text(parent), app: text(app) },
-                closed,
-              );
+              const over = opened();
+              const answer = await options
+                .ask(
+                  {
+                    id: text(handle),
+                    name,
+                    isMade: false,
+                    ...(lies
+                      ? { orientation: lies.endsWith("landscape") ? "landscape" : "portrait" }
+                      : {}),
+                    ...(paper ? { paper } : {}),
+                  },
+                  { parent: text(parent), app: text(app) },
+                  closed,
+                )
+                .finally(over);
               if (!answer || closed.aborted) return [CANCELLED, NOTHING];
+              const isNew = answer.path !== null && !(await options.exists(answer.path));
               const token = ++last;
-              answers.set(token, { ...answer, app: text(app), name });
+              answers.set(token, { ...answer, app: text(app), name, isNew });
               // One that never prints is forgotten at last.
               for (const old of answers.keys())
                 if (old <= token - MOST_ANSWERS) answers.delete(old);
@@ -223,14 +307,21 @@ export function printPortal(
           out: "ua{sv}",
           call([handle, app, parent, , index, given], message) {
             return runRequest(bus, handle, "printing", async (closed) => {
+              // Taken out of the message: whoever closes the request does not
+              // close what is still read.
+              const [file] = message.files?.splice(number(index), 1) ?? [];
               const token = number(properties(given)["token"]);
               const known = answers.get(token);
               // Another program's answer is not this one's.
               const said = known?.app === text(app) ? known : null;
               if (said) answers.delete(token);
               const name = said?.name ?? nameOf(app);
+              const document = file === undefined ? null : givenDocument(file);
+              let over = () => {};
               try {
-                const pdf = await taken(message.files?.[number(index)]);
+                if (!document) throw new Error("The program gave no file to print.");
+                over = opened();
+                await within(document.start());
                 const answer =
                   said ??
                   (await options.ask(
@@ -238,13 +329,22 @@ export function printPortal(
                     { parent: text(parent), app: text(app) },
                     closed,
                   ));
-                if (!answer || closed.aborted) return [CANCELLED, NOTHING];
-                await carryOut(pdf, name, answer, said !== null);
-                return [DONE, NOTHING];
+                if (!answer) return [CANCELLED, NOTHING];
+                await inTurn(closed, async () => {
+                  const pdf = await within(document.read(closed));
+                  await carryOut(pdf, name, answer, {
+                    made: said !== null,
+                    isNew: said?.isNew ?? false,
+                  });
+                });
+                return closed.aborted ? [CANCELLED, NOTHING] : [DONE, NOTHING];
               } catch (error) {
+                if (closed.aborted) return [CANCELLED, NOTHING];
                 console.warn("[portal] printing:", String(error));
                 options.failed(name, error instanceof Error ? error.message : String(error));
                 return [FAILED, NOTHING];
+              } finally {
+                document?.close(over);
               }
             });
           },

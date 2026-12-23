@@ -4,6 +4,7 @@
 // and an administrator's to make. When something is printed on it CUPS is given
 // its address, which anybody may do, and keeps a queue for as long as it needs
 // one.
+import { createHash } from "node:crypto";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { regionPaper } from "../../../papers.ts";
@@ -50,6 +51,8 @@ const LEASE_S = 600;
 const ANSWER_MS = 30_000;
 /** How long a printer on the network may take to say how it is. */
 const PRINTER_MS = 5000;
+/** The longest answer of a printer: they say some ten thousand bytes. */
+const MOST_ANSWER = 1024 * 1024;
 /** How often it is asked, while somebody looks at it. */
 const AGAIN_MS = 5000;
 /** One that is not heard of by then does not answer. */
@@ -72,6 +75,22 @@ class Refused extends Error {
   }
 }
 
+/** An answer's bytes, up to a length. */
+async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
+  const reader = answer.body?.getReader();
+  const parts: Uint8Array[] = [];
+  let length = 0;
+  for (;;) {
+    const part = await reader?.read();
+    if (!part || part.done) return Buffer.concat(parts);
+    length += part.value.length;
+    parts.push(part.value);
+    if (length <= most) continue;
+    reader?.cancel().catch(() => {});
+    throw new Error("It says more than a printer has to say.");
+  }
+}
+
 async function ask(
   where: { readonly socket: string } | { readonly uri: string },
   request: IppRequest,
@@ -87,13 +106,15 @@ async function ask(
       // CUPS sees at its socket who asks: this only says that it may look.
       ...(user && { Authorization: `PeerCred ${user}` }),
     },
-    ...("socket" in where && { unix: where.socket }),
+    // Whoever has a printer's name on the network does not send this computer
+    // on to another address.
+    ...("socket" in where ? { unix: where.socket } : { redirect: "error" }),
     // A printer vouches for itself: nobody else does. CUPS takes it so, too.
     tls: { rejectUnauthorized: false },
     ...(timeout !== null && { signal: AbortSignal.timeout(timeout) }),
   };
   const answer = await fetch(url, options);
-  const bytes = new Uint8Array(await answer.arrayBuffer());
+  const bytes = await bytesOf(answer, "uri" in where ? MOST_ANSWER : Infinity);
   if (!answer.ok)
     throw new Refused(
       answer.status,
@@ -176,6 +197,20 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   let jobs: readonly PrintJob[] = [];
   let usual: string | null = null;
 
+  /** Whether a printer that is heard is the one that was added. */
+  const isIt = (mine: KeptPrinter, { name, uuid }: HeardPrinter) =>
+    mine.service === name && (!mine.uuid || mine.uuid === uuid);
+  /** What one that is found is kept as: its queue's name, unless that is
+   *  another printer's too ("Study 2" and "Study.2"). */
+  const idOf = ({ name, uuid }: Pick<HeardPrinter, "name" | "uuid">): string => {
+    const id = queueName(name);
+    const isShared =
+      kept.read().printers.some((each) => each.id === id) ||
+      heard.some((each) => each.name !== name && queueName(each.name) === id);
+    if (!isShared) return id;
+    const own = createHash("sha256").update(`${name}\n${uuid}`).digest("hex").slice(0, 8);
+    return `${id.slice(0, 118)}_${own}`;
+  };
   const build = (): PrintingState | null => {
     // (A desktop that only waits for it to print has nothing to say then.)
     const isOff = isGone && !onlyWhile;
@@ -189,11 +224,14 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     }
     const queue = (id: string) => queues?.find((each) => each.id === id);
     const mine = own.map((each): Omit<Printer, "isDefault"> => {
-      const { service: _service, ...printer } = each;
+      const { service, uuid: _uuid, ...printer } = each;
+      /** On another network, or in this one's place. */
+      const isAnother =
+        heard.some(({ name }) => name === service) && !heard.some((found) => isIt(each, found));
       const now = answers.get(each.id);
       const held = queue(each.id);
       const isPrinting = held?.state === "printing";
-      const isAway = isOff || (!now && isLate);
+      const isAway = isOff || (!now && (isLate || isAnother));
       return {
         ...printer,
         ...(now && {
@@ -204,6 +242,9 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         state: isPrinting ? "printing" : isAway ? "away" : (now?.state ?? "ready"),
         trouble:
           (isOff ? "Printing is switched off on this computer." : null) ??
+          (isAnother
+            ? "Another printer with its name is here. To print on that one, add it, too."
+            : null) ??
           now?.trouble ??
           held?.trouble ??
           (isAway && !isPrinting ? "It does not answer. It may be switched off." : null),
@@ -236,11 +277,11 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       printers: everything.map((each) => ({ ...each, isDefault: each.id === chosen })),
       found: looks
         ? heard
-            .filter((each) => !own.some(({ service }) => service === each.name) && !isQueue(each))
+            .filter((each) => !own.some((mine) => isIt(mine, each)) && !isQueue(each))
             .map(
-              ({ name, says }): FoundPrinter => ({
-                id: queueName(name),
-                label: name,
+              ({ says, ...each }): FoundPrinter => ({
+                id: idOf(each),
+                label: each.name,
                 model: says.get("ty") ?? "",
                 place: says.get("note") ?? "",
                 works: (says.get("pdl") ?? "")
@@ -362,7 +403,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     for (const id of answers.keys()) if (!own.some((each) => each.id === id)) answers.delete(id);
     await Promise.all(
       own.map(async (each) => {
-        const uri = heard.find(({ name }) => name === each.service)?.uri;
+        const uri = heard.find((found) => isIt(each, found))?.uri;
         if (!uri) {
           answers.delete(each.id);
           return;
@@ -467,10 +508,12 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
     };
   };
 
-  /** Hears of printers while somebody looks for them, or has some. */
+  /** Hears of printers while somebody looks for them, or has some. (One that
+   *  only waits for something to print asks nobody how they are.) */
   let stopHearing: (() => void) | null = null;
   const hear = () => {
-    const isWanted = stopAll !== null && (looks > 0 || kept.read().printers.length > 0);
+    const isWanted =
+      !onlyWhile && stopAll !== null && (looks > 0 || kept.read().printers.length > 0);
     if (!isWanted) {
       stopHearing?.();
       stopHearing = null;
@@ -559,9 +602,9 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
 
   /** Where a printer is now; null when it is not heard of within a time. It is
    *  listened for here when nobody follows the printers. */
-  const addressOf = (service: string): Promise<string | null> => {
+  const addressOf = (mine: KeptPrinter): Promise<string | null> => {
     const among = (printers: readonly HeardPrinter[]) =>
-      printers.find(({ name }) => name === service)?.uri ?? null;
+      printers.find((each) => isIt(mine, each))?.uri ?? null;
     const known = among(heard);
     if (known !== null) return Promise.resolve(known);
     return new Promise((resolve) => {
@@ -595,7 +638,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
 
   /** CUPS's own queue for a printer, made if there is none: its address. */
   const queueFor = async (printer: KeptPrinter): Promise<string> => {
-    const uri = await addressOf(printer.service);
+    const uri = await addressOf(printer);
     if (!uri) throw new Error(`${printer.label} does not answer. It may be switched off.`);
     const {
       printers: [made],
@@ -669,13 +712,17 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       await readAgain();
     },
     async add(id) {
-      const printer = heard.find(({ name }) => queueName(name) === id);
+      const mine = kept.read().printers;
+      const printer = heard.find(
+        (each) => !mine.some((own) => isIt(own, each)) && idOf(each) === id,
+      );
       if (!printer) throw new Error("It is no longer there.");
       const facts = await factsAt(printer.uri, printer.name).catch((error: unknown) => {
         throw new Error("It does not answer.", { cause: error });
       });
       const { label: _label, state: _state, trouble: _trouble, ...can } = facts;
-      const added: KeptPrinter = { ...can, id, label: printer.name, service: printer.name };
+      const { name: service, uuid } = printer;
+      const added: KeptPrinter = { ...can, id, label: service, service, ...(uuid && { uuid }) };
       answers.set(id, facts);
       keep((now) => ({
         ...now,
@@ -699,7 +746,12 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       const { printer: id, copies, pages, paper, twoSided, color } = choice;
       const last: KeptChoice = { paper, twoSided, color };
       const remember = () => {
-        kept.change((now) => ({ ...now, choices: { ...now.choices, [id ?? ""]: last } }));
+        try {
+          kept.change((now) => ({ ...now, choices: { ...now.choices, [id ?? ""]: last } }));
+        } catch (error) {
+          // It is printed all the same.
+          console.warn("[printing] the choice is not kept:", String(error));
+        }
       };
       if (id === null) {
         remember();

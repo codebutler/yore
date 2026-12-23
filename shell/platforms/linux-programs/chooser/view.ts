@@ -549,6 +549,11 @@ function chooserView(cx: ViewCx) {
               isSwitching.set(false);
             });
         }),
+      // What finds printers (Avahi) also says that this computer is there.
+      new Text("Other computers on this network then see this one's name.")
+        .size(14)
+        .foreground(fg(0.65))
+        .textAlign("center"),
     ]);
   const main = new Box()
     .flexCol()

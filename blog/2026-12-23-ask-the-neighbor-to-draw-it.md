@@ -32,7 +32,9 @@ stops asking that host until it leaves and comes back.
 
 Neither side trusts the other much. The host answers only for files the
 neighbor may read, limits what it will open by bytes and by pixels, draws two
-at a time, and forgets requests from neighbors who left. The client checks
+at a time with a turn for each neighbor, and forgets requests from neighbors
+who left. A host with too much to do says so, and is asked again a few seconds
+later while somebody still looks at the folder. The client checks
 that what came back is a JPEG, of the size it asked for, before anything
 decodes it.
 
@@ -65,6 +67,11 @@ everything inside it. A browser can fetch a web address after the drop, but a
 neighbor's file has none. So a neighbor's file no longer leaves Yore by a drag: copy it
 here first, which a drag inside Yore still does.
 
+**Looking a file up did.** `stat` for a neighbor's file was a read whose
+contents were then ignored. An alias on the desktop to a neighbor's file
+fetched that file each time the alias was drawn. The word `stat` had been in
+the protocol from the start; now it is used.
+
 ## The picture that never opened
 
 Filer's Preview showed a broken image for a neighbor's picture. The obvious
@@ -82,6 +89,11 @@ A host now sends those bytes when they fit one answer, about 768 KB of file,
 and refuses with `ETOOBIG` when they do not. Preview shows the small picture
 for the large ones. Opening them still needs a read in pieces, which is not
 there yet.
+
+Sending the bytes brought a fault of its own, which review found. A text file
+is kept as bytes too, so it now arrived as a long line beginning
+`data:text/plain;base64`, and Text showed exactly that. Words are now sent as
+words, with a mark that says so.
 
 ## Drawing for strangers
 
@@ -106,6 +118,28 @@ The end-to-end test reads one PDF in Viewer while the neighbor asks for a
 picture of the endless one. The answer, "none", comes after 15.02 seconds, and
 zooming the open document still draws it.
 
+Review then went through the rest of the engine with the same question, what
+if the file is made to hurt, and three things that are fine for one's own
+files were not fine here.
+
+**The size in the header.** The check read a picture's size from its first
+frame header and compared it with the limit. A JPEG may have a second frame
+header, and the decoder uses that one: a file that said 60 by 60 to the check
+could be enormous to the decoder. The check now walks the whole structure of a
+PNG, JPEG, GIF or WebP, and refuses a file that gives two answers. A kind it
+cannot walk is not drawn for a neighbor.
+
+**The movie that was a list.** In several browsers `<video>` also accepts a playlist, a
+text file naming addresses to fetch. Drawing a small picture of a "movie" in a
+shared folder could therefore make the owner's computer fetch whatever the file
+said, and that was true of one's own Filer as well, long before this work. A
+file is now given to the player only if its first bytes are those of MP4, WebM
+or Ogg, with the type set from those bytes and not from its name.
+
+**The note's opening lines.** Finding the first words of a page parsed all of
+it, on the thread that draws the desktop. It now reads the first 8 KB, in the
+worker, in one pass that knows nothing about nesting.
+
 One gap showed up on the way. In Bun, which the native desktops run on,
 ending a worker does not interrupt WebAssembly that is still running. The
 browser stops it; Bun waits. The native side will need a process it can kill.
@@ -113,10 +147,12 @@ browser stops it; Bun waits. The native side will need a process it can kill.
 ## What I would tell the next person
 
 - **When you add the cheap way, look for who still uses the expensive one.**
-  The request was the small part. The rule was being broken in three other
+  The request was the small part. The rule was being broken in four other
   places.
 - **Run the old code before blaming the new.** The broken picture was
   placed by running the same test on the main branch, not by reading the diff.
 - **An answer with nothing in it should be an error.** "Here is your picture",
   empty, stayed hidden far longer than a refusal would have.
+- **A check must read what the decoder reads.** Two parsers that disagree about
+  a file are a hole exactly as wide as the disagreement.
 - **Before ending a worker, ask who else lives in it.**

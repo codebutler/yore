@@ -14,7 +14,8 @@ const source = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
 describe.skipIf(!here)("an engine that is shut in", () => {
   let folder = "";
-  const program = (abi?: number) => join(folder, `check-${abi === undefined ? "own" : String(abi)}`);
+  const program = (abi?: number) =>
+    join(folder, `check-${abi === undefined ? "own" : String(abi)}`);
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), "shut-in-"));
     for (const abi of [undefined, 0, 2])

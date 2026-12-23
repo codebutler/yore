@@ -297,3 +297,25 @@ assert.equal(noContentRes.headers.get("Cross-Origin-Opener-Policy"), "same-origi
 assert.equal(noContentRes.headers.get("Cross-Origin-Resource-Policy"), "cross-origin");
 `);
 });
+
+test("sw serves media in an origin of its own, with no scripts", async () => {
+  await runSwScript(`
+${harnessPreamble()}
+fetchImpl = async () =>
+  new Response("<p>page</p>", { status: 200, headers: { "Content-Type": "text/html" } });
+const stored = new Response("<p>page</p>", { headers: { "Content-Type": "text/html" } });
+const sha = "a".repeat(64);
+globalThis.caches = {
+  open: async () => ({
+    keys: async () => [new Request("https://yore.computer/media/" + sha)],
+    match: async () => stored,
+  }),
+};
+for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + sha]) {
+  const res = await dispatchFetch(new Request("https://yore.computer/" + path)).promise;
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Security-Policy"), "sandbox");
+  assert.equal(await res.text(), "<p>page</p>");
+}
+`);
+});

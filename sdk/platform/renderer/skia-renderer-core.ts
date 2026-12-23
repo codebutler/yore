@@ -1456,8 +1456,8 @@ export class SkiaTree {
   edgeResize = false;
   left: number;
   top: number;
-  readonly defaultLeft: number;
-  readonly defaultTop: number;
+  defaultLeft: number;
+  defaultTop: number;
   authoredLeft: WindowFrameLength;
   authoredTop: WindowFrameLength;
   authoredZIndex: number | null = null;
@@ -6766,6 +6766,15 @@ export class SkiaTree {
           editor.onChrome?.(cached.chrome);
       }
     });
+  }
+
+  /** Puts a root that says nothing of its own place at (left, top) on its
+   *  target's plane. */
+  moveTo(left: number, top: number): void {
+    if (this.defaultLeft === left && this.defaultTop === top) return;
+    this.defaultLeft = this.left = left;
+    this.defaultTop = this.top = top;
+    this.invalidate();
   }
 
   flush(expandedOnly = false): void {

@@ -381,6 +381,7 @@ export function linuxAppRoot(
       isApple: false,
       menuBar: false,
       osFrameGestures: true,
+      seeThroughPopups: true,
       inputWakes: true,
       // The compositor does not say when a window is covered or minimized:
       // an app here never counts as hidden, so it stays in touch.

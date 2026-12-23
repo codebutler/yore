@@ -72,6 +72,8 @@ export interface StandaloneRoot {
   readonly menuBar: boolean;
   /** `StandaloneAppSpec.osFrameGestures`. */
   readonly osFrameGestures?: boolean;
+  /** `StandaloneAppSpec.seeThroughPopups`. */
+  readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
   /** Where the named folders are, and the Trash's own operations. */
@@ -226,6 +228,7 @@ export async function presentPackage(
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
+        ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
         storage: storageHost(),
         ...(observe ? { observe } : {}),

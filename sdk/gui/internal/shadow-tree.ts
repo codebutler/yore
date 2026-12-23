@@ -938,7 +938,7 @@ export class ShadowTree {
         break;
       case "content":
         if (node instanceof WebView) this.#applyEngineWebViewContent(node, patch.changes);
-        else kernel.content(patch.changes);
+        else kernel.content(this.#keepTypedText(node, patch.changes));
         break;
       case "semantics":
         kernel.semantics(this.#translateSemantics(patch.changes));
@@ -982,6 +982,32 @@ export class ShadowTree {
     this.#sentControl.set(workerId, sent);
   }
 
+  /** Main's editing session owns a code editor's text. The worker sends the
+   *  editor's state whole (completions, colours, marks), with the text it had
+   *  last heard of: older than main's while the user types. Only a document
+   *  the program wrote replaces main's; a copy takes the text main has. */
+  #keepTypedText(node: WidgetNode, changes: Partial<ContentState>): Partial<ContentState> {
+    const sent = changes.codeEditor;
+    const live = widgetKernel(node).state.content.codeEditor;
+    if (
+      !sent ||
+      !live ||
+      sent.documentWrites !== live.documentWrites ||
+      sent.document === live.document
+    )
+      return changes;
+    flagLog(
+      APP_WORKER_DEBUG,
+      "apps-worker",
+      "older editor text not taken",
+      node.id,
+      sent.document.length,
+      "for",
+      live.document.length,
+    );
+    return { ...changes, codeEditor: { ...sent, document: live.document } };
+  }
+
   /** Bring an allocated node to its snapshot. A new node takes every area;
    *  a kept node (a move, a reorder, a reattach) takes what differs — a
    *  widget edited while detached has no root to patch through, so its
@@ -1009,7 +1035,7 @@ export class ShadowTree {
     const content = diff("content");
     if (content) {
       if (node instanceof WebView) this.#applyEngineWebViewContent(node, content);
-      else kernel.content(content);
+      else kernel.content(this.#keepTypedText(node, content));
     }
     const semantics = diff("semantics");
     if (semantics) kernel.semantics(this.#translateSemantics(semantics));
@@ -1316,6 +1342,9 @@ export class ShadowTree {
       };
     else if (relayed.type === "rich-text-error") {
       relayed = { ...relayed, error: cloneSafeError(relayed.error) };
+    } else if (relayed.type === "code-editor-change") {
+      const writes = node && widgetKernel(node).state.content.codeEditor?.documentWrites;
+      relayed = { ...relayed, documentWrites: writes };
     } else if (relayed.type === "code-editor-chrome") {
       const session = relayed.chrome.session;
       let token = this.#editingSessionTokens.get(session);

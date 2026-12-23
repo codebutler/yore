@@ -399,6 +399,11 @@ export interface CodeEditorHover {
 
 export interface CodeEditorState {
   readonly document: string;
+  /** How many documents the program has written. An edit made in the editor
+   *  keeps the count, so a state that crossed a thread (an app worker's) says
+   *  whether its `document` is a write or only the sender's copy, which may be
+   *  older than what the user has typed since. */
+  readonly documentWrites: number;
   readonly language: CodeEditorLanguage;
   readonly readOnly: boolean;
   /** Show the line-number gutter. Off by default: prose editors (Text, Weave's

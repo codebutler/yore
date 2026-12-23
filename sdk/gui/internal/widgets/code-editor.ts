@@ -80,6 +80,7 @@ export class CodeEditor extends Widget {
   #completionOpen = false;
   #state: CodeEditorState = {
     document: "",
+    documentWrites: 0,
     language: null,
     readOnly: false,
     lineNumbers: false,
@@ -214,7 +215,12 @@ export class CodeEditor extends Widget {
         "length",
         changes.document.length,
       );
-    this.#state = { ...this.#state, ...changes };
+    const writes = changes.document !== undefined && changes.document !== this.#state.document;
+    this.#state = {
+      ...this.#state,
+      ...changes,
+      documentWrites: this.#state.documentWrites + (writes ? 1 : 0),
+    };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
     if (
       this.#commandLine &&

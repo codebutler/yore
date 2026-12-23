@@ -60,6 +60,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   expect(nodes.some((node) => node.kind === "web-view")).toBe(false);
   expect(editor?.state.content.codeEditor).toEqual({
     document: "hello",
+    // One document written by the program, none by the user.
+    documentWrites: 1,
     language: "markdown",
     readOnly: false,
     lineNumbers: false,

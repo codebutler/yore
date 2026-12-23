@@ -37,6 +37,7 @@ import { onWindowPresentationResumed, windowPresentationHeld } from "../../platf
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
+import { CodeEditor } from "./widgets/code-editor.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
@@ -2874,4 +2875,69 @@ test("KeyHold bridges deferKeyDefault across ShadowTree and RemoteRoot (prevent 
   } finally {
     h.dispose();
   }
+});
+
+/** An editor of a worker program, and typing into it on main. */
+async function typedEditor(name: string) {
+  const h = harness({ name });
+  const editor = new CodeEditor();
+  h.remote.child(editor);
+  await h.settle();
+  const shadow = h.shadowOf(editor.id);
+  const type = (text: string): void => {
+    shadow._root?.editing(shadow.id, { input: { type: "text", text } });
+  };
+  const live = () => widgetKernel(shadow).state.content.codeEditor;
+  return { h, editor, type, live };
+}
+
+test("editor state a worker sends with older text keeps what the user typed since", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-text");
+  type("c");
+  await h.settle();
+  // The program answers "c" while "o" is on its way to it.
+  type("o");
+  editor.separators([1]);
+  await h.settle();
+  type("u");
+  await h.settle();
+  expect(live()?.document).toBe("cou");
+  expect(live()?.separators).toEqual([1]);
+  expect(editor.getValue()).toBe("cou");
+  h.dispose();
+});
+
+test("an editor moved in a worker's tree keeps what the user typed since", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-snapshot");
+  const pane = new Box();
+  h.remote.child(pane);
+  type("c");
+  await h.settle();
+  type("o");
+  pane.child(editor.separators([1]));
+  await h.settle();
+  expect(live()?.document).toBe("co");
+  expect(live()?.separators).toEqual([1]);
+  h.dispose();
+});
+
+test("a document the program writes replaces text typed before main heard of it", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-program-write");
+  const heard: string[] = [];
+  type("old");
+  await h.settle();
+  editor.onChange((document) => {
+    heard.push(document);
+  });
+  type("er");
+  editor.setValue("new");
+  await h.settle();
+  expect(live()?.document).toBe("new");
+  expect(editor.getValue()).toBe("new");
+  expect(heard).toEqual([]);
+  type("er");
+  await h.settle();
+  expect(live()?.document).toBe("newer");
+  expect(heard).toEqual(["newer"]);
+  h.dispose();
 });

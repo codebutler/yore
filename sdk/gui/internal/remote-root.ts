@@ -760,6 +760,14 @@ export class RemoteRoot implements WidgetRoot {
       this.#codeSelections.set(event.id, event.selection);
     } else if (event.type === "code-editor-chrome") {
       this.#editingSessions.set(event.id, event.chrome.session);
+    } else if (
+      event.type === "code-editor-change" &&
+      event.documentWrites !== undefined &&
+      event.documentWrites < (widgetKernel(target).state.content.codeEditor?.documentWrites ?? 0)
+    ) {
+      // Typed into a document the program has replaced since; main drops that
+      // text when the new document reaches it.
+      return answerDefault();
     }
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       path.push(current);

@@ -120,7 +120,7 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
         await Bun.sleep(5);
       }
     };
-    expect([name, await refusal(end())]).toEqual([name, expect.stringContaining(why)]);
+    expect(await refusal(end()), name).toContain(why);
     film.close();
   }
   const none = openApartFilm(join(folder, "none.mp4"), helper("none", ""));

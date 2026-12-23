@@ -336,16 +336,16 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
       );
     },
     async made(ms) {
-      let late = false;
+      const wait = { over: false };
       const timer = setTimeout(() => {
-        late = true;
+        wait.over = true;
         tell();
       }, ms);
       try {
         for (;;) {
           live();
           if (ahead.some((picture) => picture.jumps === jumps)) return true;
-          if (late || isOver()) return false;
+          if (wait.over || isOver()) return false;
           await new Promise<void>((resolve) => told.push(resolve));
         }
       } finally {

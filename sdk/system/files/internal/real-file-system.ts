@@ -31,7 +31,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
-import type { FolderName, MkdirOptions, FileBase, WriteOptions } from "../../files.ts";
+import type { FolderName, MkdirOptions, MoveOptions, FileBase, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
@@ -1040,7 +1040,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   let classifying: Promise<void> = Promise.resolve();
 
   function diskChanged(path: string): void {
-    if (basename(path).startsWith(REAL_WRITE_TEMP_PREFIX)) return;
+    // (Neither a file being written nor what is in a copy being made.)
+    if (path.includes(`/${REAL_WRITE_TEMP_PREFIX}`)) return;
     if (reported.has(path)) return;
     reported.add(path);
     classifying = classifying
@@ -1220,6 +1221,25 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
+  /** The document `id` is the file at `path` now, a new inode since `before`
+   *  (a save made it, or a move to another volume): its id goes with it, and
+   *  what its record keeps, but for what vouched for its bytes. */
+  async function carry(
+    id: string,
+    record: RealFileRecord | null,
+    before: RealStat | null,
+    path: string,
+    after: RealStat,
+  ): Promise<void> {
+    letGo(id);
+    repoint(id, after);
+    await holdId(id, path, after);
+    if (!record || !before || inodeKey(after) === inodeKey(before)) return;
+    records.remove(record.device, record.inode);
+    const keep = after.createdAt === undefined ? null : record.id;
+    records.put(recordFor(path, after, keep, record.fields, null));
+  }
+
   /** Writes `bytes` to `path`, keeping the id the file had (or `keep`). */
   async function writeBytes(path: string, bytes: Uint8Array, keep?: string): Promise<FileEntry> {
     const before = await ops.stat(path);
@@ -1232,19 +1252,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const after = await ops.stat(path);
     if (!after) throw notFound(path);
     unclaimed.delete(path);
-    if (id) {
-      // The held file was the one this save replaced; the file it wrote is
-      // the document's now.
-      letGo(id);
-      repoint(id, after);
-      await holdId(id, path, after);
-    }
-    if (record && before && inodeKey(after) !== inodeKey(before)) {
-      records.remove(record.device, record.inode);
-      const keep = after.createdAt === undefined ? null : record.id;
-      // New bytes: whatever vouched for the old ones does not move.
-      records.put(recordFor(path, after, keep, record.fields, null));
-    }
+    if (id) await carry(id, record, before, path, after);
     track(id ?? idFor(after, path), path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);
@@ -1296,18 +1304,28 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return stat(real ?? path);
   }
 
+  /** By id, what a file was before a move to another volume, whose dates may
+   *  be coarser, and what it is there. */
+  const rebased = new Map<string, { readonly was: string; readonly now: string }>();
+
   /** Refuses new content for a file that is not as its writer knew it. */
-  async function unchangedSince(base: FileBase | undefined, path: string): Promise<void> {
+  async function unchangedSince(
+    base: FileBase | undefined,
+    path: string,
+    id: string,
+  ): Promise<void> {
     if (base?.modifiedAt === undefined || base.size === undefined) return;
     const now = await ops.stat(path);
-    if (now && (now.modifiedAt !== base.modifiedAt || now.size !== base.size))
+    const known = `${String(base.modifiedAt)}:${String(base.size)}`;
+    const moved = rebased.get(id);
+    if (now && signatureOf(now) !== (moved?.was === known ? moved.now : known))
       throw new YoreError(`${path} was changed by another program`, "ECHANGED");
   }
 
   async function writeById(id: string, record: FileRecord, opts?: WriteOptions) {
     return atIdPath(order, id, async (path) => {
       if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-      await unchangedSince(opts?.base, path);
+      await unchangedSince(opts?.base, path, id);
       return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path), id));
     });
   }
@@ -1348,7 +1366,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       order,
       id,
       async (path) => {
-        if (hasContent(partial)) await unchangedSince(opts?.base, path);
+        if (hasContent(partial)) await unchangedSince(opts?.base, path, id);
         return patchAt(path, partial, id);
       },
       (path) => Promise.resolve(patchTarget(path, partial)),
@@ -1448,14 +1466,41 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     };
   }
 
-  async function move(from: string, to: string): Promise<FileEntry> {
+  /** The documents this session knows at `from` and in it, and what each is. */
+  async function documentsIn(from: string): Promise<
+    {
+      readonly id: string;
+      readonly path: string;
+      readonly stat: RealStat;
+      readonly record: RealFileRecord | null;
+      readonly fields: Record<string, unknown>;
+    }[]
+  > {
+    const found = [];
+    for (const [id, { path }] of [...seen]) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      const stat = await ops.stat(path).catch(() => null);
+      if (!stat || stat.link || idFor(stat, path) !== id) continue;
+      const record = persistIdentity(path, stat, id);
+      found.push({ id, path, stat, record, fields: await storedFields(path, stat) });
+    }
+    return found;
+  }
+
+  /** Never replaces another item unless `overwrite` says so (EEXIST). */
+  async function move(from: string, to: string, opts: MoveOptions = {}): Promise<FileEntry> {
     from = normalize(from);
     to = normalize(to);
     const info = await ops.stat(from);
     if (!info) throw notFound(from);
-    idFor(info, from); // the id it holds, which the move reports
-    const replaced = await ops.stat(to);
-    await ops.move(from, to);
+    const id = idFor(info, from); // the id it holds, which the move reports
+    if (opts.acrossVolumes && !info.link) track(id, from, info);
+    const replaced = opts.overwrite ? await ops.stat(to) : null;
+    const documents = opts.acrossVolumes ? await documentsIn(from) : [];
+    await ops.move(from, to, {
+      overwrite: opts.overwrite === true,
+      acrossVolumes: opts.acrossVolumes === true,
+    });
     // What the move replaced is gone (a case-only rename replaces nothing).
     const [before, now] = [replaced && own(replaced), own(info)];
     if (before && !(before.device === now.device && before.inode === now.inode)) forget(to, before);
@@ -1464,6 +1509,18 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     unclaimed.delete(to);
     const moved = await ops.stat(to);
     if (!moved) throw notFound(to);
+    // On another volume they are new files, and the same documents.
+    if (!moved.link && inodeKey(moved) !== inodeKey(info))
+      for (const { id, path, stat, record, fields } of documents) {
+        const at = to + path.slice(from.length);
+        const after = await ops.stat(at);
+        if (!after) continue;
+        await carry(id, record, stat, at, after);
+        rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
+        if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
+          await storeFields(at, after, fields as FileRecord);
+        if (path !== from) notifyMove(path, at, id, after);
+      }
     if (moved.link) {
       // The document it leads to has not moved.
       vacate(from);
@@ -1553,8 +1610,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       id,
       async (from) => {
         if (to === from) return readEntry(from);
-        if (!overwrite && (await ops.stat(to))) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
-        return move(from, to);
+        return move(from, to, { overwrite: overwrite === true });
       },
       async (from) => {
         const parent = parentId ? await requirePath(parentId) : dirname(from);
@@ -1723,10 +1779,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     mkdir: (path: string, opts?: MkdirOptions) =>
       inOrder(order, [normalize(path)], () => mkdir(path, opts)),
     patch,
-    move: (from: string, to: string) =>
-      inOrder(order, [normalize(from), normalize(to)], () => move(from, to)),
-    rename: (from: string, to: string) =>
-      inOrder(order, [normalize(from), normalize(to)], () => move(from, to)),
+    move: (from: string, to: string, opts?: MoveOptions) =>
+      inOrder(order, [normalize(from), normalize(to)], () => move(from, to, opts)),
+    rename: (from: string, to: string, opts?: MoveOptions) =>
+      inOrder(order, [normalize(from), normalize(to)], () => move(from, to, opts)),
     remove: (path: string) => inOrder(order, [normalize(path)], () => remove(path)),
     copy: (from: string, to: string) =>
       inOrder(order, [normalize(from), normalize(to)], () => copy(from, to)),

@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  chmod,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import { basename, dirname, join } from "node:path";
+import type { RealFileOperations, RealMoveOptions } from "../real-files.ts";
+import type { RenameNew } from "./real-file-move.ts";
+import { bunRenameNew } from "./real-file-rename.ts";
+import { bunRealFileOperations } from "./real-files.ts";
+
+const PREFIX = "yore-real-move-";
+let root = "";
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), PREFIX)));
+});
+afterEach(async () => {
+  // Only ever the folder made above.
+  if (dirname(root) !== (await realpath(tmpdir())) || !basename(root).startsWith(PREFIX))
+    throw new Error(`${root} is not the test's own folder`);
+  await rm(root, { recursive: true, force: true });
+});
+
+const operations = (renameNew: RenameNew | null) =>
+  bunRealFileOperations(() => Promise.resolve(null), { renameNew });
+const at = (...names: string[]) => join(root, ...names);
+const text = (path: string) => readFile(path, "utf8");
+const code = (call: Promise<unknown>) =>
+  call.then(
+    () => "done",
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
+const names = async (path = root) => (await readdir(path)).toSorted();
+
+/** Whether the test's volume tells capitals apart. */
+async function tellsCase(): Promise<boolean> {
+  await writeFile(at("probe"), "");
+  const found = await lstat(at("PROBE")).catch(() => null);
+  await rm(at("probe"));
+  return found === null;
+}
+
+// The kernel's one-step rename, and what a volume without one gets.
+for (const [name, renameNew] of [
+  ["one step", bunRenameNew()],
+  ["a claimed name", null],
+  ["a volume that cannot", () => "EINVAL"],
+] as const)
+  describe(`move (${name})`, () => {
+    let ops: RealFileOperations;
+    beforeEach(() => {
+      ops = operations(renameNew);
+    });
+
+    test("gives an item a new name, a folder with what is in it", async () => {
+      await writeFile(at("a"), "a");
+      await mkdir(at("folder"));
+      await writeFile(at("folder", "in"), "in");
+      await symlink("nowhere", at("link"));
+      await ops.move(at("a"), at("b"));
+      await ops.move(at("folder"), at("moved"));
+      await ops.move(at("link"), at("moved", "link"));
+      expect(await names()).toEqual(["b", "moved"]);
+      expect(await text(at("b"))).toBe("a");
+      expect(await text(at("moved", "in"))).toBe("in");
+      expect(await readlink(at("moved", "link"))).toBe("nowhere");
+    });
+
+    test("never replaces another item, whatever the two are", async () => {
+      await writeFile(at("file"), "file");
+      await writeFile(at("other"), "other");
+      await mkdir(at("folder"));
+      await mkdir(at("empty"));
+      await symlink("nowhere", at("link"));
+      for (const from of ["file", "folder", "link"])
+        for (const to of ["other", "empty", "link"])
+          if (from !== to) expect(await code(ops.move(at(from), at(to)))).toBe("EEXIST");
+      expect(await names()).toEqual(["empty", "file", "folder", "link", "other"]);
+      expect(await text(at("other"))).toBe("other");
+      expect(await readlink(at("link"))).toBe("nowhere");
+    });
+
+    test("replaces a file when it is told to", async () => {
+      await writeFile(at("a"), "a");
+      await writeFile(at("b"), "b");
+      await ops.move(at("a"), at("b"), { overwrite: true });
+      expect(await names()).toEqual(["b"]);
+      expect(await text(at("b"))).toBe("a");
+    });
+
+    test("spells an item's own name another way", async () => {
+      await writeFile(at("notes"), "n");
+      await mkdir(at("folder"));
+      await ops.move(at("notes"), at("Notes"));
+      await ops.move(at("folder"), at("Folder"));
+      expect(await names()).toEqual(["Folder", "Notes"]);
+      if (await tellsCase()) return;
+      // And another item's, never.
+      await writeFile(at("letter"), "l");
+      expect(await code(ops.move(at("letter"), at("NOTES")))).toBe("EEXIST");
+    });
+
+    test("two names of one file are two items", async () => {
+      await writeFile(at("a"), "a");
+      await link(at("a"), at("b"));
+      expect(await code(ops.move(at("a"), at("b")))).toBe("EEXIST");
+      expect(await names()).toEqual(["a", "b"]);
+    });
+
+    test("says what is not there", async () => {
+      expect(await code(ops.move(at("gone"), at("b")))).toBe("ENOENT");
+      await writeFile(at("a"), "a");
+      expect(await code(ops.move(at("a"), at("no", "folder")))).toBe("ENOENT");
+      expect(await names()).toEqual(["a"]);
+    });
+  });
+
+describe("move to another volume", () => {
+  const across: RealMoveOptions = { acrossVolumes: true };
+  let ops: RealFileOperations;
+  beforeEach(async () => {
+    await mkdir(at("here"));
+    await mkdir(at("there"));
+    // The folders `here` and `there` stand for two volumes.
+    const real = bunRenameNew();
+    const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
+    ops = operations((from, to) => {
+      if (volume(from) !== volume(to)) return "EXDEV";
+      return real ? real(from, to) : "ENOSYS";
+    });
+  });
+
+  test("is refused unless it is asked for", async () => {
+    await writeFile(at("here", "a"), "a");
+    expect(await code(ops.move(at("here", "a"), at("there", "a")))).toBe("EXDEV");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
+  test("takes a file with its permissions and dates", async () => {
+    await writeFile(at("here", "a"), "a");
+    await chmod(at("here", "a"), 0o440);
+    await utimes(at("here", "a"), 1000, 2000);
+    await ops.move(at("here", "a"), at("there", "b"), across);
+    expect(await names(at("here"))).toEqual([]);
+    expect(await names(at("there"))).toEqual(["b"]);
+    expect(await text(at("there", "b"))).toBe("a");
+    const now = await stat(at("there", "b"));
+    expect(now.mode & 0o777).toBe(0o440);
+    expect(now.mtimeMs).toBe(2_000_000);
+  });
+
+  test("takes a folder with all that is in it, links as links", async () => {
+    await writeFile(at("precious"), "precious");
+    await mkdir(at("here", "f", "sub"), { recursive: true });
+    await writeFile(at("here", "f", "sub", "file"), "file");
+    await symlink("sub/file", at("here", "f", "inside"));
+    await symlink("nowhere", at("here", "f", "dangling"));
+    await symlink("../../precious", at("here", "f", "outside"));
+    await symlink(at("precious"), at("here", "f", "absolute"));
+    await chmod(at("here", "f"), 0o750);
+    await ops.move(at("here", "f"), at("there", "f"), across);
+    expect(await names(at("here"))).toEqual([]);
+    expect(await names(at("there"))).toEqual(["f"]);
+    const f = at("there", "f");
+    expect((await stat(f)).mode & 0o777).toBe(0o750);
+    expect(await text(join(f, "sub", "file"))).toBe("file");
+    expect(await readlink(join(f, "inside"))).toBe("sub/file");
+    expect(await readlink(join(f, "dangling"))).toBe("nowhere");
+    expect(await text(join(f, "outside"))).toBe("precious");
+    expect(await text(join(f, "absolute"))).toBe("precious");
+    expect(await text(at("precious"))).toBe("precious");
+  });
+
+  test("never replaces another item there", async () => {
+    await writeFile(at("here", "a"), "a");
+    await writeFile(at("there", "a"), "other");
+    expect(await code(ops.move(at("here", "a"), at("there", "a"), across))).toBe("EEXIST");
+    expect(await text(at("here", "a"))).toBe("a");
+    expect(await text(at("there", "a"))).toBe("other");
+    expect(await names(at("there"))).toEqual(["a"]);
+  });
+
+  test("leaves everything as it was when the original cannot be removed", async () => {
+    await writeFile(at("here", "a"), "a");
+    await chmod(at("here"), 0o500);
+    try {
+      expect(await code(ops.move(at("here", "a"), at("there", "a"), across))).toBe("EACCES");
+    } finally {
+      await chmod(at("here"), 0o700);
+    }
+    expect(await text(at("here", "a"))).toBe("a");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
+  test("leaves a folder with a pipe in it where it is", async () => {
+    await mkdir(at("here", "f"));
+    await writeFile(at("here", "f", "a"), "a");
+    execFileSync("mkfifo", [at("here", "f", "pipe")]);
+    expect(await code(ops.move(at("here", "f"), at("there", "f"), across))).toBe("ENOTSUP");
+    expect(await names(at("here", "f"))).toEqual(["a", "pipe"]);
+    expect(await names(at("there"))).toEqual([]);
+  });
+});

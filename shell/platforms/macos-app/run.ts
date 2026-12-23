@@ -24,6 +24,7 @@ import {
 } from "../../../sdk/platform/native/real-files.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import type { RealFileAttributes } from "../../../sdk/platform/real-files.ts";
+import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import type { SqliteFileHost } from "../../../sdk/system/files/internal/backends/sqlite-host.ts";
 import {
   createSqliteRealFileRecords,
@@ -59,6 +60,9 @@ export interface PackagedAppPlatform {
   inodePath: (device: number, inode: number) => Promise<string | null>;
   /** `inodePath` finds only files the app holds open (Linux). */
   readonly inodePathNeedsHold?: boolean;
+  /** The rename that replaces nothing (Bun's `bunRenameNew`), where the
+   *  toolchain can call it; without it a move claims the new name first. */
+  readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
@@ -109,6 +113,7 @@ export async function runPackagedAppOn(
       storage,
       bunRealFileOperations(platform.inodePath, {
         attributes: platform.attributes,
+        renameNew: platform.renameNew ?? null,
         openHeld: platform.openHeld,
         ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
       }),

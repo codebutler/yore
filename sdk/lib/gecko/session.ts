@@ -243,9 +243,7 @@ async function profileOp(op: string, args: unknown[]): Promise<unknown> {
       await ensureDir(at(args[0]));
       return undefined;
     case "rename": {
-      const to = at(args[1]);
-      if (await files.stat(to)) await files.remove(to);
-      await files.move(at(args[0]), to);
+      await files.move(at(args[0]), at(args[1]), { overwrite: true });
       return undefined;
     }
   }

@@ -691,7 +691,8 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
         await fileGate("write");
         return documents.files.writeById(id, record);
       },
-      move: ({ srcPath, dstPath }) => documents.files.move(srcPath, dstPath),
+      move: ({ srcPath, dstPath, opts }) =>
+        documents.files.move(srcPath, dstPath, opts?.overwrite === true),
       remove: async ({ path }) => {
         await fileGate("remove");
         documents.files.remove(path);

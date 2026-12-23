@@ -508,14 +508,30 @@ export async function patch<R extends FileRecord>(
   return fileOperation("patch")(path, partial, opts);
 }
 
+/** How `move` and `rename` move an item. */
+export interface MoveOptions {
+  /** Replace the item at the new path, if there is one (for good: it does not
+   *  go to the Trash). Without it the move aborts with `EEXIST`. */
+  overwrite?: boolean;
+  /** Where the files are the computer's own and the new path is on another
+   *  drive, copy the item there, and then remove it here. Without it the move
+   *  aborts with `EXDEV`. */
+  acrossVolumes?: boolean;
+}
+
 /**
  * Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
  *
- * It keeps its id, so editors holding it follow. Aborts with `EXDEV`
- * across volumes (copy, then remove).
+ * It keeps its id, so editors holding it follow. Aborts with `EEXIST` when
+ * dstPath is another item (see `MoveOptions`), and with `EXDEV` across
+ * volumes (copy, then remove).
  */
-export async function rename(srcPath: string, dstPath: string): Promise<FileEntry> {
-  return fileOperation("rename")(srcPath, dstPath);
+export async function rename(
+  srcPath: string,
+  dstPath: string,
+  opts?: MoveOptions,
+): Promise<FileEntry> {
+  return fileOperation("rename")(srcPath, dstPath, opts);
 }
 
 // Copy a file or directory from src to dst. Unlike move, copy works across
@@ -543,10 +559,26 @@ export async function copy(srcPath: string, dstPath: string): Promise<FileEntry>
 /**
  * Moves the item at srcPath to dstPath within one volume; returns it.
  *
- * Same as rename. It keeps its id and its version history.
+ * Same as rename. It keeps its id and its version history. An item that is
+ * already at dstPath is never replaced unless `overwrite` says so.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var docs = Files.folder("documents")
+ * Files.writeText(docs + "/first.txt", "first")
+ * Files.writeText(docs + "/second.txt", "second")
+ * System.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true
+ * Files.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})
+ * System.print(Files.readText(docs + "/second.txt")) //> first
+ * ```
  */
-export async function move(srcPath: string, dstPath: string): Promise<FileEntry> {
-  return fileOperation("move")(srcPath, dstPath);
+export async function move(
+  srcPath: string,
+  dstPath: string,
+  opts?: MoveOptions,
+): Promise<FileEntry> {
+  return fileOperation("move")(srcPath, dstPath, opts);
 }
 
 // Return the bytes of `path` as a Blob, regardless of how the record
@@ -767,6 +799,9 @@ export async function patchById<R extends FileRecord>(
 export interface RenameOptions {
   name?: string;
   parentId?: string | null;
+  /** Replace the item that has the new name, if there is one (for good).
+   *  Without it the rename aborts with `EEXIST`. */
+  overwrite?: boolean;
 }
 
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
@@ -779,6 +814,8 @@ export async function removeById(id: string) {
 /**
  * Renames the entry with id, or moves it into the folder with parentId; returns it.
  *
+ * Aborts with `EEXIST` when another item there has that name.
+ *
  * @example
  * ```wren
  * import "system/files" for Files
@@ -788,9 +825,9 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId }: RenameOptions = {},
+  { name, parentId, overwrite }: RenameOptions = {},
 ): Promise<FileEntry> {
-  return fileOperation("renameById")(id, { name, parentId });
+  return fileOperation("renameById")(id, { name, parentId, overwrite });
 }
 
 /** The saved versions of the file with id, newest first (see `listVersions`). */

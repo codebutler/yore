@@ -36,6 +36,7 @@ import {
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { moveRealItem, type MoveTools, type RenameNew } from "./real-file-move.ts";
 
 // macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
 // with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
@@ -132,6 +133,10 @@ export interface BunRealFileOptions {
    *  (real-file-attributes.ts); it is injected rather than imported because
    *  this module is also compiled by scriptc, which has no `dlopen`. */
   readonly attributes?: RealFileAttributes | null;
+  /** The rename that replaces nothing. A Bun host passes `bunRenameNew()`
+   *  (real-file-rename.ts), injected for the same reason; without it a move
+   *  claims the new name first. */
+  readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   /** `inodePath` finds only files this process holds (RealFileOperations'
@@ -176,6 +181,7 @@ export function bunRealFileOperations(
       };
     });
   const attributes = options.attributes ?? null;
+  const tools: MoveTools = { renameNew: options.renameNew, attributes };
   const openHold = options.openHeld ?? openHeld;
   return {
     ...(attributes ? { attributes } : {}),
@@ -290,9 +296,7 @@ export function bunRealFileOperations(
       if (recursive) await mkdir(path, { recursive: true });
       else await mkdir(path);
     },
-    async move(from, to) {
-      await rename(from, to);
-    },
+    move: (from, to, how = {}) => moveRealItem(from, to, how, tools),
     async copy(from, to) {
       await copyFile(from, to);
     },

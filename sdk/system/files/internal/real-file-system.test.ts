@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -279,6 +287,70 @@ test("rename, move, copy and remove act on the real files", async () => {
   expect(await fs.exists(`${docs}/Sub`)).toBe(false);
   expect(await fs.pathFor(id)).toBeNull();
   expect(await fs.statById(id)).toBeNull();
+});
+
+test("a move, a rename and a patched name never replace another file unasked", async () => {
+  const docs = `${home}/Documents`;
+  const id = (await fs.writeText(`${docs}/a.txt`, "a")).id ?? "";
+  const other = (await fs.writeText(`${docs}/b.txt`, "b")).id ?? "";
+  for (const attempt of [
+    () => fs.move(`${docs}/a.txt`, `${docs}/b.txt`),
+    () => fs.rename(`${docs}/a.txt`, `${docs}/b.txt`),
+    () => fs.patch(`${docs}/a.txt`, { name: "b.txt" }),
+    () => fs.patchById(id, { name: "b.txt" }),
+    () => fs.renameById(id, { name: "b.txt" }),
+  ])
+    expect((await failure(attempt))?.code).toBe("EEXIST");
+  expect(await fs.readText(`${docs}/a.txt`)).toBe("a");
+  expect(await fs.readText(`${docs}/b.txt`)).toBe("b");
+  expect(await fs.pathFor(other)).toBe(`${docs}/b.txt`);
+  // Its own name in capitals is no other file's.
+  await fs.renameById(id, { name: "A.txt" });
+  expect((await readdir(docs)).toSorted()).toEqual(["A.txt", "b.txt"]);
+  expect(await fs.pathFor(id)).toBe(`${docs}/A.txt`);
+  await fs.move(`${docs}/A.txt`, `${docs}/b.txt`, { overwrite: true });
+  expect(await readdir(docs)).toEqual(["b.txt"]);
+  expect(await fs.readText(`${docs}/b.txt`)).toBe("a");
+  expect(await fs.pathFor(id)).toBe(`${docs}/b.txt`);
+  expect(await fs.pathFor(other)).toBeNull();
+});
+
+test("a document moved to another volume is the same document there", async () => {
+  // `drive` stands for another volume.
+  const drive = join(root, "drive");
+  await mkdir(drive);
+  const onDrive = (path: string) => path.startsWith(`${drive}/`);
+  const ops: RealFileOperations = {
+    ...bunRealFileOperations(scanInodePath(root), {
+      renameNew: (from, to) => {
+        if (onDrive(from) !== onDrive(to)) return "EXDEV";
+        if (statSync(to, { throwIfNoEntry: false })) return "EEXIST";
+        renameSync(from, to);
+        return null;
+      },
+    }),
+    homeDirectory: () => home,
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  const folder = `${home}/Documents/F`;
+  await files.mkdir(folder);
+  const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
+  const alone = (await files.writeText(`${home}/Documents/alone.txt`, "alone")).id ?? "";
+  await files.patchById(id, { x: 7 });
+  const base = (await files.statById(id)) ?? undefined;
+  expect((await failure(() => files.move(folder, `${drive}/F`)))?.code).toBe("EXDEV");
+  const paths: string[] = [];
+  const stop = followById(files, id, { onPath: (path) => void paths.push(path) });
+  await files.move(folder, `${drive}/F`, { acrossVolumes: true });
+  await files.move(`${home}/Documents/alone.txt`, `${drive}/alone.txt`, { acrossVolumes: true });
+  stop();
+  expect(await readdir(`${home}/Documents`)).toEqual([]);
+  expect(new Set(paths)).toEqual(new Set([`${drive}/F/doc.txt`]));
+  expect(await files.pathFor(id)).toBe(`${drive}/F/doc.txt`);
+  expect(await files.pathFor(alone)).toBe(`${drive}/alone.txt`);
+  expect((await files.statById(id))?.x).toBe(7);
+  await files.writeById(id, { type: "note", body: "two" }, { base });
+  expect(await readFile(`${drive}/F/doc.txt`, "utf8")).toBe("two");
 });
 
 test("openWrite appends to the file", async () => {

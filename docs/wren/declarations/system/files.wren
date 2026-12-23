@@ -45,6 +45,11 @@ record MkdirOptions {
   icon as FileIcon or Null
 }
 
+record MoveOptions {
+  overwrite as Bool or Null
+  acrossVolumes as Bool or Null
+}
+
 record OpenWriteOpts {
   append as Bool or Null
   mime as String or Null
@@ -61,6 +66,7 @@ record PatchOptions {
 record RenameOptions {
   name as String or Null
   parentId as String or Null
+  overwrite as Bool or Null
 }
 
 record SessionOptions {
@@ -156,12 +162,19 @@ class Files {
   // returns it.
   static rename(srcPath as String, dstPath as String) as FileEntry
 
+  // Renames (or moves, within one volume) the item at srcPath to dstPath;
+  // returns it.
+  static rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
+
   // Copies the file or directory at srcPath to dstPath (across volumes too)
   // and returns the copy.
   static copy(srcPath as String, dstPath as String) as FileEntry
 
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String) as FileEntry
+
+  // Moves the item at srcPath to dstPath within one volume; returns it.
+  static move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
 
   // The raw bytes of the file at path, as a String of bytes, however the file
   // stores them.

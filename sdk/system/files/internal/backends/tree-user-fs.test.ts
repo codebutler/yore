@@ -1010,7 +1010,7 @@ describe("tree storage recovery at every kill point", () => {
         await fs.write("/dest", { type: "note", body: "dest" });
         return (await fs.write("/src", { type: "note", body: "src", icon: "px-src" })).id;
       },
-      run: (fs) => fs.move("/src", "/dest"),
+      run: (fs) => fs.move("/src", "/dest", { overwrite: true }),
       async check(fs, id, done) {
         const dest = await fs.stat("/dest");
         expect(dest?.body).toBe(done ? "src" : "dest");

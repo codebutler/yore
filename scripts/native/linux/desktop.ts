@@ -288,6 +288,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
 
     const ops = bunRealFileOperations(platform.inodePath, {
       attributes: platform.attributes,
+      renameNew: platform.renameNew ?? null,
       openHeld: platform.openHeld,
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });

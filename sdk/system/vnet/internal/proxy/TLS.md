@@ -35,6 +35,7 @@ host) is exposed through three guest-reachable channels:
 1. **Gateway HTTP endpoint (port 80):**
    `GET http://10.0.2.1/.yore/ca.pem` (also `http://yore.internal/.yore/ca.pem`
    and `http://[fdcb:0:0:2::1]/.yore/ca.pem`, linked from the Surf directory).
+   Only this computer and its guests are given it.
 2. **`/Ctl` control bridge (TCP `:1024` and QEMU vsock):**
    `CAGET 0\n` → `OK <len>\n<PEM>`.
 3. **YoreFS 9P export (TCP `:564` and virtio-9p):**

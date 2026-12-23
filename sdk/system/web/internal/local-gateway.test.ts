@@ -12,7 +12,6 @@ import {
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { serveLocalFileRequest } from "./local-gateway.ts";
-import { PAGE_FAILED } from "../protocol.ts";
 import { registerPageVmFactory } from "../render.ts";
 import { getLog } from "../request-log.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
@@ -139,13 +138,13 @@ function bindPages(disk: Record<string, string>, type = "webpage") {
 }
 const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
 
-test("a page whose script cannot run answers an error, never its source or why", async () => {
+test("a page whose script cannot run answers why, never its source", async () => {
   registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
   const release = bindPages({ "/home/Site/counter.md": "<?wren var secret = 1 ?>" });
   try {
     const failed = await get("/home/Site/counter.md");
     expect(failed.status).toBe(500);
-    expect(failed.body).toBe(PAGE_FAILED);
+    expect(failed.body).toBe("The script in this page did not run. no Wren here.");
     expect(getLog().at(-1)).toMatchObject({ path: "/home/Site/counter.md", ok: false });
     expect(getLog().at(-1)?.error).toContain("no Wren here");
   } finally {

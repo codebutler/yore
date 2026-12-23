@@ -393,7 +393,7 @@ export async function connectUdp(
 }
 
 /**
- * Listens on TCP `port` of this desktop's address.
+ * Listens on TCP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot connect.
  *
  * @wren-int port
  */
@@ -402,7 +402,7 @@ export function listen(port: number, options: ListenOptions = {}): Listener {
 }
 
 /**
- * Listens on UDP `port` of this desktop's address.
+ * Listens on UDP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot reach it.
  *
  * @wren-int port
  */

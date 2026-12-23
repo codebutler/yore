@@ -530,7 +530,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       return filesOf()
         .between(path, async () => {
           const stat = await filesOf().ops.stat(path);
-          if (!stat || !keeps(path, stat)) return;
+          if (!stat || !(await keeps(path, stat))) return;
           const file = await moment(filesOf().idAt(path, stat), path, stat);
           enqueue(() => closing(file, () => lookAt(file, app)));
         })
@@ -589,21 +589,33 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function fileNow(id: string): Promise<FileMoment | null> {
     const path = await filesOf().pathOf(id);
     const stat = path === null ? null : await filesOf().ops.stat(path);
-    return path !== null && stat && keeps(path, stat) ? moment(id, path, stat) : null;
+    return path !== null && stat && (await keeps(path, stat)) ? moment(id, path, stat) : null;
   }
 
   // ── What the filesystem calls ────────────────────────────────────────
-  function keeps(path: string, stat: RealStat): boolean {
+  async function keeps(path: string, stat: RealStat): Promise<boolean> {
     // With no birth time nothing says that a file is the same one tomorrow.
     if (stat.kind !== "file" || stat.createdAt === undefined || stat.size >= LARGEST) return false;
-    const home = filesOf().ops.homeDirectory();
-    return [path, ...(stat.link ? [stat.link.target] : [])].every(
-      (at) => !keepsSecrets(at, home) && !options.foreign?.(at),
-    );
+    const { ops } = filesOf();
+    const home = ops.homeDirectory();
+    try {
+      // Where it really is: a link, or a folder that is one, may lead to keys.
+      const [real, realHome] = await Promise.all(
+        [path, home].map(async (at) => (await ops.realPath?.(at)) ?? at),
+      );
+      return (
+        !keepsSecrets(path, home) &&
+        !keepsSecrets(real ?? path, realHome ?? home) &&
+        !options.foreign?.(real ?? path)
+      );
+    } catch (error) {
+      console.warn("[file-history] no versions are kept of", path, error);
+      return false;
+    }
   }
 
   async function moment(id: string, path: string, stat: RealStat): Promise<FileMoment> {
-    const content = keeps(path, stat) ? await contentAt(filesOf(), path, stat) : null;
+    const content = (await keeps(path, stat)) ? await contentAt(filesOf(), path, stat) : null;
     return { id, path, stat, content };
   }
 
@@ -638,7 +650,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         now,
         tab: store.owner,
       });
-      await recordWrite(tx, prior, recordOf({ id, path, stat: after }, keeps(path, after)), {
+      await recordWrite(tx, prior, recordOf({ id, path, stat: after }, true), {
         session,
         now,
         ...(context?.force ? { force: true } : {}),

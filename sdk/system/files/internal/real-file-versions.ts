@@ -82,8 +82,9 @@ export interface FileVersionContent {
  *  returns at once and never throws: a save does not wait for its history,
  *  and is a save without one. */
 export interface RealFileHistory {
-  /** Whether versions of the file at `path` are kept. */
-  keeps(path: string, stat: RealStat): boolean;
+  /** Whether versions of the file at `path` are kept, wherever its links
+   *  lead. Never rejects. */
+  keeps(path: string, stat: RealStat): Promise<boolean>;
   /** The file as it is now, its content to be read later. */
   moment(id: string, path: string, stat: RealStat): Promise<FileMoment>;
   saved(save: FileSave): void;

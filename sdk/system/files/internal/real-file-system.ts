@@ -284,6 +284,9 @@ const LARGE_FILE = 64 * 1024 * 1024;
 /** The same of a read, which asks for the content: a deck or a page with its
  *  pictures inside is many megabytes, and must open again. */
 const READ_BODY_MAX = 256 * 1024 * 1024;
+/** The time a program that saves takes at most from making the new file to
+ *  giving it the old one's name. */
+const REPLACED_WITHIN_MS = 10_000;
 
 function isTextMime(mime: string): boolean {
   return (
@@ -1257,11 +1260,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     replaced(id, stat) {
       const born = stat.createdAt;
       if (born === undefined) return false;
-      // The new file was made before the old one lost its name. (Linux's
-      // clock for files stands still for some milliseconds: made and renamed
-      // within one is the same moment.)
+      // The new file was made beside the old one, a moment before that lost
+      // its name; one made long before is another document, moved there.
+      // (Linux's clock for files stands still for some milliseconds: made and
+      // renamed within one is the same moment.)
       const end = endOf(id);
-      if (end !== null) return born <= end;
+      if (end !== null) return born <= end && end - born < REPLACED_WITHIN_MS;
       // (Where a safe save gives the new file the old one's birth time.)
       const before = records.byId(id)?.createdAt ?? inodeOfId(id)?.createdAt;
       return before === born;
@@ -1287,7 +1291,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const past = historyHere();
     const path = await requirePath(id);
     const stat = await ops.stat(path);
-    if (!stat || !past.keeps(path, stat)) throw unsupported("Version history of this file");
+    if (!stat || !(await past.keeps(path, stat))) throw unsupported("Version history of this file");
     return past;
   }
 
@@ -1602,7 +1606,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     unclaimed.delete(path);
     if (id) await carry(id, record, before, path, after);
     const written = id ?? idFor(after, path);
-    if (past?.keeps(path, after))
+    if (past && (await past.keeps(path, after)))
       past.saved({ id: written, path, before: replaced, after, bytes, context: how.context });
     else replaced?.content?.close();
     track(written, path, after);
@@ -1909,7 +1913,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     } else {
       const id = idFor(moved, to);
       const past = history();
-      past?.moved(from, to, past.keeps(to, moved) ? await past.moment(id, to, moved) : undefined);
+      if (past) {
+        const kept = await past.keeps(to, moved);
+        past.moved(from, to, kept ? await past.moment(id, to, moved) : undefined);
+      }
       notifyMove(from, to, id, moved);
     }
     return entryFor(to, moved);

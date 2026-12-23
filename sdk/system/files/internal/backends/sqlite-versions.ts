@@ -406,7 +406,7 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
         // (Before the first table, or it does nothing.)
         opened.exec("PRAGMA auto_vacuum=INCREMENTAL");
         opened.query("PRAGMA journal_mode=WAL").get();
-        opened.exec("PRAGMA synchronous=NORMAL;PRAGMA secure_delete=FAST;");
+        opened.exec("PRAGMA synchronous=NORMAL;PRAGMA secure_delete=ON;");
       });
       await patiently(() => {
         const version = Number(opened.query("PRAGMA user_version").get()?.user_version);

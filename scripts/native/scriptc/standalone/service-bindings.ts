@@ -175,6 +175,11 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // into chunks in a worker.
   { service: "sdk/system/files.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
   { service: "sdk/system/files.ts", binding: `${SERVICES}/file-versions.ts`, bunOnly: true },
+  {
+    service: "sdk/system/files/history.ts",
+    binding: `${SERVICES}/file-versions.ts`,
+    bunOnly: true,
+  },
   // A Wrench program's `Preview`.
   {
     service: "sdk/wren/generated/gui/content/host.ts",

@@ -70,6 +70,9 @@ async function findInode(device: number, inode: number): Promise<string | null> 
   return null;
 }
 
+/** When the disk says the files with these inodes were made. */
+const made = new Map<number, number>();
+
 /** The inodes the program opened to hold them. */
 const opened = new Set<number>();
 
@@ -119,6 +122,8 @@ function start({
       ...operations,
       stat: async (path) => {
         const found = await operations.stat(path);
+        const at = found && made.get(found.inode);
+        if (at) return { ...found, createdAt: at };
         if (!found || born) return found;
         const { createdAt: _none, ...rest } = found;
         return rest;
@@ -156,6 +161,7 @@ beforeEach(async () => {
   docs = join(root, "Documents");
   await mkdir(docs);
   told = [];
+  made.clear();
   start();
 });
 afterEach(async () => {
@@ -406,6 +412,20 @@ test("a file held while another takes its place gives that one its versions; one
   expect(await gone()).toEqual([made]);
 });
 
+test("another document moved over a held file does not take its versions", async () => {
+  await restart({ held: true });
+  const [path, other] = [join(docs, "budget.txt"), join(docs, "older.txt")];
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  // Made a minute before: the file's birth is the disk's to say.
+  await writeFile(other, "nothing like it");
+  made.set((await stat(other)).ino, Date.now() - 60_000);
+  await rename(other, path);
+  await fs.writeText(path, "and on");
+  expect(await kept(path)).toEqual(["nothing like it"]);
+  expect(await gone()).toEqual([path]);
+});
+
 test("one name of a file deleted leaves the other its versions", async () => {
   const [path, other] = [join(docs, "a.txt"), join(docs, "b.txt")];
   await fs.writeText(path, "one");
@@ -517,10 +537,11 @@ test("keys, and files on volumes that are not the home's, have no versions", asy
     expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
     await fs.writeText(path, "2");
   }
-  // (Nor by a link from a folder that is.)
-  const link = join(docs, "key");
-  await symlink(paths[0] ?? "", link);
-  expect(await refusal(fs.checkpoint(link))).toBe("ENOTSUP");
+  // (Nor by a link from a folder that is, or in a linked folder.)
+  await symlink("../.ssh/a", join(docs, "key"));
+  await symlink("../.ssh", join(docs, "keys"));
+  for (const link of ["key", "keys/a"])
+    expect(await refusal(fs.checkpoint(join(docs, link)))).toBe("ENOTSUP");
   expect((await historyUsage())?.files).toEqual([]);
 });
 

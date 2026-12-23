@@ -73,14 +73,15 @@ The repair was mostly taking guesses out.
 
 "Replaced in a single step" can be told from the outside. While Yore holds the old
 file open, the kernel says when it lost its last name. If the new file was born
-before that moment, the two existed side by side, and it was a save. If it was born
-later, somebody deleted one and made another.
+a moment before that, the two existed side by side, and it was a save. If it was
+born later, somebody deleted one and made another. If it was born long before, it is
+another document that somebody moved there.
 
 ```ts
-if (end !== null) return born <= end;
+if (end !== null) return born <= end && end - born < REPLACED_WITHIN_MS;
 ```
 
-That was `<` at first, and on macOS it passed. On ext4, btrfs and tmpfs, in a
+The `<=` was `<` at first, and on macOS it passed. On ext4, btrfs and tmpfs, in a
 container, it failed every time. Linux stamps files from a clock that stands still
 for a few milliseconds, and an editor writes its new file and renames it well
 within that. Born and died were the same number, to the last digit. The equal sign

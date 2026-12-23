@@ -57,6 +57,10 @@ test("an app with files keeps their versions, and cuts large ones up in a worker
   const text = named(await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS));
   expect(text).toContain("file-versions.ts");
   expect(text).toContain("workers.ts");
+  // Settings shows and clears the history of all.
+  expect(
+    named(await reachedBindings("apps/settings-security/manifest.ts", SERVICE_BINDINGS)),
+  ).toContain("file-versions.ts");
   const scriptc = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: false });
   expect(named(await reachedBindings("apps/text/manifest.ts", scriptc))).not.toContain(
     "file-versions.ts",

@@ -106,6 +106,11 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
                 current,
                 "options" in spec ? spec.options.map((o) => o.value) : undefined,
               );
+        // A formula row stores a binding, not a value of its own.
+        if (spec.kind === "formula") {
+          instance.dispose();
+          continue;
+        }
         if (next === undefined) skipped.push(`${kind.type}.${spec.key}`);
         else {
           instance.set(spec.key, next);

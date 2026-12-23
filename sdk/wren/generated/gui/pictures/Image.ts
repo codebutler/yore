@@ -41,12 +41,12 @@ export const Image = defineClass("Image", {
       reads: t.string,
     }),
     fit: prop(
-      t.enum(["contain", "cover", "fill"]),
-      'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
+      t.enum(["contain", "scale-down", "cover", "fill"]),
+      'Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).',
       {
         wren: { get: "return this.getFit()", set: "this.fit(value)" },
         bind: "bindFit",
-        reads: t.enum(["contain", "cover", "fill"]),
+        reads: t.enum(["contain", "scale-down", "cover", "fill"]),
       },
     ),
   },
@@ -78,18 +78,18 @@ export const Image = defineClass("Image", {
     }),
     getAlt: method({}, t.string, 'The text that describes the picture ("" for none).'),
     fit: method(
-      { value: t.enum(["contain", "cover", "fill"]) },
+      { value: t.enum(["contain", "scale-down", "cover", "fill"]) },
       t.void,
-      'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
+      'Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).',
       { fluent: true, nowait: true },
     ),
     getFit: method(
       {},
-      t.enum(["contain", "cover", "fill"]),
+      t.enum(["contain", "scale-down", "cover", "fill"]),
       'How the picture fills the widget ("contain" where none was set).',
     ),
     bindFit: method(
-      { signal: t.follows(t.enum(["contain", "cover", "fill"])) },
+      { signal: t.follows(t.enum(["contain", "scale-down", "cover", "fill"])) },
       t.void,
       "Follows a signal with how the picture fills the widget.",
       { wren: 'Signal.bind_(this, "fit", signal) {|v| this.fit(v) }\nreturn this', fluent: true },

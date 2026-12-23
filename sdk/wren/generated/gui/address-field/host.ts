@@ -18,12 +18,24 @@ export const membersAddressField = (o: M.AddressField): ClassImpl<typeof D.Addre
       },
       getValue: (_a, _c) => o.getValue(),
       crumbs: (a, _c) => {
-        o.crumbs(a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
+        o.crumbs(a.list == null ? null : a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
       getCrumbs: (_a, _c) => {
         const r = o.getCrumbs();
         return r.map((x) => x);
       },
+      fieldLabel: (a, _c) => {
+        o.fieldLabel(a.text);
+      },
+      getFieldLabel: (_a, _c) => o.getFieldLabel(),
+      typeLabel: (a, _c) => {
+        o.typeLabel(a.text);
+      },
+      getTypeLabel: (_a, _c) => o.getTypeLabel(),
+      browseLabel: (a, _c) => {
+        o.browseLabel(a.text);
+      },
+      getBrowseLabel: (_a, _c) => o.getBrowseLabel(),
       editText: (a, _c) => {
         o.editText(a.text);
       },

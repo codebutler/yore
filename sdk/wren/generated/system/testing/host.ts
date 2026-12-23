@@ -325,6 +325,24 @@ export const membersFakeContacts = (o: M.FakeContacts): ClassImpl<typeof D.FakeC
   };
 };
 export const wrapFakeContacts = handleClass(D.FakeContacts, M.FakeContacts, membersFakeContacts);
+export const membersFakeArchives = (o: M.FakeArchives): ClassImpl<typeof D.FakeArchives> => {
+  return {
+    props: {},
+    methods: {
+      add: (a, _c) => {
+        o.add(a.path, { ...a.files });
+      },
+      lock: (a, _c) => {
+        o.lock(a.path, a.password);
+      },
+      icon: (a, _c) => {
+        o.icon(a.path, a.inside, a.url);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeArchives = handleClass(D.FakeArchives, M.FakeArchives, membersFakeArchives);
 export const membersFakeTerminal = (o: M.FakeTerminal): ClassImpl<typeof D.FakeTerminal> => {
   return {
     props: {
@@ -446,6 +464,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Fake.contacts;
         return wrapFakeContacts.wrap(r);
       },
+      archives: () => {
+        const r = M.Fake.archives;
+        return wrapFakeArchives.wrap(r);
+      },
       terminal: () => {
         const r = M.Fake.terminal;
         return wrapFakeTerminal.wrap(r);
@@ -467,6 +489,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeShelf, {}),
   constructorsOf(D.FakeSharing, {}),
   constructorsOf(D.FakeContacts, {}),
+  constructorsOf(D.FakeArchives, {}),
   constructorsOf(D.FakeTerminal, {}),
   constructorsOf(D.FakeRandom, {}),
 ];

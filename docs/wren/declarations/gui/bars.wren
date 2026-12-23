@@ -84,6 +84,18 @@ class Segmented is Widget {
   // first is selected.
   segmentLabels=(value as List(of String))
 
+  // The segments' glyphs, a `px-` icon name each, in their order: what an
+  // "icons" control shows for each (its label is then the tooltip), and a
+  // strip tab's glyph before its label. A segment with a glyph of its own
+  // keeps it.
+  segmentIcons as List(of String)
+
+  // The segments' glyphs, a `px-` icon name each, in their order: what an
+  // "icons" control shows for each (its label is then the tooltip), and a
+  // strip tab's glyph before its label. A segment with a glyph of its own
+  // keeps it.
+  segmentIcons=(value as List(of String))
+
   // The note shown while it has no segments ("" shows none).
   empty as String
 
@@ -110,6 +122,15 @@ class Segmented is Widget {
 
   // The segments' labels, in order.
   getSegmentLabels() as List(of String)
+
+  // The segments' glyphs, a `px-` icon name each, in their order: what an
+  // "icons" control shows for each (its label is then the tooltip), and a
+  // strip tab's glyph before its label. A segment with a glyph of its own
+  // keeps it.
+  segmentIcons(names as List(of String)) as Segmented
+
+  // The glyphs given with `segmentIcons`.
+  getSegmentIcons() as List(of String)
 
   // The note shown while it has no segments ("" shows none).
   empty(text as String) as Segmented

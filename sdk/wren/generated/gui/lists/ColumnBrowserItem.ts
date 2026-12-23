@@ -15,6 +15,8 @@ export const ColumnBrowserItem = defineValue("ColumnBrowserItem", {
     branch: t.optional(t.bool),
     landable: t.optional(t.bool),
     muted: t.optional(t.bool),
+    icon: t.optional(t.string),
+    picture: t.optional(t.string),
   },
   fieldDocs: {
     id: "What tells it apart; unique across the browser (a path).",
@@ -22,6 +24,11 @@ export const ColumnBrowserItem = defineValue("ColumnBrowserItem", {
     branch: "It opens a column of its own (a folder): its row ends in a chevron.",
     landable: "The arrow keys may land on it (true unless false).",
     muted: "Dims the row (an entry that cannot be chosen).",
+    icon: "The name of the icon before its text. A program that fills its own rows (`onRowNeeded`) draws its own.",
+    picture: "The address of a picture of its own, shown instead of the icon.",
   },
-  record: { keys: ["id", "label", "branch", "landable", "muted"], required: ["id", "label"] },
+  record: {
+    keys: ["id", "label", "branch", "landable", "muted", "icon", "picture"],
+    required: ["id", "label"],
+  },
 });

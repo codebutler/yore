@@ -25,7 +25,7 @@ export const MediaControls = defineClass("MediaControls", {
     player: prop(
       t.optional(t.handle(MediaPlayer)),
       "Pair these controls with a player. Neither widget owns the other's lifetime.",
-      { wren: { get: "return this.getPlayer()", set: "this.player(value)" } },
+      { wren: { get: "return this.getPlayer()", set: "this.player(value)" }, bind: "bindPlayer" },
     ),
   },
   methods: {
@@ -34,6 +34,15 @@ export const MediaControls = defineClass("MediaControls", {
       t.void,
       "Pair these controls with a player. Neither widget owns the other's lifetime.",
       { fluent: true, nowait: true },
+    ),
+    bindPlayer: method(
+      { signal: t.follows(t.handle(MediaPlayer)) },
+      t.void,
+      "Follows a signal of the player these controls are paired with (see `player`).",
+      {
+        wren: 'Signal.bind_(this, "player", signal) {|v| this.player(v) }\nreturn this',
+        fluent: true,
+      },
     ),
     getPlayer: method(
       {},
@@ -48,4 +57,5 @@ export const MediaControls = defineClass("MediaControls", {
       { awaited: true },
     ),
   },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

@@ -583,6 +583,11 @@ export class PdfPages extends Widget {
     return document && this.#views.length === document.pageSizes.length ? document : null;
   }
 
+  // The pages follow the view's size: Fill never waits for them.
+  protected override fillsWithoutContentFloor(): boolean {
+    return true;
+  }
+
   // ── zoom and drawing ──
 
   #applyScale(): void {

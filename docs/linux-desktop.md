@@ -559,9 +559,9 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   app with a port on `yore-machines` of its own, and only while such a Mac runs. A
   file's resource fork, type and creator are in `._<name>` beside it, as macOS
   writes them. While a Mac's save writes over a file, the old one is beside it, in a
-  folder `.yore-write-macs-…`. If the power goes meanwhile, the server puts it back
-  when it starts next, where the file is missing or empty; otherwise it leaves both
-  and says in the app's log where the old one is.
+  folder `.yore-write-macs-…`. If the power goes meanwhile, the server settles
+  it when it starts next: an empty file gets its old content back, and otherwise the
+  old file goes in the Trash, which the app's log says.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot

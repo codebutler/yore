@@ -116,8 +116,17 @@ meaningless name, which may be whole or may not be.
 Now what is kept is a folder, and in it is the old file *under its own name*. It gets that
 name only when all of it is on the disk. So the name says which file it was, and its being
 there says that it is whole. When the server starts it looks for such folders. If the file
-is missing or empty, the old one goes back. If not, both stay and the log says where,
-because which of two versions is wanted is not for a server to decide.
+is empty, the old one goes back. If it has something in it, which of the two is wanted is
+not for a server to decide.
+
+The second version stopped there, and left the folder where it was. A reviewer asked what
+happens months later, when somebody deletes that file on purpose. The next start would find
+it missing, and bring it back. A repair that never ends turns into a haunting. So each one
+is settled once now, and what does not go back goes in the Trash, where people already look
+for what they had.
+
+The same reading found that the folder was looked at, and then used again by its name. That
+was the rule from two chapters ago, broken by whoever wrote it down.
 
 ## Not proven yet
 
@@ -137,5 +146,5 @@ One round on one build will try all of it. What it finds belongs here, the fault
 - **Look for the guest before you build the house.** The plan for old Macs took it for
   granted that one could knock.
 - **Look for the house, too.** The server was in the repository.
-- **A copy kept for safety should say what it is a copy of,** and whether it is whole.
-  Otherwise it is kept for nobody.
+- **A copy kept for safety should say what it is a copy of,** whether it is whole, and
+  when it stops being needed.

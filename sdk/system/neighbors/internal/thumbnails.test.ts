@@ -393,6 +393,22 @@ test("a file that came with Yore is sent as it is, not named", async () => {
   expect(sent.body).toMatch(/^data:audio\/[^;]*midi?;base64,TVRoZ/); // MThd
 });
 
+test("what an alias leads to is said only of what is shared", async () => {
+  let made = 0;
+  const says = async (type: string, target: string) => {
+    const path = `/Shared/leads-${String(++made)}`;
+    await put(path, { type, target });
+    return client.read(BOB, path);
+  };
+  expect(await says("alias", `${home}/Shared/a`)).toMatchObject({ target: "/Shared/a" });
+  expect(await says("shortcut", "https://example.com/")).toMatchObject({
+    target: "https://example.com/",
+  });
+  expect(await says("alias", `${home}/Private/a`)).not.toHaveProperty("target");
+  expect(await says("alias", "/Apps/a")).not.toHaveProperty("target");
+  expect(await says("shortcut", "buzz:")).not.toHaveProperty("target");
+});
+
 test("a read that waits or is under way when sharing ends gives nothing", async () => {
   const paths = ["0", "1", "2"].map((name) => `/Shared/read-${name}.bin`);
   for (const path of paths) await put(path, { type: "file", blob: new Blob(["secret"]) });

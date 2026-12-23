@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { knownFields, withContent } from "./remote-content.ts";
+import { knownFields, sharedTarget, webAddress, withContent } from "./remote-content.ts";
 
 const url = (text: string, mime = "text/plain") =>
   `data:${mime};base64,${btoa(String.fromCharCode(...new TextEncoder().encode(text)))}`;
@@ -59,6 +59,7 @@ test("of what a neighbor sends, only what a record from there may have is taken"
     forks: {},
     mime: "text/html",
     writable: true,
+    target: "/Home/x",
   };
   expect(knownFields({ ...fair, ...more, body: "words", text: true })).toEqual(fair);
   expect(withContent({ ...fair, ...more, body: "words", text: true })).toEqual({
@@ -81,20 +82,45 @@ test("of what a neighbor sends, only what a record from there may have is taken"
   expect(knownFields({ icon: "px-note" })).toEqual({ icon: "px-note" });
 });
 
-test("an alias points at a path, and a shortcut at one or at an address", () => {
-  const target = (type: string, to: unknown) => knownFields({ type, target: to })["target"];
-  expect(target("alias", "/Home/x")).toBe("/Home/x");
-  expect(target("shortcut", "/Home/x")).toBe("/Home/x");
-  expect(target("shortcut", "https://example.com/")).toBe("https://example.com/");
-  expect(target("shortcut", "buzz:")).toBe("buzz:");
-  for (const [type, to] of [
+test("a shortcut leads to a web page, and to nothing else outside the shared folders", () => {
+  expect(webAddress("shortcut", "https://example.com/a")).toBe("https://example.com/a");
+  expect(webAddress("shortcut", "HTTP://example.com")).toBe("http://example.com/");
+  for (const [type, target] of [
     ["alias", "https://example.com/"],
-    ["alias", "/Shared/../../x"],
-    ["alias", 1],
-    ["shortcut", "javascript:x"],
-    ["shortcut", "file:///x"],
-    ["shortcut", "x"],
-    ["note", "/Home/x"],
+    ["shortcut", "/Shared/x"],
+    ["shortcut", "example.com"],
+    ["shortcut", 1],
+    ...[
+      "settings-sync:join?s=x",
+      "buzz:",
+      "yfp://x/Shared",
+      "javascript:x",
+      "data:text/html,x",
+      "file:///x",
+    ].map((address) => ["shortcut", address]),
   ] as const)
-    expect(target(type, to)).toBeUndefined();
+    expect(webAddress(type, target)).toBeNull();
+});
+
+test("an alias leads into the folders its neighbor shares, or nowhere", () => {
+  const to = (target: unknown, type = "alias") =>
+    sharedTarget({ type, target }, ["/Shared", "/Documents/Work"]);
+  expect(to("/Shared")).toBe("/Shared");
+  expect(to("/Documents/Work/a b.txt")).toBe("/Documents/Work/a b.txt");
+  expect(to("/Shared/x", "shortcut")).toBe("/Shared/x");
+  expect(to("/Home/Shared/x")).toBe("/Shared/x"); // as an older host says it
+  for (const target of [
+    "/Home/Documents/x",
+    "/Documents/x",
+    "/SharedToo",
+    "/Shared/../Documents/x",
+    "/Home/Shared/../x",
+    "/Neighbors/Me/Shared/x",
+    "/",
+    "Shared/x",
+    "https://example.com/",
+    1,
+  ])
+    expect(to(target)).toBeNull();
+  expect(to("/Shared/x", "note")).toBeNull();
 });

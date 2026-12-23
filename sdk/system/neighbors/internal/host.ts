@@ -47,7 +47,7 @@ import { mimeForName } from "../../files/internal/mime.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 import { findByPubkey, load as loadContacts } from "../../contacts.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
-import { wordsIn } from "./remote-content.ts";
+import { isInside, sharedTarget, webAddress, wordsIn } from "./remote-content.ts";
 import { RequestLines } from "./request-lines.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 
@@ -338,10 +338,7 @@ function toLocal(remotePath: string) {
 
 // At-or-under one of the shared roots.
 function isVisible(remotePath: string, shared: SharedPaths) {
-  for (const sp of shared) {
-    if (remotePath === sp || remotePath.startsWith(sp + "/")) return true;
-  }
-  return false;
+  return isInside(remotePath, shared);
 }
 
 // Inside a shared root (strictly deeper than the shared folder itself).
@@ -407,6 +404,14 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
   return { ok: true, data: sanitizeEntry(s, home().length) };
 }
 
+/** What an alias or a shortcut points at, as a neighbor may know it: a web
+ *  address, or a place in the shared folders. */
+async function targetThere({ type, target }: FileEntry): Promise<string | null> {
+  const inHome = typeof target === "string" && target.startsWith(home() + "/");
+  if (!inHome) return webAddress(type, target);
+  return sharedTarget({ type, target: target.slice(home().length) }, await getSharedPaths());
+}
+
 async function doRead(remotePath: string): Promise<HostResp> {
   let s: FileEntry | null;
   try {
@@ -435,6 +440,7 @@ async function doRead(remotePath: string): Promise<HostResp> {
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }
+  const target = await targetThere(s);
   return {
     ok: true,
     data: {
@@ -442,7 +448,7 @@ async function doRead(remotePath: string): Promise<HostResp> {
       body: body ?? null,
       // Or words that look like a data URL would be taken for one.
       ...(words ? { text: true } : {}),
-      ...(s.target ? { target: s.target } : {}),
+      ...(target === null ? {} : { target }),
     },
   };
 }

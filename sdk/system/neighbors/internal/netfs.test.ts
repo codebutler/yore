@@ -437,19 +437,31 @@ describe("netFS inside a mounted share", () => {
     expect(await netFS.readById(seen.id)).toEqual({ ...seen, body: "yo" });
   });
 
-  test("an alias is looked up with what it points at", async () => {
+  test("an alias is looked up with where it leads: into that neighbor's folder there", async () => {
     await openShare();
-    statResult = () => ({ name: "to", type: "alias", path: "/Shared/to" });
-    readResult = () => ({ name: "to", type: "alias", path: "/Shared/to", target: "/Home/x" });
-    expect(await netFS.stat("/Bob/Shared/to")).toMatchObject({ target: "/Home/x" });
+    let target: unknown;
+    const file = { name: "to", type: "alias", path: "/Shared/to" };
+    statResult = () => file;
+    readResult = () => ({ ...file, target });
+    const leads = async (to: unknown) => {
+      target = to;
+      return (await netFS.stat("/Bob/Shared/to")) as { target?: unknown };
+    };
+    expect(await leads("/Shared/x")).toMatchObject({ target: "/Neighbors/Bob/Shared/x" });
+    expect(await leads("/Home/Shared/x")).toMatchObject({ target: "/Neighbors/Bob/Shared/x" });
+    // Never to a file of this computer, whatever it is called.
+    for (const other of ["/Home/x", "/Home/Documents/x", "/Neighbors/Me/Shared/x", "/Apps/x"])
+      expect(await leads(other)).not.toHaveProperty("target");
   });
 
-  test("so is a shortcut", async () => {
+  test("so is a shortcut, to a web page and to no app", async () => {
     await openShare();
     const file = { name: "web", type: "shortcut", path: "/Shared/web" };
     statResult = () => file;
     readResult = () => ({ ...file, target: "https://example.com/" });
     expect(await netFS.stat("/Bob/Shared/web")).toMatchObject({ target: "https://example.com/" });
+    readResult = () => ({ ...file, target: "buzz:join" });
+    expect(await netFS.stat("/Bob/Shared/web")).not.toHaveProperty("target");
   });
 
   test("a record naming a file of this site is not one a neighbor can send", async () => {

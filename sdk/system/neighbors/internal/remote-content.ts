@@ -27,13 +27,26 @@ function isPath(value: unknown): value is string {
 const isName = (value: unknown): value is string =>
   isText(value) && value !== "" && !value.includes("/") && isPath(`/${value}`);
 
-/** What an alias or a shortcut may point at: a path, or for a shortcut the
- *  address of a page or an app. */
-function isTarget(value: unknown, type: unknown): value is string {
-  if (isPath(value)) return type === "alias" || type === "shortcut";
-  if (type !== "shortcut" || !isText(value)) return false;
-  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(value)?.[1]?.toLowerCase();
-  return !!scheme && !["javascript", "data", "blob", "file"].includes(scheme);
+export const isInside = (path: string, folders: readonly string[]) =>
+  folders.some((folder) => path === folder || path.startsWith(folder + "/"));
+
+/** The page a shortcut points at, or null: only the web's own addresses. An
+ *  app's may do something here. */
+export function webAddress(type: unknown, target: unknown): string | null {
+  if (type !== "shortcut" || !isText(target) || !URL.canParse(target)) return null;
+  const { protocol, href } = new URL(target);
+  return protocol === "https:" || protocol === "http:" ? href : null;
+}
+
+/** Where on its own computer an alias from a neighbor leads, or null when that
+ *  is in none of the folders it shares. An older host says it with the path of
+ *  its Home. */
+export function sharedTarget(sent: Fields, shared: readonly string[]): string | null {
+  const { type, target } = sent as { type?: unknown; target?: unknown };
+  if ((type !== "alias" && type !== "shortcut") || !isPath(target)) return null;
+  if (isInside(target, shared)) return target;
+  const inHome = target.startsWith("/Home/") ? target.slice("/Home".length) : null;
+  return inHome !== null && isInside(inHome, shared) ? inHome : null;
 }
 
 function iconIn(icon: unknown): string | { base: string; inside?: string } | null {
@@ -44,7 +57,7 @@ function iconIn(icon: unknown): string | { base: string; inside?: string } | nul
 }
 
 /** What a neighbor says a file is, of all it sent. One whose name cannot be
- *  one has none. */
+ *  one has none; what it points at is not among these. */
 export function knownFields(sent: Fields): Fields {
   const out: Fields = {};
   if (isName(sent["name"])) out["name"] = sent["name"];
@@ -52,7 +65,6 @@ export function knownFields(sent: Fields): Fields {
   for (const key of ["modifiedAt", "size"] as const)
     if (Number.isFinite(sent[key]) && Number(sent[key]) >= 0) out[key] = sent[key];
   if (isPath(sent["path"])) out["path"] = sent["path"];
-  if (isTarget(sent["target"], sent["type"])) out["target"] = sent["target"];
   const icon = iconIn(sent["icon"]);
   if (icon) out["icon"] = icon;
   return out;

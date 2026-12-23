@@ -37,7 +37,7 @@ import { YoreError } from "../../../std/errors.ts";
 import * as client from "./client.ts";
 import { getRoster } from "./lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { knownFields, withContent } from "./remote-content.ts";
+import { knownFields, sharedTarget, webAddress, withContent } from "./remote-content.ts";
 import { MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
@@ -100,6 +100,23 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
   };
 }
 
+/** Where an alias or a shortcut from there leads: a web address, or a place in
+ *  that neighbor's shared folders as they are found here, never one of this
+ *  computer's own paths. Null for anything else, and then it does not open. */
+async function targetHere(pubkey: string, rec: RemoteEntry): Promise<string | null> {
+  const address = webAddress(rec.type, rec["target"]);
+  if (address !== null || rec["target"] == null) return address;
+  const conn = connections.get(pubkey);
+  const shared = isSelf(pubkey)
+    ? getSharedPathsSync()
+    : conn
+      ? (await loadShares(pubkey, conn)).map((folder) => folder.path)
+      : [];
+  const remote = sharedTarget(rec, shared);
+  const name = folderNameForPubkey(pubkey);
+  return remote === null || name === null ? null : `/Neighbors/${name}${remote}`;
+}
+
 /** The record with its content, where a local file's would have it. */
 async function readRemote(pubkey: string, remote: string): Promise<NeighborRecord | null> {
   try {
@@ -108,7 +125,11 @@ async function readRemote(pubkey: string, remote: string): Promise<NeighborRecor
     // An older host names a file that came with Yore instead of sending it.
     if (rec["file"] != null && rec["body"] == null)
       throw new YoreError("Its computer cannot send this file. Update Yore there.", "ENOTSUP");
-    return shapeRemoteEntry(withContent(rec), pubkey);
+    const target = await targetHere(pubkey, rec);
+    return shapeRemoteEntry(
+      { ...withContent(rec), ...(target === null ? {} : { target }) },
+      pubkey,
+    );
   } catch (e) {
     if ((e as { code?: string }).code === "ENOENT") return null;
     throw e;

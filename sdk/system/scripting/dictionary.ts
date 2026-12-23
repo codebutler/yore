@@ -1,5 +1,6 @@
 import { requiredValue as checkedInvariant } from "../../platform/required-value.ts";
 import { propertyAt } from "../../std/record.ts";
+import { wrenString } from "../../std/wren-literal.ts";
 // Cross-app scripting dictionary — see docs/cross-app-scripting.md §7.
 //
 // Apps OPTIONALLY add two manifest fields:
@@ -362,6 +363,9 @@ const STANDARD_SUITE_PROXIES = [
   "windowCount",
 ];
 
+/** A name Wren can declare a member by. */
+const MEMBER_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /**
  * Generate the Wren source for every app's synthesized class. One class
  * per app with verbs declared; methods route through Apps.tell. Verb
@@ -406,15 +410,18 @@ export function synthesizeAppClasses(apps: AppsMap) {
     if (!entry.verbs) continue;
     const className = scriptClassFor(apps, appId);
     parts.push(`class ${String(className)} {`);
-    const declared = new Set(Object.keys(entry.verbs));
+    // A verb becomes a member, so its name must be one. (A made app's verbs
+    // come from its file, read loosely; another name still works through
+    // Apps.tell.)
+    const declared = new Set(Object.keys(entry.verbs).filter((verb) => MEMBER_NAME.test(verb)));
     for (const verb of declared) {
       const decl = normalizeVerb(entry.verbs[verb]);
       const bytesArg = Object.entries(decl.args).find(([, s]) => s.type === "bytes")?.[0] ?? null;
       const returnsBytes = decl.returns.type === "bytes";
-      const idLit = JSON.stringify(appId);
-      const verbLit = JSON.stringify(verb);
+      const idLit = wrenString(appId);
+      const verbLit = wrenString(verb);
       if (bytesArg !== null) {
-        const keyLit = JSON.stringify(bytesArg);
+        const keyLit = wrenString(bytesArg);
         if (returnsBytes) {
           parts.push(`  static ${verb}() { Apps.tellBin(${idLit}, ${verbLit}) }`);
           parts.push(`  static ${verb}(args) { ${verb}(args, null) }`);
@@ -454,7 +461,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
     // an app that legitimately defines its own `launch` verb wins).
     for (const verb of STANDARD_SUITE_PROXIES) {
       if (declared.has(verb)) continue;
-      parts.push(`  static ${verb}() { Apps.${verb}(${JSON.stringify(appId)}) }`);
+      parts.push(`  static ${verb}() { Apps.${verb}(${wrenString(appId)}) }`);
     }
     parts.push(`}`);
   }
@@ -520,7 +527,9 @@ export function verbSnippet(
   const head = `import "apps" for ${className}\n`;
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${head}${className}.${verb}()`, cursorOffset: null };
-  const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
+  const fields = args
+    .map(([name, spec]) => `${wrenString(name)}: ${argPlaceholder(spec)}`)
+    .join(", ");
   const text = `${head}${className}.${verb}({${fields}})`;
   // Position cursor between the first pair of "" for strings, or at the
   // first 0/[] otherwise. Simple find — works for the literal we emit.
@@ -556,8 +565,8 @@ function argPlaceholder(spec: TypeSpec) {
  */
 export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
-  const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
-  const text = `import "system/scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
+  const handlerBody = sample ? `  System.print(e[${wrenString(sample)}])` : `  System.print(e)`;
+  const text = `import "system/scripting/bus" for Bus\nBus.on(${wrenString(topic)}) {|e|\n${handlerBody}\n}`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");
   return {

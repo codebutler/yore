@@ -11,6 +11,7 @@ import { createVM } from "../../../sdk/wren/index.ts";
 import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
+import { wrenString } from "../../../sdk/std/wren-literal.ts";
 import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/system/prefs/storage.ts";
@@ -86,16 +87,9 @@ function flashChannel(chan: string, requestAttentionForChannel: (chan: string) =
 }
 
 // Embed a JS value as a Wren string literal carrying its JSON encoding
-// (the same double-stringify + \%-escape the bus bridge uses — Wren
-// interpolates %(...) inside string literals, and alias args are
-// user-typed text).
+// (alias args are user-typed text).
 function wrenJsonLiteral(value: { chan: string; text?: string; args?: readonly string[] }) {
-  return wrenStr(JSON.stringify(value));
-}
-
-// Embed a JS string as a plain Wren string literal.
-function wrenStr(s: string) {
-  return JSON.stringify(s).replace(/%/g, "\\%");
+  return wrenString(JSON.stringify(value));
 }
 
 /**
@@ -369,7 +363,7 @@ export async function loadScript(
     },
     runAlias: (aliasName: string, chan: string, args: readonly string[]) =>
       vm.interpret(
-        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenString(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
       ),
     dispose: async () => {
       for (const t of timers.values()) {

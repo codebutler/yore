@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { createTestVM } from "../../wren/test-vm.ts";
 import { t } from "../../wren/bindings/types.ts";
 import {
   normalizeVerb,
@@ -273,6 +274,28 @@ test("synthesizeAppClasses honours scriptClass override", () => {
   const src = synthesizeAppClasses(apps);
   expect(src).toContain("class SnakeWin {");
   expect(src).not.toContain("class Snake {");
+});
+
+test("an app's id and verbs are never source: a made app is named by its file", async () => {
+  const id = 'droplet:50% %(System.print("ran"))';
+  const src = synthesizeAppClasses({
+    [id]: { label: "Fifty", verbs: { go: {}, 'x() { System.print("ran") }\nstatic y': {} } },
+  });
+  const vm = await createTestVM({
+    modules: {
+      "system/scripting/apps":
+        "class Apps {\n  static tell(id, verb) { [id, verb] }\n  static activate(id) { id }\n  static quit(id) { id }\n  static launch(id) { id }\n}\n",
+    },
+  });
+  try {
+    const rest = "\nSystem.print(Fifty.go())\n";
+    await vm.interpret(`import "system/scripting/apps" for Apps\n${src}${rest}`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).not.toContain("ran\n");
+  } finally {
+    await vm.dispose();
+  }
+  expect(src).not.toContain("static y");
 });
 
 // ── Discovery / UI helpers ──────────────────────────────────────────────

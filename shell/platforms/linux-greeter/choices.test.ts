@@ -27,9 +27,9 @@ test("the people are offered, not the system's own users", () => {
     "",
   ].join("\n");
   expect(parseUsers(passwd, uidRange("# UID_MIN 5\nUID_MIN\t\t 1000\nSYS_UID_MIN 500\n"))).toEqual([
-    { name: "ada", label: "Ada Lovelace" },
-    { name: "bob", label: "Bob Smith" },
-    { name: "eve", label: "eve" },
+    { name: "ada", label: "Ada Lovelace", uid: 1000 },
+    { name: "bob", label: "Bob Smith", uid: 1002 },
+    { name: "eve", label: "eve", uid: 1001 },
   ]);
   expect(uidRange("")).toEqual([1000, 60000]);
 });

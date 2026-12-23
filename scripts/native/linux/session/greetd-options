@@ -104,7 +104,7 @@ ours=$(awk -v greeter="$([ -e "$root/etc/pam.d/greetd-greeter" ] || [ -e "$root/
 
 # What `ours` says of `$2` in the section `$1`.
 of() {
-  echo "$ours" | awk -v section="[$1]" -v key="$2" '
+  printf '%s\n' "$ours" | awk -v section="[$1]" -v key="$2" '
     /^\[/ { in_it = $0 == section; next }
     in_it && $1 == key { sub(/^[^=]*= /, ""); gsub(/^["\047]|["\047]$/, ""); print; exit }'
 }
@@ -142,7 +142,7 @@ for folder in /run/yore-greeter /var/lib/yore-greeter; do
   install -d -o "$user" -g "$(id -g "$user")" -m 0700 "$root$folder" 2>/dev/null
 done
 
-if ! echo "$ours" >"$run/config" 2>/dev/null || [ "$(cat "$run/config")" != "$ours" ]; then
+if ! printf '%s\n' "$ours" >"$run/config" 2>/dev/null || [ "$(cat "$run/config")" != "$ours" ]; then
   own "nothing can be written to ${run#"$root"}"
 fi
 echo "--config $run/config"

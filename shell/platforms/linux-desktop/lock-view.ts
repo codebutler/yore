@@ -39,8 +39,8 @@ const DOTS = 32;
 export function openLockScreen(
   environment: UiEnvironment,
   user: string,
-  /** A keyboard that is not let in yet. */
-  stranger: ReadSignal<Stranger | null> = signal(null),
+  /** Keyboards that are not let in yet. */
+  strangers: ReadSignal<readonly Stranger[]> = signal([]),
 ): LockScreen {
   const state = signal<LockState>(LOCK_STATE);
   const ringed = <T extends Widget>(widget: T, control: LockControl): T => {
@@ -130,7 +130,7 @@ export function openLockScreen(
         hasLayouts,
       ),
       logOnNote(note),
-      strangerRow(stranger),
+      strangerRow(strangers),
     ],
     actions: [sleep],
     ok,

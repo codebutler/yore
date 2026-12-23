@@ -143,6 +143,12 @@ impl Strangers {
             device,
             address,
         };
+        if known.address.is_empty() {
+            eprintln!(
+                "[display] {}: Bluetooth's, with no address: only its media keys are heard",
+                known.name.escape_debug()
+            );
+        }
         let news = self.is_stranger(&known).then(|| news(&known, What::Came));
         self.all.push(known);
         news

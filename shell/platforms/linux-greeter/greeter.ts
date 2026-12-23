@@ -177,7 +177,11 @@ export function createGreeter(options: {
         throw new Error(`This is no keyboard layout: ${layout}`);
       options.typeBy({ layout, variant });
       keyboard.set({ layout, variant });
-      writeFileSync(join(run, "keyboard"), `${layout}\n${variant}\n`);
+      try {
+        writeFileSync(join(run, "keyboard"), `${layout}\n${variant}\n`);
+      } catch (error) {
+        console.warn("[login] the session starts with another layout:", String(error));
+      }
     },
     act: (action) => options.act(action),
     leaveForText() {

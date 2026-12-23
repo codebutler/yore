@@ -317,6 +317,7 @@ export async function runUpdatesDaemon(options: {
     return ended;
   };
 
+  const going = () => running;
   /** Refuses `sender` a say in this run, unless it is theirs or polkit gives it
    *  to them: a window that was closed is followed by another. */
   const admit = async (sender: string) => {
@@ -327,7 +328,8 @@ export async function runUpdatesDaemon(options: {
     if (user !== ownerUser && user !== 0) throw refused("Another user began this.");
     const { kind } = run;
     if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind]))) throw refused("It was not allowed.");
-    if (!running || run.kind !== kind) throw none();
+    // It may have ended while the password was typed.
+    if (!going() || run.kind !== kind) throw none();
     owner = sender;
   };
 

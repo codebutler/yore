@@ -596,10 +596,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return kept.has(id) && !heldAt(id, stat);
   }
 
-  /** When the file `id` lost its last name, if this backend held it then. */
+  /** When the file `id` lost its last name, if this backend held it then. (Not
+   *  when it holds what another program of Yore's has replaced since.) */
   function endOf(id: string): number | null {
     const last = kept.get(id)?.stat();
-    return last?.links === 0 ? last.changedAt : (ended.get(id) ?? null);
+    if (last?.links !== 0) return ended.get(id) ?? null;
+    const known = records.byId(id) ?? inodeOfId(id);
+    return known && known.inode !== last.inode ? null : last.changedAt;
   }
 
   /** `id` names nothing any more. */
@@ -1262,6 +1265,26 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     },
     pathOf: resolvePath,
     find,
+    async mayBeWhereItWas({ id, path }) {
+      const record = records.byId(id);
+      const known = [record, current.get(id), inodeOfId(id)];
+      for (const at of new Set([path, record?.path, seen.get(id)?.path])) {
+        const stat = at === undefined ? null : await ops.stat(at);
+        if (
+          stat &&
+          known.some(
+            (one) =>
+              one?.inode === stat.inode &&
+              // (With no birth time it may be another. That is not certain.)
+              (one.createdAt === undefined ||
+                stat.createdAt === undefined ||
+                sameMoment(one.createdAt, stat.createdAt)),
+          )
+        )
+          return true;
+      }
+      return false;
+    },
     replaced(id, stat) {
       const born = stat.createdAt;
       if (born === undefined) return false;

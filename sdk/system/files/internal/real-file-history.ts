@@ -94,6 +94,8 @@ const SWEEP_FILES = 50;
 /** How long the versions without a name of a deleted file stay, from when it
  *  was found to be gone. */
 const GONE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** … and on how many days after that Yore ran: a clock may jump. */
+const GONE_KEPT_DAYS = 3;
 /** What editors add to a file's name when they put a new one in its place. */
 const BACKUPS = ["~", ".bak", ".orig"];
 /** No new version is kept with less than this part of the volume free, … */
@@ -145,6 +147,11 @@ const notKept = (stat: RealStat) =>
     : "No versions are kept of this file.";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
+const join = (folder: string, name: string) => `${folder === "/" ? "" : folder}/${name}`;
+
+const isLongGone = ({ goneAt, goneDays }: VersionedFile, now: number) =>
+  goneAt !== null && goneAt <= now - GONE_KEPT_MS && goneDays >= GONE_KEPT_DAYS;
 
 function newestOf(tx: VersionTransaction, id: string): LedgerVersion | null {
   return tx
@@ -509,6 +516,9 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function findHome(): Promise<void> {
     const { ops } = filesOf();
     homeDevice = (await ops.stat(ops.homeDirectory()))?.device ?? NaN;
+    await store.run((tx) => {
+      tx.ranOn(Date.now());
+    });
   }
 
   /** What the store keeps of a file beside its versions. */
@@ -639,7 +649,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       // Those with versions to let go.
       const over = new Set<VersionedFile>();
       for (const file of files)
-        if (file.goneAt !== null && file.goneAt <= now - GONE_KEPT_MS) {
+        if (isLongGone(file, now)) {
           const kept = await tx.versionMeta(file.id);
           if (!kept.length || kept.some(({ label }) => !label)) over.add(file);
         }
@@ -671,11 +681,58 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     }
     const lists: FolderLists = new Map();
     for (const file of [...found.over, ...others].slice(0, SWEEP_FILES))
-      await askAfter(file, now, lists);
+      try {
+        await askAfter(file, now, lists);
+      } catch (error) {
+        console.warn("[file-history]", file.path, error);
+        await waitAgain(file);
+      }
+  }
+
+  /** The month after which the versions of a file that is gone go starts now. */
+  async function waitAgain({ id, goneAt }: VersionedFile): Promise<void> {
+    if (goneAt !== null)
+      await store.run((tx) => {
+        if (tx.file(id)?.goneAt === goneAt) tx.setGone(id, Date.now());
+      });
+  }
+
+  /** Whether a file that was found to be gone may be there after all: looked
+   *  at anew right before its versions go for good. Yes, unless the folder it
+   *  was in is there, and it is not in it by its inode, its date and size, or
+   *  what its last version holds. */
+  async function mayBeThere(file: VersionedFile): Promise<boolean> {
+    const { ops } = filesOf();
+    const folder = folderOf(file.path);
+    const info = await ops.stat(folder);
+    if (info?.kind !== "directory" || volumeOf(info) !== file.device) return true;
+    if (await filesOf().mayBeWhereItWas(file)) return true;
+    const last = await store.run((tx) => {
+      const newest = newestOf(tx, file.id);
+      return newest && { size: newest.size, hashes: tx.contentOf(newest.vid) };
+    });
+    const items = await ops.list(folder);
+    const [first] = items;
+    // (Encrypted, it may not show what it has.)
+    if (first && options.foreign?.(join(folder, first.name))) return true;
+    for (const { name, stat } of items) {
+      if (stat.kind !== "file" || stat.link) continue;
+      if (signatureOf(stat) === file.signature) return true;
+      if (stat.size !== last?.size) continue;
+      if (stat.size === 0) return true;
+      const chunks = await encode(await ops.read(join(folder, name)));
+      if (
+        chunks.length === last.hashes.length &&
+        chunks.every(({ hash }, i) => hash === last.hashes[i])
+      )
+        return true;
+    }
+    return false;
   }
 
   /** Looks for a file the store knows. Of one that another program deleted for
-   *  certain only what has a name stays, after a month. */
+   *  certain only what has a name stays, after a month; any doubt then, and
+   *  the month starts anew. */
   async function askAfter(file: VersionedFile, now: number, lists: FolderLists): Promise<void> {
     const at = await whereIs(file, lists);
     if (at.state === "here") {
@@ -685,7 +742,10 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         });
       return;
     }
-    if (at.state !== "gone") return;
+    if (at.state !== "gone") {
+      if (isLongGone(file, now)) await waitAgain(file);
+      return;
+    }
     // The file at its place may be the same one, saved anew; also when no new
     // versions are made of it (a key's name, too large).
     const { path } = file;
@@ -694,8 +754,11 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       await adopt({ id: filesOf().idAt(path, stat), path, stat });
       if (await store.run((tx) => tx.file(file.id) === null)) return;
     }
-    if (file.goneAt === null || file.goneAt > now - GONE_KEPT_MS) return;
+    if (!isLongGone(file, now)) return;
+    if (await mayBeThere(file)) return waitAgain(file);
     await store.run(async (tx) => {
+      // (Another program may have found it.)
+      if (tx.file(file.id)?.goneAt !== file.goneAt) return;
       const kept = await tx.versionMeta(file.id);
       for (const { vid, label } of kept) if (!label) await tx.deleteVersion(vid);
       if (!kept.some(({ label }) => label)) tx.forget([file.id]);

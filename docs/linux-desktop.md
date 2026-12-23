@@ -248,8 +248,12 @@ folder: one store for all programs, which only the user can read
 - **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
   versions at once, and the store gives the space back, overwritten. Of a file
   that another program certainly deleted (Yore held it open) the versions
-  without a name go a month after that was found; of one that is only not found,
-  none.
+  without a name go a month after that was found, if Yore ran on three later days
+  too (a clock may jump); of one that is only not found, none. Right before that
+  the file is looked for once more: by its inode at each path known for it, and in
+  the folder it was in by date and size and by what its last version holds. If it
+  may be there, or cannot be looked for (the folder is gone too, a disk is not
+  here), nothing goes and the month starts anew.
 - **Restoring** first keeps what the file holds now, safely on the disk, or says
   why it cannot and asks.
 

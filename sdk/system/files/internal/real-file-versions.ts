@@ -30,6 +30,9 @@ export interface VersionedFiles {
     file: Pick<VersionedFile, "id" | "path" | "device">,
     lists?: FolderLists,
   ): Promise<Whereabouts>;
+  /** Whether the file is, or may be, at a path known for it. Fails when it
+   *  cannot be looked at. */
+  mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;

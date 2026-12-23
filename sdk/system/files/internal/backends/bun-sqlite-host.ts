@@ -2,6 +2,8 @@
 // typecheck deliberately has no Bun or Node ambient declarations.
 // @ts-expect-error -- resolved only by the pinned Bun native runtime.
 import { Database as BunSqliteDatabase } from "bun:sqlite";
+// @ts-expect-error -- as above.
+import * as nodeFs from "node:fs";
 import type { SqliteDatabase, SqliteFileHost } from "./sqlite-host.ts";
 
 type SqliteConstructor = new (
@@ -24,8 +26,38 @@ function runtime() {
   return nativeRuntime;
 }
 
+const files = nodeFs as unknown as {
+  openSync(path: string, flags: string, mode: number): number;
+  closeSync(file: number): void;
+  chmodSync(path: string, mode: number): void;
+};
+const OWNER_ONLY = 0o600;
+
+/** Keeps a database to its user: they hold keys, messages and addresses. What
+ *  SQLite puts beside it later takes the database's own mode; what is there
+ *  from before is closed too. */
+function keepPrivate(path: string, create: boolean): void {
+  if (path === ":memory:" || path === "") return;
+  try {
+    // Only a new one ("x"): to close a file this process has open drops the
+    // locks SQLite holds on it.
+    if (create) files.closeSync(files.openSync(path, "ax", OWNER_ONLY));
+  } catch {
+    // It is there, or SQLite says what is wrong.
+  }
+  for (const each of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`])
+    try {
+      files.chmodSync(each, OWNER_ONLY);
+    } catch {
+      // Not there, or on a drive that keeps no modes.
+    }
+}
+
 export const bunSqliteFileHost: SqliteFileHost = {
-  open: (path, { create }) => new NativeDatabase(path, { create, strict: true }),
+  open(path, { create }) {
+    keepPrivate(path, create);
+    return new NativeDatabase(path, { create, strict: true });
+  },
   isDirectory: async (path) => (await runtime().file(path).stat()).isDirectory(),
   exists: (path) => runtime().file(path).exists(),
   remove: (path) => runtime().file(path).delete(),

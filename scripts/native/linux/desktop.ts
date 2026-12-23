@@ -35,6 +35,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -112,6 +113,7 @@ import {
   type DesktopWorkerFactories,
 } from "../../../shell/desktop-worker-factories.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
+import { linuxYoreFolders } from "../../../shell/platforms/linux-app/folders.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
@@ -276,6 +278,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
   let told = false;
   let ending = "leaving the loop";
   try {
+    // The services' own (mail, chat), from before they were closed to others.
+    privateFolder(linuxYoreFolders(folders).records);
     const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
     push(() => {
       stored.dispose();

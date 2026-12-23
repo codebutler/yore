@@ -9,7 +9,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
 import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { createAudioDecoder } from "../audio/decoder-client.ts";
+import type { AudioDecoder } from "../audio/decoder-client.ts";
 import type { AudioFormat } from "../audio/decoder-protocol.ts";
 import type { AwaitedFilm, FilmFormat, FilmPicture, FilmSource } from "../film.ts";
 
@@ -373,7 +373,7 @@ const MOST_CHANNELS = 8;
 export function openApartSound(
   source: ArrayBuffer | string,
   options: ApartOptions = {},
-): ReturnType<typeof createAudioDecoder> {
+): AudioDecoder {
   let failure: Error | null = null;
   let closed = false;
   let channels = 0;

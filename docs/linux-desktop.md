@@ -1508,7 +1508,9 @@ they saved with what was typed.
 **Apps**
 - The apps in `NOT_ON_LINUX`.
 - A film's colours are those of an ordinary screen: one made for HDR looks pale.
-  Its first sound track is the one that plays, and subtitles are not shown.
+  Its first sound track is the one that plays, and subtitles are not shown. The
+  graphics card decodes none (#3016); how much of the processor a large film takes
+  has not been measured.
 - In web pages: drag and drop, rich clipboard, notifications, and going on past
   a doubtful certificate. The desktop's own process has no web engine, so Quick
   Look from a desktop icon says so.

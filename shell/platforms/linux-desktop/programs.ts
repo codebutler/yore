@@ -629,7 +629,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     },
     identify(appId, pid) {
       const entry = entryOfWindow([...entries.values()], appId);
-      if (entry) return { app: programId(entry.id), label: entry.name };
+      if (entry)
+        return {
+          app: programId(entry.id),
+          label: entry.name,
+          ...(entry.extra["X-Yore-Titled"] === "true" ? { title: entry.name } : {}),
+        };
       const own = started.get(pid);
       if (own) return own;
       return { app: appId || "program", label: appId || "Program", unknown: true };

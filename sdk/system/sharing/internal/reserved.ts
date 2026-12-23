@@ -38,13 +38,17 @@ export function holdsProgramData(
 
 /** The full path neighbors are served for `path`, which names a folder in the
  *  home folder either way: from the root ("/Home/Pictures") or from the home
- *  folder ("/Pictures", as sharing stores it). Null when it names none. */
+ *  folder ("/Pictures", as sharing stores it). Null when it names none, or
+ *  when the stored form would itself read as a full path: a folder inside the
+ *  home folder that repeats the home folder's own path ("/Home/Home/Pictures")
+ *  would be read back as another folder, so it cannot be shared. */
 function servedPath(path: string, folders: Pick<ReservedFolders, "folder">): string | null {
-  const plain = plainPath(path.trim());
+  const plain = plainPath(path);
   if (plain === null) return null;
   const home = folders.folder("home");
   if (plain === "/" || plain === home) return home;
-  return plain.startsWith(`${home}/`) ? plain : `${home}${plain}`;
+  const served = plain.startsWith(`${home}/`) ? plain : `${home}${plain}`;
+  return `${served}/`.startsWith(`${home}${home}/`) ? null : served;
 }
 
 /** Whether `path` may never be shared: the Trash, the Desktop, the folder

@@ -5,16 +5,18 @@
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
 import { pageLines } from "../page-text.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "../renderer/skia-api.ts";
+import type { FilmPicture } from "./film.ts";
 import {
   fitInside,
   GREEK_LINES,
   greekBars,
   openingLines,
   pageSize,
+  sprocketHoles,
   THUMBNAIL_COLORS,
 } from "../thumbnail-layout.ts";
 
-export type NativeThumbnailSource =
+export type DrawnSource =
   | { readonly kind: "image"; readonly bytes: Uint8Array<ArrayBuffer>; readonly finished?: boolean }
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
   | { readonly kind: "text"; readonly bytes: Uint8Array; readonly page?: boolean };
@@ -26,7 +28,7 @@ type Size = { readonly width: number; readonly height: number };
  *  before.) */
 export function drawThumbnail(
   kit: SkiaApi,
-  source: NativeThumbnailSource,
+  source: DrawnSource,
   size: number,
 ): CanvasPixels | null {
   switch (source.kind) {
@@ -76,6 +78,39 @@ export function drawThumbnail(
           );
       });
     }
+  }
+}
+
+/** A picture of a film in a `size` square, between the edges of a strip. */
+export function drawFilmThumbnail(kit: SkiaApi, picture: FilmPicture, size: number): CanvasPixels {
+  const image = kit.MakeImage(pixelInfo(kit, picture), picture.pixels, picture.stride);
+  if (!image) throw new Error("Could not make an image of a film");
+  try {
+    const area = fitInside(picture.width, picture.height, size);
+    const { width, height } = area;
+    return drawn(
+      kit,
+      area,
+      (canvas) => {
+        scaled(kit, canvas, image, area, true);
+        const band = Math.max(2, Math.round(height * 0.13));
+        const { xs, size: hole } = sprocketHoles(width, band);
+        const inset = Math.round((band - hole) / 2);
+        for (const top of [0, height - band]) {
+          fill(kit, canvas, THUMBNAIL_COLORS.film, kit.XYWHRect(0, top, width, band));
+          for (const x of xs)
+            fill(
+              kit,
+              canvas,
+              THUMBNAIL_COLORS.sprocket,
+              kit.XYWHRect(x, top + inset, hole, hole),
+            );
+        }
+      },
+      false,
+    );
+  } finally {
+    image.delete();
   }
 }
 

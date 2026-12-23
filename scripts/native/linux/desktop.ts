@@ -431,7 +431,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
     // The desktop folder's icons show their files' content.
-    const thumbnails = createNativeThumbnails(options.library);
+    const thumbnails = createNativeThumbnails(options.library, { films: true });
     push(() => thumbnails.dispose());
     push(bindThumbnailEngine(thumbnails.engine));
     const pdf = createPdfiumEngine();

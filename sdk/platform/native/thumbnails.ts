@@ -2,9 +2,12 @@
 // one module worker, started with the first thumbnail, decodes and draws them
 // all with Skia, one after another. A worker that dies fails what it was
 // drawing, and the next request starts another; one whose drawing takes too
-// long is ended. Movies have no thumbnail: Skia decodes none.
+// long is ended. A movie has a thumbnail where the host decodes films
+// (`films`); Skia decodes none. One that may be made to do harm has none: it
+// would be read by a dozen of FFmpeg's decoders in this very process.
 
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
+import { blobFile } from "../blob-files.ts";
 import {
   DRAWING_LIMIT_MS,
   DrawingOverrun,
@@ -13,8 +16,11 @@ import {
   type ThumbnailSource,
 } from "../thumbnails.ts";
 import { workerHost, type OwnedWorker } from "../worker-host.ts";
-import type { NativeThumbnailSource } from "./thumbnail-drawing.ts";
-import type { NativeThumbnailReply, NativeThumbnailRequest } from "./thumbnail-worker.ts";
+import type {
+  NativeThumbnailReply,
+  NativeThumbnailRequest,
+  NativeThumbnailSource,
+} from "./thumbnail-worker.ts";
 
 /** How long a worker may take until its first answer: it loads the library. */
 const START_LIMIT_MS = 60_000;
@@ -30,8 +36,12 @@ interface Running {
   >;
 }
 
-/** `library`: the native library's path. */
-export function createNativeThumbnails(library: string): {
+/** `library`: the native library's path. `films`: movies too, by the decoder
+ *  of linux/film.ts. */
+export function createNativeThumbnails(
+  library: string,
+  { films = false }: { readonly films?: boolean } = {},
+): {
   readonly engine: ThumbnailEngine;
   dispose(): Promise<void>;
 } {
@@ -115,13 +125,18 @@ export function createNativeThumbnails(library: string): {
 
   return {
     engine: {
-      movies: false,
+      movies: films,
       async render(source: ThumbnailSource, size: number, options: RenderOptions = {}) {
         if (!(size > 0)) throw new Error("A thumbnail needs a positive size");
         const untrusted = options.untrusted === true;
         switch (source.kind) {
-          case "video":
-            return null;
+          case "video": {
+            if (!films || untrusted) return null;
+            const file = blobFile(source.bytes);
+            if (file) return draw({ kind: "video", film: file }, size, untrusted, []);
+            const film = new Uint8Array(await source.bytes.arrayBuffer());
+            return draw({ kind: "video", film }, size, untrusted, [film.buffer]);
+          }
           case "image": {
             const bytes = new Uint8Array(await source.bytes.arrayBuffer());
             const finished = source.finished === true;

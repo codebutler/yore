@@ -215,8 +215,7 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
     { kind: "attention", durationMs: 1400 },
     { kind: "pulse", durationMs: 1400 },
     { kind: "marquee", durationMs: 2000, steps: 8 },
-    { kind: "spin", axis: "z", durationMs: 1000 },
-    { kind: "spin", axis: "y", durationMs: 1600, perspective: 80, tiltXDegrees: -12 },
+    { kind: "spin", durationMs: 1000 },
   ];
   for (const animation of animations) {
     // A child that overhangs the animated box: the motion is about the box's
@@ -241,9 +240,8 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
       const still = [node.id, child.id].map((id) => layout.get(id).rect);
       const map = (x: number, y: number, turn: number): [number, number] => {
         if (animation.kind === "spin") {
-          const m = spinMatrix(animation, rect, turn);
-          const w = m[6] * x + m[7] * y + m[8];
-          return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w];
+          const m = spinMatrix(rect, turn);
+          return [m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]];
         }
         const sample = animationSample(animation, turn * animation.durationMs);
         const scale = sample.scale ?? 1;
@@ -273,7 +271,7 @@ test("an animated extent holds its subtree at every instant of the loop", () => 
 
 test("an animation under a transformed or animated ancestor has no animated extent", () => {
   const inner = new Box().w(10).h(10);
-  widgetKernel(inner).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+  widgetKernel(inner).paint({ animation: { kind: "spin", durationMs: 1000 } });
   const outer = new Box().w(30).h(30).rotate(10).child(inner);
   const hidden = new Box().w(10).h(10).hidden();
   widgetKernel(hidden).paint({ animation: { kind: "pulse", durationMs: 1000 } });

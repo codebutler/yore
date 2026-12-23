@@ -182,7 +182,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.wrench == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima]
-    timeout-minutes: 15
+    # Above the two scripts' own 12-minute bounds, which report what ran;
+    # this limit cancels the job and loses their output.
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4.2.2
       # agent-browser is a Node CLI, and run-parallel uses ambient node.

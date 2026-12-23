@@ -113,7 +113,7 @@ test("Surf declares its commands, a title list and the old toolbar as the defaul
   expect(win.toolbarItems().map((i) => i.id)).toEqual(["surf.address", "surf.activity"]);
   // Each item has a glyph of its own in Customize Toolbar's well.
   expect(win.toolbarItems().map((i) => i.getIcon())).toEqual(["link", "globe"]);
-  // The throbber sits in the slot like any item: no tinted, ruled tile.
+  // The globe sits in the slot like any item: no tinted, ruled tile.
   const { paint } = requiredFixtureValue(
     win.toolbarItems()[1].getContent(),
     "Surf declares its commands, a title list and the old toolbar as the default slot requires win.toolbarItems()[1].getContent()",

@@ -154,6 +154,7 @@ export function treeProblems(root) {
     "usr/lib/tmpfiles.d/yore-login.conf",
     "usr/bin/yore-start-up",
     "usr/lib/yore/start-up/initcpio-install",
+    "usr/lib/yore/start-up/initcpio-hook",
     "usr/lib/yore/start-up/hand-over",
     "usr/share/plymouth/themes/yore/yore.script",
     "usr/share/plymouth/themes/yore-dark/yore.script",

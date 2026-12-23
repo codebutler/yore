@@ -44,13 +44,16 @@ free() { ours "$1" || { [ ! -e "$1" ] && [ ! -L "$1" ]; }; }
 # `$1` takes the place of `$2`, or nothing changes. It is on the disk before it
 # has the name: nothing orders the two on the disks computers start from.
 place() {
-  # Nothing that reads such a folder reads a file of this ending.
-  if mkdir -p "${2%/*}" && cp "$1" "$2.new" && chmod "${3:-0644}" "$2.new" && sync && cmp -s "$1" "$2.new" &&
-    mv -f "$2.new" "$2"; then
+  # Nothing that starts a computer reads a file of this ending.
+  half=$2.yore-new
+  if mkdir -p "${2%/*}" && cp "$1" "$half" && chmod "${3:-0644}" "$half" && sync && cmp -s "$1" "$half" &&
+    mv -f "$half" "$2"; then
+    half=""
     sync
     return
   fi
-  drop "$2.new"
+  drop "$half"
+  half=""
   say "${2#"$root"} could not be written (as root?)"
   return 1
 }
@@ -60,9 +63,11 @@ put() {
   cat >"$work/put" && place "$work/put" "$1" "${2:-0644}"
 }
 
-work="" undo=""
+work="" undo="" half=""
 finish() {
   trap '' HUP INT TERM
+  # It would take the room that the next image needs.
+  [ -z "$half" ] || drop "$half"
   if [ -n "$undo" ]; then
     undo=""
     if take_back; then say "it is off"; fi
@@ -121,9 +126,19 @@ make_work() {
 lock() {
   mkdir -p "$root/run" || no "/run cannot be written"
   exec 9>"$root/run/yore-start-up.lock"
-  flock -n 9 && return
-  say "another yore-start-up is at work: waiting for it"
-  flock 9 || no "it is not known if another yore-start-up is at work"
+  if ! flock -n 9; then
+    say "another yore-start-up is at work: waiting for it"
+    flock 9 || no "it is not known if another yore-start-up is at work"
+  fi
+  # What one that lost its power was in the middle of.
+  while read -r preset names; do
+    for name in $names; do
+      image=$(image_of "$preset" "$name")
+      [ -z "$image" ] || drop "$image.yore-new"
+    done
+  done <"$work/kernels"
+  drop "$menu.yore-new"
+  drop "$grub.yore-new"
 }
 start_work() {
   [ "$(id -u)" = 0 ] || [ -n "$root" ] || no "this changes how the computer starts: run it as root"
@@ -184,6 +199,11 @@ build() {
   room=$(df -Pk "${3%/*}" | awk 'NR == 2 { print $4 }')
   if [ "$(du -k "$new" | cut -f1)" -ge "$((room - 4096))" ]; then
     say "there is no room for another image in ${3%/*}, and one is needed for a moment"
+    return 1
+  fi
+  # An image that pacman's hook just made is of a newer kernel than this one.
+  if [ -e "$root/var/lib/pacman/db.lck" ]; then
+    say "pacman began to work meanwhile, so ${3#"$root"} was left alone: run this again when it is done"
     return 1
   fi
   place "$new" "$3" 0600
@@ -626,9 +646,12 @@ line() {
   done <"$work/changed"
   if [ -n "$changed" ] && [ -n "$grub_too" ]; then write_menu || changed=""; fi
   if [ -z "$changed" ]; then
+    back=1
     while read -r count file; do
-      cmp -s "$work/old-$count" "$file" || place "$work/old-$count" "$file" "$(stat -c %a "$file" 2>/dev/null || echo 0644)"
+      cmp -s "$work/old-$count" "$file" || place "$work/old-$count" "$file" "$(stat -c %a "$file" 2>/dev/null || echo 0644)" || back=""
     done <"$work/changed"
+    # The note of what is ours stays for as long as some of it may be there.
+    [ -n "$back" ] || no "the kernel's line could not be put back everywhere: yore-start-up line off tries it"
     if [ "$1" = on ]; then
       if [ -s "$work/record-old" ]; then place "$work/record-old" "$state/line"; else drop "$state/line"; fi
       forget

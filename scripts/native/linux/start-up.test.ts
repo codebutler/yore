@@ -316,6 +316,31 @@ echo ended >> "${root}/order"
     expect(entry).toBeLessThan(image);
   });
 
+  test("one that is stopped while it writes the image leaves nothing in /boot", async () => {
+    const { root, put, env, files } = computer(shell);
+    const before = files();
+    // The image is there by half, and then it takes its time.
+    put(
+      "bin/cp",
+      `#!/bin/sh\ncase $2 in *linux.img.yore-new) echo half > "$2"; echo x > "${root}/order"; sleep 1 ;; *) exec /bin/cp "$@" ;; esac\n`,
+      0o755,
+    );
+    const args = [...shell.slice(1), join(START_UP, "yore-start-up"), "on"];
+    const run = spawn(shell[0] ?? "", args, { env });
+    const ended = new Promise((resolve) => run.on("exit", resolve));
+    while (!existsSync(join(root, "order"))) await Bun.sleep(5);
+    run.kill("SIGTERM");
+    expect(await ended).toBe(1);
+    rmSync(join(root, "bin/cp"));
+    expect(files()).toEqual(before);
+  });
+
+  test("what a power cut left in /boot goes before the next one asks for room", () => {
+    const { run, put, has } = computer(shell);
+    put("boot/linux.img.yore-new", "half");
+    expect([run("on").status, has("boot/linux.img.yore-new")]).toEqual([0, false]);
+  });
+
   test("a kernel that comes gets its entry, and one that goes loses it", () => {
     const { run, put, read, has, root } = computer(shell);
     expect([run("renew").status, has(TEXT_ENTRY)]).toEqual([0, false]);

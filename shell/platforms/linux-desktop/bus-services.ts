@@ -27,7 +27,7 @@ import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
-import { changeBrightness, isRunningOn } from "../../../sdk/platform/native/linux/power.ts";
+import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
@@ -187,6 +187,8 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     }),
   );
   let login: LoginSession | null = null;
+  /** The hold for a program that asked logind to wait with idleness. */
+  let idle: (() => void) | null = null;
   start("login", system, async (bus) => {
     const made = await followLoginSession(bus, {
       id: process.env["XDG_SESSION_ID"] ?? "",
@@ -203,11 +205,17 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       awake: () => {
         options.screen.awake();
       },
+      idleHeld(on) {
+        idle?.();
+        idle = on ? options.screen.hold() : null;
+      },
     });
     login = made;
     if (options.lock.locked()) made.setLocked(true);
     return () => {
       made.dispose();
+      idle?.();
+      idle = null;
     };
   });
   start("network", system, (bus) => {
@@ -245,10 +253,10 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   });
   let onBattery = false;
   start("battery", system, (bus) => {
-    showBattery(bus, ended.signal, (battery) => {
-      onBattery = isRunningOn(battery);
+    showBattery(bus, ended.signal);
+    return followOnBattery(bus, (on) => {
+      onBattery = on;
     });
-    return () => {};
   });
 
   const louder = (by: number) => {

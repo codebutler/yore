@@ -40,6 +40,8 @@ export function createRest(options: RestOptions): Rest {
    *  up by themselves. */
   let lockAt: number | null = null;
   let triedAt = -Infinity;
+  /** Since when it runs on its battery. */
+  let unpluggedAt: number | null = null;
 
   const lockIfDue = () => {
     if (lockAt === null || now() < lockAt) return;
@@ -75,6 +77,7 @@ export function createRest(options: RestOptions): Rest {
         return;
       }
       const idle = now() - last;
+      unpluggedAt = options.isOnBattery() ? (unpluggedAt ?? now()) : null;
       const { screenOffSec, batterySleepSec } = powerSettings();
       if (darkAt === null && screenOffSec !== null && idle >= screenOffSec * 1000) {
         darkAt = now();
@@ -83,9 +86,9 @@ export function createRest(options: RestOptions): Rest {
       }
       if (
         batterySleepSec !== null &&
-        idle >= batterySleepSec * 1000 &&
-        now() - triedAt >= AGAIN_MS &&
-        options.isOnBattery()
+        unpluggedAt !== null &&
+        Math.min(idle, now() - unpluggedAt) >= batterySleepSec * 1000 &&
+        now() - triedAt >= AGAIN_MS
       ) {
         triedAt = now();
         options.doze();

@@ -1,9 +1,9 @@
 // This login, as logind keeps it: asked to lock (`loginctl lock-session`, a
-// laptop's lid), and told before the computer sleeps, which waits until the
-// screen is locked.
+// laptop's lid), told before the computer sleeps, which waits until the screen
+// is locked, and whether a program keeps it from being taken for idle.
 import { spawn, type ChildProcess } from "node:child_process";
 import type { DBusConnection } from "./dbus/connection.ts";
-import { text } from "./dbus/objects.ts";
+import { readProperties, text } from "./dbus/objects.ts";
 
 const LOGIN = "org.freedesktop.login1";
 const MANAGER = "/org/freedesktop/login1";
@@ -49,6 +49,8 @@ export async function followLoginSession(
     readonly sleeping: () => Promise<void>;
     /** It has slept, and is awake again. */
     readonly awake: () => void;
+    /** Whether a program holds idleness off (`systemd-inhibit --what=idle`). */
+    readonly idleHeld: (held: boolean) => void;
   },
 ): Promise<LoginSession> {
   const path = await sessionPath(bus, options.id);
@@ -95,6 +97,27 @@ export async function followLoginSession(
     ),
   ];
   hold();
+  let kept = false;
+  const lookIdle = () => {
+    readProperties(bus, LOGIN, MANAGER, `${LOGIN}.Manager`).then(
+      (all) => {
+        const on = [all["BlockInhibited"], all["BlockWeakInhibited"]].some((what) =>
+          text(what).split(":").includes("idle"),
+        );
+        if (disposed || on === kept) return;
+        kept = on;
+        options.idleHeld(on);
+      },
+      () => {},
+    );
+  };
+  stops.push(
+    bus.subscribe(
+      { sender: LOGIN, path: MANAGER, interface: "org.freedesktop.DBus.Properties" },
+      lookIdle,
+    ),
+  );
+  lookIdle();
   return {
     setLocked(locked) {
       if (!path) return;

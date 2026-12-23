@@ -157,7 +157,10 @@ test("on its battery the computer goes to sleep when the user said so, on power 
   setPowerSettings({ screenOffSec: null, batterySleepSec: 900 });
   pass(1000);
   expect(done).toEqual([]);
+  // From when it was unplugged, however long nobody has been at it.
   battery = true;
+  pass(900);
+  expect(done).toEqual([]);
   pass(1);
   expect(done).toEqual(["sleep"]);
   // A program stood against it: again in a minute, not every second.

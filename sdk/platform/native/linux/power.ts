@@ -30,9 +30,36 @@ export function readBattery(device: Properties): Battery | null {
   };
 }
 
-/** Whether the computer runs on it now, as nearly as it says. */
-export const isRunningOn = (battery: Battery | null): boolean =>
-  battery !== null && !battery.charging;
+/** Hears whether the computer runs on its battery, now and at each change:
+ *  only when UPower says so, for one that is plugged in would be put to
+ *  sleep. */
+export function followOnBattery(
+  bus: DBusConnection,
+  changed: (onBattery: boolean) => void,
+): () => void {
+  let stopped = false;
+  const path = "/org/freedesktop/UPower";
+  const read = () => {
+    readProperties(bus, UPOWER, path, UPOWER)
+      .then((all) => all["OnBattery"] === true)
+      .catch(() => false)
+      .then((is) => {
+        if (!stopped) changed(is);
+      })
+      .catch((error: unknown) => {
+        console.warn("[linux] on battery:", String(error));
+      });
+  };
+  const stop = bus.subscribe(
+    { sender: UPOWER, path, interface: "org.freedesktop.DBus.Properties" },
+    read,
+  );
+  read();
+  return () => {
+    stopped = true;
+    stop();
+  };
+}
 
 /** Hears the battery now and each time it changes; null for none. */
 export function followBattery(

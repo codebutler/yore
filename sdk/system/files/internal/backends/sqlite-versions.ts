@@ -247,7 +247,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         `INSERT INTO files (id, path, device, signature) VALUES (?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            path = excluded.path, device = excluded.device, signature = excluded.signature,
-           gone = NULL`,
+           gone = NULL, gone_day = NULL`,
         id,
         path,
         device,
@@ -262,6 +262,12 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     },
     ranOn(now) {
       run("INSERT OR IGNORE INTO days (day) VALUES (?)", Math.floor(now / DAY_MS));
+      // (An older Yore notes when a file went, and no day.)
+      run("UPDATE files SET gone_day = NULL WHERE gone IS NULL AND gone_day IS NOT NULL");
+      run(
+        `UPDATE files SET gone_day = (SELECT MAX(n) FROM days)
+         WHERE gone IS NOT NULL AND gone_day IS NULL`,
+      );
     },
     movePaths(from, to) {
       const [where, bindings] = under(from);
@@ -294,7 +300,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         return;
       }
       run("UPDATE OR REPLACE version_state SET record_id = ? WHERE record_id = ?", to, from);
-      run("UPDATE files SET id = ?, gone = NULL WHERE id = ?", to, from);
+      run("UPDATE files SET id = ?, gone = NULL, gone_day = NULL WHERE id = ?", to, from);
     },
     listVersions: (id) =>
       all("SELECT * FROM versions WHERE record_id = ? AND owner IS NULL", id).map(versionOf),

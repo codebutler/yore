@@ -151,7 +151,7 @@ export function treeProblems(root) {
     "usr/bin/yore-login-screen",
     "usr/lib/yore/greetd/greetd-options",
     "usr/lib/yore/greetd/greetd.conf",
-    "usr/lib/tmpfiles.d/yore-keyboards.conf",
+    "usr/lib/tmpfiles.d/yore-login.conf",
     "etc/pam.d/yore",
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);

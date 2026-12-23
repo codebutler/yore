@@ -17,6 +17,7 @@ import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { startAndAnswer } from "./lib/emulated.mjs";
 
 /** @param {string} name @param {string} dflt @returns {string} */
 const arg = (name, dflt) => {
@@ -90,11 +91,13 @@ await page.evaluate(
 );
 
 console.log(`[e2e] launching ${exeName}…`);
-await page.evaluate(async (name) => {
-  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-  const wine = await loadWineApp();
-  await wine.openExe("/Home/Programs/" + name);
-}, exeName);
+await startAndAnswer(page, () =>
+  page.evaluate(async (name) => {
+    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+    const wine = await loadWineApp();
+    await wine.openExe("/Home/Programs/" + name);
+  }, exeName),
+);
 
 await page.waitForFunction(
   () => {

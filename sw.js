@@ -146,13 +146,13 @@ self.addEventListener("fetch", (event) => {
   if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
 
   if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
-    event.respondWith(mediaProxy(url));
+    event.respondWith(mediaProxy(url).then(asMedia));
     return;
   }
   // Serve locally uploaded blobs (content-addressed).
   const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
   if (mediaMatch) {
-    event.respondWith(mediaServe(mediaMatch[1]));
+    event.respondWith(mediaServe(mediaMatch[1]).then(asMedia));
     return;
   }
   if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
@@ -240,6 +240,15 @@ async function mediaServe(sha) {
   } catch (e) {
     return new Response(String(e && e.message ? e.message : e), { status: 500 });
   }
+}
+
+// Media is somebody else's bytes at an address of ours, of whatever type they
+// were given. Opened as a page it runs no scripts and has an origin of its own;
+// a picture or a player is not affected.
+function asMedia(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Content-Security-Policy", "sandbox");
+  return new Response(res.body, { status: res.status, headers });
 }
 
 async function mediaProxy(reqUrl) {

@@ -2211,6 +2211,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   return {
+    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     isUserReadOnly: () => false,
     exists: async (path: string) => (await ops.stat(normalize(path))) !== null,
     readText,

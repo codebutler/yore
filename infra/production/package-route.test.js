@@ -81,6 +81,8 @@ test("returns 206 with a single guarded R2 call on a warm versioned key", async 
     expect(response.headers.get("Content-Encoding")).toBeNull();
     expect(response.headers.get("ETag")).toBe('"first"');
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(await response.text()).toBe("789");
   }
   const options = { range: { offset: 7, length: 3 }, onlyIf: { etagMatches: "first" } };
@@ -210,4 +212,19 @@ test("a pacman package is kept by caches, the repository's database by none", as
   const { headers, status } = await request(fakeBucket(), name, "GET", { Range: "bytes=4-" });
   expect(status).toBe(206);
   expect(headers.get("Content-Range")).toBe("bytes 4-9/10");
+});
+
+test("no answer for a package is a page of the site", async () => {
+  const bucket = fakeBucket();
+  for (const [method, headers] of [
+    ["GET", {}],
+    ["GET", { Range: "bytes=0-1" }],
+    ["GET", { Range: "bytes=99-" }],
+    ["HEAD", {}],
+  ]) {
+    const response = await request(bucket, "champagne-root/2/seed.json", method, headers);
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  }
 });

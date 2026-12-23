@@ -53,6 +53,8 @@ export interface MacMount {
   rootDir: string;
   /** Reject guest writes with EROFS (in-place launches from ISO/Neighbors/read-only). */
   readOnly?: boolean;
+  /** The files it serves from: what the Mac may see of them. */
+  files: MacVfsApi;
 }
 
 export interface MacVolumeServicer {
@@ -68,12 +70,13 @@ export interface MacVolumeServicer {
   /** Drop a mount (unsubscribes its VFS watch). Pair with `_pc_vfs_unmount`. */
   removeMount(prefix: string): void;
   /** Stop the drain loop, unsubscribe all mounts, and wake any parked waiter so
-   * teardown (terminateAllThreads) never leaves the loop or guest pthread parked. */
-  stop(): void;
+   * teardown (terminateAllThreads) never leaves the loop or guest pthread parked.
+   * Resolves once everything the guest wrote is stored. */
+  stop(): Promise<void>;
 }
 
-/** A sdk/system/files/internal that can also be subscribed to for external-change invalidation. */
-export interface SubscribableMacVfs extends MacVfsApi {
+/** Tells of changes others make, so that no old bytes are served. */
+export interface SubscribableMacVfs {
   subscribe?(prefix: string, cb: (e: { path?: string }) => void): () => void;
 }
 
@@ -88,9 +91,8 @@ export interface RingRegion {
 }
 
 export interface MacVolumeServicerOptions {
-  /** Initial mounts. Default one writable mount [{prefix:"/mac", rootDir:"/mac"}];
-   * Executor passes the real Mac-folder rootDir and adds read-only mounts later. */
-  mounts?: MacMount[];
+  /** Initial mounts. More can be added later. */
+  mounts: MacMount[];
   /** SAB data-region size; the read/write chunk cap. Default 256 KiB. Ignored
    * when `ring` is given (the ring's own length wins). */
   dataBytes?: number;
@@ -104,7 +106,7 @@ export interface MacVolumeServicerOptions {
 
 export function createMacVolumeServicer(
   vfs: SubscribableMacVfs,
-  opts: MacVolumeServicerOptions = {},
+  opts: MacVolumeServicerOptions,
 ): MacVolumeServicer {
   const ring = opts.ring;
   const sab = ring ? ring.buffer : createSab(opts.dataBytes ?? 256 * 1024);
@@ -136,7 +138,7 @@ export function createMacVolumeServicer(
 
   function addMount(spec: MacMount): void {
     if (mounts.some((m) => m.prefix === spec.prefix)) return;
-    const backing = macVolumeBacking(vfs, spec.rootDir);
+    const backing = macVolumeBacking(spec.files, spec.rootDir);
     const unsub =
       vfs.subscribe?.(spec.rootDir === "/" ? "/" : spec.rootDir + "/", (e) => {
         if (e.path) backing.invalidatePath(e.path);
@@ -203,7 +205,7 @@ export function createMacVolumeServicer(
   };
   const servicer = createServicer(sab, router, { byteOffset, byteLength });
 
-  (opts.mounts ?? [{ prefix: "/mac", rootDir: "/mac" }]).forEach(addMount);
+  opts.mounts.forEach(addMount);
 
   let stopped = false;
   const readStopped = () => stopped;
@@ -235,14 +237,16 @@ export function createMacVolumeServicer(
     serviceOnce: () => servicer.service(),
     addMount,
     removeMount,
-    stop() {
+    async stop() {
       stopped = true;
-      for (const m of mounts.splice(0)) m.unsub();
+      const all = mounts.splice(0);
+      for (const m of all) m.unsub();
       try {
         Atomics.notify(v.ctrl, I_TURN);
       } catch {
         /* a non-shared buffer (some test paths) can't be notified — fine */
       }
+      await Promise.all(all.map((m) => m.backing.settle()));
     },
   };
 }

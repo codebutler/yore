@@ -88,6 +88,7 @@ type Xattrs = Record<string, unknown>;
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
 import type { BackendFs } from "./mount-table.ts";
+import type { ThumbnailAsk } from "./file-thumbnail.ts";
 
 export type VfsMount = {
   path: string;
@@ -444,7 +445,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       // Backend records always carry a sub-path (the null in list()'s
       // element type is a legacy-backend concession, never seen here).
       if (!r0) throw new Error("Filesystem backend returned an empty record");
-      const r = r0 as FileEntry & { path: string };
+      const { file, ...rest } = r0 as FileEntry & { path: string };
+      // `file` names a file of this site: nothing on another computer is one.
+      const r = file === undefined || backend.fs.elsewhere ? rest : { ...rest, file };
       const sub = r.path;
       const writable = r.writable === false ? false : checker ? checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
@@ -593,7 +596,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return false;
   }
 
+  /** The record with its content. `stat` has that too, but for a file on
+   *  another computer: that one is fetched only here. */
   async function read(path: string): Promise<FileEntry> {
+    const backend = backendFor(normalize(path));
+    if (backend?.fs.elsewhere && backend.fs.read)
+      return reshapeOne(backend, await backend.fs.read(subPathFor(backend, normalize(path))));
     const s = await stat(path);
     if (!s) throw new Error("ENOENT: " + path);
     return s;
@@ -664,10 +672,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           if (!rec || rec.type === "folder") return null;
           if (once)
             throw new YoreError(`${path} is there already, and cannot be changed there`, "EEXIST");
-          // What it is added to: a record may hold it as text, or a backend
-          // apart from the record.
-          let parts = recordParts(rec);
-          if (opts.append && parts.length === 0) parts = [await readBlob(path)];
+          // What it is added to: a record may hold it as text, and one from
+          // another computer has not fetched it.
+          const held = recordParts(rec);
+          const apart = backend.fs.elsewhere || held.length === 0;
+          const parts = opts.append && apart ? [await readBlob(path)] : held;
           return { parts, mime: typeof rec.mime === "string" ? rec.mime : undefined };
         },
         async save(parts, meta) {
@@ -902,7 +911,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
     // Strip dispatcher-stamped + inode-specific fields. Keep the actual
     // payload (body, type, creator, icon, etc.).
-    const payload = { ...rec };
+    const payload = { ...(backendFor(srcPath)?.fs.elsewhere ? await read(srcPath) : rec) };
     for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
       Reflect.deleteProperty(payload, k);
     }
@@ -1123,6 +1132,33 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return fork instanceof Blob ? fork : null;
   }
 
+  /** Whether what is at this path is on another computer (a promise, as an
+   *  app in a worker asks over messages). */
+  function isElsewhere(path: string): Promise<boolean> {
+    return promiseFrom(() => backendFor(normalize(path))?.fs.elsewhere === true);
+  }
+
+  /** The first `count` bytes of a file that is not to be read whole to tell
+   *  its type (null: they cannot be had); undefined where files are read as
+   *  any others. A count of 0 asks only which of the two it is. A promise,
+   *  as an app in a worker asks over messages. */
+  async function readHead(path: string, count: number): Promise<Uint8Array | null | undefined> {
+    path = normalize(path);
+    const backend = backendFor(path);
+    const read = backend?.fs.headReader?.(subPathFor(backend, path));
+    if (!read) return undefined;
+    return count > 0 ? read(count) : null;
+  }
+
+  /** The picture a file's own file system makes of it, or null for none;
+   *  undefined where it makes none and the file is read for one. */
+  async function thumbnail(path: string, ask: ThumbnailAsk): Promise<Blob | null | undefined> {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (!backend?.fs.thumbnail) return undefined;
+    return backend.fs.thumbnail(subPathFor(backend, path), ask);
+  }
+
   // Cache of live object URLs we've minted for blob-backed records, so
   // repeated readURL(path) calls reuse the same URL until it's revoked.
   // Keyed by record id (which survives renames). The TTL keeps memory
@@ -1154,7 +1190,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function readURL(path: string) {
     path = normalize(path);
     const rec = await read(path);
-    if (rec.file) return rec.file;
+    if (rec.file) {
+      fileContent().siteFileUrl(rec.file); // or it throws
+      return rec.file;
+    }
     // Backends that own byte materialization (devices, mounted ISO
     // images) have no blob/body/file on the record — mint the object URL
     // from their readBlob().
@@ -1253,6 +1292,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   }
 
   async function readById(id: string): Promise<FileEntry> {
+    const backend = isListingId(id) ? null : backendForId(id);
+    if (backend?.fs.elsewhere && backend.fs.readById)
+      return reshapeOne(backend, await backend.fs.readById(id));
     const r = await statById(id);
     if (!r) throw new Error("ENOENT: id " + id);
     return r;
@@ -1444,7 +1486,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function resolveAlias(path: string, limit = 8): Promise<FileEntry | null> {
     let cur = await stat(path);
     while (cur && cur.type === "alias" && limit-- > 0) {
-      cur = await stat(cur.target as string);
+      cur = cur.target ? await stat(cur.target) : null;
     }
     return cur;
   }
@@ -1786,6 +1828,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource,
     readURL,
     readFork,
+    isElsewhere,
+    readHead,
+    thumbnail,
     isWritablePath,
     mount,
     unmount,
@@ -1877,6 +1922,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
+    isElsewhere: live(vfs.isElsewhere),
+    readHead: live(vfs.readHead),
+    thumbnail: live(vfs.thumbnail),
     isWritablePath: live(vfs.isWritablePath),
     isSharedPath: live(isSharedPath),
     listMounts: live(listMounts),
@@ -1971,7 +2019,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 }
 
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
-export type AppVfs = Omit<VfsInstance, "init" | "dispose" | "mount" | "invalidate">;
+export type AppVfs = Omit<
+  VfsInstance,
+  "init" | "dispose" | "mount" | "invalidate" | "isElsewhere" | "readHead" | "thumbnail"
+> &
+  Partial<Pick<VfsInstance, "isElsewhere" | "readHead" | "thumbnail">>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on

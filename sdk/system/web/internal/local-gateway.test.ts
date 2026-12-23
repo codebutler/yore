@@ -249,6 +249,43 @@ async function sandboxOf(path: string, method = "GET"): Promise<string[] | null>
   return rights;
 }
 
+test("a neighbor's page shows, though looking it up does not fetch it", async () => {
+  const at = "/Neighbors/ANN/Shared";
+  const dir = await mkdtemp(join(tmpdir(), "yore-neighbors-page-"));
+  const vfs = createNativeVfs({ rootDirectory: dir, catalog: [] });
+  await vfs.init();
+  const words: Record<string, string> = { "/page": "<!doctype html><p>Hello", "/note": "# Milk" };
+  const record = (sub: string) => ({
+    id: `far:${sub}`,
+    name: sub.slice(1),
+    type: sub === "/page" ? "webpage" : "note",
+    path: sub,
+  });
+  let there = true;
+  vfs.mount(at, {
+    elsewhere: true,
+    list: () => Promise.resolve(Object.keys(words).map(record)),
+    stat: (sub) => Promise.resolve(sub in words ? record(sub) : null),
+    read: (sub) =>
+      there
+        ? Promise.resolve({ ...record(sub), body: words[sub] })
+        : Promise.reject(new Error("too large to send")),
+  });
+  const release = bindFileSystem(vfs);
+  try {
+    const page = await get(`${at}/page`);
+    expect(page).toMatchObject({ status: 200, body: words["/page"] });
+    expect(page.headers?.["content-security-policy"]).toBeTruthy();
+    expect((await get(`${at}/note`)).body).toContain("Milk</h1>");
+    there = false;
+    expect(await get(`${at}/page`)).toMatchObject({ status: 404, body: "Not Found" });
+  } finally {
+    release();
+    await vfs.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a page outside the user's own site has an origin of its own", async () => {
   const disk = {
     "/home/Downloads/page.html": "<!doctype html><script src=page.js></script>",

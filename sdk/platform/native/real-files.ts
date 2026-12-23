@@ -10,6 +10,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -177,6 +178,16 @@ export function bunRealFileOperations(
     },
     async read(path) {
       return new Uint8Array(await readFile(path));
+    },
+    async readAt(path, offset, length) {
+      const file = await open(path, "r");
+      try {
+        const bytes = new Uint8Array(length);
+        const { bytesRead } = await file.read(bytes, 0, length, offset);
+        return bytes.subarray(0, bytesRead);
+      } finally {
+        await file.close();
+      }
     },
     async write(path, bytes) {
       // A symlink is saved through: its target gets the bytes and the link

@@ -51,6 +51,13 @@ dimmed, and opening it mounts it (asking for its own password if it has one).
 A volume with a lock can be read but not changed. On a YoreNet peer you can
 add new files directly inside a shared folder; the peer keeps what it has.
 
+Pictures, movies, PDFs and notes on a YoreNet peer show a small picture of
+their content, as your own files do. The peer makes it and sends only that:
+Yore never downloads a whole file to draw its icon. A peer with an older Yore,
+and the other kinds of computers, send none, and their files keep their plain
+icons. Your computer does the same for the files you share, and only for
+those.
+
 A mounted volume also appears in the sidebar beside your other volumes.
 That row is a shortcut to the same place under Neighbors, not a copy.
 

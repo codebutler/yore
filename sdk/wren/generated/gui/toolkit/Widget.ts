@@ -3229,7 +3229,7 @@ export const Widget = defineClass("Widget", {
     observeVisibility: method(
       { root: t.handle(self), marginPx: t.num, onShow: t.fn({}), onHide: t.fn({}) },
       t.void,
-      "Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.",
+      "Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves, or is taken out of the window (a long list's row scrolled far away).",
       { fluent: true, nowait: true },
     ),
     each: method(

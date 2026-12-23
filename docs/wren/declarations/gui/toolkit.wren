@@ -2855,7 +2855,8 @@ class Widget is WidgetNode {
   getTabIndex() as Num or Null
 
   // Calls `onShow` when the widget scrolls into view within `root` (by
-  // `marginPx`) and `onHide` when it leaves.
+  // `marginPx`) and `onHide` when it leaves, or is taken out of the window (a
+  // long list's row scrolled far away).
   observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn()) as Widget
 
   // Keeps one child per item of a Signal (or a Fn) holding a List: render

@@ -97,6 +97,11 @@ export class SmbConnectionMux {
     });
   }
 
+  /** With a door: whether somebody has come in by it. */
+  get isIn(): boolean {
+    return this.#smb2?.isIn ?? false;
+  }
+
   get calledServerName(): string | null {
     return this.#calledServerName;
   }

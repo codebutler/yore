@@ -82,6 +82,8 @@ export const NTSTATUS = {
   DIRECTORY_NOT_EMPTY: 0xc0000101,
   /** A requested opened file is not a directory. */
   NOT_A_DIRECTORY: 0xc0000103,
+  /** Insufficient system resources exist to complete the API. */
+  INSUFFICIENT_RESOURCES: 0xc000009a,
   /** Too many files are opened on a remote server. */
   TOO_MANY_OPENED_FILES: 0xc000011f,
   /** The I/O request was canceled. */

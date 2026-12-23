@@ -1443,6 +1443,8 @@ const GUEST_CREDITS = 64;
 const CREDITS = 512;
 /** After this many wrong passwords the connection ends. */
 const MOST_REFUSALS = 5;
+/** How many who have not said a password yet one connection keeps in mind. */
+const MOST_PENDING = 4;
 /** What may be said before anybody is in. */
 const BEFORE_A_SESSION: ReadonlySet<number> = new Set([
   SMB2_CMD.NEGOTIATE,
@@ -1479,6 +1481,11 @@ export class Smb2ServerConnection {
   /** Sealing was agreed on: every session is sealed. */
   #sealing = false;
   #refusals = 0;
+  /** With a door: the numbers a message may have, each of them once, and the
+   *  next to be granted. A message heard a second time was not sent again by who
+   *  wrote it. */
+  readonly #numbers = new Set<bigint>([0n]);
+  #nextNumber = 1n;
   /** Set once the connection must end after the answer. */
   isOver = false;
 
@@ -1500,6 +1507,11 @@ export class Smb2ServerConnection {
     return this.#dialect;
   }
 
+  /** Whether anybody has come in. */
+  get isIn(): boolean {
+    return Array.from(this.#sessions.values()).some(({ authenticated }) => authenticated);
+  }
+
   get #maxIo(): number {
     return this.#door && this.#dialect >= SMB2_DIALECT.V210 ? LARGE_IO_SIZE : MAX_IO_SIZE;
   }
@@ -1515,6 +1527,9 @@ export class Smb2ServerConnection {
     const has202 = dialects.includes("SMB 2.002");
     if (!hasWildcard && !has202) return null;
 
+    // It stands for message 0, and its answer grants the next.
+    if (!this.#take(0n, 1)) return null;
+    this.#grant(1);
     const chosen = hasWildcard ? SMB2_DIALECT.WILDCARD : SMB2_DIALECT.V202;
     this.#dialect = chosen;
     this.#capabilities = hasWildcard ? SMB2_GLOBAL_CAP.LARGE_MTU : 0;
@@ -1529,6 +1544,7 @@ export class Smb2ServerConnection {
 
   /** Answers one message, sealed or not. */
   async handleMessage(message: Uint8Array): Promise<Uint8Array | null> {
+    if (this.isOver) return null;
     const sealedAs = sealedFor(message);
     if (sealedAs === null) return this.#answer(message, null);
     const sealed = this.#sessions.get(sealedAs)?.keys?.sealed;
@@ -1552,13 +1568,59 @@ export class Smb2ServerConnection {
     const session = this.#sessions.get(sessionId);
     if (!session?.authenticated) return NTSTATUS.USER_SESSION_DELETED;
     if (!session.keys) return null;
-    if (sealedAs !== null) return sessionId === sealedAs ? null : NTSTATUS.ACCESS_DENIED;
-    if (session.keys.sealed || !(request.hdr.flags & SMB2_FLAG.SIGNED))
-      return NTSTATUS.ACCESS_DENIED;
-    const right = await computeSmb2Signature(this.#dialect, session.keys.signing, request.slice);
-    return constantTimeEqual(right, request.slice.subarray(48, SMB2_HEADER_SIZE))
-      ? null
-      : NTSTATUS.ACCESS_DENIED;
+    const isTheirs =
+      sealedAs !== null
+        ? sessionId === sealedAs
+        : !session.keys.sealed &&
+          (request.hdr.flags & SMB2_FLAG.SIGNED) !== 0 &&
+          constantTimeEqual(
+            await computeSmb2Signature(this.#dialect, session.keys.signing, request.slice),
+            request.slice.subarray(48, SMB2_HEADER_SIZE),
+          );
+    if (isTheirs) return null;
+    this.isOver = true;
+    return NTSTATUS.ACCESS_DENIED;
+  }
+
+  /** Uses up the numbers of a message; false when one of them was used before,
+   *  or never granted. */
+  #take(first: bigint, count: number): boolean {
+    if (!this.#door) return true;
+    const numbers = Array.from({ length: count }, (_, i) => first + BigInt(i));
+    return (
+      numbers.every((number) => this.#numbers.has(number)) &&
+      numbers.every((number) => this.#numbers.delete(number))
+    );
+  }
+
+  #grant(count: number): void {
+    if (!this.#door) return;
+    for (let i = 0; i < count; i++) this.#numbers.add(this.#nextNumber++);
+  }
+
+  /** How many numbers a message takes: one for each 64 KiB it moves. */
+  #charge(hdr: Smb2Header): number {
+    return this.#dialect === SMB2_DIALECT.V202 ? 1 : Math.max(1, hdr.creditCharge);
+  }
+
+  /** What is wrong with a request's place among others. */
+  #misplaced({ hdr, slice }: { hdr: Smb2Header; slice: Uint8Array }, count: number): number | null {
+    if (!this.#door) return null;
+    // How a connection begins is said one at a time: the answer to a wrong
+    // password must be waited for.
+    if (count > 1 && (hdr.command === SMB2_CMD.SESSION_SETUP || hdr.command === SMB2_CMD.NEGOTIATE))
+      return NTSTATUS.INVALID_PARAMETER;
+    if (
+      (hdr.command === SMB2_CMD.READ || hdr.command === SMB2_CMD.WRITE) &&
+      slice.length >= SMB2_HEADER_SIZE + 8
+    ) {
+      const length = new DataView(slice.buffer, slice.byteOffset).getUint32(
+        SMB2_HEADER_SIZE + 4,
+        true,
+      );
+      if (length > this.#charge(hdr) * MAX_IO_SIZE) return NTSTATUS.INVALID_PARAMETER;
+    }
+    return null;
   }
 
   /**
@@ -1596,7 +1658,7 @@ export class Smb2ServerConnection {
     let compoundFileId: Smb2FileId | null = null;
     let prevFailedStatus: number | null = null;
 
-    for (let i = 0; i < requests.length; i++) {
+    for (let i = 0; i < requests.length && !this.isOver; i++) {
       const req = requests[i];
       if (!req) break;
       const isRelated = (req.hdr.flags & SMB2_FLAG.RELATED_OPERATIONS) !== 0;
@@ -1614,16 +1676,28 @@ export class Smb2ServerConnection {
 
       // (One that logs off is answered with the key it had.)
       const keysBefore = this.#sessions.get(effSessionId)?.keys;
+      const refused = await this.#refusal(req, effSessionId, sealedAs);
+      // (One that cancels another has the number of that.)
+      if (
+        !this.isOver &&
+        req.hdr.command !== SMB2_CMD.CANCEL &&
+        !this.#take(req.hdr.messageId, this.#charge(req.hdr))
+      ) {
+        this.isOver = true;
+        break;
+      }
       const failed =
-        isRelated && i > 0 && prevFailedStatus !== null
-          ? prevFailedStatus
-          : await this.#refusal(req, effSessionId, sealedAs);
+        refused ??
+        (isRelated && i > 0 ? prevFailedStatus : null) ??
+        this.#misplaced(req, requests.length);
+      const credits = this.#credits(req.hdr);
+      if (failed !== null && req.hdr.command === SMB2_CMD.CANCEL) continue;
       if (failed !== null) {
         // [MS-SMB2] §3.3.5.2.7.2: propagate failure of previous related op.
         const errHdr = encodeSmb2Header({
           command: req.hdr.command,
           status: failed,
-          creditResponse: this.#credits(req.hdr),
+          creditResponse: credits,
           flags:
             SMB2_FLAG.SERVER_TO_REDIR | (isRelated && i > 0 ? SMB2_FLAG.RELATED_OPERATIONS : 0),
           messageId: req.hdr.messageId,
@@ -1643,6 +1717,7 @@ export class Smb2ServerConnection {
           sessionId: effSessionId,
           treeId: effTreeId,
           compoundFileId: effFileId,
+          credits,
         });
       }
 
@@ -1705,9 +1780,15 @@ export class Smb2ServerConnection {
     this.#sessions.clear();
   }
 
+  /** How many messages more a client is granted with an answer. */
   #credits(header: Smb2Header): number {
-    const most = this.#door ? CREDITS : GUEST_CREDITS;
-    return Math.max(1, header.creditCharge, Math.min(header.creditRequest, most));
+    if (!this.#door)
+      return Math.max(1, header.creditCharge, Math.min(header.creditRequest, GUEST_CREDITS));
+    if (header.command === SMB2_CMD.CANCEL) return 0;
+    const wanted = header.command === SMB2_CMD.NEGOTIATE ? 1 : Math.max(1, header.creditRequest);
+    const granted = Math.min(wanted, CREDITS - this.#numbers.size);
+    this.#grant(granted);
+    return granted;
   }
 
   async #dispatchSingle(
@@ -1718,6 +1799,7 @@ export class Smb2ServerConnection {
       readonly sessionId: bigint;
       readonly treeId: number;
       readonly compoundFileId: Smb2FileId | null;
+      readonly credits: number;
     },
   ): Promise<{
     packet: Uint8Array | null;
@@ -1729,7 +1811,7 @@ export class Smb2ServerConnection {
     const body = packet.subarray(SMB2_HEADER_SIZE);
     const baseFlags =
       SMB2_FLAG.SERVER_TO_REDIR | (ctx.isRelated ? SMB2_FLAG.RELATED_OPERATIONS : 0);
-    const credits = this.#credits(hdr);
+    const { credits } = ctx;
 
     const makeReply = (
       status: number,
@@ -2029,6 +2111,7 @@ export class Smb2ServerConnection {
     treeId: number;
     fileId: Smb2FileId | null;
   }> {
+    if (this.isOver) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "refused too often");
     if (body.length < 24) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated session setup");
     }
@@ -2042,6 +2125,9 @@ export class Smb2ServerConnection {
 
     let session = hdr.sessionId !== 0n ? this.#sessions.get(hdr.sessionId) : undefined;
     if (!session) {
+      const pending = Array.from(this.#sessions.values()).filter((each) => !each.authenticated);
+      if (this.#door && pending.length >= MOST_PENDING)
+        throw new SmbStatusError(NTSTATUS.INSUFFICIENT_RESOURCES, "too many begin at once");
       const id = this.#nextSessionId++;
       session = {
         id,

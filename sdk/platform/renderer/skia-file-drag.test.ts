@@ -868,12 +868,18 @@ test("the machine's own files are offered to the host as they move, and end here
   try {
     let ended = 0;
     const offered: string[] = [];
+    let read = 0;
     app.source.fileDragSource({
       paths: () => ["/home/a"],
+      prepareExport() {
+        read++;
+        return Promise.resolve(null);
+      },
       onEnd() {
         ended++;
       },
     });
+    app.renderer.exportFile = () => false;
     app.renderer.dragPaths = (paths, x) => {
       offered.push(`${paths.join()}@${String(x)}`);
       return x > 200;
@@ -885,6 +891,9 @@ test("the machine's own files are offered to the host as they move, and end here
     app.pointer("move", 220);
     app.pointer("up", 140);
     expect(offered).toEqual(["/home/a@140", "/home/a@210"]);
+    // Files handed on as they are, are never read: a press on a folder would
+    // read all that is in it.
+    expect(read).toBe(0);
     expect(ended).toBe(1);
     expect(app.events.filter((event) => event.startsWith("drop"))).toEqual([]);
   } finally {

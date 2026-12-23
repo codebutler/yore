@@ -14238,7 +14238,9 @@ export class SkiaWidgetRenderer
           target: null,
         };
         this.#fileDrag = drag;
-        tree.events({ type: "file-drag-prepare", id: source });
+        // To prepare is to read all of what is pressed, folders to their depth:
+        // only a host that is given the contents needs it.
+        if (!this.dragPaths) tree.events({ type: "file-drag-prepare", id: source });
         if (!this.#fileDragCurrent(drag)) this.#finishFileDrag(drag);
       }
     }

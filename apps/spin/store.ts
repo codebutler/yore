@@ -71,6 +71,8 @@ export interface FileEntry {
   path: string;
   icon?: FileIcon | null;
   body?: unknown;
+  /** Where a symbolic link leads. */
+  linkTarget?: unknown;
 }
 
 // Map that fires a "change" event after every set/delete/clear. Backs
@@ -446,7 +448,7 @@ export async function collectTree(rootDir: string): Promise<Map<string, FileEntr
     for (const e of entries) {
       const rel = e.path.slice(rootDir.length);
       out.set(rel, e);
-      if (e.type === "folder") await walk(e.path);
+      if (e.type === "folder" && !e.linkTarget) await walk(e.path);
     }
   }
   await walk(rootDir);

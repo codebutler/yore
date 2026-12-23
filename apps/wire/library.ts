@@ -33,6 +33,8 @@ interface VfsListRow {
   size?: unknown;
   mtime?: unknown;
   body?: unknown;
+  /** Where a symbolic link leads. */
+  linkTarget?: unknown;
 }
 function isListRow(value: unknown): value is VfsListRow {
   return (
@@ -324,6 +326,7 @@ async function walk(
     if (IGNORE_PREFIXES.some((p) => e.name.startsWith(p))) continue;
 
     if (e.type === "folder") {
+      if (e.linkTarget) continue; // It may lead back up.
       await walk(root, e.path, depth + 1, into, token);
       continue;
     }

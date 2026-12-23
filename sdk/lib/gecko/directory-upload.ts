@@ -3,6 +3,8 @@ export interface DirectoryEntry {
   readonly name?: string;
   readonly path?: string | null;
   readonly type?: string;
+  /** Where a symbolic link leads. */
+  readonly linkTarget?: unknown;
 }
 
 export interface DirectoryUploadFile {
@@ -55,8 +57,10 @@ export async function collectDirectoryUpload(
       if (!name || !safeSegment(name) || !entryPath)
         throw new Error(`Invalid file entry: ${entry.name || "unnamed"}`);
       const path = relative ? `${relative}/${name}` : name;
-      if (entry.type === "folder") await visit(entryPath, path);
-      else {
+      if (entry.type === "folder") {
+        // (Not through a link, which may lead back up.)
+        if (!entry.linkTarget) await visit(entryPath, path);
+      } else {
         files.push({ path, source: await readFile(entry, signal) });
         signal.throwIfAborted();
       }

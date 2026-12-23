@@ -37,13 +37,14 @@ export class Smb2Link {
   #next = 0n;
   #signing: { readonly dialect: number; readonly key: Uint8Array } | null = null;
   #ended: Error | null = null;
-  /** Told once, when it is over. */
-  onEnd: (() => void) | null = null;
+  /** When the server last said anything. */
+  #heardAt = 0;
 
   constructor(stream: SmbByteStream, timeoutMs: number) {
     this.#stream = stream;
     this.#timeoutMs = timeoutMs;
     stream.onData = (bytes) => {
+      this.#heardAt = Date.now();
       try {
         for (const { payload } of this.#framer.push(bytes)) this.#take(payload);
       } catch (error) {
@@ -76,7 +77,7 @@ export class Smb2Link {
     view.setBigUint64(24, id, true);
     // Each answer gives back what its request took, and some more at first.
     const under = this.#waiting.size + 1;
-    view.setUint16(14, Math.max(1, MOST_AT_ONCE - this.#credits - under), true);
+    view.setUint16(14, Math.max(1, MOST_AT_ONCE + 1 - this.#credits - under), true);
     const answer = new Promise<Uint8Array>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const end = () => {
@@ -94,8 +95,13 @@ export class Smb2Link {
         },
         again: () => {
           clearTimeout(timer);
+          const since = Date.now();
           timer = setTimeout(() => {
-            waiting.reject(new SmbStatusError(NTSTATUS.CANCELLED, "SMB request timed out"));
+            const late = new SmbStatusError(NTSTATUS.CANCELLED, "SMB request timed out");
+            waiting.reject(late);
+            // It said nothing at all meanwhile: whoever asks next has to
+            // connect anew.
+            if (this.#heardAt < since) this.close(late);
           }, this.#timeoutMs);
         },
       };
@@ -141,6 +147,11 @@ export class Smb2Link {
     const forged = () => {
       this.close(new YoreError("Somebody else answers in the server's name", "EACCES"));
     };
+    // (A server that knows the session no more has nothing to sign that with.)
+    if (status === NTSTATUS.USER_SESSION_DELETED || status === NTSTATUS.NETWORK_SESSION_EXPIRED) {
+      this.close(new SmbStatusError(status, "the session is over"));
+      return;
+    }
     if (!(flags & SMB2_FLAG.SIGNED)) {
       forged();
       return;
@@ -154,14 +165,12 @@ export class Smb2Link {
   /** Whatever waits still fails with `error`. */
   close(error?: Error): void {
     if (this.#ended) return;
-    const why =
-      error ?? new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "SMB connection closed");
+    const why = error ?? new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "SMB connection closed");
     this.#ended = why;
     this.#stream.onData = null;
     this.#stream.onClose = null;
     this.#stream.close();
     for (const each of Array.from(this.#waiting.values())) each.reject(why);
     for (const go of this.#turns.splice(0)) go();
-    this.onEnd?.();
   }
 }

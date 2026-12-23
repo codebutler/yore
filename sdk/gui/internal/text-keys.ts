@@ -3,6 +3,18 @@
 // applied here — typing a character, Backspace, Delete, a new line. Pure,
 // bun-tested; TextControl applies the result to its field.
 
+import {
+  editorActsOn,
+  editorClipboardChord,
+  editorTypesText,
+} from "../../platform/renderer/editor-key.ts";
+import {
+  richEditorKeyCommand,
+  richEditorNavigation,
+} from "../../platform/renderer/rich-editor-key.ts";
+import { shortcutPlatform } from "../shortcuts.ts";
+import { genericKeyDefault, type KeySample } from "./key-hold-policy.ts";
+
 export interface TextKey {
   readonly key: string;
   readonly ctrl: boolean;
@@ -14,10 +26,38 @@ export interface TextKey {
  *  clipboard, undo/redo, select all, and word-wise deletion. */
 const EDITING_CHORDS = new Set(["a", "c", "v", "x", "z", "y", "Backspace", "Delete"]);
 
+/** A character typed with Option on a Mac or AltGr elsewhere ("å", "{"): a
+ *  chord by its modifiers, text by what it does. */
+function typesWithModifier(key: TextKey): boolean {
+  return key.alt && editorTypesText(key.key, { shift: false, ...key }, shortcutPlatform());
+}
+
+/** The same for a code editor, whose session takes a key only as it is
+ *  pressed: a held one would be lost, so every key it acts on is "native", as
+ *  typing is. Option's characters can wait for a handler of the editor's own
+ *  (Shift+Option+F is Format in a Wren editor, "Ï" in any other). */
+export function editorKeyDefault(key: KeySample): "replay" | "native" | "none" {
+  if (typesWithModifier(key)) return "replay";
+  return editorActsOn(key.key, key, shortcutPlatform()) ? "native" : genericKeyDefault(key);
+}
+
+/** The same for a rich-text editor, or text no widget owns. */
+export function richTextKeyDefault(key: KeySample): "native" | "none" {
+  const platform = shortcutPlatform();
+  return typesWithModifier(key) ||
+    editorClipboardChord(key.key, key, platform) ||
+    richEditorKeyCommand(key.key, key, platform) ||
+    richEditorNavigation(key.key, key, platform) ||
+    genericKeyDefault(key) === "native"
+    ? "native"
+    : "none";
+}
+
 /** Whether a TextBox can re-apply a key's default ("replay"), must leave it
  *  to the browser ("native": the caret keys and editing chords), or has none
  *  (Enter in a one-line box — that is the Default button's; Escape). */
 export function textKeyDefault(key: TextKey, multiline: boolean): "replay" | "native" | "none" {
+  if (typesWithModifier(key)) return "replay";
   if (key.ctrl || key.meta)
     return EDITING_CHORDS.has(key.key.length === 1 ? key.key.toLowerCase() : key.key)
       ? "native"

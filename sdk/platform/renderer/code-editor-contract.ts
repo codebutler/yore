@@ -490,6 +490,8 @@ export type CodeEditorAction =
   | { readonly type: "read-caret-bounds" }
   | { readonly type: "set-document"; readonly document: string }
   | { readonly type: "insert-at-cursor"; readonly text: string }
+  /** Text the user typed that a handler looked at first: an edit of theirs. */
+  | { readonly type: "type-text"; readonly text: string }
   | {
       readonly type: "insert-at-end";
       readonly text: string;

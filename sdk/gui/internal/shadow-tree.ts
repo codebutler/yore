@@ -43,7 +43,7 @@ import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
 import { claimEditingKeys, isEditingChord } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { deferKeyDefault, type KeyDeferral, type KeyVerdict } from "./key-hold.ts";
-import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import { applyTextKey, editorKeyDefault, richTextKeyDefault, textKeyDefault } from "./text-keys.ts";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import {
   evaluateRichTextPastePolicy,
@@ -250,10 +250,17 @@ class ShadowNode extends Widget {
       return !sample.ctrl && !sample.meta && !sample.alt && sample.key === "Enter"
         ? "replay"
         : "none";
+    if (this.kind === "code-editor") return editorKeyDefault(sample);
+    if (this.kind === "rich-text-editor") return richTextKeyDefault(sample);
     return super._keyDefault(sample);
   }
 
   override _replayKey(sample: KeyInput): void {
+    if (this.kind === "code-editor") {
+      const action = { type: "type-text", text: sample.key } as const;
+      this._root?.command({ type: "code-editor", id: this.id, action });
+      return;
+    }
     if (this.kind === "text-field" || this.kind === "text-area") {
       if (this.state.control.readOnly === true) return;
       const was = this.state.control.value ?? "";

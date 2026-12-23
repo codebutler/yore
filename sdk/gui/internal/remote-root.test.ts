@@ -50,6 +50,7 @@ import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
 import { Text } from "./widgets/text.ts";
+import type { Widget } from "./widgets/widget.ts";
 import { Window, windowSystem, type WorkerChromeIntent } from "./widgets/window.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
@@ -2939,5 +2940,59 @@ test("a document the program writes replaces text typed before main heard of it"
   await h.settle();
   expect(live()?.document).toBe("newer");
   expect(heard).toEqual(["newer"]);
+  h.dispose();
+});
+
+test("an editor's own keys are not held for the worker: nothing can apply them later", async () => {
+  const h = harness({ name: "editor-native-keys" });
+  const code = new CodeEditor().onKeyStroke(() => undefined);
+  const page = new RichTextEditor("word-processor").onKeyStroke(() => undefined);
+  h.remote.children([code, page]);
+  await h.settle();
+  const held = (editor: Widget, key: string, ctrl = false): boolean => {
+    const shadow = h.shadowOf(editor.id);
+    const sample: KeyInput = {
+      kind: "down",
+      key,
+      code: key,
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      ctrl,
+      alt: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    const hold = beginKeyHold({
+      scope: {},
+      sample,
+      control: () => shadow._keyDefault(sample),
+      replay: () => undefined,
+    });
+    withKeyHold(hold, () => {
+      h.renderer.emit({
+        type: "key",
+        id: shadow.id,
+        kind: "down",
+        key,
+        code: key,
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl, meta: false },
+      });
+    });
+    return hold.commit().held;
+  };
+  for (const editor of [code, page]) {
+    expect(held(editor, "Enter")).toBe(false);
+    for (const key of ["a", "c", "x", "v", "z"]) expect(held(editor, key, true)).toBe(false);
+    // A chord the editor has no use for still waits for the program's answer.
+    expect(held(editor, "s", true)).toBe(true);
+  }
+  await h.settle();
   h.dispose();
 });

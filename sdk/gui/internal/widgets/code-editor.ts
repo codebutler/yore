@@ -40,6 +40,7 @@ import {
   textEditsChanged,
   watchTextEdits,
 } from "../edit-operations.ts";
+import { editorKeyDefault } from "../text-keys.ts";
 
 /** The editor's line box (13px at line-height 1.5), its content padding (12px
  *  top and bottom) and a 1px frame top and bottom: what `fitContent` sizes
@@ -72,7 +73,10 @@ const COMMAND_MAX_ROWS = 6;
  */
 export class CodeEditor extends Widget {
   override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
-    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+    return editorKeyDefault(sample);
+  }
+  override _replayKey(sample: KeyInput): void {
+    this.#write({ type: "type-text", text: sample.key });
   }
   readonly #chrome: EditorChromeWidgets;
   #fit = false;

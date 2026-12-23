@@ -437,3 +437,46 @@ fn a_running_program_hears_a_new_scale() {
     assert_eq!(last(&program.wire, child, 0), Some(output));
     assert_eq!(last(&program.wire, child, PREFERRED_BUFFER_SCALE), Some(2));
 }
+
+#[test]
+fn the_clipboard_is_kept_while_who_filled_it_is_there() {
+    let mut server = server();
+    let mut front = Program::connect(&mut server);
+    let (_, _, window) = front.window(&mut server);
+    server.state.activate(Some(window));
+    // Another program copies, one that has no window (`wl-copy`).
+    let mut copier = Wire::connect(&mut server);
+    copy(&mut copier);
+    assert!(copier.is_answered(&mut server));
+    assert_eq!(server.state.clipboard_types(), "text/plain");
+    // The program that was in front then is closed, and another comes there.
+    drop(front);
+    let mut next = Program::connect(&mut server);
+    let (_, _, window) = next.window(&mut server);
+    server.state.activate(Some(window));
+    next.wire.talk(&mut server);
+    assert_eq!(server.state.clipboard_types(), "text/plain");
+    drop(copier);
+    next.wire.talk(&mut server);
+    assert_eq!(server.state.clipboard_types(), "");
+    // Nobody is in front after the last program is gone.
+    copy(&mut next.wire);
+    assert!(next.wire.is_answered(&mut server));
+    assert_eq!(server.state.clipboard_types(), "text/plain");
+    drop(next);
+    for _ in 0..2 {
+        server.dispatch().unwrap();
+    }
+    assert_eq!(server.state.clipboard_types(), "");
+}
+
+/// Copies text as `wl-copy` does.
+fn copy(wire: &mut Wire) {
+    let seat = wire.bind("wl_seat");
+    let manager = wire.bind("zwlr_data_control_manager_v1");
+    let (source, device) = (wire.id(), wire.id());
+    wire.say(manager, 0, &[Object(source)]);
+    wire.say(source, 0, &[Text("text/plain")]);
+    wire.say(manager, 1, &[Object(device), Object(seat)]);
+    wire.say(device, 0, &[Object(source)]);
+}

@@ -231,6 +231,9 @@ describe("a folder where files may be made and not renamed", () => {
     await other.write(enc.encode("new"));
     await other.drop();
     expect(world.left()).toEqual({ a: "" });
+    // One with something in it that is no part of its length is not empty.
+    world.there.isEmpty = () => Promise.resolve(false);
+    expect(await failure(open())).toContain("may not be replaced");
   });
 
   test("one that forbids it from now on is found out by the next file", async () => {
@@ -559,6 +562,15 @@ test("what was added goes again when it cannot be finished", async () => {
   expect(await failure(writer.write(enc.encode(" more")))).not.toBe("");
   await writer.drop();
   expect(world.left()).toEqual({ a: "old" });
+});
+
+test("what somebody else added meanwhile is not cut off", async () => {
+  const world = folder({ a: "old" });
+  const writer = await writeThere(world.there, "a", true, names, place);
+  await writer.write(enc.encode(" more"));
+  world.files.set("a", "old more, and theirs");
+  await writer.drop();
+  expect(world.left()).toEqual({ a: "old more, and theirs" });
 });
 
 test("a passing name is one that every computer can have", () => {

@@ -1354,6 +1354,7 @@ export class AppleTalkNeighbors implements ClientRole {
     });
     const files: FilesThere = {
       ...itemsOf(session, volume, dir),
+      isEmpty: async (item) => ((await info(item))?.rsrcLength ?? 0) === 0,
       async open(item, how) {
         if (how === "there") return open(item, false);
         await session.createFile(volume, dir, item);

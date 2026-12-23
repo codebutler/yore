@@ -441,6 +441,12 @@ describe("a guest session", () => {
     expect(text("Dropped")).toBe("words");
     expect(await code(replace(large))).toBe("EACCES");
     expect(text("Letter")).toBe("by its id");
+    // An application has all of it in its resource fork, and is not empty.
+    const app = required(host.find(1, "SimpleText"), "SimpleText");
+    const forks = { rsrc: new Blob([RSRC.slice(0, 100)]) };
+    for (const its of [{ blob: new Blob(["words"]), forks }, { blob: new Blob(["words"]) }])
+      expect(await code(fs.write(`${at}/SimpleText`, its))).toBe("EACCES");
+    expect([app.data.length, app.rsrc]).toEqual([0, RSRC]);
     const dropped = required(host.find(1, "Dropped"), "Dropped");
     expect(String.fromCharCode(...dropped.finderInfo.subarray(0, 8))).toBe("WDBNMSWD");
     writes = 0;

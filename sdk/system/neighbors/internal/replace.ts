@@ -28,6 +28,9 @@ export interface OpenedFile {
 export interface FilesThere {
   /** How long the file is, or null when there is none. A folder is an error. */
   size(path: string): Promise<number | null>;
+  /** Whether nothing at all is in a file whose `size` is 0; absent where that
+   *  says it. A Mac's may have all of it in its resource fork. */
+  isEmpty?(path: string): Promise<boolean>;
   /** Opens a file that is there, or makes one that must not be. */
   open(path: string, how: "there" | "new"): Promise<OpenedFile>;
   remove(path: string): Promise<void>;
@@ -369,7 +372,7 @@ export async function writeThere(
       settle(false);
       // Nor is there anything to lose in an empty one: Linux makes a file first
       // and writes it then.
-      adds = there === 0;
+      adds = there === 0 && ((await files.isEmpty?.(path)) ?? true);
       if (there !== null && !adds)
         throw new YoreError(`The file at ${path} may not be replaced in that folder`, "EACCES");
     }
@@ -437,8 +440,12 @@ export async function writeThere(
     async drop() {
       if (done) return;
       done = true;
-      // What was added to a file goes again, where that can be done.
-      if (adds && open) await file.setLength?.(from).catch(() => {});
+      // What was added to a file goes again, where that can be done, unless its
+      // length says that somebody else added to it too.
+      if (adds && open && file.setLength) {
+        const now = await files.size(path).catch(() => null);
+        if (now !== null && now >= from && now <= most) await file.setLength(from).catch(() => {});
+      }
       await close().catch(() => {});
       if (!inPlace) await clear();
       else if (!adds) {

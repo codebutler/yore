@@ -64,8 +64,8 @@ let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
 let _identity: NetFsIdentity | null = null;
 
-// Kept over stop(): a name stays its first holder's while this desktop runs.
-const names = new ComputerNames();
+/** Who has which name, by signed announcements. Kept over stop(). */
+export const provenNames = new ComputerNames();
 // peerId → { hostname, pubkey, peerId, ts }
 const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
@@ -207,7 +207,7 @@ async function handleHello(payload: unknown, peerId: string, epoch: number) {
   const prev = roster.get(peerId);
   const rec = {
     peerId,
-    hostname: names.label(p.hostname, p.pubkey, _identity?.hostname),
+    hostname: provenNames.label(p.hostname, p.pubkey, { peerId, own: _identity?.hostname }),
     pubkey: p.pubkey,
     ts: Date.now(),
   };

@@ -58,8 +58,10 @@ it in its own viewer or, as this build does, offers to save it.
 - **Computer names:** a neighbor is shown under a safe form of the name it
   announces (`ComputerNames`): dots, colons and slashes become dashes, and a
   number, a key or a name of Yore's gets the start of the computer's key behind
-  it. The first computer to announce a name keeps it while the desktop runs;
-  another that wants it gets the same ending.
+  it, after a mark (`·`) that no announced name keeps. The first computer to
+  announce a name keeps it until it has been gone for a day; another that wants it
+  gets the same ending. The site lobby's announcements are not signed, so a name
+  from file sharing's signed ones comes before them.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a

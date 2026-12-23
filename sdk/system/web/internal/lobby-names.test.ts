@@ -4,6 +4,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import * as fabric from "../../yorenet/internal/fabric.ts";
 import { ACT_HELLO, PROTOCOL_VERSION } from "../protocol.ts";
+import { provenNames } from "../../neighbors/internal/lobby.ts";
 import * as lobby from "./lobby.ts";
 
 afterEach(() => {
@@ -35,6 +36,15 @@ test("a server is listed under a safe name, and a rename takes over nobody's", a
     expect(names()).toEqual(["NEW-PC", "OLD-PC", "www-example-com"]);
     hello("a", "Old-PC");
     expect(names()).toEqual(["Old-PC·aaaa", "OLD-PC", "www-example-com"]);
+
+    // A signed announcement of a name comes before these.
+    provenNames.label("OLD-PC", "d".repeat(64));
+    expect(names()).toEqual(["Old-PC·aaaa", "OLD-PC·bbbb", "www-example-com"]);
+
+    // A key is a key.
+    for (const pubkey of ["", "e", "E".repeat(64), "e".repeat(65), "../x"])
+      heard.get(ACT_HELLO)?.({ v: PROTOCOL_VERSION, hostname: "X", pubkey, serving: true }, "e");
+    expect(names()).toHaveLength(3);
   } finally {
     join.mockRestore();
   }

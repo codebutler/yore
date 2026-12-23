@@ -8,6 +8,7 @@ import * as storage from "../../../platform/storage.ts";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import * as lobby from "../../neighbors/internal/lobby.ts";
+import { ComputerNames } from "../../neighbors/internal/peer-names.ts";
 import * as vnet from "../../vnet.ts";
 import { resetGuestServicesForTests } from "./guest-services.ts";
 import { resetServicesForTests } from "./services.ts";
@@ -163,15 +164,15 @@ test("a neighbor's dotted name is not looked up among the neighbors", async () =
 
 test("a neighbor is found by the name it is shown under", async () => {
   const node = toIpv6(IDENTITY_YORE, NEIGHBOR);
-  await called("Eric's Laptop", async () => {
-    expect(await vnet.hostResolve("eric's laptop")).toBe(node);
-  });
-  await called("my.mac", async () => {
-    expect(await vnet.hostResolve("my-mac")).toBe(node);
-  });
-  await called("localhost", async () => {
-    expect(await vnet.hostResolve("localhost·ffee")).toBe(node);
-  });
+  for (const [announced, name] of [
+    ["Eric's Laptop", "eric's laptop"],
+    ["my.mac", "my-mac"],
+    ["localhost", "localhost·ffee"],
+  ] as const) {
+    // As the lobby keeps it.
+    const shown = new ComputerNames().label(announced, NEIGHBOR);
+    expect([name, await called(shown, () => vnet.hostResolve(name))]).toEqual([name, node]);
+  }
 });
 
 test("an Internet name that leads into Yore's own networks has no address", async () => {

@@ -18,6 +18,7 @@ import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
+import { getRoster as getNeighbors, provenNames } from "../../neighbors/internal/lobby.ts";
 import { ComputerNames } from "../../neighbors/internal/peer-names.ts";
 import { listProxyBindings } from "../../vnet/internal/proxy/registry.ts";
 import {
@@ -67,6 +68,8 @@ export interface NetWebActions {
 
 interface RosterRec {
   peerId: string;
+  /** The name as it came; `hostname` is the one it is shown under. */
+  announced: string;
   hostname: string;
   pubkey: string;
   ports: AdvertisedPort[];
@@ -100,7 +103,16 @@ let actions: NetWebActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
-const names = new ComputerNames();
+// These announcements are not signed, so the names of signed ones come first.
+const names = new ComputerNames(provenNames);
+
+/** The name a site's computer goes by now. */
+function shownName({ announced, pubkey, peerId }: Omit<RosterRec, "hostname">): string {
+  const neighbor = getNeighbors().find((other) => other.pubkey === pubkey);
+  if (neighbor) return neighbor.hostname;
+  return names.label(announced, pubkey, { peerId, own: getIdentitySync()?.hostname });
+}
+
 // peerId → { peerId, hostname, pubkey, ts }
 const roster = new Map<string, RosterRec>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
@@ -111,7 +123,7 @@ function notify() {
 }
 
 export function getRoster(): RosterRec[] {
-  return [...roster.values()];
+  return [...roster.values()].map((rec) => ({ ...rec, hostname: shownName(rec) }));
 }
 
 export function findPeerByPubkey(pubkey: string): string | null {
@@ -218,7 +230,8 @@ function isRosterHello(value: unknown): value is {
     "hostname" in value &&
     typeof value.hostname === "string" &&
     "pubkey" in value &&
-    typeof value.pubkey === "string"
+    typeof value.pubkey === "string" &&
+    /^[0-9a-f]{64}$/.test(value.pubkey)
   );
 }
 
@@ -238,13 +251,14 @@ function handleHello(payload: unknown, peerId: string) {
 
   const prev = roster.get(peerId);
   const ports = sanitizeAdvertisedPorts(payload.ports);
-  const rec: RosterRec = {
+  const heard = {
     peerId,
-    hostname: names.label(payload.hostname, payload.pubkey, getIdentitySync()?.hostname),
+    announced: payload.hostname,
     pubkey: payload.pubkey,
     ports,
     ts: Date.now(),
   };
+  const rec: RosterRec = { ...heard, hostname: shownName(heard) };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
   if (

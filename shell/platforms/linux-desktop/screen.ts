@@ -19,12 +19,11 @@ import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
+import { createTouches, FINGER } from "./touches.ts";
 
 const LOCK_AFTER_MS = 60_000;
 /** How soon a saver covers a locked screen. */
 const LOCKED_WAIT_SEC = 30;
-/** How far the pointer goes before it was the user and not the table. */
-const NUDGE = 5;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
@@ -32,8 +31,6 @@ const LOOK_MS = 1000;
 const WOKEN_MS = 2000;
 /** The longest logind waits for the programs before it sleeps, and then some. */
 const FALLING_ASLEEP_MS = 30_000;
-/** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
-const FINGER = 39;
 
 export interface ScreenOptions {
   readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;
@@ -76,7 +73,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const { lock, observed, clients } = options;
   const now = options.now ?? (() => performance.now());
   let toldAt = -Infinity;
-  let travelled = 0;
+  const touches = createTouches();
   /** The text of a key that only took the saver away. */
   let spent = false;
   /** The keys that went down since the screen was locked, or unlocked. */
@@ -125,7 +122,7 @@ export function createScreen(options: ScreenOptions): Screen {
 
   const unfollow = screensaverActive.on((playing) => {
     clearTimeout(lockTimer);
-    travelled = 0;
+    touches.forget();
     if (playing) clients.freePointer();
     if (playing && !lock.locked() && getConfig().locks)
       lockTimer = setTimeout(() => {
@@ -153,22 +150,10 @@ export function createScreen(options: ScreenOptions): Screen {
       })
     : null;
 
-  /** Whether the event is the user's doing. */
-  const touches = (values: NativeSkiaEvent["values"]): boolean => {
-    const kind = values[0] ?? 0;
-    if (kind === 3 || kind === 5 || kind === 6) return true;
-    if (kind === FINGER) return values[4] === 1;
-    if (kind !== 2) return false;
-    travelled += Math.abs(values[6] ?? 0) + Math.abs(values[7] ?? 0);
-    if (travelled < NUDGE) return false;
-    travelled = 0;
-    return true;
-  };
-
   const isTaken: Screen["take"] = (event) => {
     const { values } = event;
     const kind = values[0] ?? 0;
-    const touched = touches(values);
+    const touched = touches.is(values);
     if (touched && now() - toldAt > TELL_MS) {
       toldAt = now();
       clients.activeNow();

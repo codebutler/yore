@@ -332,7 +332,8 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. Another user's session at the
+a dark screen. What lights the screen does nothing else. The login screen turns the
+screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
@@ -906,7 +907,7 @@ they saved with what was typed.
 - Printers and shared folders in the Chooser.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- The login screen does not turn idle screens off and offers no X11 session.
+- The login screen offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.

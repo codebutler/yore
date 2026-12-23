@@ -22,11 +22,14 @@ import { resetGuestServicesForTests } from "./guest-services.ts";
 import { createOverlayTransport } from "./overlay/transport.ts";
 import * as services from "./services.ts";
 import { loadTcpipTestModule, type NetworkStack } from "./tcpip-test.ts";
+import { formatIp } from "./wan/codecs.ts";
 import { injectYoreNetPacket, setYoreNetOutbound } from "./yorenet-tun.ts";
 import { hostLanAddress, IDENTITY_YORE, splitPubkeyDnsLabels, toIpv6 } from "./yore6-addr.ts";
 
 const ME = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const NEIGHBOR = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+const NEIGHBOR_NODE = toIpv6(IDENTITY_YORE, NEIGHBOR);
+const NEIGHBOR_GATEWAY = hostLanAddress(IDENTITY_YORE, NEIGHBOR);
 const MY_NODE = toIpv6(IDENTITY_YORE, ME);
 const MY_GATEWAY = hostLanAddress(IDENTITY_YORE, ME);
 const labels = splitPubkeyDnsLabels(ME);
@@ -151,7 +154,11 @@ beforeEach(async () => {
   programHeard.length = 0;
   neighbor = await createStack();
   const tun = await neighbor.interfaces.createTun({});
-  await tun.addAddress(`${toIpv6(IDENTITY_YORE, NEIGHBOR)}/128`);
+  await tun.addAddress(`${NEIGHBOR_NODE}/128`);
+  // Its own network, with its other address.
+  const lan = await neighbor.interfaces.createTap({ mac: "52:54:00:cb:88:01" });
+  await lan.setMtu(1500);
+  await lan.addAddress(`${NEIGHBOR_GATEWAY}/64`);
   neighbor.routes.add({ destination: "fdcb:0:9::/48", via: tun });
   neighbor.routes.add({ destination: "fdcb:a000::/20", via: tun });
   const toNeighbor = tun.writable.getWriter();
@@ -160,7 +167,7 @@ beforeEach(async () => {
     peers: () => [{ peerId: "n", pubkey: NEIGHBOR }],
     send: (packet) => toNeighbor.write(packet),
     inject: injectYoreNetPacket,
-    findGuest: () => null,
+    findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
     policy: () => null,
     openPort: (protocol, port) => services.neighborsMayReach(protocol, port),
   });
@@ -298,35 +305,62 @@ test("a neighbor reads the published site, and only that", async () => {
   expect(asked).toEqual([]);
 }, 30_000);
 
-test("answers to this computer's own connections arrive", async () => {
-  const at = toIpv6(IDENTITY_YORE, NEIGHBOR);
+/** The neighbor sends back what it hears, on TCP 7 and UDP 9. */
+async function neighborEchoes(): Promise<void> {
   const listener = await neighbor.tcp.listen({ port: 7 });
   void (async () => {
     for await (const conn of listener) void conn.readable.pipeTo(conn.writable).catch(() => {});
   })();
-  const conn = await vnet.hostConnect(at, 7);
-  const echoed = new Promise<string>((resolve) => {
-    conn.onData = (data) => {
-      resolve(text(data));
-    };
-  });
-  conn.send(bytes("over and back"));
-  expect(await echoed).toBe("over and back");
-  conn.close();
-
   const udp = await neighbor.udp.open({ port: 9 });
   void udp.readable.pipeTo(udp.writable).catch(() => {});
-  const datagrams = await vnet.hostUdpConnect(at, 9);
-  const back = new Promise<string>((resolve) => {
-    datagrams.onData = (data) => {
-      resolve(text(data));
-    };
-  });
-  datagrams.send(bytes("a datagram"));
-  expect(await back).toBe("a datagram");
-  datagrams.close();
+}
 
-  expect(await vnet.pingEcho(at, { timeoutMs: 1000 })).not.toBeNull();
+test("answers to this computer's own connections arrive", async () => {
+  await neighborEchoes();
+  for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
+    const conn = await vnet.hostConnect(at, 7);
+    const echoed = new Promise<string>((resolve) => {
+      conn.onData = (data) => {
+        resolve(text(data));
+      };
+    });
+    conn.send(bytes("over and back"));
+    expect(await echoed).toBe("over and back");
+    conn.close();
+
+    const datagrams = await vnet.hostUdpConnect(at, 9);
+    const back = new Promise<string>((resolve) => {
+      datagrams.onData = (data) => {
+        resolve(text(data));
+      };
+    });
+    datagrams.send(bytes("a datagram"));
+    expect(await Promise.race([back, sleep(1000)])).toBe("a datagram");
+    datagrams.close();
+
+    expect(await vnet.pingEcho(at, { timeoutMs: 1000 })).not.toBeNull();
+  }
+});
+
+test("answers to a guest's own connections arrive", async () => {
+  await neighborEchoes();
+  for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
+    expect(await ask(guest, at, 7, bytes("over and back"))).toBe("over and back");
+
+    const socket = await guest.udp.open();
+    const writer = socket.writable.getWriter();
+    await writer.write({ host: at, port: 9, data: bytes("a datagram") });
+    const answer = await Promise.race([
+      socket.readable
+        .getReader()
+        .read()
+        .then(({ value }) => value && `${value.host} ${text(value.data)}`),
+      sleep(1000),
+    ]);
+    // Whichever address it asks, the neighbor's stack answers from this one.
+    expect(answer).toBe(`${NEIGHBOR_NODE} a datagram`);
+    await socket.close();
+  }
 });
 
 // Over IPv6 a guest takes the way through the gateway to the identity address.

@@ -12,7 +12,7 @@ import {
   type OpenPort,
 } from "./firewall.ts";
 import { parseIpv6Packet } from "./packet.ts";
-import { resolveOverlayDestination, sourceMatchesPeer } from "./routing.ts";
+import { isComputerAddress, resolveOverlayDestination, sourceMatchesPeer } from "./routing.ts";
 
 export interface OverlayPeer {
   peerId: string;
@@ -55,11 +55,6 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
       const peers = deps.peers();
       const keys = peers.map((peer) => peer.pubkey);
       const source = resolveOverlayDestination(parsed.src, own, keys);
-      if (source.kind === "guest" && source.local) flows.observeOutbound(packet);
-      // An open port's answers need no entry: what comes to it is let in anyway.
-      if (source.kind === "node" && source.local && !isFromOpenPort(packet, deps.openPort))
-        nodeFlows.observeOutbound(packet);
-
       const destination = resolveOverlayDestination(parsed.dest, own, keys);
       if (destination.kind === "drop") {
         dbg("drop outbound", destination.reason);
@@ -74,6 +69,11 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         dbg("drop outbound", "owner offline");
         return;
       }
+      const computer = destination.kind === "node" ? destination.pubkey : null;
+      if (source.kind === "guest" && source.local) flows.observeOutbound(packet, computer);
+      // An open port's answers need no entry: what comes to it is let in anyway.
+      if (source.kind === "node" && source.local && !isFromOpenPort(packet, deps.openPort))
+        nodeFlows.observeOutbound(packet, computer);
       dbg("tx", packet.length, destination.pubkey.slice(0, 8));
       return deps.send(new Uint8Array(packet), peer.peerId);
     },
@@ -109,9 +109,10 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         return;
       }
 
+      const computer = isComputerAddress(parsed.src, sender) ? sender : null;
       if (
         destination.kind === "node" &&
-        !nodeFlows.allowsReturn(packet) &&
+        !nodeFlows.allowsReturn(packet, computer) &&
         !allowsUnsolicitedNodePacket(packet, deps.openPort)
       ) {
         dbg("drop inbound", "port is not open to neighbors");
@@ -124,7 +125,7 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
           return;
         }
         if (
-          !flows.allowsReturn(packet) &&
+          !flows.allowsReturn(packet, computer) &&
           !allowsUnsolicitedGuestPacket(packet, deps.policy(guest.mac))
         ) {
           dbg("drop inbound", "guest firewall", guest.mac);

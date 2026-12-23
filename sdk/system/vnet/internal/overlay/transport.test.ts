@@ -11,6 +11,7 @@ const bNode = parseIpv6Text(toIpv6(IDENTITY_YORE, B));
 const aGuest = parseIpv6Text(toLanPrefix(IDENTITY_YORE, A).cidr.replace("::/64", "::2"));
 const bGuest = parseIpv6Text(toLanPrefix(IDENTITY_YORE, B).cidr.replace("::/64", "::2"));
 
+const aGateway = parseIpv6Text(toLanPrefix(IDENTITY_YORE, A).cidr.replace("::/64", "::1"));
 const bGateway = parseIpv6Text(toLanPrefix(IDENTITY_YORE, B).cidr.replace("::/64", "::1"));
 const SYN = 2;
 const ACK = 16;
@@ -92,6 +93,63 @@ describe("overlay packet transport", () => {
       transport.inbound(udp(aNode, dest, 10, 5000), "a");
       transport.inbound(udp(aNode, dest, 9, 5001), "a");
       expect(injected).toHaveLength(3);
+    }
+  });
+
+  test("a computer answers a datagram from either of its addresses, and only it", async () => {
+    const C = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+    const cNode = parseIpv6Text(toIpv6(IDENTITY_YORE, C));
+    const own = createOverlayTransport({
+      ownPubkey: () => B,
+      peers: () => [
+        { peerId: "a", pubkey: A },
+        { peerId: "c", pubkey: C },
+      ],
+      send: () => {},
+      inject: (packet) => void injected.push(packet),
+      findGuest: () => ({ mac: "guest" }),
+      policy: () => null,
+      openPort: () => false,
+    });
+    for (const from of [bNode, bGateway, bGuest]) {
+      for (const [asked, other] of [
+        [aNode, aGateway],
+        [aGateway, aNode],
+      ] as const) {
+        own.clear();
+        injected.length = 0;
+        own.inbound(udp(other, from, 9, 5000), "a");
+        expect(injected).toHaveLength(0);
+
+        await own.outbound(udp(from, asked, 5000, 9));
+        // Neither a guest of its, nor anyone else, nor another port.
+        own.inbound(udp(aGuest, from, 9, 5000), "a");
+        own.inbound(udp(cNode, from, 9, 5000), "c");
+        own.inbound(udp(other, from, 9, 5000), "c");
+        own.inbound(udp(other, from, 10, 5000), "a");
+        own.inbound(udp(other, from, 9, 5001), "a");
+        expect(injected).toHaveLength(0);
+        own.inbound(udp(other, from, 9, 5000), "a");
+        own.inbound(udp(asked, from, 9, 5000), "a");
+        expect(injected).toHaveLength(2);
+
+        // A connection has the one address it was opened to.
+        await own.outbound(tcp(from, asked, 5001, 9, SYN));
+        own.inbound(tcp(other, from, 9, 5001, SYN | ACK), "a");
+        expect(injected).toHaveLength(2);
+        own.inbound(tcp(asked, from, 9, 5001, SYN | ACK), "a");
+        expect(injected).toHaveLength(3);
+      }
+
+      // Asked is a guest: nothing else there answers for it.
+      own.clear();
+      injected.length = 0;
+      await own.outbound(udp(from, aGuest, 5000, 9));
+      own.inbound(udp(aNode, from, 9, 5000), "a");
+      own.inbound(udp(aGateway, from, 9, 5000), "a");
+      expect(injected).toHaveLength(0);
+      own.inbound(udp(aGuest, from, 9, 5000), "a");
+      expect(injected).toHaveLength(1);
     }
   });
 

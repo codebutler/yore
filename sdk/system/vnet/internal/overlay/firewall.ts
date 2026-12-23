@@ -31,7 +31,12 @@ export type OpenPort = (protocol: "tcp" | "udp", port: number) => boolean;
 
 type Entry = { expiresAt: number; protocol: number };
 
-/** The connections opened from this side: what answers them may come in. */
+/** The connections opened from this side: what answers them may come in.
+ *
+ *  A computer has two addresses, and answers a datagram from the one its route
+ *  gives it, not always from the one that was asked. So both calls take the key
+ *  of the computer at the other end, when the address there is one of the
+ *  computer's own: a UDP answer may then come from either. */
 export class FlowTable {
   private readonly entries = new Map<string, Entry>();
 
@@ -44,12 +49,12 @@ export class FlowTable {
     } = {},
   ) {}
 
-  observeOutbound(packet: Uint8Array): void {
+  observeOutbound(packet: Uint8Array, computer: string | null = null): void {
     const flow = parseFlow(packet);
     if (!flow) return;
     const now = this.now();
     this.prune(now);
-    const key = reverseKey(flow);
+    const key = reverseKey(flow, computer);
     if (!key) return;
     const ttl =
       flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? this.udpTtl : this.tcpTtl;
@@ -58,12 +63,12 @@ export class FlowTable {
     this.enforceLimit();
   }
 
-  allowsReturn(packet: Uint8Array): boolean {
+  allowsReturn(packet: Uint8Array, computer: string | null = null): boolean {
     const flow = parseFlow(packet);
     if (!flow) return false;
     const now = this.now();
     this.prune(now);
-    const key = directKey(flow);
+    const key = directKey(flow, computer);
     if (!key) return false;
     const entry = this.entries.get(key);
     if (!entry) return false;
@@ -186,20 +191,24 @@ function parseFlow(packet: Uint8Array): Flow | null {
   return null;
 }
 
-function directKey(flow: Flow): string | null {
+function directKey(flow: Flow, computer: string | null): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REPLY) return null;
     return `${String(ICMPV6)}|${hex(flow.src)}|${hex(flow.dest)}|${String(flow.identifier)}`;
   }
-  return `${String(flow.protocol)}|${hex(flow.src)}:${String(flow.srcPort)}|${hex(flow.dest)}:${String(flow.destPort)}`;
+  return `${String(flow.protocol)}|${farEnd(flow, flow.src, computer)}:${String(flow.srcPort)}|${hex(flow.dest)}:${String(flow.destPort)}`;
 }
 
-function reverseKey(flow: Flow): string | null {
+function reverseKey(flow: Flow, computer: string | null): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REQUEST) return null;
     return `${String(ICMPV6)}|${hex(flow.dest)}|${hex(flow.src)}|${String(flow.identifier)}`;
   }
-  return `${String(flow.protocol)}|${hex(flow.dest)}:${String(flow.destPort)}|${hex(flow.src)}:${String(flow.srcPort)}`;
+  return `${String(flow.protocol)}|${farEnd(flow, flow.dest, computer)}:${String(flow.destPort)}|${hex(flow.src)}:${String(flow.srcPort)}`;
+}
+
+function farEnd(flow: Flow, address: Uint8Array, computer: string | null): string {
+  return flow.protocol === UDP && computer !== null ? `computer ${computer}` : hex(address);
 }
 
 function read16(bytes: Uint8Array, offset: number): number {

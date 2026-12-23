@@ -60,6 +60,15 @@ export function resolveOverlayDestination(
   return { kind: "drop", reason: "not overlay" };
 }
 
+/** Whether an address is one of the two that a computer itself has: its identity
+ *  address and its own on its network, where its guests have theirs. */
+export function isComputerAddress(address: Uint8Array, pubkey: string): boolean {
+  return (
+    matches(IDENTITY_YORE, pubkey, address) ||
+    bytesEqual(address, parseIpv6Text(hostLanAddress(IDENTITY_YORE, pubkey)))
+  );
+}
+
 /** A packet from a peer may source only from that peer's identity /128 or its
  * keyed LAN /64.  The full pubkey is the authority, never the embedded hint. */
 export function sourceMatchesPeer(src: Uint8Array, pubkey: string): boolean {

@@ -155,7 +155,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const played = (command: readonly string[]) =>
     options.sound ? heard(sound, name, command) : [...command];
   const program = browser ? null : basename(start.path);
-  const activation = token ? { XDG_ACTIVATION_TOKEN: token } : {};
+  const activation: Record<string, string> = token ? { XDG_ACTIVATION_TOKEN: token } : {};
 
   if (start.access === "own") {
     const room = { disk: `/${DISK}`, sound: "/run/user/yore/sound" };

@@ -14,6 +14,7 @@ import type { InstrumentedRoom as Room } from "../../yorenet/internal/fabric.ts"
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
+import { ComputerNames } from "./peer-names.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {
   ROOM,
@@ -63,6 +64,8 @@ let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
 let _identity: NetFsIdentity | null = null;
 
+// Kept over stop(): a name stays its first holder's.
+const names = new ComputerNames();
 // peerId → { hostname, pubkey, peerId, ts }
 const roster = new Map<string, RosterEntry>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
@@ -84,6 +87,12 @@ function notify() {
 
 export function getRoster() {
   return [...roster.values()];
+}
+
+/** Who the connection `peerId` is, by its signed announcement. A page has one
+ *  peer id in every room it joins, so other rooms may ask too. */
+export function findByPeerId(peerId: string) {
+  return roster.get(peerId) ?? null;
 }
 
 export function findPeerByPubkey(pubkey: string) {
@@ -204,7 +213,7 @@ async function handleHello(payload: unknown, peerId: string, epoch: number) {
   const prev = roster.get(peerId);
   const rec = {
     peerId,
-    hostname: p.hostname,
+    hostname: names.label(p.hostname, p.pubkey, { peerId, own: _identity?.hostname }),
     pubkey: p.pubkey,
     ts: Date.now(),
   };

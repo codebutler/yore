@@ -78,6 +78,34 @@ export function isSameLocalOrigin(expectedHost: string, headerValue: string | un
   return host === stripHostPort(expectedHost).toLowerCase();
 }
 
+/** Yore's own fonts, which a page's stylesheet asks for with the page's origin. */
+const YORE_FONT = /^\/\.yore\/fonts(\.css$|\/[^/]+$)/;
+
+/**
+ * Whether this gateway answers a request, going by the page it says it is from:
+ * one of the gateway's own, or none (an address the user typed).
+ *
+ * A local page outside the user's own site has an origin of its own, which the
+ * engine writes as `null`: what its scripts and forms send is refused like
+ * another site's, the bundled fonts excepted. What it shows (pictures, styles,
+ * scripts, links) is asked for with no Origin, and the engine lets no script of
+ * the page read it.
+ *
+ * A POST must say where it is from. Every POST of such a page has the Origin
+ * `null`, whatever sends it; a browser too old to send an Origin says it with
+ * the Referer.
+ */
+export function answersLocalRequest(
+  host: string,
+  request: { method: string; path: string; origin?: string; referer?: string },
+): boolean {
+  const { method, origin } = request;
+  if (!isSameLocalOrigin(host, request.referer)) return false;
+  if (method === "POST" && !origin && !request.referer) return false;
+  if (origin === "null" && method !== "POST" && YORE_FONT.test(request.path)) return true;
+  return isSameLocalOrigin(host, origin);
+}
+
 function escapeIndexHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")

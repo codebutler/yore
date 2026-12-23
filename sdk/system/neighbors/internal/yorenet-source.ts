@@ -50,8 +50,11 @@ function neighborPeers(): Peer[] {
   return listingPeers(roster, me);
 }
 
+/** In key order, so that a listing does not follow who came when. */
 function nameIndex() {
-  return buildNameIndex(neighborPeers());
+  return new Map(
+    [...buildNameIndex(neighborPeers())].sort(([, a], [, b]) => a.pubkey.localeCompare(b.pubkey)),
+  );
 }
 
 /** The folder name a YoreNet peer has under /Neighbors, or null when it is

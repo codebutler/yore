@@ -139,15 +139,15 @@ describe("netFS root", () => {
     ).toEqual(["Bob", "Carol"]);
   });
 
-  test("suffixes a colliding hostname with the later pubkey's prefix", async () => {
+  test("suffixes the hostname of the computer that came with it later", async () => {
     roster.push({ hostname: "Bob", pubkey: DAVE, peerId: "p-d" });
     const names = (await netFS.list("/")).map((e) => {
       const name: unknown = Reflect.get(e, "name");
       return name;
     });
-    expect(names).toEqual(["Me", "Bob", "Bob·bbbb", "Carol"]);
-    expect(folderNameForPubkey(DAVE)).toBe("Bob");
-    expect(folderNameForPubkey(BOB)).toBe("Bob·bbbb");
+    expect(names).toEqual(["Me", "Bob·0000", "Bob", "Carol"]);
+    expect(folderNameForPubkey(DAVE)).toBe("Bob·0000");
+    expect(folderNameForPubkey(BOB)).toBe("Bob");
   });
 
   test("a root listing nudges the network; a stat does not", async () => {

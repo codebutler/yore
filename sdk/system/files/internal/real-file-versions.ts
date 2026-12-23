@@ -147,7 +147,8 @@ export interface RealFileHistory {
     stat: RealStat,
   ): Promise<void>;
   /** Keeps `version` with the file's own, unless it is there. False when no
-   *  versions are kept of the file, or there is no space for this one. */
+   *  versions are kept of the file, or there is no space for this one beside
+   *  what was kept here: none of that goes for it. */
   bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(

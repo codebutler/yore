@@ -273,7 +273,7 @@ test("documents, their dates and versions, and what apps keep have their places"
   const report = await opened.bring(ALL);
   expect(read("Documents/Letters/hello.txt")).toBe("hello");
   expect(statSync(join(home, "Documents/Letters/hello.txt")).mtimeMs).toBe(1_600_000_000_000);
-  expect(read("notes.md")).toBe("top");
+  expect(read("Documents/Yore Profile/Set Aside/notes.md")).toBe("top");
   expect(read(".local/share/yore/apps/stickies/Sticky 1")).toBe("BEGIN");
   expect(versions.map(({ version }) => new TextDecoder().decode(version.bytes))).toEqual(["hell"]);
   expect(report.left.join("\n")).toContain("Trash (1 file)");
@@ -376,6 +376,41 @@ test("something hidden is set aside wherever it is", async () => {
   const now = Object.keys(everything());
   expect(now).toHaveLength(4);
   expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+});
+
+test("what is given to others or read in the home folder waits for proof, and Sync always", async () => {
+  mkdirSync(join(home, "Shared"));
+  symlinkSync(join(home, "Shared"), join(home, "Documents/given"));
+  const files = {
+    "Shared/a.txt": "a",
+    "Sync/Work/b.txt": "b",
+    "Documents/given/c.txt": "c",
+    "node_modules/left-pad/index.txt": "d",
+    "public_html/index.html": "e",
+    "package.json": "f",
+  };
+  const base = computer().to;
+  const at = {
+    ...base.places,
+    folders: {
+      ...base.places.folders,
+      Shared: join(home, "Shared"),
+      Sync: join(home, "Sync"),
+    },
+  };
+  const { to, identity } = computer({ places: at });
+  await (await openProfileArchive(await archive(files), to)).bring(ALL);
+  const now = Object.keys(everything());
+  expect(now).toHaveLength(6);
+  expect(now.filter((each) => !each.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+
+  identity.now = THEIRS;
+  const again = await openProfileArchive(await archive(files), to);
+  await again.bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(read("Shared/a.txt")).toBe("a");
+  expect(read("Shared/c.txt")).toBe("c");
+  expect(read("package.json")).toBe("f");
+  expect(existsSync(join(home, "Sync"))).toBe(false);
 });
 
 test("a named folder that is the home folder, or above it, has no place", async () => {

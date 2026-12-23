@@ -10,6 +10,10 @@
 // So only what is known to be the user's own data goes where an app reads it,
 // and all else is set aside, in a folder nothing starts anything from.
 
+/** Why something is set aside: it may be a program, it would have its place if
+ *  the archive were known to be the user's, or Sync brings it. */
+export type SetAside = "program" | "unproven" | "synced";
+
 /** One item of the archive's tree. */
 export interface ArchivedItem {
   readonly id: string;
@@ -45,13 +49,12 @@ export type Place =
   /** `rest`: the path in the app's folder. */
   | { readonly kind: "app"; readonly app: string; readonly rest: string; readonly path: string }
   /** Set aside. `from`: the folder of the archive it was in; `apps`: it comes
-   *  with what apps keep, not with the documents; `unproven`: it would have its
-   *  place if the archive were known to be the user's. */
+   *  with what apps keep, not with the documents. */
   | {
       readonly kind: "aside";
       readonly from: string;
       readonly apps: boolean;
-      readonly unproven: boolean;
+      readonly why: SetAside;
       readonly path: string;
     }
   | { readonly kind: "left"; readonly why: Unbrought };
@@ -116,6 +119,11 @@ const STARTERS = /\.(?:desktop|appimage)$/i;
  *  site may have a program in it. */
 const RUNS_PAGES = "Site";
 
+/** Folders whose files go on to other people or computers. What a Sync folder
+ *  holds comes by itself once it is joined here, and a file that differs would
+ *  go to all who have it. */
+export const SPREADS: Readonly<Record<string, SetAside>> = { Sync: "synced", Shared: "unproven" };
+
 /** The most folders something is in. */
 const DEEPEST = 64;
 
@@ -173,10 +181,10 @@ const aside = (
   trail: readonly string[],
   places: RealPlaces,
   apps: boolean,
-  unproven = false,
+  why: SetAside = "program",
 ): Place => ({
   kind: "aside",
-  unproven,
+  why,
   from: trail.slice(0, -1).slice(0, 3).join("/") || "Home",
   apps,
   path: [places.beside, "Set Aside", ...trail].join("/"),
@@ -215,7 +223,7 @@ export function placeOf(
       PROGRAMS.test(name)
     )
       return aside(trail, places, true);
-    if (data.ofPeople && !own) return aside(trail, places, true, true);
+    if (data.ofPeople && !own) return aside(trail, places, true, "unproven");
     const rest = inApp.join("/");
     return { kind: "app", app, rest, path: `${places.appData(app)}/${rest}` };
   }
@@ -224,6 +232,11 @@ export function placeOf(
   if (isFolder && isNamed && inFirst.length === 0) return { kind: "left", why: "desktop" };
   if (first === RUNS_PAGES || isHidden || STARTERS.test(name))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
+  const why = own ? SPREADS[first] : (SPREADS[first] ?? (isNamed ? undefined : "unproven"));
+  if (why === "synced" || (why && !own))
+    return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false, why);
+  // Other programs read some names there that are not hidden: Node looks for
+  // `node_modules` in every folder above a project.
   if (!isNamed) return { kind: "document", path: [places.home, ...trail].join("/") };
   const folder = places.folders[first];
   if (folder) return { kind: "document", path: [folder, ...inFirst].join("/") };

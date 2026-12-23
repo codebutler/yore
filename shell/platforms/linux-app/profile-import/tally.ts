@@ -3,7 +3,7 @@ import type {
   ProfileImportChoices,
   ProfileImportReport,
 } from "../../../../sdk/system/profile-migration.ts";
-import type { Unbrought } from "./places.ts";
+import type { SetAside, Unbrought } from "./places.ts";
 
 const some = (count: number, one: string, more = `${one}s`) =>
   `${count.toLocaleString("en-US")} ${count === 1 ? one : more}`;
@@ -46,6 +46,7 @@ export class Tally {
    *  program, and what is only for the user's own profile to say. */
   readonly #aside = new Map<string, number>();
   readonly #unproven = new Map<string, number>();
+  readonly #synced = new Map<string, number>();
   buddies = 0;
   buddiesLeft: readonly string[] = [];
   /** Who the user became. */
@@ -57,8 +58,8 @@ export class Tally {
   app(name: string): void {
     this.#apps.set(name, (this.#apps.get(name) ?? 0) + 1);
   }
-  setAside(from: string, unproven: boolean): void {
-    const to = unproven ? this.#unproven : this.#aside;
+  setAside(from: string, why: SetAside): void {
+    const to = { program: this.#aside, unproven: this.#unproven, synced: this.#synced }[why];
     to.set(from, (to.get(from) ?? 0) + 1);
   }
   left(why: Unbrought): void {
@@ -106,7 +107,13 @@ export class Tally {
     if (this.#unproven.size) {
       const { files, named } = list(this.#unproven);
       beside.push(
-        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside: letters, contacts, calendars and lists speak for other people, and nothing showed that this profile is your own. Bring it again as its user, with the passphrase, to have them in their apps.`,
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside: nothing showed that this profile is your own, and these would speak for other people, be given to them, or be read by other programs in your home folder. Bring it again as its user, with the passphrase, to have them in their places.`,
+      );
+    }
+    if (this.#synced.size) {
+      const { files, named } = list(this.#synced);
+      beside.push(
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside. A folder in Sync comes by itself once you join it here.`,
       );
     }
     if (this.#aside.size) {
@@ -128,7 +135,7 @@ export class Tally {
 
     if (this.versionsLost)
       left.push(
-        `${some(this.versionsLost, "older version")}: too large, of a key, or there was no space.`,
+        `${some(this.versionsLost, "older version")}: too large, of a key, of a file that was here already, or more than there is room for beside your own.`,
       );
     if (this.settingsLeft)
       left.push(
@@ -161,7 +168,7 @@ export class Tally {
         `${some(more.length + 1, "file")} could not be written. ${first}${more.length ? ", and others" : ""}`,
       );
     }
-    const needsRestart = this.became !== null || this.settings > 0;
+    const needsRestart = this.became !== null || this.settings + this.rows + this.buddies > 0;
     return { brought, beside, left, needsRestart };
   }
 }

@@ -557,6 +557,12 @@ what there were two of, and what stays in the archive and why.
   archive is proven to be the user's: its passphrase opens keys that are this
   computer's, or that the user takes on with it. Of posts only that key's own come;
   others' are fetched again. Buddies of an unproven one are asked about, by name.
+  So do files for `Shared`, and folders and files of the home folder itself, where
+  other programs read some names (`~/node_modules`). What was in Sync is set aside
+  in any case: it comes by itself once the folder is joined. The passphrase shows
+  whose the keys are, not that nobody changed the rest: the export signs nothing yet.
+- **Older versions** fill the store to its half at most, and none that was kept here
+  goes for them, whatever time or name they say they have.
 - **Who the user is** changes only after a question of its own, with the passphrase
   of the export. What programs were allowed stays this computer's. The identity
   before is kept in `identity.sqlite3` (`earlier:<key>`), to be again. Programs that run keep the old one until Yore is restarted.

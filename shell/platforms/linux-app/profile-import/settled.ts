@@ -3,7 +3,7 @@
 // the home folder itself. So what is placed is judged by the place it would
 // end up in.
 import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts";
-import type { Place, RealPlaces } from "./places.ts";
+import { SPREADS, type Place, type RealPlaces } from "./places.ts";
 
 type Files = Pick<RealFileOperations, "realPath">;
 
@@ -62,12 +62,16 @@ export type Settles = (
   place: Extract<Place, { readonly kind: "document" | "app" }>,
 ) => Promise<boolean>;
 
-export async function settling(files: Files, places: RealPlaces): Promise<Settles> {
+/** `own`: the archive is proven to be the user's. */
+export async function settling(files: Files, places: RealPlaces, own: boolean): Promise<Settles> {
   const home = (await resolved(files, places.home)) ?? places.home;
   const named: string[] = [];
-  for (const folder of Object.values(places.folders)) {
+  const spreads: string[] = [];
+  for (const [name, folder] of Object.entries(places.folders)) {
     const real = folder && (await resolved(files, folder));
-    if (real) named.push(real);
+    if (!real) continue;
+    named.push(real);
+    if (SPREADS[name] === "synced" || (SPREADS[name] && !own)) spreads.push(real);
   }
   /** By folder: many files are in one. */
   const known = new Map<string, Promise<boolean>>();
@@ -83,7 +87,8 @@ export async function settling(files: Files, places: RealPlaces): Promise<Settle
           const own = `${data ?? ""}/${place.app}`;
           return data !== null && (real === own || isIn(real, own)) && !isHidden(real, own);
         }
-        if (real === home) return true;
+        if (spreads.some((one) => real === one || isIn(real, one))) return false;
+        if (real === home) return own;
         if (isIn(real, home)) return !isHidden(real, home);
         // Another drive, which the user made a folder of theirs.
         return named.some(

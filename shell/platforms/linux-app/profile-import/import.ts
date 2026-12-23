@@ -24,6 +24,7 @@ import { readArchive } from "./archive.ts";
 import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
 import {
+  appsWithRows,
   bringBuddies,
   bringRows,
   bringSettings,
@@ -189,6 +190,7 @@ async function look(
       if (place.kind === "app") ids.add(place.app);
     }
   }
+  for (const app of appsWithRows(storage.databases)) ids.add(app);
   const buddies = buddiesIn(storage.databases);
   const contents = {
     exportedAt: header.exportedAt,
@@ -248,21 +250,27 @@ export async function openProfileArchive(
     { prefer }: ProfileImportChoices,
     tally: Tally,
   ): Promise<string> {
-    const ours = await files.stat(place.path);
+    const there = await files.stat(place.path);
     const differs =
-      ours !== null &&
-      (ours.kind !== "file" ||
-        ours.size !== bytes.length ||
+      there !== null &&
+      (there.kind !== "file" ||
+        there.size !== bytes.length ||
         Buffer.compare(await files.read(place.path), bytes) !== 0);
     let target = place.path;
+    /** Where this computer's went. */
+    let ours: string | null = null;
     if (differs) {
       tally.aside++;
       const inApp = `${place.app}/${place.rest}`;
       if (prefer === "archive")
-        await moveBeside(files, place.path, `${places.beside}/From This Computer/${inApp}`);
+        ours = await moveBeside(files, place.path, `${places.beside}/From This Computer/${inApp}`);
       else target = `${places.beside}/From the Profile/${inApp}`;
     }
-    const put = await putFile(files, target, bytes, modifiedAt);
+    const put = await putFile(files, target, bytes, modifiedAt).catch(async (error: unknown) => {
+      // The app is not left with neither.
+      if (ours) await files.move(ours, place.path, { acrossVolumes: true }).catch(() => {});
+      throw error;
+    });
     if (put.how === "same") tally.same++;
     else if (target === place.path) tally.app(place.app);
     return put.path;
@@ -276,7 +284,7 @@ export async function openProfileArchive(
   ): Promise<void> {
     /** Where each file of the archive is now, for its versions. */
     const where = new Map<string, string>();
-    const settles = await settling(files, places);
+    const settles = await settling(files, places, own);
 
     const bringItem = async (item: ArchivedItem, value: Row) => {
       const place = placeOf(item, seen.items, places, own);
@@ -306,7 +314,7 @@ export async function openProfileArchive(
           else
             tally.setAside(
               place.kind === "aside" ? place.from : folderShown(place.path),
-              place.kind === "aside" && place.unproven,
+              place.kind === "aside" ? place.why : "program",
             );
           return;
         }
@@ -315,7 +323,8 @@ export async function openProfileArchive(
           return;
         }
         const put = await putFile(files, place.path, bytes, modifiedAt);
-        where.set(item.id, put.path);
+        // What there is of a file's history here is not crowded out by a stranger's.
+        if (own || put.how !== "same") where.set(item.id, put.path);
         if (put.how === "same") tally.same++;
         else tally.document(folderShown(place.path));
         if (put.how === "beside") tally.numbered++;
@@ -397,6 +406,7 @@ export async function openProfileArchive(
           places,
           replace: choices.prefer === "archive",
           savers: to.savers(),
+          own: own !== null,
           exists: async (each) => (await files.stat(each)) !== null,
         });
         tally.settings = settings.brought;

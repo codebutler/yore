@@ -47,7 +47,7 @@ export function createProfileImport(importer: ProfileImporter) {
   const earlier = signal<readonly EarlierIdentity[]>([]);
   const documents = signal(true);
   const apps = signal(true);
-  const keepOurs = signal(false);
+  const keepOurs = signal(true);
   const beThem = signal(false);
   const passphrase = signal("");
   /** Whose the archive is, once the passphrase was right. */

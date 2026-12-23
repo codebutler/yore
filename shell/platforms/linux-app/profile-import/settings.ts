@@ -39,10 +39,10 @@ const TASTE = [
   "yore.tts.engine",
   "yore.tts.rate",
   "yore.tts.alerts",
-  // Which letters were filed, and what a draft was to be.
-  "yore.mail.filed.",
-  "yore.mail.draftKind.",
 ];
+/** Of the user's letters, which come only with their own archive: which were
+ *  filed, and what a draft was to be. */
+const OF_LETTERS = ["yore.mail.filed.", "yore.mail.draftKind."];
 /** Apps' own: how they are laid out and look. */
 const LOOKS = [
   "yore-color-picker.recents",
@@ -119,17 +119,20 @@ export interface SettingsTo {
   readonly exists: (path: string) => Promise<boolean>;
   /** The savers there are here. */
   readonly savers: readonly string[];
+  /** Whether the archive is proven to be the user's. */
+  readonly own: boolean;
 }
 
 /** Puts the settings in; how many were, and how many are not brought. */
 export async function bringSettings(
   settings: ProfileStorageSnapshot["settings"],
-  { system, apps, places, replace, exists, savers }: SettingsTo,
+  { system, apps, places, replace, exists, savers, own }: SettingsTo,
 ): Promise<{ readonly brought: number; readonly left: number }> {
   let brought = 0;
   let left = 0;
   for (const [key, stored] of settings) {
-    const to = isAmong(key, TASTE) ? system : isAmong(key, LOOKS) ? apps : null;
+    const isTaste = isAmong(key, TASTE) || (own && isAmong(key, OF_LETTERS));
+    const to = isTaste ? system : isAmong(key, LOOKS) ? apps : null;
     if (!to || stored.length > LONGEST) {
       left++;
       continue;
@@ -170,6 +173,14 @@ const OWN_ROWS: readonly OwnRows[] = [
   { database: "chat", store: "messages" },
   { database: "chat", store: "warnings", isOf: (row, key) => row["signer"] === key },
 ];
+
+/** The apps that keep rows brought here: they may not run meanwhile. */
+export const appsWithRows = (databases: Databases): string[] =>
+  Object.entries({ beacon: "beacon", chirp: "chirp", chat: "buzz" }).flatMap(([name, app]) =>
+    databases.some((one) => one.name === name && one.stores.some(({ rows }) => rows.length > 0))
+      ? [app]
+      : [],
+  );
 
 type Databases = Awaited<ReturnType<typeof validateProfileStorage>>["databases"];
 type Rows = Databases[number]["stores"][number]["rows"];

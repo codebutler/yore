@@ -134,7 +134,7 @@ export function buildProfileImportPanel(
         .child(
           check(
             profile.keepOurs,
-            () => "Where an app has something else here, go on with this computer’s",
+            () => "Where an app or a setting is something else here, go on with this computer’s",
           ),
         ),
     )
@@ -146,7 +146,7 @@ export function buildProfileImportPanel(
     )
     .child(
       hint(
-        "Nothing of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents. So does what may be a program: nothing from a profile starts by itself.",
+        "No file of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents. Settings have no such folder: this computer’s stay unless you say otherwise above. So does what may be a program: nothing from a profile starts by itself.",
       ),
     )
     .child(

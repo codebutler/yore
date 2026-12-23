@@ -267,6 +267,9 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   /** Why the last version could not be kept, until one can be again. */
   let failed: string | null = null;
   let unchecked = CAP_CHECK_BYTES;
+  /** What versions brought from elsewhere may still take (looked at again once
+   *  it is used up). */
+  let roomToBring = 0;
   let idle: ReturnType<typeof setTimeout> | null = null;
   /** The device number of the home's volume, now: many file systems have
    *  another after each start of the computer. */
@@ -1130,9 +1133,17 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
             await tx.putState({ ...state, capturedVid: newest.vid, capturedRev: state.rev });
         }),
       ),
-    bring: (file, { ts, name, reason, label, bytes }) =>
+    bring: (file, { ts: said, name, reason, label, bytes }) =>
       asked(async () => {
         if (bytes.length >= LARGEST || !(await keeps(file.path, file.stat))) return false;
+        // None of what was kept here goes to make room, now or for the next
+        // few versions: what comes fills the store to its half, named or not.
+        if (roomToBring < bytes.length)
+          roomToBring = cap / 2 - (await store.run((tx) => tx.storedBytes()));
+        if (roomToBring < bytes.length) return false;
+        roomToBring -= bytes.length;
+        // The time is somebody's word, and the newest stay longest.
+        const ts = Math.min(said, Date.now());
         await adopt(file);
         const then = { ...file.stat, size: bytes.length, modifiedAt: ts };
         const content = { read: () => Promise.resolve(bytes), close() {} };
@@ -1144,7 +1155,10 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
             recordId: file.id,
             ts,
             size: bytes.length,
-            snapshot: recordOf({ ...file, path: join(folderOf(file.path), name), stat: then }, true),
+            snapshot: recordOf(
+              { ...file, path: join(folderOf(file.path), name), stat: then },
+              true,
+            ),
             session: null,
             reason,
             label,

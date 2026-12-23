@@ -776,18 +776,35 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       treeBody: encodeRichTextDocument(snapshot.tree, documentPolicy),
     };
   };
+  // A change from the other side that cannot be shown changes nothing here:
+  // the text stays and is saved as before. The binding stops with it, so say so.
+  let refusalSaid = false;
+  const receive = async (change: Promise<unknown>) => {
+    try {
+      await change;
+    } catch (error) {
+      if (active() && !refusalSaid) {
+        refusalSaid = true;
+        notify(
+          "A change from the other side could not be shown. Your text is kept, but no longer shared. Share it again to go on together.",
+          { title: "Page" },
+        );
+      }
+      throw error;
+    }
+  };
   entry.collabWrite = async (html: string) => {
-    await surface.receiveHtml(html);
+    await receive(surface.receiveHtml(html));
     if (!active()) throw retiredError;
     updateStatus();
   };
   entry.collabWriteTree = async (snapshot: PagePeerSnapshot) => {
-    await receivePagePeerSnapshot(snapshot, documentPolicy, surface);
+    await receive(receivePagePeerSnapshot(snapshot, documentPolicy, surface));
     if (!active()) throw retiredError;
     updateStatus();
   };
   entry.collabWriteStructuralTree = async (snapshot: PagePeerSnapshot) => {
-    await receivePagePeerStructuralSnapshot(snapshot, documentPolicy, surface);
+    await receive(receivePagePeerStructuralSnapshot(snapshot, documentPolicy, surface));
     if (!active()) throw retiredError;
     updateStatus();
   };

@@ -24,7 +24,7 @@ import {
   type ServerAddress,
   type ServerLogin,
 } from "../../sdk/platform/file-servers.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
+import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import {
   alertDialog,
   confirmDialog,
@@ -33,9 +33,10 @@ import {
 } from "../../sdk/system/dialog.ts";
 
 const isWanted = (error: unknown) => error instanceof YoreError && error.code === "EACCES";
-const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** What a failure says, with a full stop. */
+const sentence = (error: unknown) => `${errorText(error)}.`.replace(/([.!?])\.$/, "$1");
 
-/** Asks who to be on `host`; null when it is called off. */
+/** Asks who to be on a server; null when it is called off. */
 async function askLogin(
   host: string,
   user: string,
@@ -226,6 +227,13 @@ export async function openFileServer(
           continue;
         }
         if (!isWanted(error)) throw error;
+        // It would be sent for all to read, so none is asked for.
+        if (address.kind === "dav")
+          throw new YoreError(
+            `${host} asks for a password, and its address begins with http, not https: everybody on the way could read it. If the server has https, connect to that address`,
+            "EPROTO",
+            { cause: error },
+          );
         const typed = await askLogin(host, name, wasAsked, parent);
         if (!typed) return null;
         wasAsked = true;
@@ -233,10 +241,23 @@ export async function openFileServer(
         login = { ...typed, ...(trust ? { trust } : {}) };
       }
   } catch (error) {
-    await alertDialog(`${said(error)}.`.replace(/([.!?])\.$/, "$1"), {
+    await alertDialog(sentence(error), {
       title: `Connect to ${host}`,
       parent,
     });
+    return null;
+  }
+}
+
+/** Opens what is plugged in; its folder here, or null when it did not let us. */
+export async function openFileDevice(
+  { id, label }: Pick<FileServer, "id" | "label">,
+  parent: DialogParent,
+): Promise<string | null> {
+  try {
+    return (await fileServersHost()?.connect(id, null)) ?? null;
+  } catch (error) {
+    await alertDialog(sentence(error), { title: label, parent });
     return null;
   }
 }

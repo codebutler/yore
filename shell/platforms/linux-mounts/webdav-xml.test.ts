@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readMultistatus } from "./webdav-xml.ts";
 
 test("a folder's listing, in any prefix and with whatever else is said", () => {
-  const { entries, refused } = readMultistatus(`<?xml version="1.0"?>
+  const { entries, named, unset, isWhole } = readMultistatus(`<?xml version="1.0"?>
 <!-- <D:response> -->
 <D:multistatus xmlns:D="DAV:" xmlns:oc="http://owncloud.org/ns">
  <D:response><D:href>/dav/a%20b/</D:href>
@@ -20,7 +20,7 @@ test("a folder's listing, in any prefix and with whatever else is said", () => {
     { href: "/dav/a%20b/", isFolder: true, size: null, modifiedAt: Date.UTC(2021, 0, 4, 10) },
     { href: "/dav/a%20b/x&y.txt", isFolder: false, size: 12, modifiedAt: 0 },
   ]);
-  expect(refused).toEqual([404]);
+  expect({ named, unset, isWhole }).toEqual({ named: 2, unset: [404], isWhole: true });
 });
 
 test("one of several files that was refused is told, and nonsense is nothing", () => {
@@ -28,7 +28,23 @@ test("one of several files that was refused is told, and nonsense is nothing", (
     readMultistatus(
       `<multistatus xmlns="DAV:"><response><href>/x</href><status>HTTP/1.1 423 Locked</status></response></multistatus>`,
     ),
-  ).toEqual({ entries: [], refused: [423] });
+  ).toMatchObject({ entries: [], named: 1, refused: [423], isWhole: true });
   expect(readMultistatus("<html><p>Hello</html>").entries).toEqual([]);
   expect(readMultistatus("<a><b x='").entries).toEqual([]);
+});
+
+test("an answer that breaks off is not whole, however it does", () => {
+  const all = `<m:multistatus xmlns:m="DAV:"><m:response a="1>2"><m:href><![CDATA[/a<b]]></m:href><m:propstat><m:prop><m:resourcetype/></m:prop><m:status>HTTP/1.1 200 OK</m:status></m:propstat></m:response></m:multistatus>`;
+  expect(readMultistatus(all)).toMatchObject({ isWhole: true, entries: [{ href: "/a<b" }] });
+  for (let length = 0; length < all.length; length++)
+    expect(readMultistatus(all.slice(0, length)).isWhole).toBe(false);
+  for (const wrong of ["<html></html>", `${all}<x/>`, all.replace("<m:prop>", "<m:prop><!--")])
+    expect(readMultistatus(wrong).isWhole).toBe(false);
+});
+
+test("what never closes costs no more than its length", () => {
+  const since = performance.now();
+  for (const piece of ["<!--", "<a b='", "<![CDATA[", "<?x ", "<a>", "&#"])
+    expect(readMultistatus(`<multistatus>${piece.repeat(200_000)}`).isWhole).toBe(false);
+  expect(performance.now() - since).toBeLessThan(5000);
 });

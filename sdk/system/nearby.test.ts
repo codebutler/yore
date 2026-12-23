@@ -584,6 +584,7 @@ test("computers with Yore and servers of this network are one kind, each with wh
       connect: nothing,
       disconnect: nothing,
       forget: nothing,
+      lookForDevices: nothing,
     }),
   );
   const ended = new AbortController();

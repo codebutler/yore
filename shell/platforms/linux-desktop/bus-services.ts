@@ -20,6 +20,7 @@ import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { fileDevices } from "../../../sdk/platform/native/linux/usb/devices.ts";
 import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import type { PrintingHost } from "../../../sdk/platform/printing.ts";
@@ -498,6 +499,11 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     });
     const unbind = bindSeam("bindFileServersHost", () => bindFileServersHost(servers));
     const quiet = announceServers(servers);
+    // What is plugged in from here on, udev tells (yore-devices.service).
+    if (fileDevices().length)
+      servers.lookForDevices().catch((error: unknown) => {
+        console.warn("[file-servers] what is plugged in is not known:", String(error));
+      });
     return () => {
       quiet();
       unbind();

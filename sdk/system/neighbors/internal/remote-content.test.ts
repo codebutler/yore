@@ -138,3 +138,19 @@ test("an alias leads into the folders its neighbor shares, or nowhere", () => {
     expect(to(target)).toBeNull();
   expect(to("/Shared/x", "note")).toBeNull();
 });
+
+test("a web address is looked at for a moment only, however it is made", () => {
+  const nested = (times: number) => `https://x.test/%${"25".repeat(times)}41`;
+  expect(webAddress("shortcut", nested(3))).toBe(nested(3));
+  // Encoded over and over, it is refused and not followed to its end.
+  expect(webAddress("shortcut", nested(9))).toBeNull();
+  const fits = `https://x.test/%${"25".repeat(4000)}`;
+  const long = `https://x.test/%${"25".repeat(1_000_000)}`;
+  const start = performance.now();
+  expect(webAddress("shortcut", fits)).toBeNull();
+  expect(webAddress("shortcut", long)).toBeNull();
+  expect(performance.now() - start).toBeLessThan(200);
+  const page = `https://x.test/${"a".repeat(8000)}`;
+  expect(webAddress("shortcut", page)).toBe(page);
+  expect(webAddress("shortcut", `${page}${"a".repeat(8192)}`)).toBeNull();
+});

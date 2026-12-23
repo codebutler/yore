@@ -30,23 +30,30 @@ const isName = (value: unknown): value is string =>
 export const isInside = (path: string, folders: readonly string[]) =>
   folders.some((folder) => path === folder || path.startsWith(folder + "/"));
 
+/** The longest web address taken from a neighbor. */
+const MAX_ADDRESS = 8192;
+
 /** Whether a web address carries another one for Yore to open, as the links it
- *  makes to share an app's address do (`#link=`), however often it is encoded. */
+ *  makes to share an app's address do (`#link=`). One encoded more than eight
+ *  times over counts as carrying one: it is not looked at any further. */
 function carriesLink(href: string): boolean {
   let text = href;
-  for (let before = ""; before !== text; ) {
-    before = text;
-    text = before.replace(/%([0-7][\da-f])/gi, (_, hex: string) =>
+  for (let times = 0; times <= 8; times++) {
+    if (/#link=/i.test(text)) return true;
+    const plain = text.replace(/%([0-7][\da-f])/gi, (_, hex: string) =>
       String.fromCharCode(parseInt(hex, 16)),
     );
+    if (plain === text) return false;
+    text = plain;
   }
-  return /#link=/i.test(text);
+  return true;
 }
 
 /** The page a shortcut points at, or null: only the web's own addresses. An
  *  app's may do something here. */
 export function webAddress(type: unknown, target: unknown): string | null {
-  if (type !== "shortcut" || !isText(target) || !URL.canParse(target)) return null;
+  if (type !== "shortcut" || !isText(target) || target.length > MAX_ADDRESS) return null;
+  if (!URL.canParse(target)) return null;
   const { protocol, href } = new URL(target);
   if (protocol !== "https:" && protocol !== "http:") return null;
   return carriesLink(href) ? null : href;

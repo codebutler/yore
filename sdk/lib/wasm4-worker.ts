@@ -158,7 +158,7 @@ scope.onmessage = (event) => {
   if (message.type === "export-disk") {
     try {
       if (!runtime) throw new Error("No cartridge is running");
-      scope.postMessage({ type: "disk-result", id: message.id, bytes: runtime.disk() });
+      scope.postMessage({ type: "disk-result", id: message.id, bytes: runtime.ownDisk() });
     } catch (error) {
       scope.postMessage({ type: "disk-result", id: message.id, error: String(error) });
     }
@@ -169,6 +169,14 @@ scope.onmessage = (event) => {
       if (!runtime) throw new Error("No cartridge is running");
       if (restarting) throw new Error("Cartridge is restarting");
       runtime.replaceDisk(message.bytes);
+      if (runtime.visiting) {
+        scope.postMessage({ type: "disk-result", id: message.id });
+        scope.postMessage({
+          type: "notice",
+          message: "Disk saved; it is there when you restart",
+        });
+        return;
+      }
       if (timer) clearTimeout(timer);
       timer = null;
       restarting = runtime.restart();

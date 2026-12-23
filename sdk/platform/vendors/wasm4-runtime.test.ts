@@ -177,6 +177,28 @@ test("somebody else's game leaves the user's saved disk as it is", async () => {
   expect(writes).toEqual([[0xcf], [9, 9]]);
 });
 
+test("a disk put in during somebody else's game is the user's, and that game never saves to it", async () => {
+  for (const bytes of [[5, 5], []]) {
+    const writes: number[][] = [];
+    const runtime = new Wasm4Runtime("own", {
+      readDisk: () => Uint8Array.of(9, 9),
+      writeDisk: (_, saved) => writes.push([...saved]),
+      tone: () => {},
+      trace: () => {},
+    });
+    await runtime.load(SAVING_CART);
+    runtime.restoreState({ ...runtime.saveState(), disk: Uint8Array.of(1, 2, 3) }, true);
+    expect([...runtime.ownDisk()]).toEqual([9, 9]);
+    runtime.replaceDisk(Uint8Array.from(bytes));
+    expect([runtime.visiting, [...runtime.disk()]]).toEqual([true, [1, 2, 3]]);
+    runtime.update();
+    expect(writes).toEqual([bytes]);
+    expect([...runtime.ownDisk()]).toEqual(bytes);
+    await runtime.restart();
+    expect([runtime.visiting, [...runtime.disk()]]).toEqual([false, bytes]);
+  }
+});
+
 test("imported disk bytes survive restart and export is an isolated copy", async () => {
   const writes: Uint8Array[] = [];
   const runtime = new Wasm4Runtime("disk", {

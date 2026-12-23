@@ -446,8 +446,8 @@ export class Wasm4Runtime {
   }
 
   /** Goes on from `state`. With `visiting` it is somebody else's game: its disk
-   *  is the cartridge's until the cartridge starts anew or a disk or a state of
-   *  the user's own is put in, and the user's saved disk stays as it is. */
+   *  is the cartridge's until the cartridge starts anew or a state of the user's
+   *  own is put in, and what it saves never reaches the user's saved disk. */
   restoreState(state: Wasm4SavedState, visiting = false): void {
     if (!this.#instance) throw new Error("WASM-4 cartridge has not loaded");
     if (state.memory.length !== this.memory.buffer.byteLength || state.disk.length > DISK_BYTES)
@@ -465,6 +465,7 @@ export class Wasm4Runtime {
       }
     }
     if (!visiting) {
+      this.#own = null;
       this.replaceDisk(state.disk);
       return;
     }
@@ -472,14 +473,22 @@ export class Wasm4Runtime {
     this.#setDisk(state.disk);
   }
 
+  /** The disk of the game that is on. */
   disk(): Uint8Array {
     return this.#disk.slice(0, this.#diskSize);
   }
 
+  /** The user's saved disk, also while somebody else's game is on. */
+  ownDisk(): Uint8Array {
+    return this.#own?.slice() ?? this.disk();
+  }
+
+  /** Saves `bytes` as the user's disk. Somebody else's game goes on with its
+   *  own: the user's is there when the cartridge starts anew. */
   replaceDisk(bytes: Uint8Array): void {
     if (bytes.length > DISK_BYTES) throw new Error("WASM-4 disk exceeds 1024 bytes");
-    this.#own = null;
-    this.#setDisk(bytes);
+    if (this.#own) this.#own = bytes.slice();
+    else this.#setDisk(bytes);
     this.ports.writeDisk(this.diskName, bytes.slice());
   }
 

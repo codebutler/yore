@@ -16,6 +16,7 @@
 // Posts are signed by the desktop (no program prefix), as native Beacon
 // signs them, so either version reads the other's.
 
+import { shownName } from "../../../std/shown-name.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { markdownDocument } from "../../../gui/styled-document.ts";
 import {
@@ -199,7 +200,8 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     for (const peer of roster.values())
       if (peer.pubkey === feedId && peer.screenName) return peer.screenName;
     const feed = feeds.find((f) => f.id === feedId);
-    if (feed?.title) return feed.title;
+    const title = shownName(feed?.title, 120);
+    if (title) return title;
     // A peer feed is a pubkey (shown short); an RSS feed is its URL, whole.
     return isPeerFeedId(feedId) ? feedId.slice(0, 8) : feedId;
   }
@@ -284,7 +286,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const hi = asRecord(data);
       const pubkey = hi?.pubkey;
       if (typeof pubkey !== "string" || !HEX64.test(pubkey)) return;
-      const screenName = typeof hi?.screenName === "string" ? hi.screenName : "";
+      const screenName = typeof hi?.screenName === "string" ? shownName(hi.screenName) : "";
       roster.set(peerId, { peerId, pubkey, screenName });
       pubkeyToPeer.set(pubkey, peerId);
       changed({ feeds: true, posts: true });

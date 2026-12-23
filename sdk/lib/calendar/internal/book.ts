@@ -4,6 +4,7 @@
 // calendars' own actions, and Find a Time. The engine behind it is a
 // CalendarCore (core.ts): the desktop's, or a test's in memory.
 
+import { shownName } from "../../../std/shown-name.ts";
 import type {
   CalendarActions,
   CalendarAgendaRow,
@@ -622,7 +623,7 @@ export class CalendarBook {
   /** What a calendar share link (`calendar:join?…`) offers. */
   offerLink(url: string): CalendarOffer {
     const offer = this.#core.offerLink(url);
-    return { name: offer.name, from: "", problem: offer.problem, already: false };
+    return { name: shownName(offer.name), from: "", problem: offer.problem, already: false };
   }
 
   /** Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere". */

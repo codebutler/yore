@@ -150,6 +150,7 @@ export function renderSyncStatusBody(
           : isUpToDate
             ? "✓ Up to date · Waiting for peers…"
             : "Waiting for peers…";
+      const unproven = (s.unproven ?? []).map(({ hostname, why }) => `${hostname}: ${why}`);
 
       const metaParts: string[] = [];
       if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
@@ -166,6 +167,8 @@ export function renderSyncStatusBody(
         .padT(6)
         .child(new Text().text(heading))
         .child(new Text().opacity(0.75).text(statusText));
+      if (unproven.length && !s.paused)
+        block.child(new Text().opacity(0.75).text(`Not synced with ${unproven.join(", ")}`));
       if (metaParts.length) {
         block.child(new Text().opacity(0.65).text(metaParts.join(" · ")));
       }
@@ -211,7 +214,9 @@ export function renderSyncStatusBody(
         .borderTop(fg(0.15))
         .padT(6)
         .child(new Text().text(`${dev.hostname}${dev.online ? " (online)" : " (offline)"}`));
-      if (!dev.shares.length) {
+      if (dev.unproven) {
+        devBlock.child(new Text().opacity(0.65).text(dev.unproven));
+      } else if (!dev.shares.length) {
         devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
       } else {
         for (const ds of dev.shares) {

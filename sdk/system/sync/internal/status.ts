@@ -38,6 +38,8 @@ export interface ShareStatusView {
   readOnlyInviteUrl?: string;
   role?: ShareRole;
   peers: SharePeerView[];
+  /** Who is there and not synced with, because it did not prove who it is. */
+  unproven?: { hostname: string; why: string }[];
   lastSyncAt: number | null;
   paused: boolean;
   offlineRelay?: boolean;
@@ -65,6 +67,8 @@ export interface AccountDeviceView {
   online: boolean;
   lastSeen: number;
   shares: AccountDeviceShareView[];
+  /** Why nothing can be synced from it; absent when it can. */
+  unproven?: string;
 }
 
 interface Snapshot {

@@ -280,7 +280,7 @@ export function bindLinuxAppSeams(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
   const network = lazyNetwork(system);
-  const drives = openDrives({ bus: system, uid: userInfo().uid, automount: false });
+  const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;

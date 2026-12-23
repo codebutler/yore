@@ -69,13 +69,14 @@ function refusal(error: unknown, label: string): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** `automount` mounts what is plugged in: the desktop's to do, once. The bus
- *  is asked for by the first that reads the drives. */
+/** `automount` mounts what is plugged in, while it says so: the desktop's to
+ *  do, once. What was not mounted waits for `mountWaiting`. The bus is asked
+ *  for by the first that reads the drives. */
 export function openDrives(options: {
   readonly bus: () => Promise<DBusConnection>;
   readonly uid: number;
-  readonly automount: boolean;
-}): DriveHost & { dispose(): void } {
+  readonly automount?: () => boolean;
+}): DriveHost & { mountWaiting(): void; dispose(): void } {
   const listeners = new Set<Parameters<DriveHost["subscribe"]>[0]>();
   const waiting = new Set<() => void>();
   /** Those already mounted once: one the user ejected stays out. */
@@ -107,6 +108,14 @@ export function openDrives(options: {
       if (!(error instanceof DBusError && error.code.endsWith(".AlreadyMounted"))) throw error;
     }
   };
+  const mountWaiting = () => {
+    if (!options.automount?.()) return;
+    for (const volume of volumes)
+      if (!volume.folders.length && !met.has(volume.object))
+        mount(volume).catch((error: unknown) => {
+          console.warn(`[drives] ${volume.device} was not mounted:`, String(error));
+        });
+  };
   const heard = (next: ManagedObjects | null) => {
     objects = next ?? new Map();
     volumes = readVolumes(objects, options.uid);
@@ -125,14 +134,8 @@ export function openDrives(options: {
     const went = missing(before, mounted);
     for (const wake of waiting) wake();
     if (came.length || went.length) for (const listener of listeners) listener(came, went);
-    if (options.automount)
-      for (const volume of volumes) {
-        if (volume.folders.length) met.add(volume.object);
-        else if (!met.has(volume.object))
-          mount(volume).catch((error: unknown) => {
-            console.warn(`[drives] ${volume.device} was not mounted:`, String(error));
-          });
-      }
+    for (const volume of volumes) if (volume.folders.length) met.add(volume.object);
+    mountWaiting();
   };
   const open = () =>
     (opened ??= options.bus().then((bus) => {
@@ -165,6 +168,7 @@ export function openDrives(options: {
 
   if (options.automount) read();
   return {
+    mountWaiting,
     mounted() {
       read();
       return mounted;

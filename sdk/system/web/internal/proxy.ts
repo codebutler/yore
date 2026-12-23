@@ -176,7 +176,8 @@ async function handleAppLink(
   } catch {
     return false;
   }
-  const { parseSchemeUrl, dispatchUrl, hasScheme } = await import("../../urls.ts");
+  const { parseSchemeUrl, dispatchUrl, hasScheme, fromExternalLink } =
+    await import("../../urls.ts");
   const parsed = parseSchemeUrl(target);
   if (!parsed || parsed.scheme === "yore") return false;
   if (method !== "GET") {
@@ -186,6 +187,12 @@ async function handleAppLink(
   // What a page only shows or fetches opens no app.
   if (!isPageNavigation(headers)) {
     await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
+    return true;
+  }
+  // The dispatcher would open the address inside, and the question below is
+  // about the one outside.
+  if (fromExternalLink(target) !== null) {
+    await writeHttpResponse(writable, { status: 400, body: "Bad Request" });
     return true;
   }
   if (appLinkHandlerOverride) {

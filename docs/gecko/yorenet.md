@@ -64,7 +64,8 @@ it in its own viewer or, as this build does, offers to save it.
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
   navigation. A script that goes to the address looks the same as a press. Old
-  browsers in guests send no such mark, and their app links do nothing.
+  browsers in guests send no such mark, and their app links do nothing. A link
+  that holds another one (`#link=`) is refused.
 
 ## Navigation and forms
 

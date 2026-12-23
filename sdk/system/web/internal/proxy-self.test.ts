@@ -19,6 +19,7 @@ import {
   rebuildProxyTable,
   resetProxyRegistryForTests,
 } from "../../vnet/internal/proxy/registry.ts";
+import { bindAppRuntime } from "../../apps.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
@@ -228,6 +229,29 @@ afterEach(() => {
   setSelfKeyForTests(null);
   setNetWebForTests(null);
   setDocumentRendererForTests(null);
+});
+
+test("a link holds no other link that would open unasked", async () => {
+  const opened: string[] = [];
+  const release = bindAppRuntime({
+    APPS: { memo: { id: "memo", label: "Memo", kind: "app" } },
+    loadAppModule: () =>
+      Promise.resolve({ openUrl: (url: unknown) => void opened.push(String(url)) }),
+  } as never);
+  try {
+    for (const outer of ["nobodys:", "http://a.example/", ""]) {
+      const target = `${outer}#link=${encodeURIComponent("memo:join?s=1")}`;
+      const { conn, out } = connFor(
+        `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: ${MY_HOST}\r\n${GOING}\r\n`,
+        MY_V6,
+      );
+      await handleConnection(conn);
+      expect(out()).not.toContain("204 No Content");
+    }
+    expect(opened).toEqual([]);
+  } finally {
+    release();
+  }
 });
 
 describe("the hosts this gateway answers for", () => {

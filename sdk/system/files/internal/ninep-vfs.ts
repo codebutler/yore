@@ -33,7 +33,7 @@ export interface NinePFiles {
   move: NinePVfs["move"];
   openWrite?(path: string, opts: VfsOpenWriteOptions): Promise<FileWriter>;
   /** Whether what is at this path is on another computer. */
-  isElsewhere?(path: string): Promise<boolean>;
+  isElsewhere(path: string): Promise<boolean>;
 }
 
 function baseName(path: string): string {
@@ -222,7 +222,7 @@ class FetchedFile {
   }
 
   async read(path: string): Promise<Blob> {
-    if (!(await this.#files.isElsewhere?.(path))) return this.#files.readBlob(path);
+    if (!(await this.#files.isElsewhere(path))) return this.#files.readBlob(path);
     const { id, size, modifiedAt } = (await this.#files.stat(path)) ?? {};
     const key = JSON.stringify([path, id, size, modifiedAt]);
     if (this.#held?.key !== key) {

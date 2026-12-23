@@ -18,6 +18,7 @@ function world() {
   const removed: string[] = [];
   const save = () => (state.full ? Promise.reject(new Error("full")) : Promise.resolve());
   const files: NinePFiles = {
+    isElsewhere: () => Promise.resolve(false),
     stat: (path) =>
       Promise.resolve(
         path === "/here/note"
@@ -187,6 +188,7 @@ async function guest(contents: Record<string, string>) {
   const save = (path: string, blob: Blob) =>
     state.full ? Promise.reject(new Error("full")) : Promise.resolve(void stored.set(path, blob));
   const files: NinePFiles = {
+    isElsewhere: () => Promise.resolve(false),
     stat(path) {
       const blob = stored.get(path);
       if (blob) return Promise.resolve({ path, type: "file", id: path, size: blob.size });

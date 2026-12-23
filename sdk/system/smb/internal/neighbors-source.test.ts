@@ -451,7 +451,7 @@ describe("Yore's files and a share, through the VFS", () => {
     "%s: moved by a Linux guest, a file is there before it is gone here",
     async (_name, port) => {
       const { guest, vfs, share, there, end } = await world(port);
-      const { stop, move, notices } = linux(vfs);
+      const { stop, move, notices, fs, only } = linux(vfs);
       const code = (work: Promise<unknown>) =>
         work.then(
           () => "",
@@ -468,6 +468,14 @@ describe("Yore's files and a share, through the VFS", () => {
         guest.full = true;
         expect(await code(move("/Home/b", `${share}/b`))).toBe("ENOSPC");
         expect(await here("b")).toBe("precious b");
+        // It was given up: whoever opens it next, while it is still open, gets what
+        // the server has.
+        const lost = await fs.open(`${share}/a`, { ...only, write: true, truncate: true });
+        expect(await code(Promise.resolve(lost.write(0, enc.encode("new"))))).toBe("ENOSPC");
+        const next = await fs.open(`${share}/a`, { ...only, read: true });
+        expect(dec.decode(await next.read(0, 100))).toBe("precious a");
+        await next.close();
+        await lost.close();
         // What it was to replace stays as it was, with nothing beside it.
         expect(await code(move("/Home/b", `${share}/a`, true))).toBe("ENOSPC");
         expect(there("a")).toBe("precious a");

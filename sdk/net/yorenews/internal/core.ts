@@ -117,6 +117,7 @@ export interface NewsCore {
   refresh(): Promise<number>;
   postLink(id: string): string;
   feedLink(): string;
+  linkFollows(url: string): string | null;
   openLink(url: string): Promise<NewsLinkTarget>;
 }
 
@@ -645,6 +646,12 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     },
     feedLink() {
       return me.pubkey ? deps.externalLink(`beacon:follow?k=${me.pubkey}`) : "";
+    },
+    linkFollows(url) {
+      const postId = /[?&]id=([0-9a-f]{64})/.exec(url)?.[1] ?? null;
+      if (postId && known.has(postId)) return null;
+      const author = parseFollowTarget(url);
+      return author && author !== me.pubkey && !subSet().has(author) ? author : null;
     },
     async openLink(url) {
       const postId = /[?&]id=([0-9a-f]{64})/.exec(url)?.[1] ?? null;

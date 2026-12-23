@@ -222,11 +222,17 @@ describe("two desktops in one room", () => {
     const reader = createNewsCore(testNewsDeps({ join: () => Promise.resolve(room.member("me")) }));
     await reader.start();
     await settle();
-    expect(await reader.openLink(`beacon:post?k=${ada.pubkey}&id=${id}`)).toEqual({
+    const link = `beacon:post?k=${ada.pubkey}&id=${id}`;
+    expect(reader.linkFollows(link)).toBe(ada.pubkey);
+    expect(reader.isFollowing(ada.pubkey)).toBe(false);
+    expect(await reader.openLink(link)).toEqual({
       post: id,
       feed: null,
     });
     expect(reader.isFollowing(ada.pubkey)).toBe(true);
+    expect(reader.linkFollows(link)).toBeNull();
+    expect(reader.linkFollows(`beacon:follow?k=${ada.pubkey}`)).toBeNull();
+    expect(reader.linkFollows(reader.feedLink())).toBeNull();
     expect(await reader.openLink("beacon:nothing")).toEqual({ post: null, feed: null });
     adaCore.stop();
     reader.stop();

@@ -29,10 +29,13 @@ Exact button use varies from game to game.
 ## Playing together
 
 The title's **Host Netplay** gives a room code and **Join Netplay…** takes one:
-up to four players share one game, the host's. A guest goes on from where the
-host is, with the host's cartridge disk. The guest's own saved disk stays as it
-was: **Restart** or opening the cartridge again brings it back. The disk tools
-work on the guest's own disk meanwhile.
+up to four players share one game, the host's. The end of the code stands for
+the host's computer, and a guest gets the game from no other. (An older Yore's
+codes are shorter and have no such end.)
+
+A guest goes on from where the host is, with the host's cartridge disk. The
+guest's own saved disk stays as it was: **Restart** or opening the cartridge
+again brings it back. The disk tools work on the guest's own disk meanwhile.
 
 ## Notes
 

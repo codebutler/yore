@@ -288,6 +288,9 @@ export const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_clipboard_write_secret: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_forget_secret: { args: ["u32"], returns: "i32" },
+  ys_host_clipboard_holds_secret: { args: ["u32"], returns: "i32" },
   ys_host_file_export: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",

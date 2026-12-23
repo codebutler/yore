@@ -239,20 +239,24 @@ oo7's module writes its length to the system journal at each login and unlocking
 writing, unlocking, locking and changing the password. oo7 and GNOME Keyring
 also take a password directly (`unlockWith`), with no question of their own.
 
-*The Secrets panel* (`linux-programs/settings-secrets/`) shows what is kept, over
-`sdk/platform/secrets.ts`, which only a Linux app has
+*The Secrets panel* (`linux-programs/settings-secrets/`) shows what is kept,
+over `sdk/platform/secrets.ts`, which only a Linux app has
 (`linux-app/services/secrets.ts`). A password is read only when it is shown or
-copied, after the login password (`yore-pam-helper`), which is then good for five
-minutes: that is for somebody at the user's computer, and stops no program. One
-that is shown goes after a minute. For a copied one the panel tells the desktop
-(`ForgetCopied`, `clipboard.ts`): it keeps no copy, and clears the clipboard
-after 45 seconds unless something else was copied. Closing the panel ends the
-copy at once. On another desktop nobody clears it, and the panel says so. Unlocking and a new password are the panel's own
-questions, since oo7 0.7.1 asks no more after a No and calls a change that failed
-a No. A wrong current password leaves the keyring locked, as only a locked one
-tells a right password from a wrong one. A keyring that is not known asks for itself, and its password cannot be
-changed here. Adding one and editing its value are not there: a program does
-that.
+copied, after the login password (`yore-pam-helper`), which is then good for
+five minutes: that is for somebody at the user's computer, and stops no program.
+One that is shown goes after a minute. One that is copied is offered with
+`x-kde-passwordManagerHint` (`writeClipboardSecret`), so a clipboard's history
+leaves it out, Yore's desktop keeps no copy, and no guest is given it when its
+window comes to the front (`clipboardHoldsSecret`,
+`sdk/lib/emulator/clipboard.ts`). The panel takes it back after 45 seconds, on
+any desktop, and at once when it is closed; Yore's desktop clears it too
+(`ForgetCopied`, `clipboard.ts`), should the panel not answer. Neither touches
+what somebody else copied since. Unlocking and a new password are the panel's
+own questions, since oo7 0.7.1 asks no more after a No and calls a change that
+failed a No. A wrong current password leaves the keyring locked, as only a
+locked one tells a right password from a wrong one. A keyring that is not known
+asks for itself, and its password cannot be changed here. Adding one and editing
+its value are not there: a program does that.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which

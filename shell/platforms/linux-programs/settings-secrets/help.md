@@ -11,7 +11,8 @@ Choose one on the left, or type a part of its name in **Find**.
 - **Show** puts the password on the screen, for a minute.
 - **Copy** puts it on the clipboard. After 45 seconds it is gone from there,
   unless you copied something else. It is gone when you close Secrets, too:
-  paste it first.
+  paste it first. Lists of what you copied leave it out, and a machine that
+  runs in a window is not given it.
 
 Both ask for your login password first, and not again for five minutes. That is
 for somebody who sits down at your computer. It does not stop a program: while

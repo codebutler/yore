@@ -153,6 +153,7 @@ export function createLinuxClipboard(
         };
       },
       writeData: (data) => Promise.resolve(write(data)),
+      holdsSecret: () => Promise.resolve(has(SECRET)),
     },
     readText() {
       const type = textType();

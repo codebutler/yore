@@ -46,9 +46,20 @@ export type SecretsStore = ReturnType<typeof createSecretsStore>;
 
 export function createSecretsStore(options: {
   readonly host: SecretsHost | null;
+  /** Copies a password, said to be one. */
   readonly copy: (text: string) => Promise<boolean>;
+  /** Takes it off the clipboard, unless something else was copied since. */
+  readonly forget: () => Promise<void>;
+  /** How long it stays there. */
+  readonly seconds?: number;
 }) {
   const over = new AbortController();
+  const { seconds = COPIED_SECONDS } = options;
+  const takeBack = () => {
+    void options.forget().catch((error: unknown) => {
+      console.warn("[secrets] the copied password was not taken back:", String(error));
+    });
+  };
   const keyrings = signal<readonly SecretCollection[]>([]);
   const items = signal<readonly SecretItem[]>([]);
   /** "" while there is a keyring; else why there is none to show. */
@@ -60,6 +71,7 @@ export function createSecretsStore(options: {
   const status = signal("");
   let trustedUntil = 0;
   let hiding: ReturnType<typeof setTimeout> | undefined;
+  let forgetting: ReturnType<typeof setTimeout> | undefined;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let secrets: Secrets | null = null;
   let turn = 0;
@@ -203,11 +215,12 @@ export function createSecretsStore(options: {
       const text = await withSecret(secretText);
       if (text === null) throw new Error("This one is not text, so it cannot be copied.");
       if (!(await options.copy(text))) throw new Error("The clipboard did not take it.");
-      say(
-        (await open().forgetCopied(COPIED_SECONDS))
-          ? `Copied “${name}”. The clipboard forgets it in ${String(COPIED_SECONDS)} seconds.`
-          : `Copied “${name}”. It stays on the clipboard until you copy something else.`,
-      );
+      // It is the panel's own to take back, on any desktop, and goes with the
+      // panel. Yore's desktop clears it too, should the panel not answer.
+      clearTimeout(forgetting);
+      forgetting = setTimeout(takeBack, seconds * 1000);
+      await open().forgetCopied(seconds);
+      say(`Copied “${name}”. The clipboard forgets it in ${String(seconds)} seconds.`);
     },
     async rename(label: string) {
       await open().rename(chosen().path, label);
@@ -257,6 +270,8 @@ export function createSecretsStore(options: {
       turn++;
       hide();
       clearTimeout(quiet);
+      if (forgetting !== undefined) takeBack();
+      clearTimeout(forgetting);
       secrets?.dispose();
       secrets = null;
     },

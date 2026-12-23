@@ -37,6 +37,7 @@ import {
 import {
   prepareCopiedRichText,
   prepareCopiedText,
+  clipboardHoldsSecret,
   readClipboardData,
   writeClipboardData,
 } from "../../../platform/clipboard.ts";
@@ -509,6 +510,8 @@ export const waylandWindowHost: WaylandWindowHost = {
 /** Reads the desktop's multi-MIME clipboard snapshot for a focused Linux guest,
  *  falling back to the desktop's last copied snapshot when system read fails. */
 export async function readHostWaylandClipboard(): Promise<WaylandClipboardData | null> {
+  // The guest is given it by itself, as its window comes to the front.
+  if (await clipboardHoldsSecret().catch(() => false)) return null;
   const fromSystem = sanitizeClipboardData(await readClipboardData().catch(() => null));
   if (fromSystem) return fromSystem;
   return sanitizeClipboardData(lastCopiedData());

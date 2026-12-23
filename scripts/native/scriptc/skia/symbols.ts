@@ -394,6 +394,9 @@ declare function sc_ys_host_clipboard_write_rich(
   a1: Uint8Array,
   a3: Uint8Array,
 ): number;
+declare function sc_ys_host_clipboard_write_secret(a0: number, a1: Uint8Array): number;
+declare function sc_ys_host_clipboard_forget_secret(a0: number): number;
+declare function sc_ys_host_clipboard_holds_secret(a0: number): number;
 declare function sc_ys_host_file_export(a0: number, a1: Uint8Array, a3: Uint8Array): number;
 declare function sc_ys_host_files_export(a0: number, a1: Uint8Array, a3: Uint8Array): number;
 declare function sc_ys_host_files_drag(a0: number, a1: Uint8Array): number;
@@ -972,6 +975,10 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     a3: NativeSkiaBuffer,
     a4: NativeSkiaBuffer,
   ) => sc_ys_host_clipboard_write_rich(a0, span(a1, a2), span(a3, a4)),
+  ys_host_clipboard_write_secret: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
+    sc_ys_host_clipboard_write_secret(a0, span(a1, a2)),
+  ys_host_clipboard_forget_secret: (a0: number) => sc_ys_host_clipboard_forget_secret(a0),
+  ys_host_clipboard_holds_secret: (a0: number) => sc_ys_host_clipboard_holds_secret(a0),
   ys_host_file_export: (
     a0: number,
     a1: NativeSkiaBuffer,

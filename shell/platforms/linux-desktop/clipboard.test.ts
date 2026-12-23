@@ -72,6 +72,8 @@ test("a password is not kept, and one copy replaces the other", async () => {
   const clipboard = createLinuxClipboard(() => server);
   clipboard.copied(Object.keys(there));
   await settled();
+  // No guest is given it either.
+  expect(await clipboard.host.holdsSecret?.()).toBe(true);
   clipboard.copied(null);
   expect(server.pasted).toEqual([]);
   expect(server.copied).toEqual([]);

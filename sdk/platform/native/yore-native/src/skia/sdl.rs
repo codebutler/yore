@@ -596,6 +596,7 @@ unsafe extern "C" {
         mime_types: *const *const c_char,
         num_mime_types: usize,
     ) -> bool;
+    pub fn SDL_ClearClipboardData() -> bool;
 
     pub fn SDL_GetCameras(count: *mut c_int) -> *mut SDL_CameraID;
     pub fn SDL_GetCameraSupportedFormats(

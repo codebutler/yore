@@ -22,7 +22,7 @@ const saved = (path: string, label: string, attributes: Record<string, string> =
   }) satisfies SecretItem;
 
 /** A keyring whose password is "key", for a user who logs in with "me". */
-async function panel(options: { locked?: boolean; forgets?: boolean } = {}) {
+async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: number } = {}) {
   let locked = options.locked === true;
   let changed = () => {};
   const items = [
@@ -32,6 +32,7 @@ async function panel(options: { locked?: boolean; forgets?: boolean } = {}) {
   ];
   const given: Secret[] = [];
   const copied: string[] = [];
+  let takenBack = 0;
   const login = (): SecretCollection => ({
     path: "/login",
     label: "Login",
@@ -94,6 +95,11 @@ async function panel(options: { locked?: boolean; forgets?: boolean } = {}) {
       copied.push(text);
       return Promise.resolve(true);
     },
+    forget() {
+      takenBack++;
+      return Promise.resolve();
+    },
+    ...(options.seconds === undefined ? {} : { seconds: options.seconds }),
   });
   await settle();
   const names = () => store.found.get().map(({ label }) => label);
@@ -102,6 +108,7 @@ async function panel(options: { locked?: boolean; forgets?: boolean } = {}) {
     items,
     given,
     copied,
+    takenBack: () => takenBack,
     names,
     changed: () => {
       changed();
@@ -163,13 +170,28 @@ test("what is no text is said to be none, and not copied", async () => {
   store.dispose();
 });
 
-test("where nobody clears the clipboard, it is not promised", async () => {
-  const { store } = await panel({ forgets: false });
+test("what was copied is taken back, whatever the desktop does", async () => {
+  // Nobody but the panel sees to it here.
+  const { store, takenBack } = await panel({ forgets: false, seconds: 0.02 });
   await store.trust("me");
   store.pick("/login/1");
   await store.copy();
-  expect(store.status.get()).toContain("stays on the clipboard");
+  expect(store.status.get()).toContain("forgets it in");
+  expect(takenBack()).toBe(0);
+  await Bun.sleep(40);
+  expect(takenBack()).toBe(1);
   store.dispose();
+
+  // Closed before that: at once.
+  const other = await panel();
+  await other.store.trust("me");
+  other.store.pick("/login/1");
+  await other.store.copy();
+  other.store.dispose();
+  expect(other.takenBack()).toBe(1);
+  const unused = await panel();
+  unused.store.dispose();
+  expect(unused.takenBack()).toBe(0);
 });
 
 test("a locked keyring shows nothing until its password is given", async () => {

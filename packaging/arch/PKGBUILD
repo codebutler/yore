@@ -104,7 +104,7 @@ build() {
   bun install --frozen-lockfile
   mkdir -p "$YORE_LINUX_CACHE"
   scripts/native/linux/build-skia.sh
-  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media llama
   [ "${YORE_LINUX_JIT:-0}" = 1 ] || vendor/bun/build-linux.sh
 }
 

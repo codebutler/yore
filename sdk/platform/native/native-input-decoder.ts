@@ -13,6 +13,24 @@ export function nativePointerId(value: bigint): number {
     throw new TypeError("Pointer id is unavailable to the renderer-neutral router");
   return result;
 }
+/** SDL's buttons, from its 1, as a browser's number and bit: left, middle,
+ *  right, back and forward. */
+const MOUSE_BUTTONS = [
+  { button: 0, bit: 1 },
+  { button: 1, bit: 4 },
+  { button: 2, bit: 2 },
+  { button: 3, bit: 8 },
+  { button: 4, bit: 16 },
+] as const;
+
+/** The button SDL calls `number`; one it does not know is taken as the first. */
+export const nativeMouseButton = (number: number): (typeof MOUSE_BUTTONS)[number] =>
+  MOUSE_BUTTONS[number - 1] ?? MOUSE_BUTTONS[0];
+
+/** SDL's mask of held buttons as a browser's. */
+export const nativeMouseButtons = (mask: number): number =>
+  MOUSE_BUTTONS.reduce((all, { bit }, index) => all | (mask & (1 << index) ? bit : 0), 0);
+
 export function nativeInputModifiers(value: number) {
   return {
     shift: (value & 1) !== 0,

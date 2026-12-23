@@ -12,7 +12,7 @@
 import { YoreError } from "../std/errors.ts";
 import { notThere, removeOne, within, type DriveFiles } from "./emulated/internal/folder.ts";
 import { appDataFolder, folder, type FolderName } from "./files.ts";
-import { realPathOf } from "./files/internal/files-binding.ts";
+import { realPathOf, yoreFolders } from "./files/internal/files-binding.ts";
 import {
   emulatedKey,
   loadPermissions,
@@ -122,7 +122,11 @@ const folded = (path: string) =>
 
 /** The Library: where the apps keep what is theirs, the emulated programs' own
  *  folders and profiles included. */
-const libraries = () => [`${folder("home")}/Library`, parentOf(appDataFolder("programs"))];
+const libraries = () => [
+  `${folder("home")}/Library`,
+  parentOf(appDataFolder("programs")),
+  ...yoreFolders(),
+];
 
 /** Whether a path is the Library or in it. */
 export function inLibrary(path: string): boolean {

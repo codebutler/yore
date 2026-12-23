@@ -38,7 +38,8 @@ const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
-    bindVfsFolders(),
+    // What a Linux computer has beside the apps' data.
+    bindVfsFolders({ yoreFolders: ["/Home/.config/yore"] }),
     permissions.setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -252,11 +253,13 @@ test("a program with the user’s files sees the home folder without its Library
     "/Home/Library/executor/Profiles/x/System",
     "/Home/Library/berrrywine/Programs/App/app.ini",
     "/Home/Documents/Library/mine",
+    "/Home/.config/yore/settings.sqlite",
     "/Neighbors/ann/b.txt",
   ]);
   const view = programView(files, "/Home");
+  await closed(view, "/Home/.config/yore/settings.sqlite", done);
   expect(await namesIn(view, "/")).toEqual(["Home"]);
-  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents"]);
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents", ".config"]);
   // Only the one in the home folder is the Library.
   expect(await namesIn(view, "/Home/Documents/Library")).toEqual(["mine"]);
   for (const path of [

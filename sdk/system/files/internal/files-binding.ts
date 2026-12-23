@@ -9,6 +9,8 @@ export type FileSystemHost = AppVfs &
   Partial<Pick<VfsInstance, "init" | "mount">> & {
     /** Where the files are the computer's own (see RealFileOperations). */
     readonly realPath?: (path: string) => Promise<string | null>;
+    /** Where Yore keeps its own things there, beside the app data. */
+    readonly yoreFolders?: readonly string[];
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -31,6 +33,11 @@ export function boundFileSystem(): AppVfs {
  *  nothing is there. */
 export async function realPathOf(path: string): Promise<string | null> {
   return current?.realPath ? current.realPath(path) : path;
+}
+/** Folders with Yore's own things (settings, records) that are not in the app
+ *  data. None in Yore's own files. */
+export function yoreFolders(): readonly string[] {
+  return current?.yoreFolders ?? [];
 }
 /** Whether `path` is in the folder `root` once every symbolic link on the way
  *  is followed. One that is not there yet is where its folder is. */

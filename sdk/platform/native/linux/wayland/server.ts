@@ -122,6 +122,9 @@ export type WaylandServerEvent =
   | { readonly type: "place-popup"; readonly id: number; readonly parent: number }
   | { readonly type: "window-menu"; readonly id: number; readonly x: number; readonly y: number }
   | { readonly type: "parent"; readonly id: number; readonly parent: number }
+  /** Its program wants it at a place in the room windows have (`zone`), and
+   *  is told where it is from then on (`zoned`). */
+  | { readonly type: "zoned"; readonly id: number; readonly x: number; readonly y: number }
   /** Its parent waits for the dialog it is. */
   | { readonly type: "modal"; readonly id: number; readonly on: boolean }
   /** Something is dragged, by a program or from the desktop; `files` when it
@@ -227,6 +230,20 @@ export interface WaylandServer {
   presented(id: number): void;
   /** Places a popup in `room`, a part of its parent's coordinates. */
   placePopup(id: number, room: { x: number; y: number; width: number; height: number }): void;
+  /** The room windows have, for programs that place their own. */
+  zone(size: WaylandSize): void;
+  /** Where the window that asked to be placed is in it, and how thick the
+   *  desktop's frame around it. */
+  zoned(
+    id: number,
+    at: { readonly x: number; readonly y: number },
+    frame: {
+      readonly top: number;
+      readonly bottom: number;
+      readonly left: number;
+      readonly right: number;
+    },
+  ): void;
   /** A press landed on surface `inside` (0: on none): menus it is outside of
    *  go. */
   dismissPopups(inside: number): void;
@@ -291,6 +308,9 @@ const COMMAND = {
   went: 21,
   hold: 22,
   letGo: 23,
+  zone: 24,
+  zoned: 25,
+  framed: 26,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -372,6 +392,8 @@ export function decodeWaylandEvent(
       return { type: "window-menu", id, x: v(4), y: v(5) };
     case 19:
       return { type: "parent", id, parent: v(4) };
+    case 30:
+      return { type: "zoned", id, x: v(4), y: v(5) };
     case 27:
       return { type: "modal", id, on: v(4) !== 0 };
     case 20:
@@ -514,6 +536,13 @@ export function startWaylandServer(
     },
     placePopup(id, room) {
       command(COMMAND.placePopup, id, room.x, room.y, room.width, room.height);
+    },
+    zone(room) {
+      command(COMMAND.zone, 0, Math.round(room.width), Math.round(room.height));
+    },
+    zoned(id, at, { top, bottom, left, right }) {
+      command(COMMAND.framed, id, top, bottom, left, right);
+      command(COMMAND.zoned, id, at.x, at.y);
     },
     dismissPopups(inside) {
       command(COMMAND.dismissPopups, inside);

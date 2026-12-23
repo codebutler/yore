@@ -89,6 +89,7 @@ const ASKED_OF_A_WINDOW: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "maximize",
   "fullscreen",
   "minimize",
+  "zoned",
 ]);
 
 const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
@@ -97,6 +98,7 @@ const NOT_OF_A_SHEET: ReadonlySet<WaylandServerEvent["type"]> = new Set([
   "minimize",
   "move",
   "window-menu",
+  "zoned",
 ]);
 
 /** How tall the titlebar a Yore app draws is: the desktop's own. */
@@ -215,6 +217,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   pace?: FramePace | undefined;
   /** Where the desktop put this dialog, until the user moves or resizes it. */
   put?: { left: number; top: number } | undefined;
+  /** Its program places it, and was told that it is here. */
+  zoned?: { x: number; y: number } | undefined;
   meter?: ResizeMeter | undefined;
   metering?: ReturnType<typeof setTimeout>;
   /** How much larger its window is than its picture, at rest. */
@@ -277,6 +281,8 @@ export function desktopChord(sample: Pick<WaylandKeySample, "modifiers" | "key">
   return meta || (ctrl && alt) || (alt && sample.key === "F2");
 }
 
+/** How much of a window its program places stays to be seen. */
+const ZONE_SEEN = 24;
 /** The parent of what a program shows at the pointer while it drags. */
 const DRAGGED = -1;
 const DRAG_OFFSET = 12;
@@ -956,7 +962,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     belong();
     // One too large for the screen, and with a frame of its own, is maximized.
     const { maximized } = host.frameState(win);
-    if (parent && !sheet && !maximized) {
+    if (parent && !sheet && !maximized && !zones(top)) {
       const over = parent.frame();
       const own = win.frame();
       putDialog(top, win, {
@@ -1014,6 +1020,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     win.onGeometrySettled(() => {
       fit(top);
+      sayZoned(top);
       placePopups(top.id);
     });
     win.onContentResize((width, height) => {
@@ -1074,6 +1081,54 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
     for (const event of top.asked.splice(0)) handle(event);
     tellState(top);
+  }
+
+  /** Whether its program is about to say where it goes. */
+  const zones = (top: Toplevel) => top.asked.some((event) => event.type === "zoned");
+
+  /** Puts a window where its program wants it in the room windows have, or as
+   *  near to that as part of it can be seen and moved. */
+  function zone(top: Toplevel, wanted: { readonly x: number; readonly y: number }) {
+    const { win } = top;
+    if (!win) return;
+    const room = options.free();
+    const { width } = win.frame();
+    const within = (at: number, least: number, most: number) =>
+      Math.round(Math.max(least, Math.min(at, most)));
+    top.zoned = { x: Number.NaN, y: Number.NaN };
+    // Not from under the user's hand, nor out of the whole screen.
+    if (!resizing(top) && !top.pace && !top.fullscreen && !host.frameState(win).maximized) {
+      top.put = undefined;
+      win.setFrame({
+        left: room.left + within(wanted.x, ZONE_SEEN - width, room.width - ZONE_SEEN),
+        top: room.top + within(wanted.y, 0, room.height - ZONE_SEEN),
+      });
+    }
+    sayZoned(top);
+  }
+
+  /** Tells a program that places its windows where one is now. */
+  function sayZoned(top: Toplevel) {
+    const { win, zoned } = top;
+    if (!win || !zoned) return;
+    const room = options.free();
+    const frame = win.frame();
+    const x = Math.round(frame.left - room.left);
+    const y = Math.round(frame.top - room.top);
+    if (x === zoned.x && y === zoned.y) return;
+    top.zoned = { x, y };
+    const body = top.surface?.clientRect();
+    const own = !body || top.clientDecorated;
+    server.zoned(
+      top.id,
+      { x, y },
+      {
+        top: own ? 0 : Math.round(body.top - frame.top),
+        left: own ? 0 : Math.round(body.left - frame.left),
+        right: own ? 0 : Math.round(frame.left + frame.width - body.left - body.width),
+        bottom: own ? 0 : Math.round(frame.top + frame.height - body.top - body.height),
+      },
+    );
   }
 
   /** Puts a dialog at a place, or as near to it as lies on its screen. */
@@ -1541,6 +1596,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         top.win?.setInputMargins(top.reach);
         return;
       }
+      case "zoned":
+        zone(top, event);
+        return;
       case "focus-requested":
         top.win?.activate();
         return;
@@ -1670,6 +1728,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  server.zone(options.free());
   return {
     pump() {
       if (disposed) return;
@@ -1789,6 +1848,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     displayChanged() {
       if (layers.size) arrange();
+      server.zone(options.free());
     },
     keepsAwake() {
       for (const id of inhibitors) {

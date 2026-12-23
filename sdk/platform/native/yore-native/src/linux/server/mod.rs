@@ -31,6 +31,7 @@ mod surfaces;
 #[cfg(test)]
 mod tests;
 mod x11;
+mod zones;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -176,6 +177,8 @@ enum Kind {
     /// A program has the pointer: `[4]` 1 it stays in place, 2 it stays in the
     /// part `[5..9]` of the window, 0 it is free (`pointer.rs`).
     Held = 29,
+    /// Its program wants it at `[4,5]` of the room windows have (`zones.rs`).
+    Zoned = 30,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -204,6 +207,12 @@ mod command {
     pub const WENT: i32 = 21;
     pub const HOLD: i32 = 22;
     pub const LET_GO: i32 = 23;
+    /// The room windows have.
+    pub const ZONE: i32 = 24;
+    /// Where a window is in it.
+    pub const ZONED: i32 = 25;
+    /// The desktop's frame around a window: top, bottom, left, right.
+    pub const FRAMED: i32 = 26;
 }
 
 struct Event {
@@ -366,6 +375,7 @@ pub struct State {
     ext_data_control_state: ExtDataControlState,
     xdg_activation_state: XdgActivationState,
     dialogs: dialogs::Dialogs,
+    zones: zones::Zones,
     foreign: foreign::Foreign,
     captures: capture::Captures,
     clipboard: clipboard::Clipboard,
@@ -548,6 +558,7 @@ impl Server {
             primary_selection_state,
             xdg_activation_state: XdgActivationState::new::<State>(&dh),
             dialogs: dialogs::Dialogs::start(&dh),
+            zones: zones::Zones::start(&dh, size),
             foreign: foreign::Foreign::start(&dh),
             captures: capture::Captures::start(&dh),
             clipboard: clipboard::Clipboard::default(),
@@ -1196,6 +1207,9 @@ impl State {
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::WENT => self.went(a, b),
             command::HOLD => self.allow_hold(id),
+            command::ZONE => self.set_zone((a as i32, b as i32)),
+            command::ZONED => self.zoned(id, (a as i32, b as i32)),
+            command::FRAMED => self.framed(id, [a, b, c, d].map(|side| side as i32)),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
         self.look_after_hold();

@@ -436,6 +436,13 @@ first. A window of an X11 program is never asked this way: one that cannot be
 asked is closed by ending its program. A program that draws its own close button
 closes its own palettes; the desktop does not see that press.
 
+**Windows a program places.** A program may say where its windows are relative to
+one another, and hears where the user moves them, with `xx-zones`
+(wayland-protocols, `experimental/xx-zones`; `server/zones.rs`, and `zone` in
+`clients.ts`). An emulator needs it: the program in it goes by where its windows
+are. The zone is the room windows have, beside the taskbar; a program sees only
+its own windows in it, and none goes where the user could not get hold of it.
+
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a
 backdrop holds (Quick Look): there is no desktop in an app's window to cover,
@@ -877,8 +884,8 @@ they saved with what was typed.
   bound; it says so), and a movie's thumbnail.
 - Mac programs in Executor: what makes a file one is in its resource fork, and a
   real file keeps none (`readFork` in `real-file-system.ts`).
-- Windows of guest programs (Wine, Executor, Champagne) are placed by the
-  desktop, not relative to one another. Where a program draws its own frame, as
+- Windows of guest programs that do not say where they go (Wine, Champagne) are
+  placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.

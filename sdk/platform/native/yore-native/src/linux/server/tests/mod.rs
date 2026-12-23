@@ -4,6 +4,7 @@
 mod apart;
 mod keys;
 mod wire;
+mod zones;
 
 use std::fs::File;
 use std::io::Write;

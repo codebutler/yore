@@ -154,6 +154,7 @@ impl State {
         self.publish_app_id(id, toplevel);
         self.publish_parent(id, toplevel);
         self.publish_modal(id, toplevel.wl_surface());
+        self.publish_zone(id, toplevel.wl_surface());
         if let Some(own_frame) = self.shown.get(&id).and_then(|shown| shown.own_frame) {
             self.emit(Kind::Decoration, id, &[f64::from(u8::from(own_frame))], &[]);
         }
@@ -380,6 +381,7 @@ impl CompositorHandler for State {
             self.send_frames_soon(root);
             return;
         };
+        self.commit_zone(&root);
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) if !toplevel.is_initial_configure_sent() => {
                 toplevel.send_configure();
@@ -565,6 +567,7 @@ impl XdgShellHandler for State {
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.end_zone_item(surface.wl_surface());
         if let Some(id) = self.id_of(surface.wl_surface()) {
             self.unshow(id);
         }

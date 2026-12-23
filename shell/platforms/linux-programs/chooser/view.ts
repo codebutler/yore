@@ -57,7 +57,8 @@ const button = (label: string, press: () => void) => new Button(label).minW(0).o
 const line = () => new Box().flexRow().items("center").gap(8);
 
 export interface ChooserView {
-  /** Shows a kind (`wifi`, `sound`, `input`); any other name changes nothing. */
+  /** Shows a kind (`wifi`, `sound`, `input`, `printer`); any other name changes
+   *  nothing. */
   choose(kind: string): void;
   /** The icons have the keyboard, to begin with. */
   focus(): void;
@@ -104,7 +105,8 @@ function chooserView(cx: ViewCx) {
   cx.window.onSuspendedChange((suspended) => {
     isSeen.set(!suspended);
   });
-  const isOn = computed(() => shown.get()?.radio?.on ?? false);
+  // Printers are looked for with no radio.
+  const isOn = computed(() => shown.get()?.radio?.on ?? kindId.get() === "printer");
   effect(() => {
     const kind = kindId.get();
     if (kind && isOn.get() && isSeen.get()) onCleanup(untrack(() => nearby.look(kind)));
@@ -250,7 +252,7 @@ function chooserView(cx: ViewCx) {
     return field !== null;
   };
   const bodyOf = (kind: NearbyKindId, thing: NearbyThing): Widget => {
-    const { question, why, can, id, label } = thing;
+    const { question, why, can, id, label, trouble, about } = thing;
     const verbs = verbsOf(kind, thing);
     const answer = (asked: NearbyQuestion, text: string, options?: { byItself?: boolean }) => {
       nearby.answer(kind, id, asked, text, options);
@@ -365,9 +367,11 @@ function chooserView(cx: ViewCx) {
           say(
             kind === "wifi"
               ? "Joining…"
-              : thing.known
-                ? "Connecting…"
-                : "Hold its button until the light blinks. Keep it close.",
+              : kind === "printer"
+                ? "Asking the printer…"
+                : thing.known
+                  ? "Connecting…"
+                  : "Hold its button until the light blinks. Keep it close.",
           )
             .grow()
             .minW(0),
@@ -375,8 +379,11 @@ function chooserView(cx: ViewCx) {
         ]),
       );
     const row = line();
-    if (why !== null)
-      row.child(new Text(why).size(14).foreground(danger()).grow().minW(0).role("status"));
+    if (why !== null || trouble !== null)
+      row.child(
+        new Text(why ?? trouble ?? "").size(14).foreground(danger()).grow().minW(0).role("status"),
+      );
+    else if (about) row.child(say(about).ellipsis().grow().minW(0));
     else if (thing.wired)
       row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
     else if (kind === "wifi" && thing.state === "new")
@@ -385,7 +392,7 @@ function chooserView(cx: ViewCx) {
     else row.child(new Box().grow());
     if (can.includes("forget"))
       row.child(
-        button("Forget", () => {
+        button(verbs.forget, () => {
           nearby.forget(kind, id);
         }),
       );
@@ -458,7 +465,8 @@ function chooserView(cx: ViewCx) {
   effect(() => {
     const [kind, thing] = [kindId.get(), picked.get()];
     const { question = null, why = null, can = [], known = false } = thing ?? {};
-    const key = JSON.stringify([kind, thing?.id, thing?.state, why, can, known, question]);
+    const says = [thing?.trouble, thing?.about];
+    const key = JSON.stringify([kind, thing?.id, thing?.state, why, says, can, known, question]);
     if (key === built && question === asked) return;
     const isNew = question !== null && question !== asked;
     built = key;
@@ -478,7 +486,10 @@ function chooserView(cx: ViewCx) {
     const kind = shown.get();
     return kind
       ? nothingOf(kind)
-      : (["Nothing can be chosen here.", "This computer has no Wi-Fi and no Bluetooth."] as const);
+      : ([
+          "Nothing can be chosen here.",
+          "This computer has no Wi-Fi, no Bluetooth and no printing.",
+        ] as const);
   });
   const none = new Box()
     .flexCol()

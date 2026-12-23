@@ -1,8 +1,8 @@
 # Chooser
 
 The Chooser is where this computer finds what it can use without a cable: a
-Wi-Fi network, headphones and speakers, a keyboard or a mouse. Pick a kind at
-the left, then a name at the right.
+Wi-Fi network, headphones and speakers, a keyboard or a mouse, a printer. Pick
+a kind at the left, then a name at the right.
 
 An icon is there only when the computer has the part for it. A computer with
 no Bluetooth shows no **Keyboards & Mice**.
@@ -39,6 +39,21 @@ Press **No** if it is not: something else is answering in its place.
 Headphones that can also type like a keyboard are used only when you say so.
 Anything in the room can call itself headphones.
 
+## Printers
+
+Printers on this network, and one on a USB cable, turn up by themselves. Pick
+one and press **Add**: it is then in every Print dialog. No password is asked,
+for it is added for you and nobody else.
+
+The tick is at the default printer, which a Print dialog starts with. **Make
+Default** changes it, for other programs too. **Remove** takes away one that
+you added. One without that button was set up for everybody on the computer.
+
+**Needs you** means that it is out of paper or open, or something else that
+only a hand can change. The line below says what. **Needs a driver** means that
+the printer is too old, or too much of its own kind, to be used without its
+maker's software.
+
 ## Switches
 
 **Use Wi-Fi** and **Use Bluetooth** turn the radios off, on an aeroplane for
@@ -47,5 +62,5 @@ example. What is connected through them goes.
 ## Keys
 
 The arrows go through the icons, and Tab goes on to the list. In the list,
-Enter joins or connects the one you picked, and Escape calls off what it is
+Enter joins, connects or adds the one you picked, and Escape calls off what it is
 doing.

@@ -13,6 +13,8 @@ const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   inUse: false,
   wired: false,
   builtIn: false,
+  about: "",
+  trouble: null,
   signal: 50,
   battery: null,
   question: null,
@@ -83,4 +85,24 @@ test("only the kinds there are can be asked for", () => {
     false,
     false,
   ]);
+});
+
+test("a printer says what it needs, and what it is to the user", () => {
+  const printer = (more: Partial<NearbyThing>) =>
+    detailOf("printer", thing({ what: "printer", state: "connected", signal: null, ...more }));
+  expect([
+    printer({ inUse: true }),
+    printer({}),
+    printer({ inUse: true, trouble: "It is out of paper." }),
+    printer({ state: "out-of-reach" }),
+    printer({ state: "new" }),
+    printer({ state: "new", trouble: "It prints only with a driver of its maker." }),
+  ]).toEqual(["Default", "Ready", "Needs you", "Not there", "New", "Needs a driver"]);
+  expect(verbsOf("printer", thing({ state: "new" })).connect).toBe("Add");
+  expect(
+    statusOf(kind({ id: "printer", radio: null, things: [thing({ state: "new" })] }), null),
+  ).toBe("Looking for printers… 1 new");
+  expect(nothingOf(kind({ id: "printer", radio: null, why: "Avahi does not run." }))[1]).toBe(
+    "Avahi does not run.",
+  );
 });

@@ -1,7 +1,7 @@
 import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
-// Stateful inbound policy for packets targeting a local guest. Routing has
-// already selected the YoreNet interface; this layer decides only whether the
-// packet may cross from a remote peer into a guest subnet.
+// Stateful inbound policy for packets from a remote peer. Routing has already
+// selected the YoreNet interface; this layer decides only whether the packet
+// may cross to a local guest or to this computer itself.
 
 import type { ReachPolicy } from "../reach-policy.ts";
 import { isPortAllowed } from "../reach-policy.ts";
@@ -26,12 +26,23 @@ type Flow = { src: Uint8Array; dest: Uint8Array } & (
   | { protocol: typeof TCP; srcPort: number; destPort: number; tcpFlags: number }
 );
 
+/** Whether neighbors may reach this computer on a port. */
+export type OpenPort = (protocol: "tcp" | "udp", port: number) => boolean;
+
 type Entry = { expiresAt: number; protocol: number };
 
-export class GuestFlowTable {
+/** The connections opened from this side: what answers them may come in. */
+export class FlowTable {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly options: { maxEntries?: number; now?: () => number } = {}) {}
+  constructor(
+    private readonly options: {
+      maxEntries?: number;
+      now?: () => number;
+      tcpTtl?: number;
+      udpTtl?: number;
+    } = {},
+  ) {}
 
   observeOutbound(packet: Uint8Array): void {
     const flow = parseFlow(packet);
@@ -40,7 +51,8 @@ export class GuestFlowTable {
     this.prune(now);
     const key = reverseKey(flow);
     if (!key) return;
-    const ttl = flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? UDP_TTL : TCP_TTL;
+    const ttl =
+      flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? this.udpTtl : this.tcpTtl;
     this.entries.delete(key);
     this.entries.set(key, { protocol: flow.protocol, expiresAt: now + ttl });
     this.enforceLimit();
@@ -59,11 +71,11 @@ export class GuestFlowTable {
     if (flow.protocol === ICMPV6) {
       this.entries.delete(key);
     } else if (flow.protocol === UDP) {
-      entry.expiresAt = now + UDP_TTL;
+      entry.expiresAt = now + this.udpTtl;
     } else if (flow.tcpFlags & TCP_RST) {
       this.entries.delete(key);
     } else {
-      entry.expiresAt = now + (flow.tcpFlags & TCP_FIN ? TCP_CLOSING_TTL : TCP_TTL);
+      entry.expiresAt = now + (flow.tcpFlags & TCP_FIN ? TCP_CLOSING_TTL : this.tcpTtl);
     }
     return true;
   }
@@ -75,6 +87,14 @@ export class GuestFlowTable {
   get size(): number {
     this.prune(this.now());
     return this.entries.size;
+  }
+
+  private get tcpTtl(): number {
+    return this.options.tcpTtl ?? TCP_TTL;
+  }
+
+  private get udpTtl(): number {
+    return this.options.udpTtl ?? UDP_TTL;
   }
 
   private now(): number {
@@ -106,6 +126,22 @@ export function allowsUnsolicitedGuestPacket(
   if (!flow) return false;
   if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
   return isPortAllowed(policy, flow.destPort);
+}
+
+/** Whether a neighbor may send this to this computer itself unasked: to a port
+ *  that is open to neighbors, or a ping. */
+export function allowsUnsolicitedNodePacket(packet: Uint8Array, open: OpenPort): boolean {
+  const flow = parseFlow(packet);
+  if (!flow) return false;
+  if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
+  return open(flow.protocol === TCP ? "tcp" : "udp", flow.destPort);
+}
+
+/** Whether this packet leaves from a port that is open to neighbors. */
+export function isFromOpenPort(packet: Uint8Array, open: OpenPort): boolean {
+  const flow = parseFlow(packet);
+  if (!flow || flow.protocol === ICMPV6) return false;
+  return open(flow.protocol === TCP ? "tcp" : "udp", flow.srcPort);
 }
 
 function parseFlow(packet: Uint8Array): Flow | null {

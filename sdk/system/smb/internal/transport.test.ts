@@ -13,6 +13,7 @@ import {
   resetServicesForTests,
   setServiceHandler,
 } from "../../vnet/internal/services.ts";
+import { ownSide } from "../../vnet/internal/own-side.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -140,6 +141,12 @@ async function waitFor<T>(fn: () => T | null | undefined, timeoutMs = 2000): Pro
   throw new Error("timed out waiting for condition");
 }
 
+const own = ownSide({
+  pubkey: () => null,
+  gatewayCidr: "10.0.2.1/24",
+  gatewayCidr6: "fdcb:0:0:2::1/64",
+});
+
 async function makeLanRig() {
   resetServicesForTests();
   const stack = await createStack();
@@ -194,7 +201,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
           await d.reply(enc.encode("nbns-reply"));
         },
       });
-      await attachAll(rig.stack);
+      await attachAll(rig.stack, own);
 
       await rig.inject(
         guestUdpFrame({
@@ -232,7 +239,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
           received.push(dec.decode(d.data));
         },
       });
-      await attachAll(rig.stack);
+      await attachAll(rig.stack, own);
 
       await rig.inject(
         guestUdpFrame({
@@ -389,7 +396,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
 
     const stack1 = await createStack();
     try {
-      await attachAll(stack1);
+      await attachAll(stack1, own);
       const c1 = await stack1.tcp.connect({ host: "127.0.0.1", port: 445 });
       const c2 = await stack1.tcp.connect({ host: "127.0.0.1", port: 139 });
       await waitFor(() => (hits445.length === 1 && hits139.length === 1 ? true : null));
@@ -418,7 +425,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
 
     const stack2 = await createStack();
     try {
-      await attachAll(stack2);
+      await attachAll(stack2, own);
       const c3 = await stack2.tcp.connect({ host: "127.0.0.1", port: 445 });
       const c4 = await stack2.tcp.connect({ host: "127.0.0.1", port: 139 });
       await waitFor(() => (hits445.length === 2 && hits139.length === 2 ? true : null));

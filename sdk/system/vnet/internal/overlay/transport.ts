@@ -1,9 +1,16 @@
-// Authenticated raw-packet forwarding and guest policy at the YoreNet TUN.
+// Authenticated raw-packet forwarding and inbound policy at the YoreNet TUN.
 // lwIP owns every protocol state machine and route; this object only maps the
-// selected peer next hop and filters packets crossing into a guest subnet.
+// selected peer next hop and filters what may come in: to a guest by the
+// guest's policy, to this computer by the ports that are open to neighbors.
 
 import type { ReachPolicy } from "../reach-policy.ts";
-import { GuestFlowTable, allowsUnsolicitedGuestPacket } from "./firewall.ts";
+import {
+  FlowTable,
+  allowsUnsolicitedGuestPacket,
+  allowsUnsolicitedNodePacket,
+  isFromOpenPort,
+  type OpenPort,
+} from "./firewall.ts";
 import { parseIpv6Packet } from "./packet.ts";
 import { resolveOverlayDestination, sourceMatchesPeer } from "./routing.ts";
 
@@ -19,6 +26,8 @@ export interface OverlayTransportDeps {
   inject(packet: Uint8Array): unknown;
   findGuest(address: Uint8Array): { mac: string } | null;
   policy(mac: string): ReachPolicy | null;
+  /** Whether neighbors may reach this computer itself on a port. */
+  openPort: OpenPort;
   debug?(message: string, ...details: unknown[]): void;
 }
 
@@ -29,7 +38,9 @@ function bytes(payload: unknown): Uint8Array | null {
 }
 
 export function createOverlayTransport(deps: OverlayTransportDeps) {
-  const flows = new GuestFlowTable();
+  const flows = new FlowTable();
+  // This computer's own connections may be idle for long (a terminal, a chat).
+  const nodeFlows = new FlowTable({ tcpTtl: 3 * 60 * 60_000, udpTtl: 5 * 60_000 });
   const dbg = (message: string, ...details: unknown[]) => deps.debug?.(message, ...details);
 
   return {
@@ -45,6 +56,9 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
       const keys = peers.map((peer) => peer.pubkey);
       const source = resolveOverlayDestination(parsed.src, own, keys);
       if (source.kind === "guest" && source.local) flows.observeOutbound(packet);
+      // An open port's answers need no entry: what comes to it is let in anyway.
+      if (source.kind === "node" && source.local && !isFromOpenPort(packet, deps.openPort))
+        nodeFlows.observeOutbound(packet);
 
       const destination = resolveOverlayDestination(parsed.dest, own, keys);
       if (destination.kind === "drop") {
@@ -74,6 +88,12 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         dbg("drop inbound", "malformed, unknown sender, or spoofed source");
         return;
       }
+      // A key's network address carries only part of the key, so another key
+      // can share it. What comes from outside never comes from here.
+      if (sourceMatchesPeer(parsed.src, own)) {
+        dbg("drop inbound", "source is this computer's own network");
+        return;
+      }
 
       const destination = resolveOverlayDestination(
         parsed.dest,
@@ -89,6 +109,14 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
         return;
       }
 
+      if (
+        destination.kind === "node" &&
+        !nodeFlows.allowsReturn(packet) &&
+        !allowsUnsolicitedNodePacket(packet, deps.openPort)
+      ) {
+        dbg("drop inbound", "port is not open to neighbors");
+        return;
+      }
       if (destination.kind === "guest") {
         const guest = deps.findGuest(parsed.dest);
         if (!guest) {
@@ -111,6 +139,7 @@ export function createOverlayTransport(deps: OverlayTransportDeps) {
 
     clear(): void {
       flows.clear();
+      nodeFlows.clear();
     },
   };
 }

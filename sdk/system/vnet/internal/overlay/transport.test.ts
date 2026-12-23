@@ -11,6 +11,24 @@ const bNode = parseIpv6Text(toIpv6(IDENTITY_YORE, B));
 const aGuest = parseIpv6Text(toLanPrefix(IDENTITY_YORE, A).cidr.replace("::/64", "::2"));
 const bGuest = parseIpv6Text(toLanPrefix(IDENTITY_YORE, B).cidr.replace("::/64", "::2"));
 
+const bGateway = parseIpv6Text(toLanPrefix(IDENTITY_YORE, B).cidr.replace("::/64", "::1"));
+const SYN = 2;
+const ACK = 16;
+
+function tcp(src: Uint8Array, dest: Uint8Array, srcPort: number, destPort: number, flags: number) {
+  const payload = new Uint8Array(20);
+  payload.set([srcPort >> 8, srcPort & 0xff, destPort >> 8, destPort & 0xff]);
+  payload[12] = 0x50;
+  payload[13] = flags;
+  return makeIpv6Packet({ src, dest, nextHeader: 6, payload });
+}
+
+function icmp(src: Uint8Array, dest: Uint8Array, type: number) {
+  const payload = new Uint8Array(8);
+  payload[0] = type;
+  return makeIpv6Packet({ src, dest, nextHeader: 58, payload });
+}
+
 function udp(src: Uint8Array, dest: Uint8Array, srcPort: number, destPort: number) {
   const payload = new Uint8Array(8);
   payload[0] = srcPort >> 8;
@@ -26,6 +44,7 @@ describe("overlay packet transport", () => {
   let injected: Uint8Array[];
   let reachable: { reachable: boolean; ports: number[] } | null;
   let transport: ReturnType<typeof createOverlayTransport>;
+  const openPort = (protocol: string, port: number) => protocol === "udp" && port === 80;
 
   beforeEach(() => {
     sent = [];
@@ -39,6 +58,7 @@ describe("overlay packet transport", () => {
       findGuest: (address) =>
         address.every((byte, index) => byte === bGuest[index]) ? { mac: "guest" } : null,
       policy: () => reachable,
+      openPort,
     });
   });
 
@@ -48,9 +68,79 @@ describe("overlay packet transport", () => {
     await transport.outbound(udp(aNode, bNode, 1000, 1001));
     expect(sent).toHaveLength(1);
 
-    transport.inbound(udp(aNode, bNode, 1000, 1001), "a");
+    transport.inbound(udp(aNode, bNode, 1000, 80), "a");
     expect(injected).toHaveLength(1);
     transport.inbound(udp(aNode, aGuest, 1000, 1001), "a");
+    expect(injected).toHaveLength(1);
+  });
+
+  test("lets in what an open port gets and what answers this computer", async () => {
+    for (const dest of [bNode, bGateway]) {
+      injected.length = 0;
+      transport.inbound(udp(aNode, dest, 9, 5000), "a");
+      transport.inbound(tcp(aNode, dest, 9, 80, SYN), "a");
+      expect(injected).toHaveLength(0);
+      transport.inbound(udp(aNode, dest, 9, 80), "a");
+      expect(injected).toHaveLength(1);
+
+      await transport.outbound(udp(dest, aNode, 5000, 9));
+      await transport.outbound(tcp(dest, aNode, 5001, 9, SYN));
+      transport.inbound(udp(aNode, dest, 9, 5000), "a");
+      transport.inbound(tcp(aNode, dest, 9, 5001, SYN | ACK), "a");
+      expect(injected).toHaveLength(3);
+      // The same neighbor's other ports, and another protocol, are no answer.
+      transport.inbound(udp(aNode, dest, 10, 5000), "a");
+      transport.inbound(udp(aNode, dest, 9, 5001), "a");
+      expect(injected).toHaveLength(3);
+    }
+  });
+
+  test("what an open port sends opens nothing", async () => {
+    let open = true;
+    const own = createOverlayTransport({
+      ownPubkey: () => B,
+      peers: () => [{ peerId: "a", pubkey: A }],
+      send: () => {},
+      inject: (packet) => void injected.push(packet),
+      findGuest: () => null,
+      policy: () => null,
+      openPort: () => open,
+    });
+    await own.outbound(udp(bNode, aNode, 80, 1000));
+    open = false;
+    own.inbound(udp(aNode, bNode, 1000, 80), "a");
+    expect(injected).toHaveLength(0);
+  });
+
+  test("pings are answered; other control messages stay out", () => {
+    transport.inbound(icmp(aNode, bNode, 128), "a");
+    expect(injected).toHaveLength(1);
+    for (const type of [1, 2, 129, 134, 136, 137]) transport.inbound(icmp(aNode, bNode, type), "a");
+    // A header before the ports, or a fragment, hides them.
+    for (const nextHeader of [0, 43, 44, 60])
+      transport.inbound(
+        makeIpv6Packet({ src: aNode, dest: bNode, nextHeader, payload: new Uint8Array(24) }),
+        "a",
+      );
+    expect(injected).toHaveLength(1);
+  });
+
+  test("no packet from outside passes for this computer or a guest of its own", () => {
+    // A key of the neighbor's that shares this computer's network prefix.
+    const twin = `${B.slice(0, 10)}${"0".repeat(54)}`;
+    const own = createOverlayTransport({
+      ownPubkey: () => B,
+      peers: () => [{ peerId: "twin", pubkey: twin }],
+      send: () => {},
+      inject: (packet) => void injected.push(packet),
+      findGuest: () => ({ mac: "guest" }),
+      policy: () => ({ reachable: true, ports: [] }),
+      openPort: () => true,
+    });
+    own.inbound(udp(parseIpv6Text(toIpv6(IDENTITY_YORE, twin)), bNode, 1, 80), "twin");
+    expect(injected).toHaveLength(1);
+    own.inbound(udp(bGuest, bNode, 1, 80), "twin");
+    own.inbound(udp(bGateway, bNode, 1, 80), "twin");
     expect(injected).toHaveLength(1);
   });
 
@@ -80,6 +170,7 @@ describe("overlay packet transport", () => {
       inject: () => {},
       findGuest: () => null,
       policy: () => null,
+      openPort,
     });
 
     const result = backpressured.outbound(udp(bNode, aNode, 1000, 1001));

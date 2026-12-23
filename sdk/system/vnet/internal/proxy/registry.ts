@@ -66,6 +66,7 @@ export function rebuildProxyTable(
         identity: proxy.identity,
         port,
         protocol: listen.protocol || "tcp",
+        neighbors: listen.neighbors === true,
         dnsZone: proxy.dns?.zone,
         thunk: proxy.module,
       });

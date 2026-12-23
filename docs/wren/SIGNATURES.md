@@ -7968,10 +7968,10 @@ TCP and UDP on the desktop's virtual network: connect out to a host, or listen o
 
 - `static connect(_,_)` → `net/socket.Socket.connect` — `connect(host as String, port as Int) as Connection`. Connects to `host` (a name or an address) on TCP `port`.
 - `static connectUdp(_,_)` → `net/socket.Socket.connectUdp` — `connectUdp(host as String, port as Int) as Connection`. Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.
-- `static listen(_)` → `net/socket.Socket.listen` — `listen(port as Int) as Listener`. Listens on TCP `port` of this desktop's address.
-- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port as Int, options as ListenOptions) as Listener`. Listens on TCP `port` of this desktop's address.
-- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port as Int) as UdpListener`. Listens on UDP `port` of this desktop's address.
-- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port as Int, options as ListenOptions) as UdpListener`. Listens on UDP `port` of this desktop's address.
+- `static listen(_)` → `net/socket.Socket.listen` — `listen(port as Int) as Listener`. Listens on TCP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot connect.
+- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port as Int, options as ListenOptions) as Listener`. Listens on TCP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot connect.
+- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port as Int) as UdpListener`. Listens on UDP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot reach it.
+- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port as Int, options as ListenOptions) as UdpListener`. Listens on UDP `port` of this desktop's address, for this computer and its guests; other computers on YoreNet cannot reach it.
 
 ## Connection (class, import "net/socket")
 

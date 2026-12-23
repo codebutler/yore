@@ -8,6 +8,8 @@ import type { PeerPolicyState } from "../../../sdk/system/yorenet/internal/peer-
 export const SHARING_SERVICE = "Sharing";
 
 export interface SharingServiceState {
+  /** Whether neighbors see the shared folders. */
+  readonly files: boolean;
   readonly web: {
     readonly total: number;
     readonly last: RequestEntry | null;

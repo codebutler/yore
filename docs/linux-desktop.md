@@ -471,6 +471,9 @@ with a switch, both off at first, whatever apps run. (`linux-netd/sharing.ts`)
   it writes. It goes by the rules of the desktop's visitors below: the user is asked,
   sees who has one and can end it, and there is none while the desktop is locked.
   Telnet and SSH of the virtual network are not served.
+- The tray says what is shared and who came for files or the site in the last half
+  minute, and has the four switches (`shell/tray/sharing-icon.ts`, as in YoreOS).
+  Whoever sees the desktop or has a shell has an icon of their own (`visitors.ts`).
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
 Porthole, and lets it be used from there once the user agrees. Two processes do it:
@@ -1095,8 +1098,8 @@ they saved with what was typed.
   pointer. A letter goes to a program by its place on the keyboard, so a visitor
   with another layout types this computer's; an accent put together, or an emoji,
   reaches only programs that say they have a text field.
-- YoreNet and Sharing in the tray, with their notices. AppleTalk: old Macs are
-  neither in Neighbors nor in the Chooser.
+- YoreNet in the tray, with its notices. AppleTalk: old Macs are neither in
+  Neighbors nor in the Chooser.
 - Settings for the virtual network emulators use. Contact cards that follow a
   neighbor.
 

@@ -20,6 +20,7 @@ import { announceDrives, announceServers } from "../../../sdk/system/files/inter
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import type { PrintingHost } from "../../../sdk/platform/printing.ts";
 import { stat, writeBlob } from "../../../sdk/system/files.ts";
+import { sharingEnabledProp } from "../../../sdk/system/neighbors/identity.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import {
   followLoginSession,
@@ -62,7 +63,10 @@ import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
 import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 import { showUpdates } from "./updates-tray.ts";
+import { showSharingIcon } from "../../tray/sharing-icon.ts";
 import { showSyncIcon } from "../../tray/sync-icon.ts";
+import { followRemoteDesktop } from "../linux-app/remote-desktop-service.ts";
+import { followSharing } from "../linux-app/sharing-service.ts";
 import { followSync } from "../linux-app/sync-service.ts";
 
 const TRAY_PICTURE = 32;
@@ -392,6 +396,20 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       hide();
       release();
+    };
+  });
+  start("sharing", session, (bus) => {
+    // Until `yore-netd` says otherwise.
+    sharingEnabledProp.set(false);
+    const releases = [
+      followSharing(() => Promise.resolve(bus)),
+      followRemoteDesktop(() => Promise.resolve(bus)),
+      // Whoever sees the desktop or has a shell has an icon of their own
+      // (visitors.ts).
+      showSharingIcon(),
+    ];
+    return () => {
+      for (const release of releases.reverse()) release();
     };
   });
   start("bluetooth", system, (bus) => {

@@ -5,6 +5,7 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import { serviceOnBus } from "../../../sdk/platform/native/linux/service-bus.ts";
 import { errorText } from "../../../sdk/std/errors.ts";
 import { emit } from "../../../sdk/system/bus.ts";
+import { sharingEnabledProp } from "../../../sdk/system/neighbors/identity.ts";
 import { hearSharingClients } from "../../../sdk/system/sharing/internal/activity.ts";
 import { followServing as followShellServing } from "../../../sdk/system/shell-server/config.ts";
 import { followServing as followWebServing } from "../../../sdk/system/web/config.ts";
@@ -33,6 +34,7 @@ export function followSharing(connection: () => Promise<DBusConnection>): () => 
     const last = before;
     before = state;
     if (!state) return;
+    if (last?.files !== state.files) sharingEnabledProp.set(state.files);
     hearSharingClients(state.recent);
     const { trusted, blocked } = state.shell;
     access.state.set({ trusted, blocked });

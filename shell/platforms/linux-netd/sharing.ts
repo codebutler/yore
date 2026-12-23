@@ -5,6 +5,7 @@
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { serveOnBus } from "../../../sdk/platform/native/linux/service-bus.ts";
 import { on } from "../../../sdk/system/bus.ts";
+import { sharingEnabledProp } from "../../../sdk/system/neighbors/identity.ts";
 import {
   TOPIC_SHARING_REQUEST,
   recentSharingClients,
@@ -46,6 +47,7 @@ export async function startSharingService(
   let kept = 0;
   const served = serveOnBus<SharingServiceState>(bus, SHARING_SERVICE, {
     read: () => ({
+      files: sharingEnabledProp.get(),
       web: { ...getStats(), log: getLog(), kept },
       recent: recentSharingClients(),
       shell: { ...access.state.get(), sessions: listSessions() },
@@ -53,6 +55,7 @@ export async function startSharingService(
     calls,
   });
   const quiet = [
+    sharingEnabledProp.on(served.changed),
     subscribe(served.changed),
     on(TOPIC_SHARING_REQUEST, served.changed),
     on(TOPIC_SHELL_SESSIONS, served.changed),

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RecentClient } from "../../sdk/system/sharing/internal/activity.ts";
-import { neighbor } from "./sharing.ts";
+import { neighbor } from "./sharing-icon.ts";
 
 const visit: RecentClient = { service: "web", peer: "Bob", name: "", key: "", at: 0 };
 

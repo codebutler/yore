@@ -2943,6 +2943,111 @@ test("a document the program writes replaces text typed before main heard of it"
   h.dispose();
 });
 
+/** A key pressed in main's text. */
+function pressedKey(key: string, over: Partial<KeyInput> = {}): KeyInput {
+  return {
+    kind: "down",
+    key,
+    code: `Key${key.toUpperCase()}`,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    meta: false,
+    inText: true,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+    ...over,
+  };
+}
+
+test("an Edit chord in a worker's page acts once: by its command, not the page as well", async () => {
+  const unbindClip = bindClipboardHost({
+    readText: () => Promise.resolve("text"),
+    readRich: () => Promise.resolve(null),
+    writeText: () => Promise.resolve(true),
+    writeImage: () => Promise.resolve(true),
+    readImage: () => Promise.resolve(null),
+  });
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    // A real page has the focus with no widget owning it on main; either way.
+    for (const owned of [false, true])
+      for (const [key, operation] of [
+        ["a", "select-all"],
+        ["c", "copy"],
+        ["x", "cut"],
+        ["v", "paste"],
+      ] as const) {
+        const h = harness({ name: "page-chords" }, true, undefined, undefined, true);
+        h.renderer.focusOutcome = "confirmed";
+        h.remote.addCommand(new Command("app.find", "Find").shortcut("mod+f").onRun(() => {}));
+        const editor = new RichTextEditor("word-processor");
+        // The recording renderer has no page to read.
+        const selection = { from: 0, to: 4, direction: "forward" } as const;
+        jest.spyOn(editor, "selection").mockReturnValue(selection);
+        jest.spyOn(editor, "plainText").mockReturnValue("text");
+        jest.spyOn(editor, "length").mockReturnValue(4);
+        h.remote.child(editor);
+        await h.settle();
+        const shadow = h.shadowOf(editor.id);
+        if (owned) {
+          shadow.focus();
+          requiredFixtureValue(h.renderer.mounts[0], "main mount").inputs.observeFocus({
+            id: shadow.id,
+            focused: true,
+          });
+          await h.settle();
+        }
+        editor.focus();
+        h.emit({
+          type: "rich-text-selection",
+          id: shadow.id,
+          selection,
+        });
+        await h.settle();
+        const ran: string[] = [];
+        const command = requiredFixtureValue(h.remote.command(`edit.${operation}`), operation);
+        expect(command.isEnabled()).toBe(true);
+        command.onRun(() => void ran.push(operation));
+        const pressed = requiredFixtureValue(h.renderer.mounts[0], "main mount").inputs.key(
+          pressedKey(key, { ctrl: true, inMultilineText: true }),
+        );
+        await h.settle();
+        expect({ owned, key, ran, native: pressed.nativeDefault }).toEqual({
+          owned,
+          key,
+          ran: [operation],
+          native: "suppress",
+        });
+        h.dispose();
+      }
+  } finally {
+    warn.mockRestore();
+    unbindClip();
+  }
+});
+
+test("a character a code editor's key handler let through is typed on main", async () => {
+  const { h, editor, live } = await typedEditor("editor-replayed-key");
+  const shadow = h.shadowOf(editor.id);
+  // AltGr's "{" waits for the program's handlers, then is typed as text.
+  const sample = pressedKey("{", { code: "KeyB", ctrl: true, alt: true });
+  expect(shadow._keyDefault(sample)).toBe("replay");
+  shadow._replayKey(sample);
+  await h.settle();
+  expect(h.renderer.commands.at(-1)).toEqual({
+    type: "code-editor",
+    id: shadow.id,
+    action: { type: "type-text", text: "{" },
+  });
+  expect(live()).toBeDefined();
+  h.dispose();
+});
+
 test("an editor's own keys are not held for the worker: nothing can apply them later", async () => {
   const h = harness({ name: "editor-native-keys" });
   const code = new CodeEditor().onKeyStroke(() => undefined);
@@ -2989,7 +3094,10 @@ test("an editor's own keys are not held for the worker: nothing can apply them l
   };
   for (const editor of [code, page]) {
     expect(held(editor, "Enter")).toBe(false);
-    for (const key of ["a", "c", "x", "v", "z"]) expect(held(editor, key, true)).toBe(false);
+    // A page's Edit commands answer its editing chords in the worker: left to
+    // the page as well, one Undo would take back two steps.
+    for (const key of ["a", "c", "x", "v", "z"])
+      expect(held(editor, key, true)).toBe(editor === page);
     // A chord the editor has no use for still waits for the program's answer.
     expect(held(editor, "s", true)).toBe(true);
   }

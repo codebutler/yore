@@ -62,12 +62,16 @@ test("an editor's own keys are left to it: a held one could not be applied later
     for (const rule of [editorKeyDefault, richTextKeyDefault]) {
       expect(rule(pressed("Enter", {}))).toBe("native");
       expect(rule(pressed("q", {}))).toBe("native");
-      for (const k of ["c", "v", "x", "z", "a"])
-        expect(rule(pressed(k, { meta: true }))).toBe("native");
       // Escape and chords no editor has (Save) can wait for a handler's answer.
       expect(rule(pressed("Escape", {}))).toBe("none");
       expect(rule(pressed("s", { meta: true }))).toBe("none");
     }
+    // A page's Edit commands answer these, so the page itself must not.
+    for (const k of ["c", "v", "x", "z", "a"]) {
+      expect(editorKeyDefault(pressed(k, { meta: true }))).toBe("native");
+      expect(richTextKeyDefault(pressed(k, { meta: true }))).toBe("none");
+    }
+    expect(richTextKeyDefault(pressed("Z", { meta: true, shift: true }))).toBe("none");
     // Comment is a code editor's.
     expect(editorKeyDefault(pressed("/", { meta: true }))).toBe("native");
     expect(richTextKeyDefault(pressed("/", { meta: true }))).toBe("none");

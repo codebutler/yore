@@ -443,7 +443,7 @@ test("the ceiling replays a waiting key and ignores a late prevent; debugger pau
   }
 });
 
-test("a key in text no widget owns is not held: nothing could apply it later", () => {
+test("Enter in text no widget owns is not held: nothing could apply it later", () => {
   const win = new Window({ frame: { name: "unowned-text" } }).children([new Input()]);
   const renderer = new RecordingRenderer();
   const mounted = widgetKernel(win).mount(renderer, "desktop");
@@ -451,9 +451,9 @@ test("a key in text no widget owns is not held: nothing could apply it later", (
   mounted.selectInputLead(true);
   win.onKey(() => void deferKeyDefault());
   const inputs = renderer.mounts[0].inputs;
-  // A rich-text editor's own field: Enter and the editing chords are its.
+  // A rich-text editor's own field: Enter is its. Undo is the Edit command's.
   expect(inputs.key(key("Enter", { inMultilineText: true })).nativeDefault).toBe("allow");
-  expect(inputs.key(key("z", { ctrl: true })).nativeDefault).toBe("allow");
+  expect(inputs.key(key("z", { ctrl: true })).nativeDefault).toBe("suppress");
   // With no text focused, Enter waits for the window's answer.
   expect(inputs.key(key("Enter", { inText: false })).nativeDefault).toBe("suppress");
   mounted.dispose();

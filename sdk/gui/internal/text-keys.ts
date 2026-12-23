@@ -3,11 +3,7 @@
 // applied here — typing a character, Backspace, Delete, a new line. Pure,
 // bun-tested; TextControl applies the result to its field.
 
-import {
-  editorActsOn,
-  editorClipboardChord,
-  editorTypesText,
-} from "../../platform/renderer/editor-key.ts";
+import { editorActsOn, editorTypesText } from "../../platform/renderer/editor-key.ts";
 import {
   richEditorKeyCommand,
   richEditorNavigation,
@@ -41,11 +37,19 @@ export function editorKeyDefault(key: KeySample): "replay" | "native" | "none" {
   return editorActsOn(key.key, key, shortcutPlatform()) ? "native" : genericKeyDefault(key);
 }
 
-/** The same for a rich-text editor, or text no widget owns. */
+/** The keys of the standard Edit commands (⌘C, ⌘Z, ⇧⌘Z…). A window's
+ *  `edit.*` command runs for one with or without a widget's claim to it. */
+function editCommandChord(key: KeySample): boolean {
+  return (key.ctrl || key.meta) && !key.alt && /^[acvxyz]$/i.test(key.key);
+}
+
+/** The same for a rich-text editor, or text no widget owns. Its Edit
+ *  commands do what its editing chords do, so such a chord is theirs alone
+ *  ("none"): left to the editor as well, one ⌘Z would undo twice. */
 export function richTextKeyDefault(key: KeySample): "native" | "none" {
+  if (editCommandChord(key)) return "none";
   const platform = shortcutPlatform();
   return typesWithModifier(key) ||
-    editorClipboardChord(key.key, key, platform) ||
     richEditorKeyCommand(key.key, key, platform) ||
     richEditorNavigation(key.key, key, platform) ||
     genericKeyDefault(key) === "native"

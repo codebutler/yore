@@ -102,7 +102,8 @@ export function createKeyMonitor(options: {
       const itself = !isGiven && to.own.includes(key.symbol);
       const mine =
         isGiven || was || (key.down && !itself && (isItsOwn(to, key) || (to.all && !secret)));
-      if (mine || (to.hears && !secret)) tell?.(key, to.by);
+      // Someone at another computer has keys without a symbol here.
+      if (key.symbol && (mine || (to.hears && !secret))) tell?.(key, to.by);
       if (mine && key.down) taken.set(key.evdev, key.symbol);
       return mine;
     },

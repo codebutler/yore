@@ -1045,8 +1045,8 @@ other.)
 ## Screen reader
 
 Orca, from the system's packages, with a voice for speech-dispatcher
-(`espeak-ng`). Super+Alt+S switches it, at the lock too
-(`sdk/system/screen-reader.ts`); the desktop runs it as the user's
+(`espeak-ng`). Settings ▸ Displays switches it, and installs both; so does
+Super+Alt+S, at the lock too (`sdk/system/screen-reader.ts`), without installing; the desktop runs it as the user's
 `orca.service` and starts it anew when it starts itself.
 
 **What it reads.** The desktop and every Yore app publish the tree that the

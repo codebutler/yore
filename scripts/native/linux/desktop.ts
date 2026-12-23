@@ -1206,7 +1206,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               failed(why) {
                 const text =
                   why === "missing"
-                    ? "Orca, the screen reader, is not installed on this computer."
+                    ? "Orca, the screen reader, is not installed. Settings ▸ Displays installs it."
                     : `Orca did not start: ${why.error}`;
                 notify(text, { title: "Screen Reader" });
               },

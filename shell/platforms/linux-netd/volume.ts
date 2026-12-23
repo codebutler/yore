@@ -67,9 +67,20 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
     }
     return out;
   };
+  /** None from one that is here and does not share: it says so as if it were
+   *  not here. */
+  const shared = async (pubkey: string) => {
+    try {
+      return await files.list(pubkey, "/");
+    } catch (error) {
+      const isHere = [...neighbors().values()].some((peer) => peer.pubkey === pubkey);
+      if (isHere && (error as { code?: unknown }).code === "EOFFLINE") return [];
+      throw error;
+    }
+  };
   const shares = async (pubkey: string) =>
     named(
-      (await files.list(pubkey, "/")).map((share) => [share.name, share] as const),
+      (await shared(pubkey)).map((share) => [share.name, share] as const),
       (share) => share.path.slice(1),
     );
 

@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import { Button, Window } from "../../sdk/gui/toolkit.ts";
+import { Button, Text, Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { noteNativeRoom } from "../../sdk/net/internal/room-proof.ts";
 import { consent } from "../../sdk/net/peer-keys.ts";
@@ -318,7 +318,8 @@ test("a folder is asked for after the proof, and again of whoever is behind the 
   const window = new Window({ frame: { name: "wire-browse" } });
   host.environment.mount(window);
   const nodes = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(nodes)];
-  const shows = (text: string) => nodes(window).some((node) => node.getText() === text);
+  const shows = (text: string) =>
+    nodes(window).some((node) => node instanceof Text && node.getText() === text);
   const listings = () => native.sent.filter(({ action }) => action === ACT_LS_REQ);
   const answers = (from: string, name: string) => {
     const { reqId } = required(listings().at(-1), "listing").data as Asked;

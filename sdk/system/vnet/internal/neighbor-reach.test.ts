@@ -34,6 +34,8 @@ const MY_NODE = toIpv6(IDENTITY_YORE, ME);
 const MY_GATEWAY = hostLanAddress(IDENTITY_YORE, ME);
 const labels = splitPubkeyDnsLabels(ME);
 const MY_SITE = `mypc-${labels.a}.${labels.b}.yore.internal`;
+/** What a browser says of a form in the site's own page. */
+const FROM_MY_SITE = `Origin: http://${MY_SITE}\r\n`;
 
 /** The published site. */
 const OPEN = new Set([80, 443]);
@@ -294,7 +296,7 @@ test("a neighbor reads the published site, and only that", async () => {
       ["GET", MY_SITE, "/.yore/open/mail%3Acompose", "", ""],
       ["GET", "yore.internal", "/.yore/ca.pem", "", ""],
       ["GET", MY_SITE, "/.yore/open/yore%3A%2F%2Fthird%2F", "", ""],
-      ["POST", MY_SITE, "/book", "", "name=me"],
+      ["POST", MY_SITE, "/book", FROM_MY_SITE, "name=me"],
       ["GET", "third", "/", "", ""],
       ["GET", "yore.internal", "/", "", ""],
     ] as const) {
@@ -383,9 +385,8 @@ for (const address of ["10.0.2.1", MY_NODE])
       http("GET", "local.yore.internal", "/Home/Documents/diary.txt"),
     );
     expect(file).toContain("my diary");
-    expect(await ask(guest, address, 80, http("POST", MY_SITE, "/book", "", "name=me"))).toContain(
-      "posted",
-    );
+    const form = http("POST", MY_SITE, "/book", FROM_MY_SITE, "name=me");
+    expect(await ask(guest, address, 80, form)).toContain("posted");
     expect(asked).toEqual([`signed post ${ME} /book`]);
   }, 30_000);
 

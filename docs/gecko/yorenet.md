@@ -101,7 +101,7 @@ sends on as its user. A neighbor's direct request for one gets 403.
 
 Surf therefore visits every YoreNet site through the visitor's own gateway,
 which fetches the page over YoreNet, takes its links and signs its forms as the
-visitor. A form sent from a page of the Internet is refused.
+visitor. A form sent from a page of the Internet, or with no Origin, is refused.
 
 ## HTTP addresses and the socket bridge
 

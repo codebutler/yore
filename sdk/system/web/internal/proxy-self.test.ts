@@ -355,7 +355,7 @@ test("explicit Yore GET form redirect resolves the full key and decodes fields",
 test("explicit Yore POST action uses a method-preserving redirect", async () => {
   const target = encodeURIComponent(`yore://${MY_KEY}/next.md`);
   const { conn, out } = connFor(
-    `POST /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+    `POST /.yore/submit/${target} HTTP/1.1\r\nHost: ${MY_HOST}\r\nOrigin: http://${MY_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
     MY_V6,
   );
   await handleConnection(conn);
@@ -490,7 +490,7 @@ test("another computer's links and forms are not looked up or sent on for it", a
   ])
     for (const method of ["GET", "HEAD", "POST"]) {
       const { conn, out } = connFor(
-        `${method} ${path} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+        `${method} ${path} HTTP/1.1\r\nHost: ${MY_HOST}\r\nOrigin: http://${MY_HOST}\r\n\r\n`,
         MY_V6,
       );
       conn.ownSide = false;

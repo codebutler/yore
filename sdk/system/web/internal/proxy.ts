@@ -50,9 +50,10 @@ import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** Whether a form came from the site itself or another page in Yore's own
- *  names. A browser always says where a form came from; a program need not. */
+ *  names. A browser always says where a form came from. */
 function isFromYorePage(origin: string | undefined, host: string | undefined): boolean {
-  if (!origin || (host && isSameLocalOrigin(host, origin))) return true;
+  if (!origin) return false;
+  if (host && isSameLocalOrigin(host, origin)) return true;
   try {
     const from = new URL(origin).hostname;
     return listProxyDnsZones().some((zone) => from === zone || from.endsWith(`.${zone}`));

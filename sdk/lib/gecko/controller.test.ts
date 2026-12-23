@@ -118,6 +118,7 @@ test("the visitor signs a form of a Yore page, never one from the Internet", asy
   expect(await request("POST", "/book", other, "name=me")).toContain("thanks");
   expect(asked).toHaveLength(1);
   const { a, b } = splitPubkeyDnsLabels(NEIGHBOR);
+  expect(await request("POST", "/book", "", "name=me")).toStartWith("HTTP/1.1 403");
   for (const origin of [
     "https://example.com",
     "null",

@@ -55,6 +55,18 @@ test("the end of a shell is told, also when nobody listened yet", async () => {
   expect(ended).toBe(1);
 });
 
+test("what a visitor started ends with the shell, whatever it ignores", async () => {
+  const { host, opened } = terminal();
+  const over: string[] = [];
+  const end = (unit: string) => over.push(unit) > 0;
+  const shell = await shellFactory(host, () => true, end, 1)({ winsize });
+  shell.kill();
+  opened[0]?.onExit(0);
+  await Bun.sleep(20);
+  expect(over).toHaveLength(1);
+  expect(opened[0]?.command).toContain(`--unit=${over[0] ?? ""}`);
+});
+
 test("a scope's control group is found beside this process's", () => {
   const manager = "/user.slice/user-1000.slice/user@1000.service";
   expect(scopeGroup(`0::${manager}/app.slice/yore-netd.service\n`, "x.scope")).toBe(

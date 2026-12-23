@@ -80,7 +80,7 @@ export interface SyncDevice {
 
 /** Who is asking, and where a new share's folder goes. */
 export interface SyncOptions {
-  /** The folder to keep in step (default `<name>` in `folder("sync")`). */
+  /** The folder to keep in step, in no other share (default: a new one in `folder("sync")`). */
   readonly localRoot?: string;
   /** The program asking (the caller supplies it). */
   readonly program?: Program;

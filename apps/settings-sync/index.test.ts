@@ -10,6 +10,11 @@ import {
   setSyncWorkerTransport,
   type SyncWorkerTransport,
 } from "../../sdk/system/sync/internal/transport.ts";
+import type { SyncOptions } from "../../sdk/system/sync.ts";
+import {
+  bindFileSystem,
+  type FileSystemHost,
+} from "../../sdk/system/files/internal/files-binding.ts";
 import { dispatchUrl, toExternalLink } from "../../sdk/system/urls.ts";
 import { create } from "./index.ts";
 import { manifest } from "./manifest.ts";
@@ -18,7 +23,7 @@ const OWNER = "ab12cd34".repeat(8);
 
 test("an invite that comes by link joins nothing until the user says so", async () => {
   const asked: string[] = [];
-  const joined: string[] = [];
+  const joined: [string, string | undefined][] = [];
   let answer = false;
   const app = create({ appId: "settings-sync" } as unknown as AppFactoryContext);
   const releases = [
@@ -29,10 +34,16 @@ test("an invite that comes by link joins nothing until the user says so", async 
         expect(joined).toEqual([]);
         return Promise.resolve(answer);
       },
+      alert: () => Promise.resolve(),
     } as unknown as DialogWorkerTransport),
+    bindFileSystem({
+      folder: () => "/Home/Sync",
+      exists: (path: string) => Promise.resolve(path === "/Home/Sync/Shared Sync 2"),
+    } as unknown as FileSystemHost),
     setSyncWorkerTransport({
-      joinShare(invite: string) {
-        joined.push(invite);
+      shares: () => Promise.resolve([{ localRoot: "/Home/Sync/Shared Sync" }]),
+      joinShare(invite: string, options?: SyncOptions) {
+        joined.push([invite, options?.localRoot]);
         // What the window shows after is not this test's.
         return Promise.reject(new Error("joined"));
       },
@@ -48,11 +59,12 @@ test("an invite that comes by link joins nothing until the user says so", async 
     await dispatchUrl(toExternalLink(invite));
     expect(asked).toHaveLength(2);
     expect(asked[0]).toContain("ab12cd34…ab12cd34");
-    expect(asked[0]).toContain("files will come to a new folder on this computer");
+    expect(asked[0]).toContain("a new folder on this computer, /Home/Sync/Shared Sync 3.");
     expect(joined).toEqual([]);
     answer = true;
     await dispatchUrl(invite);
-    expect(joined).toEqual([invite]);
+    // What the user was shown is where it goes.
+    expect(joined).toEqual([[invite, "/Home/Sync/Shared Sync 3"]]);
   } finally {
     for (const release of releases) release();
   }

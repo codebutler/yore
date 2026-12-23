@@ -10,6 +10,7 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 
 ## Features
 
+- **A folder of its own:** Every share keeps its files in a folder no other share uses. A share joined by a link gets a new one, and Sync asks before it joins.
 - **Read-only invites:** Click **Copy read-only** to share a folder that recipients can mirror without pushing edits back.
 - **`.syncignore`:** Place a `.syncignore` file in any synced folder root using `.gitignore`-style patterns (`*.tmp`, `build/`, `!important.tmp`) to exclude paths from syncing.
 - **Your other devices:** Desktops signed into the same Yore/Nostr account discover each other automatically over a private key-derived room and can join each other's synced folders in one click.

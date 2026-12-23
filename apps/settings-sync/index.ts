@@ -1,13 +1,14 @@
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
-import { joinWithLink } from "./store.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { folderForJoin, joinWithLink } from "./store.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { parseSyncJoinParams } from "../../sdk/system/sync/invite.ts";
 
-/** Whether the user joins the share an invite opens. A link reaches here from
- *  anywhere (a message, a web page), so nothing is joined unasked. */
-async function confirmJoin(href: string): Promise<boolean> {
+/** Asks whether to join the share an invite opens, its files in `folder`. A
+ *  link reaches here from anywhere (a message, a web page), so nothing is
+ *  joined unasked. */
+async function confirmJoin(href: string, folder: string): Promise<boolean> {
   const invite = parseSyncJoinParams(new URL(href));
   if (!invite) throw new Error("not a sync invite");
   const changes =
@@ -16,7 +17,7 @@ async function confirmJoin(href: string): Promise<boolean> {
       : "What you add or change there goes to its owner and everyone else in it.";
   return confirmDialog(
     `Join the synced folder of ${invite.hostPubkey.slice(0, 8)}…${invite.hostPubkey.slice(-8)}? ` +
-      `Its owner’s files will come to a new folder on this computer. ${changes} ` +
+      `Its owner’s files will come to a new folder on this computer, ${folder}. ${changes} ` +
       "Join only if you were expecting this invite.",
     { title: "Join Synced Folder", okLabel: "Join" },
   );
@@ -60,11 +61,13 @@ export function create(context: AppFactoryContext) {
       const href = typeof url === "string" ? url : url instanceof URL ? url.href : null;
       if (!href) return;
       try {
-        if (!(await confirmJoin(href))) return;
-        await joinWithLink(href);
+        const folder = await folderForJoin();
+        if (!(await confirmJoin(href, folder))) return;
+        await joinWithLink(href, folder);
         await app.show();
       } catch (e) {
         console.warn("[settings-sync] openUrl failed:", e);
+        await alertDialog("The synced folder could not be joined.", { title: "Sync" });
       }
     },
   };

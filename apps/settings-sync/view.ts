@@ -115,7 +115,11 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set(`Created “${rec.name}”. Copy the invite link to share it.`);
     } catch (e) {
       console.warn("[settings-sync] create failed", e);
-      status.set("Could not create share.");
+      status.set(
+        e instanceof Error && "code" in e && e.code === "EEXIST"
+          ? "That folder is in another synced folder, or holds one."
+          : "Could not create share.",
+      );
     }
   }
 

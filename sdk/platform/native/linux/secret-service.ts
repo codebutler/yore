@@ -138,23 +138,26 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
   const prompted = async (prompt: DBusValue | undefined): Promise<DBusValue | null> => {
     const path = text(prompt);
     if (!path || path === NONE) return NONE;
-    const answered = Promise.withResolvers<DBusValue | null>();
-    waiting.add(answered.reject);
+    let answer!: (value: DBusValue | null) => void;
+    let refuse!: (error: Error) => void;
+    const answered = new Promise<DBusValue | null>((resolve, reject) => {
+      answer = resolve;
+      refuse = reject;
+    });
+    waiting.add(refuse);
     const stop = bus.subscribe(
       { sender: SECRETS, path, interface: `${API}.Prompt`, member: "Completed" },
       ({ body: [dismissed, result] = [] }) => {
-        answered.resolve(
-          dismissed === true ? null : result instanceof Variant ? result.value : NONE,
-        );
+        answer(dismissed === true ? null : result instanceof Variant ? result.value : NONE);
       },
     );
     try {
       // Heard before it can be answered.
       await call(path, "Prompt", "s", [""], `${API}.Prompt`);
-      return await answered.promise;
+      return await answered;
     } finally {
-      waiting.delete(answered.reject);
-      answered.promise.catch(() => {});
+      waiting.delete(refuse);
+      answered.catch(() => {});
       stop();
     }
   };

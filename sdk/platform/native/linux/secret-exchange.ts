@@ -69,11 +69,13 @@ export function seal(key: Uint8Array, plain: Uint8Array): Sealed {
 /** What was sealed. Throws for another key's, nearly always. */
 export function unseal(key: Uint8Array, { iv, data }: Sealed): Uint8Array {
   const decipher = createDecipheriv("aes-128-cbc", key, iv);
-  const parts = [decipher.update(data), decipher.final()];
-  const whole = new Uint8Array(parts[0].length + parts[1].length);
-  whole.set(parts[0]);
-  whole.set(parts[1], parts[0].length);
-  for (const part of parts) part.fill(0);
+  const first = decipher.update(data);
+  const last = decipher.final();
+  const whole = new Uint8Array(first.length + last.length);
+  whole.set(first);
+  whole.set(last, first.length);
+  first.fill(0);
+  last.fill(0);
   return whole;
 }
 

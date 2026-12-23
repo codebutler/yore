@@ -8,9 +8,9 @@ export function createTurns(): Turns {
   let last: Promise<void> = Promise.resolve();
   return async () => {
     const before = last;
-    const mine = Promise.withResolvers<void>();
-    last = mine.promise;
+    let end = () => {};
+    last = new Promise<void>((resolve) => (end = resolve));
     await before;
-    return mine.resolve;
+    return end;
   };
 }

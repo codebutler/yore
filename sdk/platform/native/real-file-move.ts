@@ -96,6 +96,17 @@ export async function renameToNew(
     throw new YoreError(`${refused}: cannot move ${from} to ${to}`, refused);
   if (await isRespelling(from, to)) {
     await rename(from, to);
+    // Linux takes the two spellings on a FAT volume for one name, and does
+    // nothing: it goes by way of a name of our own.
+    if ((await readdir(dirname(to))).includes(basename(to))) return;
+    const between = temporaryIn(dirname(from));
+    await rename(from, between);
+    try {
+      await rename(between, to);
+    } catch (error) {
+      await rename(between, from);
+      throw error;
+    }
     return;
   }
   if (!NOT_KNOWN.has(refused)) throw taken(to);

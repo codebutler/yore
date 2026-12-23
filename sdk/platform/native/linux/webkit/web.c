@@ -1095,14 +1095,23 @@ static void add_header(const char *name, const char *value, gpointer data) {
   g_string_append_printf(data, "%s: %s\n", name, value);
 }
 
+/// The most a page sends to an address of the app's.
+#define BODY_BYTES (8 << 20)
+
+static void refuse(WebKitURISchemeRequest *request, guint status) {
+  GInputStream *nothing = g_memory_input_stream_new();
+  WebKitURISchemeResponse *response = webkit_uri_scheme_response_new(nothing, 0);
+  webkit_uri_scheme_response_set_status(response, status, NULL);
+  webkit_uri_scheme_request_finish_with_response(request, response);
+  g_object_unref(response);
+  g_object_unref(nothing);
+}
+
 static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   (void)data;
-  uint32_t number = next_number++;
-  g_hash_table_insert(requests, GUINT_TO_POINTER(number), g_object_ref(request));
   WebKitWebView *web = webkit_uri_scheme_request_get_web_view(request);
   Page *page = web ? g_object_get_data(G_OBJECT(web), "yore-page") : NULL;
   Message *m = message_new(EV_REQUEST, page ? page->id : 0);
-  m->n[0] = number;
   field(m, webkit_uri_scheme_request_get_uri(request));
   field(m, webkit_uri_scheme_request_get_http_method(request));
   GString *headers = g_string_new(NULL);
@@ -1118,9 +1127,18 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   GInputStream *body = webkit_uri_scheme_request_get_http_body(request);
   guint8 part[16384];
   gssize got;
-  while (body && (got = g_input_stream_read(body, part, sizeof part, NULL, NULL)) > 0)
+  while (body && m->text->len - m->n[1] <= BODY_BYTES &&
+         (got = g_input_stream_read(body, part, sizeof part, NULL, NULL)) > 0)
     g_byte_array_append(m->text, part, (guint)got);
   g_clear_object(&body);
+  if (m->text->len - m->n[1] > BODY_BYTES) {
+    message_free(m);
+    refuse(request, 413);
+    return;
+  }
+  uint32_t number = next_number++;
+  g_hash_table_insert(requests, GUINT_TO_POINTER(number), g_object_ref(request));
+  m->n[0] = number;
   emit(m);
 }
 

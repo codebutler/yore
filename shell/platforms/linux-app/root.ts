@@ -17,6 +17,8 @@ import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
 import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { linuxTextIndex } from "../../../sdk/platform/native/linux/text-index-bus.ts";
+import { bindTextIndexHost } from "../../../sdk/platform/text-index.ts";
 import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
@@ -340,6 +342,11 @@ export function bindLinuxAppSeams(options: {
     systemBus: system,
     config: options.folders.config,
   });
+  const textIndex = linuxTextIndex({
+    bus: sessionBus,
+    config: options.folders.config,
+    home: options.folders.home,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -365,6 +372,10 @@ export function bindLinuxAppSeams(options: {
     announceServers(servers),
     () => {
       servers.dispose();
+    },
+    bindSeam("bindTextIndexHost", () => bindTextIndexHost(textIndex)),
+    () => {
+      textIndex.dispose();
     },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {

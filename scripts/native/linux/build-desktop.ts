@@ -8,6 +8,7 @@
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/lib/yore/session/mounts/       yore-mounts, the file servers'
+//   usr/lib/yore/session/search/       yore-search, what is in files
 //   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
@@ -65,7 +66,13 @@ function contentFiles(): string[] {
 
 /** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
  *  and no app, window or renderer in it. */
-async function buildService(usr: string, name: string, sources?: string): Promise<void> {
+/** `webAssembly`: the modules it runs, repository paths. */
+async function buildService(
+  usr: string,
+  name: string,
+  sources?: string,
+  webAssembly: readonly string[] = [],
+): Promise<void> {
   const out = join(usr, "lib/yore/session", name);
   const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
   rmSync(out, { recursive: true, force: true });
@@ -91,7 +98,7 @@ async function buildService(usr: string, name: string, sources?: string): Promis
       painters: [],
       tasks: [],
       workers: [],
-      webAssembly: [],
+      webAssembly,
     });
   }
   symlinkSync("../../bun", join(out, `yore-${name}`));
@@ -207,6 +214,10 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
       ["yore-devices.service", "lib/systemd/user/yore-devices.service"],
       ["70-yore-devices.rules", "lib/udev/rules.d/70-yore-devices.rules"],
+      ["yore-search.service", "lib/systemd/user/yore-search.service"],
+      ["yore-search-look.service", "lib/systemd/user/yore-search-look.service"],
+      ["yore-search-look.timer", "lib/systemd/user/yore-search-look.timer"],
+      ["computer.yore.Search.service", "share/dbus-1/services/computer.yore.Search.service"],
       [
         "computer.yore.FileServers.service",
         "share/dbus-1/services/computer.yore.FileServers.service",
@@ -224,6 +235,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     }
     await buildService(usr, "netd", sources);
     await buildService(usr, "mounts", sources);
+    await buildService(usr, "search", sources, ["vendor/pdfium/pdfium.wasm"]);
     await buildService(usr, "updates", sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));

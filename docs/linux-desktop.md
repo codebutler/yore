@@ -597,6 +597,34 @@ one (`70-yore-devices.rules` starts `yore-devices.service`, which calls
   found, but no rule of ours lets a user at them: the `libmtp` package has the
   list.
 
+### Looking inside files
+
+Filer's Find knows names. With **Look inside files, too** it also finds a file by
+the words in it: by their beginnings, all of them, the newest file first. It is
+off until the user says yes, at the first Find that asks for it. Settings ▸
+Security ▸ File History switches it off again, which deletes what was kept.
+
+`yore-search` (`linux-search/`) keeps the words (`~/.cache/yore/search/words.db`,
+SQLite's FTS5): which words are in which file, not the text and not where. To show
+a line of a file that was found, the file is read once more.
+
+- **What is read:** the home folder. Never hidden folders, `~/Library`,
+  `node_modules` and the like, folders with a `CACHEDIR.TAG`, another disk or
+  server that is mounted in it, key stores and private keys. Links are not
+  followed.
+- **Of what kinds:** plain text of any name, HTML and XML, Word, Excel,
+  PowerPoint, OpenDocument, EPUB, and PDF (Yore's own PDFium). At most a million
+  characters of a file, and no document over 64 MB. Not: pictures of text, the old
+  `.doc`. A word in the middle of a longer one is not found, so Chinese and
+  Japanese, which write none apart, are found only from the beginning of a phrase.
+- **When:** `yore-search-look.timer` looks for changes each half hour, and so does
+  a Find. It reads the newest first, takes at most half of one processor, and waits
+  on battery and while programs have to wait for a processor
+  (`/proc/pressure/cpu`). It ends when there is nothing to do.
+- **Files are strangers.** They are read in a process of its own (`yore-search
+  read`), which is ended when a file takes over 20 seconds, and which can talk to
+  no network.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another

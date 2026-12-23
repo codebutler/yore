@@ -1,0 +1,18 @@
+[Unit]
+Description=Yore's words of the files in the home folder
+Documentation=https://yore.computer/
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=computer.yore.Search
+ExecStart=/usr/bin/yore-search
+# Everything else on the computer comes first.
+Nice=10
+CPUWeight=10
+IOSchedulingClass=idle
+MemoryHigh=500M
+MemoryMax=1G
+# It opens files of any origin: nothing it reads can talk to the network.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

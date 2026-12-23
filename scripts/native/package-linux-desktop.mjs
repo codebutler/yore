@@ -138,6 +138,7 @@ export function treeProblems(root) {
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
     "usr/bin/yore-mounts",
+    "usr/bin/yore-search",
     "usr/bin/yore-updates",
     "usr/lib/yore/bun",
     "usr/lib/yore/yore-launch",
@@ -149,6 +150,8 @@ export function treeProblems(root) {
     "usr/lib/yore/libyore-media.so",
     "usr/lib/yore/libyore-fuse.so",
     "usr/lib/yore/libyore-usb.so",
+    // (yore-search reads documents with it.)
+    "usr/lib/yore/assets/vendor/pdfium/pdfium.wasm",
     "usr/lib/udev/rules.d/70-yore-devices.rules",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",

@@ -13,7 +13,14 @@ const sha = (path: string) => createHash("sha256").update(readFileSync(path)).di
 const shimSha = (repository: string) => {
   const hash = createHash("sha256");
   const crate = join(repository, "sdk/platform/native/yore-native");
-  for (const name of ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/rtc.rs"])
+  for (const name of [
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/lib.rs",
+    "src/rtc.rs",
+    "src/rtc_shown.cmake",
+    "src/rtc_shown.cpp",
+  ])
     hash.update(readFileSync(join(crate, name)));
   return hash.digest("hex");
 };
@@ -44,7 +51,7 @@ export function nativeRtcLibrary(
       : provenance.manifestSha256 !== sha(join(repository, "vendor/libdatachannel/manifest.json"))
         ? "vendor/libdatachannel/manifest.json changed"
         : provenance.shimSha256 !== shimSha(repository)
-          ? "sdk/platform/native/yore-native/src/rtc.rs changed"
+          ? "sdk/platform/native/yore-native changed (its rtc sources)"
           : null;
   return stale ? { unavailable: `${path} is stale: ${stale}; rebuild it` } : { path };
 }

@@ -86,21 +86,26 @@ export function onPrintsChanged(connection: unknown, fn: () => void): () => void
   return () => seen?.onChanged.delete(fn);
 }
 
-/** The certificate the connection was really shown, where the browser says. */
-async function shownCertificate(connection: RTCPeerConnection): Promise<string | null> {
+/** The certificate the connection was really shown: null when it was shown
+ *  none, undefined when the host does not say. */
+async function shownCertificate(connection: RTCPeerConnection): Promise<string | null | undefined> {
+  const { shownCertificate: shown } = connection as { shownCertificate?: () => string | null };
+  if (typeof shown === "function") return shown.call(connection);
   const transport = connection.sctp?.transport as
     | { getRemoteCertificates?: () => ArrayBuffer[] }
     | undefined;
   const certificate = transport?.getRemoteCertificates?.()[0];
-  if (!certificate) return null;
+  if (!certificate) return undefined;
   return `sha-256 ${bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", certificate)))}`;
 }
 
 /**
  * Both ends' certificates of a connection messages come over, or null when they
  * are not certain: another one was named meanwhile, or the one the connection
- * was shown is not in the description. Browsers and libdatachannel refuse a
- * connection whose certificate does not match the description.
+ * was shown is not in the description. A browser refuses a connection that
+ * shows another one, or none. libdatachannel only refuses another one, so the
+ * native host's connection says what it was shown, and closes one that was
+ * shown none (native/rtc/peer-connection.ts).
  */
 export async function connectionPrints(connection: unknown): Promise<ConnectionPrints | null> {
   const seen = typeof connection === "object" && connection ? watched.get(connection) : undefined;
@@ -110,6 +115,6 @@ export async function connectionPrints(connection: unknown): Promise<ConnectionP
   const theirs = descriptionPrints(pc.remoteDescription?.sdp ?? "");
   if (own.join(",") !== seen.own || theirs.join(",") !== seen.theirs) return null;
   const shown = await shownCertificate(pc);
-  if (shown && !theirs.includes(shown)) return null;
+  if (shown === null || (shown !== undefined && !theirs.includes(shown))) return null;
   return printsChanged(pc) ? null : { own, theirs };
 }

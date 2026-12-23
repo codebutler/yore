@@ -1271,6 +1271,22 @@ from); it registers with category `app` (a top-level Start-menu entry, at
 `sdk/wren/runtime/made-app.ts` into its startup form with no IDE and no
 debugger. `.wren` droplets are unchanged.
 
+*Update (dropped names, marks, and scripts from elsewhere):* a dropped
+file's name is never source: the runner calls `Main.onOpen` with a host
+call's answer (`sdk/wren/opened-files.ts`). The `droplet:<stem>` stamp is
+part of the record, so a copy or a neighbor's file may carry it; it counts
+only on the file the runner registered in the Droplets folder
+(`scripting/internal/droplet-files.ts`). Every other `.wren` is an ordinary
+file: it takes no drops, and a double-click edits it. A script that was not
+written in Scribe on this computer is asked about before it first runs (Run,
+a drop, a double-click, `Apps.launch`), naming it and where it is
+(`scripting/internal/script-run.ts`). The answer is kept with the other
+script permissions under `run:<SHA-256 of its text>/<name>`, so a renamed or
+moved script keeps it and a changed one asks again. No file system records
+where a file came from, so "written here" is only what Scribe saw typed,
+kept on this computer by the text (`yore.scripts.written`). Made apps
+(`.wrench`) are not asked about.
+
 ### Folder actions
 
 **Shipped** (issue #61) as `sdk/wren/stdlib/folder-action.wren`:

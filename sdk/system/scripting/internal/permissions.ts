@@ -138,7 +138,7 @@ async function saveSaved(map: PermissionsMap): Promise<void> {
 
 /** The Always / Never / Once prompt, screen modal. `transient` asks about a
  *  program with no file to remember it by: Allow / Don't Allow, for its run. */
-async function askPermission(
+export async function askPermission(
   title: string,
   lead: string,
   subject: string,
@@ -298,8 +298,19 @@ export async function checkProgramMay(
   await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
 }
 
-/** Who a saved decision is about: an app scripts control, or a program acting as the user. */
+/** What a saved decision about running a script lets it do, as Settings words it. */
+export const SCRIPT_RUN_DOING = "run on this computer";
+
+/** The saved-decision key for running a script (script-run.ts): the SHA-256
+ *  of its text, and what it was called when the user was asked. */
+export function scriptRunKey(digest: string, name: string): string {
+  return `run:${digest}/${name}`;
+}
+
+/** Who a saved decision is about: an app scripts control, a program acting as
+ *  the user, or a script that may run. */
 export type SavedDecisionSubject =
+  | { readonly kind: "script"; readonly digest: string; readonly name: string }
   | { readonly kind: "app"; readonly appId: string }
   | {
       readonly kind: "program";
@@ -312,6 +323,8 @@ export type SavedDecisionSubject =
 
 /** Reads a saved decision's key (`mail`, `chat:/Home/Documents/Wrench/Lounge`). */
 export function decisionSubject(key: string): SavedDecisionSubject {
+  const script = /^run:([0-9a-f]{64})\/([^]*)$/.exec(key);
+  if (script) return { kind: "script", digest: script[1] ?? "", name: script[2] ?? "" };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };

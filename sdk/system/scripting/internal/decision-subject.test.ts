@@ -1,7 +1,7 @@
 // Saved-decision keys: app control, and programs acting as the user.
 
 import { describe, expect, test } from "bun:test";
-import { decisionSubject, programActionKey, PROGRAM_ACTIONS } from "./permissions.ts";
+import { decisionSubject, programActionKey, PROGRAM_ACTIONS, scriptRunKey } from "./permissions.ts";
 
 describe("decisionSubject", () => {
   test("an app id is app control", () => {
@@ -25,6 +25,15 @@ describe("decisionSubject", () => {
       action: "nostr-dms",
       path: "",
       title: "Form1",
+    });
+  });
+
+  test("a script that may run is known by its text; its name is only shown", () => {
+    const digest = "0f".repeat(32);
+    expect(decisionSubject(scriptRunKey(digest, "Sort / 50%"))).toEqual({
+      kind: "script",
+      digest,
+      name: "Sort / 50%",
     });
   });
 

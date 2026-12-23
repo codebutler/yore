@@ -10,6 +10,10 @@ When a script first tries to control an app — launching it, quitting it, or se
 - **Never** — scripts are always denied for the app.
 - **Ask** — forgets the saved choice; the next attempt prompts again.
 
+## Scripts from elsewhere
+
+The first time you run a script that was not written in Scribe on this computer — a neighbor's, a download, one from an archive or a disc — you're asked whether it may run, with its name and where it is. The answer is kept for that exact script: moving or renaming it changes nothing, and a changed copy is asked about again. Saved answers are listed under **Programs Acting as You**; **Ask** forgets one. **Run** in Scribe is not asked about: you have the script in front of you.
+
 ## Profile Transfer
 
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.

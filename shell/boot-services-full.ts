@@ -494,6 +494,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { saveAsDroplet } = await import("../sdk/wren/droplets.ts");
             return saveAsDroplet(inode as string);
           },
+          "droplets.noteScriptEdited": async (fileId, from, to) => {
+            const { noteScriptEdited } = await import("../sdk/system/scripting.ts");
+            return noteScriptEdited(fileId as string, from as string, to as string);
+          },
           "audio.beep": async (opts) => {
             const { beep } = await import("../sdk/system/audio.ts");
             beep((opts as Parameters<typeof beep>[0] | undefined) ?? {});

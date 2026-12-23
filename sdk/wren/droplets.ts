@@ -31,6 +31,7 @@ import {
   list as vfsList,
   mkdir as vfsMkdir,
   stat as vfsStat,
+  readBlob,
   readById,
   writeById,
   renameById,
@@ -52,6 +53,7 @@ import {
   openApp,
   loadAppModule,
   getProc,
+  maybeQuit,
 } from "../system/apps.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import { dropletsDir } from "../system/scripting/internal/droplet-folder.ts";
@@ -59,6 +61,7 @@ import {
   dropletFiles as registered,
   type DropletFile,
 } from "../system/scripting/internal/droplet-files.ts";
+import { checkScriptMayRun } from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
@@ -153,6 +156,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     let idleBusy = false;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
+    let allowed: Promise<string> | null = null;
     const opened = openedFiles();
     let conWin: Window | null = null;
     let conOut: Console | null = null;
@@ -189,13 +193,31 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       showWindowGroup(conWin);
     }
 
-    // Read + interpret the script once per instance. Subsequent launches
+    // The script's text, once it may run (script-run.ts asks about one not
+    // written here). It is read once: what was allowed is what runs. Asked
+    // before the console opens, so a refused script shows nothing.
+    function scriptText() {
+      return (allowed ||= (async () => {
+        const rec = await readById(inode as string).catch(() => null);
+        const text = rec && typeof rec.body !== "string" ? await readBlob(rec.path ?? "") : null;
+        const source = (text ? await text.text() : rec?.body) || "";
+        if (!dropletProblem(source))
+          await checkScriptMayRun({ name: stem, path: rec?.path ?? "", source });
+        return source;
+      })().catch((error: unknown) => {
+        // The next launch asks again; until then the droplet is not running.
+        allowed = null;
+        maybeQuit(id);
+        throw error;
+      }));
+    }
+
+    // Interpret the script once per instance. Subsequent launches
     // and onOpen dispatches reuse the same VM (a droplet is "running"
     // like a stay-open AppleScript applet).
     function ensureRun() {
       return (runPromise ||= (async () => {
-        const rec = await readById(inode as string).catch(() => null);
-        const source = rec?.body || "";
+        const source = await scriptText();
         // Main must be a Droplet; the message gives the fixed line.
         const problem = dropletProblem(source);
         if (problem) {
@@ -269,6 +291,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     }
 
     async function show() {
+      await scriptText();
       await ensureConsole();
       const result = await ensureRun();
       if (result === 0 && handlers?.onRun) await dispatch("Main.onRun()");
@@ -291,6 +314,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     // not an onOpen.
     async function openFile(entry: { id?: unknown; path?: unknown } | null | undefined) {
       if (!entry || entry.id === inode) return show();
+      await scriptText();
       await ensureConsole();
       const result = await ensureRun();
       if (result !== 0) return;
@@ -572,7 +596,13 @@ export async function openPathsWithDroplet(
     const s = await vfsStat(p).catch(() => null);
     if (s) {
       if (!mod.openFile) throw new Error(`Droplet ${id} has no openFile entry point`);
-      await mod.openFile(s);
+      try {
+        await mod.openFile(s);
+      } catch (error) {
+        // The user refused to run it (no alert), or it could not start.
+        reportLaunchFailure({ id, label: app.label || id }, error);
+        return;
+      }
     }
   }
 }

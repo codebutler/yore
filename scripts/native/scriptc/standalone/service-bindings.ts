@@ -23,6 +23,8 @@
 // |   bindAudioMedia                |                                       |
 // | bindAudioTasks                  | audio-tasks (tasks compiled into the  |
 // |                                 |   app's audio graph worker)           |
+// | bindMidiSynthFactory            | midi-synth (FluidSynth in the app's    |
+// |                                 |   audio graph worker)                 |
 // | bindAudioAssets                 | audio-assets (the bundle's resources) |
 // | bindRuntimeBundles              | runtime-bundles                       |
 // | beginMagicSnifferSession        | magic                                 |
@@ -140,6 +142,14 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
   { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/audio-tasks.ts` },
   { service: "sdk/platform/audio-assets.ts", binding: `${SERVICES}/audio-assets.ts` },
+  // The MIDI synthesizer plays in an audio task of its own.
+  { service: "sdk/platform/midi-synth.ts", binding: `${SERVICES}/audio-tasks.ts` },
+  {
+    service: "sdk/platform/midi-synth.ts",
+    binding: `${SERVICES}/midi-synth.ts`,
+    // What `soundFontUrl()` names.
+    assets: () => ["soundfonts/GeneralUser-GS.sf3"],
+  },
   {
     service: "sdk/platform/vendors/runtime-bundle.ts",
     binding: `${SERVICES}/runtime-bundles.ts`,

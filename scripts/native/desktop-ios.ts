@@ -63,7 +63,7 @@ import { bindCanvasImageHost } from "../../sdk/platform/canvas.ts";
 import { createNativeCanvasImageHost } from "../../sdk/platform/native/canvas-image-host.ts";
 import { bindAudioHost } from "../../sdk/platform/audio-host.ts";
 import { bindMidiSynthFactory } from "../../sdk/platform/midi-synth.ts";
-import { fluidSynthFactory } from "../../sdk/platform/vendors/fluid-synth.ts";
+import { nativeMidiSynthFactory } from "../../sdk/platform/native/audio/midi-synth.ts";
 import { bindSpeechAudio } from "../../sdk/platform/speech.ts";
 import { createNativeSpeechAudio } from "../../sdk/platform/native/audio/speech.ts";
 import { bindAlertAnnouncer } from "../../sdk/system/dialog/internal/alert-announcer.ts";
@@ -193,7 +193,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
       audio.dispose();
     });
     push(bindAudioHost(audio.output));
-    push(bindMidiSynthFactory(fluidSynthFactory));
+    push(bindMidiSynthFactory(nativeMidiSynthFactory));
     push(bindSpeechAudio(() => createNativeSpeechAudio(audio.output)));
     push(bindAlertAnnouncer(speechAlertAnnouncer));
     push(bindAudioMedia(nativeAudioMedia(audio.output, assets)));

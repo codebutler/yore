@@ -12,7 +12,6 @@ import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts
 import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
-import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
@@ -128,11 +127,6 @@ export function bindStandaloneAppPlatform(
           scaleImage: () => missingLater("Image scaling"),
           sampleImage: () => missingLater("Image sampling"),
         }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindMidiSynthFactory", () =>
-        bindMidiSynthFactory(() => missing("The MIDI synthesizer")),
       ),
     );
     if (!provides("bindNetworkHost"))

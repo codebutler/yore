@@ -305,7 +305,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Machines: downloading a disk image, and locking the mouse into a guest.
-- Music in Groove, Tetris and a script's `Audio.synth()`. Game controllers.
+- Game controllers.
 - A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
   Slide at their own size. A new picture in Chirp. In Mail, answering an
   invitation and seeing directions.

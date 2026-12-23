@@ -32,7 +32,6 @@ import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
 import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
-import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
 import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
@@ -283,7 +282,6 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
     () => scaleImage(new Blob(), { maxDim: 1 }),
     () => sampleImage(new Blob(), 1),
   ],
-  bindMidiSynthFactory: [() => createMidiSynthBackend("font.sf2")],
   bindNetworkHost: [() => networkHost().read()],
   bindPixelEncodingHost: [
     () =>

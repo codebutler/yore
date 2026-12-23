@@ -67,6 +67,13 @@ test("an app that speaks is given speech", async () => {
   expect(reached).toContain("speech.ts");
 });
 
+test("an app whose notes sound is given the synthesizer, its SoundFont and the sound it plays in", async () => {
+  const rows = await reachedBindings("apps/groove/manifest.ts", SERVICE_BINDINGS);
+  for (const binding of ["sound.ts", "audio-tasks.ts", "audio-assets.ts", "midi-synth.ts"])
+    expect(named(rows)).toContain(binding);
+  expect(rows.flatMap((row) => row.assets?.() ?? [])).toContain("soundfonts/GeneralUser-GS.sf3");
+});
+
 test("a type-only import needs no binding", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/typed-speech-app.ts`, SERVICE_BINDINGS));
   expect(reached).not.toContain("speech.ts");

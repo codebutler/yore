@@ -31,6 +31,7 @@ import {
   scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
+  holdsWebAssembly,
   webAssemblyImage,
   writeAppPackage,
 } from "./build-app.ts";
@@ -357,6 +358,25 @@ test("an executable compiled ahead of time names the WebAssembly its program nam
     modules: 0,
     bytes: 0,
   });
+});
+
+test("a module that a script carries as text is named to the image too", async () => {
+  const work = join(folder, "image-embedded");
+  await mkdir(join(work, "source"), { recursive: true });
+  await mkdir(join(work, "resources/vendor"), { recursive: true });
+  const module = Buffer.from("\0asm\x01\0\0\0\0\x02\x01x", "latin1");
+  const script = `var binary="data:application/octet-stream;base64,${module.toString("base64")}";`;
+  await writeFile(join(work, "resources/vendor/synth.js"), script);
+  await writeFile(join(work, "resources/vendor/plain.js"), "var binary = null;");
+  expect(holdsWebAssembly("vendor/synth.js", join(work, "resources"))).toBe(true);
+  expect(holdsWebAssembly("vendor/plain.js", join(work, "resources"))).toBe(false);
+  const image = webAssemblyImage(join(work, "source"), join(work, "resources"), [
+    "vendor/synth.js",
+    "vendor/plain.js",
+  ]);
+  expect(image.lines[0]).toBe('const __yoreImageWebAssembly = ["./embedded-0.wasm"];');
+  expect(await readFile(join(work, "source/embedded-0.wasm"))).toEqual(module);
+  expect(image).toMatchObject({ modules: 1, bytes: module.length });
 });
 
 /** Whether this Bun compiles ahead of time (bun-ios's; CI's does not). */

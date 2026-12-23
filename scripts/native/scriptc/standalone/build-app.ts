@@ -1049,6 +1049,25 @@ export function launcherWorkers(wren: boolean): string[] {
   ];
 }
 
+const SCRIPT = /\.[cm]?js$/;
+
+/** The WebAssembly modules a script carries as `data:` URLs. */
+function embeddedWebAssembly(script: string): Buffer[] {
+  // The magic number and the version, in base64.
+  return [...script.matchAll(/data:[a-z/-]+;base64,(AGFzbQEA[A-Za-z0-9+/]+=*)/g)].map((found) =>
+    Buffer.from(found[1] ?? "", "base64"),
+  );
+}
+
+/** Whether a repository file holds WebAssembly: a module, or a script that
+ *  carries one. */
+export function holdsWebAssembly(path: string, root = repository): boolean {
+  return (
+    path.endsWith(".wasm") ||
+    (SCRIPT.test(path) && embeddedWebAssembly(readFileSync(join(root, path), "latin1")).length > 0)
+  );
+}
+
 /** The WebAssembly modules an executable compiled ahead of time puts in its
  *  image: those among `staged` (repository paths, staged under `resources`),
  *  which an entry in `entryDir` names to Bun.
@@ -1066,18 +1085,30 @@ export function launcherWorkers(wren: boolean): string[] {
  *  bun-ios compiler compiles one module at a time and bounds B3's SSA for
  *  QEMU's Asyncify functions (codebutler/WebKit#1), so all 53 (250 MB,
  *  QEMU's three included) peak at a 6.1 GB footprint. Before those fixes the
- *  same set took 50.7 GB and crashed, and one QEMU module alone 17.9 GB. */
+ *  same set took 50.7 GB and crashed, and one QEMU module alone 17.9 GB.
+ *
+ *  A script that carries its module as text (libfluidsynth) has it written out
+ *  beside the entry, for the entry to name. Measured on an M1 Pro: loading the
+ *  MIDI synthesizer's SoundFont takes 76 s interpreted, 2 s from the image. */
 export function webAssemblyImage(
   entryDir: string,
   resources: string,
   staged: readonly string[],
 ): { lines: string[]; modules: number; bytes: number } {
-  const modules = [...new Set(staged.filter((path) => path.endsWith(".wasm")))].sort();
-  const bytes = modules.reduce((sum, path) => sum + statSync(join(resources, path)).size, 0);
+  const files = [...new Set(staged)].sort();
+  const modules = files.filter((path) => path.endsWith(".wasm"));
   const names = modules.map((path) => {
     const named = relative(entryDir, join(resources, path));
     return named.startsWith(".") ? named : `./${named}`;
   });
+  let bytes = modules.reduce((sum, path) => sum + statSync(join(resources, path)).size, 0);
+  for (const path of files.filter((name) => SCRIPT.test(name)))
+    for (const module of embeddedWebAssembly(readFileSync(join(resources, path), "latin1"))) {
+      const name = `embedded-${String(names.length)}.wasm`;
+      writeFileSync(join(entryDir, name), module);
+      names.push(`./${name}`);
+      bytes += module.length;
+    }
   if (!names.length) return { lines: [], modules: 0, bytes: 0 };
   return {
     lines: [

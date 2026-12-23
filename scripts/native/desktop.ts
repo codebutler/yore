@@ -1135,11 +1135,11 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
-    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+    const [{ bindMidiSynthFactory }, { nativeMidiSynthFactory }] = await Promise.all([
       import("../../sdk/platform/midi-synth.ts"),
-      import("../../sdk/platform/vendors/fluid-synth.ts"),
+      import("../../sdk/platform/native/audio/midi-synth.ts"),
     ]);
-    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
+    cleanups.push(bindMidiSynthFactory(nativeMidiSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),

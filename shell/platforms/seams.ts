@@ -355,11 +355,12 @@ export const SEAMS = [
   {
     seam: "bindMidiSynthFactory",
     module: "sdk/platform/midi-synth.ts",
+    // Bound for an app whose code reaches it (macos-app/services/midi-synth.ts).
     owner: {
-      yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      yoreos: "platform",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },

@@ -53,7 +53,8 @@ export interface ProgramSource {
   readonly painters: readonly string[];
   readonly tasks: readonly string[];
   readonly workers: readonly string[];
-  /** The WebAssembly its code names: repository paths. */
+  /** The files its code names that hold WebAssembly (`holdsWebAssembly`):
+   *  repository paths. */
   readonly webAssembly: readonly string[];
 }
 

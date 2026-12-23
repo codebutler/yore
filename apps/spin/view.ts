@@ -612,6 +612,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive()) return;
     await renderPageList();
     if (!isLive()) return;
+    updateStatus();
     if (!currentPath || !pages.some((p) => p.path === currentPath)) {
       const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages.at(0);
       if (idx) await selectPage(idx.path);
@@ -620,7 +621,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         activeTab.set(PREVIEW_TAB);
       }
     }
-    updateStatus();
   }
 
   async function renderPageList(): Promise<void> {
@@ -645,8 +645,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!pageEditor) {
       const rec = await loadPageRecord(path);
       if (!rec || !isCurrent()) return;
+      if (typeof rec.body !== "string") {
+        markStatus("Not opened: the file is not UTF-8 text", 8000);
+        return;
+      }
       pageEditor = makeEditor(path);
-      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+      pageEditor.setValue(rec.body);
       editors.set(path, pageEditor);
       openPages.set([...openPages.get(), path]);
     }
@@ -880,10 +884,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (!next) continue;
       const rec = await loadPageRecord(next);
       if (!isLive()) return;
-      if (!rec) continue;
+      if (typeof rec?.body !== "string") continue;
       const pageEditor = makeEditor(next);
       editors.set(next, pageEditor);
-      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+      pageEditor.setValue(rec.body);
     }
     openPages.set(
       before
@@ -1009,11 +1013,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     statusText.set(`${String(n)} page${n === 1 ? "" : "s"}`);
   }
 
-  function markStatus(text: string): void {
+  function markStatus(text: string, lasting = 1200): void {
     if (!isLive()) return;
     statusText.set(text);
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(updateStatus, 1200);
+    statusTimer = setTimeout(updateStatus, lasting);
   }
 
   function onQuit(): Promise<void> {

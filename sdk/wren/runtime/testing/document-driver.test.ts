@@ -164,6 +164,49 @@ class DocumentWindow is Window {
     }
   });
 
+  test(`${thread}: an app that only views files asks for one with the Open dialog`, async () => {
+    const base = documentAfterLauncher();
+    const p = {
+      ...base,
+      project: {
+        ...base.project,
+        app: {
+          ...base.project.app,
+          openExts: ["pak"],
+          document: {
+            ...strictFixture(base.project.app.document, "expected base.project.app.document"),
+            type: "",
+            content: "view" as const,
+          },
+        },
+      },
+    };
+    const doc = setCode(
+      strictFixture(p.forms[1], "expected p.forms[1]").doc,
+      `import "gui/toolkit" for Window
+class DocumentWindow is Window {
+  windowLoad(e) { editor.value = "%(document.path) %(document.value)" }
+  editorInput(e) {}
+}`,
+    );
+    const path = "/Home/Data.pak";
+    const host = await startProgramHost(replaceForm(p, "f_note", doc), {
+      thread,
+      answers: [path],
+      files: new Map([[path, "PACK"]]),
+    });
+    try {
+      expect(host.messages).toEqual(["the open-file dialog"]);
+      expect(host.document()?.path).toBe(path);
+      expect(createFormDriver(host, host.startupForm(), raster).documentValue()).toBeNull();
+      expect(host.copies().filter((form) => form.shown)).toHaveLength(1);
+      expect([...host.fakes.files.map.keys()]).toEqual([path]);
+      expect(host.vm.errors()).toEqual([]);
+    } finally {
+      await host.dispose();
+    }
+  });
+
   for (const outcome of ["open", "fail", "end"] as const)
     test(`${thread}: claimed document ${outcome} observes a held file read without blocking End`, async () => {
       const createKind = documentKinds.makeDocumentKind;

@@ -24,6 +24,11 @@ export interface PopoverOptions {
   readonly boundary?: Bounds;
   /** Whether Escape dismisses this panel. False lets an owning interaction handle it. */
   readonly dismissOnEscape?: boolean;
+  /** Whose the keys are while it is open. `popover` (the default): its own,
+   *  as a form's or a menu's. `opener`: they go on to the widget that has the
+   *  focus, which keeps it and drives the popover: suggestions for what is
+   *  typed, a hint. */
+  readonly keyboard?: "popover" | "opener";
   /** What it shows. */
   readonly content: Widget;
   /** Which side of the anchor it opens on ("bottom-start" by default). */
@@ -77,7 +82,7 @@ export class Popover extends Widget {
       .opacity(0)
       .inert()
       .child(options.content)
-      .interactions({ outsidePress: true })
+      .interactions({ outsidePress: true, keysWithOpener: options.keyboard === "opener" })
       .onOutsidePressEvent((event) => {
         if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;

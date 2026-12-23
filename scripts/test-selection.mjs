@@ -72,6 +72,7 @@ const CONTRACT_RULES = [
     match: (f) => f.startsWith("apps/"),
     targets: [
       "apps/toolbar-rule.test.ts",
+      "sdk/system/vnet/internal/neighbor-ports-rule.test.ts",
       "sdk/gui/focus-ring-rule.test.ts",
       "sdk/wren/gen/no-hidden.test.ts",
       "scripts/toolkit-migration-contract.test.js",
@@ -80,6 +81,7 @@ const CONTRACT_RULES = [
   {
     match: (f) => f.startsWith("sdk/"),
     targets: [
+      "sdk/system/vnet/internal/neighbor-ports-rule.test.ts",
       "sdk/gui/focus-ring-rule.test.ts",
       "sdk/wren/gen/no-hidden.test.ts",
       "sdk/wren/gen/not-generated.test.ts",
@@ -89,6 +91,7 @@ const CONTRACT_RULES = [
   {
     match: (f) => f.startsWith("shell/"),
     targets: [
+      "sdk/system/vnet/internal/neighbor-ports-rule.test.ts",
       "sdk/gui/focus-ring-rule.test.ts",
       "sdk/wren/gen/no-hidden.test.ts",
       "scripts/toolkit-migration-contract.test.js",

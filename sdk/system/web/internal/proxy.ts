@@ -253,9 +253,13 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  // Another computer gets this one's published site and nothing else: no files,
+  // no app links, no other computer's pages, nothing signed as this one's user.
+  const neighbor = !conn.ownSide;
+
   // Gateway-hosted per-profile Root CA certificate for guest trust stores
   // (e.g. `curl http://10.0.2.1/.yore/ca.pem`). Public certificate only.
-  if (req.path === LOCAL_CA_HTTP_PATH) {
+  if (req.path === LOCAL_CA_HTTP_PATH && !neighbor) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
       return;
@@ -279,6 +283,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
+      neighbor ||
       !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
         method: req.method,
         path: req.path,
@@ -310,6 +315,10 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     // showing the directory (a name-keyed Host that mismatched the dest
     // still gets the directory — routablePeerKey handled that above).
     (hostLooksLikeAddress(effectiveHost) ? selfKeyForAddress(effectiveHost, conn.destAddr) : null);
+  if (neighbor && (!key || key !== ownKey())) {
+    await writeHttpResponse(conn.socket.writable, { status: 404, body: "Not Found" });
+    return;
+  }
   if (!key) {
     // Missing / IP / unknown Host → directory of hostnames (v4 + v6).
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -325,9 +334,23 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  if (neighbor && req.method === "POST") {
+    await writeHttpResponse(conn.socket.writable, {
+      status: 403,
+      body: "This site takes a form only through the sender's own Yore computer.",
+    });
+    return;
+  }
+
+  // The addresses links to apps and other sites are rewritten to act here.
+  if (neighbor && /^\/\.yore\/(open|submit)(\/|$)/.test(req.path)) {
+    await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
+    return;
+  }
+
   conn.peerKey = key;
 
-  if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
+  if (!neighbor && (await handleAppLink(req.path, req.method, conn.socket.writable))) return;
 
   const nw = await loadNetWeb();
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
@@ -396,8 +419,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       key,
       req,
       (html) => (render ? render(html) : webDocumentHost().prepare(html)),
-      // Other computers reach this too, and nothing here tells them apart.
-      false,
+      !neighbor,
     ),
   );
 }

@@ -334,7 +334,13 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   its shadow, which is part of its own popup and says nothing of it.
 - An app hears its own changes to the volume, not one made elsewhere until it
   asks again.
-- An app started without the keyboard may paint its window as the active one.
+- An app started, or started again while it runs, by something that may not
+  give it the keyboard (a script, another desktop's terminal) paints its window
+  as the active one until the keyboard next goes to it and leaves: Wayland does
+  not say that a request to come forward was refused.
+- Text opens a file that is not UTF-8 read only.
+- PumpkinOS does not start: its engine cannot start its threads here. It says so
+  after a minute.
 - A tablet's pen moves the pointer to the edge of the screen and no further
   while a program holds the pointer; and with Yore in another desktop's window,
   a held pointer is not kept inside.

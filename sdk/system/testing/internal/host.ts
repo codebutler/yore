@@ -163,6 +163,12 @@ export interface FakeSet {
     add(update: ContactUpdate): AddressBookCard;
     publish(pubkey: string, card: ContactCard, screenName: string): Promise<boolean>;
   };
+  /** The archives the program's Archive opens. */
+  readonly archives: {
+    add(path: string, files: Readonly<Record<string, string>>): void;
+    lock(path: string, password: string): void;
+    icon(path: string, inside: string, url: string): void;
+  };
   /** The terminal a terminal program reads and writes. `type` and `close`
    *  resolve once the program next waits for input or has ended. */
   readonly terminal: {

@@ -116,6 +116,9 @@ interface DocumentTextEntry extends TextEntryBase {
   readonly saves: DocumentSaves;
   id: string;
   path: string;
+  /** The file's bytes are not UTF-8: they are shown as well as they can be,
+   *  and never written back. */
+  undecoded: boolean;
 }
 interface PeerTextEntry extends TextEntryBase {
   readonly isPeer: true;
@@ -366,7 +369,7 @@ export function create() {
     }
     // Acquire bytes before publishing a window: a failed read must never leave
     // an empty buffer that close/autosave could write over the original file.
-    const { file, body: initial } = await readFileBody(id, startPath);
+    const { file, body: initial, undecoded } = await readFileBody(id, startPath);
     const initialPreviewNotice =
       previewKindForPath(startPath) === "md" ? markdownPreviewNotice(initial) : null;
     // Preview files default to a wider window so the split has room (first mount
@@ -413,6 +416,7 @@ export function create() {
           return saved;
         }),
         path: startPath,
+        undecoded,
         previewOn: initialPreviewNotice == null,
         previewNotice: initialPreviewNotice,
         previewFrozen: false,
@@ -523,7 +527,9 @@ export function create() {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path),
       flush: () => flushSave(entry),
       apply: async () => {
-        const { file, body } = await readFileBody(entry.id, entry.path);
+        const { file, body, undecoded } = await readFileBody(entry.id, entry.path);
+        entry.undecoded = undecoded;
+        applyWritability(entry);
         entry.view.editor.setValue(body);
         entry.saves.loaded(file, entry.view.editor.getValue());
         entry.previewFrozen = false;
@@ -618,9 +624,16 @@ export function create() {
 
   // ── Writability / banner / status ───────────────────────────────────────
   function applyWritability(entry: TextEntry): void {
+    const undecoded = !entry.isPeer && entry.undecoded;
     const writable = entry.path !== null && isWritablePath(entry.path);
-    entry.view.editor.readOnly(!writable);
-    entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
+    entry.view.editor.readOnly(undecoded || !writable);
+    entry.view.setBanner(
+      undecoded
+        ? "Read only — this file is not UTF-8 text, and saving it would change it."
+        : writable
+          ? null
+          : "Read only — this file lives on another machine.",
+    );
   }
 
   function updateStatus(entry: TextEntry, document?: string): void {
@@ -680,7 +693,7 @@ export function create() {
       return entry.isPeer ? undefined : entry.saves.settled();
     }
     if (entry.isPeer) return; // peer windows don't own the file
-    if (!isWritablePath(entry.path)) return;
+    if (entry.undecoded || !isWritablePath(entry.path)) return;
     lifecycleTrace("save-queued", { id: entry.id, path: entry.path, closed: entry.win.isClosed() });
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
     return entry.saves.save(body);
@@ -689,12 +702,21 @@ export function create() {
   // Read the file body off VFS so the editor's initial doc is the file's
   // content (native docs store `body` inline; files that arrived another way —
   // terminal redirect, drag-in — are generic records whose bytes live in a blob).
-  async function readFileBody(id: string, path: string): Promise<{ file: FileBase; body: string }> {
+  async function readFileBody(
+    id: string,
+    path: string,
+  ): Promise<{ file: FileBase; body: string; undecoded: boolean }> {
     const rec = await readById(id);
-    if (typeof rec.body === "string") return { file: rec, body: rec.body };
+    if (typeof rec.body === "string") return { file: rec, body: rec.body, undecoded: false };
     const blob = path ? await vfsReadBlob(path) : null;
     if (!blob) throw new YoreError(`File content unavailable: ${path}`, "ENOENT");
-    return { file: rec, body: await blob.text() };
+    const bytes = await blob.arrayBuffer();
+    try {
+      const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return { file: rec, body, undecoded: false };
+    } catch {
+      return { file: rec, body: new TextDecoder().decode(bytes), undecoded: true };
+    }
   }
 
   // ── Collab ─────────────────────────────────────────────────────────────

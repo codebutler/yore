@@ -14,6 +14,7 @@ import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { serveLocalFileRequest } from "./local-gateway.ts";
 import { registerPageVmFactory } from "../render.ts";
+import { getLog } from "../request-log.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
 import { handleConnection } from "./proxy.ts";
@@ -197,8 +198,9 @@ test("a real disk's files are pages: a folder's index, Markdown, a document as i
     expect((await get("/home/Site/notes.md")).body).toContain("<h1");
     const failed = await get("/home/Site/counter.md");
     expect(failed.status).toBe(500);
-    expect(failed.body).toContain("no Wren here");
-    expect(failed.body).not.toContain("secret");
+    expect(failed.body).toBe("The script in this page did not run. no Wren here.");
+    expect(getLog().at(-1)).toMatchObject({ path: "/home/Site/counter.md", ok: false });
+    expect(getLog().at(-1)?.error).toContain("no Wren here");
   } finally {
     release();
   }
@@ -377,6 +379,7 @@ test("the gateway holds a page to its own origin", async () => {
       port: 80,
       protocol: "http",
       destAddr: "10.0.2.1",
+      ownSide: true,
       socket: {
         readable: new Response(request.join("\r\n")).body as ReadableStream<Uint8Array>,
         writable: new WritableStream<Uint8Array>({

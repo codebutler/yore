@@ -13,13 +13,15 @@ import {
 import {
   dispatchProxyConnection,
   getProxyBinding,
+  getLocalCaPem,
   LOCAL_CA_HTTP_PATH,
   rebuildProxyTable,
   resetLocalCaForTests,
   resetProxyRegistryForTests,
 } from "../../vnet/internal/proxy/index.ts";
 import { IDENTITY_YORE, splitPubkeyDnsLabels, toIpv6 } from "../../vnet/internal/yore6-addr.ts";
-import type { TcpConn } from "../../vnet/internal/services.ts";
+import { attachAll, detachAll, type TcpConn } from "../../vnet/internal/services.ts";
+import { ownSide } from "../../vnet/internal/own-side.ts";
 
 const ALICE_KEY = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 const ALICE_V6 = toIpv6(IDENTITY_YORE, ALICE_KEY);
@@ -28,6 +30,11 @@ const ALICE_HOST = `alice-${ALICE_LABELS.a}.${ALICE_LABELS.b}.yore.internal`;
 
 const memStorage = new Map<string, string>();
 let releaseStorage = () => {};
+
+const GUEST = "fdcb:0:0:2::100";
+const NEIGHBOR = toIpv6(IDENTITY_YORE, "ffeeddccbbaa9988".repeat(4));
+/** Who the next connections come from. */
+let sender = GUEST;
 
 function nodeSocketToTcpConn(sock: net.Socket, localAddress: string, localPort: number): TcpConn {
   const readable = new ReadableStream<Uint8Array>({
@@ -78,13 +85,25 @@ function nodeSocketToTcpConn(sock: net.Socket, localAddress: string, localPort: 
     readable,
     writable,
     local: { address: localAddress, port: localPort },
-    remote: { address: "fdcb:0:0:2::100", port: 51443 },
+    remote: { address: sender, port: 51443 },
   };
 }
 
+const unused = () => Promise.reject(new Error("no listener in this test"));
+
 let fetched: { method: string; pubkey: string; path: string; body?: Record<string, string> }[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  sender = GUEST;
+  // No service listens here; the senders are told apart as on a running LAN.
+  await attachAll(
+    { tcp: { listen: unused }, udp: { open: unused } },
+    ownSide({
+      pubkey: () => ALICE_KEY,
+      gatewayCidr: "10.0.2.1/24",
+      gatewayCidr6: "fdcb:0:0:2::1/64",
+    }),
+  );
   memStorage.clear();
   releaseStorage = bindTestStorage(memStorage);
   resetLocalCaForTests();
@@ -129,6 +148,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  detachAll();
   setNetWebForTests(null);
   setDocumentRendererForTests(null);
   setSelfKeyForTests(null);
@@ -281,6 +301,35 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
       { method: "GET", pubkey: ALICE_KEY, path: "/hello" },
       { method: "POST", pubkey: ALICE_KEY, path: "/submit", body: { msg: "encrypted-hello" } },
     ]);
+  });
+
+  test("over TLS too, a neighbor gets the published site and nothing else", async () => {
+    const ca = await getLocalCaPem();
+    setSelfKeyForTests(ALICE_KEY);
+    sender = NEIGHBOR;
+    await withProxyServer(443, ALICE_V6, async (port) => {
+      const request = async (servername: string, rawRequest: string) =>
+        (await httpsOverTls({ port, ca, servername, rawRequest })).response;
+      expect(
+        await request(ALICE_HOST, `GET /hello HTTP/1.1\r\nHost: ${ALICE_HOST}\r\n\r\n`),
+      ).toContain("<h1>Hello from /hello</h1>");
+      const local = "local.yore.internal";
+      const forged = `Origin: https://${local}\r\nReferer: https://${local}/\r\n`;
+      for (const raw of [
+        `GET /Home/diary.txt HTTP/1.1\r\nHost: ${local}\r\n${forged}\r\n`,
+        // No Host: the name is taken from TLS.
+        `GET /Home/diary.txt HTTP/1.1\r\n${forged}\r\n`,
+        `POST /Home/Site/book.md HTTP/1.1\r\nHost: ${local}\r\n${forged}Content-Length: 3\r\n\r\na=b`,
+      ])
+        expect(await request(local, raw)).toStartWith("HTTP/1.1 403");
+      expect(
+        await request(
+          ALICE_HOST,
+          `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+        ),
+      ).toStartWith("HTTP/1.1 403");
+    });
+    expect(fetched).toEqual([{ method: "GET", pubkey: ALICE_KEY, path: "/hello" }]);
   });
 
   test("rejects non-.yore.internal SNI before invoking HTTP proxy handler", async () => {

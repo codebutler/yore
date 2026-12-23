@@ -364,6 +364,9 @@ export interface NativeSkiaWindowOptions {
   readonly borderless?: boolean;
   readonly resizable?: boolean;
   readonly kind?: "normal" | "utility" | "menu" | "tooltip";
+  /** False: a menu that takes the pointer and leaves the keyboard where it
+   *  is. */
+  readonly takesKeyboard?: boolean;
   readonly parent?: NativeSkiaWindow;
   readonly offset?: { readonly x: number; readonly y: number };
   readonly hidden?: boolean;
@@ -2800,7 +2803,8 @@ export function createNativeSkiaFromBindings(
           (options.resizable ? 2 : 0) |
           windowKinds[kind] |
           (options.hidden ? 32 : 0) |
-          (options.seeThrough ? 64 : 0);
+          (options.seeThrough ? 64 : 0) |
+          (options.takesKeyboard === false ? 128 : 0);
         const handle = allocated(
           s.ys_window_create(
             a,

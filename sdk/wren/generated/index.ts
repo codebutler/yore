@@ -63,6 +63,7 @@ import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
 import { MODULE as m_system_mail } from "./system/mail/index.ts";
+import { MODULE as m_system_media_save } from "./system/media-save/index.ts";
 import { MODULE as m_system_midi } from "./system/midi/index.ts";
 import { MODULE as m_system_network } from "./system/network/index.ts";
 import { MODULE as m_system_nostr } from "./system/nostr/index.ts";
@@ -149,6 +150,7 @@ export const GENERATED_MODULES = [
   m_system_files,
   m_system_identity,
   m_system_mail,
+  m_system_media_save,
   m_system_midi,
   m_system_network,
   m_system_nostr,

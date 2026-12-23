@@ -1,7 +1,7 @@
 import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
-// Stateful inbound policy for packets targeting a local guest. Routing has
-// already selected the YoreNet interface; this layer decides only whether the
-// packet may cross from a remote peer into a guest subnet.
+// Stateful inbound policy for packets from a remote peer. Routing has already
+// selected the YoreNet interface; this layer decides only whether the packet
+// may cross to a local guest or to this computer itself.
 
 import type { ReachPolicy } from "../reach-policy.ts";
 import { isPortAllowed } from "../reach-policy.ts";
@@ -26,32 +26,49 @@ type Flow = { src: Uint8Array; dest: Uint8Array } & (
   | { protocol: typeof TCP; srcPort: number; destPort: number; tcpFlags: number }
 );
 
+/** Whether neighbors may reach this computer on a port. */
+export type OpenPort = (protocol: "tcp" | "udp", port: number) => boolean;
+
 type Entry = { expiresAt: number; protocol: number };
 
-export class GuestFlowTable {
+/** The connections opened from this side: what answers them may come in.
+ *
+ *  A computer has two addresses, and answers a datagram from the one its route
+ *  gives it, not always from the one that was asked. So both calls take the key
+ *  of the computer at the other end, when the address there is one of the
+ *  computer's own: a UDP answer may then come from either. */
+export class FlowTable {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly options: { maxEntries?: number; now?: () => number } = {}) {}
+  constructor(
+    private readonly options: {
+      maxEntries?: number;
+      now?: () => number;
+      tcpTtl?: number;
+      udpTtl?: number;
+    } = {},
+  ) {}
 
-  observeOutbound(packet: Uint8Array): void {
+  observeOutbound(packet: Uint8Array, computer: string | null = null): void {
     const flow = parseFlow(packet);
     if (!flow) return;
     const now = this.now();
     this.prune(now);
-    const key = reverseKey(flow);
+    const key = reverseKey(flow, computer);
     if (!key) return;
-    const ttl = flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? UDP_TTL : TCP_TTL;
+    const ttl =
+      flow.protocol === ICMPV6 ? ICMP_TTL : flow.protocol === UDP ? this.udpTtl : this.tcpTtl;
     this.entries.delete(key);
     this.entries.set(key, { protocol: flow.protocol, expiresAt: now + ttl });
     this.enforceLimit();
   }
 
-  allowsReturn(packet: Uint8Array): boolean {
+  allowsReturn(packet: Uint8Array, computer: string | null = null): boolean {
     const flow = parseFlow(packet);
     if (!flow) return false;
     const now = this.now();
     this.prune(now);
-    const key = directKey(flow);
+    const key = directKey(flow, computer);
     if (!key) return false;
     const entry = this.entries.get(key);
     if (!entry) return false;
@@ -59,11 +76,11 @@ export class GuestFlowTable {
     if (flow.protocol === ICMPV6) {
       this.entries.delete(key);
     } else if (flow.protocol === UDP) {
-      entry.expiresAt = now + UDP_TTL;
+      entry.expiresAt = now + this.udpTtl;
     } else if (flow.tcpFlags & TCP_RST) {
       this.entries.delete(key);
     } else {
-      entry.expiresAt = now + (flow.tcpFlags & TCP_FIN ? TCP_CLOSING_TTL : TCP_TTL);
+      entry.expiresAt = now + (flow.tcpFlags & TCP_FIN ? TCP_CLOSING_TTL : this.tcpTtl);
     }
     return true;
   }
@@ -75,6 +92,14 @@ export class GuestFlowTable {
   get size(): number {
     this.prune(this.now());
     return this.entries.size;
+  }
+
+  private get tcpTtl(): number {
+    return this.options.tcpTtl ?? TCP_TTL;
+  }
+
+  private get udpTtl(): number {
+    return this.options.udpTtl ?? UDP_TTL;
   }
 
   private now(): number {
@@ -106,6 +131,22 @@ export function allowsUnsolicitedGuestPacket(
   if (!flow) return false;
   if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
   return isPortAllowed(policy, flow.destPort);
+}
+
+/** Whether a neighbor may send this to this computer itself unasked: to a port
+ *  that is open to neighbors, or a ping. */
+export function allowsUnsolicitedNodePacket(packet: Uint8Array, open: OpenPort): boolean {
+  const flow = parseFlow(packet);
+  if (!flow) return false;
+  if (flow.protocol === ICMPV6) return flow.icmpType === ECHO_REQUEST;
+  return open(flow.protocol === TCP ? "tcp" : "udp", flow.destPort);
+}
+
+/** Whether this packet leaves from a port that is open to neighbors. */
+export function isFromOpenPort(packet: Uint8Array, open: OpenPort): boolean {
+  const flow = parseFlow(packet);
+  if (!flow || flow.protocol === ICMPV6) return false;
+  return open(flow.protocol === TCP ? "tcp" : "udp", flow.srcPort);
 }
 
 function parseFlow(packet: Uint8Array): Flow | null {
@@ -150,20 +191,24 @@ function parseFlow(packet: Uint8Array): Flow | null {
   return null;
 }
 
-function directKey(flow: Flow): string | null {
+function directKey(flow: Flow, computer: string | null): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REPLY) return null;
     return `${String(ICMPV6)}|${hex(flow.src)}|${hex(flow.dest)}|${String(flow.identifier)}`;
   }
-  return `${String(flow.protocol)}|${hex(flow.src)}:${String(flow.srcPort)}|${hex(flow.dest)}:${String(flow.destPort)}`;
+  return `${String(flow.protocol)}|${farEnd(flow, flow.src, computer)}:${String(flow.srcPort)}|${hex(flow.dest)}:${String(flow.destPort)}`;
 }
 
-function reverseKey(flow: Flow): string | null {
+function reverseKey(flow: Flow, computer: string | null): string | null {
   if (flow.protocol === ICMPV6) {
     if (flow.icmpType !== ECHO_REQUEST) return null;
     return `${String(ICMPV6)}|${hex(flow.dest)}|${hex(flow.src)}|${String(flow.identifier)}`;
   }
-  return `${String(flow.protocol)}|${hex(flow.dest)}:${String(flow.destPort)}|${hex(flow.src)}:${String(flow.srcPort)}`;
+  return `${String(flow.protocol)}|${farEnd(flow, flow.dest, computer)}:${String(flow.destPort)}|${hex(flow.src)}:${String(flow.srcPort)}`;
+}
+
+function farEnd(flow: Flow, address: Uint8Array, computer: string | null): string {
+  return flow.protocol === UDP && computer !== null ? `computer ${computer}` : hex(address);
 }
 
 function read16(bytes: Uint8Array, offset: number): number {

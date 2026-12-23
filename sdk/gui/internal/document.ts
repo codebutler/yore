@@ -31,6 +31,9 @@ export interface DocumentHost {
   changed(value: JsonValue, label: string): void;
   /** Mark it edited with no change to the value. */
   markEdited(): void;
+  /** True for a file the program only views (the kind's content is `"view"`):
+   *  `set` is refused, whoever is connected. */
+  readonly viewOnly?: boolean;
   /** Write it now. */
   save(): Promise<void>;
   /** Where its YoreLink sharing is. */
@@ -62,7 +65,7 @@ export interface DocumentShare {
   readonly role: string;
   /** "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "". */
   readonly state: string;
-  /** Whether `set` may change it now: false for a peer until the host is there. */
+  /** Whether `set` may change it now: false for a peer until the host is there, and for a file the program only views. */
   readonly editable: boolean;
   /** The host's screen name, once they have proved who they are ("" before). */
   readonly hostName: string;
@@ -137,7 +140,8 @@ export function documentOf(window: Window): WindowDocument | null {
  * file's content — text, or a Map/List for a JSON document — and `set`
  * replaces it as one step of the window's Undo history, marks it edited and
  * saves it. Drafts, Save…, rename, the recent-files list and the close
- * prompt are the desktop's own.
+ * prompt are the desktop's own. An app that only views files (its content is
+ * `view`) has no `value`: the form reads the file itself, by `document.path`.
  *
  * @example
  * ```wren
@@ -211,7 +215,8 @@ export class WindowDocument {
     return this.#host.edited();
   }
 
-  /** The content: text, or a Map/List for a JSON document. */
+  /** The content: text, or a Map/List for a JSON document. Null for a file
+   *  the program only views: it reads the file itself, by `path`. */
   get value(): JsonValue {
     return this.#value;
   }
@@ -238,6 +243,8 @@ export class WindowDocument {
    * ```
    */
   set(value: JsonValue, label = "Edit"): void {
+    if (this.#host.viewOnly)
+      throw new Error("This document is only viewed: the app never writes its file.");
     if (!this.#host.shareState().editable)
       throw new Error("This document is read only until its host is connected.");
     this.#replace(value, true);
@@ -277,7 +284,7 @@ export class WindowDocument {
     return this.#host.shareState().sharing;
   }
 
-  /** Whether `set` may change it now: false for a peer until the host is there, and after they leave. */
+  /** Whether `set` may change it now: false for a peer until the host is there, and after they leave; always false for a file the program only views. */
   get editable(): boolean {
     return this.#host.shareState().editable;
   }

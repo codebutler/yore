@@ -1,5 +1,6 @@
 import { defined as checkedInvariant } from "../invariants.ts";
 import {
+  CREDIT_TEXT_FIELDS,
   DEFAULT_APP_SPEC,
   PROJECT_VERSION,
   STARTUP_MAIN,
@@ -13,6 +14,7 @@ import {
 } from "./project-read.ts";
 export {
   APP_KINDS,
+  CREDIT_TEXT_FIELDS,
   DEFAULT_APP_SPEC,
   EXPORT_FORMATS,
   PROJECT_VERSION,
@@ -92,6 +94,7 @@ export {
 // rename checks against. Controls, commands and popups belong to their form (M2):
 // each is a getter on the form's run class, unique on that form only.
 
+import type { AppCredit } from "../../system/apps.ts";
 import type { TypingLevel } from "../language/types.ts";
 import { findClass, outline, renameFormClass } from "./code-model.ts";
 import {
@@ -175,6 +178,12 @@ export interface AppFileAction {
   readonly icon: string;
   /** The files it is offered on: any of these matchers. */
   readonly match: readonly AppFileMatch[];
+  /** Chosen while the app is not running, it runs in the background: the
+   *  program starts without its startup object (no window, no Open dialog),
+   *  hears the action, and ends once its handler is done and no window it
+   *  opened is left. A module subscribes `Program.onFileAction` as the
+   *  program loads. Absent: the app starts as a launch does. */
+  readonly background?: true;
 }
 
 /** What a made app declares to the system (the registry row's optional
@@ -196,6 +205,9 @@ export interface AppSpec {
   readonly opens: readonly string[];
   /** File-name extensions (no dot) it opens. */
   readonly openExts: readonly string[];
+  /** Extensions it can open but is not the default for: it is offered for
+   *  them in Open With only (the registry's `secondaryOpens`). */
+  readonly openWithExts: readonly string[];
   /** Rows it adds to matching files' right-click menus. */
   readonly fileActions: readonly AppFileAction[];
   /** Rows it adds to the desktop's New ▸ menu. */
@@ -216,6 +228,8 @@ export interface AppSpec {
   /** A document app (G7): the form that shows one file per window, and the
    *  files it makes. null: not a document app. */
   readonly document: DocumentSpec | null;
+  /** The components it is built on, shown in its About dialog. */
+  readonly credits: readonly AppCreditSpec[];
   /** The apps one project registers as when it ships with the desktop (a
    *  wallpaper on the desktop and the same project in a window): each its own id,
    *  kind and Start-menu place, each started at its own form. Empty: the
@@ -223,6 +237,11 @@ export interface AppSpec {
    *  packages, verbs, events) are its first `app` entry's. */
   readonly entries: readonly AppEntry[];
 }
+
+/** One credit: a component's name in the desktop's own catalog
+ *  (sdk/system/apps/credits.ts: its notice and licence files), or the credit
+ *  itself, with a native manifest's fields. */
+export type AppCreditSpec = string | AppCredit;
 
 /** One app a project registers as (`AppSpec.entries`). Which form started
  *  is how the program knows which one it is running as. */
@@ -240,8 +259,9 @@ export interface AppEntry {
   readonly startup: string;
 }
 
-/** How a document's file holds its content. */
-export type DocumentContent = "text" | "json";
+/** What a document is to its form: its file's content as text or JSON, or a
+ *  file the form only views (it reads the file itself, by its path). */
+export type DocumentContent = "text" | "json" | "view";
 
 /** The app's `document` block (Project Properties ▸ App ▸ Document). */
 export interface DocumentSpec {
@@ -251,7 +271,9 @@ export interface DocumentSpec {
   /** Names the Documents folder's `<label>` folder (where its files are
    *  saved) and the recent-files list. */
   readonly label: string;
-  /** The VFS record type of its files (the app opens it). */
+  /** The VFS record type of its files (the app opens it). "" for content
+   *  `view`: its files are the ones the app opens by extension (`openExts`
+   *  and `openWithExts`). */
   readonly type: string;
   /** The files' icon (a glyph name, no `px-`); "" for the app's. */
   readonly icon: string;
@@ -261,6 +283,14 @@ export interface DocumentSpec {
   readonly share: boolean;
   /** The document menu's Export ▸ rows (G7.2): format ids, `md`, `html`… */
   readonly exports: readonly string[];
+}
+
+/** The extensions of the files a view-only document app shows: the ones it
+ *  opens and the ones it is offered for in Open With. Empty for an app that
+ *  makes its documents. */
+export function viewedExts(spec: AppSpec): readonly string[] {
+  if (spec.document?.content !== "view") return [];
+  return [...new Set([...spec.openExts, ...spec.openWithExts])];
 }
 
 /** Whether exporting `format` needs the program's `Exports.<format>(value)`,
@@ -328,7 +358,17 @@ export function fileActionRecord(action: AppFileAction): YamlRecord {
     label: action.label,
     ...(action.icon ? { icon: action.icon } : {}),
     match: action.match.length === 1 && only ? matcher(only) : action.match.map(matcher),
+    ...(action.background ? { background: true } : {}),
   };
+}
+
+/** A credit as stored: its set fields, in one order. */
+function creditRecord(credit: AppCreditSpec): string | YamlRecord {
+  if (typeof credit === "string") return credit;
+  const out: { [key: string]: YamlValue } = {};
+  for (const key of CREDIT_TEXT_FIELDS) if (credit[key]) out[key] = credit[key];
+  if (credit.licenseFiles?.length) out.licenseFiles = [...credit.licenseFiles];
+  return out;
 }
 
 /** Whether two specs say the same thing. */
@@ -344,6 +384,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.scheme) out.scheme = spec.scheme;
   if (spec.opens.length) out.opens = [...spec.opens];
   if (spec.openExts.length) out.openExts = [...spec.openExts];
+  if (spec.openWithExts.length) out.openWithExts = [...spec.openWithExts];
   if (spec.fileActions.length) out.fileActions = spec.fileActions.map(fileActionRecord);
   if (spec.creates.length)
     out.creates = spec.creates.map((c) => ({
@@ -374,13 +415,14 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
     out.document = {
       form: d.form,
       label: d.label,
-      type: d.type,
+      ...(d.type ? { type: d.type } : {}),
       ...(d.icon ? { icon: d.icon } : {}),
       ...(d.content !== "text" ? { content: d.content } : {}),
       ...(d.share ? { share: true } : {}),
       ...(d.exports.length ? { exports: [...d.exports] } : {}),
     };
   }
+  if (spec.credits.length) out.credits = spec.credits.map(creditRecord);
   if (spec.entries.length)
     out.entries = spec.entries.map((e) => ({
       id: e.id,

@@ -114,6 +114,7 @@ function makeNinePClientPair(destAddr: string) {
     port: PEER_NINEP_PORT,
     protocol: "9p",
     destAddr,
+    ownSide: true,
     socket: {
       readable: c2s,
       writable: s2c,

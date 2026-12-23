@@ -12,13 +12,12 @@ import {
   setDocumentRendererForTests,
   setAppLinkHandlerForTests,
 } from "./proxy.ts";
-import { answerPeerPage } from "./answers.ts";
-import { PAGE_FAILED } from "../protocol.ts";
-import { YoreError } from "../../../std/errors.ts";
 import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { PAGE_FAILED } from "../protocol.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
@@ -73,6 +72,7 @@ function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => s
       port: 80,
       protocol: "http",
       destAddr,
+      ownSide: true,
       socket: { readable: d.readable, writable: d.writable },
     },
   };
@@ -150,11 +150,10 @@ test("page fetching awaits an injected asynchronous network hook", async () => {
   expect(out()).toContain("network ready");
 });
 
-test("who asks through the gateway is not told why a page failed", async () => {
+test("only this computer's own side is told why a page failed", async () => {
+  const why = "Line 3: no variable named secretPlan";
   const fail = () =>
-    Promise.reject(
-      new YoreError("The script in this page did not run. Line 3: secretPlan.", "ERENDER"),
-    );
+    Promise.reject(new YoreError(`The script in this page did not run. ${why}.`, "ERENDER"));
   setNetWebForTests({
     ensureNetworkForBrowse() {},
     fetchPage: fail,
@@ -162,19 +161,14 @@ test("who asks through the gateway is not told why a page failed", async () => {
     fetchHead: fail,
     getServers: () => servers,
   });
-  for (const method of ["GET", "POST"]) {
-    const { conn, out } = connFor(`${method} / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+  for (const ownSide of [true, false]) {
+    const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+    conn.ownSide = ownSide;
     await handleConnection(conn);
     expect(out()).toContain("HTTP/1.1 500");
-    expect(out()).toContain(PAGE_FAILED);
-    expect(out()).not.toContain("secretPlan");
+    expect(out().includes("secretPlan")).toBe(ownSide);
+    expect(out().includes(PAGE_FAILED)).toBe(!ownSide);
   }
-  // This computer's own browser is.
-  const web = { fetchPage: fail, fetchPost: fail, fetchHead: fail };
-  const asked = { path: "/", method: "GET", query: {}, body: new Uint8Array() };
-  const own = await answerPeerPage(web, MY_KEY, asked, (html) => html, true);
-  expect(own.status).toBe(500);
-  expect(own.body).toContain("secretPlan");
 });
 
 test("app-scheme links dispatch without replacing the peer page", async () => {
@@ -470,4 +464,39 @@ describe("friendly HTTP hosts", () => {
     expect(fetched).toEqual([]);
     expect(out()).toContain("Surf directory");
   });
+});
+
+test("another computer's links and forms are not looked up or sent on for it", async () => {
+  const looked: string[] = [];
+  setNetWebForTests({
+    ensureNetworkForBrowse() {
+      looked.push("network");
+    },
+    fetchPage: () => Promise.reject(new Error("not asked for")),
+    fetchPost: () => Promise.reject(new Error("not asked for")),
+    fetchHead: () => Promise.reject(new Error("not asked for")),
+    getServers() {
+      looked.push("servers");
+      return servers;
+    },
+  });
+  const site = encodeURIComponent(`yore://${OTHER_KEY}/page`);
+  for (const path of [
+    `/.yore/open/${site}`,
+    `/.yore/submit/${site}`,
+    `/.yore/open/${encodeURIComponent("mail:compose")}`,
+    "/.yore/open/",
+    "/.yore/submit",
+  ])
+    for (const method of ["GET", "HEAD", "POST"]) {
+      const { conn, out } = connFor(
+        `${method} ${path} HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`,
+        MY_V6,
+      );
+      conn.ownSide = false;
+      await handleConnection(conn);
+      expect(out()).toStartWith("HTTP/1.1 403");
+      expect(out()).not.toContain("location");
+    }
+  expect(looked).toEqual([]);
 });

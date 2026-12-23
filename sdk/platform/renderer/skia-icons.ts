@@ -106,8 +106,10 @@ export class SkiaIcons {
       const pending = this.#loading.get(asset);
       if (pending) return pending;
       if (this.#masks.has(asset)) return Promise.resolve();
-      const task = this.#masks
-        .set(asset, asset)
+      const job = this.#masks.set(asset, asset);
+      // Loaded for another window: it is drawn from now on.
+      if (this.#masks.isReady(asset)) return Promise.resolve();
+      const task = job
         .then((result) => {
           if (result.state === "error") {
             this.#masks.delete(asset);
@@ -228,9 +230,13 @@ export class SkiaIcons {
     if (this.#disposed) throw new Error("Icon painter is disposed");
     if (!luminance && asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
       if (!this.#masks.has(asset) && !this.#failed.has(asset)) {
-        this.#noteBlank(canvas, asset, rect);
         void this.load(asset).catch(() => {});
-      } else this.#masks.draw(asset, canvas, rect, color);
+        if (!this.#masks.isReady(asset)) {
+          this.#noteBlank(canvas, asset, rect);
+          return;
+        }
+      }
+      this.#masks.draw(asset, canvas, rect, color);
       return;
     }
     const artwork = this.#artwork.get(asset);

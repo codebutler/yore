@@ -59,6 +59,8 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
       inputs.editing(editor.id, { input: { type: "command", action: { type: "open-search" } } }),
     );
     const popup = host.renderer.mounts[1];
+    // Its fields are typed in.
+    expect(popup.root.state.interactions.keysWithOpener).toBe(false);
     const nodes = walk(popup.root);
     const fields = nodes.filter((node) => node.kind === "text-field");
     expect(fields.map((node) => node.state.semantics.label)).toEqual(["Find", "Replace with"]);
@@ -101,6 +103,8 @@ test("find chrome uses independently owned toolkit fields and does not put IME i
       'find chrome uses independently owned toolkit fields and does not put IME into the document requires walk(completion.root).find((node) => node.state.semantics.role === "listbox")',
     );
     expect(list).toBeDefined();
+    // The editor is typed in while it is open.
+    expect(completion.root.state.interactions.keysWithOpener).toBe(true);
     expect(widgetKernel(editor).state.semantics.controls).toBe(list.id);
     expect(widgetKernel(editor).state.semantics.activeDescendant).toBeDefined();
     await show(inputs.editing(editor.id, { input: { type: "completion", action: "close" } }));

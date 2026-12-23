@@ -154,6 +154,16 @@ export function deliverIntent(program: Program, intent: ProgramIntent): void {
   for (const listener of Array.from(listeners)) listener(intent);
 }
 
+/** The intents of `kind` no listener has heard yet, oldest first. */
+export function waitingIntents<K extends IntentKind>(
+  program: Program,
+  kind: K,
+): Extract<ProgramIntent, { kind: K }>[] {
+  return read(program).pending.filter(
+    (i): i is Extract<ProgramIntent, { kind: K }> => i.kind === kind,
+  );
+}
+
 /** Listen for one kind of launch until `signal` aborts. Intents of that
  *  kind that waited for a listener are heard at once, in order. */
 export function listenForIntents(

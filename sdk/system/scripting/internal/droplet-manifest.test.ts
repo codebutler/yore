@@ -17,6 +17,7 @@ import {
   MADE_APP_ICON,
   isRegistrableDroplet,
 } from "./droplet-manifest.ts";
+import { CREDITS } from "../../apps/credits.ts";
 
 describe("dropletStem", () => {
   test("strips .wren", () => {
@@ -352,6 +353,24 @@ describe("Make App records", () => {
           match: [{ ext: "ics", under: "/Neighbors" }],
         },
       ],
+    });
+  });
+
+  test("Open With extensions become secondaryOpens, credits the registry's", () => {
+    const own = { name: "tinylib", license: "MIT", licenseText: "Do as you like." };
+    expect(
+      madeAppRegistryFields(
+        {
+          openExts: ["zip"],
+          openWithExts: ["iso", "img"],
+          credits: ["libarchive", own, "no-such-library", { name: "unlicensed" }],
+        },
+        "unpacker",
+      ),
+    ).toEqual({
+      openExts: ["zip"],
+      secondaryOpens: [{ type: "file", ext: ["iso", "img"] }],
+      credits: [CREDITS.libarchive, own],
     });
   });
 

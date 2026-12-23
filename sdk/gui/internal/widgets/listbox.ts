@@ -100,7 +100,7 @@ export class Listbox extends Widget {
       .opacity(0)
       .noPointer()
       .semantics({ role: "listbox" })
-      .interactions({ outsidePress: true });
+      .interactions({ outsidePress: true, keysWithOpener: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
     this.onOutsidePressEvent((event) => {
       let kept = false;

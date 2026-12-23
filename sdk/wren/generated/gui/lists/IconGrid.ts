@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { FileTile } from "./FileTile.ts";
+import { IconGridFile } from "./IconGridFile.ts";
 import { IconGridOpenEvent } from "./IconGridOpenEvent.ts";
 import { IconGridPoint } from "./IconGridPoint.ts";
 import { IconGridSelectionChangeEvent } from "./IconGridSelectionChangeEvent.ts";
@@ -24,13 +25,47 @@ export const IconGrid = defineClass("IconGrid", {
       wren: { get: "return this.getTileWidth()", set: "this.tileWidth(value)" },
       reads: t.num,
     }),
+    fileTiles: prop(
+      t.optional(
+        t.list(
+          t.record(
+            {
+              icon: t.optional(t.string),
+              picture: t.optional(t.string),
+              title: t.string,
+              id: t.string,
+              selected: t.optional(t.bool),
+              selectable: t.optional(t.bool),
+              dimmed: t.optional(t.bool),
+              isAlias: t.optional(t.bool),
+              isShared: t.optional(t.bool),
+              syncing: t.optional(t.enum(["up", "down"])),
+            },
+            "IconGridFile",
+          ),
+        ),
+      ),
+      "Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.",
+      {
+        wren: { get: "return this.getFileTiles()", set: "this.fileTiles(value)" },
+        bind: "bindFileTiles",
+        reads: t.list(t.value(IconGridFile)),
+        docs: 'Giving the same files again, in the same order, keeps their tiles: a new\ntitle, picture or syncing badge is drawn in place, so a better icon can\narrive later. Any other change starts again at the top. The selected\nfiles stay selected while they are there. Only the tiles near the view\nexist, so a long list is cheap.\n\n```wren\nimport "gui/lists" for IconGrid\nvar grid = IconGrid.new()\ngrid.fileTiles = [{"id": "a", "title": "Notes.txt"}, {"id": "b", "title": "Music", "icon": "folder"}]\ngrid.value = ["b"]\nSystem.print(grid.value) //> [b]\n```',
+      },
+    ),
     value: prop(
-      t.list(t.string),
+      t.optional(t.list(t.string)),
       "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
       {
         wren: { get: "return this.getValue()", set: "this.value(value)" },
+        bind: "bindValue",
         reads: t.list(t.string),
       },
+    ),
+    arrowKeys: prop(
+      t.bool,
+      "Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).",
+      { wren: { get: "return this.isArrowKeys()", set: "this.arrowKeys(value)" }, reads: t.bool },
     ),
     empty: prop(t.string, 'The note shown while it has no tiles ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
@@ -122,6 +157,70 @@ export const IconGrid = defineClass("IconGrid", {
       t.handle(FileTile),
       "Adds a file's tile — its `glyph` (a plain file's when null) over its name, with the alias, shared and syncing badges — and returns it (to update its badges, give it a better glyph, or rename it).",
     ),
+    fileTiles: method(
+      {
+        list: t.optional(
+          t.list(
+            t.record(
+              {
+                icon: t.optional(t.string),
+                picture: t.optional(t.string),
+                title: t.string,
+                id: t.string,
+                selected: t.optional(t.bool),
+                selectable: t.optional(t.bool),
+                dimmed: t.optional(t.bool),
+                isAlias: t.optional(t.bool),
+                isShared: t.optional(t.bool),
+                syncing: t.optional(t.enum(["up", "down"])),
+              },
+              "IconGridFile",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: 'Giving the same files again, in the same order, keeps their tiles: a new\ntitle, picture or syncing badge is drawn in place, so a better icon can\narrive later. Any other change starts again at the top. The selected\nfiles stay selected while they are there. Only the tiles near the view\nexist, so a long list is cheap.\n\n```wren\nimport "gui/lists" for IconGrid\nvar grid = IconGrid.new()\ngrid.fileTiles = [{"id": "a", "title": "Notes.txt"}, {"id": "b", "title": "Music", "icon": "folder"}]\ngrid.value = ["b"]\nSystem.print(grid.value) //> [b]\n```',
+      },
+    ),
+    getFileTiles: method(
+      {},
+      t.list(t.value(IconGridFile)),
+      "The files shown (`fileTiles`); empty when the tiles were added one by one.",
+    ),
+    bindFileTiles: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                icon: t.optional(t.string),
+                picture: t.optional(t.string),
+                title: t.string,
+                id: t.string,
+                selected: t.optional(t.bool),
+                selectable: t.optional(t.bool),
+                dimmed: t.optional(t.bool),
+                isAlias: t.optional(t.bool),
+                isShared: t.optional(t.bool),
+                syncing: t.optional(t.enum(["up", "down"])),
+              },
+              "IconGridFile",
+            ),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal of the files shown (see `fileTiles`).",
+      {
+        wren: 'Signal.bind_(this, "fileTiles", signal) {|v| this.fileTiles(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     tileWidget: method(
       { id: t.string },
       t.optional(t.handle(Widget)),
@@ -133,7 +232,7 @@ export const IconGrid = defineClass("IconGrid", {
       "Brings an item into view before acting on its content (for example, inline rename).",
     ),
     value: method(
-      { ids: t.list(t.string) },
+      { list: t.optional(t.list(t.string)) },
       t.void,
       "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
       { fluent: true, nowait: true },
@@ -143,11 +242,27 @@ export const IconGrid = defineClass("IconGrid", {
       t.list(t.string),
       "The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`).",
     ),
+    bindValue: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "Follows a signal of the selected tiles' ids (see `value`).",
+      {
+        wren: 'Signal.bind_(this, "value", signal) {|v| this.value(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     selectedIds: method(
       {},
       t.list(t.string),
       "The selected tiles' ids, in the order they were added.",
     ),
+    arrowKeys: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).",
+      { fluent: true, nowait: true },
+    ),
+    isArrowKeys: method({}, t.bool, "Whether the grid works its own keys (`arrowKeys`)."),
     handleKey: method(
       {
         input: t.record(

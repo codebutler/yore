@@ -87,10 +87,13 @@ test("standalone Glyphs ships without the desktop", async () => {
 // the desktop, not that floor. Measured again at 800 on 2026-12-14 (the
 // desktop-leak test above still passing): ordinary growth since 2026-12-04,
 // the last of it Form folding into Window (#2814) and the native turn watch
-// (#2811). The bound moved to 850, keeping the same headroom.
-test("standalone Glyphs carries fewer than 850 files", async () => {
+// (#2811). The bound moved to 850, keeping the same headroom. Measured again
+// at 850 on 2026-12-23 (the leak test still passing; main had 832): native
+// canvas workers, screens and drives, and moving and renaming real files. The
+// bound moved to 900.
+test("standalone Glyphs carries fewer than 900 files", async () => {
   const { files } = await appGraph("glyphs", { bun: true });
-  expect(files.length).toBeLessThan(850);
+  expect(files.length).toBeLessThan(900);
 }, 60_000);
 
 // The Wrench form apps carry the Wren VM, the form runtime and the generated

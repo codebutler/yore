@@ -2,7 +2,7 @@
 // widget; this module owns formulas, persistence, history, collaboration, and
 // application-shaped image records. No app DOM or renderer internals leak here.
 
-import { documentSaves, isDocumentBody } from "../../sdk/system/documents/saves.ts";
+import { documentSaves, holdsDocument } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import {
   Menu,
@@ -472,7 +472,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       const reading =
         id == null ? Promise.reject(new TypeError("Sheet document has no file id")) : readById(id);
       const rec = await reading;
-      if (!isDocumentBody(rec.body)) throw new TypeError("The file holds no spreadsheet");
+      if (!holdsDocument(rec)) throw new TypeError("The file holds no spreadsheet");
       file = rec;
       entry.state = normalizeState(JSON.parse(rec.body || emptyBodyJson()));
     } catch (err) {

@@ -26,13 +26,31 @@ class AddressField is Widget {
   // Shows another address (what is being typed stays).
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
-  // Sets the crumbs the address reads as, first to last. An empty list goes
-  // back to the default, the parts of a slash path.
+  // Sets the crumbs the address reads as, first to last. An empty list (or
+  // null) goes back to the default, the parts of a slash path.
   crumbs as List(of AddressCrumb)
 
-  // Sets the crumbs the address reads as, first to last. An empty list goes
-  // back to the default, the parts of a slash path.
-  crumbs=(value as List(of AddressCrumb))
+  // Sets the crumbs the address reads as, first to last. An empty list (or
+  // null) goes back to the default, the parts of a slash path.
+  crumbs=(value as List(of AddressCrumb) or Null or Signal(of List(of AddressCrumb) or Null) or Computed(of List(of AddressCrumb) or Null) or (Fn() as List(of AddressCrumb) or Null))
+
+  // Names the field for a screen reader while an address is typed.
+  fieldLabel as String
+
+  // Names the field for a screen reader while an address is typed.
+  fieldLabel=(value as String)
+
+  // The tooltip of the button that starts typing.
+  typeLabel as String
+
+  // The tooltip of the button that starts typing.
+  typeLabel=(value as String)
+
+  // The tooltip of the button that goes back to the crumbs.
+  browseLabel as String
+
+  // The tooltip of the button that goes back to the crumbs.
+  browseLabel=(value as String)
 
   // Sets the text typing starts from, when it is not the address itself (a
   // peer's key behind a friendly name). Empty goes back to the address.
@@ -65,12 +83,37 @@ class AddressField is Widget {
   // Follows a signal of the address (see `value`).
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as AddressField
 
-  // Sets the crumbs the address reads as, first to last. An empty list goes
-  // back to the default, the parts of a slash path.
+  // Sets the crumbs the address reads as, first to last. An empty list (or
+  // null) goes back to the default, the parts of a slash path.
+  crumbs() as AddressField
+
+  // Sets the crumbs the address reads as, first to last. An empty list (or
+  // null) goes back to the default, the parts of a slash path.
   crumbs(list as List(of AddressCrumb)) as AddressField
 
   // The crumbs shown, first to last.
   getCrumbs() as List(of AddressCrumb)
+
+  // Follows a signal of the crumbs (see `crumbs`).
+  bindCrumbs(signal as Signal(of List(of AddressCrumb)) or Computed(of List(of AddressCrumb)) or (Fn() as List(of AddressCrumb))) as AddressField
+
+  // Names the field for a screen reader while an address is typed.
+  fieldLabel(text as String) as AddressField
+
+  // The field's name while an address is typed (`fieldLabel`).
+  getFieldLabel() as String
+
+  // The tooltip of the button that starts typing.
+  typeLabel(text as String) as AddressField
+
+  // The tooltip of the button that starts typing (`typeLabel`).
+  getTypeLabel() as String
+
+  // The tooltip of the button that goes back to the crumbs.
+  browseLabel(text as String) as AddressField
+
+  // The tooltip of the button that goes back to the crumbs (`browseLabel`).
+  getBrowseLabel() as String
 
   // Sets the text typing starts from, when it is not the address itself (a
   // peer's key behind a friendly name). Empty goes back to the address.

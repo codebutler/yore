@@ -15,6 +15,7 @@ import {
   hasMainRun,
   projectSource,
   selfPlacingUserControl,
+  viewedExts,
   type ProjectDoc,
   type ProjectSource,
 } from "./project-model.ts";
@@ -206,7 +207,14 @@ export async function prepareProgram(
       boot: bootSource(forms, parts, named),
       answers: verbsSource(verbs.values(), exports.values()),
       documents:
-        docSpec && docForm ? documentsSource(docSpec, docForm.id, project.project.app.scheme) : "",
+        docSpec && docForm
+          ? documentsSource(
+              docSpec,
+              docForm.id,
+              project.project.app.scheme,
+              viewedExts(project.project.app),
+            )
+          : "",
       startup: {
         followup:
           start.kind === "application" && docForm && !documentStartup

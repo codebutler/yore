@@ -294,13 +294,15 @@ class Image is Widget {
   // Sets the text that describes the picture.
   alt=(value as String)
 
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit as "contain" or "cover" or "fill"
+  // Sets how the picture fills the widget: "contain" (all of it shows, as
+  // large as fits), "scale-down" (the same, but never larger than the picture
+  // itself), "cover" (it fills, cropped) or "fill" (it stretches).
+  fit as "contain" or "scale-down" or "cover" or "fill"
 
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit=(value as "contain" or "cover" or "fill" or Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))
+  // Sets how the picture fills the widget: "contain" (all of it shows, as
+  // large as fits), "scale-down" (the same, but never larger than the picture
+  // itself), "cover" (it fills, cropped) or "fill" (it stretches).
+  fit=(value as "contain" or "scale-down" or "cover" or "fill" or Signal(of "contain" or "scale-down" or "cover" or "fill") or Computed(of "contain" or "scale-down" or "cover" or "fill") or (Fn() as "contain" or "scale-down" or "cover" or "fill"))
 
   // Sets the picture's address (null: none).
   source() as Image
@@ -339,15 +341,16 @@ class Image is Widget {
   // The text that describes the picture ("" for none).
   getAlt() as String
 
-  // Sets how the picture fills the widget: "contain" (all of it shows),
-  // "cover" (it fills, cropped) or "fill" (it stretches).
-  fit(value as "contain" or "cover" or "fill") as Image
+  // Sets how the picture fills the widget: "contain" (all of it shows, as
+  // large as fits), "scale-down" (the same, but never larger than the picture
+  // itself), "cover" (it fills, cropped) or "fill" (it stretches).
+  fit(value as "contain" or "scale-down" or "cover" or "fill") as Image
 
   // How the picture fills the widget ("contain" where none was set).
-  getFit() as "contain" or "cover" or "fill"
+  getFit() as "contain" or "scale-down" or "cover" or "fill"
 
   // Follows a signal with how the picture fills the widget.
-  bindFit(signal as Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill")) as Image
+  bindFit(signal as Signal(of "contain" or "scale-down" or "cover" or "fill") or Computed(of "contain" or "scale-down" or "cover" or "fill") or (Fn() as "contain" or "scale-down" or "cover" or "fill")) as Image
 
   // Follows a signal with the picture's address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as Image

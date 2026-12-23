@@ -846,6 +846,8 @@ export interface WidgetRoot {
   pressWindowAction(action: "default" | "cancel"): boolean;
   /** True when cancellation can run a focus or editor callback. */
   cancelInput(node: WidgetNode, options?: { preserveLegacyFocus?: boolean }): boolean;
+  /** Lets go of a keyboard focus whose widget is gone, with no event for it. */
+  releaseDisposedFocus(): void;
   admitSubtrees(nodes: readonly WidgetNode[]): void;
   hasSnapshotAdmission(): boolean;
   updateCheckState(node: WidgetNode, patch: StatePatch): boolean;
@@ -2763,6 +2765,7 @@ export class WidgetNode {
       if (index >= 0) parent.childNodes.splice(index, 1);
       root?.unindexSubtree(this);
       parent.#queueChildren();
+      root?.releaseDisposedFocus();
     }
     while (this.childNodes.length) {
       const child = this.childNodes[0];
@@ -5211,6 +5214,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return mayRunCallbacks;
   }
 
+  /** A disposed widget had the keyboard: nothing has it now, and keys go to
+   *  the window again. The renderer's own report comes with the next frame,
+   *  for a widget this root no longer knows. */
+  releaseDisposedFocus(): void {
+    const scope = this.#inputScope;
+    const owner = scope?.focus.current();
+    if (!scope || owner?.root !== this || this.#find(owner.id)) return;
+    this.#commitFocus(scope.focus.observe(owner, false));
+  }
+
   #ownsFocusRelease(token: number): boolean {
     return this.#focusRelease?.token === token;
   }
@@ -5308,6 +5321,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   };
 
   focusEligible = (id: WidgetId): boolean => {
+    // Suggestions for a field: it keeps the focus while one is picked.
+    if (widgetKernel(this.node).state.interactions.keysWithOpener) return false;
     const target = this.#find(id);
     return Boolean(
       target &&

@@ -176,6 +176,19 @@ test("a Slide stack round-trips: what was written is what the next open reads", 
   expect(await readFile(path, "utf8")).toBe(stack);
 });
 
+test("a document of many megabytes opens again; a stat of it brings no content", async () => {
+  // A deck with its pictures inside. Without its text Slide took it for a new
+  // one, and the next edit saved an empty deck over it.
+  const path = `${home}/Documents/Pictures`;
+  const stack = JSON.stringify({ version: 1, cards: ["x".repeat(6 * 1024 * 1024)] });
+  const id = (await fs.write(path, { type: "slide", body: stack })).id ?? "";
+  expect((await fs.readById(id)).body).toBe(stack);
+  expect((await fs.read(path)).body).toBe(stack);
+  const known = await fs.stat(path);
+  expect(known?.body).toBeUndefined();
+  expect(known?.size).toBe(stack.length);
+});
+
 test("a folder is a folder record; list sorts by name", async () => {
   const docs = `${home}/Documents`;
   await fs.writeText(`${docs}/b.txt`, "b");

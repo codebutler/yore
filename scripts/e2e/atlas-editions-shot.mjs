@@ -107,6 +107,8 @@ const map = win.getByRole("button", { name: "Map", exact: true });
 const menu = page.getByRole("menu");
 await map.click({ timeout: 10000 });
 await menu.getByText("1992 TIGER/Line", { exact: true }).waitFor({ timeout: 10000 });
+// The menu fades in and the map draws after its window: let both show.
+await page.waitForTimeout(1500);
 await page.screenshot({ path: `${OUT}/atlas-layers-editions.png` });
 
 // 2. Pick a history year without roads, then mount and render the 1992 edition.

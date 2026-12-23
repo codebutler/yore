@@ -12,6 +12,7 @@
 
 import {
   list as vfsList,
+  readBlob as vfsReadBlob,
   stat as vfsStat,
   write as vfsWrite,
   patch as vfsPatch,
@@ -27,7 +28,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
-import { isPage, pageText } from "../../sdk/system/web/pages.ts";
+import { isPage } from "../../sdk/system/web/pages.ts";
 import { registerPageVmFactory, renderPage } from "../../sdk/system/web/render.ts";
 import { createVM } from "../../sdk/wren/index.ts";
 
@@ -231,13 +232,27 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
   return { nodes, pages };
 }
 
-// Read a page's record (for the editor to load) — null if missing.
+/** The page's record with its text as `body`, for the editor to load; null if
+ *  it is missing. One with no `body` is not text
+ *  (a picture, a page in an old encoding): an editor over it would save it
+ *  away. */
 export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    const entry = (await vfsStat(path)) as FileEntry;
-    return { ...entry, body: await pageText(entry) };
+    const record = (await vfsStat(path)) as FileEntry;
+    if (typeof record.body === "string") return record;
+    const bytes = await (await vfsReadBlob(path)).arrayBuffer();
+    return { ...record, body: utf8Text(bytes) };
   } catch {
     return null;
+  }
+}
+
+function utf8Text(bytes: ArrayBuffer): string | undefined {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\0") ? undefined : text;
+  } catch {
+    return undefined;
   }
 }
 

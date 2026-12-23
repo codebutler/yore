@@ -540,7 +540,7 @@ export interface ContentState {
   readonly glyph?: GlyphState;
   readonly imageSource?: string;
   readonly imageAlt?: string;
-  readonly imageFit?: "contain" | "cover" | "fill";
+  readonly imageFit?: "contain" | "scale-down" | "cover" | "fill";
   /** Load the picture only once it is near the view. */
   readonly imageDeferred?: boolean;
   readonly mediaType?: "audio" | "video";
@@ -821,6 +821,11 @@ export interface InteractionState {
   readonly "window-frame"?: boolean;
   readonly press?: boolean;
   readonly outsidePress?: boolean;
+  /** A floating root driven by the widget that has the focus (a list of
+   *  suggestions under a field, a hint): keys go on there, so nothing in it
+   *  ever has the focus, and where it is a window of its own, that never
+   *  takes the keyboard. */
+  readonly keysWithOpener?: boolean;
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
@@ -1355,6 +1360,9 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly document: string;
       readonly userEdit: boolean;
+      /** Set on the way to an app worker: the `documentWrites` the edit was
+       *  made on. */
+      readonly documentWrites?: number;
     }
   | {
       readonly type: "code-editor-selection";
@@ -1374,6 +1382,9 @@ export type WidgetEvent =
       readonly type: "code-editor-breakpoints-moved";
       readonly id: WidgetId;
       readonly lines: readonly number[];
+      /** Set on the way to an app worker, as for `code-editor-change`. */
+      readonly documentWrites?: number;
+      readonly breakpointWrites?: number;
     }
   /** With dataTips on: the pointer rests on an expression, or left it (null). */
   | {

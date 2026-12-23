@@ -16,6 +16,7 @@ import {
   connSurface,
   unregisterService,
 } from "./services.ts";
+import { ownSide } from "./own-side.ts";
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { CTL_PORT } from "./guest-ctl/protocol.ts";
@@ -53,6 +54,13 @@ async function readUntil(
   return buf;
 }
 
+/** This computer without a key, on the default LAN. */
+const own = ownSide({
+  pubkey: () => null,
+  gatewayCidr: "10.0.2.1/24",
+  gatewayCidr6: "fdcb:0:0:2::1/64",
+});
+
 describe("vnet services registry", () => {
   test("duplicate port registration throws; unregister frees it", () => {
     const a = registerService({ port: 7777, label: "a", onConnection() {} });
@@ -74,7 +82,7 @@ describe("vnet services registry", () => {
         seen.push(conn);
       },
     });
-    await attachAll(stack);
+    await attachAll(stack, own);
     expect(listServices().find((s) => s.port === 7801)?.listening).toBe(true);
 
     const c = await stack.tcp.connect({ host: "127.0.0.1", port: 7801 });
@@ -102,7 +110,7 @@ describe("vnet services registry", () => {
         first.push(conn);
       },
     });
-    await attachAll(stack);
+    await attachAll(stack, own);
     setServiceHandler(7802, (conn) => second.push(conn), "b");
     expect(listServices().find((s) => s.port === 7802)?.label).toBe("b");
 
@@ -140,7 +148,7 @@ describe("vnet services registry", () => {
         await datagram.reply(datagram.data);
       },
     });
-    await attachAll(stack);
+    await attachAll(stack, own);
     const status = listServices().find((s) => s.protocol === "udp" && s.port === 7803);
     expect(status).toMatchObject({ label: "UDP echo", listening: true });
 
@@ -198,7 +206,7 @@ describe("guest services over the real stack (loopback)", () => {
       notify: () => {},
     });
     expect(svc.port).toBe(CTL_PORT);
-    await attachAll(stack);
+    await attachAll(stack, own);
 
     const c = await stack.tcp.connect({ host: "127.0.0.1", port: CTL_PORT });
     const w = c.writable.getWriter();
@@ -240,7 +248,7 @@ describe("guest services over the real stack (loopback)", () => {
     const server = createNinePServer({ vfs, msize: 65536 });
     const svc = serveNinePTcp(server);
     expect(svc.port).toBe(NINEP_TCP_PORT);
-    await attachAll(stack);
+    await attachAll(stack, own);
 
     const c = await stack.tcp.connect({ host: "127.0.0.1", port: NINEP_TCP_PORT });
     const w = c.writable.getWriter();

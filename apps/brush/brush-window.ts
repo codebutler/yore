@@ -441,7 +441,10 @@ export function createBrushDriver(
       const rec = await vfs.readById(entry.id);
       onDisk = rec;
       body = rec.body || "";
-      if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
+      let blob = rec.blob instanceof Blob ? rec.blob : null;
+      // A file on a real disk says what it is, not what is in it.
+      if (!body && !blob && entry.path) blob = await vfs.readBlob(entry.path);
+      if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
     } catch (error) {
       setUnreadable(true, error);
       return;

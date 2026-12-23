@@ -198,5 +198,5 @@ export async function answerAddress(
   if (!key) return text(503, "This YoreNet site is offline or unknown.");
   if (key !== decoded(at.host) && method !== "POST")
     return sendOn(`yore://${key}${at.pathname || "/"}${at.search}${at.hash}`);
-  return answerPeerPage(web, key, asked, (html) => documents.prepare(html));
+  return answerPeerPage(web, key, asked, (html) => documents.prepare(html), true);
 }

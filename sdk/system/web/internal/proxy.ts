@@ -393,8 +393,13 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   const render = documentRendererOverride;
   await writeHttpResponse(
     conn.socket.writable,
-    await answerPeerPage(nw, key, req, (html) =>
-      render ? render(html) : webDocumentHost().prepare(html),
+    await answerPeerPage(
+      nw,
+      key,
+      req,
+      (html) => (render ? render(html) : webDocumentHost().prepare(html)),
+      // Other computers reach this too, and nothing here tells them apart.
+      false,
     ),
   );
 }

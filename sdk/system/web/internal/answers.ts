@@ -5,6 +5,7 @@
 import type { WebAssetResponse } from "../../../platform/web-document-host.ts";
 import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX } from "../document.ts";
 import { signPost } from "../post-signature.ts";
+import { PAGE_FAILED } from "../protocol.ts";
 
 export interface PageRequest {
   readonly path: string;
@@ -33,12 +34,15 @@ function postFields(body: Uint8Array): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
 }
 
-/** A page of the peer `key`; `prepare` gives it the document chrome. */
+/** A page of the peer `key`; `prepare` gives it the document chrome. The error
+ *  of a page that could not be made may say why, which is its owner's to know:
+ *  `toOwner` says that whoever asks is on this computer. */
 export async function answerPeerPage(
   web: PeerPages,
   key: string,
   { path, method, query, body }: PageRequest,
   prepare: (html: string) => string | Promise<string>,
+  toOwner: boolean,
 ): Promise<WebAssetResponse> {
   try {
     const page =
@@ -59,7 +63,8 @@ export async function answerPeerPage(
     const code =
       (err as { code?: string } | null | undefined)?.code ||
       (err instanceof Error ? err.message : String(err));
-    if (code === "ERENDER") return { status: 500, body: err instanceof Error ? err.message : code };
+    if (code === "ERENDER")
+      return { status: 500, body: toOwner && err instanceof Error ? err.message : PAGE_FAILED };
     return { status: code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503, body: code };
   }
 }

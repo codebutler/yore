@@ -12,7 +12,9 @@ import { mimeForName } from "../../files/internal/mime.ts";
 import { publicRoot, siteRoot } from "../config.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { isPage, pageText } from "../pages.ts";
+import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
+import { logRequest } from "../request-log.ts";
 import {
   isSameLocalOrigin,
   renderNoFolderPage,
@@ -196,6 +198,15 @@ async function servePage(
       });
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
+      logRequest({
+        time: Date.now(),
+        peer: "self",
+        kind: opts.method === "POST" ? KIND_POST : KIND_GET,
+        path: entry.path || opts.path,
+        ok: false,
+        error: `ERENDER: ${why}`,
+        ms: 0,
+      });
       return {
         status: 500,
         headers: { "content-type": "text/plain; charset=utf-8" },

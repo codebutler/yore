@@ -7,7 +7,7 @@ import { environmentOf } from "../../gui/environment.ts";
 import type { WebPage, WebPageEvent } from "../../platform/native/linux/webkit/engine.ts";
 import { showContextMenuAt } from "../gecko/chrome.ts";
 import { engineAddress, leadsToFiles, placeOf, shownAddress } from "./addresses.ts";
-import { failurePage } from "./failure-page.ts";
+import { failurePage, RELOAD } from "./failure-page.ts";
 import { pageSize, pasteInto, pageCanvas, type WebHost } from "./page-canvas.ts";
 
 /** How long a page another opened waits for somebody to show it. */
@@ -153,7 +153,8 @@ export async function startWebSession(
         events.console?.(event.error ? "error" : "log", event.text);
         return;
       case "outside":
-        if (!leadsToFiles(event.address)) void openOutside(event.address);
+        if (event.address === RELOAD) page.reload();
+        else if (!leadsToFiles(event.address)) void openOutside(event.address);
         else if (mayOpen(event.address)) page.load(engineAddress(event.address));
         return;
       case "downloaded":

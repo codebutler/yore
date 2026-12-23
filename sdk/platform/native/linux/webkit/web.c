@@ -1314,7 +1314,8 @@ static void perform(const Message *m, Page *page, const char **fields) {
     case DO_CLOSE: g_hash_table_remove(pages, GUINT_TO_POINTER(m->view)); break;
     case DO_LOAD: go(page, fields[0]); break;
     case DO_RELOAD:
-      if (page->flags & FLAG_CONTENT) send_to(page, webkit_web_view_get_uri(page->web));
+      // Also what a page stands in for that did not come (DO_HTML).
+      send_to(page, webkit_web_view_get_uri(page->web));
       if (n[0]) webkit_web_view_reload_bypass_cache(page->web);
       else webkit_web_view_reload(page->web);
       break;

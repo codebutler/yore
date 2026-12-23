@@ -19,6 +19,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
+| `engines/*` | A console, a game or a player, for the app that started it | `sdk/platform/native/linux/engine/` |
 
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
@@ -32,10 +33,10 @@ Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it i
 of its JavaScript, and what the apps share is most of it. A program that has a
 bundle of its own (`apps/<id>/main.mjs`) runs that instead, with Bun's JIT:
 
-- The emulators and engines, `JUST_IN_TIME` in `just-in-time.ts`, with the reason
-  for each. A compiled program has no JIT, so code it makes or reads as it runs is
-  interpreted. A few of them make code; the others have not been measured compiled. So is WebAssembly that was not compiled into it: `build-program.ts`
-  puts in every module the apps name but the engines'.
+- The emulators that are still WebAssembly, `JUST_IN_TIME` in `just-in-time.ts`,
+  with the reason for each. A compiled program has no JIT, so code it makes or
+  reads as it runs is interpreted. So is WebAssembly that was not compiled into
+  it: `build-program.ts` puts in every module the apps name but the engines'.
 - What `dev-loop.sh` has just built.
 
 The Bun is ours (`vendor/bun/build-linux.sh`): upstream's, with a flag that lets a
@@ -802,6 +803,45 @@ drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the devic
 itself. A paired device that poses as one, and knows a listed address, is heard:
 as the buttons and the touchpad such a controller has, not as letters.
 
+## Engines
+
+In a browser an engine is WebAssembly in a worker. Here it is a program, and the
+app and all of its windows stay as they are: each engine has a slot
+(`sdk/lib/internal/engine-slot.ts`) that the platform fills, the others with the
+browser's session (`shell/platforms/engines/`), Linux with its own
+(`shell/platforms/linux-app/services/`).
+
+| Program | Is | From |
+|---|---|---|
+| `libretro` | Retro's consoles, `engine/libretro.c` | Arch's own `libretro-*` packages, one for each console, installed when a game wants it: the app says which is missing |
+| `doom` | Doom, `engine/doom/` | the source its WebAssembly is built from |
+| `wasm4` | A WASM-4 cartridge, `engine/wasm4.c` | Wasmtime's C library and the console's own drawing and sound |
+| `flash` | A Flash movie, `engine/flash/` (Rust) | Ruffle's source, on Vulkan or OpenGL ES |
+| `milkdrop` | Amp's MilkDrop, `engine/milkdrop.c` | projectM's source, on OpenGL ES 3 |
+
+`build-natives.sh engines` builds them, from sources pinned by their digest, none
+of them changed. What they share is `engine.c`, which `engine.h` describes, and in
+the app `process.ts` and `sdk/lib/internal/engine-view.ts`:
+
+- One process for each game. Messages go over its input and output; its pictures
+  are in memory both have, three of them, each the engine's until it is shown and
+  again once the app has taken it. It ends when its input does, so never outlives
+  the app. One that crashes is named in the app, which goes on.
+- It is shut in before it is given anything a stranger made: no network, no other
+  program, no signal to another process (seccomp), and no file but those it is
+  given (Landlock). What a game keeps it hands to the app, which writes it where
+  the browser's build does. Only Doom writes files, its settings and saved games,
+  in a folder of its own; where the kernel's Landlock is missing or too old to
+  keep it there (before Linux 6.2) it does not start, and says why. A card's own
+  driver is loaded before.
+- A WASM-4 cartridge has the console's calls and no others, one page of memory,
+  and ten seconds for a turn. A Flash movie has no network, opens no link, and has
+  4 GB of memory and Ruffle's 15 seconds for a script.
+- Game controllers are read by the app (`sdk/platform/gamepads.ts`), for every app.
+
+A saved state is the console's own: one that the browser's build made of a NES
+game is not read here, as the core is another (its battery saves are).
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -824,7 +864,9 @@ bundle, for stock Bun.
 with no screen, in a headless Weston (`scripts/e2e/linux-desktop.ts`), and holds
 that the two frames are the same to the pixel, that a killed app takes nothing
 with it, that what is typed is in the real file, and that no partial frame
-differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
+differs from a whole one. `bun scripts/e2e/linux-engines.ts <folder of the
+engines>` runs the engines with no window: each plays, is heard, keeps what it has
+to and ends, and what is broken or hostile is named or stopped. `.github/workflows/linux-desktop.yml` runs it on
 demand.
 
 The pointer is on the hardware's cursor plane. Where there is none, or it is too
@@ -870,7 +912,6 @@ they saved with what was typed.
   desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
-- Game controllers.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside
   what is printed is refused, by name.

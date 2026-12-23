@@ -5,6 +5,7 @@ import { promiseFrom } from "../../std/promise.ts";
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { skiaColor } from "./skia-values.ts";
+import { MAX_PICTURE_PIXELS } from "./picture-limit.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -108,9 +109,6 @@ type RichTextEvent = Extract<
       | "rich-text-context-menu";
   }
 >;
-
-/** The most pixels a picture may decode to (50 megapixels: a large photo). */
-const MAX_PICTURE_PIXELS = 50_000_000;
 
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;

@@ -418,8 +418,8 @@ export const waylandWindowHost: WaylandWindowHost = {
   beginDrag(frame, pointerId, x, y) {
     windowSystem(windowOf(frame)).beginDrag(pointerId, x, y);
   },
-  joinGroup(frame, place) {
-    joinWindowGroup(windowOf(frame), place);
+  joinGroup(frame, place, covered) {
+    joinWindowGroup(windowOf(frame), place, covered);
     busEmit(TOPIC_WINDOWS_CHANGED);
   },
   mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),

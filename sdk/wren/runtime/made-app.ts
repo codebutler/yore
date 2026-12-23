@@ -579,6 +579,8 @@ export function installedAppProgram(
             text,
           ]),
         ),
+        // Nothing it runs is read from a file, its libraries included.
+        ...(shipped ? { shipped: true } : {}),
       };
     }
     const record = await stat(file);

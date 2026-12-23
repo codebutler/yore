@@ -5,8 +5,9 @@
 // A file gets one when its content is a picture (an image record, or a file
 // detected as a raster image), a movie, a PDF (its first page) or text (a
 // Page, a note, a text file — its opening lines greeked on paper). Nothing
-// is fetched from /Neighbors: a peer's folder must not pull every picture
-// over YoreNet just to be listed. Very large files are skipped too.
+// is fetched from a neighbor, wherever their folders are mounted: a peer's
+// folder must not pull every picture over YoreNet just to be listed. Very
+// large files are skipped too.
 //
 // The drawing is the host's thumbnail engine (sdk/platform/thumbnails.ts,
 // in a worker on the browser host); this module only reads the file and
@@ -26,7 +27,8 @@ import {
 } from "../../../platform/thumbnails.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
-import { readBlob, resolveAlias } from "../../files.ts";
+import { listMounts, readBlob, resolveAlias } from "../../files.ts";
+import { realPathOf } from "../../files/internal/files-binding.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
@@ -54,9 +56,16 @@ const log = (...values: unknown[]) => {
   flagLog("yore.files.thumbnailDebug", "thumbnails", ...values);
 };
 
-/** Whether a path is somewhere a thumbnail may read from. */
-export function thumbnailablePath(path: string | null | undefined): path is string {
-  return !!path && path !== "/Neighbors" && !path.startsWith("/Neighbors/");
+/** Whether the file at `path` is a neighbor's, or a link on the way leads to
+ *  one. */
+async function onNeighbor(path: string): Promise<boolean> {
+  const shared = listMounts().filter((mount) => mount.backend === "neighbors");
+  const inShared = (at: string) =>
+    shared.some((mount) => at === mount.path || at.startsWith(`${mount.path}/`));
+  // By name first: following a neighbor's path would ask the neighbor.
+  if (!shared.length || inShared(path)) return shared.length > 0;
+  const real = await realPathOf(path);
+  return real !== null && inShared(real);
 }
 
 /** The kind of thumbnail a detected MIME type gets, or null for none. */
@@ -91,6 +100,7 @@ async function openingText(path: string, count: number): Promise<string> {
 /** A movie's bytes: a host that has them without reading the file gives them
  *  whatever their size. */
 async function movieSource(path: string): Promise<ThumbnailSource | null> {
+  if (!thumbnailEngine().movies) return null;
   const source = await openReadSource(path);
   if (source instanceof Blob) return { kind: "video", bytes: source };
   await source.close();
@@ -138,7 +148,7 @@ async function pdfPage(path: string, px: number): Promise<ThumbnailSource | null
 
 async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSource | null> {
   const path = entry.path;
-  if (!thumbnailablePath(path)) return null;
+  if (!path || (await onNeighbor(path))) return null;
   const size = entry.size ?? 0;
   switch (entry.type) {
     case "image":
@@ -269,10 +279,10 @@ export async function thumbnailGlyph(
   if (!hasThumbnailEngine()) return null; // this host draws none: keep the glyph
   let target: ThumbnailEntry | null = entry;
   if (entry.type === "alias") {
-    if (!thumbnailablePath(entry.path)) return null;
+    if (!entry.path) return null;
     target = await resolveAlias(entry.path).catch(() => null);
   }
-  if (!target || !thumbnailablePath(target.path) || signal?.aborted) return null;
+  if (!target?.path || signal?.aborted) return null;
   const px = Math.max(1, Math.round(size * deviceScale()));
   const key = `${target.id ?? target.path}|${String(target.modifiedAt ?? "")}|${String(target.size ?? "")}|${String(px)}`;
   return request(

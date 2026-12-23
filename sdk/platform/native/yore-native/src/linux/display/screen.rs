@@ -22,6 +22,7 @@ use crate::linux::gl::{self, Output, Region};
 
 use super::egl::Egl;
 use super::layout::{Choice, Place};
+use super::pointer::{Area, Cursor, Painter, touches};
 use super::trouble::{Trouble, pick};
 
 /// What a connector says of the screen on it.
@@ -171,15 +172,48 @@ impl Drop for Target {
     }
 }
 
-/// The cursor as DRM wants it: premultiplied BGRA rows.
-pub struct Cursor {
-    pub pixels: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-    pub hotspot: (i32, i32),
-    /// Another picture has another number.
-    pub revision: u32,
+/// What a flip brings to a screen: the pointer somewhere else over the same
+/// picture, or another picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum News {
+    Pointer,
+    Picture,
 }
+
+/// The flip on its way to a screen, and what the one after it has to bring.
+#[derive(Default)]
+pub struct Flips {
+    sent: Option<News>,
+    owed: Option<News>,
+}
+
+impl Flips {
+    pub fn owe(&mut self, news: News) {
+        self.owed = self.owed.max(Some(news));
+    }
+
+    /// Whether there is something to send, and the screen can take it.
+    pub fn is_due(&self) -> bool {
+        self.sent.is_none() && self.owed.is_some()
+    }
+
+    fn send(&mut self) {
+        self.sent = self.owed.take();
+    }
+
+    fn land(&mut self) {
+        self.sent = None;
+    }
+
+    /// Whether a picture has yet to reach the screen: the desktop draws no
+    /// other until it has. A pointer on its way holds nothing up.
+    pub fn has_picture(&self) -> bool {
+        self.sent.max(self.owed) == Some(News::Picture)
+    }
+}
+
+/// The plane's cursor may be another program's.
+const UNKNOWN: u32 = u32::MAX;
 
 pub struct Screen {
     pub monitor: Monitor,
@@ -193,13 +227,16 @@ pub struct Screen {
     target: Target,
     surface: DrmSurface,
     device: DrmDeviceFd,
-    /// A frame is on its way to the screen.
-    pub pending: bool,
+    pub flips: Flips,
     pub trouble: Trouble,
     /// The last frame was refused for the mode it was in.
     pub mode_refused: bool,
+    /// The cursor on the hardware's plane, and its number (0: none).
     cursor: Option<BufferObject<()>>,
     cursor_revision: u32,
+    /// The pointer as it is drawn in the last picture sent: its place and its
+    /// number.
+    drawn: Option<(Area, u32)>,
 }
 
 impl Screen {
@@ -244,11 +281,12 @@ impl Screen {
             target,
             surface,
             device: drm.device_fd().clone(),
-            pending: false,
+            flips: Flips::default(),
             trouble: Trouble::default(),
             mode_refused: false,
             cursor: None,
-            cursor_revision: 0,
+            cursor_revision: UNKNOWN,
+            drawn: None,
         })
     }
 
@@ -264,13 +302,53 @@ impl Screen {
         }
     }
 
+    fn pixels(&self) -> (i32, i32) {
+        let (width, height) = self.mode.size();
+        (i32::from(width), i32::from(height))
+    }
+
+    /// The pointer that belongs in this screen's picture.
+    fn pointer(&self, cursor: Option<&Cursor>, at: (f64, f64)) -> Option<(Area, u32)> {
+        cursor
+            .map(|cursor| (cursor.area(&self.place, at), cursor.revision))
+            .filter(|(area, _)| touches(*area, self.pixels()))
+    }
+
+    /// Has the next picture drawn with `cursor` in it, or with none.
+    pub fn draw_pointer(&mut self, cursor: Option<&Cursor>, at: (f64, f64)) {
+        if self.pointer(cursor, at) != self.drawn {
+            self.flips.owe(News::Pointer);
+        }
+    }
+
     /// Draws this screen's part of the desktop's picture, `scale` pixels to a
-    /// logical one, and sends it to the hardware.
-    pub fn show(&mut self, egl: &Egl, picture: &Output, scale: f64) -> Result<(), String> {
+    /// logical one, with the pointer over it if there is one to draw, and
+    /// sends it to the hardware.
+    pub fn show(
+        &mut self,
+        egl: &Egl,
+        picture: &Output,
+        scale: f64,
+        pointer: Option<(&Painter, &Cursor, (f64, f64))>,
+    ) -> Result<(), String> {
+        self.flips.send();
+        let sent = self.send(egl, picture, scale, pointer);
+        if sent.is_err() {
+            self.flips.land();
+        }
+        sent
+    }
+
+    fn send(
+        &mut self,
+        egl: &Egl,
+        picture: &Output,
+        scale: f64,
+        pointer: Option<(&Painter, &Cursor, (f64, f64))>,
+    ) -> Result<(), String> {
         egl.make_current(Some(self.target.surface))?;
         let pixels = |value: i32| (f64::from(value) * scale).round() as i32;
-        let (width, height) = self.mode.size();
-        let (width, height) = (i32::from(width), i32::from(height));
+        let (width, height) = self.pixels();
         let place = &self.place;
         // Drawn at this screen's own scale it is shown pixel for pixel.
         let (part_width, part_height) = if place.scale == scale {
@@ -285,6 +363,10 @@ impl Screen {
             height: part_height,
             to: (width, height),
         })?;
+        self.drawn = pointer.and_then(|(_, cursor, at)| self.pointer(Some(cursor), at));
+        if let (Some((painter, ..)), Some((area, _))) = (pointer, self.drawn) {
+            painter.draw(area, (width, height))?;
+        }
         // A software renderer's buffer is copied as it is at the flip, with no
         // fence to wait on: a frame still being drawn would show torn.
         if gl::is_software() {
@@ -322,7 +404,6 @@ impl Screen {
             _framebuffer: framebuffer,
             _buffer: buffer,
         });
-        self.pending = true;
         Ok(())
     }
 
@@ -331,15 +412,15 @@ impl Screen {
         if let Some(next) = self.next.take() {
             self.front = Some(next);
         }
-        self.pending = false;
+        self.flips.land();
     }
 
     /// The seat came back: what the CRTC was left with is another's.
     pub fn reset(&mut self) {
         self.next = None;
-        self.pending = false;
+        self.flips = Flips::default();
         self.trouble.forget();
-        self.cursor_revision = 0;
+        self.cursor_revision = UNKNOWN;
         if let Err(error) = self.surface.reset_state() {
             eprintln!("[display] {}: {error}", self.monitor.name);
         }
@@ -357,7 +438,7 @@ impl Screen {
     /// was never heard of, is not waited for.
     pub fn wake(&mut self) {
         self.next = None;
-        self.pending = false;
+        self.flips = Flips::default();
         self.trouble.forget();
     }
 
@@ -387,7 +468,7 @@ impl Screen {
             }
             return Ok(());
         };
-        let times = (place.scale.round() as u32).max(1);
+        let times = Cursor::times(place.scale);
         let hotspot = (
             cursor.hotspot.0 * times as i32,
             cursor.hotspot.1 * times as i32,
@@ -403,15 +484,10 @@ impl Screen {
             self.cursor = Some(buffer);
             self.cursor_revision = cursor.revision;
         }
-        let at = |value: f64, from: i32, hot: i32| {
-            ((value - f64::from(from)) * place.scale).round() as i32 - hot
-        };
+        let (left, top, ..) = cursor.area(place, (x, y));
         #[allow(deprecated)]
         self.device
-            .move_cursor(
-                self.crtc,
-                (at(x, place.x, hotspot.0), at(y, place.y, hotspot.1)),
-            )
+            .move_cursor(self.crtc, (left, top))
             .map_err(|error| format!("cursor: {error}"))
     }
 }
@@ -445,7 +521,27 @@ fn cursor_buffer(
 
 #[cfg(test)]
 mod tests {
-    use super::identity;
+    use super::{Flips, News, identity};
+
+    #[test]
+    fn a_pointer_on_its_way_holds_no_picture_up() {
+        let mut flips = Flips::default();
+        flips.owe(News::Pointer);
+        assert!(flips.is_due());
+        flips.send();
+        assert!(!flips.is_due() && !flips.has_picture());
+        // A picture drawn meanwhile is the next one sent, and a pointer that
+        // moves then goes with it.
+        flips.owe(News::Picture);
+        flips.owe(News::Pointer);
+        assert!(!flips.is_due() && flips.has_picture());
+        flips.land();
+        assert!(flips.is_due() && flips.has_picture());
+        flips.send();
+        assert!(flips.has_picture());
+        flips.land();
+        assert!(!flips.is_due() && !flips.has_picture());
+    }
 
     #[test]
     fn a_screen_is_named_by_its_edid() {

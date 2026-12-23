@@ -46,7 +46,7 @@ import type {
   ClientDecoration,
   WindowInputMargins,
 } from "../../../sdk/platform/renderer/window-frame-contract.ts";
-import type { WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
+import type { CoveredSide, WindowGroupPlace } from "../../../sdk/platform/window-group.ts";
 import type { ClientSurfaces } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import type { WindowResizeEdge } from "../../../sdk/platform/renderer/window-resize.ts";
@@ -275,6 +275,12 @@ export function pathsOf(list: string): string[] {
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
 
+/** A window its program named one of a group. */
+interface Grouped {
+  readonly place: WindowGroupPlace;
+  readonly covered: (side: CoveredSide) => void;
+}
+
 interface Place {
   readonly x: number;
   readonly y: number;
@@ -323,8 +329,14 @@ export interface LinuxClients {
    *  desktop's own picture, or over everything. */
   showAs(pid: number, layer: OwnLayer): () => void;
   /** The window of process `pid` titled `title` belongs to a group of that
-   *  program's; it may be still to come. */
-  group(pid: number, title: string, place: WindowGroupPlace): void;
+   *  program's; it may be still to come. `covered` hears which of its edges
+   *  another window draws. */
+  group(
+    pid: number,
+    title: string,
+    place: WindowGroupPlace,
+    covered: (side: CoveredSide) => void,
+  ): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
   /** Whether a window that shows asks for the screen to stay on. */
@@ -341,7 +353,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const askers = new Map<string, number>();
   /** The windows that belong together, by process and title: one that was
    *  put away and comes back is told of once. */
-  const groups = new Map<number, Map<string, WindowGroupPlace>>();
+  const groups = new Map<number, Map<string, Grouped>>();
   const popups = new Map<number, Popup>();
   const layers = new Map<number, Layer>();
   /** Yore's own programs that show no window, by process. */
@@ -718,8 +730,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Puts the windows that are here in the groups their programs named. */
   function joinGroups() {
     for (const top of toplevels.values()) {
-      const place = groups.get(top.pid)?.get(top.title.trim());
-      if (!top.win || top.grouped || !place) continue;
+      const named = groups.get(top.pid)?.get(top.title.trim());
+      if (!top.win || top.grouped || !named) continue;
+      const { place, covered } = named;
       top.grouped = true;
       const { app } = options.identify(top.appId, top.pid);
       // A group is one process's: no other program joins it by its name.
@@ -730,7 +743,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       );
       top.group = taken ? `${own}/${String(top.pid)}` : own;
       host.setTaskButtonHidden(top.win, !place.lead);
-      host.joinGroup(top.win, { ...place, group: top.group });
+      host.joinGroup(top.win, { ...place, group: top.group }, covered);
     }
   }
 
@@ -1645,11 +1658,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (pictures.get(pid) === as) pictures.delete(pid);
       };
     },
-    group(pid, title, place) {
+    group(pid, title, place, covered) {
       for (const each of groups.keys())
         if (options.processAge?.(each) === null) groups.delete(each);
-      const own = groups.get(pid) ?? new Map<string, WindowGroupPlace>();
-      groups.set(pid, own.set(title.trim(), place));
+      const own = groups.get(pid) ?? new Map<string, Grouped>();
+      groups.set(pid, own.set(title.trim(), { place, covered }));
       joinGroups();
     },
     displayChanged() {

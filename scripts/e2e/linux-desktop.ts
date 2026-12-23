@@ -274,6 +274,15 @@ async function check(): Promise<void> {
   // same size.
   let { bare } = await begin();
   keep("1-desktop");
+  // grim takes the older way when this one fails, and says nothing.
+  const pictures = spawnSync("grim", ["/dev/null"], {
+    env: { ...env, WAYLAND_DEBUG: "1" },
+    encoding: "utf8",
+  });
+  hold(
+    "a program takes a picture of the screen through ext_image_copy_capture",
+    pictures.status === 0 && /ext_image_copy_capture_frame_v1#\d+\.ready/.test(pictures.stderr),
+  );
   start("glyphs", "yore-glyphs");
   await until("Glyphs' window", () => !same(shot(), bare));
   await sleep(4000);

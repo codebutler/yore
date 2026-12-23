@@ -131,6 +131,7 @@ async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null
 }
 
 export const browserThumbnails: ThumbnailEngine = {
+  movies: true,
   async render(source: ThumbnailSource, size: number) {
     if (!(size > 0)) throw new Error("A thumbnail needs a positive size");
     if (source.kind === "video") {

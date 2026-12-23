@@ -61,7 +61,13 @@ import {
 import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
-import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
+import {
+  mayRename,
+  openIconMenu,
+  openFolderMenu,
+  renameEntry,
+  type EditName,
+} from "./icon-menu.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { isDropletEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import {
@@ -117,6 +123,10 @@ export interface FolderViewHandle {
    *  unmounted volume mounts, then the caller's onOpen runs): for a
    *  consumer's own Enter key. */
   open: (entry: FolderEntry) => void;
+  /** Whether one file is selected whose name may be changed. */
+  canRename: () => boolean;
+  /** Edits the selected file's name in place. */
+  renameSelected: () => void;
   /** Whether the list view's table holds the keyboard focus. */
   listHasFocus: () => boolean;
   destroy: () => void;
@@ -654,6 +664,29 @@ export function createFolderView(opts: {
     refocusList = false;
   }
 
+  /** Edits the name the current mode draws for a path. */
+  let startRename: (
+    path: string,
+    onCommit: Parameters<EditName>[0],
+  ) => Promise<unknown> | undefined = () => undefined;
+  const editName =
+    (path: string): EditName =>
+    (onCommit) => {
+      dispatchFolderAction(() => startRename(path, onCommit));
+    };
+
+  /** The one selected entry, when its name may be changed. */
+  function renamable() {
+    const [path, another] = selectionSet;
+    const entry = path && !another && !readOnly ? getEntry(path) : undefined;
+    const record = entry && menuEntry(entry);
+    return record && mayRename(record) ? record : null;
+  }
+  function renameSelected() {
+    const entry = renamable();
+    if (entry) renameEntry(entry, editName(entry.path));
+  }
+
   function notifySelection() {
     syncColumnMarks();
     onSelectionChange(new Set(selectionSet));
@@ -760,6 +793,10 @@ export function createFolderView(opts: {
       },
     );
 
+    startRename = (path, onCommit) => {
+      const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
+      return tile && commitFileTileRename(tile, onCommit);
+    };
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
       if (entry)
@@ -777,15 +814,7 @@ export function createFolderView(opts: {
             dispatchFolderAction(() => {
               return onOpen(menuRecord);
             }),
-          onRename: (onCommit) => {
-            if (grid.revealTile(id)) {
-              const tile = tiles.get(id);
-              if (tile)
-                dispatchFolderAction(() => {
-                  return commitFileTileRename(tile, onCommit);
-                });
-            }
-          },
+          onRename: editName(id),
           parent: opts.parent ?? null,
         });
       });
@@ -973,6 +1002,10 @@ export function createFolderView(opts: {
       break;
     }
     const rowLabels = new Map<string, IconGridLabel>();
+    startRename = (path, onCommit) => {
+      const label = rowLabels.get(path);
+      return label && commitIconGridLabelRename(label, onCommit);
+    };
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
     // The Name cell is built once per entry and kept across selection
@@ -1089,13 +1122,7 @@ export function createFolderView(opts: {
               dispatchFolderAction(() => {
                 return onOpen(menuRecord);
               }),
-            onRename: (onCommit) => {
-              const label = rowLabels.get(entry.path);
-              if (label)
-                dispatchFolderAction(() => {
-                  return commitIconGridLabelRename(label, onCommit);
-                });
-            },
+            onRename: editName(entry.path),
             parent: opts.parent ?? null,
           });
         });
@@ -1293,6 +1320,10 @@ export function createFolderView(opts: {
   // ── Column mode ────────────────────────────────────────────────────────
 
   function buildColumnStrip(): ColumnBrowser {
+    startRename = (path, onCommit) => {
+      const label = columns.find((column) => column.labels.has(path))?.labels.get(path);
+      return label && commitIconGridLabelRename(label, onCommit);
+    };
     const strip = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)
       .onRowNeeded(({ column, item, row }) => {
@@ -1340,13 +1371,7 @@ export function createFolderView(opts: {
                   return onOpen(menuRecord);
                 });
               },
-              onRename: (onCommit) => {
-                const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
-                if (label)
-                  dispatchFolderAction(() => {
-                    return commitIconGridLabelRename(label, onCommit);
-                  });
-              },
+              onRename: editName(entry.path),
               parent: opts.parent ?? null,
             });
           });
@@ -1687,6 +1712,8 @@ export function createFolderView(opts: {
     getEntry,
     browsedFolder,
     handleArrowKey,
+    canRename: () => renamable() !== null,
+    renameSelected,
     listHasFocus: () => listFocused,
     open: (entry: FolderEntry) => {
       return onOpen(entry);

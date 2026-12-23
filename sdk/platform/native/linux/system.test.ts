@@ -6,7 +6,7 @@ import type { Properties } from "./dbus/objects.ts";
 import { Variant } from "./dbus/wire.ts";
 import { createIconTheme } from "./icon-theme.ts";
 import { readVolumes } from "./drives.ts";
-import { isInternetAddress } from "./internet-address.ts";
+import { isInternetAddress } from "../internet-address.ts";
 import { readNetwork } from "./network-manager.ts";
 import { readBattery } from "./power.ts";
 import { parseMemory, parseStat } from "./processes.ts";

@@ -11,6 +11,7 @@
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
 mod capture;
+mod capture_session;
 mod clipboard;
 mod contained;
 mod dialogs;
@@ -1088,6 +1089,7 @@ impl State {
         self.output
             .change_current_state(Some(mode), None, Some(scale), None);
         self.output.set_preferred(mode);
+        self.capture_sizes();
         // The output's own word is not enough: a program draws each surface as
         // sharp as it is told for that one.
         for shown in self.shown.values().filter(|shown| shown.announced) {

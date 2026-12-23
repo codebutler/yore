@@ -1,3 +1,5 @@
+import { observeInput } from "../observed-input.ts";
+import { programPointerActionService } from "../../../sdk/platform/input.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
@@ -27,6 +29,7 @@ import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { readWebAsset } from "../../../sdk/platform/native/web-asset.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
@@ -202,9 +205,14 @@ export function assetService(readAsset: AssetReader): UiEnvironmentServices["ass
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       if (path.startsWith("data:")) return imageDataUrl(path).bytes;
-      // A picture in a file: the VFS hands out a Blob's address (readURL).
-      if (path.startsWith("blob:"))
-        return new Uint8Array(await (await fetch(path, signal ? { signal } : {})).arrayBuffer());
+      // One on the web, as in a post Beacon reads.
+      if (/^https?:/i.test(path)) return readWebAsset(path, signal);
+      // A picture in a file, whose Blob the VFS gives an address (readURL).
+      if (path.startsWith("blob:")) {
+        const reply = await fetch(path, signal ? { signal } : {});
+        if (!reply.ok) throw new Error(`${path}: HTTP ${String(reply.status)}`);
+        return new Uint8Array(await reply.arrayBuffer());
+      }
       const bytes = await readAsset(path);
       signal?.throwIfAborted();
       return new Uint8Array(bytes);
@@ -713,6 +721,13 @@ export async function runStandaloneApp(
       return all;
     };
   }
+  // Of its own windows: none of it is the bare desktop's.
+  const observed = observeInput({ background: () => false, inText: () => false });
+  const input = render.input.bind(render);
+  render.input = (win, event) => {
+    observed.event(event);
+    input(win, event);
+  };
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
     menuCommand: (id) => {
@@ -732,6 +747,7 @@ export async function runStandaloneApp(
         floatingArea: (root) => host.floatingArea(root),
         scaleOf: (root) => host.scaleOf(root),
       },
+      pointerAction: programPointerActionService((heard) => observed.observers.onInput(heard)),
       assets,
       fonts: { ready: fontsReady },
       preferences: {

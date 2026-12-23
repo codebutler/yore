@@ -288,8 +288,9 @@ export function onContextMenuShield(shouldBlock: () => boolean): Dispose {
 export function onDesktopPointer(
   fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
   family: "pointer" | "mouse" = "pointer",
+  listen: InputObservers["onInput"] = observe,
 ): Dispose {
-  return observe((input) => {
+  return listen((input) => {
     if (input.type !== (family === "pointer" ? "pointer" : "mouse-pointer")) return;
     const disposition = fn(input.sample);
     if (disposition === "consume") input.consume?.();
@@ -305,6 +306,18 @@ export function desktopPointerActionService(mouseFamilyAvailable = false) {
       fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
       family: "pointer" | "mouse" = "pointer",
     ) => onDesktopPointer(fn, family === "mouse" && !mouseFamilyAvailable ? "pointer" : family),
+    contextMenu: onDesktopContextMenuAction,
+  };
+}
+
+/** That capability in a program of its own: the desktop's input where it is
+ *  told of it, as a wallpaper is, else that of its own windows. */
+export function programPointerActionService(own: InputObservers["onInput"]) {
+  return {
+    subscribe: (
+      fn: (sample: DesktopPointerSample) => "prevent-default" | "consume" | undefined,
+      family: "pointer" | "mouse" = "pointer",
+    ) => onDesktopPointer(fn, family, inputObservers ? observe : own),
     contextMenu: onDesktopContextMenuAction,
   };
 }

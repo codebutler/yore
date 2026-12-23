@@ -1,12 +1,13 @@
-// The input of the whole desktop as those who only watch it hear it
-// (sdk/platform/input.ts): the screen saver's timer, a wallpaper that follows
-// the pointer, the away status. What the input does is the router's.
-import type { InputObservers, KeySample, RawInputSample } from "../../../sdk/platform/input.ts";
+// The input of a whole desktop, or of an app's own windows, as those who only
+// watch it hear it (sdk/platform/input.ts): the screen saver's timer, a
+// wallpaper that follows the pointer, the away status, a guest's drag that
+// leaves its canvas. What the input does is the router's.
+import type { InputObservers, KeySample, RawInputSample } from "../../sdk/platform/input.ts";
 import {
   mapSdlShortcutKey,
   nativeShortcutModifiers,
-} from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
-import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+} from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
+import type { NativeSkiaEvent } from "../../sdk/platform/native/skia/objects.ts";
 
 /** How far a press may stray and still be a click. */
 const CLICK_REACH = 4;

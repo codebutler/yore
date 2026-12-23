@@ -27,10 +27,6 @@ export function boundFileSystem(): AppVfs {
   if (!current) throw new Error("Desktop filesystem is not bound");
   return current;
 }
-/** Whether what is at this path is on another computer. */
-export async function isElsewhere(path: string): Promise<boolean> {
-  return (await boundFileSystem().isElsewhere?.(path)) ?? false;
-}
 /** Where `path` is once every symbolic link on the way is followed; null when
  *  nothing is there. */
 export async function realPathOf(path: string): Promise<string | null> {

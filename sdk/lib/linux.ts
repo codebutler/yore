@@ -32,7 +32,6 @@ import {
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
 import { notify } from "../system/notify.ts";
-import { isElsewhere } from "../system/files/internal/files-binding.ts";
 import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
@@ -52,6 +51,7 @@ import type { LinuxEngineChoice, NixWasmMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
 import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
+import { openReadSource } from "../system/files/internal/open-read-source.ts";
 import { getDevHook } from "../platform/dev-hooks.ts";
 import { acquireResourceLock, type ResourceLock } from "../system/locks.ts";
 import {
@@ -677,7 +677,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         nixCacheBaseUrl: ninepRootCfg.enabled
           ? (ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined)
           : (img.nixCacheBaseUrl ?? undefined),
-        vfs: ninePVfs({ isElsewhere, ...guestVfs }, (text) => {
+        vfs: ninePVfs({ openReadSource, ...guestVfs }, (text) => {
           notify(text, { title: "Linux", timeout: 8000 });
         }),
         onLog: (t) => {

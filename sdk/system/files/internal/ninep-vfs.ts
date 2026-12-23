@@ -7,6 +7,7 @@ import { YoreError } from "../../../std/errors.ts";
 import type {
   NinePVfs,
   VfsOpenWriteOptions,
+  VfsReader,
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
@@ -32,8 +33,8 @@ export interface NinePFiles {
   remove: NinePVfs["remove"];
   move: NinePVfs["move"];
   openWrite?(path: string, opts: VfsOpenWriteOptions): Promise<FileWriter>;
-  /** Whether what is at this path is on another computer. */
-  isElsewhere(path: string): Promise<boolean>;
+  /** Reads parts of a file, or all of it where its place can only give that. */
+  openReadSource(path: string): Promise<Blob | VfsReader>;
 }
 
 function baseName(path: string): string {
@@ -55,47 +56,6 @@ function unshared(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : bytes.slice();
 }
 
-/** The files a guest could not read. The 9P server gives the guest an empty file
- *  for one, and builds on that emptiness when the guest writes into it. So such
- *  a file is not written over until it is read, and not removed, once: a `mv`
- *  would have copied nothing, or a part, for each piece it asks for is a read of
- *  its own. A stopgap, until the server passes the error on. */
-class UnreadFiles {
-  /** Whose last read failed. */
-  readonly #paths = new Set<string>();
-  /** Of whom a read has failed, whatever came after it. */
-  readonly #failed = new Set<string>();
-
-  async read(path: string, load: () => Promise<Blob>): Promise<Blob> {
-    try {
-      const blob = await load();
-      this.#paths.delete(path);
-      return blob;
-    } catch (error) {
-      this.#paths.add(path);
-      this.#failed.add(path);
-      throw error;
-    }
-  }
-
-  /** The file at `path` begins anew, empty. */
-  begun(path: string): void {
-    this.#paths.delete(path);
-    this.#failed.delete(path);
-  }
-
-  /** Throws where what is written would stand on a failed read. */
-  writing(path: string): void {
-    if (this.#paths.has(path))
-      throw new YoreError(`${path} is not written: it could not be read`, "EIO");
-  }
-
-  removing(path: string): void {
-    if (this.#failed.delete(path))
-      throw new YoreError(`${path} is not removed: it could not be read`, "EIO");
-  }
-}
-
 /** The files a guest wrote whose bytes could not be kept, with their sizes. A
  *  growing file is kept when the guest closes it, and Linux's 9P client drops an
  *  error it gets then: a `mv` to a full disk or to a neighbor that is gone goes
@@ -106,30 +66,22 @@ class UnreadFiles {
  *  server that stores it then. */
 class UnkeptFiles {
   /** `by`: who could not keep them. A growing file's writer took bytes that
-   *  nobody else has. `size` is null where it could not even be made: then the
-   *  name tells. */
-  readonly #files = new Map<
-    string,
-    { by: object | null; size: number | null; spared: Set<string> }
-  >();
+   *  nobody else has. */
+  readonly #files = new Map<string, { by: object | null; size: number; spared: Set<string> }>();
 
   async keep(
     path: string,
     by: object | null,
-    size: () => number | null,
+    size: () => number,
     save: () => Promise<void>,
   ): Promise<void> {
     try {
       await save();
       if (this.#files.get(path)?.by === by) this.#files.delete(path);
     } catch (error) {
-      this.lost(path, by, size());
+      this.#files.set(path, { by, size: size(), spared: new Set() });
       throw error;
     }
-  }
-
-  lost(path: string, by: object | null, size: number | null): void {
-    this.#files.set(path, { by, size, spared: new Set() });
   }
 
   /** Throws where a growing file lost bytes and what is written is longer than
@@ -166,9 +118,7 @@ class UnkeptFiles {
     const size = await sizeOf();
     if (size === 0) return; // nothing to lose
     const lost = [...this.#files].filter(
-      ([unkept, file]) =>
-        !file.spared.has(path) &&
-        (file.size === null ? baseName(unkept) === baseName(path) : file.size === size),
+      ([, file]) => !file.spared.has(path) && file.size === size,
     );
     for (const [, file] of lost) file.spared.add(path);
     const [first] = lost;
@@ -207,53 +157,35 @@ function writer(
   };
 }
 
-/** How long a file that was fetched from another computer is held. */
-const HELD_MS = 5000;
+/** How much a file's place is asked for at a time. */
+const PART_BYTES = 64 * 1024;
 
-/** The file that was fetched last from another computer. The 9P server asks for
- *  it whole for each piece that a guest reads. */
-class FetchedFile {
-  readonly #files: NinePFiles;
-  #held: { key: string; blob: Promise<Blob> } | null = null;
-  #timer: ReturnType<typeof setTimeout> | undefined;
-
-  constructor(files: NinePFiles) {
-    this.#files = files;
-  }
-
-  async read(path: string): Promise<Blob> {
-    if (!(await this.#files.isElsewhere(path))) return this.#files.readBlob(path);
-    const { id, size, modifiedAt } = (await this.#files.stat(path)) ?? {};
-    const key = JSON.stringify([path, id, size, modifiedAt]);
-    if (this.#held?.key !== key) {
-      const held = { key, blob: this.#files.readBlob(path) };
-      this.#held = held;
-      const forget = () => {
-        if (this.#held === held) this.drop();
-      };
-      // One that is being written may not be at its place yet.
-      held.blob.then((blob) => {
-        if (blob.size !== size) forget();
-      }, forget);
-    }
-    const { blob } = this.#held;
-    clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => {
-      this.drop();
-    }, HELD_MS);
-    return blob;
-  }
-
-  drop(): void {
-    this.#held = null;
-    clearTimeout(this.#timer);
-  }
+/** A file that a guest has open. One that can only be read whole, as from
+ *  another computer, is fetched once for all the pieces that the guest asks for. */
+function reader(source: Blob | VfsReader): VfsReader {
+  if (source instanceof Blob)
+    return {
+      size: source.size,
+      read: async (offset, count) =>
+        new Uint8Array(await source.slice(offset, offset + count).arrayBuffer()),
+      close: () => Promise.resolve(),
+    };
+  // A guest asks for several pieces at once; not every source takes that.
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    size: source.size,
+    read(offset, count) {
+      const part = last.then(() => source.read(offset, Math.min(count, PART_BYTES)));
+      last = part.catch(() => {});
+      return part;
+    },
+    close: () => source.close(),
+  };
 }
 
 /** The desktop's files as the 9P server's VFS. `notice` tells the user why
  *  something was not removed: the guest hears only that it was not. */
 export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): NinePVfs {
-  const fetched = new FetchedFile(files);
   const told = async (check: () => void | Promise<void>) => {
     try {
       await check();
@@ -263,7 +195,6 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
     }
   };
   const unkept = new UnkeptFiles();
-  const unread = new UnreadFiles();
   async function sizeOf(path: string): Promise<number> {
     const entry = await files.stat(path);
     if (!entry || entry.type === "folder" || entry.type === "alias") return 0;
@@ -283,18 +214,16 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
       }
       return records;
     },
-    readBlob: (path) => unread.read(path, () => fetched.read(path)),
+    readBlob: (path) => files.readBlob(path),
+    openRead: async (path) => reader(await files.openReadSource(path)),
     // An empty one is a file being made: that error the guest does hear.
     async write(path, rec) {
-      fetched.drop();
       const size = rec.blob?.size;
       if (!size) {
         const made = await files.write(path, rec);
-        unread.begun(path);
         unkept.begun(path);
         return made;
       }
-      unread.writing(path);
       await unkept.writing(path, size, () => sizeOf(path));
       return unkept.keep(
         path,
@@ -305,15 +234,10 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
     },
     mkdir: (path) => files.mkdir(path),
     async remove(path) {
-      fetched.drop();
-      await told(async () => {
-        unread.removing(path);
-        await unkept.removing(path, () => sizeOf(path));
-      });
+      await told(() => unkept.removing(path, () => sizeOf(path)));
       return files.remove(path);
     },
     async move(src, dst) {
-      fetched.drop();
       await told(() => {
         unkept.moving(src);
       });
@@ -323,19 +247,9 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
   const openWrite = files.openWrite?.bind(files);
   if (openWrite)
     vfs.openWrite = async (path, opts) => {
-      fetched.drop();
-      // Opened to go on from what is there. The server does so with every file it
-      // opens, the ones that are only read too, so a refusal here loses nothing.
-      if (opts.append) return writer(await openWrite(path, opts), path, unkept);
-      try {
-        const file = await openWrite(path, opts);
-        unread.begun(path);
-        unkept.begun(path);
-        return writer(file, path, unkept);
-      } catch (error) {
-        unkept.lost(path, null, null);
-        throw error;
-      }
+      const file = await openWrite(path, opts);
+      if (!opts.append) unkept.begun(path);
+      return writer(file, path, unkept);
     };
   return vfs;
 }

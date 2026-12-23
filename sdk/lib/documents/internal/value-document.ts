@@ -137,14 +137,21 @@ export interface OpenDocument {
   attachSession(session: Session): void;
   /** Leave the session and keep the value as it is now. */
   detachSession(): Promise<void>;
-  /** Its Undo history, for the window (`setWindowHistory`). */
-  readonly history: DocumentHistory;
-  /** Its Revert to ▸, for the window (`setWindowRevert`). */
-  readonly revert: DocumentRevert;
+  /** Its Undo history, for the window (`setWindowHistory`); null when it
+   *  has none (a viewed file). */
+  readonly history: DocumentHistory | null;
+  /** Its Revert to ▸, for the window (`setWindowRevert`); null as above. */
+  readonly revert: DocumentRevert | null;
   /** Write any pending change now (close, page hide, `save()`). */
   flush(): Promise<void>;
   /** Stop following the file (the window went away); flushes first. */
   close(): Promise<void>;
+}
+
+/** An open document whose content is a value: it has a history. */
+export interface OpenValueDocument extends OpenDocument {
+  readonly history: DocumentHistory;
+  readonly revert: DocumentRevert;
 }
 
 /**
@@ -169,7 +176,7 @@ export async function openDocumentFile(
   } = {
     onGone: () => {},
   },
-): Promise<OpenDocument> {
+): Promise<OpenValueDocument> {
   const rec = await deps.readById(id);
   if (!rec) throw new Error("The file is gone.");
   const value = decodeDocument(spec.content, bodyText(rec));
@@ -304,7 +311,7 @@ export async function openDocumentFile(
     },
   });
 
-  const open: OpenDocument = {
+  const open: OpenValueDocument = {
     document: doc,
     session: () => sharing.session(),
     attachSession: (session) => {
@@ -340,7 +347,7 @@ export function openSharedDocument(
   spec: ValueDocumentSpec,
   session: Session,
   events: { share?: DocumentShareHooks; window?: DocumentWindowHooks } = {},
-): OpenDocument {
+): OpenValueDocument {
   const sharing = documentSharing(spec.content, "peer", {
     onRemote: (next) => {
       replaceDocumentValue(doc, next);
@@ -377,7 +384,7 @@ export function openSharedDocument(
     restore: () => {},
     enabled: () => false,
   });
-  const open: OpenDocument = {
+  const open: OpenValueDocument = {
     document: doc,
     session: () => sharing.session(),
     attachSession: (s) => {
@@ -391,6 +398,76 @@ export function openSharedDocument(
   };
   sharing.attach(session, empty);
   return open;
+}
+
+/**
+ * A file the program only views: its path is the document, its content the
+ * program's to read. Nothing is read or written here (the file may be any
+ * size, and on a volume that cannot be written), so it has no value, no Undo
+ * and nothing to revert to; it follows the file when it moves. `path` is
+ * where it was opened from, for a file the file system cannot name by inode.
+ */
+export async function openViewedDocument(
+  deps: Pick<DocumentFileDeps, "pathFor" | "follow">,
+  id: string,
+  openedAt: string,
+  events: {
+    onGone(): void;
+    onPath(path: string): void;
+    window: DocumentWindowHooks;
+  },
+): Promise<OpenDocument> {
+  let path = (await deps.pathFor(id)) ?? openedAt;
+  const doc = makeDocument(
+    {
+      path: () => path,
+      isDraft: () => false,
+      edited: () => false,
+      viewOnly: true,
+      changed: () => {},
+      markEdited: () => {},
+      save: () => Promise.resolve(),
+      shareState: () => ({
+        sharing: false,
+        role: "",
+        state: "",
+        editable: false,
+        hostName: "",
+        memberCount: 0,
+      }),
+      share: noSharing,
+      stopSharing: () => Promise.resolve(),
+      showShareInfo: () => {},
+      windowFrame: () => events.window.frame(),
+      attached: (win) => {
+        events.window.attached(win);
+      },
+    },
+    null,
+  );
+  const stop = deps.follow(id, {
+    onPath(next) {
+      path = next;
+      events.onPath(next);
+      documentMoved(doc, next);
+    },
+    onGone: () => {
+      events.onGone();
+    },
+  });
+  return {
+    document: doc,
+    session: () => null,
+    attachSession: () => {},
+    detachSession: () => Promise.resolve(),
+    history: null,
+    revert: null,
+    flush: () => Promise.resolve(),
+    close() {
+      stop();
+      return Promise.resolve();
+    },
+  };
 }
 
 /** The session's shared value for a document: one text, or a map of the

@@ -8,14 +8,18 @@ import { ArchiveReader } from "./ArchiveReader.ts";
 export const Archive = defineService("Archive", {
   module: "lib/archive",
   wire: "lib/archive.Archive",
-  description: "Opens archives: their files listed, and each one's bytes read on demand.",
-  docs: 'Reads zip, tar (plain, gz, bz2, xz), 7z, rar and classic Mac StuffIt\n(`.sit`), whose files may carry a resource fork and Finder type and\ncreator. Nothing is unpacked until a file is read, so listing a large\narchive is cheap. Close it when done.\n\n```wren\nimport "system/files" for Files\nimport "lib/archive" for Archive\nvar zip = Archive.open(Files.readBlob(Files.folder("home") + "/Downloads/notes.zip"))\nfor (e in zip.entries()) System.print("%(e.path) %(e.size)")\n//> notes/a.txt 10\n//> notes/b.txt 11\nSystem.print(zip.read("notes/a.txt")) //> first note\nzip.close()\n```',
+  description:
+    "Opens archives: lists their files, reads each one on demand, and extracts them to folders.",
+  docs: 'Reads zip, tar (plain, gz, bz2, xz), 7z, rar and classic Mac StuffIt\n(`.sit`), whose files may carry a resource fork and Finder type and\ncreator. Nothing is unpacked until a file is read, so listing a large\narchive is cheap. Close it when done; one still open when the program ends is\nclosed then.\n\nA file that needs a password fails with an `ENCRYPTED` error. Ask the user\nfor it, give it to `unlock`, and try again. 7z and rar files that are\nencrypted cannot be read at all.\n\n```wren\nimport "system/files" for Files\nimport "lib/archive" for Archive\nvar zip = Archive.openFile(Files.folder("home") + "/Downloads/notes.zip")\nfor (e in zip.entries()) System.print("%(e.path) %(e.size)")\n//> notes/a.txt 10\n//> notes/b.txt 11\nSystem.print(zip.read("notes/a.txt")) //> first note\nzip.close()\n```',
   methods: {
-    open: method(
-      { source: t.bytes },
+    open: method({ source: t.bytes }, t.handle(ArchiveReader), "Opens an archive from its bytes.", {
+      docs: "For an archive in a file, `openFile` does not bring the bytes to the program.",
+    }),
+    openFile: method(
+      { path: t.string },
       t.handle(ArchiveReader),
-      "Opens an archive from its bytes (read them with `Files.readBlob`).",
-      { docs: "The format is recognised from the bytes; one no backend reads is an error." },
+      "Opens the archive file at `path`.",
+      { docs: "Its bytes stay with the system: the program gets only what it lists and reads." },
     ),
   },
 });

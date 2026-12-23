@@ -25,7 +25,11 @@
 //                 needed, then the program's Verbs.<verb>(args), in its queue.
 //   runFileAction()  a file action it declares (`fileActions`), chosen in a
 //                 file's right-click menu: starts it if needed, then the
-//                 program's Program.onFileAction.
+//                 program's Program.onFileAction. One marked `background`
+//                 starts it without its startup object (RunInfo.background):
+//                 no form or Open dialog shows, and the app quits when the
+//                 handler is done. A launch meanwhile (show, a file, a URL, a
+//                 verb) runs the startup object of that same run.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -38,7 +42,8 @@
 import { promiseFrom } from "../../std/promise.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
-import { parseProject, type ProjectDoc } from "./project-model.ts";
+import { DEFAULT_APP_SPEC, parseProject, type AppSpec, type ProjectDoc } from "./project-model.ts";
+import type { ProgramIntent } from "../../system/program/internal/program.ts";
 import { snapshotLibraries } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
 import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
@@ -114,6 +119,8 @@ interface MadeRunHooks {
   loaded?(program: MadeAppProgram): void;
   /** Its run, as soon as it has one (before any of its callbacks can end it). */
   running(run: RunHandle): void;
+  /** Whether this run holds its startup object back (RunInfo.background). */
+  background?(): boolean;
   /** A made visual's layer. */
   readonly desktop?: { readonly kind: DesktopLayerKind };
 }
@@ -179,6 +186,7 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       ...(program.file ? { file: program.file } : {}),
       // Only the libraries it was made with: a made app is a build.
       readLibrary: (path) => promiseFrom(() => program.libraries?.[path] ?? null),
+      ...(hooks.background?.() ? { background: true } : {}),
       // A made visual: Escape leaves through the registry, which stops it.
       ...(hooks.desktop ? { desktop: hooks.desktop } : {}),
     },
@@ -189,41 +197,54 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
 
 export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance {
   let handle: RunHandle | null = null;
-  /** Project Properties ▸ App ▸ Launch, of the program running. */
-  let launch: "raise" | "new-window" = "raise";
+  /** What the program running declares (Project Properties). */
+  let app: AppSpec = DEFAULT_APP_SPEC;
   let starting: Promise<void> | null = null;
   let quitting = false;
 
-  async function start(): Promise<void> {
+  const inBackground = (action: string) =>
+    app.fileActions.some((a) => a.id === action && a.background === true);
+
+  /** `action`: the file action it is started for, if it is. */
+  async function start(action?: string): Promise<void> {
     await startMadeRun(id, deps, {
       wanted: () => !quitting,
+      background: () => action !== undefined && inBackground(action),
       ended: () => void (handle = null),
       quitAfterError: () => !quitting,
-      loaded: (program) => void (launch = program.project.project.app.launch),
+      loaded: (program) => void (app = program.project.project.app),
       running: (run) => void (handle = run),
     });
   }
 
-  async function ensureStarted(): Promise<RunHandle | null> {
-    if (!handle) await (starting ??= start().finally(() => (starting = null)));
+  async function ensureStarted(action?: string): Promise<RunHandle | null> {
+    if (!handle) await (starting ??= start(action).finally(() => (starting = null)));
     return handle;
+  }
+
+  /** Hand `run` a launch. One started in the background for a file action
+   *  runs its startup object now, the intent already waiting for it. */
+  function launchWith(run: RunHandle | null, intent: ProgramIntent): void {
+    run?.deliver(intent);
+    run?.begin();
   }
 
   async function show(): Promise<void> {
     if (handle) {
-      if (launch === "new-window") handle.newWindow();
+      if (handle.begin()) return;
+      if (app.launch === "new-window") handle.newWindow();
       else handle.raise();
       handle.deliver({ kind: "launch" });
       return;
     }
-    await ensureStarted();
+    (await ensureStarted())?.begin();
   }
 
   async function openFile(entry: unknown): Promise<void> {
     const e = (entry ?? {}) as { id?: unknown; appId?: unknown; path?: unknown };
     if (deps.isSelf(e) || typeof e.path !== "string" || !e.path) return show();
     const paths = [e.path];
-    (await ensureStarted())?.deliver({ kind: "open", paths });
+    launchWith(await ensureStarted(), { kind: "open", paths });
   }
 
   async function openUrl(url: string | URL, parsed?: unknown): Promise<void> {
@@ -232,19 +253,31 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     const colon = raw.indexOf(":");
     const scheme = typeof p.scheme === "string" ? p.scheme : raw.slice(0, Math.max(0, colon));
     const rest = typeof p.rest === "string" ? p.rest : raw.slice(colon + 1);
-    (await ensureStarted())?.deliver({ kind: "url", url: raw, scheme: scheme.toLowerCase(), rest });
+    launchWith(await ensureStarted(), {
+      kind: "url",
+      url: raw,
+      scheme: scheme.toLowerCase(),
+      rest,
+    });
   }
 
   async function runFileAction(action: string, ctx: { entry?: unknown }): Promise<void> {
     const entry = (ctx.entry ?? {}) as { path?: unknown };
     if (typeof entry.path !== "string" || !entry.path) return;
     const path = entry.path;
-    (await ensureStarted())?.deliver({ kind: "action", action, path });
+    const run = await ensureStarted(action);
+    if (!run) return;
+    const intent: ProgramIntent = { kind: "action", action, path };
+    // An action that runs in the background leaves the startup object held;
+    // any other launches the app, a run held for an earlier action included.
+    if (inBackground(action)) run.deliver(intent);
+    else launchWith(run, intent);
   }
 
   async function callVerb(verb: string, args: unknown): Promise<unknown> {
     const run = await ensureStarted();
     if (!run) throw new Error("The app could not start.");
+    run.begin();
     return run.callVerb(verb, args);
   }
 

@@ -1281,7 +1281,7 @@ class MediaControls is Widget {
 
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
-  player=(value as MediaPlayer or Null)
+  player=(value as MediaPlayer or Null or Signal(of MediaPlayer or Null) or Computed(of MediaPlayer or Null) or (Fn() as MediaPlayer or Null))
 
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
@@ -1290,6 +1290,10 @@ class MediaControls is Widget {
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
   player(value as MediaPlayer) as MediaControls
+
+  // Follows a signal of the player these controls are paired with (see
+  // `player`).
+  bindPlayer(signal as Signal(of MediaPlayer) or Computed(of MediaPlayer) or (Fn() as MediaPlayer)) as MediaControls
 
   // The player these controls are paired with, or null where there is none.
   getPlayer() as MediaPlayer or Null

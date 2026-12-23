@@ -2,12 +2,18 @@
 // for Surf. Same Host-header routing as the net-web
 // peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
 //
-// Wren runs host-side before Gecko receives the rendered document.
+// The scripts in a page (Wren) run here, before the engine gets the document,
+// and only in pages of the user's own site: any other page is a file somebody
+// opened, a download say, and a script in it could write the site's Store. It
+// opens as it is.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { publicRoot, siteRoot } from "../config.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
+import { logRequest } from "../request-log.ts";
 import {
   isSameLocalOrigin,
   renderNoFolderPage,
@@ -149,6 +155,7 @@ async function servePage(
     signer: PostSignature | null;
   },
 ): Promise<LocalFileResponse> {
+  const own = isOfOwnSite(entry.path || opts.path);
   let text = "";
   if (typeof entry.body === "string") {
     text = entry.body;
@@ -164,14 +171,33 @@ async function servePage(
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
-  if (opts.method !== "HEAD" && hasScript(body)) {
-    body = await renderPage(body, {
-      path: opts.path,
-      method: opts.method,
-      query: opts.query,
-      post: opts.post,
-      signer: opts.signer,
-    });
+  if (opts.method !== "HEAD" && own && hasScript(body)) {
+    try {
+      body = await renderPage(body, {
+        path: opts.path,
+        method: opts.method,
+        query: opts.query,
+        post: opts.post,
+        signer: opts.signer,
+      });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      logRequest({
+        time: Date.now(),
+        peer: "self",
+        kind: opts.method === "POST" ? KIND_POST : KIND_GET,
+        path: entry.path || opts.path,
+        ok: false,
+        error: `ERENDER: ${why}`,
+        ms: 0,
+      });
+      return {
+        status: 500,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+        // Only this computer and its guests are served local files (proxy.ts).
+        body: `The script in this page did not run. ${why}.`,
+      };
+    }
   }
   // Use the shared document wrapper and gateway fonts for Markdown. Preserve
   // full authored HTML, including local JavaScript (unlike published pages).
@@ -187,6 +213,12 @@ async function servePage(
     headers: { "content-type": "text/html; charset=utf-8" },
     body: opts.method === "HEAD" ? "" : html,
   };
+}
+
+/** Whether a path is in the user's own site: what Spin edits, or its published
+ *  copy. */
+function isOfOwnSite(path: string): boolean {
+  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {

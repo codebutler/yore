@@ -154,7 +154,7 @@ async function installTransport(pc, peer) {
       live.stop();
       const mesh = window.__meshPc;
       if (!mesh) throw new Error("Mesh fixture was not installed");
-      const { vnet, reach, pubkey } = mesh;
+      const { vnet, sockets, reach, pubkey } = mesh;
       const transport = createOverlayTransport({
         ownPubkey: () => pubkey,
         peers: () => [{ peerId: "peer", pubkey: peer.pubkey }],
@@ -162,6 +162,7 @@ async function installTransport(pc, peer) {
         inject: tun.injectYoreNetPacket,
         findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
         policy: reach.getReachPolicy,
+        openPort: sockets.neighborsMayReach,
         debug: (message, ...details) => {
           console.log("[mesh-transport]", message, ...details.map((d) => JSON.stringify(d)));
         },
@@ -216,6 +217,7 @@ await b.page.evaluate(() => {
   sockets.registerService({
     port: 18081,
     label: "mesh echo",
+    neighbors: true,
     onConnection(conn) {
       void (async () => {
         const reader = conn.readable.getReader();
@@ -231,6 +233,7 @@ await b.page.evaluate(() => {
   sockets.registerUdpService({
     port: 18082,
     label: "mesh UDP echo",
+    neighbors: true,
     onDatagram(datagram) {
       return datagram.reply(datagram.data);
     },

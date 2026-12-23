@@ -43,6 +43,16 @@ export const ColumnBrowserDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "arrowKeys",
+      label: "Arrow Keys",
+      description:
+        "Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).",
+      kind: "boolean",
+      setter: "arrowKeys",
+      reader: "isArrowKeys",
+      default: false,
+    },
+    {
       key: "background",
       label: "Background",
       description:
@@ -51,6 +61,16 @@ export const ColumnBrowserDesign: DesignerControl = {
       theme: true,
       setter: "background",
       reader: "getBackground",
+      default: null,
+    },
+    {
+      key: "columns",
+      label: "Columns",
+      description:
+        "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
+      kind: "formula",
+      setter: "columns",
+      reader: "getColumns",
       default: null,
     },
     {
@@ -185,6 +205,15 @@ export const ColumnBrowserDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "focusedItem",
+      label: "Focused Item",
+      description: "The entry the arrow keys move from (null: none yet).",
+      kind: "formula",
+      setter: "focusedItem",
+      reader: "getFocusedItem",
+      default: null,
+    },
+    {
       key: "font",
       label: "Font",
       description:
@@ -213,6 +242,15 @@ export const ColumnBrowserDesign: DesignerControl = {
       setter: "margin",
       reader: "getMargin",
       default: "0",
+    },
+    {
+      key: "selectedItems",
+      label: "Selected Items",
+      description: "Marks the chosen entries (highlighted, like the open branches).",
+      kind: "formula",
+      setter: "selectedItems",
+      reader: "getSelectedItems",
+      default: null,
     },
     {
       key: "tag",

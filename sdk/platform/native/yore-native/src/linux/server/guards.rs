@@ -173,11 +173,17 @@ impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
         display: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        let Some(request) = check_keymap(request) else {
+        let Some(mut request) = check_keymap(request) else {
             return;
         };
-        let key = match &request {
-            zwp_virtual_keyboard_v1::Request::Key { key, .. } => Some(*key),
+        let key = match &mut request {
+            // Its own time may be of another clock, and a held key's repeats
+            // all have the first press's: SDL takes the release for as late as
+            // the key was held, and repeats it that long once more.
+            zwp_virtual_keyboard_v1::Request::Key { key, time, .. } => {
+                *time = state.time();
+                Some(*key)
+            }
             _ => None,
         };
         let hand_on = |state: &mut Self| {

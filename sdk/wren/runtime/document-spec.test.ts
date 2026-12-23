@@ -44,6 +44,21 @@ describe("the app's document block (project-model)", () => {
     });
     expect(parseAppSpec(null).document).toBeNull();
   });
+  test("a view-only block has no type of its own, and needs the app's extensions", async () => {
+    const { appSpecRecord, parseAppSpec, viewedExts } = await import("./project-model.ts");
+    const document = { form: "f_view", label: "Archives", icon: "archive", content: "view" };
+    const raw = { openExts: ["zip"], openWithExts: ["iso", "zip"], document };
+    const spec = parseAppSpec(raw);
+    expect(spec.document).toEqual({ ...document, type: "", share: false, exports: [] });
+    expect(appSpecRecord(spec)).toEqual(raw);
+    expect(viewedExts(spec)).toEqual(["zip", "iso"]);
+    expect(viewedExts(parseAppSpec({ openExts: ["zip"] }))).toEqual([]);
+    expect(() => parseAppSpec({ document })).toThrow("needs their extensions");
+    for (const extra of [{ type: "zip" }, { exports: ["txt"] }, { share: true }])
+      expect(() =>
+        parseAppSpec({ ...raw, scheme: "arc", document: { ...document, ...extra } }),
+      ).toThrow("no file type, Export or YoreLink");
+  });
   test("refuses what cannot be one", async () => {
     const { parseAppSpec } = await import("./project-model.ts");
     const bad = (document: unknown) => {
@@ -57,7 +72,7 @@ describe("the app's document block (project-model)", () => {
     expect(bad({ form: "f_jot", label: "a/b", type: "jot" })).toContain("with no slashes");
     expect(bad({ form: "f_jot", label: "J", type: "Not a type" })).toContain("is not a file type");
     expect(bad({ form: "f_jot", label: "J", type: "jot", content: "xml" })).toContain(
-      "content must be text or json",
+      "content must be text, json or view",
     );
     expect(bad({ form: "f_jot", label: "J", type: "jot", exports: ["png"] })).toContain(
       "is not an export format",

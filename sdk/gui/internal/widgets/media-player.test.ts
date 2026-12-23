@@ -1,6 +1,7 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { Box } from "./box.ts";
 import { VideoPlayer } from "./video-player.ts";
 
 test("media player exposes playback as value commands and events", async () => {
@@ -71,4 +72,11 @@ test("media player rejects failed and abandoned play requests", async () => {
   player.dispose();
   expect(abandoned).rejects.toThrow("media player disposed");
   await Promise.resolve();
+});
+
+test("a film that fills may be smaller than it is", () => {
+  const player = new VideoPlayer().widthSizing("fill").heightSizing("fill");
+  new Box().flexCol().child(player);
+  expect(widgetKernel(player).state.layout.minWidth).toEqual({ unit: "px", value: 0 });
+  expect(widgetKernel(player).state.layout.minHeight).toEqual({ unit: "px", value: 0 });
 });

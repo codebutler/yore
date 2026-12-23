@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "bun:test";
 import { APP_TABLE } from "../../../shell/app-table.ts";
+import { TEST_APP_TABLE } from "../../../test-fixtures/test-app-table.ts";
 import { CREDITS } from "./credits.ts";
 import type { AppCredit } from "../apps.ts";
 
@@ -58,6 +59,13 @@ function verifyCredit(owner: string, credit: AppCredit): void {
 test("every entry in CREDITS has valid license files and required compliance fields", () => {
   for (const [key, credit] of Object.entries(CREDITS)) {
     verifyCredit(`CREDITS.${key}`, credit);
+  }
+});
+
+test("every credit a shipped Wrench app gives is as complete as a native app's", () => {
+  for (const [id, manifest] of Object.entries(TEST_APP_TABLE)) {
+    if (Object.hasOwn(APP_TABLE, id)) continue;
+    for (const credit of manifest.credits ?? []) verifyCredit(id, credit);
   }
 });
 

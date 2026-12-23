@@ -63,6 +63,14 @@ export const Segmented = defineClass("Segmented", {
         reads: t.list(t.string),
       },
     ),
+    segmentIcons: prop(
+      t.list(t.string),
+      "The segments' glyphs, a `px-` icon name each, in their order: what an \"icons\" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.",
+      {
+        wren: { get: "return this.getSegmentIcons()", set: "this.segmentIcons(value)" },
+        reads: t.list(t.string),
+      },
+    ),
     empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -96,6 +104,13 @@ export const Segmented = defineClass("Segmented", {
       { fluent: true, nowait: true },
     ),
     getSegmentLabels: method({}, t.list(t.string), "The segments' labels, in order."),
+    segmentIcons: method(
+      { names: t.list(t.string) },
+      t.void,
+      "The segments' glyphs, a `px-` icon name each, in their order: what an \"icons\" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.",
+      { fluent: true, nowait: true },
+    ),
+    getSegmentIcons: method({}, t.list(t.string), "The glyphs given with `segmentIcons`."),
     empty: method(
       { text: t.string },
       t.void,

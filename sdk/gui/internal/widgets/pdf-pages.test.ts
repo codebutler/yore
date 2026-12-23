@@ -15,6 +15,7 @@ import {
 } from "../../../platform/pdf.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { recordingEnvironment } from "../../test-environment.ts";
+import { Box } from "./box.ts";
 import { PdfPages, type PdfFindResults, type PdfLoadError } from "./pdf-pages.ts";
 
 /** The PDF engine the hosted environments offer (none until a test sets one). */
@@ -291,4 +292,11 @@ test("a document opened while detached, then mounted on a root with no host, rep
   await settle();
   expect(opened).toHaveLength(0);
   expect(errors).toEqual([{ reason: "invalid", message: "A PDF needs a desktop to open in." }]);
+});
+
+test("pages that fill are as wide as their room, not as their widest page", () => {
+  const pdf = new PdfPages().widthSizing("fill").heightSizing("fill");
+  new Box().flexCol().child(pdf);
+  expect(widgetKernel(pdf).state.layout.minWidth).toEqual({ unit: "px", value: 0 });
+  pdf.dispose();
 });

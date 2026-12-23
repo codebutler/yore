@@ -33,6 +33,7 @@ import {
   buildDocumentExport,
   openDocumentFile,
   openSharedDocument,
+  openViewedDocument,
   type DocumentContent,
   type DocumentFileDeps,
   type DocumentHistory,
@@ -45,6 +46,10 @@ import {
  *  names it). */
 export const DOCUMENT_SHARE_COMMAND = "document.share";
 
+/** What a kind's documents are to the program: a value (text, or a JSON Map
+ *  or List), or a file it only views. */
+export type DocumentKindContent = DocumentContent | "view";
+
 /**
  * A kind of document, as a program declares it (`Documents.kind`).
  *
@@ -54,14 +59,16 @@ export const DOCUMENT_SHARE_COMMAND = "document.share";
  * `Drafts/<label>`) and saved documents in `label`'s folder in Documents.
  */
 export interface DocumentKindSpec {
-  /** The file type its documents are written with (a `.notes` file: `"notes"`). */
-  readonly type: string;
+  /** The file type its documents are written with (a `.notes` file: `"notes"`). A kind that only views files has none. */
+  readonly type?: string | null;
   /** Its folders' name ("Notes"): one folder name — no slashes, not "." or "..". */
   readonly label: string;
   /** The glyph its files and windows show (`"book"`, without `px-`), or null. */
   readonly icon?: string | null;
-  /** How a file holds the document's value: `"text"` (a String, the default) or `"json"` (a Map or List). */
-  readonly content?: DocumentContent | null;
+  /** How a file holds the document's value: `"text"` (a String, the default) or `"json"` (a Map or List). `"view"`: the program only shows its files and reads them itself, by `document.path`. */
+  readonly content?: DocumentKindContent | null;
+  /** The file-name extensions, no dot, of the files a `"view"` kind shows (`["zip", "tar"]`): what the Open dialog offers, and which files it takes when the desktop asks the program to open some. */
+  readonly exts?: readonly string[] | null;
   /** Export ▸ formats (`"txt"`, `"md"`, `"html"`, `"pdf"`): each is `Program.onExport`'s, a text document's own text, or a PDF of either. */
   readonly exports?: readonly string[] | null;
   /** Whether its windows offer YoreLink…: share the document live. Needs `scheme`. */
@@ -74,7 +81,7 @@ export interface DocumentKindSpec {
 
 /** How the launch opens documents (`DocumentKind.start`). */
 export interface DocumentStartOptions {
-  /** With no file to open, reopen the drafts it left, else make a new one (true, the default). False: only the files it was launched with. */
+  /** With no file to open, reopen the drafts it left, else make a new one (true, the default); a `"view"` kind shows the Open dialog. False: only the files it was launched with. */
   readonly drafts?: boolean | null;
 }
 
@@ -92,6 +99,9 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   /** The inode of the file at `path`, or null. */
   inodeOf(path: string): Promise<string | null>;
   createDraft(cfg: DocumentCfg): Promise<string>;
+  /** The desktop's document dialog: opens what the user picks through
+   *  `cfg.open`. False when they picked nothing. */
+  chooseDocument(cfg: DocumentCfg): Promise<boolean>;
   restoreDrafts(cfg: DocumentCfg): Promise<number>;
   isDraftPath(cfg: DocumentCfg, path: string): boolean;
   /** The Documents folder (`folder("documents")`): saved documents are kept
@@ -102,7 +112,12 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   /** Give `win` the document chrome for the file `inode`, its history and revert. */
   install(
     win: Window,
-    doc: { cfg: DocumentCfg; inode: string; history: DocumentHistory; revert: DocumentRevert },
+    doc: {
+      cfg: DocumentCfg;
+      inode: string;
+      history: DocumentHistory | null;
+      revert: DocumentRevert | null;
+    },
   ): void;
   /** Its window system's half (sdk/gui/internal/widgets/window.ts). */
   instanceKey(win: Window): string | null;
@@ -170,7 +185,16 @@ export function makeDocumentKind(
 }
 
 function specProblem(spec: DocumentKindSpec): string | null {
-  if (!spec.type || /[/\s.]/.test(spec.type))
+  const view = spec.content === "view";
+  if (view) {
+    if (spec.type || spec.exports?.length || spec.share)
+      return 'A "view" document kind never writes its files: it has no type, exports or share.';
+    if (!spec.exts?.length) return 'A "view" document kind needs exts: the files it shows.';
+    const bad = spec.exts.find((ext) => !ext || /[/\s]|^\./.test(ext));
+    if (bad !== undefined)
+      return `${JSON.stringify(bad)} is not a file extension: write it without its dot.`;
+  } else if (spec.exts?.length) return 'exts are the files of a "view" document kind.';
+  else if (!spec.type || /[/\s.]/.test(spec.type))
     return "A document kind needs a file type: letters and digits, no dots or slashes.";
   // The label names folders (its Drafts folder, its folder in Documents):
   // one path segment, as an app data id is (vfs-folders.ts checkAppDataId),
@@ -178,8 +202,8 @@ function specProblem(spec: DocumentKindSpec): string | null {
   if (!isFolderName(spec.label))
     return `A document kind's label ${JSON.stringify(spec.label)} is not a folder name: give it one name, not "." or "..", with no slashes.`;
   const content: unknown = spec.content;
-  if (content && content !== "text" && content !== "json")
-    return `A document's content is "text" or "json", not "${templateText(content)}".`;
+  if (content && content !== "text" && content !== "json" && content !== "view")
+    return `A document's content is "text", "json" or "view", not "${templateText(content)}".`;
   if (spec.share && !spec.scheme)
     return "A shared document kind needs a URL scheme: its invites open with it.";
   return null;
@@ -291,6 +315,8 @@ export class DocumentKind {
   readonly #deps: KindDeps;
   readonly #cfg: DocumentCfg;
   #drafting: Promise<void> = Promise.resolve();
+  /** The Open dialog while it is up. */
+  #choosing: Promise<boolean> | null = null;
   #onOpen: ((e: DocumentOpen) => void | Promise<void>) | null = null;
   readonly #shown = new Set<Shown>();
   /** Opens of one file under way, by inode: a second ask shares the first.
@@ -315,10 +341,15 @@ export class DocumentKind {
     this.#signal = signal;
     this.#deps = deps;
     const icon = spec.icon ? `px-${spec.icon}` : undefined;
+    const type = spec.type ?? "";
     const formats = [...(spec.exports ?? [])];
     const app = programSpec(program).app;
     this.#cfg = {
-      type: spec.type,
+      ...(this.#views
+        ? // A reader, as the desktop's own are: the Open dialog offers its
+          // files and nothing to create.
+          { canCreate: false, fileAccept: (spec.exts ?? []).map((ext) => `.${ext}`).join(",") }
+        : { type, draftBody: { type, creator: this.#creator(), body: "" } }),
       // Drafts are the app's, each kind's in a folder of its own in the
       // app's Drafts, so two kinds of one program restore only their own. A
       // program that runs as no registry app (a script, a run in Wrench or a
@@ -330,7 +361,6 @@ export class DocumentKind {
       draftsFolder: spec.label,
       appLabel: spec.label,
       ...(icon ? { fileIcon: icon } : {}),
-      draftBody: { type: spec.type, creator: this.#creator(), body: "" },
       open: (path) => this.#openFile(path),
       ...(formats.length
         ? { exporter: { formats, build: (win, format) => this.#export(win, format) } }
@@ -345,9 +375,14 @@ export class DocumentKind {
     };
   }
 
-  /** The type its files are written with. */
+  /** Whether its files are only viewed: never made, read or written here. */
+  get #views(): boolean {
+    return this.#spec.content === "view";
+  }
+
+  /** The type its files are written with ("" for a kind that only views files). */
   get type(): string {
-    return this.#spec.type;
+    return this.#spec.type ?? "";
   }
 
   /** Its folders' name. */
@@ -385,7 +420,8 @@ export class DocumentKind {
    * `opened`, when given, runs once with the draft's own event after its
    * `onOpen` handler finished and a window showed it (never for another
    * document, so a program can finish setting up the draft it made). Not
-   * called when no window showed it.
+   * called when no window showed it. A kind that only views files makes
+   * none: it fails with `VIEW_ONLY`.
    * @wren-callback opened once
    */
   async create(opened?: (e: DocumentOpen) => void): Promise<boolean> {
@@ -393,6 +429,11 @@ export class DocumentKind {
       throw new YoreError(
         "Give the document kind an onOpen handler before create(): it makes each document's window.",
         "NO_HANDLER",
+      );
+    if (this.#views)
+      throw new YoreError(
+        "These documents are only viewed: there is nothing to create.",
+        "VIEW_ONLY",
       );
     if (this.#signal.aborted) return false;
     // One draft at a time: two overlapping creates pick the same free name
@@ -410,6 +451,25 @@ export class DocumentKind {
     return this.#openFile(path, true, opened);
   }
 
+  /**
+   * Shows the desktop's Open dialog for these documents and opens what the
+   * user picks, as the title palette's Open… does. False when they picked
+   * nothing. Needs an `onOpen` handler.
+   */
+  async choose(): Promise<boolean> {
+    if (!this.#onOpen)
+      throw new YoreError(
+        "Give the document kind an onOpen handler before choose(): it makes each document's window.",
+        "NO_HANDLER",
+      );
+    if (this.#signal.aborted) return false;
+    // One dialog at a time: asking again while it is up waits for its answer.
+    this.#choosing ??= this.#deps.chooseDocument(this.#cfg).finally(() => {
+      this.#choosing = null;
+    });
+    return this.#choosing;
+  }
+
   /** Opens an invite someone sent (`<scheme>:join?…`) in a window of its own: a peer's copy, with no file, read only until the host is there. A session already showing in a window is brought forward instead (one whose session died is joined afresh in a new window). False when it could not; fails with the `onOpen` handler's error when that failed. */
   join(invite: string): Promise<boolean> {
     return this.#join(invite, true);
@@ -418,7 +478,8 @@ export class DocumentKind {
   /**
    * The launch: opens the files the program was launched with (and the
    * invites), else — unless `options.drafts` is false — the drafts it left,
-   * else a new draft. From then on the kind takes its files and invites the
+   * else a new draft; a kind that only views files shows the Open dialog
+   * instead (`choose`), and no window when nothing is picked. From then on the kind takes its files and invites the
    * desktop asks the program to open (`Program.openFile` included), and
    * opens them at once; before, they wait. Needs an `onOpen` handler.
    */
@@ -438,6 +499,10 @@ export class DocumentKind {
     for (const path of launched.paths) await this.#openFile(path);
     for (const invite of launched.joins) await this.#join(invite);
     if (launched.paths.length + launched.joins.length > 0 || options.drafts === false) return;
+    if (this.#views) {
+      await this.choose();
+      return;
+    }
     if ((await this.#deps.restoreDrafts(this.#cfg)) > 0) return;
     await this.#openFile(await this.#deps.createDraft(this.#cfg));
   }
@@ -476,12 +541,16 @@ export class DocumentKind {
   }
 
   /** Whether the file at `path` is one of this kind's: its extension is the
-   *  kind's type, or (a draft, a file named with none) it is in the kind's
-   *  folders. */
+   *  kind's type (one of a view kind's `exts`), or (a draft, a file named
+   *  with none) it is in the kind's folders. */
   #isMine(path: string): boolean {
     const name = fileName(path);
+    if (this.#views) {
+      const lower = name.toLowerCase();
+      return (this.#spec.exts ?? []).some((ext) => lower.endsWith(`.${ext.toLowerCase()}`));
+    }
     const dot = name.lastIndexOf(".");
-    if (dot > 0) return name.slice(dot + 1).toLowerCase() === this.#spec.type.toLowerCase();
+    if (dot > 0) return name.slice(dot + 1).toLowerCase() === this.type.toLowerCase();
     return (
       this.#deps.isDraftPath(this.#cfg, path) ||
       path.startsWith(`${this.#deps.documentsFolder()}/${this.#spec.label}/`)
@@ -495,6 +564,13 @@ export class DocumentKind {
   #byWindow(win: Window): Shown | null {
     for (const shown of this.#shown) if (shown.win === win) return shown;
     return null;
+  }
+
+  /** A window's title for the file at `path`: a viewed file's whole name
+   *  (`Photos.zip` and `Photos.tar` are two files), else without its
+   *  extension. */
+  #title(path: string): string {
+    return this.#views ? fileName(path) : documentTitle(path);
   }
 
   // ── Opening ──────────────────────────────────────────────────────────────
@@ -538,50 +614,53 @@ export class DocumentKind {
   async #openNow(path: string, inode: string, after?: (e: DocumentOpen) => void): Promise<Opened> {
     let shown: Shown | null = null;
     let open: OpenDocument;
+    // What the open file tells its window, and the window it is given.
+    const events = {
+      onGone: () => {
+        if (shown?.win && !shown.win.isClosed()) this.#deps.pressCloseBox(shown.win);
+      },
+      onPath: (next: string) => {
+        if (shown?.win && !shown.win.isClosed()) shown.win.title(this.#title(next));
+      },
+      window: {
+        frame: () => {
+          this.#checkAttachable(shown);
+          return {
+            label: this.#title(open.document.path),
+            document: true,
+            documentIcon: this.#spec.icon ? `px-${this.#spec.icon}` : null,
+          };
+        },
+        attached: (win: Window) => {
+          this.#attach(this.#checkAttachable(shown), win);
+        },
+      },
+    };
     try {
-      open = await openDocumentFile(
-        {
-          ...this.#deps,
-          isDraftPath: (p) => this.#deps.isDraftPath(this.#cfg, p),
-          // Only once its window is on the desktop: what a window's Load
-          // sets (an empty draft filled in) is the document's first value,
-          // not the user's edit. Marked then, an untouched draft asked
-          // "Delete this draft?".
-          markEdited: (win) => {
-            if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
-          },
-        },
-        {
-          type: this.#spec.type,
-          content: this.#content(),
-          coalesce: this.#spec.coalesce !== false,
-        },
-        this.#creator(),
-        inode,
-        () => (shown?.win && !shown.win.isClosed() ? shown.win : null),
-        {
-          onGone: () => {
-            if (shown?.win && !shown.win.isClosed()) this.#deps.pressCloseBox(shown.win);
-          },
-          onPath: (next) => {
-            if (shown?.win && !shown.win.isClosed()) shown.win.title(documentTitle(next));
-          },
-          share: this.#shareHooks(),
-          window: {
-            frame: () => {
-              this.#checkAttachable(shown);
-              return {
-                label: documentTitle(open.document.path),
-                document: true,
-                documentIcon: this.#spec.icon ? `px-${this.#spec.icon}` : null,
-              };
-            },
-            attached: (win) => {
-              this.#attach(this.#checkAttachable(shown), win);
+      if (this.#views) open = await openViewedDocument(this.#deps, inode, path, events);
+      else
+        open = await openDocumentFile(
+          {
+            ...this.#deps,
+            isDraftPath: (p) => this.#deps.isDraftPath(this.#cfg, p),
+            // Only once its window is on the desktop: what a window's Load
+            // sets (an empty draft filled in) is the document's first value,
+            // not the user's edit. Marked then, an untouched draft asked
+            // "Delete this draft?".
+            markEdited: (win) => {
+              if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
             },
           },
-        },
-      );
+          {
+            type: this.type,
+            content: this.#content(),
+            coalesce: this.#spec.coalesce !== false,
+          },
+          this.#creator(),
+          inode,
+          () => (shown?.win && !shown.win.isClosed() ? shown.win : null),
+          { ...events, share: this.#shareHooks() },
+        );
     } catch (error) {
       logFailure(`opening ${path}`, error);
       this.#deps.report(`“${fileName(path)}” could not be opened.`, null);
@@ -638,7 +717,7 @@ export class DocumentKind {
       return { shown: false };
     }
     let shown: Shown | null = null;
-    const open = openSharedDocument({ type: this.#spec.type, content: this.#content() }, session, {
+    const open = openSharedDocument({ type: this.type, content: this.#content() }, session, {
       share: this.#shareHooks(),
       window: {
         // A peer's copy has no file: no document chrome.
@@ -719,7 +798,7 @@ export class DocumentKind {
   #attach(shown: Shown, win: Window): void {
     shown.win = win;
     const { open, inode } = shown;
-    win.title(documentTitle(open.document.path) || "Connecting…");
+    win.title(this.#title(open.document.path) || "Connecting…");
     if (inode) {
       // A file's window carries the document chrome (its doc.* commands),
       // its Undo/Redo, History and Revert to ▸: the document's own history,

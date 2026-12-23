@@ -17,7 +17,8 @@ class Document {
   // Whether it has been changed since it opened.
   edited as Bool // read-only
 
-  // The content: text, or a Map/List for a JSON document.
+  // The content: text, or a Map/List for a JSON document. Null for a file the
+  // program only views: it reads the file itself, by `path`.
   value as Any // read-only
 
   // Where its YoreLink sharing is: whether it is shared, who hosts it, how
@@ -29,7 +30,8 @@ class Document {
   sharing as Bool // read-only
 
   // Whether `set` may change it now: false for a peer until the host is
-  // there, and after they leave.
+  // there, and after they leave; always false for a file the program only
+  // views.
   editable as Bool // read-only
 
   // Replaces the content, as one step of Undo named `label`; marks the
@@ -107,7 +109,7 @@ class DocumentShare(of T as Document) {
   state as String
 
   // Whether `set` may change it now: false for a peer until the host is
-  // there.
+  // there, and for a file the program only views.
   editable as Bool
 
   // The host's screen name, once they have proved who they are ("" before).

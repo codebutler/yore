@@ -130,6 +130,8 @@ export class Segmented<T extends string = string> extends Widget {
     (note) => this.relative().child(note),
   );
   #options: readonly SegmentedOption<T>[] = [];
+  /** The glyphs given apart from the segments (`segmentIcons`). */
+  #icons: readonly string[] = [];
   #buttons: Button[] = [];
   #strip: TabStripFill<T> | null = null;
   #compact = false;
@@ -195,7 +197,7 @@ export class Segmented<T extends string = string> extends Widget {
       this.semantics({ role: "tablist" });
       this.#strip = fillTabStrip(
         this,
-        options,
+        this.#drawn(options),
         this.#current,
         variant,
         (value) => {
@@ -228,6 +230,15 @@ export class Segmented<T extends string = string> extends Widget {
     this.#build(options);
   }
 
+  /** The segments as drawn: one with no glyph of its own has its
+   *  `segmentIcons` one. */
+  #drawn(options: readonly SegmentedOption<T>[]): readonly SegmentedOption<T>[] {
+    return options.map((option, index) => {
+      const icon = option.icon ?? this.#icons[index];
+      return icon ? { ...option, icon } : option;
+    });
+  }
+
   #report(value: T): void {
     for (const callback of this.#changeCallbacks.values()) callback(value);
   }
@@ -245,12 +256,12 @@ export class Segmented<T extends string = string> extends Widget {
     this.#options = options;
     if (this.#strip) {
       this.#buttons = [];
-      this.#strip.set(options);
+      this.#strip.set(this.#drawn(options));
       this.#none.set(options.length === 0);
       return;
     }
     const icons = this.#variant === "icons";
-    this.#buttons = options.map((option, index) => {
+    this.#buttons = this.#drawn(options).map((option, index) => {
       const selected: ReadSignal<boolean> = { get: () => current.get() === option.value };
       const button = icons
         ? new Button()
@@ -306,6 +317,25 @@ export class Segmented<T extends string = string> extends Widget {
   /** The segments' labels, in order. */
   getSegmentLabels(): readonly string[] {
     return this.#options.map((option) => option.label);
+  }
+
+  /**
+   * The segments' glyphs, a `px-` icon name each, in their order: what an
+   * "icons" control shows for each (its label is then the tooltip), and a
+   * strip tab's glyph before its label. A segment with a glyph of its own
+   * keeps it.
+   *
+   * @wren-design label=Segment_Icons
+   */
+  segmentIcons(names: readonly string[]): this {
+    this.#icons = [...names];
+    this.#build(this.#options);
+    return this;
+  }
+
+  /** The glyphs given with `segmentIcons`. */
+  getSegmentIcons(): readonly string[] {
+    return this.#icons;
   }
 
   /**

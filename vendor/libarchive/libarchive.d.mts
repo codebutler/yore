@@ -10,8 +10,9 @@ export interface ArchiveFile {
 
 export interface OpenArchive {
   getFilesArray(): Promise<{ file: string | ArchiveFile; path: string }[]>;
-  hasEncryptedData(): Promise<boolean>;
-  usePassword(password: string): Promise<void>;
+  /** null: it cannot tell for this format. */
+  hasEncryptedData(): Promise<boolean | null>;
+  usePassword(password: string | null): Promise<void>;
   close(): Promise<void>;
 }
 

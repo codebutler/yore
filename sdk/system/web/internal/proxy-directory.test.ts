@@ -50,6 +50,7 @@ function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => s
       port: 80,
       protocol: "http",
       destAddr,
+      ownSide: true,
       socket: { readable: d.readable, writable: d.writable },
     },
   };

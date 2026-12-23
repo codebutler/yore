@@ -499,6 +499,12 @@ const NO_ROUND_TRIP: Record<
     'pointer events inherit: pointerEnabled(true) is an explicit "auto" that beats a parent\'s "none" (getPointerEvents reads null for unset)',
   "Widget.draggable":
     "turning dragging on wires the pointer handler once; turning it off leaves the (inert) handler",
+  "IconGrid.arrowKeys":
+    "turning the keys on wires the key handler once; turning them off leaves the (inert) handler, which claims no key",
+  "ColumnBrowser.arrowKeys":
+    "turning the keys on wires the key handler and makes a Tab stop once; turning them off leaves the (inert) handler, which claims no key",
+  "IconGrid.fileTiles":
+    "getFileTiles reads [] for tiles added one by one, and fileTiles([]) removes every tile",
   "Widget.items":
     'getItems reads "stretch" (or the look\'s alignment) where none was set; putting it back stores it explicitly, which lays out the same',
   "Widget.justify":
@@ -567,6 +573,10 @@ const NO_ROUND_TRIP: Record<
   "Window.releaseKeysWhenInactive":
     "turning it on listens to the window's keys once, for its life; turning it off leaves the (inert) listener",
   // --- NO_ROUND_TRIP: Editors and documents ---
+  "CodeEditor.setValue":
+    "every document the program writes is counted (documentWrites), the one put back too",
+  "CodeEditor.breakpoints":
+    "every list the program writes is counted (breakpointWrites), the one put back too",
   "CodeEditor.setSelection": {
     unchecked: true,
     reason:
@@ -1021,6 +1031,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "FileTile.spec": { value: "px-folder" },
   "FileTile.syncing": { value: "up" },
   "IconGrid.value": { value: ["b"] },
+  "IconGrid.fileTiles": { value: [{ id: "c", title: "Notes.txt" }] },
   "PropertyGrid.sections": {
     value: [
       { id: "general", label: "General", specs: [{ key: "name", label: "Name", kind: "text" }] },
@@ -1032,6 +1043,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "PropertyGrid.mixed": { value: ["name"] },
   "Segmented.variant": { value: "pill" },
   "Segmented.segmentLabels": { value: ["X", "Y"] },
+  "Segmented.segmentIcons": { value: ["file", "folder"] },
   "Segmented.value": { value: "b" },
   "TileGrid.keys": { value: ["a", "b"] },
   "ToolPalette.groups": { value: [{ items: [{ id: "pencil", icon: "edit", label: "Pencil" }] }] },

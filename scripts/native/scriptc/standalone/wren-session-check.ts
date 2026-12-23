@@ -257,9 +257,11 @@ try {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
       report.shown = texts();
     } else if (scenario === "opens") {
-      report.opened = await until(() => !!session.windows.frontmost(id));
+      // The app's window, or the message of one that cannot open its own.
+      await until(() => session.windows.windows().length > 0);
       // Give a failing Load's sheet time to land.
       await Bun.sleep(2_000);
+      report.opened = !!session.windows.frontmost(id);
       report.titles = session.windows.windows().map((win) => win.getTitle());
       report.shown = texts();
       // A program whose session has ended is gone, dialogs and all.

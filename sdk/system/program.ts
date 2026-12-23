@@ -294,6 +294,12 @@ export function onLaunch(program: Program, handler: () => void, options: ListenO
  * starts the app if needed, and the action arrives here. An action chosen
  * before the program listened arrives as soon as it does.
  *
+ * An action marked to run in the background starts the app with no window:
+ * its startup form is not shown and a document app opens nothing. Subscribe
+ * from a module's own code, outside any class, which runs as the program
+ * loads; the program ends when the handler is done, or once the last window
+ * the handler opened has closed.
+ *
  * @example
  * ```wren
  * import "system/program" for Program

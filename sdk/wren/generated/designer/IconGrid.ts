@@ -43,6 +43,16 @@ export const IconGridDesign: DesignerControl = {
       default: false,
     },
     {
+      key: "arrowKeys",
+      label: "Arrow Keys",
+      description:
+        "Lets the grid work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move the selection, and Enter opens it (`onOpen`). Off by default, for a program that passes the keys on itself (`handleKey`).",
+      kind: "boolean",
+      setter: "arrowKeys",
+      reader: "isArrowKeys",
+      default: false,
+    },
+    {
       key: "background",
       label: "Background",
       description:
@@ -194,6 +204,16 @@ export const IconGridDesign: DesignerControl = {
       default: true,
     },
     {
+      key: "fileTiles",
+      label: "Files",
+      description:
+        "Shows these files (null: none), one tile each (`fileTile`), in place of every tile the grid had: a whole list, for a program whose files are a value.",
+      kind: "formula",
+      setter: "fileTiles",
+      reader: "getFileTiles",
+      default: null,
+    },
+    {
       key: "font",
       label: "Font",
       description:
@@ -222,6 +242,16 @@ export const IconGridDesign: DesignerControl = {
       setter: "margin",
       reader: "getMargin",
       default: "0",
+    },
+    {
+      key: "value",
+      label: "Selected Tiles",
+      description:
+        "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
+      kind: "formula",
+      setter: "value",
+      reader: "getValue",
+      default: null,
     },
     {
       key: "tag",

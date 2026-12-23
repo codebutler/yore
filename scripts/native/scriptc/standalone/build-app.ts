@@ -17,6 +17,7 @@ import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table
 import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
@@ -185,9 +186,15 @@ async function writeWapPackage(
     id,
     kind: "wap",
     assets: [
-      "vendor/wren/wren.wasm",
-      ...STDLIB_FILES,
-      ...Object.values(STDLIB_MODULE_FILES),
+      ...new Set([
+        "vendor/wren/wren.wasm",
+        ...STDLIB_FILES,
+        ...Object.values(STDLIB_MODULE_FILES),
+        // Its About dialog's license files, as a native manifest's.
+        ...(madeAppRegistryFields(project.project.app, id).credits ?? []).flatMap(
+          (credit) => credit.licenseFiles ?? [],
+        ),
+      ]),
     ].sort(),
     bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
   };

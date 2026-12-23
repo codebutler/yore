@@ -188,12 +188,16 @@ export const ImageDesign: DesignerControl = {
       key: "fit",
       label: "Fit",
       description:
-        'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
+        'Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).',
       kind: "enum",
       options: [
         {
           value: "contain",
           label: "Contain",
+        },
+        {
+          value: "scale-down",
+          label: "Scale down",
         },
         {
           value: "cover",
@@ -246,6 +250,15 @@ export const ImageDesign: DesignerControl = {
       kind: "path",
       setter: "file",
       reader: "getFile",
+      default: null,
+    },
+    {
+      key: "source",
+      label: "Source",
+      description: "Sets the picture's address (null: none).",
+      kind: "formula",
+      setter: "source",
+      reader: "getSource",
       default: null,
     },
     {

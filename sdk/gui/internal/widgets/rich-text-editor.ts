@@ -37,6 +37,7 @@ import {
   textEditsChanged,
   watchTextEdits,
 } from "../edit-operations.ts";
+import { richTextKeyDefault } from "../text-keys.ts";
 import { HandlerSlot } from "../listeners.ts";
 import {
   evaluateRichTextPastePolicy,
@@ -97,7 +98,7 @@ export interface RichTextContextMenuRequest extends RightClickSample {
  */
 export class RichTextEditor extends Widget {
   override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
-    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+    return richTextKeyDefault(sample);
   }
   readonly #profile: RichTextProfile;
 

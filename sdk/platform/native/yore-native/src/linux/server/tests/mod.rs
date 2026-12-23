@@ -603,6 +603,44 @@ fn a_menu_opens_in_answer_to_a_key_an_input_method_gave_back() {
     assert!(!opened_by(&mut server, 30));
 }
 
+/// An input method repeats a held key with a release and a press at the time of
+/// the first press, and hands on the release at its own. SDL repeats a key for
+/// as long as the release is after the press: all of the hold once more.
+#[test]
+fn a_key_given_back_has_the_time_it_goes_on() {
+    const KEY: u16 = 3;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let heard = program.wire.id();
+    program.wire.say(program.seat, 1, &[Object(heard)]);
+    let (_, _, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    let mut method = Program::connect(&mut server);
+    let manager = method.wire.bind("zwp_virtual_keyboard_manager_v1");
+    let keyboard = method.wire.id();
+    let create = [Object(method.seat), Object(keyboard)];
+    method.wire.say(manager, 0, &create);
+    set_keymap(&mut server, &mut method.wire, keyboard);
+    let from = server.state.time();
+    let held = 1_000_000;
+    // Pressed, repeated twice, let go.
+    let keys = [(held, 1), (held, 0), (held, 1), (held, 0), (held, 1)];
+    for (time, state) in keys.into_iter().chain([(held + 900, 0)]) {
+        let key = [Number(time), Number(30), Number(state)];
+        method.wire.say(keyboard, 1, &key);
+        assert!(method.wire.is_answered(&mut server));
+    }
+    program.wire.talk(&mut server);
+    let events = program.wire.heard.iter();
+    let times: Vec<u32> = events
+        .filter(|event| event.object == heard && event.opcode == KEY)
+        .map(|event| event.number(1))
+        .collect();
+    assert_eq!(times.len(), 6);
+    assert!(times.is_sorted());
+    assert!(times[0] >= from && times[5] <= server.state.time());
+}
+
 #[test]
 fn a_keymap_smaller_than_it_is_said_to_be_is_left_out() {
     const PAGE: i32 = 4096;

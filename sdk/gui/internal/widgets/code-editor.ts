@@ -40,6 +40,7 @@ import {
   textEditsChanged,
   watchTextEdits,
 } from "../edit-operations.ts";
+import { editorKeyDefault } from "../text-keys.ts";
 
 /** The editor's line box (13px at line-height 1.5), its content padding (12px
  *  top and bottom) and a 1px frame top and bottom: what `fitContent` sizes
@@ -72,7 +73,10 @@ const COMMAND_MAX_ROWS = 6;
  */
 export class CodeEditor extends Widget {
   override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
-    return sample.key === "Enter" ? "native" : super._keyDefault(sample);
+    return editorKeyDefault(sample);
+  }
+  override _replayKey(sample: KeyInput): void {
+    this.#write({ type: "type-text", text: sample.key });
   }
   readonly #chrome: EditorChromeWidgets;
   #fit = false;
@@ -80,6 +84,7 @@ export class CodeEditor extends Widget {
   #completionOpen = false;
   #state: CodeEditorState = {
     document: "",
+    documentWrites: 0,
     language: null,
     readOnly: false,
     lineNumbers: false,
@@ -89,6 +94,7 @@ export class CodeEditor extends Widget {
     diagnostics: [],
     separators: [],
     breakpoints: null,
+    breakpointWrites: 0,
     testMarks: null,
     executionLine: null,
     dataTips: false,
@@ -214,7 +220,17 @@ export class CodeEditor extends Widget {
         "length",
         changes.document.length,
       );
-    this.#state = { ...this.#state, ...changes };
+    const writes = changes.document !== undefined && changes.document !== this.#state.document;
+    // The program storing the list an edit moved, and setting it, is no write.
+    const marks =
+      changes.breakpoints !== undefined &&
+      JSON.stringify(changes.breakpoints) !== JSON.stringify(this.#state.breakpoints);
+    this.#state = {
+      ...this.#state,
+      ...changes,
+      documentWrites: this.#state.documentWrites + (writes ? 1 : 0),
+      breakpointWrites: this.#state.breakpointWrites + (marks ? 1 : 0),
+    };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
     if (
       this.#commandLine &&

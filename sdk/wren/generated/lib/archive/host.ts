@@ -7,7 +7,7 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { blobOf, handleClass } from "../../../bindings/marshal.ts";
+import { blobOf, compact, handleClass, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../lib/archive.ts";
 import * as D from "./index.ts";
 
@@ -24,9 +24,38 @@ export const membersArchiveReader = (o: M.ArchiveReader): ClassImpl<typeof D.Arc
         const r = await o.resourceFork(a.path);
         return ((value) => (value == null ? null : value))(r);
       },
+      icon: async (a, _c) => {
+        const r = await o.icon(a.path);
+        return nul(r);
+      },
+      url: async (a, _c) => await o.url(a.path),
       isEncrypted: async (_a, _c) => await o.isEncrypted(),
       unlock: async (a, _c) => {
         await o.unlock(a.password);
+      },
+      extract: async (a, _c) =>
+        await o.extract(
+          a.folder,
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+          ((f) =>
+            f == null
+              ? undefined
+              : (p0) => {
+                  f({ progress: p0 });
+                })(a.onProgress),
+        ),
+      extractBeside: async (a, _c) =>
+        await o.extractBeside(
+          a.archivePath,
+          ((f) =>
+            f == null
+              ? undefined
+              : (p0) => {
+                  f({ progress: p0 });
+                })(a.onProgress),
+        ),
+      cancel: (_a, _c) => {
+        o.cancel();
       },
       close: (_a, _c) => {
         o.close();
@@ -44,8 +73,12 @@ export const wrapArchiveReader = handleClass(
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Archive, {
-    open: async (a, _c) => {
-      const r = await M.open(blobOf(a.source));
+    open: async (a, c) => {
+      const r = await M.open(blobOf(a.source), { signal: c.signal });
+      return wrapArchiveReader.wrap(r);
+    },
+    openFile: async (a, c) => {
+      const r = await M.openFile(a.path, { signal: c.signal });
       return wrapArchiveReader.wrap(r);
     },
   }),

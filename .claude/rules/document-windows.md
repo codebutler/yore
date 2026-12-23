@@ -70,6 +70,12 @@ claims the program's open intents, and only for its own file type or invite
 scheme. A second window for the same document, or a window for a document that
 has closed, is refused.
 
+A kind with `content: "view"` and `exts` (no `type`) only shows its files, as
+Viewer and Archiver do: `document.path` is the file, `document.value` is null
+and `set` is refused, and there are no drafts, history, revert or export.
+`start()` with no file shows the Open dialog, as `choose()` does; `create()`
+fails with `VIEW_ONLY`.
+
 A Wrench app's document form uses this service. Editors with their own content
 model (Text, Page, Sheet and others) use the `DocumentCfg` mounting path above.
 

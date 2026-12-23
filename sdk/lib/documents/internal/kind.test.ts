@@ -26,7 +26,7 @@ import {
   type DocumentKindSpec,
   type KindDeps,
 } from "./kind.ts";
-import type { DocumentHistory } from "./value-document.ts";
+import type { DocumentHistory, DocumentRevert } from "./value-document.ts";
 import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
 import { YoreError } from "../../../std/errors.ts";
 
@@ -40,8 +40,13 @@ interface Fake {
     win: Window;
     cfg: DocumentCfg;
     inode: string;
-    history: DocumentHistory;
+    history: DocumentHistory | null;
+    revert: DocumentRevert | null;
   }[];
+  /** What the Open dialog answers, asked in turn (null: Cancel). */
+  readonly picks: (string | null)[];
+  /** The kinds whose Open dialog was shown. */
+  readonly dialogs: DocumentCfg[];
   readonly removed: { path: string; edited: boolean }[];
   readonly reported: string[];
   readonly reshown: Window[];
@@ -77,6 +82,8 @@ function fake(files: Record<string, string> = {}): Fake {
   const f: Fake = {
     files: map,
     installed: [],
+    picks: [],
+    dialogs: [],
     removed: [],
     reported: [],
     reshown: [],
@@ -113,6 +120,13 @@ function fake(files: Record<string, string> = {}): Fake {
           map.set(path, { id: String(++next), body: "" });
           return path;
         }),
+      chooseDocument: async (cfg) => {
+        f.dialogs.push(cfg);
+        await tick();
+        const path = f.picks.shift() ?? null;
+        if (path) await cfg.open(path);
+        return path !== null;
+      },
       restoreDrafts: async (cfg) => {
         const drafts = [...map.keys()].filter((p) => isDraft(cfg, p));
         for (const p of drafts) await cfg.open(p);
@@ -126,7 +140,13 @@ function fake(files: Record<string, string> = {}): Fake {
         }),
       install: (win, doc) => {
         keys.set(win, doc.inode);
-        f.installed.push({ win, cfg: doc.cfg, inode: doc.inode, history: doc.history });
+        f.installed.push({
+          win,
+          cfg: doc.cfg,
+          inode: doc.inode,
+          history: doc.history,
+          revert: doc.revert,
+        });
       },
       instanceKey: (win) => keys.get(win) ?? null,
       onDesktop: (win) => f.onDesktop.has(win),
@@ -209,7 +229,7 @@ describe("opening a file", () => {
       doc.set("xy", "Add");
       doc.set("xyz", "Add");
       const steps = requiredFixtureValue(f.installed[0], "f.installed[0]")
-        .history.timeline()
+        .history?.timeline()
         .steps.map((s) => s.label);
       expect(steps).toEqual(coalesce ? ["Add"] : ["Add", "Add"]);
     }
@@ -500,6 +520,144 @@ describe("a new document", () => {
     );
     expect(failure).toMatchObject({ code: "NO_HANDLER" });
     expect(f.drafts).toBe(0);
+  });
+});
+
+describe("a kind that only views its files", () => {
+  const ZIPS: DocumentKindSpec = {
+    label: "Archives",
+    icon: "archive",
+    content: "view",
+    exts: ["zip", "tar.gz"],
+  };
+  /** Files whose bodies nothing may read. */
+  const unread = (files: Record<string, string>): Fake => {
+    const f = fake(files);
+    const deps = f.deps as { -readonly [K in keyof KindDeps]: KindDeps[K] };
+    deps.readById = () => Promise.reject(new Error("a viewed file was read"));
+    deps.writeById = () => Promise.reject(new Error("a viewed file was written"));
+    return f;
+  };
+
+  test("a window gets the file's path and no value; nothing is read, and there is no Undo or Revert", async () => {
+    const f = unread({ "/Home/Photos.zip": "PK" });
+    const { kind, windows } = kindWith(f, ZIPS);
+    expect(await kind.open("/Home/Photos.zip")).toBe(true);
+    const { win, doc } = fixtureValue(windows[0], "the viewer's window");
+    expect([doc.path, doc.name, doc.value, doc.isDraft]).toEqual([
+      "/Home/Photos.zip",
+      "Photos.zip",
+      null,
+      false,
+    ]);
+    expect([doc.editable, doc.edited, doc.sharing]).toEqual([false, false, false]);
+    // Photos.zip and Photos.tar.gz are two files: the title says which.
+    expect([win.getTitle(), windowSystem(win).isDocument()]).toEqual(["Photos.zip", true]);
+    const installed = fixtureValue(f.installed[0], "its document chrome");
+    expect(installed).toMatchObject({ inode: "1", history: null, revert: null });
+    expect(installed.cfg).toMatchObject({
+      canCreate: false,
+      fileAccept: ".zip,.tar.gz",
+      appLabel: "Archives",
+      fileIcon: "px-archive",
+    });
+    expect([installed.cfg.type, installed.cfg.draftBody, installed.cfg.exporter]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(() => {
+      doc.set("x", "Typing");
+    }).toThrow("only viewed");
+    await doc.save();
+  });
+
+  test("opened again its window comes forward; it follows a rename and closes when the file goes", async () => {
+    const f = unread({ "/Home/Photos.zip": "" });
+    const { kind, windows } = kindWith(f, ZIPS);
+    await kind.open("/Home/Photos.zip");
+    await kind.open("/Home/Photos.zip");
+    expect(windows).toHaveLength(1);
+    const { win, doc } = fixtureValue(windows[0], "the viewer's window");
+    expect(f.reshown).toEqual([win]);
+    const moved: string[] = [];
+    doc.onPathChange((e) => void moved.push(e.path));
+    fixtureValue(f.follower("1"), "file follower").onPath("/Home/Old/Pictures.zip");
+    expect([doc.path, win.getTitle(), moved]).toEqual([
+      "/Home/Old/Pictures.zip",
+      "Pictures.zip",
+      ["/Home/Old/Pictures.zip"],
+    ]);
+    fixtureValue(f.follower("1"), "file follower").onGone();
+    expect(f.closeBoxes).toEqual([win]);
+  });
+
+  test("a file the file system cannot name by inode keeps the path it was opened from", async () => {
+    const f = unread({ "/Discs/Old/Games.zip": "" });
+    (f.deps as { pathFor: KindDeps["pathFor"] }).pathFor = () => Promise.resolve(null);
+    const { kind, windows } = kindWith(f, ZIPS);
+    expect(await kind.open("/Discs/Old/Games.zip")).toBe(true);
+    expect(fixtureValue(windows[0], "the viewer's window").doc.path).toBe("/Discs/Old/Games.zip");
+  });
+
+  test("launched with no file it shows the Open dialog; Cancel leaves no window and no draft", async () => {
+    const f = unread({ "/Home/Photos.zip": "" });
+    f.picks.push(null, "/Home/Photos.zip");
+    const cancelled = kindWith(f, ZIPS);
+    await cancelled.kind.start();
+    expect([f.dialogs.length, cancelled.windows.length, f.drafts]).toEqual([1, 0, 0]);
+    const picked = kindWith(f, ZIPS);
+    await picked.kind.start();
+    expect(picked.windows.map((w) => w.doc.path)).toEqual(["/Home/Photos.zip"]);
+    // Only the files it was launched with.
+    const quiet = kindWith(f, ZIPS);
+    await quiet.kind.start({ drafts: false });
+    expect([f.dialogs.length, quiet.windows.length]).toEqual([2, 0]);
+  });
+
+  test("launched with a file it asks nothing, and takes only the files it shows", async () => {
+    const f = unread({ "/a.ZIP": "", "/b.tar.gz": "", "/c.gz": "" });
+    const prog = program();
+    deliverIntent(prog, { kind: "open", paths: ["/a.ZIP", "/c.gz"] });
+    const { kind, windows } = kindWith(f, ZIPS, prog);
+    await kind.start();
+    expect(windows.map((w) => w.doc.path)).toEqual(["/a.ZIP"]);
+    expect(f.dialogs).toHaveLength(0);
+    expect(offerIntent(prog, { kind: "open", paths: ["/b.tar.gz"] })).toBe(true);
+    expect(offerIntent(prog, { kind: "open", paths: ["/c.gz"] })).toBe(false);
+  });
+
+  test("choose() shows one dialog at a time and says whether something was picked", async () => {
+    const f = unread({ "/Home/Photos.zip": "" });
+    f.picks.push("/Home/Photos.zip");
+    const { kind, windows } = kindWith(f, ZIPS);
+    expect(await Promise.all([kind.choose(), kind.choose()])).toEqual([true, true]);
+    expect([f.dialogs.length, windows.length]).toEqual([1, 1]);
+    expect(await kind.choose()).toBe(false);
+    expect(f.dialogs).toHaveLength(2);
+  });
+
+  test("create() is refused: there is nothing to create", async () => {
+    const f = unread({});
+    const { kind } = kindWith(f, ZIPS);
+    const failure = await kind.create().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toMatchObject({ code: "VIEW_ONLY" });
+    expect(f.drafts).toBe(0);
+  });
+
+  test("a spec that contradicts itself is refused where the kind is declared", () => {
+    const f = fake();
+    const declare = (spec: DocumentKindSpec) => () =>
+      makeDocumentKind(program(), spec, new AbortController().signal, f.deps);
+    expect(declare({ ...ZIPS, type: "zip" })).toThrow("no type, exports or share");
+    expect(declare({ ...ZIPS, exports: ["txt"] })).toThrow("no type, exports or share");
+    expect(declare({ ...ZIPS, exts: [] })).toThrow("needs exts");
+    expect(declare({ ...ZIPS, exts: [".zip"] })).toThrow("without its dot");
+    expect(declare({ ...SPEC, exts: ["zip"] })).toThrow('"view" document kind');
+    expect(declare({ label: "Jots" })).toThrow("needs a file type");
   });
 });
 

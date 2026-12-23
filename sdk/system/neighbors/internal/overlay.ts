@@ -4,6 +4,7 @@ import { SELF } from "../../yorenet/internal/fabric.ts";
 import { findGuestPortByIp6 } from "../../vnet.ts";
 import { createOverlayTransport } from "../../vnet/internal/overlay/transport.ts";
 import { getReachPolicy } from "../../vnet/internal/reach-policy.ts";
+import { neighborsMayReach } from "../../vnet/internal/services.ts";
 import { formatIp } from "../../vnet/internal/wan/codecs.ts";
 import { injectYoreNetPacket, setYoreNetOutbound } from "../../vnet/internal/yorenet-tun.ts";
 import { getIdentitySync } from "../identity.ts";
@@ -29,6 +30,7 @@ const transport = createOverlayTransport({
   inject: injectYoreNetPacket,
   findGuest: (address) => findGuestPortByIp6(formatIp(address)),
   policy: getReachPolicy,
+  openPort: neighborsMayReach,
   debug: dbg,
 });
 
@@ -52,8 +54,8 @@ export function start(): void {
 export function stop(): void {
   if (!started) return;
   started = false;
+  // The flows stay: the stack keeps its connections while YoreNet is away.
   setYoreNetOutbound(null);
-  transport.clear();
   dbg("stop");
 }
 

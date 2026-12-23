@@ -224,6 +224,16 @@ export const SegmentedDesign: DesignerControl = {
       default: "0",
     },
     {
+      key: "segmentIcons",
+      label: "Segment Icons",
+      description:
+        "The segments' glyphs, a `px-` icon name each, in their order: what an \"icons\" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.",
+      kind: "list",
+      setter: "segmentIcons",
+      reader: "getSegmentIcons",
+      default: "",
+    },
+    {
       key: "segmentLabels",
       label: "Segments",
       description:

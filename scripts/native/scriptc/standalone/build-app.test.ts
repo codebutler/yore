@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as apps from "../../../../sdk/system/apps.ts";
 import * as madeApp from "../../../../sdk/wren/runtime/made-app.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import { serializeProject, setProjectInfo } from "../../../../sdk/wren/runtime/project-model.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { ICON_ASSETS } from "../../../../sdk/platform/icon-assets.ts";
@@ -92,6 +93,22 @@ test("a .wap package carries its app row and a bindings source of only its modul
     ...hosts.map((host) => `sdk/wren/generated/${host}/host.ts`),
     "shell/wrap-app-manifest.ts",
   ]);
+}, 60_000);
+
+test("a .wap package carries its credits' license files, as a native app's does", async () => {
+  const out = join(folder, "credited");
+  await mkdir(out);
+  const file = join(out, "Credited.wap");
+  await writeFile(
+    file,
+    serializeProject(
+      setProjectInfo(calcProject, { app: { ...calcProject.project.app, credits: ["libarchive"] } }),
+    ),
+  );
+  const written = await writeAppPackage("calc", join(out, "package.ts"), {
+    waps: [{ path: "/Apps/Tests/Credited.wap", url: pathToFileURL(file).href }],
+  });
+  expect(written.assets).toContain("vendor/libarchive/LICENSE");
 }, 60_000);
 
 test("a .wap package's entry binds its bindings source and the bindings its graph reaches", async () => {

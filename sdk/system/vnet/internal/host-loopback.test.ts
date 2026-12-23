@@ -77,7 +77,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
         }
       },
     });
-    await attachAll(stack);
+    await attachAll(stack, () => true);
 
     hits = 0;
     const viaGw = await connectTimed(stack, "10.0.2.1", 2323);
@@ -126,7 +126,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
         }
       },
     });
-    await attachAll(stack);
+    await attachAll(stack, () => true);
 
     hits = 0;
     expect(await connectTimed(stack, "10.0.2.1", 2324)).not.toBeNull();

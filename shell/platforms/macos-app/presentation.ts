@@ -24,7 +24,12 @@ import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import {
+  notifyWorkerTransport,
+  setNotifyWorkerTransport,
+} from "../../../sdk/system/notify/internal/transport.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
+import { noticeWindows, windowNotices } from "./notices.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
@@ -183,6 +188,12 @@ export async function presentPackage(
           },
         });
         windows = owner.windows;
+        // A platform with a notice service of its own has set it by now, and
+        // needs no window.
+        const notices = notifyWorkerTransport()
+          ? null
+          : windowNotices(noticeWindows(owner.windows));
+        const releaseNotices = notices && setNotifyWorkerTransport(notices);
         // The app quit, and its session is ending for that (not a restart).
         const quit = () => !restart.signal.aborted && owner.signal.aborted;
         // A quit whose app has gone is a quit, though its last teardowns
@@ -215,10 +226,14 @@ export async function presentPackage(
             openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
             if (waited) {
               await openRequests.idle();
-              if (owner.hasWindow()) return;
+              if (owner.hasWindow()) {
+                notices?.launched();
+                return;
+              }
               openDebug("nothing opened: the app opens by itself");
             }
             await owner.openApp();
+            notices?.launched();
           },
           async dispose() {
             quitDebug("session ends", quit() ? "the app quit" : "not a quit (restart)");
@@ -229,6 +244,8 @@ export async function presentPackage(
               windows = null;
               host = null;
               requestQuit = null;
+              releaseNotices?.();
+              notices?.dispose();
               await owner.dispose();
             }
           },

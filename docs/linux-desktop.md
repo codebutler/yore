@@ -365,12 +365,14 @@ decodes in a thread of its own, four pictures ahead, and makes them as large as
 they are shown. The renderer has one at a time and is given the next once that
 was on the screen. The time is that of the film's sound, which plays as any other
 does; where the decoder is too slow for it, pictures are left out. The file itself
-is read; a film of the web is put into `/var/tmp` while it is played.
+is read; a film of the web is put into `/var/tmp` while it is played, 4 GB at most
+and no more than half of the room there is, and one that is larger is refused with a
+sentence.
 
 What is in a film or a sound may bring its decoder down, so neither the desktop
 nor an app decodes the films and sounds of its players, or the film of an icon,
 itself. `yore-media` does (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process
-for each.
+for each. The kernel ends it with the program that started it, however that ends.
 The kernel lets it read the file it was given and answer, and open, start or
 reach nothing else; it has 2 GB of memory at most, and its pictures come through
 a pipe. It does without the graphics card: a driver needs more of the kernel than

@@ -260,7 +260,7 @@ export function entriesOf(db: string): Entry[] {
 /** Fetches the database that is served into `folder`, if it is the one that ought
  *  to be. */
 async function fetchServed(
-  publishing: Publishing,
+  publishing: Pick<Publishing, "site" | "state" | "firstRelease" | "acceptServed">,
   { published, begun }: State,
   folder: string,
   keyring: string,
@@ -340,25 +340,45 @@ const listOf = (keys: readonly Key[]) =>
     .sort()
     .join();
 
-/** Signs what is new and publishes it, once `ask` has agreed. */
-export async function publish(publishing: Publishing): Promise<void> {
-  const { packages, publicKey, state: folder, site, say, ask, key } = publishing;
+/** The key that is to sign, and what is served now, in the folder `work`. */
+async function look(publishing: Omit<Publishing, "packages" | "add">, work: string) {
+  const state = readState(publishing.state);
+  const keyring = join(work, "yore.gpg");
+  run("gpg", ["--batch", "--output", keyring, "--dearmor", publishing.publicKey]);
+  const known = keysIn(keyring);
+  const here = readKeys(run("gpg", ["--batch", "--with-colons", "--list-secret-keys"]).toString());
+  const signer = chooseSigner(known, here, publishing.key, Date.now() / 1000);
+  const db = join(work, "db");
+  mkdirSync(db);
+  const served = await fetchServed(publishing, state, db, keyring, known);
+  const before = served ? entriesOf(join(db, "yore.db.tar.gz")) : [];
+  return { state, keyring, known, signer, db, served, before };
+}
+
+/** Says before hours of building what would be refused after them. `version` is
+ *  that of the yore-desktop to come, without its pkgrel. */
+export async function lookAhead(
+  publishing: Omit<Publishing, "packages" | "add">,
+  version: string,
+): Promise<void> {
   const work = mkdtempSync(join(tmpdir(), "yore-publish-"));
   try {
-    const state = readState(folder);
-    const keyring = join(work, "yore.gpg");
-    run("gpg", ["--batch", "--output", keyring, "--dearmor", publicKey]);
-    const known = keysIn(keyring);
-    const here = readKeys(
-      run("gpg", ["--batch", "--with-colons", "--list-secret-keys"]).toString(),
-    );
-    const signer = chooseSigner(known, here, key, Date.now() / 1000);
+    const { before } = await look(publishing, work);
+    if (before.some((each) => each.version.startsWith(`${version}-`)))
+      throw new Error(`No package is new: ${version} is served`);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
 
+/** Signs what is new and publishes it, once `ask` has agreed. */
+export async function publish(publishing: Publishing): Promise<void> {
+  const { packages, publicKey, state: folder, site, say, ask } = publishing;
+  const work = mkdtempSync(join(tmpdir(), "yore-publish-"));
+  try {
+    const found = await look(publishing, work);
+    const { state, keyring, known, signer, db, served, before } = found;
     const made = packagesIn(packages);
-    const db = join(work, "db");
-    mkdirSync(db);
-    const served = await fetchServed(publishing, state, db, keyring, known);
-    const before = served ? entriesOf(join(db, "yore.db.tar.gz")) : [];
 
     // The keys that computers get, and those they have by now.
     const brought = made.find(({ name }) => name === KEYS);
@@ -607,14 +627,10 @@ async function main(): Promise<void> {
     checkOut(commit, source);
     const publicKey = join(source, "packaging/arch/repository/yore.asc");
     if (!existsSync(publicKey)) throw new Error(`${commit} has no public key (yore.asc)`);
-    if (existsSync(packages)) say(`Its packages are built already: ${packages}`);
-    else build(source, commit, packages);
-    await publish({
+    const publishing = {
       ...common,
-      packages,
       publicKey,
-      add: adder(source, commit, packages),
-      async ask(question) {
+      async ask(question: string) {
         // Closed again before GnuPG asks for a passphrase in the same terminal.
         const input = createInterface({ input: process.stdin, output: process.stdout });
         try {
@@ -626,7 +642,13 @@ async function main(): Promise<void> {
       key: values.key,
       firstRelease: values["first-release"],
       acceptServed: values["accept-served"],
-    });
+    };
+    // As make-package.sh names it.
+    const version = `0.1.0.r${git("rev-list", "--count", commit)}.g${git("rev-parse", "--short", commit)}`;
+    await lookAhead(publishing, version);
+    if (existsSync(packages)) say(`Its packages are built already: ${packages}`);
+    else build(source, commit, packages);
+    await publish({ ...publishing, packages, add: adder(source, commit, packages) });
   } finally {
     rmSync(source, { recursive: true, force: true });
   }

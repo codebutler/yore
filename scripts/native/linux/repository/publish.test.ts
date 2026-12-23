@@ -18,6 +18,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import {
   entriesOf,
   finish,
+  lookAhead,
   numbered,
   packagesIn,
   publish,
@@ -322,6 +323,11 @@ signing("an older version, the same one, or other keys are not published", async
   await publishing(built("2-1"), { firstRelease: true }).run();
   expect(await refusal(publishing(built("1-1")).run())).toContain("older than what is served");
   expect(await refusal(publishing(built("2-1")).run())).toContain("No package is new");
+  // The same, and a key that is not here, before anything is built.
+  const { all } = publishing("");
+  expect(await refusal(lookAhead(all, "2"))).toContain("No package is new");
+  expect(await refusal(lookAhead({ ...all, key: "00" }, "3"))).toContain("no secret key 00");
+  expect(await refusal(lookAhead(all, "3"))).toBe("");
   const [primary = ""] = readKeys(gpg("--list-keys", "--with-colons")).map(
     ({ fingerprint }) => fingerprint,
   );

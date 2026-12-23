@@ -54,6 +54,7 @@ import {
   type DesktopRootHost,
 } from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import type { AppUrlIntentResult } from "../../sdk/system/apps/internal/app-registry-types.ts";
+import { activateSaver } from "../../sdk/system/screensaver.ts";
 import { setShortcutPlatform } from "../../sdk/gui/shortcuts.ts";
 import { installLinkOpener } from "../link-opener.ts";
 import { installCrashScreen, type FaultHost } from "../bsod.ts";
@@ -208,6 +209,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
           }),
         // A launch that fails says so, whichever launcher dropped it.
         launchFailed: reportLaunchFailure,
+        playSaver: activateSaver,
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

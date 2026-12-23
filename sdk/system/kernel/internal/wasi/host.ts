@@ -230,7 +230,8 @@ class SinkStdout extends Fd {
     return { ret: 0, filestat: new wasi.Filestat(0n, this.filetype, 0n) };
   }
   override fd_write(data: Uint8Array) {
-    this.onWrite(data.slice());
+    // libc hands over its empty buffer before a large write.
+    if (data.byteLength) this.onWrite(data.slice());
     return { ret: 0, nwritten: data.byteLength };
   }
 }

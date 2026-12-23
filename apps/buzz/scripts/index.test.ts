@@ -56,7 +56,7 @@ beforeEach(() => {
   spies = [
     spyOn(runtime, "loadScript").mockImplementation(((_name: string, source: string) => {
       ran.push(source);
-      return Promise.resolve({ dispose: () => Promise.resolve() });
+      return Promise.resolve({ loaded: Promise.resolve(0), dispose: () => Promise.resolve() });
     }) as never),
     spyOn(dialogs, "alertDialog").mockImplementation((message) => {
       alerts.push(message);

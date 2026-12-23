@@ -8,7 +8,10 @@
 // that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../../yorenet.ts";
+import { patch, remove, stat, uniqueName } from "../../files.ts";
 import { invalidate as vfsInvalidate } from "../../files/internal/changes.ts";
+import { fileOperation } from "../../files/internal/files-binding.ts";
+import { endCopies } from "../../files/internal/unfinished-copies.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import {
   getIdentity,
@@ -85,6 +88,17 @@ export async function start() {
     quit: () => setSharingEnabled(false),
   });
   servicesChanged = notifyServicesChanged;
+  // Copying to a neighbor is the desktop's work: only it knows which copies
+  // are still under way.
+  endCopies({
+    stat,
+    remove,
+    patch,
+    uniqueName,
+    renameById: (id, to) => fileOperation("renameById")(id, to),
+  }).catch((e: unknown) => {
+    console.warn("[net-fs] unfinished copies were not cleared away:", e);
+  });
   await startNeighbors();
 }
 
@@ -101,6 +115,12 @@ export async function startNeighbors(options: { files: boolean } = { files: true
   await getIdentity().catch((e: unknown) => {
     console.warn("[net-fs] identity load failed:", e);
   });
+
+  // Where another process takes the files, they are its own.
+  if (files)
+    host.restoreArrivals().catch((e: unknown) => {
+      console.warn("[net-fs] unfinished files were not cleared away:", e);
+    });
 
   // Re-render /Neighbors whenever the host roster changes.
   _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => {

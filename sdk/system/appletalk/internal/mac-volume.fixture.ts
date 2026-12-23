@@ -233,9 +233,13 @@ export class MacVolumeHost {
         }
         case OP.volumeRename: {
           const vol = r.u16();
-          const at = this.#child(vol, r.u32(), r.str());
+          const dir = r.u32();
+          const at = this.#child(vol, dir, r.str());
           const to = r.str();
           if (!at) return reply(AFP.objectNotFound);
+          const other = this.#child(vol, dir, to);
+          if (other && other !== at) return reply(AFP.objectExists);
+          this.calls.push(`rename ${at.name} ${to}`);
           at.name = to;
           return reply(0);
         }
@@ -303,10 +307,11 @@ export class MacVolumeHost {
           const at = this.#child(vol, r.u32(), r.str());
           const bitmap = r.u16();
           r.u16();
-          r.u32();
+          const created = r.u32();
           r.u32();
           const info = r.bytes(32);
           if (!at) return reply(AFP.objectNotFound);
+          if (bitmap & (1 << 2)) at.created = created;
           if (bitmap & (1 << 5)) at.finderInfo = info.slice();
           return reply(0);
         }

@@ -25,9 +25,12 @@ export function reportNavigation(
   const closest = (target: EventTarget | null, selector: string) =>
     target && "closest" in target ? (target as Element).closest(selector) : null;
   const follow = (event: MouseEvent) => {
-    const href = closest(event.target, "a[href]")?.getAttribute("href");
-    if (typeof href !== "string") return;
+    // An `a` in a drawing may lead somewhere with no `href` to be seen, and in
+    // a formula anything can be a link.
+    const link = closest(event.target, "a[href], area[href], svg a, math[*|href], math [*|href]");
+    if (!link) return;
     event.preventDefault();
+    const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
     if (href) report({ type: "link", href });
   };
   doc.addEventListener("click", follow);

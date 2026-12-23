@@ -35,6 +35,22 @@ export function isUnderRoot(localRoot: string, absPath: string): boolean {
   return absPath === root || absPath.startsWith(root + "/");
 }
 
+/** The form in which two spellings of one name are equal: a Mac's disk takes
+ *  "Photos" and "photos", or the two ways to write an é, for one file. */
+export function plainPath(path: string): string {
+  return path.normalize("NFC").toLowerCase();
+}
+
+/** Whether `path` is the folder `root` or lies in it, however each is spelled. */
+export function liesIn(root: string, path: string): boolean {
+  return isUnderRoot(plainPath(root), plainPath(path).replace(/\/+$/, ""));
+}
+
+/** Whether two folders are one, or one lies in the other. */
+export function foldersMeet(a: string, b: string): boolean {
+  return liesIn(a, b) || liesIn(b, a);
+}
+
 /** What the version of `basename` made on `hostname` is called beside the one
  *  that has the name: "Letter (from Laptop).txt", and with the `n`th of them
  *  "Letter (from Laptop 2).txt". */

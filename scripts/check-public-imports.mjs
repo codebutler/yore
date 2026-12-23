@@ -39,6 +39,7 @@ const PUBLIC_WREN = new Set(
     "code-outline-view",
     "droplets",
     "not-responding",
+    "page-vm",
     "stdlib",
     "debug-protocol",
     "repl",

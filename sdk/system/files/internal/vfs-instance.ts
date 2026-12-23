@@ -48,6 +48,17 @@ import {
   type FileWriter,
 } from "./open-write.ts";
 import { checkContent, contentOf } from "./written-content.ts";
+import {
+  closeSource,
+  MAX_FAR_BYTES,
+  PIECE_BYTES,
+  pour,
+  writeThrough,
+  writeWhole,
+  type PieceSource,
+  type PieceWriter,
+} from "./piece-writer.ts";
+import { beginCopy } from "./unfinished-copies.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -670,6 +681,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const once = backend.fs.writesOnce?.(subPathFor(backend, path)) ?? false;
     const { keepsParts } = backend.fs;
     const mime = opts.mime;
+    const through = await openThrough(backend, path, opts, once);
+    if (through) return through;
     return createWriter(
       path,
       {
@@ -701,11 +714,66 @@ export function createVfsInstance(options: VfsInstanceOptions) {
           const entry = await write(path, rec);
           return keepsParts ? recordParts(entry) : undefined;
         },
+        ...(backend.fs === userFs ? { room: roomFor } : {}),
       },
       opts,
       liveWriters,
       once,
     );
+  }
+
+  /** A growing file on another computer that takes it piece by piece; null
+   *  where it is sent whole. */
+  async function openThrough(
+    backend: Mount,
+    path: string,
+    { append = false, mime }: OpenWriteOpts,
+    once: boolean,
+  ): Promise<FileWriter | null> {
+    const { fs } = backend;
+    if (!fs.openWriter) return null;
+    const there = await stat(path);
+    if (there?.type === "folder") throw new YoreError(`${path} is a folder`, "EISDIR");
+    // One that was made empty is still to be written: that is how Linux does.
+    if (there && once && there.size !== 0)
+      throw new YoreError(`${path} is there already, and cannot be changed there`, "EEXIST");
+    const size = there && append ? (there.size ?? (await readBlob(path)).size) : null;
+    const record = {
+      type: "file",
+      mime: mime ?? (typeof there?.mime === "string" ? there.mime : mimeForName(path)),
+      origName: basename(path),
+    };
+    const changed = (now?: object) => {
+      const id = (now as FileEntry | undefined)?.id;
+      notifyChange(path, id === undefined ? {} : { id });
+    };
+    const writer = await writeThrough(path, {
+      from: size,
+      open: async (goOn) =>
+        (await fs.openWriter?.(subPathFor(backend, path), { append: goOn, size: null, record })) ??
+        null,
+      read: () => openReadSource(path),
+      changed,
+      registry: liveWriters,
+    });
+    if (writer && size === null) changed();
+    return writer;
+  }
+
+  /** What is known to be free, in bytes; null where nobody can say. */
+  async function knownRoom(): Promise<number | null> {
+    const est = await options.storageEstimate?.().catch(() => undefined);
+    const free =
+      est?.available ??
+      (est?.quota !== undefined && est.usage !== undefined ? est.quota - est.usage : NaN);
+    return Number.isFinite(free) ? Math.max(0, free) : null;
+  }
+
+  /** Throws where there is known to be no room for `bytes` more in /Home. */
+  async function roomFor(bytes: number): Promise<void> {
+    const free = await knownRoom();
+    if (free !== null && bytes > free)
+      throw new YoreError("There is not enough room on this computer", "ENOSPC");
   }
 
   // Keep this much headroom under the host's available capacity. IDB and
@@ -907,12 +975,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         throw error;
       }
     }
-    // Strip dispatcher-stamped + inode-specific fields. Keep the actual
-    // payload (body, type, creator, icon, etc.).
-    const payload = { ...(backendFor(srcPath)?.fs.elsewhere ? await read(srcPath) : rec) };
-    for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
-      Reflect.deleteProperty(payload, k);
-    }
+    const poured = await copyInPieces(srcPath, dstPath, rec);
+    if (poured) return poured;
+    const payload = copyFields(backendFor(srcPath)?.fs.elsewhere ? await read(srcPath) : rec);
     // Backends that materialize bytes on demand (mounted ISOs, host
     // folders) carry no blob/body/file on the record — fetch the bytes so
     // the copy actually has content.
@@ -926,8 +991,23 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       payload.blob = blob;
       delete payload.file;
     }
-    // Forks such a backend only measures (`forkLengths`): fetch them too, so
-    // a classic Mac application copied out keeps its resource fork.
+    await fetchForks(payload, srcPath);
+    return write(dstPath, payload);
+  }
+
+  /** A record without what the dispatcher stamps on it and what is the inode's
+   *  own. The actual payload (body, type, creator, icon, etc.) stays. */
+  function copyFields(record: FileEntry): FileEntry {
+    const payload = { ...record };
+    for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+      Reflect.deleteProperty(payload, k);
+    }
+    return payload;
+  }
+
+  /** Forks that a backend only measures (`forkLengths`): fetched too, so a
+   *  classic Mac application copied out keeps its resource fork. */
+  async function fetchForks(payload: FileEntry, srcPath: string): Promise<void> {
     const lengths = payload.forkLengths as Record<string, unknown> | undefined;
     if (lengths && typeof lengths === "object") {
       const forks: Record<string, Blob> = {};
@@ -942,7 +1022,117 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       delete payload.forkLengths;
       if (Object.keys(forks).length) payload.forks = forks;
     }
-    return write(dstPath, payload);
+  }
+
+  /** Kinds whose content is bytes, whatever they are; others are read whole as
+   *  text when they open. */
+  const BYTE_KINDS = new Set(["file", "image", "movie", "music"]);
+  /** How much of a copy may wait to be stored here. */
+  const COPY_STEP = 32 * PIECE_BYTES;
+
+  /** Copies a large file from or to another computer a piece at a time. Null
+   *  for a file, or a computer, that this is not for. */
+  async function copyInPieces(
+    srcPath: string,
+    dstPath: string,
+    rec: FileEntry,
+  ): Promise<FileEntry | null> {
+    if (!rec.type || !BYTE_KINDS.has(rec.type) || (rec.size ?? 0) < PIECE_BYTES / 2) return null;
+    const from = backendFor(srcPath);
+    const backend = writableBackend("write", dstPath);
+    const { fs } = backend;
+    const takes = fs.elsewhere
+      ? !!fs.openWriter
+      : from?.fs.elsewhere && !!fs.patch && !!fs.renameById;
+    if (!takes) return null;
+    const payload = copyFields(rec);
+    for (const key of ["body", "blob", "blobs", "file"]) Reflect.deleteProperty(payload, key);
+    if (typeof payload.mime !== "string") payload.mime = mimeForName(srcPath);
+    await fetchForks(payload, srcPath);
+    const source = await openReadSource(srcPath);
+    let writer: PieceWriter | null = null;
+    let poured = false;
+    try {
+      // What is read says how long it is. A record here may count its content as
+      // it is stored (a picture's data URL); one there is of the same bytes.
+      const { size } = source;
+      if (from?.fs.elsewhere) {
+        if (size > MAX_FAR_BYTES)
+          throw new YoreError(`${srcPath} is too long to be copied (over 1 GB)`, "EFBIG");
+        if (size !== rec.size)
+          throw new YoreError(`${srcPath} has just changed: copy it again`, "ESTALE");
+      }
+      if (fs === userFs) await roomFor(size);
+      if (fs.elsewhere) {
+        const record = { ...payload, size };
+        writer =
+          (await fs.openWriter?.(subPathFor(backend, dstPath), { append: false, size, record })) ??
+          null;
+        if (!writer) return null;
+      }
+      poured = true; // which closes it
+      if (!writer) return await copyHere(dstPath, payload, source);
+    } finally {
+      if (!poured) await closeSource(source);
+    }
+    const entry = reshapeOne(backend, await writeWhole(writer, source));
+    notifyChange(dstPath, { id: entry.id });
+    return entry;
+  }
+
+  /** A copy of a file that is elsewhere: made beside its place, and put there
+   *  when it is whole. */
+  async function copyHere(
+    dstPath: string,
+    payload: FileEntry,
+    source: PieceSource,
+  ): Promise<FileEntry> {
+    const { size } = source;
+    const { part: staging, placed, over } = beginCopy(dirname(dstPath), dstPath, size);
+    const mime = typeof payload.mime === "string" ? payload.mime : undefined;
+    const writer = await openWrite(staging, { mime, deferPersistence: true }).catch(
+      async (error: unknown) => {
+        over(true);
+        await closeSource(source);
+        throw error;
+      },
+    );
+    let isGone = true;
+    try {
+      let stored = 0;
+      await pour(source, async (bytes) => {
+        await writer.write(bytes);
+        if (writer.size - stored < COPY_STEP) return;
+        await writer.flush();
+        stored = writer.size;
+      });
+      await writer.close();
+      const made = await stat(staging);
+      if (!made?.id || made.size !== size)
+        throw new YoreError(
+          `Only ${String(made?.size ?? 0)} of ${String(size)} bytes of ${dstPath} arrived`,
+          "EIO",
+        );
+      if (await stat(dstPath)) {
+        // It stays the file it was, with its history.
+        const entry = await write(dstPath, { ...payload, blob: await readBlob(staging) });
+        placed();
+        await remove(staging);
+        return entry;
+      }
+      await patch(staging, { ...payload, size, versioning: payload.versioning !== false });
+      return await renameById(made.id, { name: basename(dstPath), overwrite: false });
+    } catch (error) {
+      await writer.truncate(0).catch(() => {});
+      await writer.close().catch(() => {});
+      isGone = await remove(staging).then(
+        () => true,
+        () => false,
+      );
+      throw error;
+    } finally {
+      over(isGone);
+    }
   }
 
   /** Refuses (EEXIST) to replace another item unless `overwrite` says so. */
@@ -1109,7 +1299,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   async function openReadSource(path: string) {
     path = normalize(path);
     const backend = backendFor(path);
-    if (backend?.fs.openReadSource && (!backend.fs.readsBytes || backendReadsBytes(backend, path)))
+    if (
+      backend?.fs.openReadSource &&
+      (!backend.fs.readsBytes ||
+        backend.fs.readsRanges?.(subPathFor(backend, path)) ||
+        backendReadsBytes(backend, path))
+    )
       return backend.fs.openReadSource(subPathFor(backend, path));
     return readBlob(path);
   }

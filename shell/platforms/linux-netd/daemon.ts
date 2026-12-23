@@ -106,7 +106,8 @@ const files: NeighborFiles = {
   list: async (pubkey, path) => (await client.list(pubkey, path)) as NetFsProxyEntry[],
   stat: async (pubkey, path) => (await client.stat(pubkey, path)) as NetFsProxyEntry | null,
   read: async (pubkey, path) => (await client.read(pubkey, path)) as NetFsProxyEntry | null,
-  readPart: client.readPart,
+  readPart: async (pubkey, path, at, count) =>
+    (await client.readPart(pubkey, path, at, count))?.bytes ?? null,
   write: client.write,
 };
 

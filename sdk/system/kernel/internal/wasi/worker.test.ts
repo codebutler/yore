@@ -55,6 +55,15 @@ describe("blocking stdin over the futex", () => {
     expect(dec(await p.stdout.readAll()).trim()).toBe("5");
   }, 15000);
 
+  test("a write of nothing does not end stdin", async () => {
+    const stdin = new Pipe();
+    const p = spawn(runnerOver(new MemVfs()), { argv: ["wc", "-c"], stdin });
+    for (const part of ["", "123", "", "", "45"]) stdin.write(enc(part));
+    stdin.end();
+    await p.done;
+    expect(dec(await p.stdout.readAll()).trim()).toBe("5");
+  }, 15000);
+
   test("sort consumes multi-chunk stdin", async () => {
     const stdin = new Pipe();
     const p = spawn(runnerOver(new MemVfs()), { argv: ["sort"], stdin });

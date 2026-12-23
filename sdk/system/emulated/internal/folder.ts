@@ -23,7 +23,8 @@ type MoveOver = { readonly overwrite: boolean };
 /** The file operations an emulator's drives are made of. */
 export interface DriveFiles {
   stat(path: string): Promise<DriveRecord | null>;
-  list(path: string): Promise<DriveRecord[]>;
+  /** With `hidden`, what a listing leaves out as well. */
+  list(path: string, options?: { hidden?: boolean }): Promise<DriveRecord[]>;
   readBlob(path: string): Promise<Blob>;
   write(path: string, record: object): Promise<unknown>;
   mkdir(path: string): Promise<unknown>;
@@ -42,15 +43,25 @@ export const within = (path: string, dir: string) => path === dir || path.starts
 /** A link is a file, whatever it leads to. */
 const isFolder = (it: DriveRecord) => it.type === "folder" && typeof it.linkTarget !== "string";
 
+// The desktop's own `remove` and `move` take a folder with all that is in it, as
+// the Trash and Filer want. A program's `rmdir` and `rename` never do: git, and
+// `find … -exec rmdir`, remove folders until one refuses. So every way in for
+// programs (an emulator's drive, a Linux guest or a virtual computer over 9P,
+// the Yore Shell) goes through `removeOne` and `moveOne`.
+
 /** For a folder that is about to go: that nothing is in it, also nothing the
- *  program does not see. */
-async function mustBeEmpty(files: DriveFiles, path: string): Promise<void> {
-  if ((await files.list(path)).length) throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
+ *  program does not see. One that cannot be listed is not known to be empty. */
+async function mustBeEmpty(files: Pick<DriveFiles, "list">, path: string): Promise<void> {
+  if ((await files.list(path, { hidden: true })).length)
+    throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
 }
 
 /** Removes what a program may: a file, a link and never what it leads to, or a
  *  folder with nothing in it. */
-export async function removeOne(files: DriveFiles, path: string): Promise<void> {
+export async function removeOne(
+  files: Pick<DriveFiles, "stat" | "list" | "remove">,
+  path: string,
+): Promise<void> {
   const it = await files.stat(path);
   if (!it) throw notThere(path);
   if (isFolder(it)) await mustBeEmpty(files, path);
@@ -60,7 +71,7 @@ export async function removeOne(files: DriveFiles, path: string): Promise<void> 
 /** Moves what a program may: with `overwrite` a file over a file, or a folder
  *  over one that `removeOne` would remove, and nothing over anything else. */
 export async function moveOne(
-  files: DriveFiles,
+  files: Pick<DriveFiles, "stat" | "list" | "move">,
   from: string,
   to: string,
   opts?: MoveOver,
@@ -200,12 +211,12 @@ export class TakenFolder {
       ...disk,
       stat: async (path: string) =>
         inside(path) && path !== this.path ? (held.get(path)?.record ?? null) : disk.stat(path),
-      list: async (path: string) =>
+      list: async (path: string, options?: { hidden?: boolean }) =>
         inside(path)
           ? [...held]
               .filter(([it]) => it.slice(0, it.lastIndexOf("/")) === path)
               .map(([, { record }]) => record)
-          : disk.list(path),
+          : disk.list(path, options),
       readBlob: async (path: string) => {
         if (!inside(path)) return disk.readBlob(path);
         const bytes = held.get(path)?.bytes;

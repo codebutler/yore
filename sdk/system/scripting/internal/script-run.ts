@@ -152,7 +152,7 @@ export function networkKeyOf(digest: string, name: string): string {
  *  about when it does. */
 export function importsNetwork(text: string, libraries: Libraries = {}): boolean {
   return [text, ...Object.values(libraries)].some((source) =>
-    /\bimport\s+\\?"net\/(?:http|socket)\\?"/.test(source),
+    /\bimport\s+\\?"net\/(?:http|socket|rooms|remote-desktop-client)\\?"/.test(source),
   );
 }
 

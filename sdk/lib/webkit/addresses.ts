@@ -76,6 +76,28 @@ function sendOn(address: string): WebAnswer {
   };
 }
 
+/** The key of the site an address's host names. */
+function siteOf(at: URL): string | null {
+  const authority = decodeURIComponent(at.host);
+  return resolveHost(authority) ?? (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
+}
+
+/** Whether the page that sent `request` is of the site it is for. The engine
+ *  says so, in headers no page can set: Origin on every form, Referer alone on
+ *  what a page's script sends to its own site. One with neither is not. */
+function fromItsOwnSite(request: WebRequest, to: URL): boolean {
+  let from: URL;
+  try {
+    from = new URL(request.headers["origin"] ?? request.headers["referer"] ?? "");
+  } catch {
+    return false;
+  }
+  if (from.protocol !== to.protocol) return false;
+  if (from.protocol !== "yore:") return from.host === to.host;
+  const site = siteOf(from);
+  return site !== null && site === siteOf(to);
+}
+
 /** Answers what the engine asks for. `documents` gives pages their chrome;
  *  `read` reads a file that comes with the app. */
 export async function answerAddress(
@@ -94,6 +116,8 @@ export async function answerAddress(
     body: request.body,
   };
   if (asked.path.startsWith(WEB_ASSET_ROOT)) return documents.serveAsset(asked.path, method);
+  // What is posted is signed as the user, so only the site itself may.
+  if (method === "POST" && !fromItsOwnSite(request, at)) return text(403, "Forbidden");
   if (at.protocol === `${FILE_SCHEME}:`) {
     // The system's own pages, which are no files of the disk's.
     const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
@@ -107,11 +131,10 @@ export async function answerAddress(
     };
   }
 
-  const authority = decodeURIComponent(at.host);
   ensureNetworkForBrowse();
-  const key = resolveHost(authority) ?? (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
+  const key = siteOf(at);
   if (!key) return text(503, "This YoreNet site is offline or unknown.");
-  if (key !== authority && method !== "POST")
+  if (key !== decodeURIComponent(at.host) && method !== "POST")
     return sendOn(`yore://${key}${at.pathname || "/"}${at.search}${at.hash}`);
   return answerPeerPage(web, key, asked, (html) => documents.prepare(html));
 }

@@ -31,8 +31,8 @@ const documents: WebDocumentHost = {
   rewriteLinks: (html) => html,
   serveAsset: (path) => Promise.resolve({ status: 200, body: `asset ${path}` }),
 };
-const ask = (address: string, method = "GET") =>
-  answerAddress({ address, method, headers: {}, body: new Uint8Array() }, documents, (path) =>
+const ask = (address: string, method = "GET", headers: Record<string, string> = {}) =>
+  answerAddress({ address, method, headers, body: new Uint8Array() }, documents, (path) =>
     Promise.resolve(new TextEncoder().encode(`file ${path}`)),
   );
 
@@ -47,4 +47,33 @@ test("the system's own page comes with the app", async () => {
     status: 200,
     body: new TextEncoder().encode("file web/welcome-to-yorenet.html"),
   });
+});
+
+test("only a site's own page posts to it", async () => {
+  const other = "cd".repeat(32);
+  const refused = [
+    {},
+    { origin: "null" },
+    { origin: "null", referer: `yore://${KEY}/` },
+    { origin: "https://evil.test", referer: "https://evil.test/" },
+    { origin: `https://${KEY}` },
+    { origin: `yore://${other}` },
+    { origin: "yore://nobody-known" },
+    { origin: "yore-file://local" },
+    { referer: "https://evil.test/?yore://" + KEY },
+    { referer: `yore://${other}/${KEY}` },
+  ];
+  for (const headers of refused) {
+    const answer = await ask(`yore://${KEY}/vote`, "POST", headers);
+    expect([JSON.stringify(headers), answer.status]).toEqual([JSON.stringify(headers), 403]);
+  }
+  const file = "yore-file://local/home/a/form.html";
+  expect((await ask(file, "POST", { origin: `yore://${KEY}` })).status).toBe(403);
+  expect((await ask(file, "POST")).status).toBe(403);
+});
+
+test("a site's own form, and its own script, get past that", async () => {
+  // Nobody answers for the site here, which is past the refusal.
+  for (const headers of [{ origin: `yore://${KEY}` }, { referer: `yore://${KEY}/page` }])
+    expect((await ask(`yore://${KEY}/vote`, "POST", headers)).status).not.toBe(403);
 });

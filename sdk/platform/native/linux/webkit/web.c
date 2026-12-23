@@ -109,6 +109,7 @@ typedef struct {
   int flags;
   bool leaving;    // a page was asked for and has not come yet
   guint location;  // the idle call that tells a new address
+  char *at;        // the address of the page that is there
 } Page;
 
 /// A picture not shown yet, by page, and what changed since the one before.
@@ -656,7 +657,9 @@ static gboolean tell_location(gpointer data) {
   m->n[1] = webkit_web_view_can_go_forward(page->web);
   m->n[2] = g_list_length(behind);
   g_list_free(behind);
-  field(m, webkit_web_view_get_uri(page->web));
+  g_free(page->at);
+  page->at = g_strdup(webkit_web_view_get_uri(page->web));
+  field(m, page->at);
   emit(m);
   return G_SOURCE_REMOVE;
 }
@@ -770,11 +773,27 @@ static void on_bridge(WebKitUserContentManager *content, JSCValue *value, Page *
   g_free(text);
 }
 
+/// Whether two addresses are of one kind.
+static bool alike(const char *one, const char *other) {
+  char *a = one ? g_uri_parse_scheme(one) : NULL, *b = other ? g_uri_parse_scheme(other) : NULL;
+  bool same = a && b && !strcmp(a, b);
+  g_free(a), g_free(b);
+  return same;
+}
+
+/// Whether the app answers an address itself.
+static bool own(const char *address) {
+  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
+  bool found = scheme && g_strv_contains((const char *const *)own_schemes, scheme);
+  g_free(scheme);
+  return found;
+}
+
 /// Whether an address is a page's, and not another program's (mailto:).
 static bool shows(const char *address) {
   static const char *const pages[] = {"http", "https", "about", "data", "blob", "javascript", NULL};
   char *scheme = address ? g_uri_parse_scheme(address) : NULL;
-  bool found = !scheme || g_strv_contains(pages, scheme) || g_strv_contains((const char *const *)own_schemes, scheme);
+  bool found = !scheme || g_strv_contains(pages, scheme) || own(address);
   g_free(scheme);
   return found;
 }
@@ -809,6 +828,18 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     tell_new_window(page, action, 0);
     webkit_policy_decision_ignore(decision);
     return TRUE;
+  }
+  if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
+    // A page of the web's shows none of the app's own pages in a frame, where
+    // the user could be made to press what is in them. (WebKit heeds
+    // frame-ancestors for http alone.)
+    WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
+    const char *address = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
+    if (!webkit_response_policy_decision_is_main_frame_main_resource(response) && own(address) &&
+        !alike(address, page->at)) {
+      webkit_policy_decision_ignore(decision);
+      return TRUE;
+    }
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE &&
       !webkit_response_policy_decision_is_mime_type_supported(WEBKIT_RESPONSE_POLICY_DECISION(decision))) {
@@ -988,6 +1019,7 @@ static void page_free(gpointer data) {
   pthread_mutex_unlock(&lock);
   if (left) picture_done(left);
   g_object_unref(page->web);
+  g_free(page->at);
   g_free(page);
 }
 

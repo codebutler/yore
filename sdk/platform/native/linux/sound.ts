@@ -8,6 +8,7 @@ import type {
   SoundDevice,
   SoundDevices,
   SoundLevel,
+  SoundListener,
   SoundPart,
   SoundProgram,
   SystemSoundHost,
@@ -108,21 +109,21 @@ const streamName = (about: Row): string =>
   word(about["application.process.binary"]) ||
   word(about["media.name"]);
 
-/** The programs that hear one of `sources` now, from the streams that record.
- *  One that waits hears nothing, and one that hears an output (a recording of
- *  what plays) does not hear the user. */
-export function parseListening(json: string, sources: string): readonly string[] {
-  const outputs = new Set(
-    records(parsed(sources))
-      .filter((each) => properties(each)["device.class"] === "monitor")
-      .map((each) => each["index"]),
-  );
-  const names = records(parsed(json)).flatMap((stream) =>
-    stream["corked"] === true || outputs.has(stream["source"])
-      ? []
-      : [streamName(properties(stream)) || "A program"],
-  );
-  return [...new Set(names)];
+/** The programs that hear one of `sources` now, from the streams that record,
+ *  and which. One that waits hears nothing, and one that hears an output (a
+ *  recording of what plays) does not hear the user. */
+export function parseListening(json: string, sources: string): readonly SoundListener[] {
+  const known = new Map(records(parsed(sources)).map((each) => [each["index"], each]));
+  const heard = new Map<string, SoundListener>();
+  for (const stream of records(parsed(json))) {
+    const source = known.get(stream["source"]);
+    if (stream["corked"] === true) continue;
+    if (source && properties(source)["device.class"] === "monitor") continue;
+    const program = streamName(properties(stream)) || "A program";
+    const input = word(source?.["name"]);
+    heard.set(`${program}\n${input}`, { program, input });
+  }
+  return [...heard.values()];
 }
 
 /** The programs that play something, from `pactl`'s streams. */

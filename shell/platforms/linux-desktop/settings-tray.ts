@@ -15,6 +15,7 @@ import {
   onNoticeSettingsChange,
   setNoticeSettings,
 } from "../../../sdk/system/notices.ts";
+import { plainName } from "../../../sdk/std/plain-name.ts";
 import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import { keepTrayIcon } from "./tray-icon.ts";
 
@@ -104,6 +105,9 @@ export function together(names: readonly string[]): string {
   return second ? `${first} and ${second}` : first;
 }
 
+/** Programs' names, each once, as the interface shows them. */
+const namesOf = (programs: readonly string[]) => [...new Set(programs.map(plainName))];
+
 const inUse = (names: readonly string[]) =>
   names.reduce((menu, name) => menu.add(new Menu(name).header()), new Menu());
 
@@ -114,26 +118,32 @@ export function showListening(ended: AbortSignal): void {
   const now = kept(
     ended,
     () => {
-      const devices = sound.devices();
+      const { listening = [], inputs = [] } = sound.devices() ?? {};
+      const heard = new Set(listening.map((each) => each.input));
       return {
-        names: devices?.listening ?? [],
-        input: devices?.inputs.find((each) => each.chosen) ?? null,
+        names: namesOf(listening.map((each) => each.program)),
+        /** Those of the inputs heard that can be muted. */
+        inputs: inputs.filter((each) => heard.has(each.id)),
+        // One that is heard and not known may well be open.
+        muted: [...heard].every(
+          (id) => inputs.find((each) => each.id === id)?.level.muted === true,
+        ),
       };
     },
     (fn) => sound.subscribeDevices(fn),
   );
   keepTrayIcon("system-microphone", ended, () => {
-    const { names, input } = now.get();
+    const { names, inputs, muted } = now.get();
     if (!names.length) return null;
-    const muted = input?.level.muted === true;
     const menu = inUse(names);
-    if (input)
+    const off = inputs.length > 0 && inputs.every((each) => each.level.muted);
+    if (inputs.length)
       menu.add(
-        new Menu("Mute Microphone")
+        new Menu(inputs.length > 1 ? "Mute Microphones" : "Mute Microphone")
           .indicator("check")
-          .checked(muted)
+          .checked(off)
           .onClick(() => {
-            sound.setLevel({ kind: "input", id: input.id }, { muted: !muted });
+            for (const { id } of inputs) sound.setLevel({ kind: "input", id }, { muted: !off });
           }),
       );
     return {
@@ -148,7 +158,7 @@ export function showListening(ended: AbortSignal): void {
 /** A camera, while a program uses one. */
 export function showWatching(ended: AbortSignal, programs: ReadSignal<readonly string[]>): void {
   keepTrayIcon("system-camera", ended, () => {
-    const names = programs.get();
+    const names = namesOf(programs.get());
     if (!names.length) return null;
     return {
       icon: "px-camera",

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { Color } from "../../../sdk/gui/toolkit.ts";
 import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindSystemSoundHost, type SoundDevices } from "../../../sdk/platform/system-sound.ts";
@@ -53,6 +54,10 @@ const look = (id: string) => iconById(id)?.spec.get();
 const rows = (id: string) => {
   const menu = look(id)?.menu;
   return menu ? menuRows(menu) : [];
+};
+const press = (id: string, label: string) => {
+  const row = rows(id).find((each) => "label" in each && each.label === label);
+  if (row && "action" in row) void row.action?.({} as never);
 };
 const labels = (id: string) =>
   rows(id).map((each) => ("label" in each ? each.label : "header" in each ? each.header : "—"));
@@ -117,7 +122,7 @@ test("whoever hears the microphone or uses the camera is named", () => {
   try {
     showListening(ended.signal);
     expect(iconById("system-microphone")).toBeNull();
-    devices = { ...devices, listening: ["Firefox"] };
+    devices = { ...devices, listening: [{ program: "Firefox", input: "mic" }] };
     tell();
     expect(look("system-microphone")).toMatchObject({
       icon: "px-mic",
@@ -129,6 +134,28 @@ test("whoever hears the microphone or uses the camera is named", () => {
       "—",
       "Sound Settings…",
     ]);
+    // Muted is said only when nothing that is heard is open.
+    const webcam = { ...input, id: "webcam", label: "Webcam", chosen: false };
+    const muted = { ...input, level: { ...input.level, muted: true } };
+    const spy = { program: "Spy\n\u202e", input: "webcam" };
+    devices = { ...devices, inputs: [muted, webcam], listening: [spy] };
+    tell();
+    expect(look("system-microphone")).toMatchObject({
+      icon: "px-mic",
+      label: "Spy uses the microphone",
+      color: Color.warning,
+    });
+    press("system-microphone", "Mute Microphone");
+    expect(set).toEqual([[{ kind: "input", id: "webcam" }, { muted: true }]]);
+    devices = { ...devices, listening: [spy, { program: "Spy", input: "elsewhere" }] };
+    tell();
+    expect(look("system-microphone")?.icon).toBe("px-mic");
+    devices = { ...devices, inputs: [muted], listening: [{ program: "Firefox", input: "mic" }] };
+    tell();
+    expect(look("system-microphone")).toMatchObject({
+      icon: "px-mic-off",
+      label: "Firefox uses the microphone, which is muted",
+    });
     const cameras = signal<readonly string[]>(["Firefox", "Meeting"]);
     showWatching(ended.signal, cameras);
     expect(look("system-camera")?.label).toBe("Firefox and Meeting use the camera");

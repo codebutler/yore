@@ -38,12 +38,18 @@ export interface SoundProgram {
   readonly level: SoundLevel;
 }
 
+export interface SoundListener {
+  readonly program: string;
+  /** The input it hears, by its id; it may be none of `SoundDevices.inputs`. */
+  readonly input: string;
+}
+
 export interface SoundDevices {
   readonly outputs: readonly SoundDevice[];
   readonly inputs: readonly SoundDevice[];
   readonly programs: readonly SoundProgram[];
-  /** The programs that hear an input now, by name, each once. */
-  readonly listening: readonly string[];
+  /** The programs that hear an input now, each once for each input. */
+  readonly listening: readonly SoundListener[];
 }
 
 /** One of `SoundDevices`. */

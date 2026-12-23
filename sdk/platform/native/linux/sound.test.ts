@@ -273,7 +273,7 @@ test("who hears the microphone now, and not who waits or records what plays", ()
     stream("", 1),
   ];
   expect(parseListening(JSON.stringify(heard), JSON.stringify(sources))).toEqual([
-    "Firefox",
-    "A program",
+    { program: "Firefox", input: "mic" },
+    { program: "A program", input: "mic" },
   ]);
 });

@@ -18,7 +18,18 @@ beforeEach(() => {
   release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
   const mode = { width: 1440, height: 900, refresh: 60_000 };
   publishMonitors([
-    { name: "A", label: "A", enabled: true, modes: [mode], mode, x: 0, y: 0, ...mode, scale: 1 },
+    {
+      name: "A",
+      label: "A",
+      enabled: true,
+      modes: [mode],
+      mode,
+      x: 0,
+      y: 0,
+      ...mode,
+      scale: 1,
+      rotation: 0,
+    },
   ]);
   setMonitorChoices({ A: { scale: 1 } });
 });

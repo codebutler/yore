@@ -1,31 +1,32 @@
-// The Monitors page: each connected monitor's mode, scale and place.
+// The Monitors page: where the monitors are, and each one's mode, scale and
+// rotation.
 
 import { Box, Checkbox, Frame, FormRow, Select, Text, type Widget } from "../../sdk/gui/toolkit.ts";
 import type { ViewCx } from "../../sdk/gui/view.ts";
 import { computed, onCleanup, signal } from "../../sdk/std/signal.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import {
+  MONITOR_ROTATIONS,
   monitors,
+  monitorScales,
   onMonitorsChange,
-  sideOf,
   type Monitor,
   type MonitorChange,
   type MonitorMode,
-  type MonitorSide,
+  type MonitorRotation,
 } from "../../sdk/system/monitors.ts";
+import { arrangement } from "./arrangement.ts";
 import { monitorTrial, TRIAL_MS } from "./monitor-trial.ts";
 
-const SCALES = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const SIDES: ReadonlyArray<{ value: MonitorSide; label: string }> = [
-  { value: "left", label: "Left of the main one" },
-  { value: "right", label: "Right of the main one" },
-  { value: "above", label: "Above the main one" },
-  { value: "below", label: "Below the main one" },
-];
+const ROTATIONS: Readonly<Record<MonitorRotation, string>> = {
+  0: "None",
+  90: "90° right",
+  180: "Upside down",
+  270: "90° left",
+};
 
-const modeId = (mode: MonitorMode) => [mode.width, mode.height, mode.refresh].join(" ");
-const modeLabel = (mode: MonitorMode) =>
-  `${String(mode.width)} × ${String(mode.height)}, ${String(Number((mode.refresh / 1000).toFixed(2)))} Hz`;
+const sizeId = (mode: MonitorMode) => `${String(mode.width)} × ${String(mode.height)}`;
+const hertz = (refresh: number) => `${String(Number((refresh / 1000).toFixed(2)))} Hz`;
 const percent = (scale: number) => `${String(Math.round(scale * 100))}%`;
 
 /** The page, or null where the desktop does not drive the monitors. */
@@ -42,7 +43,14 @@ export function monitorsPage(cx: ViewCx): Widget | null {
   const current = computed<Monitor | null>(
     () => list.get().find((monitor) => monitor.name === picked.get()) ?? main.get(),
   );
-  const lit = computed(() => list.get().filter((monitor) => monitor.enabled).length);
+  const lit = computed(() => list.get().filter((monitor) => monitor.enabled));
+  // By their names, which stay when another one becomes the main one.
+  const number = (monitor: Monitor) =>
+    list
+      .get()
+      .map(({ name }) => name)
+      .sort()
+      .indexOf(monitor.name) + 1;
   const attempt = monitorTrial((stop) =>
     confirmDialog(
       `Keep this monitor setting? It goes back by itself in ${String(TRIAL_MS / 1000)} seconds.`,
@@ -60,6 +68,8 @@ export function monitorsPage(cx: ViewCx): Widget | null {
     if (monitor) void attempt(monitor.name, what);
   };
 
+  const usable = computed(() => current.get()?.enabled === true);
+  const several = computed(() => list.get().length > 1);
   const which = new Select()
     .grow()
     .minW(0)
@@ -69,11 +79,9 @@ export function monitorsPage(cx: ViewCx): Widget | null {
         list.get().map((monitor) => ({
           value: monitor.name,
           label:
-            monitor === main.get()
-              ? `${monitor.label} (main)`
-              : monitor.enabled
-                ? monitor.label
-                : `${monitor.label} (off)`,
+            (several.get() ? `${String(number(monitor))}: ` : "") +
+            monitor.label +
+            (monitor.enabled ? "" : " (off)"),
         })),
       ),
     )
@@ -84,76 +92,126 @@ export function monitorsPage(cx: ViewCx): Widget | null {
   // The last one that is on stays on: there would be no way back.
   const on = new Checkbox("Use this monitor")
     .bindChecked(computed(() => current.get()?.enabled === true))
-    .bindEnabled(computed(() => !current.get()?.enabled || lit.get() > 1))
+    .bindEnabled(computed(() => !current.get()?.enabled || lit.get().length > 1))
     .onChange((enabled) => {
       change({ enabled });
     });
-  const usable = computed(() => current.get()?.enabled === true);
+  const first = new Checkbox("Taskbar and desktop icons on this monitor")
+    .bindChecked(computed(() => current.get() === main.get()))
+    .bindEnabled(computed(() => usable.get() && current.get() !== main.get()))
+    .onChange(() => {
+      change({ main: true });
+    });
+  const modes = computed(() => current.get()?.modes ?? []);
   const mode = new Select()
     .grow()
     .minW(0)
     .ariaLabel("Resolution")
     .bindEnabled(usable)
     .bindEntries(
-      computed(() => {
-        const modes = new Map((current.get()?.modes ?? []).map((each) => [modeId(each), each]));
-        return [...modes].map(([value, each]) => ({ value, label: modeLabel(each) }));
-      }),
+      computed(() =>
+        [...new Set(modes.get().map(sizeId))].map((value) => ({ value, label: value })),
+      ),
     )
     .bindValue(
       computed(() => {
         const shown = current.get()?.mode;
-        return shown ? modeId(shown) : "";
+        return shown ? sizeId(shown) : "";
       }),
     )
     .onChange((id) => {
-      const chosen = current.get()?.modes.find((each) => modeId(each) === id);
-      if (chosen) change({ mode: chosen });
+      const now = current.get()?.mode?.refresh ?? 0;
+      const [best] = modes
+        .get()
+        .filter((each) => sizeId(each) === id)
+        .sort((a, b) => Math.abs(a.refresh - now) - Math.abs(b.refresh - now));
+      if (best) change({ mode: best });
+    });
+  const rates = computed(() => {
+    const shown = current.get()?.mode;
+    const same = modes.get().filter((each) => shown && sizeId(each) === sizeId(shown));
+    return [...new Set([shown?.refresh ?? 0, ...same.map((each) => each.refresh)])]
+      .filter(Boolean)
+      .sort((a, b) => b - a);
+  });
+  const rate = new Select()
+    .w(118)
+    .ariaLabel("Refresh rate")
+    .bindEnabled(computed(() => usable.get() && rates.get().length > 1))
+    .bindEntries(
+      computed(() => rates.get().map((value) => ({ value: String(value), label: hertz(value) }))),
+    )
+    .bindValue(computed(() => String(current.get()?.mode?.refresh ?? "")))
+    .onChange((value) => {
+      const shown = current.get()?.mode;
+      if (shown) change({ mode: { ...shown, refresh: Number(value) } });
     });
   const scale = new Select()
-    .w(126)
+    .w(118)
     .ariaLabel("Scale")
+    .tooltip("Ctrl+Alt with + or - changes it for the monitor under the pointer")
     .bindEnabled(usable)
     .bindEntries(
       computed(() => {
-        const now = current.get()?.scale ?? 1;
-        const all = SCALES.includes(now) ? SCALES : [...SCALES, now].sort((a, b) => a - b);
-        return all.map((value) => ({ value: String(value), label: percent(value) }));
+        const monitor = current.get();
+        return (monitor ? monitorScales(monitor) : []).map((value) => ({
+          value: String(value),
+          label: percent(value),
+        }));
       }),
     )
     .bindValue(computed(() => String(current.get()?.scale ?? 1)))
     .onChange((value) => {
       change({ scale: Number(value) });
     });
-  const beside = computed(() => usable.get() && current.get() !== main.get());
-  const place = new Select(SIDES)
-    .grow()
-    .minW(0)
-    .ariaLabel("Place")
-    .bindValue(
-      computed(() => {
-        const [monitor, first] = [current.get(), main.get()];
-        return monitor && first && monitor !== first ? sideOf(monitor, first) : "right";
-      }),
-    )
+  const rotation = new Select(
+    MONITOR_ROTATIONS.map((value) => ({ value: String(value), label: ROTATIONS[value] })),
+  )
+    .w(118)
+    .ariaLabel("Rotation")
+    .bindEnabled(usable)
+    .bindValue(computed(() => String(current.get()?.rotation ?? 0)))
     .onChange((value) => {
-      const side = SIDES.find((each) => each.value === value)?.value;
-      if (side) change({ side });
+      const turned = MONITOR_ROTATIONS.find((each) => String(each) === value);
+      if (turned !== undefined) change({ rotation: turned });
     });
-  const row = (label: string, control: Widget) =>
-    new FormRow(label, control, { labelWidth: 84, gap: 8, labelAlign: "left" });
+  const row = (label: string, control: Widget, labelWidth = 74) =>
+    new FormRow(label, control, { labelWidth, gap: 8, labelAlign: "left" }).minW(0);
+  const pair = (left: Widget, right: Widget) =>
+    new Box().flexRow().gap(12).minW(0).children([left, right.flexNone()]);
+  const beside = arrangement({
+    monitors: lit,
+    number,
+    picked: current,
+    pick(monitor) {
+      picked.set(monitor.name);
+    },
+    place(monitor, at) {
+      void attempt(monitor.name, { at });
+    },
+  });
+  const choose = new Box()
+    .flexCol()
+    .gap(10)
+    .minW(0)
+    .bindVisible(several)
+    .children([
+      new Box()
+        .minW(0)
+        .bindVisible(computed(() => lit.get().length > 1))
+        .child(beside),
+      row("Monitor", which),
+      on,
+      first,
+    ]);
   return new Frame("Monitors")
     .gap(10)
-    .child(row("Monitor", which))
-    .child(on)
-    .child(row("Resolution", mode))
-    .child(row("Scale", scale))
-    .child(new Box().flexCol().minW(0).bindVisible(beside).child(row("Place", place)))
+    .child(choose)
     .child(
       new Text()
-        .size(14)
-        .opacity(0.65)
-        .lineHeight(1.3)
-        .text("The taskbar and the desktop icons are on the main monitor."),
-    );
+        .bindText(computed(() => current.get()?.label ?? ""))
+        .bindVisible(computed(() => !several.get())),
+    )
+    .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
+    .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58)));
 }

@@ -101,9 +101,11 @@ import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import {
+  MONITOR_ROTATIONS,
   monitorChoices,
   onMonitorChoicesChange,
   publishMonitors,
+  watchMonitorTrials,
   type Monitor,
 } from "../../../sdk/system/monitors.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
@@ -118,6 +120,7 @@ import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
+import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
 import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
 import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
@@ -221,6 +224,7 @@ function announceSession(display: string, x11: string | null): void {
 /** Lays the screens out as the user chose, now and when they choose again
  *  (the display settings are a program of their own). */
 function followMonitorChoices(display: LinuxDisplay): () => void {
+  const unwatch = watchMonitorTrials(TRIAL_LIMIT_MS);
   const apply = () => {
     try {
       display.configure(monitorChoices());
@@ -229,8 +233,16 @@ function followMonitorChoices(display: LinuxDisplay): () => void {
     }
   };
   apply();
-  return onMonitorChoicesChange(apply);
+  const unhear = onMonitorChoicesChange(apply);
+  return () => {
+    unhear();
+    unwatch();
+  };
 }
+
+/** A little more than the display settings give the user to say that they see
+ *  the monitors. */
+const TRIAL_LIMIT_MS = 18_000;
 
 function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
   const list = screens.map(asMonitor);
@@ -243,7 +255,7 @@ function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
 }
 
 function asMonitor(screen: LinuxScreen): Monitor {
-  const { name, make, model, enabled, modes, mode, x, y, width, height, scale } = screen;
+  const { name, make, model, enabled, modes, mode, x, y, width, height, scale, rotation } = screen;
   return {
     name,
     label: [make, model].filter(Boolean).join(" ") || name,
@@ -259,6 +271,7 @@ function asMonitor(screen: LinuxScreen): Monitor {
     width,
     height,
     scale,
+    rotation: MONITOR_ROTATIONS.find((each) => each === rotation) ?? 0,
   };
 }
 
@@ -532,6 +545,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   return lit;
                 },
                 subscribe: (listener) => surface.onGeometry(listener),
+              }),
+              surface.environment.services.keyboard.push("monitor-scale", (key) => {
+                const step = scaleStep(key);
+                if (step) stepScale(step, surface.pointer());
+                return step !== 0;
               }),
             );
           }

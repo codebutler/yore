@@ -321,6 +321,14 @@ small for the cursor, the desktop draws the pointer into each screen's picture
 A screenshot is taken before that, so it holds a pointer only when asked for one.
 `YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
 
+A screen that is turned has its part of the desktop's one picture drawn turned
+on it (`display/turn.rs`), the pointer and what is touched on it too; clients
+see nothing of it. A panel that the kernel says is mounted on its side
+(`panel orientation`) is turned until the user chooses otherwise. The display
+settings only try a change: what they go back to is stored with it
+(`setMonitorTrial`), and the desktop goes back on a trial that nobody ends, or
+that it finds when it starts.
+
 Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
 the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
@@ -368,8 +376,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
-- Rotating or mirroring a monitor, the main one, variable refresh, night light,
-  colour profiles, HDR.
+- Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
 - Past notifications, clipboard history. Users, date, language, updates.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.

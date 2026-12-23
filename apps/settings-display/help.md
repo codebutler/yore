@@ -77,12 +77,24 @@ Settings apply system-wide and persist in this browser.
 
 Shown only where Yore runs the computer itself (Yore on Linux).
 
-- **Monitor** — which connected monitor the settings below are for. The main
-  one has the taskbar and the desktop icons.
-- **Use this monitor** — turns it off or on. The last one stays on.
-- **Resolution** and **Scale** — a larger scale makes everything bigger.
-- **Place** — which side of the main monitor another one is on.
+With more than one monitor connected:
 
-A change asks to be kept. If you do not answer within 15 seconds (because you
-cannot see the question, say) it goes back to what it was. Each monitor's
-settings are remembered for the next time it is connected.
+- The picture at the top shows where the monitors stand. Drag one to where it is
+  on your desk, or press an arrow key on it: the pointer crosses where they
+  touch.
+- **Monitor** — which one the settings below are for.
+- **Use this monitor** — turns it off or on. The last one stays on.
+- **Taskbar and desktop icons on this monitor** — makes it the main one.
+
+For each monitor:
+
+- **Resolution** and **Refresh rate** — what the monitor offers.
+- **Scale** — a larger one makes everything bigger. Ctrl+Alt with + or -
+  changes it for the monitor under the pointer, from anywhere.
+- **Rotation** — for a monitor that stands on its side. A panel that is built in
+  that way is turned by itself.
+
+A change made here asks to be kept. If you do not answer within 15 seconds
+(because you cannot see the question, say) it goes back to what it was, also if
+the computer is turned off meanwhile. Each monitor's settings are remembered for
+the next time it is connected.

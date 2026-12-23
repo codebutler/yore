@@ -10,6 +10,7 @@
 import { systemPreference } from "../platform/system-preferences.ts";
 import { onLocalStorageKeyChange } from "../platform/storage.ts";
 import { isRecord } from "../std/record.ts";
+import * as time from "../std/time.ts";
 import { storage } from "./prefs/app-state.ts";
 
 export interface MonitorMode {
@@ -18,6 +19,10 @@ export interface MonitorMode {
   /** In millihertz. */
   readonly refresh: number;
 }
+
+/** Clockwise, in degrees. */
+export type MonitorRotation = 0 | 90 | 180 | 270;
+export const MONITOR_ROTATIONS: readonly MonitorRotation[] = [0, 90, 180, 270];
 
 /** A connected monitor. */
 export interface Monitor {
@@ -35,6 +40,8 @@ export interface Monitor {
   readonly width: number;
   readonly height: number;
   readonly scale: number;
+  /** How far its picture is turned on it. */
+  readonly rotation: MonitorRotation;
 }
 
 /** What the user chose for a monitor; what is left out the desktop chooses. */
@@ -46,15 +53,18 @@ export interface MonitorChoice {
   readonly x?: number;
   readonly y?: number;
   readonly scale?: number;
+  readonly rotation?: MonitorRotation;
+  readonly main?: boolean;
 }
 
 export type MonitorChoices = Readonly<Record<string, MonitorChoice>>;
 
-/** Where a monitor sits against another one. */
+/** Where a monitor is against another one. */
 export type MonitorSide = "left" | "right" | "above" | "below";
 
 const CONNECTED = systemPreference("yore.monitors.connected");
 const CHOSEN = systemPreference("yore.monitors.chosen");
+const TRIED = systemPreference("yore.monitors.tried");
 
 /** The connected monitors, the main one (the taskbar's) first among those
  *  that are on. None where the desktop does not drive them. */
@@ -77,7 +87,10 @@ export function publishMonitors(list: readonly Monitor[]): void {
 /** What the user chose, monitors that are not connected now included. */
 export function monitorChoices(): MonitorChoices {
   const value = parsed(CHOSEN);
-  if (!isRecord(value)) return {};
+  return isRecord(value) ? readChoices(value) : {};
+}
+
+function readChoices(value: Record<string, unknown>): MonitorChoices {
   return Object.fromEntries(
     Object.entries(value).flatMap(([name, choice]) =>
       isRecord(choice) ? [[name, readChoice(choice)]] : [],
@@ -95,17 +108,76 @@ export function onMonitorChoicesChange(fn: () => void): () => void {
   return onLocalStorageKeyChange(CHOSEN, fn);
 }
 
+/** Says that the choices made next are only tried: `before` is what they go
+ *  back to. Null: they are kept, or gone back on. */
+export function setMonitorTrial(before: MonitorChoices | null): void {
+  // Another one is heard of though it goes back to the same.
+  if (before) storage.set(TRIED, JSON.stringify({ before, began: time.now() }));
+  else storage.remove(TRIED);
+}
+
+/** The desktop's: goes back on a trial nobody ended, `limitMs` after it began.
+ *  Whoever began one asks the user and ends it; but a program can end before
+ *  that, and so can the computer, when it shows nothing. */
+export function watchMonitorTrials(limitMs: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const goBack = () => {
+    const trial = parsed(TRIED);
+    if (isRecord(trial) && isRecord(trial["before"]))
+      setMonitorChoices(readChoices(trial["before"]));
+    setMonitorTrial(null);
+  };
+  // One from before the desktop began has nobody left to end it.
+  if (storage.get(TRIED) !== null) goBack();
+  let watched: string | null = null;
+  const unhear = onLocalStorageKeyChange(TRIED, () => {
+    const trial = storage.get(TRIED);
+    if (trial === watched) return;
+    watched = trial;
+    clearTimeout(timer);
+    if (trial !== null) timer = setTimeout(goBack, limitMs);
+  });
+  return () => {
+    clearTimeout(timer);
+    unhear();
+  };
+}
+
 /** One change of a monitor's settings. */
 export interface MonitorChange {
   readonly enabled?: boolean;
   readonly mode?: MonitorMode;
   readonly scale?: number;
-  /** Which side of the main monitor it is on. */
-  readonly side?: MonitorSide;
+  readonly rotation?: MonitorRotation;
+  /** Makes it the main one: the taskbar and the desktop icons are on it. */
+  readonly main?: true;
+  /** Where it is, near enough: it is put where it touches another one. */
+  readonly at?: { readonly x: number; readonly y: number };
 }
 
-/** Which side of `main` a monitor is on. */
-export function sideOf(monitor: Monitor, main: Monitor): MonitorSide {
+/** The scales to choose from: the larger ones only where a desktop still has
+ *  room. The one it has is always among them. */
+export function monitorScales(monitor: Monitor): readonly number[] {
+  const { mode, scale } = monitor;
+  const short = Math.min(mode?.width ?? 0, mode?.height ?? 0);
+  const all = [1, 1.25, 1.5, 2, 2.5, 3].filter((each) => each <= 2 || short / each >= 720);
+  return all.includes(scale) ? all : [...all, scale].sort((a, b) => a - b);
+}
+
+/** Where a monitor is when it is put beside another one, their tops or left
+ *  edges in line. */
+export function besideMonitor(
+  monitor: Monitor,
+  other: Monitor,
+  side: MonitorSide,
+): { x: number; y: number } {
+  return {
+    x: other.x + (side === "left" ? -monitor.width : side === "right" ? other.width : 0),
+    y: other.y + (side === "above" ? -monitor.height : side === "below" ? other.height : 0),
+  };
+}
+
+function sideOf(monitor: Area, main: Area): MonitorSide {
   if (monitor.x + monitor.width <= main.x) return "left";
   if (monitor.y + monitor.height <= main.y) return "above";
   if (monitor.y >= main.y + main.height) return "below";
@@ -125,48 +197,115 @@ export function changeMonitor(
     if (monitor.name !== name) return monitor;
     const enabled = change.enabled ?? monitor.enabled;
     const mode = change.mode ?? monitor.mode ?? monitor.modes[0] ?? null;
-    return { ...monitor, enabled, mode, scale: change.scale ?? (monitor.scale || 1) };
+    const rotation = change.rotation ?? monitor.rotation;
+    return { ...monitor, enabled, mode, rotation, scale: change.scale ?? (monitor.scale || 1) };
   });
-  const result: Record<string, MonitorChoice> = { ...choices };
+  // Another one is the main one from now on, whether it is connected or not.
+  const result: Record<string, MonitorChoice> = change.main
+    ? Object.fromEntries(
+        Object.entries(choices).map(([each, choice]) => [each, { ...choice, main: false }]),
+      )
+    : { ...choices };
   const lit = next.filter((monitor) => monitor.enabled && monitor.mode);
   for (const monitor of next)
-    if (!lit.includes(monitor)) result[monitor.name] = { ...choices[monitor.name], enabled: false };
-  const [main, ...others] = lit;
+    if (!lit.includes(monitor)) result[monitor.name] = { ...result[monitor.name], enabled: false };
+  const main = (change.main && lit.find((monitor) => monitor.name === name)) || lit[0];
   if (!main) return result;
-  const before = list.find((monitor) => monitor.enabled);
-  // How far the monitors on each side reach already.
-  const reach = { left: 0, right: size(main).width, above: 0, below: size(main).height };
-  const put = (monitor: Monitor, x: number, y: number) => {
+  // The rest go by where they were against the main one there is now, if that
+  // was on.
+  const before = list.find((monitor) => monitor.name === main.name && monitor.enabled);
+  const placed: Area[] = [];
+  const put = (monitor: Monitor, area: Area) => {
     const { width, height, refresh } = monitor.mode ?? { width: 0, height: 0, refresh: 0 };
-    const { scale } = monitor;
-    result[monitor.name] = { enabled: true, width, height, refresh, scale, x, y };
+    const { scale, rotation } = monitor;
+    placed.push(area);
+    const { x, y } = area;
+    result[monitor.name] = {
+      ...{ enabled: true, width, height, refresh, scale, rotation, x, y },
+      ...(monitor === main && (change.main ?? choices[monitor.name]?.main) ? { main: true } : {}),
+    };
   };
-  put(main, 0, 0);
-  for (const monitor of others) {
+  const first = { x: 0, y: 0, ...monitorSize(main) };
+  put(main, first);
+  for (const monitor of lit) {
+    if (monitor === main) continue;
+    const size = monitorSize(monitor);
     const old = list.find((each) => each.name === monitor.name);
-    const side =
-      (monitor.name === name ? change.side : undefined) ??
-      (old?.enabled && before && old !== before ? sideOf(old, before) : "right");
-    const { width, height } = size(monitor);
-    if (side === "left") put(monitor, (reach.left -= width), 0);
-    else if (side === "above") put(monitor, 0, (reach.above -= height));
-    else if (side === "below") {
-      put(monitor, 0, reach.below);
-      reach.below += height;
-    } else {
-      put(monitor, reach.right, 0);
-      reach.right += width;
-    }
+    const mine = monitor.name === name;
+    const beside = (side: MonitorSide, along: number): Area => ({
+      x: side === "left" ? -size.width : side === "right" ? first.width : along,
+      y: side === "above" ? -size.height : side === "below" ? first.height : along,
+      ...size,
+    });
+    let wanted: Area;
+    // Where the main one goes, it goes from under the others.
+    const origin = main.name === name && change.at ? change.at : null;
+    if (mine && change.at)
+      wanted = { x: change.at.x - (before?.x ?? 0), y: change.at.y - (before?.y ?? 0), ...size };
+    else if (origin && old?.enabled) wanted = { ...old, x: old.x - origin.x, y: old.y - origin.y };
+    else if (old?.enabled && before) {
+      const side = sideOf(old, before);
+      // One further out stays further out.
+      const away = {
+        left: { x: old.x + old.width - before.x, y: 0 },
+        right: { x: old.x - before.x - before.width, y: 0 },
+        above: { x: 0, y: old.y + old.height - before.y },
+        below: { x: 0, y: old.y - before.y - before.height },
+      }[side];
+      const across = side === "left" || side === "right";
+      const next_ = beside(side, across ? old.y - before.y : old.x - before.x);
+      wanted = { ...next_, x: next_.x + away.x, y: next_.y + away.y };
+    } else wanted = beside("right", 0);
+    put(monitor, touching(placed, wanted));
   }
   return result;
 }
 
-/** A monitor's size in the desktop's own pixels. */
-function size({ mode, scale }: Monitor): { width: number; height: number } {
-  return {
-    width: Math.round((mode?.width ?? 0) / scale),
-    height: Math.round((mode?.height ?? 0) / scale),
+/** A place in the desktop's own pixels. */
+interface Area {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The place nearest to `wanted` where it touches one of `others`, along a
+ *  good part of its edge, and covers none. Edges that nearly line up do. */
+export function touching(others: readonly Area[], wanted: Area): Area {
+  const { width, height } = wanted;
+  const along = (at: number, size: number, from: number, length: number) => {
+    const hold = Math.min(size, length) / 4;
+    const kept = Math.min(Math.max(at, from - size + hold), from + length - hold);
+    const even = [from, from + length - size].find((edge) => Math.abs(edge - kept) <= hold / 2);
+    return Math.round(even ?? kept);
   };
+  const places = others.flatMap((other) => {
+    const x = along(wanted.x, width, other.x, other.width);
+    const y = along(wanted.y, height, other.y, other.height);
+    return [
+      { x: other.x - width, y, width, height },
+      { x: other.x + other.width, y, width, height },
+      { x, y: other.y - height, width, height },
+      { x, y: other.y + other.height, width, height },
+    ];
+  });
+  const covers = (a: Area, b: Area) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const far = (a: Area) => Math.hypot(a.x - wanted.x, a.y - wanted.y);
+  return places
+    .filter((place) => !others.some((other) => covers(place, other)))
+    .reduce((best, place) => (far(place) < far(best) ? place : best), {
+      ...wanted,
+      x: Infinity,
+    });
+}
+
+/** A monitor's size in the desktop's own pixels, with what was chosen for it. */
+function monitorSize({ mode, scale, rotation }: Monitor): { width: number; height: number } {
+  // As the desktop counts them: the whole of the monitor is covered.
+  const size = (pixels = 0) => Math.ceil(pixels / scale - 1e-6);
+  const [width, height] = [size(mode?.width), size(mode?.height)];
+  return rotation % 180 ? { width: height, height: width } : { width, height };
 }
 
 function parsed(key: string): unknown {
@@ -176,6 +315,8 @@ function parsed(key: string): unknown {
     return null;
   }
 }
+
+const readRotation = (value: unknown) => MONITOR_ROTATIONS.find((each) => each === value);
 
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -204,13 +345,19 @@ function readMonitor(value: unknown): Monitor | null {
     width,
     height,
     scale: isNumber(scale) && scale > 0 ? scale : 1,
+    rotation: readRotation(value["rotation"]) ?? 0,
   };
 }
 
 function readChoice(value: Record<string, unknown>): MonitorChoice {
   const numbers = ["width", "height", "refresh", "x", "y", "scale"] as const;
   const choice: { -readonly [K in keyof MonitorChoice]: MonitorChoice[K] } = {};
-  if (typeof value["enabled"] === "boolean") choice.enabled = value["enabled"];
+  for (const key of ["enabled", "main"] as const) {
+    const said = value[key];
+    if (typeof said === "boolean") choice[key] = said;
+  }
+  const rotation = readRotation(value["rotation"]);
+  if (rotation !== undefined) choice.rotation = rotation;
   for (const key of numbers) {
     const number = value[key];
     if (isNumber(number)) choice[key] = number;

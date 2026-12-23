@@ -6,6 +6,7 @@ import {
   monitorChoices,
   monitors,
   setMonitorChoices,
+  setMonitorTrial,
   type MonitorChange,
 } from "../../sdk/system/monitors.ts";
 
@@ -23,6 +24,8 @@ export function monitorTrial(ask: (signal: AbortSignal) => Promise<boolean>, tri
     const stop = new AbortController();
     trial?.stop.abort();
     const mine = (trial = { before, stop });
+    // The desktop ends it should this program not live to.
+    setMonitorTrial(before);
     setMonitorChoices(changeMonitor(monitors(), chosen, name, change));
     const timer = setTimeout(() => {
       stop.abort();
@@ -40,6 +43,7 @@ export function monitorTrial(ask: (signal: AbortSignal) => Promise<boolean>, tri
       if (trial === mine) {
         trial = null;
         if (!kept) setMonitorChoices(before);
+        setMonitorTrial(null);
       }
     }
   };

@@ -311,7 +311,13 @@ test("a desktop follows what is printed only while CUPS runs, and hears of one t
   await until((state) => state?.jobs.length === 0);
   for (let tries = 0; tries < 100 && !failed.length; tries++) await Bun.sleep(10);
   expect(failed.map((job) => job.title)).toEqual(["Garden Book"]);
+  // It ended by itself: a request, a goodbye included, would start it again.
+  news();
+  await Bun.sleep(20);
   runs(false);
+  const before = asked.length;
+  await Bun.sleep(300);
+  expect(asked.length).toBe(before);
   expect(host.read()).toBeNull();
   expect(existsSync(join(home, "config"))).toBeFalse();
 });

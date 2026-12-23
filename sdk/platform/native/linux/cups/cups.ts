@@ -364,8 +364,9 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   };
 
   /** Follows CUPS's own news until the returned function runs. */
-  const followNews = (): (() => void) => {
+  const followNews = (): ((ended?: boolean) => void) => {
     let isOver = false;
+    let hasEnded = false;
     let id: number | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopSignals = () => {};
@@ -396,7 +397,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         ],
       });
       id = made.subscriptions[0] ? numberOf(made.subscriptions[0], "notify-subscription-id") : null;
-      if (isOver) cancel();
+      if (isOver && !hasEnded) cancel();
     };
     const cancel = () => {
       if (id === null) return;
@@ -435,12 +436,14 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         if (!isMissing(error))
           console.warn("[printing] what CUPS prints is not followed:", String(error));
       });
-    return () => {
+    // A CUPS that ended is told nothing: any request starts it again.
+    return (ended = false) => {
       isOver = true;
+      hasEnded = ended;
       clearInterval(renew);
       if (timer) clearTimeout(timer);
       stopSignals();
-      cancel();
+      if (!ended) cancel();
     };
   };
 
@@ -492,10 +495,10 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
 
   const start = () => {
     if (onlyWhile) {
-      let stop: (() => void) | null = null;
+      let stop: ReturnType<typeof followNews> | null = null;
       const quit = onlyWhile((runs) => {
         if (runs === (stop !== null)) return;
-        stop?.();
+        stop?.(true);
         stop = runs ? followNews() : null;
         if (runs) return;
         queues = null;

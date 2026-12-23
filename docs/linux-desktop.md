@@ -206,8 +206,9 @@ screens is left alone.
 
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
 desktop types by the layouts the user chose, or by the login's
-(`XKB_DEFAULT_*`) until they choose; Ctrl+Alt+Space goes to the next, and so does
-an xkb `grp:` option. There are two keyboard states, the desktop's own and the one
+(`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
+text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
 programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by
 the letter the first of the user's layouts that has one gives it, as in GTK and
@@ -224,8 +225,11 @@ menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
 has something to say: Do Not Disturb is on, there are two keyboard layouts or
 more, a program listens to a microphone or uses a camera (it is named). Its menu
 is short and ends with its panel in Settings. A program is taken to use a camera
-while it has the device open (`camera-use.ts`), so one that gets the picture
-through PipeWire is not named: PipeWire is.
+while it has the device open (`camera-use.ts`). The kernel's own count of
+openings says whether one does; one that is not found among the processes is "A
+program", and a short use stays shown for five seconds. One that gets the picture
+through PipeWire is not named: PipeWire is. The microphone is said to be muted
+only when every one that is heard is.
 
 **Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
 One that is not shown (Do Not Disturb, or a program that is off) is closed as

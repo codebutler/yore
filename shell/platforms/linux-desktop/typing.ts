@@ -1,7 +1,7 @@
 // The keyboards as the user set them: their layouts and repeat, one layout
 // for another with Ctrl+Alt+Space, and what is in use, said for Settings, the
-// tray and the lock screen. While the screen is locked there is always one that
-// has Latin letters: a password may be made of them.
+// tray and the lock screen. While the screen is locked the login's are always
+// among them, and one that has Latin letters: a password may be made of them.
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { publishLatinKeys } from "../../../sdk/platform/native/latin-keys.ts";
@@ -79,7 +79,7 @@ export function followKeyboard(options: {
     publishKeyboard({ layouts: layouts.map((id) => ({ ...id, name: nameOf(id) })), active });
   };
   let locked = false;
-  /** Whether one of them has Latin letters. */
+  /** Uses them; whether one of them has Latin letters. */
   const configure = (wanted: readonly KeyboardLayoutId[]): boolean => {
     const { delay, rate } = keyboardSettings();
     const last = activeLayout();
@@ -99,9 +99,16 @@ export function followKeyboard(options: {
     return /[a-z]/.test(letters);
   };
   const use = (wanted: readonly KeyboardLayoutId[]) => {
-    if (configure(wanted) || !locked) return;
-    for (const latin of [...own.layouts, US])
-      if (configure([...wanted.slice(0, MOST_LAYOUTS - 1), latin])) return;
+    if (!locked) {
+      configure(wanted);
+      return;
+    }
+    // The password was typed at the login, by its keyboard.
+    const login = own.layouts
+      .filter((each) => !wanted.some((one) => same(one, each)))
+      .slice(0, MOST_LAYOUTS - 1);
+    const all = [...wanted.slice(0, MOST_LAYOUTS - login.length), ...login];
+    if (!configure(all)) configure([...all.slice(0, MOST_LAYOUTS - 1), US]);
   };
   let applied = "";
   const apply = () => {

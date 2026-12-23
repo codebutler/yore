@@ -154,6 +154,21 @@ test("settings that nobody can mean are the nearest, or the usual, ones", () => 
   });
 });
 
+test("a locked screen has the login's own layouts beside the user's", () => {
+  setKeyboardSettings({ layouts: [us] });
+  const { typing, set } = start();
+  expect(typing.inUse()).toBeNull();
+  typing.lockChanged(true);
+  expect(set.at(-1)).toMatchObject({ layouts: [us, de], active: 0 });
+  expect(typing.inUse()).toBe("us");
+  typing.lockChanged(false);
+  expect(set.at(-1)?.layouts).toEqual([us]);
+  // Never more than the keyboard holds, and the first of the user's stays.
+  setKeyboardSettings({ layouts: [us, dvorak, ru, { layout: "fr", variant: "" }] });
+  typing.lockChanged(true);
+  expect(set.at(-1)?.layouts).toEqual([us, dvorak, ru, de]);
+});
+
 test("a locked screen has a layout with Latin letters, whatever the user chose", () => {
   setKeyboardSettings({ layouts: [ru] });
   const { typing, set } = start(ownKeyboard({ XKB_DEFAULT_LAYOUT: "ru" }));

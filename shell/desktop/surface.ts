@@ -372,6 +372,7 @@ export function desktopIconSurface(
       }).inheritForeground();
       const label = new IconGridLabel(model.name)
         .maxW(88)
+        .wordBreak("break-word")
         .textAlign("center")
         .textShadow(shadow(lightInk), 1, 1, lightInk ? 1 : 0.6);
       const tile = new Box("desktop-icon")

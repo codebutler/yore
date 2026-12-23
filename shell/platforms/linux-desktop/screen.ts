@@ -14,7 +14,7 @@ import {
 } from "../../../sdk/system/screensaver/internal/policy.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
-import type { ObservedInput } from "./observed-input.ts";
+import type { ObservedInput } from "../observed-input.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 

@@ -1,23 +1,27 @@
-//! `zwlr_screencopy_v1`: pictures of the screen for programs outside any
-//! sandbox (grim, wf-recorder). The desktop takes them; here they are only
-//! asked for and handed over. A sandboxed program goes through the portal,
-//! which asks the user.
+//! Pictures of the screen for programs outside any sandbox (grim,
+//! wf-recorder), and the older protocol they are asked for with,
+//! `zwlr_screencopy_v1`; the newer one is in `capture_session.rs`. The desktop
+//! takes them; here they are only asked for and handed over. A sandboxed
+//! program goes through the portal, which asks the user.
 
 use std::collections::HashMap;
 
+use smithay::reexports::wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
 use smithay::reexports::wayland_protocols_wlr::screencopy::v1::server::{
     zwlr_screencopy_frame_v1::{self, Flags, ZwlrScreencopyFrameV1},
     zwlr_screencopy_manager_v1::{self, ZwlrScreencopyManagerV1},
 };
 use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_buffer::WlBuffer;
+use smithay::reexports::wayland_server::protocol::wl_output::Transform;
 use smithay::reexports::wayland_server::protocol::wl_shm::Format;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
-use smithay::utils::{Physical, Rectangle};
+use smithay::utils::{Physical, Rectangle, Size};
 use smithay::wayland::shm::{with_buffer_contents, with_buffer_contents_mut};
 
+use super::capture_session::{Failure, Sessions};
 use super::{Kind, State, unsandboxed};
 
 /// A picture a program asked for.
@@ -27,22 +31,60 @@ pub struct Asked {
     pointer: bool,
 }
 
+/// Who waits for a picture.
+#[derive(PartialEq)]
+pub(super) enum Asker {
+    Screencopy {
+        frame: ZwlrScreencopyFrameV1,
+        damage: bool,
+    },
+    Session(ExtImageCopyCaptureFrameV1),
+}
+
 struct Waiting {
-    frame: ZwlrScreencopyFrameV1,
+    asker: Asker,
     buffer: WlBuffer,
-    damage: bool,
+    area: Rectangle<i32, Physical>,
+}
+
+/// Seconds (their high and low halves) and nanoseconds of the monotonic clock.
+fn now() -> (u32, u32, u32) {
+    let mut now = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut now) };
+    let seconds = now.tv_sec as u64;
+    ((seconds >> 32) as u32, seconds as u32, now.tv_nsec as u32)
+}
+
+/// Whether `buffer` is one a picture of `size` can be copied into.
+pub(super) fn fits(buffer: &WlBuffer, size: Size<i32, Physical>) -> bool {
+    with_buffer_contents(buffer, |_, length, data| {
+        data.format == Format::Xrgb8888
+            && (data.width, data.height) == (size.w, size.h)
+            && super::surfaces::covered(length, data).is_ok()
+    })
+    .unwrap_or(false)
 }
 
 #[derive(Default)]
 pub struct Captures {
     waiting: HashMap<u32, Waiting>,
     next: u32,
+    pub(super) sessions: Sessions,
 }
 
 impl Captures {
     pub fn start(display: &DisplayHandle) -> Self {
         display.create_global::<State, ZwlrScreencopyManagerV1, _>(3, ());
+        Sessions::offer(display);
         Self::default()
+    }
+
+    /// `asker` is gone.
+    pub(super) fn forget(&mut self, asker: &Asker) {
+        self.waiting.retain(|_, waiting| waiting.asker != *asker);
     }
 }
 
@@ -72,37 +114,90 @@ fn fill(buffer: &WlBuffer, pixels: &[u8]) -> Result<(), String> {
 }
 
 impl State {
+    /// The whole screen, in its pixels.
+    pub(super) fn screen_area(&self) -> Rectangle<i32, Physical> {
+        Rectangle::from_size(
+            self.output
+                .current_mode()
+                .map(|mode| mode.size)
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Has the desktop take a picture of `area` for `asker`; `changed`: once
+    /// something in it has changed.
+    pub(super) fn capture(
+        &mut self,
+        asker: Asker,
+        buffer: WlBuffer,
+        area: Rectangle<i32, Physical>,
+        pointer: bool,
+        changed: bool,
+    ) {
+        let captures = &mut self.captures;
+        captures.next = captures.next.wrapping_add(1).max(1);
+        let id = captures.next;
+        captures.waiting.insert(
+            id,
+            Waiting {
+                asker,
+                buffer,
+                area,
+            },
+        );
+        let flag = |on: bool| f64::from(u8::from(on));
+        let Rectangle { loc, size } = area;
+        self.emit(
+            Kind::Capture,
+            id,
+            &[
+                f64::from(loc.x),
+                f64::from(loc.y),
+                f64::from(size.w),
+                f64::from(size.h),
+                flag(pointer),
+                flag(changed),
+            ],
+            &[],
+        );
+    }
+
     /// The desktop took picture `id`; none when it could not, or may not.
     pub(super) fn captured(&mut self, id: u32, pixels: Option<&[u8]>) {
         let Some(Waiting {
-            frame,
+            asker,
             buffer,
-            damage,
+            area,
         }) = self.captures.waiting.remove(&id)
         else {
             return;
         };
-        if !frame.is_alive() {
-            return;
+        let copied =
+            buffer.is_alive() && pixels.is_some_and(|pixels| fill(&buffer, pixels).is_ok());
+        let (width, height) = (area.size.w, area.size.h);
+        let (high, low, nanoseconds) = now();
+        match asker {
+            Asker::Screencopy { frame, .. } if !copied => frame.failed(),
+            Asker::Screencopy { frame, damage } => {
+                frame.flags(Flags::empty());
+                if damage {
+                    frame.damage(0, 0, width as u32, height as u32);
+                }
+                frame.ready(high, low, nanoseconds);
+            }
+            // The screen took another size while it waited.
+            Asker::Session(frame) if area != self.screen_area() => {
+                frame.failed(Failure::BufferConstraints);
+            }
+            Asker::Session(frame) if !copied => frame.failed(Failure::Unknown),
+            Asker::Session(frame) => {
+                frame.transform(Transform::Normal);
+                frame.damage(0, 0, width, height);
+                frame.presentation_time(high, low, nanoseconds);
+                super::capture_session::had_picture(&frame);
+                frame.ready();
+            }
         }
-        let Some(area) = frame.data::<Asked>().map(|asked| asked.area) else {
-            return;
-        };
-        if !buffer.is_alive() || !pixels.is_some_and(|pixels| fill(&buffer, pixels).is_ok()) {
-            frame.failed();
-            return;
-        }
-        frame.flags(Flags::empty());
-        if damage {
-            frame.damage(0, 0, area.size.w as u32, area.size.h as u32);
-        }
-        let mut now = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut now) };
-        let seconds = now.tv_sec as u64;
-        frame.ready((seconds >> 32) as u32, seconds as u32, now.tv_nsec as u32);
     }
 }
 
@@ -133,13 +228,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, ()> for State {
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        let whole = Rectangle::from_size(
-            state
-                .output
-                .current_mode()
-                .map(|mode| mode.size)
-                .unwrap_or_default(),
-        );
+        let whole = state.screen_area();
         let (frame, pointer, area) = match request {
             zwlr_screencopy_manager_v1::Request::CaptureOutput {
                 frame,
@@ -201,60 +290,33 @@ impl Dispatch<ZwlrScreencopyFrameV1, Asked> for State {
             zwlr_screencopy_frame_v1::Request::CopyWithDamage { buffer } => (buffer, true),
             _ => return,
         };
-        let captures = &mut state.captures;
-        if captures
-            .waiting
-            .values()
-            .any(|waiting| waiting.frame == *frame)
-        {
+        if state.captures.waiting.values().any(
+            |waiting| matches!(&waiting.asker, Asker::Screencopy { frame: other, .. } if other == frame),
+        ) {
             frame.post_error(
                 zwlr_screencopy_frame_v1::Error::AlreadyUsed,
                 "the frame has its buffer",
             );
             return;
         }
-        let Rectangle { loc, size } = asked.area;
-        let fits = with_buffer_contents(&buffer, |_, _, data| {
-            data.format == Format::Xrgb8888
-                && (data.width, data.height, data.stride) == (size.w, size.h, size.w * 4)
-        });
-        if !fits.unwrap_or(false) {
+        if !fits(&buffer, asked.area.size) {
             frame.post_error(
                 zwlr_screencopy_frame_v1::Error::InvalidBuffer,
                 "not the buffer that was asked for",
             );
             return;
         }
-        captures.next = captures.next.wrapping_add(1).max(1);
-        let id = captures.next;
-        captures.waiting.insert(
-            id,
-            Waiting {
-                frame: frame.clone(),
-                buffer,
-                damage,
-            },
-        );
-        let flag = |on: bool| f64::from(u8::from(on));
-        state.emit(
-            Kind::Capture,
-            id,
-            &[
-                f64::from(loc.x),
-                f64::from(loc.y),
-                f64::from(size.w),
-                f64::from(size.h),
-                flag(asked.pointer),
-                flag(damage),
-            ],
-            &[],
-        );
+        let asker = Asker::Screencopy {
+            frame: frame.clone(),
+            damage,
+        };
+        state.capture(asker, buffer, asked.area, asked.pointer, damage);
     }
 
     fn destroyed(state: &mut Self, _: ClientId, frame: &ZwlrScreencopyFrameV1, _: &Asked) {
-        state
-            .captures
-            .waiting
-            .retain(|_, waiting| waiting.frame != *frame);
+        for damage in [false, true] {
+            let frame = frame.clone();
+            state.captures.forget(&Asker::Screencopy { frame, damage });
+        }
     }
 }

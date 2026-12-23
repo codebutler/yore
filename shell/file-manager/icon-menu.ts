@@ -192,18 +192,22 @@ async function makeAlias(entry: IconEntry) {
   }
 }
 
-function renameEntry(
-  entry: IconEntry,
-  onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
-) {
-  if (onRename) {
-    onRename((next) =>
-      reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
-    );
-    return;
-  }
-  // Surface owners provide the inline editor callback. A caller that does
-  // not own an editable tile simply leaves Rename unavailable.
+/** Shows a name's editor where the surface draws the name. */
+export type EditName = (onCommit: (next: string) => void | Promise<void>) => void;
+
+/** Whether the user may give `entry` another name here. */
+export function mayRename(entry: IconEntry): boolean {
+  if (desktopEnvironment().services.textInput !== true) return false;
+  if (isEjectable(entry.path) || inTheTrash(entry.path)) return false;
+  // Host folders can't be renamed — the File System Access API has
+  // no directory move(); files rename fine.
+  return isHostEntryId(entry.id || entry.path) ? entry.type !== "folder" : isWritableEntry(entry);
+}
+
+export function renameEntry(entry: IconEntry, edit: EditName) {
+  edit((next) =>
+    reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+  );
 }
 
 // Build the dynamic "New ▸" submenu items from the registry's
@@ -257,7 +261,8 @@ export async function openIconMenu(
     parent = null,
   }: {
     onOpen?: (entry?: unknown) => unknown;
-    onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+    /** None: the surface has no editable name, and Rename is unavailable. */
+    onRename?: EditName;
     /** The window this menu was opened in (a Filer folder). Its dialogs sheet
      *  onto that window; the desktop passes nothing and keeps screen modals. */
     parent?: DialogParent;
@@ -466,19 +471,9 @@ export async function openIconMenu(
     ...actionItems,
     new Menu("Quick Look").onClick(() => openQuickLook(entry)),
     new Menu().separator(),
-    new Menu("Rename")
-      // Host folders can't be renamed — the File System Access API has
-      // no directory move(); files rename fine.
-      .enabled(
-        desktopEnvironment().services.textInput === true &&
-          !!onRename &&
-          writable &&
-          !inTrash &&
-          !(isHost && entry.type === "folder"),
-      )
-      .onClick(() => {
-        renameEntry(entry, onRename);
-      }),
+    new Menu("Rename").enabled(!!onRename && mayRename(entry)).onClick(() => {
+      if (onRename) renameEntry(entry, onRename);
+    }),
     new Menu("Duplicate")
       .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
       .onClick(() =>

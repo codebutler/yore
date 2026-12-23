@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import * as apps from "../../../sdk/system/apps.ts";
+import * as madeApp from "../../../sdk/wren/runtime/made-app.ts";
 import { readWapPackage } from "./wap-package.ts";
 
 const CALC = fileURLToPath(new URL("../../../apps/calc/calc.wap", import.meta.url));
@@ -11,6 +13,20 @@ test("yore-wap runs the app its file holds", () => {
   expect(Object.keys(pkg.catalog)).toEqual(["calc"]);
   expect(pkg.catalog["calc"]?.label).toBe("Calc");
   expect(readFileSync(CALC, "utf8").length).toBeGreaterThan(0);
+});
+
+test("a file yore-wap opens is asked before it acts as the user, a shipped app's own included", async () => {
+  const load = spyOn(madeApp, "installedAppProgram");
+  const at = spyOn(apps, "appPath").mockReturnValue("/Apps/Accessories/Calc.wap");
+  try {
+    const pkg = readWapPackage({ YORE_WAP: CALC, YORE_APP: "wap.calc", XDG_DATA_HOME: "/no/such" });
+    await pkg.catalog["calc"]?.module();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load.mock.calls[0]?.[5]).toBe(false);
+  } finally {
+    load.mockRestore();
+    at.mockRestore();
+  }
 });
 
 test("without a file it says how it is used", () => {

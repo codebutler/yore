@@ -1,7 +1,7 @@
 //! The few GLES 3 calls the Linux hosts make beside Skia's: a window's
 //! persistent output texture, and its blit to the window's own framebuffer.
 
-use std::ffi::{CStr, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::sync::OnceLock;
 
 use super::display::proc_address;
@@ -14,6 +14,18 @@ const DRAW_FRAMEBUFFER: u32 = 0x8CA9;
 const COLOR_ATTACHMENT0: u32 = 0x8CE0;
 const FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
 const COLOR_BUFFER_BIT: u32 = 0x4000;
+const TRIANGLE_STRIP: u32 = 0x0005;
+const ONE: u32 = 1;
+const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
+const FUNC_ADD: u32 = 0x8006;
+const CULL_FACE: u32 = 0x0B44;
+const DEPTH_TEST: u32 = 0x0B71;
+const STENCIL_TEST: u32 = 0x0B90;
+const BLEND: u32 = 0x0BE2;
+const TEXTURE0: u32 = 0x84C0;
+const FRAGMENT_SHADER: u32 = 0x8B30;
+const VERTEX_SHADER: u32 = 0x8B31;
+const LINK_STATUS: u32 = 0x8B82;
 const NEAREST: u32 = 0x2600;
 const LINEAR: u32 = 0x2601;
 const SCISSOR_TEST: u32 = 0x0C11;
@@ -67,11 +79,32 @@ table! {
     blit_framebuffer: c"glBlitFramebuffer", fn(c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, u32, u32);
     enable: c"glEnable", fn(u32);
     disable: c"glDisable", fn(u32);
-    scissor: c"glScissor", fn(c_int, c_int, c_int, c_int);
+    viewport: c"glViewport", fn(c_int, c_int, c_int, c_int);
     color_mask: c"glColorMask", fn(u8, u8, u8, u8);
+    blend_func: c"glBlendFunc", fn(u32, u32);
+    blend_equation: c"glBlendEquation", fn(u32);
+    active_texture: c"glActiveTexture", fn(u32);
+    bind_sampler: c"glBindSampler", fn(u32, u32);
+    gen_vertex_arrays: c"glGenVertexArrays", fn(c_int, *mut u32);
+    delete_vertex_arrays: c"glDeleteVertexArrays", fn(c_int, *const u32);
+    bind_vertex_array: c"glBindVertexArray", fn(u32);
+    create_shader: c"glCreateShader", fn(u32) -> u32;
+    shader_source: c"glShaderSource", fn(u32, c_int, *const *const c_char, *const c_int);
+    compile_shader: c"glCompileShader", fn(u32);
+    delete_shader: c"glDeleteShader", fn(u32);
+    create_program: c"glCreateProgram", fn() -> u32;
+    attach_shader: c"glAttachShader", fn(u32, u32);
+    link_program: c"glLinkProgram", fn(u32);
+    get_programiv: c"glGetProgramiv", fn(u32, u32, *mut c_int);
+    delete_program: c"glDeleteProgram", fn(u32);
+    use_program: c"glUseProgram", fn(u32);
+    get_uniform_location: c"glGetUniformLocation", fn(u32, *const c_char) -> c_int;
+    uniform_4f: c"glUniform4f", fn(c_int, f32, f32, f32, f32);
+    draw_arrays: c"glDrawArrays", fn(u32, c_int, c_int);
+    scissor: c"glScissor", fn(c_int, c_int, c_int, c_int);
     clear_color: c"glClearColor", fn(f32, f32, f32, f32);
     clear: c"glClear", fn(u32);
-    get_string: c"glGetString", fn(u32) -> *const std::ffi::c_char;
+    get_string: c"glGetString", fn(u32) -> *const c_char;
     get_error: c"glGetError", fn() -> u32;
     finish: c"glFinish", fn();
 }
@@ -132,6 +165,12 @@ impl Output {
             }
         }
         Ok(output)
+    }
+
+    /// Has what is drawn next go into the picture.
+    #[cfg(test)]
+    pub fn bind(&self) {
+        unsafe { (gl().expect("GL").bind_framebuffer)(FRAMEBUFFER, self.framebuffer) };
     }
 
     /// Copies the picture to framebuffer `target` (0: the window's own),
@@ -346,6 +385,113 @@ impl Drop for Picture {
     fn drop(&mut self) {
         if let Ok(gl) = gl() {
             unsafe { (gl.delete_textures)(1, &self.texture) };
+        }
+    }
+}
+
+const OVER_VERTEX: &CStr = c"#version 300 es
+uniform vec4 place;
+out vec2 at;
+void main() {
+  at = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4(place.xy + at * place.zw, 0.0, 1.0);
+}";
+const OVER_FRAGMENT: &CStr = c"#version 300 es
+precision mediump float;
+uniform sampler2D picture;
+in vec2 at;
+out vec4 color;
+void main() { color = texture(picture, at); }";
+
+/// Draws a small picture over what the current framebuffer has: a blit copies,
+/// and does not blend.
+pub struct Overlay {
+    program: u32,
+    vertices: u32,
+    place: c_int,
+}
+
+impl Overlay {
+    pub fn new() -> Result<Self, String> {
+        let gl = gl()?;
+        unsafe {
+            let program = (gl.create_program)();
+            let shaders = [
+                (VERTEX_SHADER, OVER_VERTEX),
+                (FRAGMENT_SHADER, OVER_FRAGMENT),
+            ];
+            for (kind, source) in shaders {
+                let shader = (gl.create_shader)(kind);
+                (gl.shader_source)(shader, 1, &source.as_ptr(), std::ptr::null());
+                (gl.compile_shader)(shader);
+                (gl.attach_shader)(program, shader);
+                (gl.delete_shader)(shader);
+            }
+            (gl.link_program)(program);
+            let mut linked = 0;
+            (gl.get_programiv)(program, LINK_STATUS, &mut linked);
+            let mut overlay = Self {
+                program,
+                vertices: 0,
+                place: (gl.get_uniform_location)(program, c"place".as_ptr()),
+            };
+            (gl.gen_vertex_arrays)(1, &mut overlay.vertices);
+            if linked == 0 {
+                return Err("the overlay's shaders did not link".to_string());
+            }
+            Ok(overlay)
+        }
+    }
+
+    /// Draws `picture`, premultiplied, at `(x, y, width, height)` from the top
+    /// left of a framebuffer of the size `to`.
+    pub fn draw(
+        &self,
+        picture: &Picture,
+        (x, y, width, height): (c_int, c_int, c_int, c_int),
+        to: (c_int, c_int),
+    ) -> Result<(), String> {
+        let gl = gl()?;
+        let part = |pixels: c_int, of: c_int| 2.0 * pixels as f32 / of as f32;
+        unsafe {
+            for off in [SCISSOR_TEST, CULL_FACE, DEPTH_TEST, STENCIL_TEST] {
+                (gl.disable)(off);
+            }
+            (gl.viewport)(0, 0, to.0, to.1);
+            (gl.color_mask)(1, 1, 1, 1);
+            (gl.enable)(BLEND);
+            (gl.blend_equation)(FUNC_ADD);
+            (gl.blend_func)(ONE, ONE_MINUS_SRC_ALPHA);
+            (gl.active_texture)(TEXTURE0);
+            (gl.bind_sampler)(0, 0);
+            (gl.bind_texture)(TEXTURE_2D, picture.texture);
+            (gl.use_program)(self.program);
+            (gl.bind_vertex_array)(self.vertices);
+            // GL's rows count from the bottom.
+            (gl.uniform_4f)(
+                self.place,
+                part(x, to.0) - 1.0,
+                1.0 - part(y, to.1),
+                part(width, to.0),
+                -part(height, to.1),
+            );
+            (gl.draw_arrays)(TRIANGLE_STRIP, 0, 4);
+            (gl.bind_vertex_array)(0);
+            (gl.use_program)(0);
+            (gl.bind_texture)(TEXTURE_2D, 0);
+            (gl.disable)(BLEND);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Overlay {
+    fn drop(&mut self) {
+        if let Ok(gl) = gl() {
+            unsafe {
+                (gl.delete_program)(self.program);
+                (gl.delete_vertex_arrays)(1, &self.vertices);
+            }
         }
     }
 }

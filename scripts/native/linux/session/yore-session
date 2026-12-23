@@ -17,6 +17,10 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
   exec dbus-run-session -- "$0" "$@"
 fi
 
+# Where Flatpak's programs are (their Start menu entries, icons and types). Its
+# own script says so to login shells, and a login manager starts none.
+[ ! -r /etc/profile.d/flatpak.sh ] || . /etc/profile.d/flatpak.sh
+
 # The keyboard layout of the system (localectl), unless the user set one.
 if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ]; then
   option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf | tail -1; }

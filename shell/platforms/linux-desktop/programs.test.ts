@@ -307,6 +307,31 @@ test("a program that is not installed says so", async () => {
   expect(message).toContain("“Ghost” is not installed");
 });
 
+test("the first program of a kind of its own is found, though its folder came with it", async () => {
+  const data = folder();
+  const later = join(data, "flatpak/exports/share");
+  const came = Promise.withResolvers<string>();
+  const programs = startLinuxPrograms({
+    dataFolders: [data, later],
+    environment: () => ({}),
+    activationToken: () => "",
+    register: (id) => {
+      came.resolve(id);
+    },
+    unregister() {},
+  });
+  try {
+    // One folder after the other, as an installer makes them.
+    mkdirSync(join(data, "flatpak"));
+    // A watch on macOS hears nothing of its first moment.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    write(later, "org.example.Hello.desktop", entryText({ Name: "Hello", Exec: "hello" }));
+    expect(await came.promise).toBe("org.example.Hello");
+  } finally {
+    programs.dispose();
+  }
+}, 10_000);
+
 test("a launcher stands for an installed program, and a stranger's for nothing", () => {
   const data = folder();
   const desktop = folder();

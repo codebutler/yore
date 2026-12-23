@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
@@ -237,4 +238,22 @@ test("a volume's trash that leads elsewhere is not listed, and nothing there is 
   expect(await next.elsewhere()).toEqual([]);
   await next.empty();
   expect(await readdir(join(root, "docs"))).toEqual(["keep.txt"]);
+});
+
+test("a volume this user may not enter is passed over without a word", async () => {
+  await mkdir(join(root, "secret"));
+  await chmod(join(root, "secret"), 0);
+  const warned = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const next = createXdgTrash({
+      home,
+      uid,
+      volumes: () => Promise.resolve([join(root, "secret")]),
+    });
+    expect(await next.elsewhere()).toEqual([]);
+    expect(warned).not.toHaveBeenCalled();
+  } finally {
+    warned.mockRestore();
+    await chmod(join(root, "secret"), 0o700);
+  }
 });

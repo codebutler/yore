@@ -139,7 +139,9 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       };
     })()
       .catch((error: unknown) => {
-        if (!missing(error)) console.warn("[trash]", error);
+        // A volume this user may not enter holds no trash of theirs.
+        const closed = root !== options.home && code(error) === "EACCES";
+        if (!missing(error) && !closed) console.warn("[trash]", error);
         return null;
       })
       .finally(() => asked.delete(root));

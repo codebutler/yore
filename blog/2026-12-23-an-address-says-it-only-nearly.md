@@ -78,15 +78,14 @@ site has a host to itself now.
 
 Giving it one broke the site. Its scripts could no longer read the site's own files, and
 a folder opened without the slash at its end looked for its pictures one folder too
-high. The test page above exists because of that. Every line on it is something that was
-wrong at one time or another.
+high. The test page above exists because of that.
 
 ## A page that was not going anywhere
 
 A `WebView` shows what its app gave it. Links and forms in it were refused from the
-start, and handed to the app. Then the reviewer put a refresh into an article, the kind
-that old pages used to say that they had moved. No press, no script. The article went
-away, and a page of the web stood in its place, inside Beacon.
+start, and handed to the app. Then the reviewer named a refresh in an article, the kind
+that old pages used to say that they had moved. No press, no script. The article would
+go away, and a page of the web would stand in its place, inside Beacon.
 
 WebKit does not say whether it is the page or a frame inside it that is about to go. So
 what goes by itself is let start, and refused when it turns out to be the page's own

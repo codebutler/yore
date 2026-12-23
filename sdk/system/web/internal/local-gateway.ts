@@ -2,10 +2,14 @@
 // for Surf. Same Host-header routing as the net-web
 // peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
 //
-// Wren runs host-side before Gecko receives the rendered document.
+// The scripts in a page (Wren) run here, before the engine gets the document,
+// and only in pages of the user's own site: any other page is a file somebody
+// opened, a download say, and a script in it could write the site's Store. It
+// opens as it is.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { publicRoot, siteRoot } from "../config.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { isPage, pageText } from "../pages.ts";
 import { hasScript, renderPage } from "../render.ts";
@@ -155,6 +159,8 @@ async function servePage(
     signer: PostSignature | null;
   },
 ): Promise<LocalFileResponse> {
+  const own = isOfOwnSite(entry.path || opts.path);
+  const runs = (page: string) => own && hasScript(page);
   let text = "";
   try {
     text =
@@ -163,7 +169,7 @@ async function servePage(
         : await pageText(entry);
     // A whole document on a disk stays its own bytes: it may say that its
     // letters are not UTF-8.
-    if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !hasScript(text))
+    if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !runs(text))
       return {
         status: 200,
         headers: { "content-type": "text/html" },
@@ -179,7 +185,7 @@ async function servePage(
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
-  if (opts.method !== "HEAD" && hasScript(body)) {
+  if (opts.method !== "HEAD" && runs(body)) {
     try {
       body = await renderPage(body, {
         path: opts.path,
@@ -211,6 +217,12 @@ async function servePage(
     headers: { "content-type": "text/html; charset=utf-8" },
     body: opts.method === "HEAD" ? "" : html,
   };
+}
+
+/** Whether a path is in the user's own site: what Spin edits, or its published
+ *  copy. */
+function isOfOwnSite(path: string): boolean {
+  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {

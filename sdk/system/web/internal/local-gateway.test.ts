@@ -110,37 +110,91 @@ describe("serveLocalFileRequest", () => {
   });
 });
 
-test("a real disk's files are pages: a folder's index, Markdown, a document as it is", async () => {
-  const LATIN = Uint8Array.from("<!doctype html><meta charset=latin1>\xe9", (c) => c.charCodeAt(0));
-  const disk: Record<string, Uint8Array> = {
-    "/site/index.html": LATIN,
-    "/site/notes.md": new TextEncoder().encode("# Notes"),
-    "/site/counter.md": new TextEncoder().encode("<?wren var secret = 1 ?>"),
-  };
-  const entry = (path: string) => ({ type: "file", path, name: path.replace(/^.*\//, "") });
+/** A disk of these files, or of the browser's records of `type`. */
+function bindDisk(disk: Record<string, Uint8Array>, type = "file") {
+  const entry = (path: string) => ({
+    type,
+    path,
+    name: path.replace(/^.*\//, ""),
+    ...(type === "file" ? {} : { body: new TextDecoder().decode(disk[path]) }),
+  });
+  const isFolder = (path: string) => Object.keys(disk).some((each) => each.startsWith(`${path}/`));
   const fake = {
+    folder: () => "/home/Site",
+    appDataFolder: (id: string) => `/home/data/${id}`,
     resolveAlias: () => Promise.resolve(null),
     stat: (path: string) =>
+      Promise.resolve(disk[path] ? entry(path) : isFolder(path) ? { type: "folder", path } : null),
+    list: (path: string) =>
       Promise.resolve(
-        path === "/site" ? { type: "folder", path } : disk[path] ? entry(path) : null,
+        Object.keys(disk)
+          .filter((each) => each.startsWith(`${path}/`))
+          .map(entry),
       ),
-    list: () => Promise.resolve(Object.keys(disk).map(entry)),
     readBlob: (path: string) => Promise.resolve(new Blob([disk[path] ?? ""] as BlobPart[])),
   };
-  const release = bindFileSystem(fake as unknown as Parameters<typeof bindFileSystem>[0]);
+  return bindFileSystem(fake as unknown as Parameters<typeof bindFileSystem>[0]);
+}
+const bytes = (text: string) => new TextEncoder().encode(text);
+const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
+
+test("a real disk's files are pages: a folder's index, Markdown, a document as it is", async () => {
+  const LATIN = Uint8Array.from("<!doctype html><meta charset=latin1>\xe9", (c) => c.charCodeAt(0));
+  const release = bindDisk({
+    "/home/Site/index.html": LATIN,
+    "/home/Site/notes.md": bytes("# Notes"),
+    "/home/Site/counter.md": bytes("<?wren var secret = 1 ?>"),
+  });
   registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
-  const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
   try {
-    expect((await get("/site")).body).toEqual(LATIN);
-    expect((await get("/site/")).body).toEqual(LATIN);
+    expect((await get("/home/Site")).body).toEqual(LATIN);
+    expect((await get("/home/Site/")).body).toEqual(LATIN);
     // Which is no folder, and asks as one.
-    expect((await get("/site/notes.md/")).status).toBe(404);
-    expect((await get("/site/notes.md")).body).toContain("<h1");
-    const failed = await get("/site/counter.md");
+    expect((await get("/home/Site/notes.md/")).status).toBe(404);
+    expect((await get("/home/Site/notes.md")).body).toContain("<h1");
+    const failed = await get("/home/Site/counter.md");
     expect(failed.status).toBe(500);
     expect(failed.body).toContain("no Wren here");
     expect(failed.body).not.toContain("secret");
   } finally {
     release();
+  }
+});
+
+test("a script runs in a page of the user's own site, and in no other file", async () => {
+  let ran = 0;
+  registerPageVmFactory(() => {
+    ran++;
+    return Promise.reject(new Error("it ran"));
+  });
+  const PHP = "<!doctype html><p>before <?= 1 ?> after";
+  const README = '# PHP\n\n```\n<?= $name ?>\n```\n\n<?wren Store.set("n", 1) ?>';
+  const disk = {
+    "/home/Downloads/page.html": bytes(PHP),
+    "/home/Downloads/README.md": bytes(README),
+    "/home/Site2/page.html": bytes(PHP),
+    "/home/Site/page.html": bytes(PHP),
+    "/home/data/web/Public/page.md": bytes(README),
+  };
+  // The browser's own filesystem keeps a page as a record, wherever it is.
+  for (const type of ["file", "webpage", "note"]) {
+    const release = bindDisk(disk, type);
+    try {
+      ran = 0;
+      for (const path of ["/home/Downloads/page.html", "/home/Site2/page.html"]) {
+        const { status, body } = await get(path);
+        const text = typeof body === "string" ? body : new TextDecoder().decode(body);
+        expect([path, status, text]).toEqual([path, 200, PHP]);
+      }
+      const readme = await get("/home/Downloads/README.md");
+      expect(readme.status).toBe(200);
+      expect(readme.body).toContain("&lt;?= $name ?&gt;");
+      expect(ran).toBe(0);
+      expect((await get("/home/Site/page.html")).status).toBe(500);
+      expect((await get("/home/data/web/Public/page.md")).status).toBe(500);
+      expect(ran).toBe(2);
+    } finally {
+      release();
+    }
   }
 });

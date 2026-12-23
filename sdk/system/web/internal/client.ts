@@ -5,7 +5,7 @@
 // hammering the network; page GETs are never cached — each navigation is a
 // real request, so the host's hit counter ticks once per genuine view.
 
-import { getActions, findPeerByPubkey, type NetWebActions } from "./lobby.ts";
+import { getActions, type NetWebActions } from "./lobby.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
@@ -133,9 +133,9 @@ export function evictForPubkey(pubkey: string) {
 
 /**
  * Map an app pubkey to a Trystero send target (synchronous fast path).
- * Checks SELF, then verified pubkey rendezvous (M8.3), then the optional
- * discovery lobby. Returns SELF for our own key, a peerId string when known,
- * or null if not yet connected.
+ * Returns SELF for our own key, the peer that signed for the key in the key's
+ * own room (M8.3), or null if not yet connected. The discovery lobby only lists
+ * sites: nothing is sent to a peer because of what it announced there.
  */
 export function resolvePeer(pubkey: string): string | typeof SELF | null {
   const self = getIdentitySync();
@@ -143,8 +143,7 @@ export function resolvePeer(pubkey: string): string | typeof SELF | null {
   const rv = rendezvousOverride
     ? rendezvousOverride.getVerified(pubkey)
     : getVerifiedRendezvousPeer(pubkey);
-  if (rv) return rv.peerId;
-  return findPeerByPubkey(pubkey);
+  return rv?.peerId ?? null;
 }
 
 async function resolvePeerChannel(
@@ -163,20 +162,12 @@ async function resolvePeerChannel(
     : getVerifiedRendezvousPeer(pubkey);
   if (cachedRv) return { target: cachedRv.peerId, actions: cachedRv.actions };
 
-  // Dial the per-pubkey rendezvous room (Hyperswarm-style; lobby optional).
+  // Dial the per-pubkey rendezvous room (Hyperswarm-style), which every host
+  // joins. Nobody there after a few seconds: the site cannot be reached.
   const dialedRv = rendezvousOverride
     ? await rendezvousOverride.dial(pubkey)
     : await dialRendezvous(pubkey);
-  if (dialedRv) return { target: dialedRv.peerId, actions: dialedRv.actions };
-
-  // Fallback to the optional discovery lobby (backward compatibility with
-  // peers that haven't joined their pubkey rendezvous room).
-  const lobbyPeer = findPeerByPubkey(pubkey);
-  const lobbyActions = getActions();
-  if (lobbyPeer && lobbyActions) {
-    return { target: lobbyPeer, actions: lobbyActions };
-  }
-  return null;
+  return dialedRv && { target: dialedRv.peerId, actions: dialedRv.actions };
 }
 
 /** The error of a page that did not come. A site's owner reads why its page

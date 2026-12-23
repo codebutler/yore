@@ -160,6 +160,10 @@ It asks what PAM asks: a finger may do in place of the password, and a second
 question comes after the first. Its window is the login screen's
 (`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+Where the user has several keyboard layouts it shows the one in use beside the
+password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
+can type Latin letters, the login's own (or the US one) is there too while it is
+locked.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
@@ -205,11 +209,23 @@ desktop types by the layouts the user chose, or by the login's
 (`XKB_DEFAULT_*`) until they choose; Ctrl+Alt+Space goes to the next, and so does
 an xkb `grp:` option. There are two keyboard states, the desktop's own and the one
 programs are told of, and `keyboard.rs` changes both at once, with keys held.
+A shortcut goes by the key's letter; under a layout without Latin letters, by
+the letter the first of the user's layouts that has one gives it, as in GTK and
+Qt (`latin-keys.ts`; the desktop works the letters out, and its programs read
+them from the settings they share).
 libinput does the rest (`display/devices.rs`), for each device as it comes.
 
 **The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
 outputs, inputs, the programs that play, and the balance, which every change of
-the volume keeps. The taskbar's volume is that of the output in use.
+the volume keeps. The taskbar's volume is that of the output in use, and its
+menu chooses the output.
+
+**The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
+has something to say: Do Not Disturb is on, there are two keyboard layouts or
+more, a program listens to a microphone or uses a camera (it is named). Its menu
+is short and ends with its panel in Settings. A program is taken to use a camera
+while it has the device open (`camera-use.ts`), so one that gets the picture
+through PipeWire is not named: PipeWire is.
 
 **Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
 One that is not shown (Do Not Disturb, or a program that is off) is closed as
@@ -228,7 +244,9 @@ device that offers to type and calls itself something else (headphones) is
 trusted only once the user has said so. The **Chooser**
 (`linux-programs/chooser/`) shows the model and does none of the work;
 `chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
-tray's menus do.
+tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
+Network shows each connection's addresses, router and name servers, and has a
+button that opens it.
 
 **The login screen** (`yore-greeter`, a shell script) must never be what keeps
 someone out, so it trusts nothing the compositor says but files that change. The
@@ -496,8 +514,6 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
   its shadow, which is part of its own popup and says nothing of it.
-- An app hears its own changes to the volume, not one made elsewhere until it
-  asks again.
 - An app started, or started again while it runs, by something that may not
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does

@@ -532,7 +532,8 @@ before. `yore-netd` itself asks logind whether the user is there, at its start a
 then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
 for whoever asks, and a login that was killed ends no service where the services stay.
 With nobody logged in it is what `--away` is, or ends where nothing is to go on; when
-logind does not say, it gives nobody folders, the desktop or a shell.
+logind does not say, it gives nobody folders, the desktop or a shell. When the user goes
+it takes those away at once and then starts again, within 15 seconds whatever hangs.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its

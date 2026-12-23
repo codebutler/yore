@@ -74,6 +74,8 @@ const RETRY_FIRST_MS = 15_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
 /** How long the end waits for files on their way to a neighbor. */
 const LAST_FILES_MS = 5000;
+/** An end of its own may take this long, as `TimeoutStopSec` has it. */
+const LONGEST_END_MS = 15_000;
 
 /** Writes `bytes` into `folder` as `name`, or as the next free name like it;
  *  the path it got. */
@@ -287,14 +289,15 @@ export async function runYoreNetDaemon(options: {
     await neighbors.startNeighbors({ files: whole });
     push(neighbors.stop);
     push(() => disconnect());
-    if (folders.runtime && whole)
-      push(
-        publishSharing({
-          home: folders.home,
-          settings: own.settings,
-          runtime: folders.runtime,
-        }),
-      );
+    const unpublish =
+      folders.runtime && whole
+        ? publishSharing({
+            home: folders.home,
+            settings: own.settings,
+            runtime: folders.runtime,
+          })
+        : () => {};
+    push(unpublish);
     const connection = stayConnected(away);
     push(() => {
       connection.stop();
@@ -329,10 +332,22 @@ export async function runYoreNetDaemon(options: {
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
     const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;
-    if (desktop) push(() => desktop.stop());
+    let closed: Promise<void> | null = null;
+    const closeDesktop = () => (closed ??= desktop?.stop() ?? Promise.resolve());
+    push(closeDesktop);
     // It reads what was set as it is loaded.
     const { startSharingService } = await import("./sharing.ts");
-    push(await startSharingService(bus, desktop?.user ?? null));
+    const sharing = await startSharingService(bus, desktop?.user ?? null);
+    push(sharing.stop);
+    /** Whatever the rest of the end waits for, others have nothing from now on. */
+    const withhold = () => {
+      unpublish();
+      neighbors.withholdFiles();
+      sharing.hangUp();
+      closeDesktop().catch((error: unknown) => {
+        console.warn("[yore-netd] ending:", error);
+      });
+    };
     push(startSyncService(bus));
     if (login)
       push(
@@ -352,7 +367,10 @@ export async function runYoreNetDaemon(options: {
         push(
           followPresence(login, uid, presence, (now) => {
             console.log(`[yore-netd] the user was ${presence} and is ${now}: starting again`);
+            // systemd bounds only an end that it asked for.
+            setTimeout(() => process.exit(END_STATUS.again), LONGEST_END_MS);
             done("again");
+            if (now !== "here") withhold();
           }),
         );
     });

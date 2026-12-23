@@ -145,6 +145,12 @@ export async function startNeighbors(options: { files: boolean } = { files: true
   }
 }
 
+/** The others know this computer by its name still, and get nothing of it. */
+export function withholdFiles() {
+  files = false;
+  host.withhold();
+}
+
 async function startLobby() {
   try {
     await lobby.start();

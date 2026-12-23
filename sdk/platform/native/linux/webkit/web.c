@@ -111,7 +111,7 @@ typedef struct {
   bool leaving;    // a page was asked for and has not come yet
   guint location;  // the idle call that tells a new address
   char *at;        // the address of the page that is there
-  char *going;     // where the app or the user sent it, until it is there
+  char *going;     // where the app or the user sent it, until it is asked for
 } Page;
 
 /// A picture not shown yet, by page, and what changed since the one before.
@@ -641,6 +641,93 @@ static void answer(const Message *m, const char **fields) {
   question_free(q);
 }
 
+// --- Where a page may go ----------------------------------------------------
+
+/// Whether two addresses are of one kind.
+static bool alike(const char *one, const char *other) {
+  char *a = one ? g_uri_parse_scheme(one) : NULL, *b = other ? g_uri_parse_scheme(other) : NULL;
+  bool same = a && b && !strcmp(a, b);
+  g_free(a), g_free(b);
+  return same;
+}
+
+/// Whether the app answers an address itself.
+static bool own(const char *address) {
+  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
+  bool found = scheme && g_strv_contains((const char *const *)own_schemes, scheme);
+  g_free(scheme);
+  return found;
+}
+
+/// Whether an address is of this computer's files.
+static bool of_files(const char *address) {
+  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
+  bool found = scheme && webkit_security_manager_uri_scheme_is_local(
+                             webkit_web_context_get_security_manager(context), scheme);
+  g_free(scheme);
+  return found;
+}
+
+/// Whether the app or the user sent the page to `address`.
+static bool sent_to(Page *page, const char *address) {
+  size_t length = address ? strcspn(address, "#") : 0;
+  return length && page->going && strcspn(page->going, "#") == length && !strncmp(address, page->going, length);
+}
+
+static void go(Page *page, const char *address) {
+  webkit_web_view_load_uri(page->web, address);
+  g_free(page->going);
+  page->going = g_strdup(webkit_web_view_get_uri(page->web));
+}
+
+/// Tells of a link to one of the app's own pages that the user pressed in a page
+/// of another kind: in the page itself (no frame of it has this script), by a
+/// press no script can make. "1" is for a new page.
+static const char pressed_script[] =
+    "for (const kind of ['click', 'auxclick']) addEventListener(kind, (e) => {"
+    "  if (!e.isTrusted || e.defaultPrevented || e.button > 1) return;"
+    "  const link = e.composedPath().find((n) => (n.localName === 'a' || n.localName === 'area') && n.href);"
+    "  const to = link && URL.parse(link.href);"
+    "  if (!to || to.protocol === location.protocol || !own.includes(to.protocol)) return;"
+    "  e.preventDefault();"
+    "  const apart = e.button === 1 || e.ctrlKey || link.target === '_blank';"
+    "  webkit.messageHandlers.pressed.postMessage((apart ? '1' : '0') + to.href);"
+    "})";
+
+static void on_pressed(WebKitUserContentManager *content, JSCValue *value, Page *page) {
+  (void)content;
+  char *text = jsc_value_to_string(value);
+  const char *address = text && *text ? text + 1 : "";
+  if (own(address) && !of_files(address)) {
+    if (*text == '0') go(page, address);
+    else emit_text(EV_NEW_WINDOW, page->id, address);
+  }
+  g_free(text);
+}
+
+static void watch_links(Page *page) {
+  GString *script = g_string_new("{const own = [");
+  for (char **scheme = own_schemes; *scheme && **scheme; scheme++) g_string_append_printf(script, "'%s:',", *scheme);
+  g_string_append_printf(script, "]; %s}", pressed_script);
+  WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(page->web);
+  g_signal_connect(content, "script-message-received::pressed", G_CALLBACK(on_pressed), page);
+  webkit_user_content_manager_register_script_message_handler(content, "pressed", bridge_world);
+  WebKitUserScript *made =
+      webkit_user_script_new_for_world(script->str, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, bridge_world, NULL, NULL);
+  webkit_user_content_manager_add_script(content, made);
+  webkit_user_script_unref(made);
+  g_string_free(script, TRUE);
+}
+
+/// Back or forward, to a page that was there.
+static void walk(Page *page, WebKitBackForwardListItem *item) {
+  if (!item) return;
+  g_free(page->going);
+  page->going = g_strdup(webkit_back_forward_list_item_get_uri(item));
+  webkit_web_view_go_to_back_forward_list_item(page->web, item);
+}
+
 // --- What a page reports ----------------------------------------------------
 
 static void on_title(WebKitWebView *web, GParamSpec *spec, Page *page) {
@@ -684,8 +771,12 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   field(m, webkit_web_view_get_uri(web));
   page->leaving = event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED;
   if (event == WEBKIT_LOAD_COMMITTED) {
-    g_free(page->at);
-    page->at = g_strdup(webkit_web_view_get_uri(web));
+    // An empty page is of the one that opened it or was there before.
+    const char *address = webkit_web_view_get_uri(web);
+    if (g_strcmp0(address, "about:blank") || !page->at) {
+      g_free(page->at);
+      page->at = g_strdup(address);
+    }
     g_clear_pointer(&page->going, g_free);
     tell_location(page);
   }
@@ -702,8 +793,12 @@ static void failed(Page *page, const char *address, const char *why, bool identi
 
 static gboolean on_failed(WebKitWebView *web, WebKitLoadEvent event, const char *address, GError *error,
                           Page *page) {
-  (void)web, (void)event;
+  (void)event;
   page->leaving = false;
+  // Unless a newer load, maybe of the same address, is why.
+  bool newer = g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) &&
+               sent_to(page, webkit_web_view_get_uri(web));
+  if (!newer && sent_to(page, address)) g_clear_pointer(&page->going, g_free);
   // Another page was asked for, or this one became a download.
   if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
       g_error_matches(error, WEBKIT_POLICY_ERROR,
@@ -742,14 +837,16 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
     tell_new_window(page, action, 0);
     return NULL;
   }
+  const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+  if (own(address) && !alike(address, page->at)) return NULL;
   int width, height;
   wpe_toplevel_get_size(page->toplevel, &width, &height);
   WebKitWebView *opened = g_object_ref_sink(
       g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", web, "settings", settings, NULL));
   uint32_t id = next_opened++;
   Page *next = page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
-  // Pages open one only when the user presses something.
-  next->going = g_strdup(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action)));
+  next->at = g_strdup(page->at);
+  watch_links(next);
   tell_new_window(page, action, id);
   return opened;
 }
@@ -780,51 +877,6 @@ static void on_bridge(WebKitUserContentManager *content, JSCValue *value, Page *
   g_free(text);
 }
 
-/// Whether two addresses are of one kind.
-static bool alike(const char *one, const char *other) {
-  char *a = one ? g_uri_parse_scheme(one) : NULL, *b = other ? g_uri_parse_scheme(other) : NULL;
-  bool same = a && b && !strcmp(a, b);
-  g_free(a), g_free(b);
-  return same;
-}
-
-/// Whether the app answers an address itself.
-static bool own(const char *address) {
-  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
-  bool found = scheme && g_strv_contains((const char *const *)own_schemes, scheme);
-  g_free(scheme);
-  return found;
-}
-
-/// Whether an address is of this computer's files.
-static bool of_files(const char *address) {
-  char *scheme = address ? g_uri_parse_scheme(address) : NULL;
-  bool found = scheme && webkit_security_manager_uri_scheme_is_local(
-                             webkit_web_context_get_security_manager(context), scheme);
-  g_free(scheme);
-  return found;
-}
-
-/// Whether the app or the user sent the page to `address`.
-static bool sent_to(Page *page, const char *address) {
-  size_t length = address ? strcspn(address, "#") : 0;
-  return length && page->going && strcspn(page->going, "#") == length && !strncmp(address, page->going, length);
-}
-
-static void go(Page *page, const char *address) {
-  webkit_web_view_load_uri(page->web, address);
-  g_free(page->going);
-  page->going = g_strdup(webkit_web_view_get_uri(page->web));
-}
-
-/// Back or forward, to a page that was there.
-static void walk(Page *page, WebKitBackForwardListItem *item) {
-  if (!item) return;
-  g_free(page->going);
-  page->going = g_strdup(webkit_back_forward_list_item_get_uri(item));
-  webkit_web_view_go_to_back_forward_list_item(page->web, item);
-}
-
 /// Whether an address is a page's, and not another program's (mailto:).
 static bool shows(const char *address) {
   static const char *const pages[] = {"http", "https", "about", "data", "blob", "javascript", NULL};
@@ -848,17 +900,14 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     }
     WebKitNavigationType how = webkit_navigation_action_get_navigation_type(action);
     // Only the user leaves for one of the app's own pages from another kind of
-    // page, never the page by itself. The app goes there for the user, so that
-    // on_request knows it from what a page has in it. (None of the app's own
+    // page, never the page by itself (on_pressed). Nor does a frame in it, and
+    // which frame this is about WebKit does not say. (None of the app's own
     // redirects: a redirect is always the web's.)
     bool redirect = webkit_navigation_action_is_redirect(action);
     if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->at))) {
       webkit_policy_decision_ignore(decision);
       if (redirect)
         failed(page, address, "A web page sent you here by itself. Reload to go there.", false);
-      else if (webkit_navigation_action_is_user_gesture(action) && how != WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED &&
-               !(page->flags & FLAG_CONTENT) && !of_files(address))
-        go(page, address);
       return TRUE;
     }
     if (page->flags & FLAG_CONTENT) {
@@ -878,6 +927,16 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     tell_new_window(page, action, 0);
     webkit_policy_decision_ignore(decision);
     return TRUE;
+  }
+  if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
+    // A frame that asked for the very address the user is on the way to.
+    WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
+    const char *address = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
+    if (own(address) && !alike(address, page->at) &&
+        !webkit_response_policy_decision_is_main_frame_main_resource(response)) {
+      webkit_policy_decision_ignore(decision);
+      return TRUE;
+    }
   }
   if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE &&
       !webkit_response_policy_decision_is_mime_type_supported(WEBKIT_RESPONSE_POLICY_DECISION(decision))) {
@@ -921,6 +980,7 @@ static gboolean on_context_menu(WebKitWebView *web, WebKitContextMenu *menu, Web
 
 static void on_gone(WebKitWebView *web, WebKitWebProcessTerminationReason reason, Page *page) {
   (void)web;
+  g_clear_pointer(&page->going, g_free);
   Message *m = message_new(EV_GONE, page->id);
   m->n[0] = reason;
   emit(m);
@@ -995,7 +1055,9 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   field(m, headers->str);
   g_string_free(headers, TRUE);
   field(m, page ? page->at : NULL);
+  // Once: what else the page there asks for is not the next page.
   m->n[2] = page && sent_to(page, webkit_uri_scheme_request_get_uri(request));
+  if (m->n[2]) g_clear_pointer(&page->going, g_free);
   m->n[1] = m->text->len;
   GInputStream *body = webkit_uri_scheme_request_get_http_body(request);
   guint8 part[16384];
@@ -1126,6 +1188,7 @@ static void page_open(uint32_t id, const double *n, const char *policy, const ch
       flags & FLAG_NO_SCRIPTS ? settings_no_scripts : settings, "default-content-security-policy",
       *policy ? policy : NULL, NULL));
   Page *page = page_new(id, web, flags, (int)n[0], (int)n[1], n[2]);
+  if (!(flags & FLAG_CONTENT)) watch_links(page);
   if (!*bridge) return;
   WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
   g_signal_connect(content, "script-message-received::yore", G_CALLBACK(on_bridge), page);
@@ -1243,7 +1306,10 @@ static void perform(const Message *m, Page *page, const char **fields) {
       if (n[0]) webkit_web_view_reload_bypass_cache(page->web);
       else webkit_web_view_reload(page->web);
       break;
-    case DO_STOP: webkit_web_view_stop_loading(page->web); break;
+    case DO_STOP:
+      g_clear_pointer(&page->going, g_free);
+      webkit_web_view_stop_loading(page->web);
+      break;
     case DO_BACK: walk(page, webkit_back_forward_list_get_back_item(webkit_web_view_get_back_forward_list(page->web))); break;
     case DO_FORWARD: walk(page, webkit_back_forward_list_get_forward_item(webkit_web_view_get_back_forward_list(page->web))); break;
     case DO_RESIZE:
@@ -1280,6 +1346,7 @@ static void perform(const Message *m, Page *page, const char **fields) {
     }
     case DO_HTML: {
       const char *base = *fields[1] ? fields[1] : NULL;
+      g_clear_pointer(&page->going, g_free);
       if (*fields[2]) webkit_web_view_load_alternate_html(page->web, fields[0], fields[2], base);
       else webkit_web_view_load_html(page->web, fields[0], base);
       break;

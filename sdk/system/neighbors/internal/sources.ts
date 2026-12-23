@@ -50,6 +50,7 @@
 // headless with in-memory sources (sources.test.ts).
 
 import { YoreError } from "../../../std/errors.ts";
+import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import type { BackendFs } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
 
@@ -237,6 +238,9 @@ export interface NeighborHostFs {
    *  its bytes (`forkLengths`): a classic Mac's resource fork. Null when
    *  the file has no such fork. */
   readFork?(host: string, remote: string, name: string): Promise<Blob | null>;
+  /** A small picture of a file, made by the host. Absent: the source's files
+   *  have none (they are not read whole for an icon). */
+  thumbnail?(host: string, remote: string, ask: ThumbnailAsk): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
   /** Synchronous, from what the source already holds (the VFS asks per
@@ -427,6 +431,9 @@ export type NeighborsFs = BackendFs & {
   openReadSource(sub: string): Promise<NeighborReadSource>;
   /** A named fork through a source that streams forks (null: none). */
   readFork(sub: string, name: string): Promise<Blob | null>;
+  /** A small picture of a file in a mounted volume, from a source that has
+   *  them. Null for everything else; never connects or mounts. */
+  thumbnail(sub: string, ask: ThumbnailAsk): Promise<Blob | null>;
   /** The status of the host whose folder is `segment`, or null. Never
    *  waits and never dials. */
   hostAt(segment: string): NeighborHostStatus | null;
@@ -1483,6 +1490,15 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       const t = await readTarget(sub);
       const fs = t.state.source.fs;
       return fs.readFork ? fs.readFork(t.host.id, t.remote, name) : null;
+    },
+
+    async thumbnail(sub: string, ask: ThumbnailAsk) {
+      const { segment, remote } = splitSub(sub);
+      const placed = segment === null ? null : resolve(segment);
+      if (!placed?.state.source.fs.thumbnail) return null;
+      const vol = await volumeOf(placed, remote);
+      if (!vol?.mounted || remote === rootOf(vol)) return null;
+      return placed.state.source.fs.thumbnail(placed.host.id, remote, ask);
     },
 
     sourceOf(segment: string) {

@@ -657,11 +657,6 @@ export function createFolderView(opts: {
   function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
     const grid = new IconGrid().tileWidth(fileTileWidth(iconSize));
     iconGrid = grid;
-    // Thumbnails asked for by this grid's tiles stop mattering with it.
-    const thumbnails = new AbortController();
-    grid.own(() => {
-      thumbnails.abort();
-    });
     const tileIconSize = iconSize;
 
     // Drop-into-folder targets the *current* folder — for search results
@@ -700,7 +695,6 @@ export function createFolderView(opts: {
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         glyph: undefined as GlyphSpec | null | undefined,
-        glyphRequested: false,
       })),
       (id, item) => {
         const entry = entriesByPath.get(id);
@@ -740,15 +734,20 @@ export function createFolderView(opts: {
             activeSyncListeners,
           );
         });
-        if (!item.glyphRequested) {
-          item.glyphRequested = true;
+        // A tile scrolled away stops waiting; one that comes back asks again,
+        // unless it has its picture.
+        if (!item.glyph || typeof item.glyph === "string" || !item.glyph.pixels) {
+          const thumbnail = new AbortController();
+          tile.own(() => {
+            thumbnail.abort();
+          });
           upgradeGlyph(
             entry,
             (spec) => {
               item.glyph = spec;
               tiles.get(id)?.spec(applySyncGlyph(spec, getSyncStatus(id)));
             },
-            { thumbnail: tileIconSize + 4, signal: thumbnails.signal },
+            { thumbnail: tileIconSize + 4, signal: thumbnail.signal },
           );
         }
         return tile;

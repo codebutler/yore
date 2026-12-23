@@ -4,9 +4,11 @@
 //
 // A file gets one when its content is a picture (an image record, or a file
 // detected as a raster image), a movie, a PDF (its first page) or text (a
-// Page, a note, a text file — its opening lines greeked on paper). Nothing
-// is fetched from /Neighbors: a peer's folder must not pull every picture
-// over YoreNet just to be listed. Very large files are skipped too.
+// Page, a note, a text file — its opening lines greeked on paper). A file
+// system whose files are on another computer is asked for a small picture of
+// its own (BackendFs.thumbnail) and never read for one: a neighbor's folder
+// must not pull every picture over YoreNet just to be listed. Very large
+// files are skipped too.
 //
 // The drawing is the host's thumbnail engine (sdk/platform/thumbnails.ts,
 // in a worker on the browser host); this module only reads the file and
@@ -17,6 +19,7 @@
 // `localStorage["yore.files.thumbnailDebug"]="1"` traces each request
 // (`[thumbnails]`).
 
+import { imageSize } from "../../../platform/drawing/image-size.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { pdfEngine } from "../../../platform/pdf.ts";
 import {
@@ -24,9 +27,12 @@ import {
   thumbnailEngine,
   type ThumbnailSource,
 } from "../../../platform/thumbnails.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
+import { MAX_PICTURE_PIXELS } from "../../../platform/renderer/picture-limit.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { readBlob, resolveAlias } from "../../files.ts";
+import { fileThumbnail, mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
 
@@ -50,11 +56,6 @@ const CACHE_LIMIT = 400;
 const log = (...values: unknown[]) => {
   flagLog("yore.files.thumbnailDebug", "thumbnails", ...values);
 };
-
-/** Whether a path is somewhere a thumbnail may read from. */
-export function thumbnailablePath(path: string | null | undefined): path is string {
-  return !!path && path !== "/Neighbors" && !path.startsWith("/Neighbors/");
-}
 
 /** The kind of thumbnail a detected MIME type gets, or null for none. */
 export function thumbnailKindForMime(
@@ -115,7 +116,7 @@ async function pdfPage(path: string, px: number): Promise<ThumbnailSource | null
 
 async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSource | null> {
   const path = entry.path;
-  if (!thumbnailablePath(path)) return null;
+  if (!path) return null;
   const size = entry.size ?? 0;
   switch (entry.type) {
     case "image":
@@ -154,7 +155,8 @@ async function sourceFor(entry: ThumbnailEntry, px: number): Promise<ThumbnailSo
 
 interface Job {
   readonly promise: Promise<GlyphSpec | null>;
-  readonly askers: Set<AbortSignal | null>;
+  /** One more waits for it. */
+  ask(signal: AbortSignal | null): void;
 }
 
 const cache = new Map<string, Job>();
@@ -162,67 +164,97 @@ const queue: Array<() => void> = [];
 let running = 0;
 
 function pump(): void {
-  while (running < MAX_RUNNING && queue.length) {
+  while (running < MAX_RUNNING) {
     const next = queue.shift();
-    if (!next) throw new Error("Thumbnail queue entry is missing");
+    if (!next) return;
     next();
   }
 }
 
+/** Does `work` when its turn comes, a few at a time. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    queue.push(() => {
+      running++;
+      void work()
+        .then(resolve, reject)
+        .finally(() => {
+          running--;
+          pump();
+        });
+    });
+    pump();
+  });
+}
+
+/** What `make` may ask about whoever waits for its answer. */
+interface Askers {
+  /** Ends when the last of them is gone before `started`. */
+  readonly signal: AbortSignal;
+  /** The work itself begins: it is finished and kept whoever leaves. Throws
+   *  when nobody waits any more. */
+  started(): void;
+}
+
 function request(
   key: string,
-  make: () => Promise<GlyphSpec | null>,
+  make: (askers: Askers) => Promise<GlyphSpec | null>,
   signal: AbortSignal | null,
 ): Promise<GlyphSpec | null> {
   const cached = cache.get(key);
   if (cached) {
     cache.delete(key); // keep it last: the least recently asked go first
     cache.set(key, cached);
-    cached.askers.add(signal);
+    cached.ask(signal);
     return cached.promise;
   }
-  const askers = new Set<AbortSignal | null>([signal]);
+  const askers = new Set<AbortSignal | null>();
+  const gone = new AbortController();
+  let working = false;
+  const forget = () => {
+    if (cache.get(key) === job) cache.delete(key);
+  };
+  const leave = () => {
+    if (working || [...askers].some((asker) => !asker?.aborted)) return;
+    log("dropped", key);
+    forget(); // at once: who asks next, asks anew
+    gone.abort();
+  };
+  const begun = performance.now();
   let resolve!: (spec: GlyphSpec | null) => void;
-  const job: Job = { promise: new Promise((r) => (resolve = r)), askers };
+  const job: Job = {
+    promise: new Promise((r) => (resolve = r)),
+    ask(asker) {
+      askers.add(asker);
+      asker?.addEventListener("abort", leave, { once: true });
+    },
+  };
+  job.ask(signal);
   cache.set(key, job);
   while (cache.size > CACHE_LIMIT) {
     const first = cache.keys().next();
     if (first.done) throw new Error("Thumbnail cache has no eviction candidate");
     cache.delete(first.value);
   }
-  queue.push(() => {
-    if (![...askers].some((asker) => !asker?.aborted)) {
-      log("dropped", key);
-      if (cache.get(key) === job) cache.delete(key); // nobody waited; ask again later
+  void make({
+    signal: gone.signal,
+    started() {
+      if (gone.signal.aborted) throw new Error("nobody waits for it");
+      working = true;
+    },
+  }).then(
+    (spec) => {
+      working = true;
+      log(spec ? "made" : "none", key, `${(performance.now() - begun).toFixed(0)}ms`);
+      resolve(spec);
+    },
+    (error: unknown) => {
+      // A failure is not an answer: the next ask tries again.
+      log("failed", key, error instanceof Error ? error.message : error);
+      forget();
       resolve(null);
-      return;
-    }
-    running++;
-    const started = performance.now();
-    make()
-      .catch((error: unknown) => {
-        // A failure is not an answer: the next ask tries again.
-        log("failed", key, error instanceof Error ? error.message : error);
-        if (cache.get(key) === job) cache.delete(key);
-        return null;
-      })
-      .then((spec) => {
-        log(spec ? "made" : "none", key, `${(performance.now() - started).toFixed(0)}ms`);
-        resolve(spec);
-      })
-      .finally(() => {
-        running--;
-        pump();
-      })
-      .catch((error: unknown) => {
-        // A diagnostic or synchronous queued callback can fail outside make's
-        // catch; surface that exact callback failure on the host error path.
-        queueMicrotask(() => {
-          throw error;
-        });
-      });
-  });
-  pump();
+    },
+  );
   return job.promise;
 }
 
@@ -234,30 +266,67 @@ function deviceScale(): number {
   }
 }
 
+/** Whether a picture is small enough to unpack, by its own header. One whose
+ *  header does not say is taken at `unsure`. */
+async function unpacksSmall(bytes: Blob, unsure: boolean): Promise<boolean> {
+  // A photo's own preview and colour profile come before its size.
+  const head = new Uint8Array(await bytes.slice(0, 1024 * 1024).arrayBuffer());
+  const size = imageSize(head);
+  return size ? size.width * size.height <= MAX_PICTURE_PIXELS : unsure;
+}
+
+async function draw(
+  entry: ThumbnailEntry,
+  px: number,
+  unsure: boolean,
+): Promise<CanvasPixels | null> {
+  const source = await sourceFor(entry, px);
+  if (!source) return null;
+  if (source.kind === "image" && !(await unpacksSmall(source.bytes, unsure))) return null;
+  return thumbnailEngine().render(source, px);
+}
+
 /** The thumbnail of `entry` drawn for a `size`-pixel glyph box, or null
- *  when it has none (not a picture, movie, PDF or text; too large; on a
- *  neighbor; undecodable; or the host has no thumbnail engine). Aliases
- *  show their target's. */
+ *  when it has none (not a picture, movie, PDF or text; too large;
+ *  undecodable; on another computer that gives none; or the host has no
+ *  thumbnail engine). Aliases show their target's. */
 export async function thumbnailGlyph(
   entry: ThumbnailEntry,
   size: number,
   signal?: AbortSignal,
 ): Promise<GlyphSpec | null> {
   if (!hasThumbnailEngine()) return null; // this host draws none: keep the glyph
+  const px = Math.max(1, Math.round(size * deviceScale()));
+  const elsewhere = (file: ThumbnailEntry & { path: string }, wanted: AbortSignal) =>
+    fileThumbnail(file.path, {
+      type: file.type ?? "",
+      ...(file.modifiedAt === undefined ? {} : { modifiedAt: file.modifiedAt }),
+      ...(file.size === undefined ? {} : { size: file.size }),
+      px,
+      signal: wanted,
+    });
   let target: ThumbnailEntry | null = entry;
   if (entry.type === "alias") {
-    if (!thumbnailablePath(entry.path)) return null;
-    target = await resolveAlias(entry.path).catch(() => null);
+    const { path } = entry;
+    // An alias on another computer names a place there, not one here.
+    if (!path || (await elsewhere({ ...entry, path }, new AbortController().signal)) !== undefined)
+      return null;
+    target = await resolveAlias(path).catch(() => null);
   }
-  if (!target || !thumbnailablePath(target.path) || signal?.aborted) return null;
-  const px = Math.max(1, Math.round(size * deviceScale()));
-  const key = `${target.id ?? target.path}|${String(target.modifiedAt ?? "")}|${String(target.size ?? "")}|${String(px)}`;
+  if (!target?.path || !mayHaveThumbnail(target.type) || signal?.aborted) return null;
+  const file = { ...target, path: target.path };
+  const key = `${file.id ?? file.path}|${String(file.modifiedAt ?? "")}|${String(file.size ?? "")}|${String(px)}`;
   return request(
     key,
-    async () => {
-      const source = await sourceFor(target, px);
-      if (!source) return null;
-      const pixels = await thumbnailEngine().render(source, px);
+    async (askers) => {
+      const made = await elsewhere(file, askers.signal);
+      if (made === null) return null;
+      const pixels = await inTurn(async () => {
+        askers.started();
+        return made
+          ? thumbnailEngine().render({ kind: "image", bytes: made, finished: true }, px)
+          : draw(file, px, true);
+      });
       return pixels ? { pixels } : null;
     },
     signal ?? null,
@@ -292,4 +361,32 @@ export function upgradeGlyph(
     thumbnailed = true;
     apply(spec);
   });
+}
+
+// What is read and unpacked for somebody else's icon, of files they may have
+// left here themselves: less than for the user's own.
+const MAX_ASKED_BYTES = 20 * 1024 * 1024;
+/** A player reads the parts of a movie it needs, not the whole. */
+const MAX_ASKED_MOVIE_BYTES = 1024 * 1024 * 1024;
+/** A page is laid out by this thread. */
+const MAX_ASKED_PAGE_BYTES = 1024 * 1024;
+
+/** The thumbnail of a file of this computer's that a neighbor asked for, in a
+ *  `px` square, or null when it has none or may be too much work to draw.
+ *  The caller has settled that they may read it, and limits how many are
+ *  made at once. An alias is not followed. */
+export async function thumbnailForNeighbor(
+  file: ThumbnailEntry,
+  px: number,
+): Promise<CanvasPixels | null> {
+  const most =
+    file.type === "movie"
+      ? MAX_ASKED_MOVIE_BYTES
+      : file.type === "page"
+        ? MAX_ASKED_PAGE_BYTES
+        : MAX_ASKED_BYTES;
+  if (!file.path || !mayHaveThumbnail(file.type)) return null;
+  // A record that holds its text itself does not say how long it is.
+  if ((file.size ?? (await readBlob(file.path)).size) > most) return null;
+  return draw(file, px, false);
 }

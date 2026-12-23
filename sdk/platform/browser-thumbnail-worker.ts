@@ -8,7 +8,7 @@ import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { fitInside, greekBars, pageSize, sprocketHoles } from "./thumbnail-layout.ts";
 
 export type WorkerThumbnailSource =
-  | { readonly kind: "image"; readonly bytes: Blob }
+  | { readonly kind: "image"; readonly bytes: Blob; readonly finished?: boolean }
   | { readonly kind: "video"; readonly frame: ImageBitmap }
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
   | { readonly kind: "text"; readonly lines: readonly string[] };
@@ -47,15 +47,15 @@ function read(ctx: Context, width: number, height: number): CanvasPixels {
   return { width, height, data: ctx.getImageData(0, 0, width, height).data };
 }
 
-function picture(bitmap: ImageBitmap, size: number, film: boolean): CanvasPixels {
+function picture(bitmap: ImageBitmap, size: number, edge: "frame" | "film" | null): CanvasPixels {
   const { width, height } = fitInside(bitmap.width, bitmap.height, size);
   const { ctx } = canvas(width, height);
   // A picture smaller than its square (an icon, pixel art) is enlarged
-  // block by block; a larger one is smoothed down.
-  ctx.imageSmoothingEnabled = bitmap.width >= width;
+  // block by block; a larger one, or a thumbnail made already, is smoothed.
+  ctx.imageSmoothingEnabled = edge === null || bitmap.width >= width;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, width, height);
-  if (film) {
+  if (edge === "film") {
     const band = Math.max(2, Math.round(height * 0.13));
     ctx.fillStyle = FILM;
     ctx.fillRect(0, 0, width, band);
@@ -67,7 +67,7 @@ function picture(bitmap: ImageBitmap, size: number, film: boolean): CanvasPixels
       ctx.fillRect(x, inset, hole, hole);
       ctx.fillRect(x, height - band + inset, hole, hole);
     }
-  } else frame(ctx, width, height);
+  } else if (edge === "frame") frame(ctx, width, height);
   return read(ctx, width, height);
 }
 
@@ -111,14 +111,14 @@ async function render(source: WorkerThumbnailSource, size: number): Promise<Canv
         return null; // not a format this browser decodes
       }
       try {
-        return picture(bitmap, size, false);
+        return picture(bitmap, size, source.finished ? null : "frame");
       } finally {
         bitmap.close();
       }
     }
     case "video":
       try {
-        return picture(source.frame, size, true);
+        return picture(source.frame, size, "film");
       } finally {
         source.frame.close();
       }

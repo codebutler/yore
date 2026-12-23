@@ -87,6 +87,7 @@ type Xattrs = Record<string, unknown>;
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
 import type { BackendFs } from "./mount-table.ts";
+import type { ThumbnailAsk } from "./file-thumbnail.ts";
 
 export type VfsMount = {
   path: string;
@@ -1120,6 +1121,15 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return fork instanceof Blob ? fork : null;
   }
 
+  /** The picture a file's own file system makes of it, or null for none;
+   *  undefined where it makes none and the file is read for one. */
+  async function thumbnail(path: string, ask: ThumbnailAsk): Promise<Blob | null | undefined> {
+    path = normalize(path);
+    const backend = backendFor(path);
+    if (!backend?.fs.thumbnail) return undefined;
+    return backend.fs.thumbnail(subPathFor(backend, path), ask);
+  }
+
   // Cache of live object URLs we've minted for blob-backed records, so
   // repeated readURL(path) calls reuse the same URL until it's revoked.
   // Keyed by record id (which survives renames). The TTL keeps memory
@@ -1782,6 +1792,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource,
     readURL,
     readFork,
+    thumbnail,
     isWritablePath,
     mount,
     unmount,
@@ -1873,6 +1884,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
+    thumbnail: live(vfs.thumbnail),
     isWritablePath: live(vfs.isWritablePath),
     isSharedPath: live(isSharedPath),
     listMounts: live(listMounts),
@@ -1967,7 +1979,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 }
 
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
-export type AppVfs = Omit<VfsInstance, "init" | "dispose" | "mount" | "invalidate">;
+export type AppVfs = Omit<VfsInstance, "init" | "dispose" | "mount" | "invalidate" | "thumbnail"> &
+  Partial<Pick<VfsInstance, "thumbnail">>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on

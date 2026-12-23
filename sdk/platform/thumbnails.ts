@@ -20,7 +20,12 @@ import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 /** What a thumbnail is drawn from. */
 export type ThumbnailSource =
   /** An image file's bytes (any format the host decodes). */
-  | { readonly kind: "image"; readonly bytes: Blob }
+  | {
+      readonly kind: "image";
+      readonly bytes: Blob;
+      /** It is a thumbnail already, made elsewhere: scaled, with no frame added. */
+      readonly finished?: boolean;
+    }
   /** A movie file's bytes: one frame, a little way in. */
   | { readonly kind: "video"; readonly bytes: Blob }
   /** A page already drawn (a PDF's first page), shown as paper. */

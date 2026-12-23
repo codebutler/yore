@@ -7,6 +7,7 @@
 import { createModuleWorker } from "./make-worker.ts";
 import { MOVIE_HEAD_BYTES, movieContainer } from "./movie-container.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
+import { MAX_PICTURE_PIXELS } from "./renderer/picture-limit.ts";
 import type { ThumbnailEngine, ThumbnailSource } from "./thumbnails.ts";
 import type { ThumbnailWorkerRequest, WorkerThumbnailSource } from "./browser-thumbnail-worker.ts";
 
@@ -115,6 +116,7 @@ async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null
     // source is not usable"): wait until the element holds one.
     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) await once(video, "canplay");
     if (!video.videoWidth || !video.videoHeight) return null; // audio only
+    if (video.videoWidth * video.videoHeight > MAX_PICTURE_PIXELS) return null;
     const scale = Math.min(1, (size * 2) / Math.max(video.videoWidth, video.videoHeight));
     return await createImageBitmap(video, {
       resizeWidth: Math.max(1, Math.round(video.videoWidth * scale)),

@@ -13,6 +13,8 @@ import type {
   WriteCtx,
 } from "./file-records.ts";
 
+import type { ThumbnailAsk } from "./file-thumbnail.ts";
+
 export type Xattrs = Record<string, unknown>;
 
 // Structural surface of a mounted backend. Declared with method syntax
@@ -52,6 +54,10 @@ export type BackendFs = {
    *  `forkLengths`): asked only where readsBytes says the backend serves
    *  bytes. Null when there is no such fork. */
   readFork?(sub: string, name: string): Promise<Blob | null>;
+  /** A small picture of a file, made where the file is. A backend with this
+   *  (even one that answers null) is asked for it and its files are never read
+   *  to draw one here: they are on another computer. */
+  thumbnail?(sub: string, ask: ThumbnailAsk): Promise<Blob | null>;
   write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
   patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;

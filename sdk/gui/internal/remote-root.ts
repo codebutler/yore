@@ -1561,6 +1561,9 @@ export class RemoteRoot implements WidgetRoot {
     return false;
   }
 
+  /** The page's root, where this widget is disposed too, has the focus. */
+  releaseDisposedFocus(): void {}
+
   admitSubtrees(): void {}
 
   hasSnapshotAdmission(): boolean {

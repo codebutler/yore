@@ -1532,13 +1532,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return (await readBlob(path)).text();
   }
 
-  const urls = new Map<string, string>();
+  /** The addresses given out, by file. An address does not keep its Blob,
+   *  and a large file's is a held file (real-file-blobs.ts). */
+  const urls = new Map<string, { readonly url: string; readonly blob: Blob }>();
   function dropUrl(id: string | undefined): void {
     if (!id) return;
-    const url = urls.get(id);
-    if (url === undefined) return;
+    const held = urls.get(id);
+    if (!held) return;
     urls.delete(id);
-    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(held.url);
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -2175,9 +2177,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
-      if (held !== undefined) return held;
-      const url = URL.createObjectURL(await readBlob(path));
-      urls.set(id, url);
+      if (held) return held.url;
+      const blob = await readBlob(path);
+      const url = URL.createObjectURL(blob);
+      urls.set(id, { url, blob });
       return url;
     },
     readFork: () => Promise.resolve(null),

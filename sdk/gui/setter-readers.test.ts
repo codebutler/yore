@@ -573,6 +573,10 @@ const NO_ROUND_TRIP: Record<
   "Window.releaseKeysWhenInactive":
     "turning it on listens to the window's keys once, for its life; turning it off leaves the (inert) listener",
   // --- NO_ROUND_TRIP: Editors and documents ---
+  "CodeEditor.setValue":
+    "every document the program writes is counted (documentWrites), the one put back too",
+  "CodeEditor.breakpoints":
+    "every list the program writes is counted (breakpointWrites), the one put back too",
   "CodeEditor.setSelection": {
     unchecked: true,
     reason:

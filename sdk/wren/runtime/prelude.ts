@@ -2602,9 +2602,12 @@ export function documentsSource(
   },
   docId: string,
   scheme: string,
+  /** A view-only app's files (project-model.ts viewedExts). */
+  exts: readonly string[] = [],
 ): string {
   const kind = {
-    type: spec.type,
+    ...(spec.type ? { type: spec.type } : {}),
+    ...(exts.length ? { exts: [...exts] } : {}),
     label: spec.label,
     ...(spec.icon ? { icon: spec.icon } : {}),
     content: spec.content,
@@ -2619,11 +2622,18 @@ export function documentsSource(
 }
 
 /** The launch of a document app (R8): its kind opens the files it was
- *  launched with, else (`drafts`) its drafts, else a new draft. */
+ *  launched with, else (`drafts`) its drafts, else a new draft — or, for an
+ *  app that only views files, what the user picks in the Open dialog. */
 export function documentsStartSource(drafts: boolean): string {
   return drafts
     ? "WrenchWindows_.documents_.start()"
     : 'WrenchWindows_.documents_.start({"drafts": false})';
+}
+
+/** A document app launched again with Launch set to "new window": a new
+ *  draft, or (an app that only views files) the Open dialog. */
+export function documentsRelaunchSource(view: boolean): string {
+  return `WrenchWindows_.documents_.${view ? "choose" : "create"}()`;
 }
 
 /** A form's own events and the value each passes its handler (its

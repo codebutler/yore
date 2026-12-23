@@ -23,6 +23,7 @@ import {
   signal,
   transparentColor,
   type ReadSignal,
+  type Signal,
   type Widget,
   Text,
 } from "../../sdk/gui/toolkit.ts";
@@ -35,15 +36,20 @@ import {
   splitExts,
   splitList,
   type AppCreate,
+  type AppCreditSpec,
   type AppEntry,
   type AppEvent,
+  type AppFileAction,
+  type AppFileMatch,
   type AppVerb,
   type AppSpec,
+  type DocumentContent,
   type DocumentSpec,
   type ProjectDoc,
   type ProjectInfo,
   EXPORT_FORMATS,
 } from "../../sdk/wren/runtime/project-model.ts";
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
 import {
   PARAM_TYPES,
   formatParams,
@@ -77,6 +83,34 @@ interface CreateRow {
   type: string;
   defaultName: string;
 }
+
+/** A file action being edited, and the files it is offered on. */
+interface ActionRow {
+  id: string;
+  label: string;
+  icon: string;
+  background: boolean;
+  readonly matches: Signal<readonly MatchRow[]>;
+}
+
+/** One matcher of a file action, its lists as typed. */
+interface MatchRow {
+  type: string;
+  ext: string;
+  under: string;
+}
+
+/** The fields a written-out credit's row edits. */
+const CREDIT_FIELDS = [
+  { key: "name", label: "Component", width: 150, hint: "libexample" },
+  { key: "version", label: "Version", width: 70, hint: "1.0" },
+  { key: "license", label: "License", width: 110, hint: "MIT" },
+  { key: "description", label: "What it does", width: 342, hint: "What the app uses it for" },
+  { key: "copyright", label: "Copyright", width: 342, hint: "Copyright (c) …" },
+  { key: "url", label: "Web address", width: 342, hint: "https://…" },
+  { key: "sourceUrl", label: "Source address", width: 342, hint: "its source, when changed" },
+  { key: "note", label: "Note", width: 342, hint: "a notice the license asks for" },
+] as const;
 
 interface EntryRow {
   rowKey: string;
@@ -192,6 +226,14 @@ export function projectPropertiesBody(
     .ariaLabel("File extensions it opens");
   exts.onInput((raw) => {
     setApp({ openExts: splitExts(raw) });
+  });
+  const withExts = new Input()
+    .w(240)
+    .value(joinList(current.app.openWithExts))
+    .placeholder("none")
+    .ariaLabel("File extensions it is offered for in Open With");
+  withExts.onInput((raw) => {
+    setApp({ openWithExts: splitExts(raw) });
   });
   const packages = new Input()
     .w(240)
@@ -460,6 +502,238 @@ export function projectPropertiesBody(
     rows.set([...rows.get(), { label: "", type, defaultName: "" }]);
     syncCreates();
   });
+  const removeButton = (label: string, remove: () => void) =>
+    new Button().look("ghost").icon("close").tooltip(label).ariaLabel(label).onClick(remove);
+
+  // ── File actions: rows in matching files' right-click menus ──────────
+  const actionRows = signal<readonly ActionRow[]>(
+    current.app.fileActions.map((a) => ({
+      id: a.id,
+      label: a.label,
+      icon: a.icon,
+      background: a.background === true,
+      matches: signal<readonly MatchRow[]>(
+        a.match.map((m) => ({
+          type: m.type ?? "",
+          ext: joinList(m.ext ?? []),
+          under: joinList(m.under ?? []),
+        })),
+      ),
+    })),
+  );
+  const syncActions = () => {
+    setApp({
+      fileActions: actionRows.get().map(
+        (r): AppFileAction => ({
+          id: r.id,
+          label: r.label,
+          icon: r.icon,
+          match: r.matches.get().map((m): AppFileMatch => {
+            const ext = splitExts(m.ext);
+            const under = splitList(m.under);
+            return {
+              ...(m.type ? { type: m.type } : {}),
+              ...(ext.length ? { ext } : {}),
+              ...(under.length ? { under } : {}),
+            };
+          }),
+          ...(r.background ? { background: true } : {}),
+        }),
+      ),
+    });
+  };
+  const actionField = (
+    value: string,
+    width: number,
+    label: string,
+    hint: string,
+    set: (value: string) => void,
+  ) =>
+    new Input()
+      .w(width)
+      .value(value)
+      .placeholder(hint)
+      .ariaLabel(label)
+      .onInput((raw) => {
+        set(raw.trim());
+        syncActions();
+      });
+  const actionList = each(actionRows, (r) =>
+    new Box()
+      .flexCol()
+      .gap(4)
+      .children([
+        new Box()
+          .flexRow()
+          .gap(6)
+          .children([
+            actionField(r.id, 90, "File action ID", "extract", (v) => (r.id = v)),
+            actionField(r.label, 140, "File action label", "Extract", (v) => (r.label = v)),
+            actionField(
+              r.icon,
+              90,
+              "File action icon",
+              "icon",
+              (v) => (r.icon = v.replace(/^px-/, "")),
+            ),
+            removeButton("Remove this file action", () => {
+              actionRows.set(actionRows.get().filter((x) => x !== r));
+              syncActions();
+            }),
+          ]),
+        each(r.matches, (m) =>
+          new Box()
+            .flexRow()
+            .gap(6)
+            .children([
+              actionField(m.ext, 130, "Offered on extensions", "zip, tar", (v) => (m.ext = v)),
+              actionField(m.type, 60, "Offered on file type", "type", (v) => (m.type = v)),
+              actionField(m.under, 124, "Offered in folder", "in /Folder", (v) => (m.under = v)),
+              removeButton("Remove these files", () => {
+                r.matches.set(r.matches.get().filter((x) => x !== m));
+                syncActions();
+              }),
+            ]),
+        )
+          .flexCol()
+          .gap(4),
+        new Box()
+          .flexRow()
+          .gap(10)
+          .children([
+            new Button("Add Files").onClick(() => {
+              r.matches.set([...r.matches.get(), { type: "", ext: "", under: "" }]);
+              syncActions();
+            }),
+            new Checkbox("Run in the background", r.background)
+              .m(0)
+              .tooltip("When the app is not running, run the action without showing its window")
+              .onChange((on) => {
+                r.background = on;
+                syncActions();
+              }),
+          ]),
+      ]),
+  )
+    .flexCol()
+    .gap(12);
+  const addAction = new Button("Add File Action").alignSelf("start").onClick(() => {
+    actionRows.set([
+      ...actionRows.get(),
+      {
+        id: "",
+        label: "",
+        icon: "",
+        background: false,
+        matches: signal<readonly MatchRow[]>([
+          { type: "", ext: joinList(app.get().openExts), under: "" },
+        ]),
+      },
+    ]);
+    syncActions();
+  });
+
+  // ── Credits: what the About dialog names ─────────────────────────────
+  const creditRows = signal<readonly { value: AppCreditSpec }[]>(
+    current.app.credits.map((value) => ({ value })),
+  );
+  const syncCredits = () => {
+    setApp({ credits: creditRows.get().map((r) => r.value) });
+  };
+  const catalogCredits = Object.entries(CREDITS);
+  const creditList = each(creditRows, (r) => {
+    const remove = removeButton("Remove this credit", () => {
+      creditRows.set(creditRows.get().filter((x) => x !== r));
+      syncCredits();
+    });
+    const { value } = r;
+    if (typeof value === "string") {
+      const known = catalogCredits.find(([key]) => key === value)?.[1];
+      return new Box()
+        .flexRow()
+        .gap(6)
+        .children([
+          new Text(known ? `${known.name} (${known.license})` : value).w(342).ellipsis(),
+          remove,
+        ]);
+    }
+    // Every field is kept as edited; its license files are left as they are.
+    let credit = value;
+    const change = (next: typeof credit) => {
+      credit = next;
+      r.value = next;
+      syncCredits();
+    };
+    const text = new TextArea()
+      .w(342)
+      .h(64)
+      .value(credit.licenseText ?? "")
+      .placeholder("The license's text")
+      .ariaLabel("License text")
+      .onInput((raw) => {
+        const { licenseText: _, ...rest } = credit;
+        change(raw.trim() ? { ...rest, licenseText: raw } : rest);
+      });
+    return new Box()
+      .flexRow()
+      .items("start")
+      .gap(6)
+      .children([
+        new Box()
+          .flexRow()
+          .wrap()
+          .gap(6)
+          .w(342)
+          .children([
+            ...CREDIT_FIELDS.map(({ key, label, width, hint }) =>
+              new Input()
+                .w(width)
+                .value(credit[key] ?? "")
+                .placeholder(hint)
+                .ariaLabel(label)
+                .onInput((raw) => {
+                  const typed = raw.trim();
+                  if (typed || key === "name" || key === "license") {
+                    change({ ...credit, [key]: typed });
+                    return;
+                  }
+                  const { [key]: _, ...rest } = credit;
+                  change(rest);
+                }),
+            ),
+            text,
+          ]),
+        remove,
+      ]);
+  })
+    .flexCol()
+    .gap(12);
+  const addCreditRow = (value: AppCreditSpec) => {
+    creditRows.set([...creditRows.get(), { value }]);
+    syncCredits();
+  };
+  const addCredit = new Box()
+    .flexRow()
+    .gap(6)
+    .children([
+      new Select()
+        .entries([
+          { value: "", label: "Add a component the desktop ships…" },
+          ...catalogCredits
+            .map(([value, credit]) => ({ value, label: credit.name }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        ])
+        .value("")
+        .w(240)
+        .ariaLabel("Add a credit from the catalog")
+        .onChange((value) => {
+          if (value && !creditRows.get().some((r) => r.value === value)) addCreditRow(value);
+        }),
+      new Button("Add Other").onClick(() => {
+        addCreditRow({ name: "", license: "" });
+      }),
+    ]);
+
   // ── Scripting: verbs other programs call, events it sends ────────────
   const verbRows = signal<readonly ScriptRow[]>(
     current.app.verbs.map((v) => ({
@@ -634,6 +908,10 @@ export function projectPropertiesBody(
       row("Close to tray", toTray),
       row("Opens types", opens),
       row("Opens files", exts),
+      row("Open With only", withExts),
+      note(
+        "Double-clicking a file in Opens files opens it in the app. One in Open With only lists the app in Open With and leaves its default alone.",
+      ),
       row("URL scheme", scheme),
       note("A URL like scheme:new reaches the app's Program.onUrl; with no scheme, none does."),
       new FormRow("New menu", new Box().flexCol().gap(6).children([createList, addCreate]), {
@@ -642,7 +920,22 @@ export function projectPropertiesBody(
         gap: 8,
         align: "start",
       }),
+      new FormRow("File actions", new Box().flexCol().gap(8).children([actionList, addAction]), {
+        labelWidth: 110,
+        labelAlign: "left",
+        gap: 8,
+        align: "start",
+      }),
+      note(
+        "A file action is a row in matching files' right-click menu; Program.onFileAction hears it. Run in the background starts the app without its window: subscribe in a module, outside its classes, and the app ends when the handler is done.",
+      ),
       row("Disc packages", packages),
+      new FormRow("Credits", new Box().flexCol().gap(8).children([creditList, addCredit]), {
+        labelWidth: 110,
+        labelAlign: "left",
+        gap: 8,
+        align: "start",
+      }),
       error(),
     ]);
 
@@ -699,12 +992,23 @@ export function projectPropertiesBody(
   docLabel.onInput((raw) => {
     setDoc({ label: raw.trim() });
   });
+  // A document the app only views has no type of its own, Export or YoreLink:
+  // those rows are off, and come back as they were with another Content.
+  const hasValue = computed(() => {
+    const doc = docSpec.get();
+    return doc !== null && doc.content !== "view";
+  });
+  let written: Pick<DocumentSpec, "type" | "share" | "exports"> = {
+    type: current.app.document?.type ?? "",
+    share: current.app.document?.share ?? false,
+    exports: current.app.document?.exports ?? [],
+  };
   const docType = new Input()
     .w(240)
     .value(current.app.document?.type ?? "")
     .placeholder("jot")
     .ariaLabel("Document file type")
-    .bindEnabled(hasDoc);
+    .bindEnabled(hasValue);
   docType.onInput((raw) => {
     setDoc({ type: raw.trim().toLowerCase() });
   });
@@ -722,6 +1026,7 @@ export function projectPropertiesBody(
     .entries([
       { value: "text", label: "Text" },
       { value: "json", label: "A Map or List (saved as JSON)" },
+      { value: "view", label: "A file it only shows" },
     ])
     .bindValue(docContent)
     .w(240)
@@ -729,7 +1034,18 @@ export function projectPropertiesBody(
     .bindEnabled(hasDoc)
     .onChange((value) => {
       docContent.set(value);
-      setDoc({ content: value === "json" ? "json" : "text" });
+      const content: DocumentContent = value === "json" || value === "view" ? value : "text";
+      const doc = app.get().document;
+      if (!doc) return;
+      if (doc.content !== "view")
+        written = { type: doc.type, share: doc.share, exports: doc.exports };
+      setDoc(
+        content === "view"
+          ? { content, type: "", share: false, exports: [] }
+          : doc.content === "view"
+            ? { content, ...written }
+            : { content },
+      );
     });
   // The Export ▸ rows (doc.export): the program's Exports.<format>(value)
   // answers each (a text document is its own text, Markdown and PDF).
@@ -750,7 +1066,7 @@ export function projectPropertiesBody(
       EXPORT_FORMATS.map((format) =>
         new Checkbox(EXPORT_LABELS[format], current.app.document?.exports.includes(format) ?? false)
           .m(0)
-          .bindEnabled(hasDoc)
+          .bindEnabled(hasValue)
           .onChange((on) => {
             const was = app.get().document?.exports ?? [];
             const next = on ? [...was, format] : was.filter((f) => f !== format);
@@ -764,7 +1080,7 @@ export function projectPropertiesBody(
     current.app.document?.share ?? false,
   )
     .m(0)
-    .bindEnabled(hasDoc)
+    .bindEnabled(hasValue)
     .onChange((on) => {
       setDoc({ share: on });
     });
@@ -785,6 +1101,9 @@ export function projectPropertiesBody(
       row("Content", docContentChoice),
       note(
         "this.document.value is the file's text, or a Map or List; this.document.set(value, label) replaces it as one Undo step and saves it.",
+      ),
+      note(
+        "An app that only shows files (an archive viewer) never makes or writes one: no drafts, Save… or Undo. Its files are the ones in Manifest ▸ Opens files and Open With only, the form reads this.document.path itself, and a launch with no file shows the Open dialog.",
       ),
       row("Export", docExports),
       row("YoreLink", docShare),

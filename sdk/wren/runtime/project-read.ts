@@ -54,9 +54,14 @@ export function documentSpecProblem(
   if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
   if (!doc.label.trim() || /[/\\]/.test(doc.label) || doc.label === "." || doc.label === "..")
     return "A document app needs a name for its folders, with no slashes.";
+  if (doc.content !== "text" && doc.content !== "json" && doc.content !== "view")
+    return `"${doc.content}" is not a kind of content: use text, json or view.`;
+  if (doc.content === "view") {
+    if (doc.type || doc.share || doc.exports.length)
+      return "A document app that only views files never writes them: it has no file type, Export or YoreLink.";
+    return null;
+  }
   if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
-  if (doc.content !== "text" && doc.content !== "json")
-    return `"${doc.content}" is not a kind of content: use text or json.`;
   for (const e of doc.exports)
     if (!(EXPORT_FORMATS as readonly string[]).includes(e))
       return `"${e}" is not an export format: use ${EXPORT_FORMATS.join(", ")}.`;
@@ -155,6 +160,8 @@ export function appSpecProblem(spec: AppSpec): string | null {
   if (spec.document) {
     const problem = documentSpecProblem(spec.document);
     if (problem) return problem;
+    if (spec.document.content === "view" && !spec.openExts.length && !spec.openWithExts.length)
+      return "A document app that only views files needs their extensions (Manifest ▸ Opens files).";
     // A shared document's invite is a link in the app's own scheme, so
     // opening it opens the app.
     if (spec.document.share && !spec.scheme)
@@ -245,6 +252,9 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       label: str(a.label, `${where}.label`),
       icon: a.icon === undefined ? "" : str(a.icon, `${where}.icon`),
       match,
+      ...(a.background !== undefined && booleanValue(a.background, `${where}.background`)
+        ? { background: true as const }
+        : {}),
     };
   });
   const paramList = (v: unknown, where: string): AppParam[] => {
@@ -304,12 +314,12 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     if (!Array.isArray(exports) || exports.some((x) => typeof x !== "string"))
       throw new FormParseError(`${where}.exports must be a list of strings.`);
     const content = d.content ?? "text";
-    if (content !== "text" && content !== "json")
-      throw new FormParseError(`${where}.content must be text or json.`);
+    if (content !== "text" && content !== "json" && content !== "view")
+      throw new FormParseError(`${where}.content must be text, json or view.`);
     document = {
       form: str(d.form, `${where}.form`),
       label: str(d.label, `${where}.label`),
-      type: str(d.type, `${where}.type`),
+      type: content === "view" && d.type === undefined ? "" : str(d.type, `${where}.type`),
       icon: d.icon === undefined ? "" : str(d.icon, `${where}.icon`),
       content,
       share: d.share === true,

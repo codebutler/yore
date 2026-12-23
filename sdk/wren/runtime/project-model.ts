@@ -178,6 +178,12 @@ export interface AppFileAction {
   readonly icon: string;
   /** The files it is offered on: any of these matchers. */
   readonly match: readonly AppFileMatch[];
+  /** Chosen while the app is not running, it runs in the background: the
+   *  program starts without its startup object (no window, no Open dialog),
+   *  hears the action, and ends once its handler is done and no window it
+   *  opened is left. A module subscribes `Program.onFileAction` as the
+   *  program loads. Absent: the app starts as a launch does. */
+  readonly background?: true;
 }
 
 /** What a made app declares to the system (the registry row's optional
@@ -253,8 +259,9 @@ export interface AppEntry {
   readonly startup: string;
 }
 
-/** How a document's file holds its content. */
-export type DocumentContent = "text" | "json";
+/** What a document is to its form: its file's content as text or JSON, or a
+ *  file the form only views (it reads the file itself, by its path). */
+export type DocumentContent = "text" | "json" | "view";
 
 /** The app's `document` block (Project Properties ▸ App ▸ Document). */
 export interface DocumentSpec {
@@ -264,7 +271,9 @@ export interface DocumentSpec {
   /** Names the Documents folder's `<label>` folder (where its files are
    *  saved) and the recent-files list. */
   readonly label: string;
-  /** The VFS record type of its files (the app opens it). */
+  /** The VFS record type of its files (the app opens it). "" for content
+   *  `view`: its files are the ones the app opens by extension (`openExts`
+   *  and `openWithExts`). */
   readonly type: string;
   /** The files' icon (a glyph name, no `px-`); "" for the app's. */
   readonly icon: string;
@@ -274,6 +283,14 @@ export interface DocumentSpec {
   readonly share: boolean;
   /** The document menu's Export ▸ rows (G7.2): format ids, `md`, `html`… */
   readonly exports: readonly string[];
+}
+
+/** The extensions of the files a view-only document app shows: the ones it
+ *  opens and the ones it is offered for in Open With. Empty for an app that
+ *  makes its documents. */
+export function viewedExts(spec: AppSpec): readonly string[] {
+  if (spec.document?.content !== "view") return [];
+  return [...new Set([...spec.openExts, ...spec.openWithExts])];
 }
 
 /** Whether exporting `format` needs the program's `Exports.<format>(value)`,
@@ -341,6 +358,7 @@ export function fileActionRecord(action: AppFileAction): YamlRecord {
     label: action.label,
     ...(action.icon ? { icon: action.icon } : {}),
     match: action.match.length === 1 && only ? matcher(only) : action.match.map(matcher),
+    ...(action.background ? { background: true } : {}),
   };
 }
 
@@ -397,7 +415,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
     out.document = {
       form: d.form,
       label: d.label,
-      type: d.type,
+      ...(d.type ? { type: d.type } : {}),
       ...(d.icon ? { icon: d.icon } : {}),
       ...(d.content !== "text" ? { content: d.content } : {}),
       ...(d.share ? { share: true } : {}),

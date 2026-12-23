@@ -85,7 +85,7 @@ export const Program = defineValue("Program", {
       t.void,
       "Calls handler with each file action the user chooses on a file.",
       {
-        docs: 'A made app offers rows in a file\'s right-click menu with its\n`fileActions` (Project Properties ▸ App): each an id, a label, an icon\nand the files it matches (by type, extension or folder). Choosing one\nstarts the app if needed, and the action arrives here. An action chosen\nbefore the program listened arrives as soon as it does.\n\n```wren\nimport "system/program" for Program\nProgram.onFileAction {|e|\n  if (e.action == "subscribe") System.print("subscribe to " + e.path)\n}\n```',
+        docs: 'A made app offers rows in a file\'s right-click menu with its\n`fileActions` (Project Properties ▸ App): each an id, a label, an icon\nand the files it matches (by type, extension or folder). Choosing one\nstarts the app if needed, and the action arrives here. An action chosen\nbefore the program listened arrives as soon as it does.\n\nAn action marked to run in the background starts the app with no window:\nits startup form is not shown and a document app opens nothing. Subscribe\nfrom a module\'s own code, outside any class, which runs as the program\nloads; the program ends when the handler is done, or once the last window\nthe handler opened has closed.\n\n```wren\nimport "system/program" for Program\nProgram.onFileAction {|e|\n  if (e.action == "subscribe") System.print("subscribe to " + e.path)\n}\n```',
       },
     ),
     onVerb: method(

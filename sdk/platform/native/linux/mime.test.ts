@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -153,6 +163,49 @@ test("what the user chose comes before the session's own defaults", () => {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("a list that cannot be read is left alone, and one that can keeps all it has", () => {
+  const config = mkdtempSync(join(tmpdir(), "yore-mime-"));
+  const list = join(config, "mimeapps.list");
+  const choose = () => {
+    setDefaultApp({ desktop: "yore", config, type: "text/plain", id: "vim" });
+  };
+  try {
+    // A letter of an older encoding, in a comment.
+    const before = Buffer.from(
+      "# caf\xe9\n[Default Applications]\nimage/png=a.desktop\n",
+      "latin1",
+    );
+    writeFileSync(list, before);
+    chmodSync(list, 0o640);
+    choose();
+    const after = readFileSync(list);
+    expect(after.subarray(0, 6)).toEqual(before.subarray(0, 6));
+    expect(after.toString("latin1")).toContain("image/png=a.desktop");
+    expect(statSync(list).mode & 0o777).toBe(0o640);
+    // What stands there cannot be read as a file.
+    rmSync(list);
+    mkdirSync(list);
+    expect(choose).toThrow();
+    // A link to a file that is not there yet stays one.
+    rmSync(list, { recursive: true });
+    symlinkSync("elsewhere.list", list);
+    choose();
+    expect(readFileSync(join(config, "elsewhere.list"), "utf8")).toContain("vim.desktop");
+    expect(readdirSync(config).sort()).toEqual(["elsewhere.list", "mimeapps.list"]);
+  } finally {
+    rmSync(config, { recursive: true, force: true });
+  }
+});
+
+test("a group that is in the list twice says one thing", () => {
+  const twice = "[Default Applications]\ntext/plain=a.desktop\n[Default Applications]\n";
+  const next = withDefaultApp(`${twice}text/plain=b.desktop\n`, "text/plain", "ide");
+  expect(next).toContain(
+    "[Default Applications]\ntext/plain=ide.desktop;\n[Default Applications]\n",
+  );
+  expect(next).not.toContain("b.desktop");
 });
 
 test("a type goes by the name the system gives it", () => {

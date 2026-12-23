@@ -9,8 +9,7 @@
 
 import { propertyAt } from "../../sdk/std/record.ts";
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
-import { type DialogParent } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, customDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
@@ -199,7 +198,16 @@ export async function openWithDialog(
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();
   if (result === true && selected) {
-    if (always.get()) kind?.openWith(selected);
+    let unkept: Error | null = null;
+    try {
+      if (always.get()) kind?.openWith(selected);
+    } catch (error) {
+      unkept = error instanceof Error ? error : new Error(String(error));
+    }
     await openEntryWith(selected, entry, parent);
+    if (unkept)
+      await alertDialog(`The program is not kept for the next time: ${unkept.message}`, {
+        title: "Open With",
+      });
   }
 }

@@ -1,7 +1,17 @@
 // The system's content types (the freedesktop.org Shared MIME-info database)
 // and which program the user has each opened with (`mimeapps.list`).
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 export interface MimeDatabase {
   /** The type of a file by its name, or null when no name says. */
@@ -156,37 +166,65 @@ export function readMimeApps(
  *  says. Every other line stays as it is. */
 export function withDefaultApp(text: string, type: string, id: string): string {
   const file = `${id}.desktop`;
-  const lines = text ? text.replace(/\n$/, "").split("\n") : [];
+  let lines = text ? text.replace(/\n$/, "").split("\n") : [];
   const change = (group: string, next: (now: readonly string[]) => readonly string[]) => {
-    const header = lines.findIndex((line) => line.trim() === `[${group}]`);
-    const after = lines.findIndex((line, i) => i > header && line.startsWith("["));
-    const end = after < 0 ? lines.length : after;
-    const has = (line: string, i: number) =>
-      header >= 0 && i > header && i < end && line.split("=", 1)[0]?.trim() === type;
-    const at = lines.findIndex(has);
-    const now = lines
-      .filter(has)
-      .flatMap((line) => line.slice(line.indexOf("=") + 1).split(";"))
-      .map((each) => each.trim())
-      .filter(Boolean);
-    const ids = [...new Set(next(now))];
-    const line = `${type}=${ids.join(";")};`;
-    if (at >= 0) {
-      const rest = lines
-        .slice(at + 1, end)
-        .filter((each) => each.split("=", 1)[0]?.trim() !== type);
-      lines.splice(at, end - at, ...(ids.length ? [line] : []), ...rest);
-    } else if (ids.length && header >= 0) {
-      lines.splice(header + 1, 0, line);
-    } else if (ids.length) {
-      if (lines.length && lines.at(-1)?.trim()) lines.push("");
-      lines.push(`[${group}]`, line);
+    const kept: string[] = [];
+    const now: string[] = [];
+    let inside = false;
+    let header = -1;
+    let at = -1;
+    for (const line of lines) {
+      const name = /^\s*\[(.*)\]\s*$/.exec(line)?.[1];
+      if (name !== undefined) {
+        inside = name === group;
+        if (inside && header < 0) header = kept.length;
+      } else if (inside && line.split("=", 1)[0]?.trim() === type) {
+        // A group may be there twice: some let its last line count.
+        if (at < 0) at = kept.length;
+        now.push(...line.slice(line.indexOf("=") + 1).split(";"));
+        continue;
+      }
+      kept.push(line);
     }
+    const ids = new Set(next(now.map((each) => each.trim()).filter(Boolean)));
+    const line = `${type}=${[...ids].join(";")};`;
+    if (ids.size && header >= 0) kept.splice(at < 0 ? header + 1 : at, 0, line);
+    else if (ids.size) {
+      if (kept.at(-1)?.trim()) kept.push("");
+      kept.push(`[${group}]`, line);
+    }
+    lines = kept;
   };
   change("Default Applications", () => [file]);
   change("Added Associations", (now) => [file, ...now]);
   change("Removed Associations", (now) => now.filter((each) => each !== file));
   return `${lines.join("\n")}\n`;
+}
+
+/** A list to be changed: its bytes one by one, so that what is in no known
+ *  letters stays as it is. "" only where there is none. */
+function listText(path: string): string {
+  try {
+    return readFileSync(path, "latin1");
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return "";
+    throw error;
+  }
+}
+
+const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
+
+/** The file at the end of the links at `path`, there or not: a list kept
+ *  elsewhere. */
+function endOfLinks(path: string): string {
+  let file = path;
+  for (let step = 0; step < 40; step++)
+    try {
+      file = resolve(dirname(file), readlinkSync(file));
+    } catch {
+      return file;
+    }
+  return file;
 }
 
 /** Has program `id` open every file of `type`, in the user's own list. */
@@ -197,29 +235,29 @@ export function setDefaultApp(options: {
   readonly type: string;
   readonly id: string;
 }): void {
-  const { desktop, config, type, id } = options;
-  const write = (path: string) => {
-    // One kept elsewhere is a link: the file it leads to is the list.
-    let file = path;
-    try {
-      file = realpathSync(path);
-    } catch {
-      // Not there yet.
-    }
+  const { desktop, config, type } = options;
+  const id = Buffer.from(options.id).toString("latin1");
+  const write = (path: string, before: string) => {
+    const file = endOfLinks(path);
     mkdirSync(dirname(file), { recursive: true });
-    const next = `${file}.yore-new`;
-    writeFileSync(next, withDefaultApp(read(path), type, id));
-    renameSync(next, file);
+    const mode = statSync(file, { throwIfNoEntry: false })?.mode;
+    const next = `${file}.${randomUUID()}`;
+    try {
+      writeFileSync(next, withDefaultApp(before, type, id), { encoding: "latin1", flag: "wx" });
+      if (mode !== undefined) chmodSync(next, mode & 0o777);
+      renameSync(next, file);
+    } catch (error) {
+      rmSync(next, { force: true });
+      throw error;
+    }
   };
-  write(join(config, "mimeapps.list"));
+  const all = join(config, "mimeapps.list");
   // The user's list for this desktop alone is asked first.
   const own = join(config, `${desktop}-mimeapps.list`);
-  if (
-    read(own)
-      .split("\n")
-      .some((line) => line.split("=", 1)[0]?.trim() === type)
-  )
-    write(own);
+  const before = [listText(all), listText(own)] as const;
+  write(all, before[0]);
+  if (before[1].split("\n").some((line) => line.split("=", 1)[0]?.trim() === type))
+    write(own, before[1]);
 }
 
 /** The programs that open `types` (a file's lineage), the best first. `claims`

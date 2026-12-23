@@ -155,6 +155,8 @@ async function answerFor(kind: "offer" | "answer", shows: boolean) {
   ].join("\r\n");
   return {
     description: { type: kind, sdp } as const,
+    /** Whether anything came through the encryption, which is after the handshake. */
+    finished: () => tag.theirs !== 0,
     stop() {
       dtls?.kill();
       inner.close();
@@ -182,6 +184,7 @@ async function meet(kind: "offer" | "answer", shows: boolean) {
       await Bun.sleep(10);
     await Bun.sleep(200);
     return {
+      finished: other.finished(),
       opened: channelOpen.seen,
       states,
       channel: channel.readyState,
@@ -198,7 +201,7 @@ for (const kind of ["offer", "answer"] as const) {
     `the certificate an ${kind} names, shown, connects`,
     async () => {
       const met = await meet(kind, true);
-      expect(met).toMatchObject({ opened: true, channel: "open" });
+      expect(met).toMatchObject({ finished: true, opened: true, channel: "open" });
       expect(met.states.at(-1)).toBe("connected");
       const [hash, value] = ["sha-256", fingerprint.replaceAll(":", "").toLowerCase()];
       expect(met.prints?.theirs).toEqual([`${hash} ${value}`]);
@@ -210,7 +213,7 @@ for (const kind of ["offer", "answer"] as const) {
     `an end that shows none of what its ${kind} names gets no connection`,
     async () => {
       const met = await meet(kind, false);
-      expect(met).toMatchObject({ opened: false, prints: null });
+      expect(met).toMatchObject({ finished: true, opened: false, prints: null });
       expect(met.channel).not.toBe("open");
       expect(met.states).not.toContain("connected");
       expect(met.states.at(-1)).toBe("failed");

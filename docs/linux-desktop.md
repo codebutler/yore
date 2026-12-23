@@ -14,6 +14,8 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
+| `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
 
@@ -213,6 +215,11 @@ give a name no desktop file has. Such a window is taken for that of the program
 that is starting, when there is only one: it has its icon, and the keyboard
 unless the user went on to something else.
 
+**Flatpak's programs** are in the Start menu beside pacman's, with their icons and
+types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
+login manager starts no shell for. The first one is noticed too, though its
+folder comes with it (`programs.ts`, `follow`).
+
 ## Keys
 
 A turn of the desktop's loop also draws and runs JavaScript, and on a busy
@@ -259,6 +266,110 @@ that gives the thread no time for 300 ms can lose keys at a scanner's speed, and
 after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
 priority woke no sooner than an ordinary one, so it has the priority of any
 other.)
+
+## Updates
+
+Yore and the rest of the computer are updated together, by pacman, from Arch's
+repositories and one of ours. There is no package chooser, and nothing updates
+Yore alone: Arch does not support a system updated in part.
+
+**Checking** needs no root (`sdk/platform/native/linux/updates.ts`). The desktop
+synchronizes a copy of pacman's databases in `~/.cache/yore/updates` once a day (once
+an hour while a signature is refused), as `checkupdates` does, and asks that copy what a full update would do. The
+system's own databases are only synchronized by an update. While something
+waits there is an icon in the tray; with nothing to do there is none. Where Yore was
+copied and not installed by pacman (a test guest's) the rest of the computer is
+updated all the same, and the window says that Yore is no package there.
+
+**Updating.** Software Update asks `computer.yore.Updates` on the system bus, which
+starts `yore-updates` as root. It takes no package, file or option from
+anybody: `Update` and `GoBack` are all it does, each once polkit says the caller
+may (`computer.yore.updates.policy`: an administrator's password, at the computer
+itself). pacman's own questions come to the window, a conflict or a replacement
+among them, and the answer goes back only if it is that question's. Only the
+connection that began the run answers and stops it: any other program of the
+user's, the window that is opened after that one was closed too, has polkit ask
+again first. The question to proceed is answered for the user when the packages
+it lists are those the window had shown. pacman's words are read by `pacman.ts`;
+Show Details has all of them.
+
+pacman runs in a process group of its own and writes to a file. The desktop, the
+window and the service itself may all end or be replaced under it: it finishes,
+and the next window to open shows how it went. Only while it downloads or asks
+can it be stopped, as Ctrl+C in a terminal would: the signal goes to its whole
+group, as pacman downloads in a process of its own and hears nothing itself
+meanwhile. The window then says that no package was changed only if that is so.
+pacman's lock is pacman's: while another one runs an update
+says so and does nothing. A lock left behind by a crash is not removed, as nobody
+can be sure of it from here; the window gives the command.
+
+**Restart Yore to finish** ends the desktop with the status `yore-session` starts it
+again for, by way of the same questions as any Log Off. It is offered when the
+desktop runs a program that was replaced. When the kernel's modules are no longer
+those of the kernel that runs, the window and a notification say that the
+computer needs a restart.
+
+**Going back.** Before each update the installed Yore's package is kept from pacman's
+cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
+the version gone back from is left out of later updates (`--ignore`) until there is
+a newer one, also when it was put back by hand. Nothing else goes back.
+
+A Yore that does not start has no window to go back from. After three faults in a
+row `yore-session` asks on the text screen whether to go back, has the same service
+do it, with the password typed there, and starts the desktop again; one that was
+locked ends the login instead, and the login screen asks. Where it cannot ask or
+the service does not work either, it prints the command, which is
+
+```sh
+sudo pacman -U /var/cache/yore/packages/yore-desktop-<version>-aarch64.pkg.tar.zst
+```
+
+**Yore's libraries.** Its package depends on the versions of FFmpeg, libinput,
+PipeWire and others that it was built with (`packaging/arch/PKGBUILD`). When Arch
+moves to another one first, pacman refuses the whole update and changes nothing,
+until there is a Yore built for it; the window says so. An older Yore is refused in
+the same way, if the libraries have moved on since.
+
+### The repository
+
+`https://yore.computer/packages/arch/$arch` is the folder `arch/aarch64/` of a
+bucket of its own, `yore-pacman`, served by the production Worker
+(`infra/production/package-route.js`): packages and their signatures are cached
+for good, so a name is never used twice, and the database (`yore.db`, `yore.db.sig`)
+is never cached. The preview Worker serves no ranges, which pacman needs to go on
+with a download it had begun, and is not to be anybody's `Server`.
+
+The package `yore-repository` (`packaging/arch/repository/`) makes a computer use it:
+it holds the public key, has pacman trust it, and adds one marked `[yore]` entry at
+the end of `/etc/pacman.conf`. Packages and database must both be signed. Removing it
+takes out exactly those lines and the key. The file is only ever replaced by a whole
+one that pacman can read; the one before is `/etc/pacman.conf.yore-old`. Whoever
+takes the entry out by hand does not get it back with an update.
+
+pacman trusts a key for every repository, not only for the one it came with, and
+packages run their scripts as root: **whoever has this key has every computer that
+has the repository.** So it is on no server. Whoever has it builds the packages on their
+own computer, from a commit of `main`, signs and uploads them, with one command
+([linux-packages.md](linux-packages.md)). pacman's `repo-add` adds them to the database
+that is served, and the command counts the releases in it. CI has no part in it: its
+runners are shared with jobs that run what pull requests bring.
+
+**Nothing is published yet, and there is no key.**
+
+When the key that signs is not known to a computer, was revoked or has ended, pacman
+updates nothing at all on it. The taskbar then says that updates have stopped, and the
+window what helps: to install `yore-repository` by hand again, or to take its entry out.
+
+**A computer gets the repository** once, by hand. That one package is not checked by
+pacman, which does not know the key yet. Its key is to be compared with the one here,
+which is not kept where the package is:
+
+```sh
+curl -O https://yore.computer/packages/arch/aarch64/yore-repository-1-1-aarch64.pkg.tar.gz
+tar -xzOf yore-repository-1-1-aarch64.pkg.tar.gz usr/share/pacman/keyrings/yore.gpg | gpg --show-keys
+# pub … the fingerprint has to be: (there is no key yet)
+sudo pacman -U yore-repository-1-1-aarch64.pkg.tar.gz && sudo pacman -Syu yore-desktop
+```
 
 ## Try it
 
@@ -428,6 +539,12 @@ they saved with what was typed.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.
+- Updates: the repository is empty, and its workflow has not run. A Yore that was
+  installed with `makepkg -si` has no package in pacman's cache, so its first
+  update leaves nothing to go back to. New settings that packages leave beside the
+  user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
+  connection is a metered one. The database and its signature are two uploads: a
+  check in the moment between them fails, and the next one does not.
 - Monitors are never turned off to save power: `ys_display_sleep` can, and
   nothing calls it yet. In a virtual machine with a virtio GPU the picture does
   not come back after the machine sleeps, the text console's neither: the

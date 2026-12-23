@@ -39,6 +39,7 @@ async function desktop(focused: number) {
       },
     },
     { lock: () => {}, playSaver: () => false },
+    () => void restarts++,
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(

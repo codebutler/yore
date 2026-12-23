@@ -52,7 +52,15 @@ export RUSTUP_HOME="$cache/rustup" CARGO_HOME="$cache/cargo" BUN_INSTALL="$cache
 # Its build scripts run on the stock Bun that bundles Yore.
 export PATH="$CARGO_HOME/bin:$(dirname "${YORE_LINUX_BUN:-${YORE_LINUX_CACHE:-/b}/bun/bun}"):$PATH"
 if [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
-  curl -fsSL "https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu/rustup-init" -o "$cache/rustup-init"
+  # A Rust of a version checked by hash; the toolchain it fetches is the one
+  # Bun names.
+  declare -A rustup=(
+    [aarch64]=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125
+    [x86_64]=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+  )
+  machine="$(uname -m)"
+  curl -fsSL "https://static.rust-lang.org/rustup/archive/1.29.4/$machine-unknown-linux-gnu/rustup-init" -o "$cache/rustup-init"
+  echo "${rustup[$machine]}  $cache/rustup-init" | sha256sum --check --quiet - || die "rustup-init is not the one it should be"
   chmod 755 "$cache/rustup-init"
   "$cache/rustup-init" -y --no-modify-path --default-toolchain none --profile minimal >&2
 fi

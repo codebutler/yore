@@ -68,6 +68,8 @@ export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart: () => void,
 ): Promise<() => void> {
   const stop = bus.serve(DESKTOP_PATH, [
     {
@@ -127,6 +129,14 @@ export async function serveDesktop(
           in: "sb",
           out: "b",
           call: ([id, preview]) => [screen.playSaver(text(id), preview === true)],
+        },
+        Restart: {
+          in: "",
+          out: "",
+          call() {
+            restart();
+            return undefined;
+          },
         },
         Programs: { in: "", out: "as", call: () => [[...new Set(focus.programs())]] },
         Raise: {

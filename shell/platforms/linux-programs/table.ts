@@ -2,9 +2,11 @@
 // no app of YoreOS: each folder here is one, by its id.
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
+import { manifest as softwareUpdate } from "./software-update/manifest.ts";
 import { manifest as wallpaper } from "./wallpaper/manifest.ts";
 
 export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   "file-picker": filePicker,
+  "software-update": softwareUpdate,
   wallpaper,
 };

@@ -17,10 +17,14 @@ key, that peer proves the key on the connection itself
   once.
 - **Where the fingerprints come from.** Every host reads the descriptions that are
   in effect. Where the connection also says which certificate it was shown
-  (`RTCDtlsTransport.getRemoteCertificates`), that one has to be among them. The
-  native library (libdatachannel) does not say, but refuses a certificate that is
-  not the described one; there and in a browser without that call, a description
-  that changes later ends the proof.
+  (`RTCDtlsTransport.getRemoteCertificates`; on the native hosts
+  `yrtc_shown_certificate`, which every build of libdatachannel for them has), that
+  one has to be among them. A description that changes later ends the proof.
+- **The native hosts** accept a connection only with that certificate: one that
+  was shown none, or another one, fails and is closed before any service hears of
+  it (`sdk/platform/native/rtc/peer-connection.ts`,
+  `scripts/native/rtc-certificate.test.ts`). A library without the function is not
+  loaded, and YoreNet is unavailable there.
 - **Time.** A computer has ten seconds (`PROOF_TIME_MS`). A challenge is good for
   one answer; a late or second one is dropped.
 - **Tests** use `testing/fake-connections.ts`: rooms whose connections have

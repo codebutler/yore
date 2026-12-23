@@ -50,12 +50,17 @@ also hand over the certificate the connection was really shown. I had written th
 part against the specification without knowing whether the call answers here. When it
 finally ran, it gave back 360 bytes whose hash was the one in the description.
 
-The Linux build has no browser. Its network daemon speaks WebRTC through
-libdatachannel, whose interface does not give out the certificate. It does check it
-against the description, so the description is trustworthy *as long as it is the one
-in effect*. That turned into a rule of its own: every description a connection is ever
-given is watched, and if one arrives with another certificate the proof ends at once.
-The same rule covers the browsers without the extra call.
+The Mac, iOS and Linux builds have no browser. They speak WebRTC through
+libdatachannel, whose C interface does not give out the certificate. My first version
+took the library's own check for the whole answer, and the review took that back: a
+library decides for itself what it asks of the other end, and that need not be what a
+browser asks. So a few lines of C++ now ask it what the connection was really shown.
+A native connection has to have been shown the certificate its description names, or
+it is closed before any service hears of it.
+
+The descriptions still need a rule of their own. Every one a connection is ever given
+is watched, and if one arrives with another certificate the proof ends at once. The
+same rule covers the browsers without the extra call.
 
 The other rule that came out of this is that belief belongs to the connection object
 and to nothing else. Not to the peer id, not to the key, not to the roster entry. A

@@ -6,16 +6,17 @@
 // runtime source, so their native-canvas scan needs no second `tsc` run. Running the
 // tscs serially was ~27s locally / ~33s on CI's sm runners; overlapping them
 // (bounded by CPU count so a 2-vCPU xs runner doesn't thrash) cuts that to
-// ~16s on 4 cores. The textual gates stay serial afterwards — they are
-// sub-second and several share walk-the-tree work that isn't worth forking.
+// ~16s on 4 cores. The textual gates run first, serially: they are quick, and
+// one that fails should not wait for the compilers. Each part's time is printed.
 
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { shouldRetryHeavyResult } from "./typecheck-retry.mjs";
 
-/** @param {string} cmd @param {string[]} args @returns {Promise<{code:number,signal:NodeJS.Signals | null,out:string,cmd:string,args:string[]}>} */
+/** @param {string} cmd @param {string[]} args @returns {Promise<{code:number,signal:NodeJS.Signals | null,out:string,seconds:number,cmd:string,args:string[]}>} */
 function run(cmd, args) {
+  const started = performance.now();
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
@@ -32,7 +33,8 @@ function run(cmd, args) {
       },
     );
     child.on("close", (code, signal) => {
-      resolve({ code: code ?? 1, signal, out, cmd, args });
+      const seconds = (performance.now() - started) / 1000;
+      resolve({ code: code ?? 1, signal, out, seconds, cmd, args });
     });
   });
 }
@@ -129,6 +131,20 @@ const light = [
   ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 
+const lightStarted = performance.now();
+for (const [cmd, args] of light) {
+  const r = await run(cmd, args);
+  if (r.out) process.stdout.write(r.out);
+  if (r.seconds >= 2) console.log(`${r.seconds.toFixed(1).padStart(6)} s  ${args.join(" ")}`);
+  if (r.code !== 0) {
+    console.error(`✗ ${cmd} ${args.join(" ")} exited ${String(r.code)}`);
+    process.exit(r.code);
+  }
+}
+console.log(
+  `Policy gates passed in ${((performance.now() - lightStarted) / 1000).toFixed(1)} s; compiling.`,
+);
+
 // availableParallelism() honours container CPU quotas and affinity; cpus()
 // lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
 // runner. Also bounded by memory: each tsc over this tree can exceed 2.2 GiB,
@@ -181,6 +197,7 @@ for (let i = 0; i < heavyResults.length; i++) {
 let failed = false;
 for (const r of heavyResults) {
   if (r.out) process.stdout.write(r.out);
+  console.log(`${r.seconds.toFixed(1).padStart(6)} s  ${r.args.at(-1) ?? r.cmd}`);
   if (r.code !== 0) {
     failed = true;
     const how = r.signal
@@ -190,12 +207,3 @@ for (const r of heavyResults) {
   }
 }
 if (failed) process.exit(1);
-
-for (const [cmd, args] of light) {
-  const r = await run(cmd, args);
-  if (r.out) process.stdout.write(r.out);
-  if (r.code !== 0) {
-    console.error(`✗ ${cmd} ${args.join(" ")} exited ${String(r.code)}`);
-    process.exit(r.code);
-  }
-}

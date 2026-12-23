@@ -152,7 +152,8 @@ export function readTime(said: string): number {
   ];
   parts[1]--;
   if (!zone) return new Date(...parts).getTime() || 0;
-  const off = zone === "Z" ? 0 : Number(zone.slice(0, 3)) * 60 + Number(zone[0] + zone.slice(3));
+  const off =
+    zone === "Z" ? 0 : Number(zone.slice(0, 3)) * 60 + Number(zone.slice(0, 1) + zone.slice(3));
   return Date.UTC(...parts) - off * 60_000 || 0;
 }
 const writeTime = (at: number): string => {
@@ -250,6 +251,10 @@ export class MtpClient {
 
   get isOver(): boolean {
     return this.#ended !== null;
+  }
+  /** Why it ended, which may be while something is awaited. */
+  #why(): Error | null {
+    return this.#ended;
   }
   can(operation: number): boolean {
     return this.#can.has(operation);
@@ -385,9 +390,9 @@ export class MtpClient {
       return await answered;
     } catch (error) {
       // Half a message is no message: the next would be taken for its rest.
-      if (data && !(error instanceof MtpRefusal) && !this.#ended)
+      if (data && !(error instanceof MtpRefusal) && !this.#why())
         this.close(error instanceof Error ? error : new Error(String(error)));
-      throw this.#ended && !(error instanceof MtpRefusal) ? (this.#ended as Error) : error;
+      throw (error instanceof MtpRefusal ? null : this.#why()) ?? error;
     } finally {
       clearTimeout(timer);
       this.#waiting = null;

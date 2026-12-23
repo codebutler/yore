@@ -35,11 +35,13 @@ function phone(storages: readonly string[], can: readonly number[]) {
     });
     return next++;
   };
+  const unitsOf = (value: string) =>
+    Array.from({ length: value.length }, (_, at) => value.charCodeAt(at));
   const u16 = (value: number) => [value & 255, (value >> 8) & 255];
   const u32 = (value: number) => [...u16(value & 0xffff), ...u16(value >>> 16)];
   const u64 = (value: number) => [...u32(value), ...u32(0)];
   const text = (value: string) =>
-    value ? [value.length + 1, ...[...value].flatMap((c) => u16(c.charCodeAt(0))), 0, 0] : [0];
+    value ? [value.length + 1, ...unitsOf(value).flatMap(u16), 0, 0] : [0];
   const many = (values: readonly number[], as: (value: number) => number[]) => [
     ...u32(values.length),
     ...values.flatMap(as),
@@ -206,11 +208,12 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 const NEW: OpenWays = { read: false, write: true, create: "new" };
 
 test("a camera's one storage is its top, and is read a part at a time", async () => {
-  const { add, volume, check } = phone(["SD"], [0x101b]);
+  const camera = phone(["SD"], [0x101b]);
+  const { add, volume } = camera;
   const folder = add({ name: "DCIM", isFolder: true });
   add({ name: "A.JPG", parent: folder, bytes: bytes("hello there") });
   add({ name: "A.JPG", parent: folder, bytes: bytes("two") });
-  await check();
+  await camera.check();
   expect(await volume.list("/", signal)).toMatchObject([{ name: "DCIM", kind: "folder" }]);
   expect(await volume.list("/DCIM", signal)).toMatchObject([
     {
@@ -226,7 +229,7 @@ test("a camera's one storage is its top, and is read a part at a time", async ()
   expect(await file.read(11, 5, signal)).toHaveLength(0);
   expect(await volume.stat("/DCIM/B.JPG", signal)).toBeNull();
   // It cannot take any.
-  await expect(volume.open("/x", NEW, signal)).rejects.toMatchObject({ code: "EROFS" });
+  expect(volume.open("/x", NEW, signal)).rejects.toMatchObject({ code: "EROFS" });
 });
 
 test("one that gives whole files only is read all the same", async () => {
@@ -259,13 +262,13 @@ test("a file goes on to a phone when it is closed, under its last name, and what
   expect(await volume.stat("/Phone/empty", signal)).toMatchObject({ size: 0 });
 
   const theirs = { code: "EACCES" };
-  await expect(volume.remove("/Phone/mine.txt", signal)).rejects.toMatchObject(theirs);
-  await expect(
-    volume.open("/Phone/mine.txt", { read: true, write: true }, signal),
-  ).rejects.toMatchObject(theirs);
-  await expect(
-    volume.rename("/Phone/empty", "/Phone/mine.txt", true, signal),
-  ).rejects.toMatchObject(theirs);
+  expect(volume.remove("/Phone/mine.txt", signal)).rejects.toMatchObject(theirs);
+  expect(volume.open("/Phone/mine.txt", { read: true, write: true }, signal)).rejects.toMatchObject(
+    theirs,
+  );
+  expect(volume.rename("/Phone/empty", "/Phone/mine.txt", true, signal)).rejects.toMatchObject(
+    theirs,
+  );
   await volume.remove("/Phone/empty", signal);
   expect(await volume.stat("/Phone/empty", signal)).toBeNull();
 });
@@ -284,7 +287,7 @@ test("a file that is sent again takes the first one's place only when it is ther
   await save("two");
   expect(onPhone()).toEqual([["a.txt", "two"]]);
   mood.isFull = true;
-  await expect(save("three")).rejects.toThrow();
+  expect(save("three")).rejects.toThrow();
   expect(onPhone()).toEqual([["a.txt", "two"]]);
   expect(unsent).toEqual(["three"]);
 });
@@ -295,12 +298,12 @@ test("a folder with something in it that the phone tells nothing of is not delet
   const [folder = 0] = things.keys();
   secret.add(add({ name: "x", parent: folder }));
   expect(await volume.list("/mine", signal)).toEqual([]);
-  await expect(volume.removeFolder("/mine", signal)).rejects.toMatchObject({ code: "ENOTEMPTY" });
+  expect(volume.removeFolder("/mine", signal)).rejects.toMatchObject({ code: "ENOTEMPTY" });
   expect(things.size).toBe(2);
 });
 
-test("a phone that is locked says what to do", async () => {
-  await expect(phone([], ALL).check()).rejects.toThrow("Unlock it");
+test("a phone that is locked says what to do", () => {
+  expect(phone([], ALL).check()).rejects.toThrow("Unlock it");
 });
 
 test("the time a device says", () => {

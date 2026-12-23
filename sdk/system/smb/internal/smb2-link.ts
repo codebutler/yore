@@ -59,6 +59,10 @@ export class Smb2Link {
   get isOver(): boolean {
     return this.#ended !== null;
   }
+  /** Nothing goes over one that has ended. */
+  #begin(): void {
+    if (this.#ended) throw this.#ended;
+  }
 
   sign(dialect: number, key: Uint8Array): void {
     this.#signing = { dialect, key };
@@ -66,11 +70,11 @@ export class Smb2Link {
 
   /** Sends a request and gives its answer, whatever that says. */
   async call(request: Uint8Array): Promise<Uint8Array> {
-    if (this.#ended) throw this.#ended;
+    this.#begin();
     if (this.#credits > 0) this.#credits--;
     else await new Promise<void>((go) => this.#turns.push(go));
     // (Waiting for a turn, it may have ended.)
-    if (this.#ended) throw this.#ended as Error;
+    this.#begin();
     const bytes = new Uint8Array(request);
     const view = new DataView(bytes.buffer);
     const id = this.#next++;
@@ -115,7 +119,7 @@ export class Smb2Link {
       view.setUint32(16, (view.getUint32(16, true) | SMB2_FLAG.SIGNED) >>> 0, true);
       bytes.set(await computeSmb2Signature(signing.dialect, signing.key, bytes), 48);
     }
-    if (!this.#ended) this.#stream.send(encodeDirectTcpFrame(bytes));
+    if (!this.isOver) this.#stream.send(encodeDirectTcpFrame(bytes));
     return answer;
   }
 

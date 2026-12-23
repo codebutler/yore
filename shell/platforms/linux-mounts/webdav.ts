@@ -60,7 +60,7 @@ const refusal = (status: number, words = `The server refused (${String(status)})
 
 /** Why it could not be asked, as the user should hear it. */
 function unreachable(error: Error & { code?: string }): YoreError {
-  if (error instanceof YoreError) return error;
+  if (error instanceof YoreError) return error as YoreError;
   const { code = "", message } = error;
   const as = (words: string, now: string) => new YoreError(words, now, { cause: error });
   if (/CERT|SELF_SIGNED|UNABLE_TO|ERR_TLS/.test(code) || /certificate/i.test(message))
@@ -245,7 +245,7 @@ async function find(
   answer.resume();
   if (status === 404 || status === 410) return null;
   if (status === 401) {
-    const wants = String(answer.headers["www-authenticate"] ?? "");
+    const wants = answer.headers["www-authenticate"] ?? "";
     if (wants && !/\bbasic\b/i.test(wants))
       throw new YoreError("The server asks for a password in a way Yore does not know", "ENOTSUP");
     throw refusal(status, "The server wants another name or password");

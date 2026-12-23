@@ -1005,7 +1005,10 @@ test("a file on another computer is fetched when it is read or copied, not when 
 
 test("a record from another computer names no file of this site, nor does its copy", async () => {
   const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
-  const vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: root }) });
+  const vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: root }),
+    fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
+  });
   const sent = {
     id: "far:1",
     name: "a.txt",
@@ -1041,7 +1044,7 @@ test("a record from another computer names no file of this site, nor does its co
     // Nor is an address of another site read from a record kept here.
     await vfs.write("/Home/b.txt", { type: "file", file: "https://example.com/b" });
     const refused = await vfs.readURL("/Home/b.txt").catch((error: unknown) => String(error));
-    expect(refused).toContain("Not a file of this site");
+    expect(refused).toContain("not a file of this site");
   } finally {
     await vfs.dispose();
     rmSync(root, { recursive: true, force: true });

@@ -1,10 +1,6 @@
 import { vfsAppDataFolder, vfsAppDataRoot, vfsFolder } from "./vfs-folders.ts";
 import { promiseFrom } from "../../../std/promise.ts";
-import {
-  isSiteFile,
-  type FileContentHost,
-  type FileContentUrl,
-} from "../../../platform/file-content.ts";
+import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
@@ -1193,7 +1189,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     path = normalize(path);
     const rec = await read(path);
     if (rec.file) {
-      if (!isSiteFile(rec.file)) throw new YoreError(`Not a file of this site: ${path}`, "EINVAL");
+      fileContent().siteFileUrl(rec.file); // or it throws
       return rec.file;
     }
     // Backends that own byte materialization (devices, mounted ISO

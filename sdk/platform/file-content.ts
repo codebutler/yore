@@ -9,14 +9,20 @@ export interface FileContentUrl {
  * bytes and inline data URLs do not need this capability. */
 export interface FileContentHost {
   readSiteFile(path: string): Promise<Blob>;
+  /** `siteFileUrl` with this host's base. */
+  siteFileUrl(path: string): URL;
   createReadUrl(blob: Blob): FileContentUrl;
 }
 
-/** Whether `path` names a file of the site itself: relative to its base, and
- *  inside it. Nothing with an address of its own does. */
-export function isSiteFile(path: string): boolean {
-  const base = "https://site.invalid/base/";
-  // An encoded separator is a character to a URL and a separator to a disk.
-  if (/%(2f|5c|00)/i.test(path) || !URL.canParse(path, base)) return false;
-  return new URL(path, base).href.startsWith(base);
+/** The address of a file of the site itself, whose files are all under
+ *  `base`. `path` is relative to it and may not lead out of it, whatever that
+ *  base is; anything else throws. */
+export function siteFileUrl(path: string, base: URL): URL {
+  const url = URL.canParse(path, base.href) ? new URL(path, base.href) : null;
+  // A URL drops some control characters, and a disk reads an encoded separator
+  // as one. A scheme makes a path relative or not by what the base's is.
+  const plain = !/\p{Cc}|%(2f|5c|00)|^[a-z][a-z\d+.-]*:/iu.test(path);
+  if (!url || !plain || !url.href.startsWith(base.href))
+    throw new Error("not a file of this site: " + path);
+  return url;
 }

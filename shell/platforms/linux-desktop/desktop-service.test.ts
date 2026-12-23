@@ -10,6 +10,7 @@ async function desktop(focused: number) {
   const raised: number[] = [];
   let runs = 0;
   const said: unknown[] = [];
+  const forgotten: number[] = [];
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
       Promise.resolve([Number(String(body?.[0]).slice(3))]),
@@ -33,6 +34,7 @@ async function desktop(focused: number) {
       raise: (pid) => void raised.push(pid),
       programs: () => ["text", "firefox", "text"],
       run: () => void runs++,
+      forgetCopied: (ms) => void forgotten.push(ms),
       group(_pid, _title, _place, covered) {
         covered("bottom");
         covered(null);
@@ -44,7 +46,7 @@ async function desktop(focused: number) {
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised, said, runs: () => runs };
+  return { call, raised, said, forgotten, runs: () => runs };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -83,4 +85,12 @@ test("a program hears which edge of its grouped window another draws", async () 
     ["EdgeCovered", [5, "List", "bottom"]],
     ["EdgeCovered", [5, "List", ""]],
   ]);
+});
+
+test("only the program the user is in has its copy forgotten, and not after hours", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ForgetCopied", 8, 45)).toEqual([false]);
+  expect(await it.call("ForgetCopied", 7, 45)).toEqual([true]);
+  await it.call("ForgetCopied", 7, 86_400);
+  expect(it.forgotten).toEqual([45_000, 600_000]);
 });

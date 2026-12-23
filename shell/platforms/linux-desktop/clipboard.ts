@@ -19,6 +19,8 @@ const SECRET = "x-kde-passwordManagerHint";
  *  waits for it, and while it does not. */
 const WAIT_MS = 300;
 const PATIENT_MS = 5000;
+/** How much later than word of it a copied secret may come. */
+const COMES_MS = 1000;
 const PASTED_BYTES = 256 * 1024 * 1024;
 
 export interface LinuxClipboard {
@@ -28,6 +30,9 @@ export interface LinuxClipboard {
   writeText(text: string): boolean;
   /** A program copied something, or (null) left with what it had copied. */
   copied(types: readonly string[] | null): void;
+  /** What a program has just copied is a secret: it is not kept, and is gone
+   *  after `ms` unless something else was copied by then. */
+  forget(ms: number): void;
 }
 
 export function createLinuxClipboard(
@@ -35,6 +40,9 @@ export function createLinuxClipboard(
 ): LinuxClipboard {
   let kept: ReadonlyMap<string, Uint8Array> = new Map();
   let turn = 0;
+  /** The copied secret: the turn it was copied in, and until when that may
+   *  still come. */
+  let secret: { turn: number; until: number; gone: ReturnType<typeof setTimeout> } | null = null;
 
   /** Reads `mime` to its end; each step waits for more, or says when to give
    *  up. */
@@ -158,6 +166,12 @@ export function createLinuxClipboard(
         return;
       }
       kept = new Map();
+      if (secret && performance.now() < secret.until) {
+        // This is the one it was told of.
+        secret.until = 0;
+        secret.turn = mine;
+        return;
+      }
       if (types.includes(SECRET)) return;
       void (async () => {
         const found = new Map<string, Uint8Array>();
@@ -173,6 +187,24 @@ export function createLinuxClipboard(
         }
         kept = found;
       })();
+    },
+    forget(ms) {
+      clearTimeout(secret?.gone);
+      // Nothing being read of it is kept either.
+      kept = new Map();
+      const mine = {
+        turn: ++turn,
+        until: performance.now() + COMES_MS,
+        gone: setTimeout(gone, ms),
+      };
+      secret = mine;
+      function gone() {
+        if (secret !== mine) return;
+        secret = null;
+        if (mine.turn !== turn) return;
+        turn++;
+        server().copy(new Map());
+      }
     },
   };
 }

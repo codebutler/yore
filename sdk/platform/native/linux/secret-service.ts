@@ -4,6 +4,7 @@
 // They are in collections, each locked or not as a whole. What an item is
 // called and what a program finds it by can be read of an unlocked one; its
 // secret only comes when it is asked for, sealed for this connection.
+import type { Secret, SecretCollection, SecretItem, SecretStore } from "../../secrets.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import {
   list,
@@ -33,63 +34,10 @@ const isWrong = (error: unknown): boolean =>
 /** No object: nothing was made, or nobody has to be asked. */
 const NONE = "/";
 
-export interface SecretCollection {
-  readonly path: string;
-  readonly label: string;
-  readonly locked: boolean;
-  /** Where a program's passwords go when it names no collection. */
-  readonly isDefault: boolean;
-  /** How many items it holds: known of a locked one too. */
-  readonly size: number;
-}
-
-export interface SecretItem {
-  readonly path: string;
-  readonly collection: string;
-  /** "" while it is locked: nothing of it can be read. */
-  readonly label: string;
-  readonly locked: boolean;
-  /** What a program finds it by. */
-  readonly attributes: Readonly<Record<string, string>>;
-  /** In seconds since 1970; 0 when it is not known. */
-  readonly created: number;
-  readonly modified: number;
-}
-
-export interface Secret {
-  readonly value: Uint8Array;
-  readonly contentType: string;
-}
-
-export interface SecretService {
-  /** Rejects when nothing keeps passwords here. */
-  collections(): Promise<SecretCollection[]>;
-  items(collection: string): Promise<SecretItem[]>;
-  /** The items that have all of `attributes`. */
-  search(attributes: Readonly<Record<string, string>>): Promise<SecretItem[]>;
-  /** An unlocked item's secret. Whoever asks for it wipes it. */
-  read(item: string): Promise<Secret>;
-  /** Null when the user was asked to unlock the collection and said no. */
-  create(
-    collection: string,
-    item: {
-      readonly label: string;
-      readonly attributes: Readonly<Record<string, string>>;
-      readonly secret: Secret;
-    },
-  ): Promise<string | null>;
-  write(item: string, secret: Secret): Promise<void>;
-  rename(path: string, label: string): Promise<void>;
-  setAttributes(item: string, attributes: Readonly<Record<string, string>>): Promise<void>;
-  /** The rest are false when the user was asked and said no. */
-  remove(path: string): Promise<boolean>;
-  unlock(paths: readonly string[]): Promise<boolean>;
-  lock(paths: readonly string[]): Promise<boolean>;
+export interface SecretService extends SecretStore {
   /** Unlocks one with its password, and asks nobody; false when that is not
    *  its password. */
   unlockWith(keyring: PasswordTaker, collection: string, password: Uint8Array): Promise<boolean>;
-  /** Has the user choose another password for a collection. */
-  changePassword(collection: string): Promise<boolean>;
   /** Gives one another password, and asks nobody. `from` is the one that has
    *  just opened it: oo7 does not compare it when the collection is open. */
   changeWith(
@@ -98,7 +46,6 @@ export interface SecretService {
     from: Uint8Array,
     to: Uint8Array,
   ): Promise<void>;
-  dispose(): void;
 }
 
 /** The keyring a password is typed for (`knownKeyring`): no other gets it. */
@@ -375,10 +322,6 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
           keyring.name,
         );
       }),
-    async changePassword(collection) {
-      const [prompt] = await call(SECRETS_PATH, "ChangeWithPrompt", "o", [collection], INTERNAL);
-      return (await prompted(prompt)) !== null;
-    },
     dispose() {
       clearTimeout(told);
       for (const stop of stops) stop();

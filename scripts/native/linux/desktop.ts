@@ -870,6 +870,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               activationToken: () => tokens.make(),
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
+              forgetCopied: (ms) => {
+                clipboard.forget(ms);
+              },
               group: (pid, title, place, covered) => {
                 made.group(pid, title, place, covered);
               },

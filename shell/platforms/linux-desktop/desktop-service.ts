@@ -1,6 +1,6 @@
 // The desktop's side of `computer.yore.Desktop` (desktop-bus.ts).
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { number, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import {
   DESKTOP_BUS,
   DESKTOP_PATH,
@@ -15,6 +15,7 @@ import {
 } from "../../../sdk/platform/window-group.ts";
 
 const TOKEN_MS = 60_000;
+const LONGEST_COPY_S = 600;
 
 export interface DesktopFocus {
   /** The process of the window the user is in; 0 for the desktop itself. */
@@ -31,6 +32,8 @@ export interface DesktopFocus {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** What was copied last is a secret, and leaves the clipboard after `ms`. */
+  forgetCopied(ms: number): void;
   /** Asks what to run. */
   run(): void;
   /** The programs with a window here, by the ids they are known by. */
@@ -113,6 +116,16 @@ export async function serveDesktop(
                 },
               );
             return undefined;
+          },
+        },
+        ForgetCopied: {
+          in: "u",
+          out: "b",
+          async call([seconds], { sender }) {
+            const pid = await senderPid(bus, sender);
+            const mine = pid > 0 && pid === focus.focusedPid();
+            if (mine) focus.forgetCopied(Math.min(number(seconds), LONGEST_COPY_S) * 1000);
+            return [mine];
           },
         },
         Lock: {

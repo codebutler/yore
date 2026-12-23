@@ -143,8 +143,6 @@ function keeper() {
       case "ChangeWithMasterPassword":
         password = string(open(list(body[2])));
         return [];
-      case "ChangeWithPrompt":
-        return [ask(() => "/")];
       case "Prompt":
         return [];
       default:
@@ -251,9 +249,6 @@ test("what is locked is the user's to unlock, or not", async () => {
   const unlocked = secrets.unlock([LOGIN]);
   await it.answer(false);
   expect(await unlocked).toBe(false);
-  const changed = secrets.changePassword(LOGIN);
-  await it.answer(true);
-  expect(await changed).toBe(true);
   secrets.dispose();
 });
 

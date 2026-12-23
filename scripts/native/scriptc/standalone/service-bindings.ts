@@ -167,6 +167,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screensaver.ts",
     linuxOnly: true,
   },
+  // The passwords other programs keep, for the panel that shows them.
+  {
+    service: "sdk/platform/secrets.ts",
+    binding: "shell/platforms/linux-app/services/secrets.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",

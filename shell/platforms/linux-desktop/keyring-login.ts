@@ -1,14 +1,14 @@
 // What the desktop asks when a login leaves the login keyring locked: an
 // automatic login gives no password, and one that was changed since opens it
 // no more. Asked once, and not at all when the keyring holds nothing.
-import { errorText } from "../../../sdk/std/errors.ts";
+import { changeKeyringPassword, reasonOf } from "../../../sdk/platform/native/linux/keyring.ts";
+import type { SecretCollection } from "../../../sdk/platform/secrets.ts";
 import type {
   SecretAnswer,
   SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
 import type {
   PasswordTaker,
-  SecretCollection,
   SecretService,
 } from "../../../sdk/platform/native/linux/secret-service.ts";
 
@@ -30,9 +30,6 @@ export interface KeyringLogin {
   /** Tells the user what did not work. */
   readonly tell: (message: string) => void;
 }
-
-/** An error's own words, without the D-Bus names before them. */
-const reasonOf = (error: unknown): string => errorText(error).replace(/^(?:[\w.]+\.[\w.]+: )+/, "");
 
 const question = (
   words: Pick<
@@ -93,24 +90,6 @@ async function untilRight(
   }
 }
 
-/** Which of two passwords opens it after a change that failed. */
-async function holds(
-  { secrets, renewed }: KeyringLogin,
-  path: string,
-  passwords: readonly Uint8Array[],
-): Promise<Uint8Array | null> {
-  try {
-    const keyring = await renewed();
-    if (!keyring) return null;
-    // An open one takes any.
-    await secrets.lock([path]);
-    for (const each of passwords) if (await secrets.unlockWith(keyring, path, each)) return each;
-  } catch (error) {
-    console.warn("[linux-desktop] keyring:", String(error));
-  }
-  return null;
-}
-
 /** The password the keyring has now, for whoever wipes it; null when it was
  *  not unlocked. */
 export async function askAtLogin(login: KeyringLogin): Promise<Uint8Array | null> {
@@ -146,19 +125,15 @@ export async function askAtLogin(login: KeyringLogin): Promise<Uint8Array | null
     return right ? "" : message || "That is not your login password.";
   });
   if (!to) return from;
-  try {
-    await secrets.changeWith(keyring, path, from, to);
-    from.fill(0);
-    return to;
-  } catch (error) {
-    const now = await holds(login, path, [from, to]);
-    const which = !now
-      ? "It is not known which password opens it now: the next login may ask for the old one or the new one."
-      : now === to
-        ? "The new password opens it all the same, and the old one does not."
-        : "The old password still opens it, and the next login asks for it again.";
-    tell(`The password of the keyring could not be changed. ${which} ${reasonOf(error)}`);
-    for (const each of [from, to]) if (each !== now) each.fill(0);
-    return now;
-  }
+  const { opens, problem } = await changeKeyringPassword(
+    secrets,
+    keyring,
+    login.renewed,
+    path,
+    from,
+    to,
+  );
+  if (problem) tell(problem);
+  for (const each of [from, to]) if (each !== opens) each.fill(0);
+  return opens;
 }

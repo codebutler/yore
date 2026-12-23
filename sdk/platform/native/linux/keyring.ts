@@ -8,18 +8,14 @@
 // (docs/linux-desktop.md).
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { errorText } from "../../../std/errors.ts";
+import type { SecretCollection } from "../../secrets.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { busPeer } from "./bus-peer.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import type { DBusValue } from "./dbus/wire.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
-import {
-  SECRETS,
-  SECRETS_PATH,
-  type PasswordTaker,
-  type SecretCollection,
-  type SecretService,
-} from "./secret-service.ts";
+import { SECRETS, SECRETS_PATH, type PasswordTaker, type SecretService } from "./secret-service.ts";
 
 const BUS = "org.freedesktop.DBus";
 const UNIT = "oo7-daemon.service";
@@ -125,6 +121,54 @@ export async function knownKeyring(
   if (!name) return null;
   const before = await identify(name);
   return before.keyring ? { name, still: () => stillKeyring(identify, name, before) } : null;
+}
+
+/** An error's own words, without the D-Bus names before them. */
+export const reasonOf = (error: unknown): string =>
+  errorText(error).replace(/^(?:[\w.]+\.[\w.]+: )+/, "");
+
+/** Gives a collection another password; `from` has just opened it. What went
+ *  wrong is said with which of the two opens it now, and `opens` is that one:
+ *  null when it is not known. */
+export async function changeKeyringPassword(
+  secrets: Pick<SecretService, "lock" | "unlockWith" | "changeWith">,
+  keyring: PasswordTaker,
+  renewed: () => Promise<PasswordTaker | null>,
+  path: string,
+  from: Uint8Array,
+  to: Uint8Array,
+): Promise<{ readonly opens: Uint8Array | null; readonly problem: string }> {
+  try {
+    await secrets.changeWith(keyring, path, from, to);
+    return { opens: to, problem: "" };
+  } catch (error) {
+    const opens = await opening(secrets, renewed, path, [from, to]).catch((fault: unknown) => {
+      console.warn("[keyring] after a change that failed:", String(fault));
+      return null;
+    });
+    const which =
+      opens === from
+        ? "The old one still opens the keyring."
+        : opens
+          ? "The new one opens the keyring all the same, and the old one does not."
+          : "It is not known which one opens the keyring now: try the old one, then the new one.";
+    return { opens, problem: `The password could not be changed. ${which} ${reasonOf(error)}` };
+  }
+}
+
+/** Which of `passwords` opens it, as it is on the disk. */
+async function opening(
+  secrets: Pick<SecretService, "lock" | "unlockWith">,
+  renewed: () => Promise<PasswordTaker | null>,
+  path: string,
+  passwords: readonly Uint8Array[],
+): Promise<Uint8Array | null> {
+  const keyring = await renewed();
+  if (!keyring) return null;
+  // An open one takes any.
+  await secrets.lock([path]);
+  for (const each of passwords) if (await secrets.unlockWith(keyring, path, each)) return each;
+  return null;
 }
 
 /** The keyring, with what is on the disk and nothing else. oo7 is started again

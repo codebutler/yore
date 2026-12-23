@@ -111,10 +111,10 @@ test("a change that fails says which password opens it now", async () => {
   const before = await login({ gavePassword: true, typed: ["old", "new"], breaks: "before" });
   expect(before.now).toBe("old");
   expect(before.told).toEqual([
-    "The password of the keyring could not be changed. The old password still opens it, and the next login asks for it again. The disk is full",
+    "The password could not be changed. The old one still opens the keyring. The disk is full",
   ]);
   const after = await login({ gavePassword: true, typed: ["old", "new"], breaks: "after" });
-  expect([after.now, after.told[0]?.includes("The new password opens it")]).toEqual(["new", true]);
+  expect([after.now, after.told[0]?.includes("The new one opens")]).toEqual(["new", true]);
   const gone = await login({ gavePassword: true, typed: ["old", "new"], breaks: "gone" });
   expect([gone.now, gone.told[0]?.includes("It is not known which")]).toEqual([null, true]);
 });

@@ -156,7 +156,13 @@ test("a message goes to the computer that has proven itself while it waited", as
 
 test("an invitation to a room waits for the proof as a message does", async () => {
   let answer = false;
-  const store = createBuzzStore({ sendUnproven: () => Promise.resolve(answer) });
+  let asking = () => {};
+  const store = createBuzzStore({
+    sendUnproven: () => {
+      asking();
+      return Promise.resolve(answer);
+    },
+  });
   const invite = () => store.inviteToRoom("alice", { slug: "den", password: "pw" });
   const peer = (peerId: string, proven: boolean) => {
     buddy = { pubkey: "alice", peerId, proven, unproven: "", ecdhPubkey: "k" };
@@ -174,6 +180,12 @@ test("an invitation to a room waits for the proof as a message does", async () =
   answer = true;
   encrypted = () => {
     link = 8;
+  };
+  expect([await invite(), invited]).toEqual(["unreachable", ["peer-2"]]);
+  // Nor does a yes end without a word when the connection changed meanwhile.
+  peer("peer-4", false);
+  asking = () => {
+    link = 9;
   };
   expect([await invite(), invited]).toEqual(["unreachable", ["peer-2"]]);
   buddy = null;

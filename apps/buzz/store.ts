@@ -388,17 +388,23 @@ export function createBuzzStore(
   /** The computer a message to `pubkey` goes to, once it has proven to be
    *  theirs or the user has said to send it all the same; null while neither. */
   async function whereTo(pubkey: string): Promise<string | null> {
+    return (await reach(pubkey)).peerId;
+  }
+  /** That computer, or whether there is none because the user said no. */
+  async function reach(pubkey: string): Promise<{ peerId: string | null; refused: boolean }> {
+    let refused = false;
     const first = findPeerByPubkey(pubkey);
     if (!first || !agreed.given(first, pubkey)) await whenProven(pubkey);
     const asked = findPeerByPubkey(pubkey);
-    if (asked && !mayReach(pubkey, asked)) await agreed.ask(asked, pubkey);
+    if (asked && !mayReach(pubkey, asked)) refused = !(await agreed.ask(asked, pubkey));
     const peerId = findPeerByPubkey(pubkey);
-    return peerId && mayReach(pubkey, peerId) ? peerId : null;
+    if (peerId && mayReach(pubkey, peerId)) return { peerId, refused: false };
+    return { peerId: null, refused };
   }
 
   const inviteToRoom: BuzzStore["inviteToRoom"] = async (pubkey, { slug, password }) => {
-    const peerId = await whereTo(pubkey);
-    if (!peerId) return findPeerByPubkey(pubkey) ? "declined" : "unreachable";
+    const { peerId, refused } = await reach(pubkey);
+    if (!peerId) return refused && findPeerByPubkey(pubkey) ? "declined" : "unreachable";
     const link = lobbyLinkOf(peerId);
     const their = getRoster().find((rec) => rec.peerId === peerId && rec.pubkey === pubkey);
     if (!their?.ecdhPubkey) return "no-key";

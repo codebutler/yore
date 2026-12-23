@@ -89,6 +89,14 @@ key with every combination of modifiers on the real session and compares. A key
 missing from the list fails it, and so does one too many, because a key let
 through for no reason is a Save that opens the browser's dialog.
 
+That fix made Page wrong in the other direction. The same list let its Undo
+through to the page, and Page's program answers Undo itself. A review of the
+change found it. Close Find, press Undo once, and three letters went. The
+checks had compared Page's text with workers on and off and seen no difference,
+because a document just opened does not show it, and neither does a doubled
+Select All or Copy. Counting the actions instead of comparing the text showed
+it at once. In Page those chords now belong to the program alone.
+
 ## One space in a hundred and sixty
 
 Plain words were clean. A round of code was not: one space gone out of 160
@@ -142,5 +150,7 @@ shared now.
 - **A default for "not in the table" should be the harmless one.** The
   unknown handler got the largest set of keys when it should have got the
   smallest.
+- **Count the actions, not only the result.** Selecting everything twice
+  looks exactly like selecting it once.
 - **Read all of the output.** The rows that said the fix was half done were
   printed right under the ones that said it worked.

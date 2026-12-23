@@ -140,6 +140,81 @@ test("a program starts in a process of its own, with the file, the display and a
   expect(registered.size).toBe(0);
 });
 
+test("a file's name reaches the program as it is, on every release of systemd", async () => {
+  for (const release of [252, 257]) {
+    const data = folder();
+    const runtime = folder();
+    mkdirSync(join(runtime, "systemd/private"), { recursive: true });
+    const said = join(data, "said");
+    write(
+      data,
+      "note.desktop",
+      entryText({ Name: "Note", Exec: "note %f", MimeType: "text/plain;" }),
+    );
+    const script = (name: string, body: string) => {
+      writeFileSync(join(data, name), `#!/bin/sh\n${body}\n`);
+      chmodSync(join(data, name), 0o755);
+    };
+    script("note", "true");
+    script(
+      "systemd-run",
+      `[ "$1" = --version ] && { echo "systemd ${String(release)} (x)"; exit; }
+printf '%s\\n' "$@" > "${said}.new"; mv "${said}.new" "${said}"`,
+    );
+    const programs = startLinuxPrograms({
+      dataFolders: [data],
+      environment: () => ({ PATH: `${data}:/usr/bin:/bin`, XDG_RUNTIME_DIR: runtime }),
+      activationToken: () => "",
+      register() {},
+      unregister() {},
+    });
+    await programs.start("note", { files: ["/tmp/${HOME} $x.txt"] });
+    for (let i = 0; i < 200 && !existsSync(said); i++) await Bun.sleep(10);
+    const args = readFileSync(said, "utf8").trim().split("\n");
+    expect(args.slice(-3)).toEqual(["--", join(data, "note"), "/tmp/${HOME} $x.txt"]);
+    // An option it does not know would start nothing.
+    expect(args.includes("--expand-environment=no")).toBe(release >= 254);
+    programs.dispose();
+  }
+});
+
+test("the programs of a session are told to end, and are waited for", async () => {
+  const data = folder();
+  const runtime = folder();
+  const said = join(data, "said");
+  const script = (name: string, body: string) => {
+    writeFileSync(join(data, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(data, name), 0o755);
+  };
+  write(data, "idle.desktop", entryText({ Name: "Idle", Exec: "idle" }));
+  script(
+    "idle",
+    `trap 'sleep 0.2; echo ended > "${said}"; exit' TERM
+echo ready > "${said}.ready"
+while :; do sleep 0.05; done`,
+  );
+  const programs = startLinuxPrograms({
+    dataFolders: [data],
+    environment: () => ({ PATH: `${data}:/usr/bin:/bin`, XDG_RUNTIME_DIR: runtime }),
+    activationToken: () => "",
+    register() {},
+    unregister() {},
+  });
+  await programs.start("idle");
+  for (let i = 0; i < 200 && !existsSync(`${said}.ready`); i++) await Bun.sleep(10);
+  await programs.stopAll(true);
+  expect(readFileSync(said, "utf8")).toBe("ended\n");
+
+  // The service manager also knows those that programs started.
+  mkdirSync(join(runtime, "systemd/private"), { recursive: true });
+  script("systemctl", `echo "$@" > "${said}"`);
+  await programs.stopAll(false);
+  expect(readFileSync(said, "utf8")).toBe("ended\n");
+  await programs.stopAll(true);
+  expect(readFileSync(said, "utf8")).toBe("--user stop app-yore-*.scope\n");
+  programs.dispose();
+});
+
 test("an address goes to the user's own program for its scheme, whichever is asked", async () => {
   const bin = folder();
   const data = folder();

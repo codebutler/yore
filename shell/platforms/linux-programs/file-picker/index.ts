@@ -24,6 +24,8 @@ export interface PickRequest {
 
 export function create() {
   const open = new Map<string, AbortController>();
+  /** Cancelled before they were asked: the two calls may cross. */
+  const cancelled = new Set<string>();
 
   async function pick(request: PickRequest, signal: AbortSignal): Promise<string[] | null> {
     const { mode, title, okLabel, folder, name, filters } = request;
@@ -79,6 +81,7 @@ export function create() {
       open.clear();
     },
     async choose(request: PickRequest): Promise<string[] | null> {
+      if (cancelled.delete(request.id)) return null;
       const ended = new AbortController();
       open.get(request.id)?.abort();
       open.set(request.id, ended);
@@ -95,7 +98,9 @@ export function create() {
       }
     },
     cancel(id: string) {
-      open.get(id)?.abort();
+      const asked = open.get(id);
+      if (asked) asked.abort();
+      else cancelled.add(id);
     },
   };
 }

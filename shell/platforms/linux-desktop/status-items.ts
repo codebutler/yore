@@ -25,6 +25,8 @@ const ITEM = "org.kde.StatusNotifierItem";
 const MENU = "com.canonical.dbusmenu";
 /** The size a tray glyph is drawn from. */
 const GLYPH = 32;
+/** The changes a program says in one go are read together. */
+const MENU_MS = 50;
 
 /** The picture of an `a(iiay)` (big-endian ARGB) nearest above the glyph's
  *  size, else the largest. */
@@ -135,30 +137,68 @@ export async function serveStatusItems(
           console.warn(`[tray] ${key} did not take ${member}:`, String(error));
         });
     };
-    const readMenu = async () => {
-      if (!menuPath) return;
-      const menu = { destination: address.name, path: menuPath, interface: MENU };
-      const activate = (row: number) => {
-        bus
-          .call({
-            ...menu,
-            member: "Event",
-            signature: "isvu",
-            body: [row, "clicked", new Variant("i", 0), Math.floor(Date.now() / 1000) >>> 0],
-          })
-          .catch((error: unknown) => {
-            console.warn(`[tray] ${key}'s menu did not answer:`, String(error));
-          });
-      };
-      // Some fill the menu only when it is about to be shown.
-      await bus.call({ ...menu, member: "AboutToShow", signature: "i", body: [0] }).catch(() => {});
-      const [, layout] = await bus.call({
-        ...menu,
-        member: "GetLayout",
-        signature: "iias",
-        body: [0, -1, []],
+    /** The same one for as long as the icon is there: it may be open. */
+    const menu = new Menu().onOpen(() => {
+      aboutToShow()
+        .then((changed) => {
+          if (changed) menuAgain();
+        })
+        .catch(() => {});
+    });
+    let drawn = "";
+    const callMenu = (member: string, signature: string, body: readonly DBusValue[]) =>
+      bus.call({
+        destination: address.name,
+        path: menuPath,
+        interface: MENU,
+        member,
+        signature,
+        body,
       });
-      if (items.has(key) && iconById(id)) patchIcon(id, { menu: menuOfLayout(layout, activate) });
+    /** Some fill the menu only when it is about to be shown. Whether it
+     *  changed for that. */
+    const aboutToShow = async () => {
+      const [changed] = await callMenu("AboutToShow", "i", [0]);
+      return changed === true;
+    };
+    const activate = (row: number) => {
+      callMenu("Event", "isvu", [
+        row,
+        "clicked",
+        new Variant("i", 0),
+        Math.floor(Date.now() / 1000) >>> 0,
+      ]).catch((error: unknown) => {
+        console.warn(`[tray] ${key}'s menu did not answer:`, String(error));
+      });
+    };
+    const readMenu = async () => {
+      const path = menuPath;
+      if (!path) return;
+      const [, layout] = await callMenu("GetLayout", "iias", [0, -1, []]);
+      const icon = iconById(id);
+      if (!items.has(key) || !icon || path !== menuPath) return;
+      const now = JSON.stringify(layout, (_key, value: unknown) =>
+        value instanceof Map ? [...value] : typeof value === "bigint" ? String(value) : value,
+      );
+      // One that is open is not drawn again for nothing.
+      if (now !== drawn) menu.replaceItems(menuOfLayout(layout, activate).items().slice());
+      drawn = now;
+      if (icon.spec.get().menu !== menu) patchIcon(id, { menu });
+    };
+    let stale = false;
+    let reading: Promise<void> | null = null;
+    /** Reads it after a change. Never tells the program that it is about to be
+     *  shown: one that changes it for that would be asked again without end. */
+    const menuAgain = () => {
+      stale = true;
+      reading ??= (async () => {
+        while (stale && items.has(key)) {
+          await new Promise((resolve) => setTimeout(resolve, MENU_MS));
+          stale = false;
+          await readMenu().catch(() => {});
+        }
+        reading = null;
+      })();
     };
     const picture = async (item: Properties): Promise<StatusPicture | null> => {
       const urgent = item["Status"] === "NeedsAttention";
@@ -204,7 +244,10 @@ export async function serveStatusItems(
             },
       );
       if (menuPath) {
-        if (fresh || menuMoved) await readMenu();
+        if (fresh || menuMoved) {
+          await aboutToShow().catch(() => false);
+          await readMenu();
+        }
       } else
         setHandler(id, "contextMenu", (at) => {
           call("ContextMenu", "ii", [at.x | 0, at.y | 0]);
@@ -220,12 +263,11 @@ export async function serveStatusItems(
         });
       }, 20);
     };
-    const menuAgain = () => {
-      readMenu().catch(() => {});
-    };
     const stops = [
       bus.subscribe({ sender: address.name, path: address.path, interface: ITEM }, again),
-      bus.subscribe({ sender: address.name, interface: MENU }, menuAgain),
+      bus.subscribe({ sender: address.name, interface: MENU }, ({ path }) => {
+        if (path === menuPath) menuAgain();
+      }),
     ];
     items.set(key, {
       owner: sender,

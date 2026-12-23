@@ -1,0 +1,133 @@
+import { expect, test } from "bun:test";
+import type { ReadSignal } from "../../../sdk/std/signal.ts";
+import { createSessionEnd, type OpenWindow } from "./session-end.ts";
+
+const window = (id: number, label: string, more: Partial<OpenWindow> = {}): OpenWindow => ({
+  id,
+  pid: id * 100,
+  label,
+  own: false,
+  child: false,
+  ...more,
+});
+
+function setUp(open: OpenWindow[], options: { readonly graceMs?: number } = {}) {
+  const log: string[] = [];
+  const running = new Set(open.map((each) => each.pid));
+  const asked: {
+    readonly programs: ReadSignal<readonly string[]>;
+    readonly gone: AbortSignal;
+    answer(go: boolean): void;
+  }[] = [];
+  /** A window goes, and its program with it. */
+  const shut = (id: number) => {
+    const at = open.findIndex((each) => each.id === id);
+    const [gone] = open.splice(at, 1);
+    if (gone) running.delete(gone.pid);
+  };
+  const end = createSessionEnd({
+    windows: () => [...open],
+    close: (id) => void log.push(`close ${String(id)}`),
+    quit: (pid) => void log.push(`quit ${String(pid)}`),
+    isRunning: (pid) => running.has(pid),
+    stopPrograms() {
+      log.push("stop");
+      return Promise.resolve();
+    },
+    ask: (purpose, programs, gone) =>
+      new Promise((answer) => {
+        log.push(`ask ${purpose}`);
+        asked.push({ programs, gone, answer });
+      }),
+    end: (how) => void log.push(`end ${how}`),
+    graceMs: options.graceMs ?? 20,
+    lookMs: 1,
+  });
+  return { log, asked, shut, open, running, end };
+}
+
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 400 && !done(); i++) await Bun.sleep(5);
+  expect(done()).toBe(true);
+};
+
+test("every program is asked to close, and the session ends once they have", async () => {
+  const rig = setUp(
+    [
+      window(1, "Text", { own: true, pid: 100 }),
+      window(2, "Text", { own: true, pid: 100 }),
+      window(3, "Firefox"),
+      window(4, "Firefox", { child: true, pid: 300 }),
+    ],
+    { graceMs: 5000 },
+  );
+  const done = rig.end.ask("logoff");
+  // Yore's quits as a whole; a dialog is not closed for its program.
+  expect(rig.log).toEqual(["close 3", "quit 100"]);
+  expect(rig.end.ending()).toBe(true);
+  rig.shut(3);
+  rig.shut(4);
+  rig.open.length = 0;
+  await Bun.sleep(20);
+  // Text's windows are gone, but it still writes.
+  expect(rig.log).not.toContain("stop");
+  rig.running.clear();
+  await done;
+  expect(rig.log.slice(2)).toEqual(["stop", "end logoff"]);
+});
+
+test("those that stay open are named, and the user may do without them", async () => {
+  const { end, asked, shut, log } = setUp([
+    window(1, "Text", { own: true }),
+    window(2, "Gimp"),
+    window(3, "Gimp"),
+  ]);
+  const done = end.ask("restart");
+  await until(() => asked.length === 1);
+  const [question] = asked;
+  expect(question?.programs.get()).toEqual(["Text", "Gimp"]);
+  shut(1);
+  await until(() => question?.programs.get().length === 1);
+  expect(log).not.toContain("stop");
+  question?.answer(true);
+  await done;
+  expect(log.slice(-3)).toEqual(["ask restart", "stop", "end restart"]);
+});
+
+test("the question goes away when the last program closes", async () => {
+  const { end, asked, shut, log } = setUp([window(1, "Gimp")]);
+  const done = end.ask("logoff");
+  await until(() => asked.length === 1);
+  shut(1);
+  await done;
+  expect(asked[0]?.gone.aborted).toBe(true);
+  expect(log.at(-1)).toBe("end logoff");
+});
+
+test("Cancel leaves the session, and what is open in it, as it is", async () => {
+  const { end, asked, log } = setUp([window(1, "Gimp")]);
+  const done = end.ask("logoff");
+  await until(() => asked.length === 1);
+  asked[0]?.answer(false);
+  await done;
+  expect(log).toEqual(["close 1", "ask logoff"]);
+  expect(end.ending()).toBe(false);
+  // It may be asked again.
+  const again = end.ask("restart");
+  await until(() => asked.length === 2);
+  asked[1]?.answer(true);
+  await again;
+  expect(log.at(-1)).toBe("end restart");
+});
+
+test("an end nobody asked for asks nobody, and does not wait for an answer", async () => {
+  const { end, asked, log } = setUp([window(1, "Gimp")]);
+  const waiting = end.ask("restart");
+  await until(() => asked.length === 1);
+  await end.now("logoff");
+  await waiting;
+  expect(asked[0]?.gone.aborted).toBe(true);
+  expect(log).toEqual(["close 1", "ask restart", "stop", "end logoff"]);
+  await end.now("fault");
+  expect(log).toHaveLength(4);
+});

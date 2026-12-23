@@ -152,6 +152,7 @@ function rig() {
       allowHold: (id) => pointing.push(`${String(id)} may hold`),
       key: nothing,
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
+      close: (id) => calls.push(`asked ${String(id)} to close`),
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
@@ -1078,4 +1079,24 @@ test("a window pulled by its left or top edge keeps the others where they are", 
   pull({ top: -20, height: 120 }, { x: 0, y: -1 });
   draw(1, 150, 120);
   expect(shown()).toBe("150x120 at -50,-20, 150x120 bottom left");
+});
+
+test("the open windows are told with whose they are, and can be asked to close", async () => {
+  const { clients, appear, dialog, make, calls, say } = rig();
+  appear(1);
+  say({ type: "app-id", id: 1, appId: "computer.yore.Text" });
+  appear(2, 7);
+  await make();
+  dialog(3, 2, false, "org.gimp");
+  await make();
+  // One whose window is not made yet is none the user knows of.
+  appear(4, 9);
+  expect(clients.windows().map(({ id, pid, own, child }) => [id, pid, own, child])).toEqual([
+    [1, 1, true, false],
+    [2, 7, false, false],
+    [3, 1, false, true],
+  ]);
+  expect(clients.windows()[1]?.label).toBe("Program");
+  clients.close(2);
+  expect(calls.at(-1)).toBe("asked 2 to close");
 });

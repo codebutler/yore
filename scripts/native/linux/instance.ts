@@ -2,7 +2,7 @@
 // and a later launch hands it what to open and exits (yore-launch.c, before
 // any runtime starts). SIGTERM (a session ending) is a quit, so documents ask
 // to be saved.
-import { chmodSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Server } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,7 +76,7 @@ export async function openAppInstance(
   const path = runtime === null ? null : join(runtime, "yore/apps", `${id}.sock`);
   if (path !== null) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    server = await listen(path, launch);
+    server = await alone(`${path}.lock`, () => listen(path, launch));
   }
   const terminate = () => {
     if (app) void app.quit();
@@ -112,9 +112,59 @@ function answers(path: string): Promise<boolean> {
   });
 }
 
+/** How long a launch may take to look for another before the next goes on. */
+const LOCK_MS = 2000;
+let locks = 0;
+
+/** Whether process `pid` is there, another user's included. */
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code === "EPERM";
+  }
+};
+
+/** Runs `work` while no other launch runs its own. The lock is a file that
+ *  names its process, made whole by a link: one a killed launch left counts
+ *  for nothing. */
+async function alone<T>(lock: string, work: () => Promise<T>): Promise<T> {
+  const mine = `${lock}.${String(process.pid)}.${String(++locks)}`;
+  writeFileSync(mine, String(process.pid));
+  try {
+    const late = performance.now() + LOCK_MS;
+    for (;;) {
+      try {
+        linkSync(mine, lock);
+        break;
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== "EEXIST") throw error;
+      }
+      let holder = 0;
+      try {
+        holder = Number(readFileSync(lock, "utf8"));
+      } catch {
+        // Just let go of.
+        continue;
+      }
+      if (performance.now() > late || !isRunning(holder)) rmSync(lock, { force: true });
+      else await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    try {
+      return await work();
+    } finally {
+      rmSync(lock, { force: true });
+    }
+  } finally {
+    rmSync(mine, { force: true });
+  }
+}
+
 /** Listens at `path`, taking over the socket a killed process left. Null when
  *  another process answers there (two launches at once): this one then runs
- *  beside it. */
+ *  beside it. Only one launch at a time may do this: two would both find a
+ *  dead socket, and the later remove the other's new one. */
 async function listen(
   path: string,
   launch: (requests: readonly NativeOpenRequest[], token: string) => void,

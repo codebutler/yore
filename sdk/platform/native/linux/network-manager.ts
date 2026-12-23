@@ -116,6 +116,27 @@ export function readNetwork(
   };
 }
 
+type Settings = Map<DBusValue, DBusValue>;
+
+/** Connection `saved` with another password, to be added beside it: what else
+ *  the user set for it (addresses, DNS, a proxy) stays. How it is secured is
+ *  read anew from the access point. */
+export function withPassword(saved: DBusValue | undefined, password: string): Settings {
+  const settings: Settings = new Map(
+    saved instanceof Map ? (saved as ReadonlyMap<DBusValue, DBusValue>) : [],
+  );
+  settings.delete("802-1x");
+  const about = settings.get("connection");
+  if (about instanceof Map) {
+    const own = new Map(about as ReadonlyMap<DBusValue, DBusValue>);
+    // Its own identity and past.
+    for (const key of ["uuid", "timestamp"]) own.delete(key);
+    settings.set("connection", own);
+  }
+  settings.set("802-11-wireless-security", new Map([["psk", new Variant("s", password)]]));
+  return settings;
+}
+
 export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { dispose(): void } {
   const listeners = new Set<() => void>();
   let objects: ManagedObjects = new Map();
@@ -229,15 +250,17 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
         await done;
         return;
       }
-      if (known) await call(known.path, SETTING, "Delete");
-      const settings = new Map<DBusValue, DBusValue>();
-      if (password !== undefined)
-        settings.set("802-11-wireless-security", new Map([["psk", new Variant("s", password)]]));
-      const [made] = await call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [
-        settings,
-        device,
-        point,
-      ]);
+      // One that cannot be read is no reason not to join.
+      const [kept] = known ? await call(known.path, SETTING, "GetSettings").catch(() => []) : [];
+      const add = (settings: Settings) =>
+        call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [settings, device, point]);
+      const plain = password === undefined ? new Map() : withPassword(undefined, password);
+      const [made] =
+        kept instanceof Map && password !== undefined
+          ? // Settings it does not take back are not worth a network that
+            // cannot be joined.
+            await add(withPassword(kept, password)).catch(() => add(plain))
+          : await add(plain);
       try {
         await done;
       } catch (error) {
@@ -245,6 +268,11 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
         await call(text(made), SETTING, "Delete").catch(() => {});
         throw error;
       }
+      // Only now: a wrong password would have lost it.
+      if (known)
+        await call(known.path, SETTING, "Delete").catch((error: unknown) => {
+          console.warn(`[network] the old connection to ${network} stays:`, String(error));
+        });
     },
     async setConnected(name, connected) {
       const device = devicePath((each) => each["Interface"] === name);

@@ -14,10 +14,34 @@ export interface LoginSession {
   dispose(): void;
 }
 
+/** The session's object, "" when logind knows of none. Started outside its
+ *  session (a user's service) or without its id, a program is still in the
+ *  one on the user's screen, which "auto" is. */
+async function sessionPath(bus: DBusConnection, id: string): Promise<string> {
+  let why: unknown;
+  for (const each of new Set([id || "auto", "auto"]))
+    try {
+      const [found] = await bus.call({
+        destination: LOGIN,
+        path: MANAGER,
+        interface: `${LOGIN}.Manager`,
+        member: "GetSession",
+        signature: "s",
+        body: [each],
+      });
+      return text(found);
+    } catch (error) {
+      why = error;
+    }
+  console.warn("[login] no session to follow:", String(why));
+  return "";
+}
+
+/** Without a session it still locks before the computer sleeps. */
 export async function followLoginSession(
   bus: DBusConnection,
   options: {
-    /** The session's id (`XDG_SESSION_ID`). */
+    /** The session's id (`XDG_SESSION_ID`), "" when it is not known. */
     readonly id: string;
     readonly lock: () => void;
     readonly unlock: () => void;
@@ -25,15 +49,7 @@ export async function followLoginSession(
     readonly sleeping: () => Promise<void>;
   },
 ): Promise<LoginSession> {
-  const [found] = await bus.call({
-    destination: LOGIN,
-    path: MANAGER,
-    interface: `${LOGIN}.Manager`,
-    member: "GetSession",
-    signature: "s",
-    body: [options.id],
-  });
-  const path = text(found);
+  const path = await sessionPath(bus, options.id);
   // logind lets the computer sleep when this process ends. (A lock it hands
   // out itself is an open file, which its own tool holds for us.)
   let held: ChildProcess | null = null;
@@ -58,8 +74,13 @@ export async function followLoginSession(
   };
   const session = { sender: LOGIN, path, interface: `${LOGIN}.Session` };
   const stops = [
-    bus.subscribe({ ...session, member: "Lock" }, options.lock),
-    bus.subscribe({ ...session, member: "Unlock" }, options.unlock),
+    // With no session these would hear every other one's.
+    ...(path
+      ? [
+          bus.subscribe({ ...session, member: "Lock" }, options.lock),
+          bus.subscribe({ ...session, member: "Unlock" }, options.unlock),
+        ]
+      : []),
     bus.subscribe(
       { sender: LOGIN, path: MANAGER, interface: `${LOGIN}.Manager`, member: "PrepareForSleep" },
       ({ body }) => {
@@ -71,6 +92,7 @@ export async function followLoginSession(
   hold();
   return {
     setLocked(locked) {
+      if (!path) return;
       bus
         .call({
           destination: LOGIN,

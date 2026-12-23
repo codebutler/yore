@@ -1829,6 +1829,7 @@ export class SkiaRichText {
       },
       {
         page,
+        pictures: true,
         check: () => {
           this.#check();
         },

@@ -3,10 +3,18 @@
 // widget's print, a text or a sheet says how it draws (`PagedPicture`); this
 // cuts it into pages and draws each. Text stays text, to be selected and
 // searched, and shapes stay shapes; a kit that writes no PDF (CanvasKit, or a
-// library built without it) is refused, never given pictures of pages.
+// library built without it) is refused, unless pictures of the pages will do
+// (`pictures`: a rich document on the browser's Skia desktop).
 
 import type { SkiaApi, SkiaCanvas, SkiaPdfFile, SkiaPicture } from "./skia-api.ts";
-import { pageGeometry, pdfPageSlices, type PdfPageSetup } from "./pdf-image-pages.ts";
+import { encodePixels } from "../pixel-encoding.ts";
+import {
+  pageGeometry,
+  pdfFromImagePages,
+  pdfPageSlices,
+  type PdfImagePage,
+  type PdfPageSetup,
+} from "./pdf-image-pages.ts";
 
 /** A vertical span, CSS px from the document's top. */
 export interface PageSpan {
@@ -42,6 +50,8 @@ export interface DocumentPagesOptions {
   readonly check?: () => void;
   /** Runs one draw; a document whose geometry can be late waits here. */
   readonly drawing?: (draw: () => void) => Promise<void>;
+  /** A kit that writes no PDF makes one of pictures of the pages. */
+  readonly pictures?: boolean;
 }
 
 /** Pages are cut at half CSS px: 192 to the inch at the natural size. */
@@ -77,7 +87,51 @@ export async function pdfOfPicture(
     top: top / SCALE,
     bottom: (top + Math.max(1, height)) / SCALE,
   }));
+  if (!kit.MakePdf && options.pictures) return picturedPages(kit, picture, spans, options);
   return writtenPages(kit, makePdf(kit, options.title), picture, spans, options);
+}
+
+async function picturedPages(
+  kit: SkiaApi,
+  picture: PagedPicture,
+  spans: readonly PageSpan[],
+  options: DocumentPagesOptions,
+): Promise<Uint8Array> {
+  const width = Math.max(1, Math.ceil(picture.width * SCALE));
+  const pages: PdfImagePage[] = [];
+  for (const visible of spans) {
+    await nextTask();
+    const height = Math.max(1, Math.round((visible.bottom - visible.top) * SCALE));
+    const surface = kit.MakeSurface(width, height);
+    if (!surface) throw new Error("PDF export could not make a page to draw on");
+    try {
+      const canvas = surface.getCanvas();
+      canvas.scale(SCALE, SCALE);
+      canvas.translate(0, -visible.top);
+      await drawnWhole(picture, visible, options, () => {
+        canvas.clear(kit.WHITE);
+        picture.draw(canvas, visible);
+      });
+      surface.flush();
+      const pixels = canvas.readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
+      if (!(pixels instanceof Uint8Array)) throw new Error("A page could not be read");
+      // (By the host: the browser's kit is built without a JPEG encoder.)
+      const jpeg = await encodePixels(
+        { width, height, data: new Uint8ClampedArray(pixels) },
+        { type: "image/jpeg", quality: 0.92 },
+      );
+      pages.push({ jpeg: new Uint8Array(await jpeg.arrayBuffer()), width, height });
+    } finally {
+      surface.dispose();
+    }
+  }
+  return pdfFromImagePages(pages, options.page);
 }
 
 /** Draws `visible` with `draw` until all of it is there. */

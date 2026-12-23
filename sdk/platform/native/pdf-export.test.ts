@@ -11,6 +11,8 @@ import type { PrintableSheet, PrintableSheetCell } from "../printable-sheet.ts";
 import type { SkiaApi } from "../renderer/skia-api.ts";
 import { SkiaText } from "../renderer/skia-text.ts";
 import { bindWorkerHost } from "../worker-host.ts";
+import { pdfOfPicture } from "../renderer/document-pages.ts";
+import { bindPixelEncodingHost } from "../pixel-encoding.ts";
 import { createNativePdfExport } from "./pdf-export.ts";
 import { createNativeSkia } from "./skia/ffi.ts";
 import { nativeWorkerHost } from "./worker-host.ts";
@@ -22,11 +24,11 @@ const shots = process.env.YORE_PDF_SHOTS;
 const releases: (() => void | Promise<void>)[] = [];
 let engine: ReturnType<typeof createPdfiumEngine>;
 let exporter: ReturnType<typeof createNativePdfExport>;
+let kit: SkiaApi;
 beforeAll(async () => {
   releases.push(bindWorkerHost(nativeWorkerHost));
   engine = createPdfiumEngine();
   releases.push(() => engine.dispose());
-  let kit: SkiaApi;
   if (library) {
     const owner = createNativeSkia(library);
     releases.push(() => {
@@ -70,6 +72,40 @@ test.skipIf(library !== undefined)("a renderer without PDF is refused, in words"
   expect(exporter.sheet({ cells: { A1: { v: 1 } } })).rejects.toThrow(refused);
   expect(exporter.imageSources([])).rejects.toThrow(refused);
 });
+
+test.skipIf(library !== undefined)(
+  "a rich document on the browser's Skia desktop is pictures of its pages",
+  async () => {
+    // (What the browser's encoder is asked for; its bytes are not looked at.)
+    const asked: number[] = [];
+    releases.push(
+      bindPixelEncodingHost({
+        encodePixels: ({ width, height, data }, { type }) => {
+          expect(type).toBe("image/jpeg");
+          expect(data.length).toBe(width * height * 4);
+          asked.push(data[3] ?? 0);
+          return Promise.resolve(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]));
+        },
+      }),
+    );
+    const pdf = await pdfOfPicture(
+      kit,
+      {
+        width: 400,
+        height: 1200,
+        draw(canvas) {
+          canvas.drawRect(kit.XYWHRect(0, 0, 400, 1200), new kit.Paint());
+        },
+      },
+      { pictures: true },
+    );
+    const document = await open(new Blob([pdf.slice()]), "pictures");
+    expect(asked.length).toBeGreaterThan(1);
+    // White paper, not nothing.
+    expect(asked).toEqual(asked.map(() => 255));
+    expect(document.pageSizes).toHaveLength(asked.length);
+  },
+);
 
 nativeTest(
   "a page of text holds 48 whole lines",

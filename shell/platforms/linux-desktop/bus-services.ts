@@ -32,7 +32,7 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
-import { followCameraUse, processLabel } from "../../../sdk/platform/native/linux/camera-use.ts";
+import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
@@ -334,14 +334,12 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   showWatching(ended.signal, watchers);
   try {
     own(
-      followCameraUse((pids) => {
-        Promise.all(pids.map((pid) => processLabel(pid, (each) => options.programOf(each)))).then(
-          (names) => {
-            watchers.set([...new Set(names)]);
-          },
-          () => {},
-        );
-      }),
+      followCameraUse(
+        (programs) => {
+          watchers.set(programs);
+        },
+        (pid) => options.programOf(pid),
+      ),
     );
   } catch (error) {
     console.warn("[linux-desktop] who uses a camera is not known:", String(error));

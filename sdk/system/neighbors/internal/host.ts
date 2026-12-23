@@ -70,7 +70,6 @@ interface ReqPayload {
 }
 
 type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
-const busy: HostResp = { ok: false, error: "EBUSY" };
 
 // A userFS record as returned by vfs stat/list (see sdk/system/files/internal/user-fs.js's
 // "Record shape" comment) — only the fields this module reads/forwards.
@@ -121,9 +120,12 @@ export function start() {
   unsubLeave = onPeerLeave((peerId) => {
     watches.purgePeer(peerId);
     thumbnails.forget(peerId);
+    reads.forget(peerId);
   });
   unsubEnabled = sharingEnabledProp.on((enabled) => {
-    if (!enabled) clearPushState();
+    if (enabled) return;
+    clearPushState();
+    reads.clear();
   });
   unsubShared = sharedPathsProp.on(() => {
     watches.clear();
@@ -140,6 +142,7 @@ export function stop() {
   unsubVfs = unsubLeave = unsubEnabled = unsubShared = null;
   clearPushState();
   thumbnails.clear();
+  reads.clear();
   // Trystero's makeAction doesn't expose an unbind; the lobby tearing
   // down the room invalidates the handlers, so we just flip the flag.
 }
@@ -201,6 +204,16 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
+    if (payload.kind === KIND_READ || payload.kind === KIND_BYTES) {
+      const work = () =>
+        payload.kind === KIND_READ ? doRead(remotePath) : doBytes(remotePath, payload.payload);
+      const answer = await reads.take(who, peerKey(peerId), () => whileShared(remotePath, work));
+      if (answer === "busy") respond({ ok: false, error: "EBUSY" });
+      else if (answer === "ended") respond({ ok: false, error: "EOFFLINE" });
+      else if (answer !== "left") respond(answer);
+      return;
+    }
+
     const shared = await getSharedPaths();
 
     switch (payload.kind) {
@@ -214,16 +227,6 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
       case KIND_STAT: {
         respond(await doStat(remotePath, shared));
-        return;
-      }
-      case KIND_READ: {
-        respond((await reads.take(who, () => doRead(remotePath, shared))) ?? busy);
-        return;
-      }
-      case KIND_BYTES: {
-        respond(
-          (await reads.take(who, () => doBytes(remotePath, payload.payload, shared))) ?? busy,
-        );
         return;
       }
       case KIND_WRITE: {
@@ -266,6 +269,20 @@ async function readableFile(
   if (!seen.ok) return seen;
   const file = (await vfsStat(home() + remotePath)) as HostFile | null;
   return file ? { ok: true, file } : { ok: false, error: "ENOENT" };
+}
+
+/** What `work` comes to, if a neighbor may read what is at `remotePath` both
+ *  when it begins and when it is done: a request may have waited for its
+ *  turn, and a file takes a while to read. */
+async function whileShared(remotePath: string, work: () => Promise<HostResp>): Promise<HostResp> {
+  const refused = async (): Promise<HostResp | null> => {
+    if (!(await getSharingEnabled())) return { ok: false, error: "EOFFLINE" };
+    return isVisible(remotePath, await getSharedPaths()) ? null : { ok: false, error: "ENOENT" };
+  };
+  const before = await refused();
+  if (before) return before;
+  const answer = await work();
+  return (await refused()) ?? answer;
 }
 
 function peerKey(peerId: string | typeof SELF) {
@@ -391,8 +408,7 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
   return { ok: true, data: sanitizeEntry(s, home().length) };
 }
 
-async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
+async function doRead(remotePath: string): Promise<HostResp> {
   let s: FileEntry | null;
   try {
     s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
@@ -435,7 +451,7 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
 
 // Part of a file, for a peer that needs no more of it (the start, which tells
 // its type) or reads it as one.
-async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths): Promise<HostResp> {
+async function doBytes(remotePath: string, asked: unknown): Promise<HostResp> {
   const { at, count } = (asked && typeof asked === "object" ? asked : {}) as {
     at?: unknown;
     count?: unknown;
@@ -450,7 +466,6 @@ async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths):
     count > MAX_PART_BYTES
   )
     return { ok: false, error: "EINVAL" };
-  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
   const entry = (await vfsStat(toLocal(remotePath)).catch(() => null)) as FileEntry | null;
   if (!entry) return { ok: false, error: "ENOENT" };
   if (entry.type === "folder") return { ok: false, error: "EISDIR" };

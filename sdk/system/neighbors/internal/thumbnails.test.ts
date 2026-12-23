@@ -114,6 +114,9 @@ const square = (px: number): CanvasPixels => ({
 let drawn: ThumbnailSource[] = [];
 let trusted: boolean[] = [];
 let drawing: (() => Promise<unknown>) | null = null;
+/** The files whose bytes were asked for, and what holds that up. */
+let opened: string[] = [];
+let reading: (() => Promise<unknown>) | null = null;
 let atOnce = 0;
 let most = 0;
 let length = 40;
@@ -126,7 +129,16 @@ beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "yore-thumbnails-"));
   vfs = createNativeVfs({ rootDirectory: folder, catalog: [] });
   await vfs.init();
-  undo.push(bindFileSystem(vfs));
+  undo.push(
+    bindFileSystem({
+      ...vfs,
+      async openReadSource(path) {
+        opened.push(path.slice(home.length));
+        await reading?.();
+        return vfs.openReadSource(path);
+      },
+    }),
+  );
   home = vfsFolder("home");
   for (const name of ["/Shared", "/Private"])
     if (!(await stat(home + name))) await mkdir(home + name);
@@ -175,6 +187,8 @@ beforeEach(() => {
   drawn = [];
   trusted = [];
   drawing = null;
+  opened = [];
+  reading = null;
   most = 0;
   length = 40;
 });
@@ -370,6 +384,49 @@ test("a text arrives as its words, whether kept as words or as bytes", async () 
   expect(pdf.body).toBe(`data:${type};base64,${btoa("%PDF-1.4")}`);
   const raw = (await client.read(BOB, "/Shared/raw.bin")) as { body?: unknown };
   expect(raw.body).toMatch(/^data:.*;base64,AP8=$/);
+});
+
+test("a read that waits or is under way when sharing ends gives nothing", async () => {
+  const paths = ["0", "1", "2"].map((name) => `/Shared/read-${name}.bin`);
+  for (const path of paths) await put(path, { type: "file", blob: new Blob(["secret"]) });
+  const [first = "", second = "", third = ""] = paths;
+  const ask = async () => {
+    opened = [];
+    const { open, opened: done } = gate();
+    reading = () => done;
+    const answers = [
+      failure(client.read(BOB, first)),
+      failure(client.readPart(BOB, second, 0, 4)),
+      failure(client.read(BOB, third)),
+    ];
+    await until(() => opened.length === 2);
+    return { open, answers };
+  };
+  // Switched off: who waits hears so at once.
+  const off = await ask();
+  sharing = false;
+  sharingEnabledProp.set(false);
+  expect(await off.answers[2]).toBe("EOFFLINE");
+  off.open();
+  expect(await Promise.all(off.answers)).toEqual(["EOFFLINE", "EOFFLINE", "EOFFLINE"]);
+  expect(opened).toEqual([first, second]);
+  sharing = true;
+  sharingEnabledProp.set(true);
+  // The folder is no longer shared: the one that waits is not begun.
+  const unshared = await ask();
+  shared = ["/Other"];
+  unshared.open();
+  expect(await Promise.all(unshared.answers)).toEqual(["ENOENT", "ENOENT", "ENOENT"]);
+  expect(opened).toEqual([first, second]);
+  shared = ["/Shared"];
+  // The neighbor left: nothing is begun for it, and nothing sent.
+  const gone = await ask();
+  answered.length = 0;
+  for (const leave of leaving) leave("me-1");
+  gone.open();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(answered).toEqual([]);
+  expect(opened).toEqual([first, second]);
 });
 
 test("a size that is not offered is refused without calling the host old", async () => {

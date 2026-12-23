@@ -6,30 +6,75 @@ const AT_ONCE = 2;
 /** A folder's files are told by their first bytes, each asked for. */
 const WAITING = 512;
 
+/** Why there is no answer: too many wait already, the neighbor left, or no
+ *  more is given to anybody. */
+export type Unanswered = "busy" | "left" | "ended";
+
+interface Request {
+  /** The connection it came by. */
+  readonly peer: string;
+  why: Unanswered | null;
+  /** Its turn, or the end of its wait. */
+  go(): void;
+}
+
 interface Line {
-  running: number;
-  waiting: (() => void)[];
+  readonly running: Set<Request>;
+  waiting: Request[];
 }
 
 export class RequestLines {
   readonly #lines = new Map<string, Line>();
 
-  /** Does `work` when `who` has fewer than two others going; null when too
-   *  many wait already. */
-  async take<T>(who: string, work: () => Promise<T>): Promise<T | null> {
+  /** Does `work` when `who` has fewer than two others going. What it comes to
+   *  is given only while whoever asked by `peer` may still hear it. */
+  async take<T>(who: string, peer: string, work: () => Promise<T>): Promise<T | Unanswered> {
     let line = this.#lines.get(who);
-    if (!line) this.#lines.set(who, (line = { running: 0, waiting: [] }));
-    const { waiting } = line;
-    if (line.running < AT_ONCE) line.running++;
-    else if (waiting.length >= WAITING) return null;
-    else await new Promise<void>((go) => waiting.push(go));
+    if (!line) this.#lines.set(who, (line = { running: new Set(), waiting: [] }));
+    const { running } = line;
+    const request: Request = { peer, why: null, go: () => {} };
+    if (running.size < AT_ONCE) running.add(request);
+    else if (line.waiting.length >= WAITING) return "busy";
+    else {
+      const { waiting } = line;
+      await new Promise<void>((go) => {
+        request.go = go;
+        waiting.push(request);
+      });
+      if (request.why !== null) return request.why;
+    }
     try {
-      return await work();
+      const answer = await work();
+      return request.why ?? answer;
     } finally {
-      const next = waiting.shift();
-      if (next)
-        next(); // in this one's place
-      else if (--line.running === 0) this.#lines.delete(who);
+      running.delete(request);
+      const next = line.waiting.shift();
+      if (next) {
+        running.add(next); // in this one's place
+        next.go();
+      } else if (running.size === 0) this.#lines.delete(who);
+    }
+  }
+
+  /** Drops what came by a connection that is gone. */
+  forget(peer: string): void {
+    this.#drop("left", (request) => request.peer === peer);
+  }
+
+  /** Drops everything. */
+  clear(): void {
+    this.#drop("ended", () => true);
+  }
+
+  #drop(why: Unanswered, gone: (request: Request) => boolean): void {
+    for (const line of this.#lines.values()) {
+      for (const request of line.running) if (gone(request)) request.why ??= why;
+      const dropped = line.waiting.filter(gone);
+      line.waiting = line.waiting.filter((request) => !gone(request));
+      for (const request of dropped) {
+        request.why = why;
+        request.go();
+      }
     }
   }
 }

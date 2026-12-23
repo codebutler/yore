@@ -82,8 +82,9 @@ export interface Nearby {
   look(kind: NearbyKindId): () => void;
   /** Connects a thing. It asks what it needs with its `question`. */
   connect(kind: NearbyKindId, id: string): void;
-  /** Answers a thing's question; to compare codes, any text is yes. */
-  answer(kind: NearbyKindId, id: string, text: string): void;
+  /** Answers a thing's `question`; where it is yes or no, any text is yes. An
+   *  answer to one that is no longer asked is dropped. */
+  answer(kind: NearbyKindId, id: string, question: NearbyQuestion, text: string): void;
   /** Calls off what a thing is doing, or takes away why it failed. */
   cancel(kind: NearbyKindId, id: string): void;
   disconnect(kind: NearbyKindId, id: string): void;
@@ -104,6 +105,8 @@ interface Try {
   reply: ((text: string) => void) | null;
   why: string | null;
   unreachable: boolean;
+  /** The thing as it was last found: it stays while a scan misses it. */
+  found?: Found;
   /** How the thing was found when the try was over. */
   ended?: { readonly state: NearbyState; readonly heard: boolean };
 }
@@ -236,6 +239,7 @@ export function openNearby(
     const key = keyOf(kind, found.id);
     const base = { inUse: false, wired: false, builtIn: false, ...found };
     let tried = tries.get(key);
+    if (tried) tried.found = found;
     if (tried && !tried.running) {
       tried.ended ??= { state: found.state, heard: found.signal !== null };
       // It is forgotten once the thing got there by itself, or is heard again.
@@ -271,17 +275,25 @@ export function openNearby(
   let before = new Map<string, readonly [string, NearbyThing]>();
   const read = (): readonly NearbyKind[] => {
     const now = new Map<string, readonly [string, NearbyThing]>();
+    /** What is tried with something that is not found just now. */
+    const missed = (id: NearbyKindId, found: readonly Found[]) =>
+      [...tries]
+        .filter(([key]) => key.startsWith(keyOf(id, "")))
+        .flatMap(([, tried]) => tried.found ?? [])
+        .filter((each) => !found.some((other) => other.id === each.id))
+        .map((each) => ({ ...each, signal: null }));
     const kind = (id: NearbyKindId, on: boolean | null, found: readonly Found[]): NearbyKind => ({
       id,
       radio: on === null ? null : { on },
       why: on === null ? null : (radioWhy.get(radioOf(id)) ?? null),
-      things: [...found].sort(inOrder).map((each) => {
+      things: [...found, ...(on === false ? [] : missed(id, found))].sort(inOrder).map((each) => {
         // The same object while nothing about it changed: its row stays.
         const thing = withTry(id, each);
         const key = keyOf(id, each.id);
         const says = JSON.stringify(thing);
         const last = before.get(key);
-        const entry = last?.[0] === says ? last : ([says, thing] as const);
+        const same = last?.[0] === says && last[1].question === thing.question;
+        const entry = same ? last : ([says, thing] as const);
         now.set(key, entry);
         return entry[1];
       }),
@@ -353,7 +365,15 @@ export function openNearby(
   /** Runs `what` as the thing's one try. */
   const attempt = (key: string, what: (tried: Try, calledOff: AbortSignal) => Promise<void>) => {
     const running = new AbortController();
-    const tried: Try = { running, question: null, reply: null, why: null, unreachable: false };
+    const found = tries.get(key)?.found;
+    const tried: Try = {
+      running,
+      question: null,
+      reply: null,
+      why: null,
+      unreachable: false,
+      ...(found && { found }),
+    };
     tries.set(key, tried);
     changed();
     const over = (left: Partial<Try> | null) => {
@@ -407,6 +427,12 @@ export function openNearby(
   };
 
   const joinNetwork = (name: string, password?: string) => {
+    // The radio can join one at a time.
+    for (const [key, tried] of tries)
+      if (key.startsWith("wifi ") && tried.running) {
+        tries.delete(key);
+        tried.running.abort();
+      }
     attempt(keyOf("wifi", name), async (_tried, calledOff) => {
       await network?.join(name, password, calledOff);
     });
@@ -419,6 +445,11 @@ export function openNearby(
           signal: calledOff,
           ask: (question, over) =>
             new Promise((resolve) => {
+              // Nobody is there to answer.
+              if (ended.aborted) {
+                resolve(null);
+                return;
+              }
               tried.question = question;
               tried.reply = resolve;
               over.addEventListener(
@@ -504,14 +535,15 @@ export function openNearby(
       if (kind === "sound" && output && sound) attempt(key, () => sound.chooseOutput(id));
       else connectDevice(kind, id);
     },
-    answer(kind, id, text) {
+    answer(kind, id, question, text) {
       const tried = tries.get(keyOf(kind, id));
-      if (tried?.question?.kind === "password") {
+      if (tried?.question !== question) return;
+      if (question.kind === "password") {
         joinNetwork(id, text);
         return;
       }
-      const reply = tried?.reply;
-      if (!tried || !reply) return;
+      const { reply } = tried;
+      if (!reply) return;
       tried.question = null;
       tried.reply = null;
       reply(text);
@@ -540,6 +572,10 @@ export function openNearby(
     setRadio(kind, on) {
       const radio = radioOf(kind);
       radioWhy.delete(radio);
+      // What was asked for or went wrong is over with the radio.
+      if (!on)
+        for (const [key, tried] of tries)
+          if (!tried.running && key.startsWith("wifi ") === (radio === "wifi")) tries.delete(key);
       changed();
       (radio === "wifi" ? network?.setWifi(on) : bluetooth?.setOn(on))?.catch((error: unknown) => {
         radioWhy.set(radio, reason(error));

@@ -135,7 +135,13 @@ function computer(has: {
   const kind = (id: NearbyKindId) => nearby.kinds.get().find((each) => each.id === id);
   const thing = (id: NearbyKindId, name: string) =>
     kind(id)?.things.find((each) => each.label === name);
-  return { nearby, network, radio, outputs, does, said, kind, thing, ended };
+  /** Answers what a thing asks now. */
+  const answer = (id: NearbyKindId, name: string, text: string) => {
+    const { id: which = "", question } = thing(id, name) ?? {};
+    if (!question) throw new Error(`${name} asks nothing`);
+    nearby.answer(id, which, question, text);
+  };
+  return { nearby, network, radio, outputs, does, said, kind, thing, answer, ended };
 }
 
 const home = { name: "Home", strength: 70, secure: true, active: false, known: false };
@@ -181,7 +187,7 @@ test("each network says where it stands, those in use first and those gone last"
 });
 
 test("a password is asked for first, and again when it was wrong", async () => {
-  const { nearby, does, thing, network } = computer({ wifi: wifi(home) });
+  const { nearby, does, thing, network, answer } = computer({ wifi: wifi(home) });
   const given: (string | undefined)[] = [];
   does.join = (password) => {
     given.push(password);
@@ -196,7 +202,7 @@ test("a password is asked for first, and again when it was wrong", async () => {
     question: { kind: "password" },
     can: ["cancel"],
   });
-  nearby.answer("wifi", "Home", "wrong");
+  answer("wifi", "Home", "wrong");
   expect(thing("wifi", "Home")).toMatchObject({ state: "joining", question: null });
   await Bun.sleep(0);
   expect(thing("wifi", "Home")).toMatchObject({
@@ -204,7 +210,7 @@ test("a password is asked for first, and again when it was wrong", async () => {
     question: { kind: "password" },
     why: "The password is not right.",
   });
-  nearby.answer("wifi", "Home", "right");
+  answer("wifi", "Home", "right");
   network.set({ ...network.read(), wifi: wifi({ ...home, active: true, known: true }) });
   await Bun.sleep(0);
   expect(given).toEqual(["wrong", "right"]);
@@ -230,7 +236,7 @@ test("joining can be called off, and what comes of it later is not heard", async
 });
 
 test("pairing shows its questions, and new headphones play once their sound is there", async () => {
-  const { nearby, does, thing, radio, outputs, said } = computer({
+  const { nearby, does, thing, radio, outputs, said, answer } = computer({
     bluetooth: { on: true, devices: [buds] },
   });
   const answers: (string | null)[] = [];
@@ -251,7 +257,7 @@ test("pairing shows its questions, and new headphones play once their sound is t
   });
   await Bun.sleep(10);
   expect(thing("sound", "Field Buds")?.question).toEqual({ kind: "same-code", code: "42" });
-  nearby.answer("sound", BUDS, "");
+  answer("sound", "Field Buds", "");
   await Bun.sleep(5);
   expect(answers).toEqual([null, ""]);
   radio.set({ on: true, devices: [{ ...buds, paired: true, connected: true }] });
@@ -348,4 +354,70 @@ test("it looks while something looks, and an open question ends with it", async 
   ended.abort();
   expect(signal?.aborted).toBe(true);
   expect(said).toEqual(["scan", "look", "stop looking", "look", "stop looking"]);
+});
+
+test("a scan that misses a network leaves what is asked about it", async () => {
+  const { nearby, does, thing, network } = computer({ wifi: wifi(home) });
+  nearby.connect("wifi", "Home");
+  const asked = thing("wifi", "Home")?.question;
+  const { reach, devices } = network.read();
+  network.set({ reach, devices, wifi: wifi() });
+  expect(thing("wifi", "Home")).toMatchObject({ state: "needs-password", signal: null });
+  expect(thing("wifi", "Home")?.question === asked).toBe(true);
+  does.join = () => Promise.reject(new Error("It could not be connected to."));
+  if (asked) nearby.answer("wifi", "Home", asked, "right");
+  await Bun.sleep(0);
+  expect(thing("wifi", "Home")).toMatchObject({ why: "It could not be connected to." });
+  nearby.cancel("wifi", "Home");
+  expect(thing("wifi", "Home")).toBeUndefined();
+});
+
+test("a yes to one question is none to the next", async () => {
+  const { nearby, does, thing } = computer({ bluetooth: { on: true, devices: [buds] } });
+  const answers: (string | null)[] = [];
+  const never = new AbortController().signal;
+  does.connect = async (help) => {
+    for (const code of ["111111", "222222", "222222"])
+      void help.ask({ kind: "same-code", code }, never).then((given) => answers.push(given));
+    await new Promise(() => {});
+  };
+  nearby.connect("sound", BUDS);
+  const now = () => thing("sound", "Field Buds")?.question ?? { kind: "password" };
+  expect(now()).toEqual({ kind: "same-code", code: "222222" });
+  nearby.answer("sound", BUDS, { kind: "same-code", code: "111111" }, "");
+  await Bun.sleep(0);
+  expect(answers).toEqual([]);
+  nearby.answer("sound", BUDS, now(), "");
+  await Bun.sleep(0);
+  expect(answers).toEqual([""]);
+});
+
+test("one network is joined at a time: the next calls the last off", async () => {
+  const known = { ...home, known: true };
+  const { nearby, does, thing } = computer({ wifi: wifi(known, { ...known, name: "Work" }) });
+  const signals: (AbortSignal | undefined)[] = [];
+  does.join = (_password, calledOff) => {
+    signals.push(calledOff);
+    return new Promise(() => {});
+  };
+  nearby.connect("wifi", "Home");
+  nearby.connect("wifi", "Work");
+  expect(signals.map((each) => each?.aborted)).toEqual([true, false]);
+  expect([thing("wifi", "Home")?.state, thing("wifi", "Work")?.state]).toEqual([
+    "used-before",
+    "joining",
+  ]);
+});
+
+test("with nobody left to answer, a question is answered with no", async () => {
+  const { nearby, does, ended } = computer({ bluetooth: { on: true, devices: [buds] } });
+  let given: string | null | undefined;
+  does.connect = async (help) => {
+    await Bun.sleep(5);
+    given = await help.ask({ kind: "same-code", code: "42" }, new AbortController().signal);
+  };
+  nearby.connect("sound", BUDS);
+  ended.abort();
+  await Bun.sleep(10);
+  expect(given).toBe(null);
 });

@@ -1,8 +1,9 @@
 // The VM that runs the scripts of one page of a YoreNet site, for one request
 // (sdk/system/web/render.ts): in a worker, with a limit on its time and on what
-// it writes. Any visitor can have a page's scripts run and nobody sits in front
-// of them, so a page over a limit is ended, not asked about. Whoever serves
-// pages registers this (`registerPageVmFactory(timedPageVm())`).
+// it prints, logs and stores. Any visitor can have a page's scripts run and
+// nobody sits in front of them, so a page over a limit is ended, not asked
+// about. Whoever serves pages registers this
+// (`registerPageVmFactory(timedPageVm())`).
 import type { WrenPageVmFactory } from "../system/web/render.ts";
 import { createVM } from "./index.ts";
 
@@ -25,13 +26,23 @@ export function timedPageVm(
         console.warn("[net-web] a page's scripts could not be ended:", error);
       });
     };
+    /** Whether the page may say this much more. */
+    const may = (text: string) => {
+      said += text.length;
+      if (said > OUTPUT) stop("It writes too much");
+      return !why;
+    };
     const vm = await create({
       ...options,
       write(text) {
-        said += text.length;
-        if (said > OUTPUT) stop("It writes too much");
-        else options.write(text);
+        if (may(text)) options.write(text);
       },
+      methods: Object.fromEntries(
+        Object.entries(options.methods).map(([name, method]) => [
+          name,
+          (arg: string, oneWay?: boolean) => (may(arg) ? method(arg, oneWay) : null),
+        ]),
+      ),
       thread: "worker",
       // With a watchdog, `dispose()` ends a script in the middle of a loop too.
       watchdog: { onNotResponding() {} },

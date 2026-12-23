@@ -13,6 +13,8 @@ site, which other people can read in Surf.
   page is viewed.
 - The scripts of a page have three seconds. A page that takes longer is not
   shown; the console of the preview and the log in **Settings ▸ YoreNet** say why.
+- What the pages keep with `Store.set` may be a million characters together. The
+  older values of a key count too, and are let go when there is no more room.
 - Edits save automatically as you type.
 
 ## Preview

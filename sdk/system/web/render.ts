@@ -33,13 +33,13 @@
 // at runtime (Wren forbids a literal '%' in a string literal — it's always
 // interpolation — so building literals from untrusted text is unsafe; the
 // code-point path sidesteps lexing entirely and can't smuggle in `%(…)`
-// interpolation). Store.set writes ride back out through a print-sentinel
-// the host strips.
+// interpolation). Store.set tells the host by a call of its own, never through
+// the output: that may hold whatever a visitor sent (#3013).
 //
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { kvSnapshot, kvSet } from "./storage.ts";
+import { kvKeep, kvSnapshot } from "./storage.ts";
 import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
 import type { PostSignature } from "./post-signature.ts";
 import { postDebug } from "./post-signature.ts";
@@ -67,13 +67,14 @@ export function registerPageVmFactory(factory: WrenPageVmFactory): void {
 // wrapped in a System.write at scan time (see renderScripted).
 const BLOCK_RE = /<\?(=|wren\b)([\s\S]*?)\?>/g;
 
-// Separator control chars (RS / US) used to smuggle Store.set() back out
-// through the one channel a script has — System.write. Built via char
-// codes so no raw control byte ever lands in this source file; they never
-// occur in real page text, so parsing them out of script output is safe.
-const RS = String.fromCharCode(30);
-const US = String.fromCharCode(31);
-const SET_RE = new RegExp(RS + "S" + US + "([^" + US + "]*)" + US + "([\\s\\S]*?)" + RS, "g");
+/** What Store.set sends: the length of the key in characters as Wren counts
+ *  them (code points), a colon, the key, the value. */
+function storeWrite(sent: string): [string, string] {
+  const colon = sent.indexOf(":");
+  const text = Array.from(sent.slice(colon + 1));
+  const length = Number(sent.slice(0, colon));
+  return [text.slice(0, length).join(""), text.slice(length).join("")];
+}
 
 function markdownText(value: string): string {
   return value.replace(/[\\`*_{}[\]()#+.!|<>\r\n]/g, (ch) =>
@@ -86,8 +87,7 @@ export function hasScript(body: string) {
 }
 
 // Class defs are static + safe; only the prime() lines (built below) carry
-// data, and only as code-point lists. Store.set writes the RS/US-delimited
-// sentinel that SET_RE parses back out of the output.
+// data, and only as code-point lists.
 const RUNTIME = `
 class Dec {
   static s(codes) {
@@ -105,7 +105,8 @@ class Store {
   static set(k, v) {
     if (!__m) { __m = {} }
     __m[k] = v
-    System.write("${RS}S${US}" + k.toString + "${US}" + v.toString + "${RS}")
+    var key = k.toString
+    Host.post("store", key.count.toString + ":" + key + v.toString)
   }
 }
 class Req {
@@ -250,6 +251,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let buf = "";
   let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
+  const writes: [string, string][] = [];
   if (!vmFactory) {
     throw new Error("Web page Wren VM factory is not registered");
   }
@@ -259,6 +261,9 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     },
     methods: {
       markdown: (value) => markdownText(value),
+      store: (sent) => {
+        writes.push(storeWrite(sent));
+      },
       // Console.log(x) — a debug channel separate from System.write (which
       // builds the page). Surfaced in Spin's console; on a served page it
       // just goes to the host's browser console.
@@ -301,11 +306,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     });
   }
 
-  // Store.set rides out through the RS/US sentinel; strip those from each
-  // block's output (always — so the rendered page is clean), and splice the
-  // rest between the literal segments. The writes are persisted below, unless
-  // this is a preview.
-  const writes: [string, string][] = [];
+  // Each block's output goes between the literal segments.
   let result = "";
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
@@ -314,10 +315,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     if (i < outputs.length) {
       const output = outputs[i];
       if (output === undefined) throw new Error(`Web template output ${String(i)} is missing`);
-      result += output.replace(SET_RE, (_match: string, k: string, v: string) => {
-        writes.push([k, v]);
-        return "";
-      });
+      result += output;
     }
   }
   // Persist writes. Three cases (the in-VM Store.set already updated the
@@ -325,17 +323,19 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   //   preview + overlay → into the overlay map (visible to the next render)
   //   preview, no overlay → discarded (Spin's old sandboxed behavior)
   //   non-preview → flush to the real IDB
-  for (const [k, raw] of writes) {
+  const stored = writes.map(([k, raw]): [string, string | number] => {
     const n = Number(raw);
-    const val = raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw;
-    if (ctx.preview) {
-      if (ctx.storeOverlay) ctx.storeOverlay.set(k, val);
-    } else {
-      try {
-        await kvSet(k, val);
-      } catch (e) {
-        console.warn("[net-web] kvSet failed:", e);
-      }
+    return [k, raw !== "" && !Number.isNaN(n) && String(n) === raw ? n : raw];
+  });
+  if (ctx.preview) {
+    for (const [k, val] of stored) ctx.storeOverlay?.set(k, val);
+  } else if (stored.length) {
+    try {
+      await kvKeep(stored);
+    } catch (e) {
+      // Who sends something in is told that it is not kept; who reads still can.
+      if (ctx.method === "POST") throw e;
+      console.warn("[net-web] not kept:", e);
     }
   }
   postDebug("render-complete", { method: ctx.method, writes: writes.map(([k]) => k) });

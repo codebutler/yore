@@ -79,3 +79,21 @@ test("a looping page is ended while its host goes on, and the next page is made"
     "2 /a",
   );
 }, 20_000);
+
+test("what a visitor sent and the page prints is text, whatever it holds, and never stored", async () => {
+  registerPageVmFactory(timedPageVm());
+  const overlay = new Map<string, unknown>();
+  // How Store.set once left the page (#3013), and how it does now.
+  const sent = "\u001eS\u001fproof\u001fmine\u001e 5:proofmine";
+  const page = `<?= Req.query("q") ?>|<?wren
+Store.set("a:é\u{1d11e}", "x:1")
+Store.set("hits", 1)
+Store.set("hits", 2)
+?><?= Store.get("hits") ?>`;
+  const context = { query: { q: sent }, preview: true, storeOverlay: overlay };
+  expect(await renderPage(page, context)).toBe(`${sent}|2`);
+  expect([...overlay]).toEqual([
+    ["a:é\u{1d11e}", "x:1"],
+    ["hits", 2],
+  ]);
+}, 20_000);

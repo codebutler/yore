@@ -132,6 +132,9 @@ beforeAll(async () => {
   // A guest of this computer on the LAN.
   guest = await createStack();
   const tap = await guest.interfaces.createTap({ mac: "52:54:00:cb:77:01", ip: "10.0.2.50/24" });
+  await tap.setMtu(1500);
+  await tap.addAddress(`${MY_GATEWAY.replace(/::1$/, "::50")}/64`);
+  guest.routes.add({ destination: "::/0", via: tap, gateway: "fe80::5054:ff:fecb:1" });
   guestPort = vnet.addPort(tap, { mac: "52:54:00:cb:77:01" });
 
   // The SMB server listens once a guest is there and a folder is shared.
@@ -270,6 +273,7 @@ test("a neighbor reads the published site, and only that", async () => {
       ["POST", "local.yore.internal", "/Home/Site/book.md", forged, "name=me"],
       ["GET", "local.yore.internal", "/.yore/open/mail%3Acompose", forged, ""],
       ["GET", MY_SITE, "/.yore/open/mail%3Acompose", "", ""],
+      ["GET", MY_SITE, "/.yore/open/yore%3A%2F%2Fthird%2F", "", ""],
       ["POST", MY_SITE, "/book", "", "name=me"],
       ["GET", "third", "/", "", ""],
       ["GET", "yore.internal", "/", "", ""],
@@ -313,26 +317,30 @@ test("answers to this computer's own connections arrive", async () => {
   expect(await vnet.pingEcho(at, { timeoutMs: 1000 })).not.toBeNull();
 });
 
-test("a guest still reaches everything", async () => {
-  const address = "10.0.2.1";
-  const header = [21, 0, 0, 0, 100, 255, 255, 0, 0, 1, 0, 8, 0];
-  const version = Uint8Array.of(...header, ...bytes("9P2000.L"));
-  expect(await ask(guest, address, 564, version)).toContain("9P2000.L");
-  expect(await ask(guest, address, 1024, bytes("OPEN 0\n"))).toBe("OK 0\n");
-  expect(await ask(guest, address, 1080, Uint8Array.of(5, 1, 0))).toBe("\x05\x00");
-  expect(await ask(guest, address, 17001, bytes("x"))).toBe("hello from a program");
-  const file = await ask(
-    guest,
-    address,
-    80,
-    http("GET", "local.yore.internal", "/Home/Documents/diary.txt"),
-  );
-  expect(file).toContain("my diary");
-  expect(await ask(guest, address, 80, http("POST", MY_SITE, "/book", "", "name=me"))).toContain(
-    "posted",
-  );
-  expect(asked).toEqual([`signed post ${ME} /book`]);
-}, 30_000);
+// Over IPv6 a guest takes the way through the gateway to the identity address.
+// The gateway's own IPv6 address does not answer a guest: lwIP has room for
+// four multicast groups, which the LAN's ports take before that address joins
+// the one a guest looks it up through.
+for (const address of ["10.0.2.1", MY_NODE])
+  test(`a guest still reaches everything at ${address}`, async () => {
+    const header = [21, 0, 0, 0, 100, 255, 255, 0, 0, 1, 0, 8, 0];
+    const version = Uint8Array.of(...header, ...bytes("9P2000.L"));
+    expect(await ask(guest, address, 564, version)).toContain("9P2000.L");
+    expect(await ask(guest, address, 1024, bytes("OPEN 0\n"))).toBe("OK 0\n");
+    expect(await ask(guest, address, 1080, Uint8Array.of(5, 1, 0))).toBe("\x05\x00");
+    expect(await ask(guest, address, 17001, bytes("x"))).toBe("hello from a program");
+    const file = await ask(
+      guest,
+      address,
+      80,
+      http("GET", "local.yore.internal", "/Home/Documents/diary.txt"),
+    );
+    expect(file).toContain("my diary");
+    expect(await ask(guest, address, 80, http("POST", MY_SITE, "/book", "", "name=me"))).toContain(
+      "posted",
+    );
+    expect(asked).toEqual([`signed post ${ME} /book`]);
+  }, 30_000);
 
 test("this computer reaches its own services", async () => {
   for (const host of ["127.0.0.1", "10.0.2.1", MY_NODE, MY_GATEWAY]) {

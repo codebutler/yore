@@ -1499,6 +1499,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return fs.readFork ? fs.readFork(t.host.id, t.remote, name) : null;
     },
 
+    elsewhere: true,
+
     headReader(sub: string) {
       const { segment, remote } = splitSub(sub);
       const placed = segment === null ? null : resolve(segment);

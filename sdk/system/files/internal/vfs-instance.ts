@@ -1121,6 +1121,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return fork instanceof Blob ? fork : null;
   }
 
+  /** Whether what is at this path is on another computer (a promise, as an
+   *  app in a worker asks over messages). */
+  async function isElsewhere(path: string): Promise<boolean> {
+    return backendFor(normalize(path))?.fs.elsewhere === true;
+  }
+
   /** The first `count` bytes of a file that is not to be read whole to tell
    *  its type (null: they cannot be had); undefined where files are read as
    *  any others. A count of 0 asks only which of the two it is. A promise,
@@ -1804,6 +1810,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource,
     readURL,
     readFork,
+    isElsewhere,
     readHead,
     thumbnail,
     isWritablePath,
@@ -1897,6 +1904,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
+    isElsewhere: live(vfs.isElsewhere),
     readHead: live(vfs.readHead),
     thumbnail: live(vfs.thumbnail),
     isWritablePath: live(vfs.isWritablePath),
@@ -1995,9 +2003,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
 export type AppVfs = Omit<
   VfsInstance,
-  "init" | "dispose" | "mount" | "invalidate" | "readHead" | "thumbnail"
+  "init" | "dispose" | "mount" | "invalidate" | "isElsewhere" | "readHead" | "thumbnail"
 > &
-  Partial<Pick<VfsInstance, "readHead" | "thumbnail">>;
+  Partial<Pick<VfsInstance, "isElsewhere" | "readHead" | "thumbnail">>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on

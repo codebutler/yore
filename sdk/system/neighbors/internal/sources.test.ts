@@ -556,6 +556,10 @@ describe("the neighbors composite", () => {
     expect(asked).toEqual(["bob/Shared/a.png 40"]);
   });
 
+  test("every neighbor's files are on another computer, and say so", () => {
+    expect(setup().fs.elsewhere).toBe(true);
+  });
+
   test("the start of a file comes from a source that has it, for mounted volumes", async () => {
     const { registry, fs } = setup();
     const bob = memorySource("yorenet", {

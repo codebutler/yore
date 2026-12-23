@@ -57,6 +57,9 @@ export type BackendFs = {
    *  `forkLengths`): asked only where readsBytes says the backend serves
    *  bytes. Null when there is no such fork. */
   readFork?(sub: string, name: string): Promise<Blob | null>;
+  /** Its files are on another computer: reading one takes the network, so
+   *  none is read before somebody asks for it. */
+  readonly elsewhere?: true;
   /** How the first bytes of this file are read, where reading files whole
    *  just to tell their type costs too much (they are on another computer);
    *  null, or no such member, where they are read as any others. */

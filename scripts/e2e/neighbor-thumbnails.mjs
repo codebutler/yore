@@ -247,6 +247,30 @@ try {
   );
   if (shots) await bob.screenshot({ path: path.join(shots, "neighbor-thumbnails-changed.png") });
 
+  // The pointer over a neighbor's file makes nothing ready to leave Yore, so
+  // nothing is asked for; a drag inside Yore still brings the file here.
+  const asks = async () => (await traffic(bob)).requests.length;
+  const quiet = await asks();
+  const tile = bob.getByText("blue.png", { exact: true }).first();
+  await tile.hover();
+  await bob.getByText("Shopping", { exact: true }).first().hover();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  check("the pointer over a file asks for nothing", (await asks()) === quiet, [
+    quiet,
+    await asks(),
+  ]);
+  await tile.hover();
+  await bob.mouse.down();
+  await bob.mouse.move(700, 640, { steps: 8 }); // the bare desktop, under the window
+  await bob.mouse.up();
+  const copied = await until(() =>
+    bob.evaluate(async () => {
+      const { stat } = await import("/sdk/system/files.ts");
+      return (await stat("/Home/Desktop/blue.png")) !== null;
+    }),
+  );
+  check("a drag inside Yore copies it here", copied);
+
   // A picture small enough for one answer opens with its own bytes.
   const small = await ann.evaluate(async () => {
     const { write } = await import("/sdk/system/files.ts");

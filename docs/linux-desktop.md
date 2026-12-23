@@ -228,8 +228,8 @@ repositories and one of ours. There is no package chooser, and nothing updates
 Yore alone: Arch does not support a system updated in part.
 
 **Checking** needs no root (`sdk/platform/native/linux/updates.ts`). The desktop
-synchronizes a copy of pacman's databases in `~/.cache/yore/updates` once a day,
-as `checkupdates` does, and asks that copy what a full update would do. The
+synchronizes a copy of pacman's databases in `~/.cache/yore/updates` once a day (once
+an hour while a signature is refused), as `checkupdates` does, and asks that copy what a full update would do. The
 system's own databases are only synchronized by an update. While something
 waits there is an icon in the tray; with nothing to do there is none. Where Yore was
 copied and not installed by pacman (a test guest's) the rest of the computer is
@@ -302,12 +302,11 @@ takes the entry out by hand does not get it back with an update.
 
 pacman trusts a key for every repository, not only for the one it came with, and
 packages run their scripts as root: **whoever has this key has every computer that
-has the repository.** So it is on no server. `.github/workflows/linux-packages.yml`
-builds the packages on demand, without any secret; whoever has the key fetches them,
-looks at what would change, signs and uploads them from their own computer, with one
-command ([linux-packages.md](linux-packages.md)). That command writes the database
-itself (`scripts/native/linux/repository/`), of the packages it has read and the last
-release it signed, and counts the releases in it.
+has the repository.** So it is on no server. Whoever has it builds the packages on their
+own computer, from a commit of `main`, signs and uploads them, with one command
+([linux-packages.md](linux-packages.md)). pacman's `repo-add` adds them to the database
+that is served, and the command counts the releases in it. CI has no part in it: its
+runners are shared with jobs that run what pull requests bring.
 
 **Nothing is published yet, and there is no key.**
 

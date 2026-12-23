@@ -4,13 +4,16 @@ For whoever has the key, on a Mac. What the repository is, and how a computer ge
 it, is in [linux-desktop.md](linux-desktop.md#the-repository).
 
 The key is on this Mac and on no server: whoever has it installs what they like, as
-root, on every computer that has the repository. The workflow only builds.
+root, on every computer that has the repository. The packages are built on this Mac too,
+and nothing that was built elsewhere is signed: our CI runners are shared with jobs that
+run what pull requests bring.
 
 **Nothing is published yet, and there is no key.**
 
 ## Once
 
-1. `brew install gnupg gh`, and `gh auth login`.
+1. `brew install gnupg`, Docker (Desktop, OrbStack or another) for an Apple chip, and
+   the Bun that the repository asks for.
 
 2. Make the key, with a passphrase and *two* subkeys that sign. In bash or zsh, in the
    checkout:
@@ -35,8 +38,8 @@ root, on every computer that has the repository. The workflow only builds.
    ends stops every update of every computer that has the repository.
 
 3. Write the fingerprint of the primary key (`echo $KEY`) into linux-desktop.md, "A
-   computer gets the repository", and commit it with `yore.asc`. Without it
-   `make-package.sh` makes no `yore-repository`.
+   computer gets the repository", and commit it with `yore.asc` to
+   `main`.
 
 4. In Cloudflare, make the bucket `yore-pacman` and an R2 token that may read and
    write objects in that bucket alone. Put its two keys into the Keychain; each command
@@ -59,31 +62,53 @@ root, on every computer that has the repository. The workflow only builds.
 ## Each release
 
 ```sh
-gh workflow run linux-packages.yml --ref main      # hours
-gh run list --workflow linux-packages.yml          # its number, once it is done
-bun scripts/native/linux/repository/publish.ts <number>    # the first time: --first-release
+bun scripts/native/linux/repository/publish.ts    # the first time: --first-release
 ```
 
-The last fetches the packages, shows what would change on the computers, and signs
-nothing before the number of the release is typed. If the upload breaks off, the same
-with `--finish` goes on.
+It takes the newest commit of `main` (or the one that is named, if it is on `main`), in a
+checkout of its own: what is changed in this folder does not come into it. It builds the
+packages in containers, shows commit, versions and sizes, and signs nothing before the
+number of the release is typed. GnuPG runs outside of the containers, which see neither
+the key nor the keys of the bucket.
 
-What it checks before it asks:
+- **Time:** a release starts with nothing that an earlier build left, so that it cannot be
+  an old Skia or somebody's trial. Expect about two hours on an M1 Pro with nothing else to do
+  (measured one by one, not as a whole: Skia 30 minutes, Bun 30, the desktop and its apps
+  10 to 20, and the container and the other libraries). `JOBS=8` before the command uses more
+  of the Mac than the usual 4.
+- **Disk:** keep 40 GB free. The container is 11 GB, what is built in it up to 15 GB, the
+  root filesystem it starts from 0.8 GB, the packages 0.4 GB (another 0.4 to
+  upload). All but the root filesystem (`~/.cache/yore-linux/rootfs`) is removed
+  afterwards; Docker may keep the layers of the container until it needs the place
+  (`docker builder prune`).
+- If the build fails, or no number is typed, the command goes on from there when it is
+  given that commit again. If the upload breaks off, it does with `--finish`. What a
+  release that is given up leaves is the volume and the images `yore-release-<commit>`, and
+  its packages beside `signed.json`.
+- It is for aarch64 only, like the repository.
 
-- The run is a clean one of `main` (it used nothing that an earlier build left), and its
-  commit is on `main`.
-- The packages are ours, newer than what is served, and as `makepkg` writes them, byte
-  for byte. The script of a package that root runs is the one of that commit.
+What it checks:
+
 - What is served is signed by us, and is the last release signed on this Mac
   (`~/.local/state/yore-packages/signed.json`). An older one, or another, is refused:
   somebody with the bucket may have put it back. After a move to another Mac, or if you
   know why, the message says what to add.
-- The key that signs is one the computers have by now.
+- There is one `yore-desktop` and one `yore-repository`, newer than what is served. What
+  root runs of them is the script in the sources: no hook, nothing in `/etc/pacman.d`, and
+  no file with setuid or setgid or of another owner than root.
+- The keys in `yore-repository` are those of `yore.asc`, and the one that signs is known to
+  the computers by now.
 
-It shows, besides what changed, every file with more rights than usual and the text of
-every new script and hook that root runs. It cannot see whether the programs in a package
-are what the sources say: the runner that builds them is shared with jobs that run what
-pull requests bring, and whoever has that runner while it builds has the packages.
+**What others bring into it.** Pinned by hash or commit, and checked: the sources of Skia,
+SDL, Yoga, libdatachannel, Mbed TLS and our Bun with what it is made of, the crates and npm
+packages (by their lock files), and rustup. Not pinned:
+
+- Arch Linux ARM's packages (compilers, FFmpeg and other libraries, the Bun that Bun is
+  built with): the newest of the day, as Yore has to fit what computers have. pacman checks
+  their signatures. The root filesystem is checked against the signer's fingerprint.
+- The Rust that builds our Bun: a nightly named by its date, which rustup checks against
+  what the same server says.
+- GnuPG in the Debian container that checks the root filesystem: Debian's newest, signed.
 
 ## Another key
 
@@ -94,7 +119,7 @@ with one that it knows.
   `GNUPGHOME`), revoke the first (`gpg --edit-key "$KEY"`: `key 1`, `revkey`, `save`),
   add a third, export `yore.asc`, and import the second as above with
   `--export-secret-subkeys`. Raise `pkgrel` in `packaging/arch/repository/PKGBUILD`,
-  build, and publish at once with `--key <the second>`. A computer refuses the first
+  commit both to `main`, and publish at once with `--key <the second>`. A computer refuses the first
   from when it has that update.
 - **A change without haste.** Publish the `yore-repository` with the new subkey first,
   signed with the old one. Some weeks later sign with the new one: a computer that saw

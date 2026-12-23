@@ -250,16 +250,11 @@ Pinned to Node 22:
 No pin needed (no ambient-node step):
 - `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
   screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
-  pool. It needs Docker on the runner, which nothing here but
-  `linux-packages.yml` does; it has not run in CI yet.
-- `linux-packages.yml` (bun + Docker: builds the Linux desktop's pacman
-  packages and leaves them as an artifact with their sha256 sums). Manual only,
-  on the heavy pool; `clean` (default true) uses nothing an earlier build left
-  behind and takes hours, and only a clean run of `main` can be published
-  (its artifact is `linux-packages-clean`). It has no secret and must never get one: the
-  runner's Docker daemon is shared with jobs that run pull request code. The
-  packages are signed and published on the computer of whoever has the key
-  (docs/linux-packages.md). It has not run yet.
+  pool. It needs Docker on the runner, which nothing else
+  here does; it has not run in CI yet.
+  The pacman packages that are published are not built by any workflow, and no
+  runner may ever get their key: the Docker daemon is shared with jobs that run
+  pull request code (docs/linux-packages.md).
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
   `pull_request_target`, push to `main`/`wrench-integration`,
   `workflow_dispatch`; the catalog commit is skipped at job level),

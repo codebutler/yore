@@ -22,6 +22,7 @@ mod handlers;
 mod idle;
 mod ime;
 mod layers;
+mod pace;
 mod pointer;
 mod surfaces;
 #[cfg(test)]
@@ -293,6 +294,7 @@ pub struct State {
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
     cursor: Option<WlSurface>,
+    pace: pace::Pace,
 
     output: Output,
     output_global: GlobalId,
@@ -432,6 +434,7 @@ impl Server {
             .ok();
         let x11 = x11::X11::start(&handle, &name);
         let idle_loop = handle.clone();
+        let pace = pace::Pace::start(&handle)?;
         let mut state = State {
             handle,
             started: Instant::now(),
@@ -447,6 +450,7 @@ impl Server {
             input: VecDeque::new(),
             pressed: HashSet::new(),
             cursor: None,
+            pace,
             output,
             output_global,
             seat,

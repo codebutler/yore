@@ -367,7 +367,7 @@ impl CompositorHandler for State {
                 self.show_cursor_surface(&root);
             }
             // Nothing is drawn for it, so nothing else would let it go on.
-            self.send_frames(&root);
+            self.send_frames_soon(root);
             return;
         };
         match self.shown.get(&id).map(|shown| shown.role.clone()) {

@@ -480,3 +480,31 @@ fn copy(wire: &mut Wire) {
     wire.say(manager, 1, &[Object(device), Object(seat)]);
     wire.say(device, 0, &[Object(source)]);
 }
+
+#[test]
+fn a_surface_that_is_not_shown_goes_on_at_a_displays_pace() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    // As the picture of a cursor that moves is drawn: a commit for each answer.
+    let surface = program.surface();
+    let mut frames = 0;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(200) {
+        let answer = program.wire.id();
+        program.wire.say(surface, 3, &[Object(answer)]);
+        program.wire.say(surface, 6, &[]);
+        program.wire.talk(&mut server);
+        while program.wire.count(answer, 0) == 0 {
+            // The desktop sleeps until the server has something to do.
+            let mut waits = libc::pollfd {
+                fd: server.events.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            assert_eq!(unsafe { libc::poll(&raw mut waits, 1, 1000) }, 1);
+            program.wire.talk(&mut server);
+        }
+        frames += 1;
+    }
+    assert!((4..=14).contains(&frames), "{frames} frames in 200 ms");
+}

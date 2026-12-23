@@ -411,7 +411,7 @@ pub unsafe extern "C" fn ys_shared_pixels(
                     (0, 0, width, height),
                 ),
             };
-            unsafe { picture.upload(pixels, stride, std::iter::once(part))? };
+            unsafe { picture.upload(pixels, stride, &[part])? };
             COPIES.with_borrow_mut(|copies| copies.insert(slot, picture.clone()));
             Ok(picture)
         })?;

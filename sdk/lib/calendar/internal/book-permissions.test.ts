@@ -11,12 +11,12 @@ import { expect, mock, test } from "bun:test";
 import type { CalendarBook } from "./book.ts";
 
 const asked: string[] = [];
-const real = await import("../../../system/dialog.ts");
-await mock.module("../../../system/dialog.ts", () => ({
+const real = await import("../../../system/dialog/internal/open-dialog.ts");
+await mock.module("../../../system/dialog/internal/open-dialog.ts", () => ({
   ...real,
-  customDialog: (opts: { title: string }) => {
+  openDialog: (opts: { title: string }) => {
     asked.push(opts.title);
-    return { result: () => Promise.resolve(false) };
+    return Promise.resolve(false);
   },
 }));
 

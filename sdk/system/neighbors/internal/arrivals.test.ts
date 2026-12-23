@@ -334,6 +334,31 @@ describe("a place, a name and room are taken before anything is waited for", () 
     expect(others.filter((one) => one === "EBUSY")).toHaveLength(2);
   });
 
+  test("twelve of those who are not known, so that others find a place", async () => {
+    const share = { kept: () => Promise.resolve(), free() {} };
+    arrivals = new Arrivals(
+      files,
+      () => KEPT,
+      { take: () => Promise.resolve(share) },
+      () => clock,
+    );
+    const send = (who: string, n: number, isKnown: boolean) =>
+      code(
+        arrivals.take(
+          who,
+          who,
+          `${shared}/${who}${String(n)}`,
+          { id: idOf(n), at: 0, bytes: "", type: "file", size: 1 },
+          () => Promise.resolve(isKnown),
+        ),
+      );
+    const strange: string[] = [];
+    for (let n = 0; n < 14; n++) strange.push(await send(`peer ${String(n >> 2)}`, n, false));
+    expect(strange.filter((one) => one === "EBUSY")).toHaveLength(2);
+    expect(strange.slice(0, 12).join("")).toBe("");
+    expect(await send("bob", 20, true)).toBe("");
+  });
+
   test("one name for one of them; given back when it does not begin", async () => {
     const both = await Promise.all([
       code(sender("a").begin({ size: 1 })),

@@ -15,9 +15,11 @@ import type { FileEntry, FileWriter } from "../../files.ts";
 import { MAX_BYTES, MAX_FILE_BYTES, MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
 import type { Share, StrangerRoom } from "./strangers.ts";
 
-/** What may be on its way at once, of one neighbor and of all. */
+/** What may be on its way at once: of one neighbor, of all, and of all who are
+ *  not known, so that these leave some for the others. */
 const OF_ONE = 4;
 const OF_ALL = 16;
+const OF_STRANGERS = 12;
 /** How long the next piece of a file is waited for. */
 const IDLE_MS = 60_000;
 /** How long an empty file may be filled by the neighbor that made it: Linux
@@ -92,6 +94,8 @@ interface Claim {
   readonly size: number | null;
   /** How long it may be. */
   limit: number;
+  /** It is from somebody who is not known. */
+  isStrange: boolean;
   /** Its share of the room for people who are not known; null: it has none. */
   share: Share | null;
   /** How long it may get in the room that is set aside for it. */
@@ -263,6 +267,7 @@ export class Arrivals {
       target,
       size: known,
       limit: MAX_FILE_BYTES,
+      isStrange: false,
       share: null,
       room: known ?? STEP,
       got: 0,
@@ -295,6 +300,9 @@ export class Arrivals {
     const { who, target } = claim;
     const { type, mime, creator } = piece;
     if (!(await may())) {
+      claim.isStrange = true;
+      const strange = [...this.#claims.values()].filter((other) => other.isStrange);
+      if (strange.length > OF_STRANGERS) throw fault("EBUSY");
       claim.limit = MAX_BYTES;
       claim.room = claim.size ?? MAX_BYTES;
       if (claim.room > claim.limit) throw fault("EFBIG");

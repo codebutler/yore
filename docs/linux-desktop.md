@@ -128,15 +128,16 @@ calling by process, never by a name it was given. Scripting between apps
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
-asks about unsaved documents as it always does, and ask every other program's
-windows to close. After three seconds a dialog names what is still open: Cancel
-stays, and leaves that alone (what had already closed stays closed). It is a
-window beside the others, so a program's own question can be answered. Then what
-still runs with no window gets a SIGTERM and three seconds. An end nobody asked for
-(the login manager's, or the crash screen's restart) does only that last part. A
-restart runs the startup items again. `yore-session` counts a restart after a fault
-as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within a minute
-of its start, gives the login back.
+keeps its drafts and notes for next time (`windows/internal/session-end.ts`) and
+asks about what it could not save, and ask every other program's windows to
+close. After three seconds a dialog names what is still open: Cancel stays, and
+leaves that alone (what had already closed stays closed). It is a window beside
+the others, so a program's own question can be answered. Then what still runs
+with no window gets a SIGTERM and three seconds. An end nobody asked for (the
+login manager's, or the crash screen's restart) does only that last part. A
+restart runs the startup items again. `yore-session` counts a restart after a
+fault as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within
+a minute of its start, gives the login back.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -261,3 +262,13 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not
   relative to one another.
+- A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
+  its shadow, which is part of its own popup and says nothing of it.
+- An app hears its own changes to the volume, not one made elsewhere until it
+  asks again.
+- An app started without the keyboard may paint its window as the active one.
+- A tablet's pen moves the pointer to the edge of the screen and no further
+  while a program holds the pointer; and with Yore in another desktop's window,
+  a held pointer is not kept inside.
+- A program started from a Yore app does not get the `SDL_*` variables of the
+  session (`childEnvironment`).

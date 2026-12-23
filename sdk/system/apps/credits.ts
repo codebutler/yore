@@ -673,6 +673,14 @@ export const CREDITS = {
     copyright: "Copyright (C) The DOSBox Team",
     url: "https://www.dosbox.com/",
   },
+  /** The system's own package, which has its licence. */
+  wineProgram: {
+    name: "Wine",
+    description: "Windows' programming interface on Linux, from the software repositories.",
+    license: "LGPL-2.1-or-later",
+    copyright: "Copyright (C) the Wine project authors",
+    url: "https://www.winehq.org/",
+  },
   dosbox: {
     name: "DOSBox & js-dos",
     version: "6.22",

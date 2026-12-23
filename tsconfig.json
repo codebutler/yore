@@ -36,6 +36,7 @@
     "shell/platforms/linux-netd/**",
     "shell/platforms/linux-updates/**",
     "shell/platforms/linux-programs/table.ts",
+    "shell/platforms/linux-programs/berrrywine/**",
     "shell/platforms/linux-programs/shelf/**",
     "shell/platforms/linux-programs/dosbox/**",
     "shell/platforms/linux-programs/scummvm/**",

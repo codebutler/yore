@@ -155,51 +155,66 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   const leads = async (path: string): Promise<string> =>
     (await realPath(path)) ??
     `${await leads(parentOf(path) || "/")}${path.slice(path.lastIndexOf("/"))}`;
-  // What the hidden files of the home folder are links to is as private.
-  let dotFiles: Promise<string[]> | null = null;
-  const behindDotFiles = () =>
-    (dotFiles ??= (async () => {
-      const home = folder("home");
-      const names = (await files.list(home).catch(() => [])).map(({ name = "" }) => name);
-      const top = folded(await leads(home));
-      const all = await Promise.all(
-        names
-          .filter((name) => name.startsWith("."))
-          .map((name) => leads(`${home}/${name}`).then(folded, () => "")),
-      );
-      // One that leads to all of the home folder hides itself and no more.
-      return all.filter((it) => it && !within(top, it));
-    })());
-  const hidden = async () => [
-    ...(await Promise.all(libraries().map((it) => leads(it).then(folded)))),
-    ...(await behindDotFiles()),
-  ];
+  /** Where the Library is, and what the hidden files of the home folder are links
+   *  to, which is as private. Fails when any of it cannot be told. */
+  const readPrivatePlaces = async (): Promise<string[]> => {
+    const home = folder("home");
+    const [top, entries, ...found] = await Promise.all([
+      leads(home).then(folded),
+      files.list(home),
+      ...libraries().map((it) => leads(it).then(folded)),
+    ]);
+    const behind = await Promise.all(
+      entries
+        .map(({ name = "" }) => name)
+        .filter((name) => name.startsWith("."))
+        .map((name) => leads(`${home}/${name}`).then(folded)),
+    );
+    // A link to all of the home folder hides itself and no more.
+    return [...found, ...behind.filter((it) => !within(top, it))];
+  };
+  let lastRead: { at: number; places: Promise<string[]> } | null = null;
+  /** Read again before anything is changed, and otherwise when what is known is a
+   *  second old. A reading that failed is not kept. */
+  const privatePlaces = (again = false): Promise<string[]> => {
+    if (!again && lastRead && performance.now() - lastRead.at < 1000) return lastRead.places;
+    const read = { at: performance.now(), places: readPrivatePlaces() };
+    lastRead = read;
+    read.places.catch(() => {
+      if (lastRead === read) lastRead = null;
+    });
+    return read.places;
+  };
   const spelledOut = (path: string) =>
     path === "/" || /^(?:\/(?!\.{1,2}(?:\/|$))[^/]+)+$/.test(path);
-  const inside = async (path: string): Promise<boolean> => {
+  const inside = async (path: string, toChange = false): Promise<boolean> => {
     if (!spelledOut(path) || !within(path, dir) || (!kept && isPrivate(path))) return false;
     try {
       const [at = "", top = "", home = ""] = await Promise.all(
         [path, dir, folder("home")].map((it) => leads(it).then(folded)),
       );
       if (!within(at, top)) return false;
-      return kept || (!isDotFile(at, home) && !(await hidden()).some((it) => within(at, it)));
+      if (kept) return true;
+      const places = await privatePlaces(toChange);
+      return !isDotFile(at, home) && !places.some((it) => within(at, it));
     } catch {
       return false;
     }
   };
   const above = (path: string) => dir.startsWith(path === "/" ? path : `${path}/`);
   const only =
-    <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
+    <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>, toChange = false) =>
     async (path: string, ...rest: A): Promise<R> => {
-      if (!(await inside(path))) throw notThere(path);
+      if (!(await inside(path, toChange))) throw notThere(path);
       return does(path, ...rest);
     };
+  const change = <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
+    only(does, true);
   /** Not what holds something private: elsewhere that would be in sight. */
   const mayMove = async (path: string) => {
     if (kept) return;
     const at = folded(await leads(path));
-    const places = [...libraries().map(folded), ...(await hidden())];
+    const places = [...libraries().map(folded), ...(await privatePlaces())];
     if (places.some((it) => within(it, folded(path)) || within(it, at)))
       throw new YoreError(`not to be moved: ${path}`, "EPERM");
   };
@@ -218,20 +233,20 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       return entries.filter((_, index) => there[index]);
     },
     readBlob: only((path) => files.readBlob(path)),
-    write: only((path, record: object) => files.write(path, record)),
-    mkdir: only((path) => files.mkdir(path)),
-    remove: only(async (path) => {
+    write: change((path, record: object) => files.write(path, record)),
+    mkdir: change((path) => files.mkdir(path)),
+    remove: change(async (path) => {
       await mayMove(path);
       return removeOne(files, path);
     }),
-    move: only(async (from: string, to: string) => {
+    move: change(async (from: string, to: string) => {
       if (!(await inside(to))) throw notThere(to);
       await mayMove(from);
       await mayMove(to);
       return files.move(from, to);
     }),
     ...(files.patch && {
-      patch: only(async (path: string, fields: object) => files.patch?.(path, fields)),
+      patch: change(async (path: string, fields: object) => files.patch?.(path, fields)),
     }),
     ...(files.readFork && {
       readFork: only(async (path: string, name: string) => files.readFork?.(path, name) ?? null),

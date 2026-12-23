@@ -17,7 +17,7 @@ import { registerPageVmFactory } from "../render.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 import { getLog } from "../request-log.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
-import { handleConnection } from "./proxy.ts";
+import { handleConnection, setAppLinkHandlerForTests } from "./proxy.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
@@ -403,6 +403,25 @@ test("the gateway holds a page to its own origin", async () => {
     }
     expect(await ask("POST /home/Site/book.md", "Content-Length: 0")).toStartWith("HTTP/1.1 403 ");
 
+    // An app link it shows as a picture or a frame, or fetches, as Surf's engine
+    // asks for each: no Origin, and the Referer only names the gateway.
+    const opened: string[] = [];
+    setAppLinkHandlerForTests((url) => Promise.resolve(void opened.push(url)));
+    const link = (...headers: string[]) =>
+      ask("GET /.yore/open/mail%3Acompose", "Referer: http://local.yore.internal/", ...headers);
+    for (const headers of [
+      ["Accept: image/avif,image/webp,image/*;q=0.8,*/*;q=0.5", "Priority: u=5, i"],
+      ["Accept: text/css,*/*;q=0.1", "Priority: u=2"],
+      ["Accept: text/html,*/*;q=0.8", "Upgrade-Insecure-Requests: 1", "Priority: u=4"],
+      ["Accept: */*", "Priority: u=4"],
+    ])
+      expect(await link(...headers)).toStartWith("HTTP/1.1 403 ");
+    expect(opened).toEqual([]);
+    // The page itself going there.
+    const going = await link("Upgrade-Insecure-Requests: 1", "Priority: u=0, i");
+    expect(going).toStartWith("HTTP/1.1 204 ");
+    expect(opened).toEqual(["mail:compose"]);
+
     // Its fonts, and its links to other files.
     const font = await ask("GET /.yore/fonts/VT323.woff2", "Origin: null");
     expect(font).toContain("access-control-allow-origin: null");
@@ -410,6 +429,7 @@ test("the gateway holds a page to its own origin", async () => {
   } finally {
     if (previous) table.set(80, previous);
     else table.delete(80);
+    setAppLinkHandlerForTests(null);
     releaseFiles();
     releaseHost();
   }

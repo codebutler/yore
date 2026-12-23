@@ -60,6 +60,11 @@ it in its own viewer or, as this build does, offers to save it.
   number, a key or a name of Yore's gets the start of the computer's key behind
   it. The first computer to announce a name keeps it while the desktop runs;
   another that wants it gets the same ending.
+- **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
+  a page shows, frames or fetches (`isPageNavigation`). Engines send no
+  `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
+  navigation. A script that goes to the address looks the same as a press. Old
+  browsers in guests send no such mark, and their app links do nothing.
 
 ## Navigation and forms
 

@@ -41,6 +41,7 @@ import {
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
 import { answersLocalRequest, matchLocalFileHost } from "./local-gateway-host.ts";
+import { isPageNavigation } from "./navigation.ts";
 import { signPost } from "../post-signature.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
@@ -164,7 +165,7 @@ export function setAppLinkHandlerForTests(handler: ((url: string) => Promise<unk
 }
 
 async function handleAppLink(
-  { path, method }: { path: string; method: string },
+  { path, method, headers }: { path: string; method: string; headers: Record<string, string> },
   writable: WritableStream<Uint8Array>,
 ): Promise<boolean> {
   const match = /^\/\.yore\/open\/(.+)$/.exec(path);
@@ -180,6 +181,11 @@ async function handleAppLink(
   if (!parsed || parsed.scheme === "yore") return false;
   if (method !== "GET") {
     await writeHttpResponse(writable, { status: 405, body: "Method Not Allowed" });
+    return true;
+  }
+  // What a page only shows or fetches opens no app.
+  if (!isPageNavigation(headers)) {
+    await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
     return true;
   }
   if (appLinkHandlerOverride) {

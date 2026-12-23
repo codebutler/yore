@@ -783,6 +783,12 @@ export async function startProgramHost(
           for (const child of childrenOf(node)) walk(child);
         };
         walk(root);
+        // A control the form offered to its toolbar is in the window's frame,
+        // beside the content, while the toolbar shows it.
+        for (const item of root.toolbarItems()) {
+          const content = item.getContent();
+          if (content?.parent) walk(content);
+        }
       }
       // A control code took off its form (this.remove) is on none.
       for (const c of Map.prototype.values.call(all) as MapIterator<TestControl>)

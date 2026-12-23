@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { bindShareKeeping } from "../../../system/sync/internal/keeping.ts";
-import { joinedText } from "./share-card.ts";
+import { joinedText } from "./sharing.ts";
 
 test("an added calendar says so when nothing keeps it in step", () => {
   const release = bindShareKeeping({ keeps: false });

@@ -7384,7 +7384,7 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
 - `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
 - `offerLink(_)` → `lib/calendar.CalendarBook.offerLink` — `offerLink(url as String) as CalendarOffer`. What a calendar share link (`calendar:join?…`) offers.
-- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".
+- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).
 - `offerFile(_)` → `lib/calendar.CalendarBook.offerFile` — `offerFile(path as String) as CalendarOffer`. What subscribing to the calendar file `path` (a `.ics` under /Neighbors) offers.
 - `subscribe(_)` → `lib/calendar.CalendarBook.subscribe` — `subscribe(path as String)`. Subscribes to the calendar file `path`: a read-only calendar that follows the neighbor's changes.
 - `availabilityOn(_,_)` → `lib/calendar.CalendarBook.availabilityOn` — `availabilityOn(day as Num, form as EventForm) as CalendarAvailability`. Find a Time's rows for `day`: the user and everyone `form` invites, with when each is busy (answers asked for with `ask`).

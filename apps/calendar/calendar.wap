@@ -2909,9 +2909,8 @@ windows:
           }
           if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar"})) return
           attempt_ {
-            var result = Cal.book.joinLink(url)
-            if (result == "already-elsewhere") Dialog.alert("This calendar is already synced outside Calendar. Move its folder into Calendar to see it.", {"title": "Already joined"})
-            if (result == "already-here") Dialog.alert("This calendar is already joined.", {"title": "Already joined"})
+            var note = Cal.book.joinLink(url)
+            if (note != "") Dialog.alert(note, {"title": "Add shared calendar"})
           }
           this.show()
           this.activate()

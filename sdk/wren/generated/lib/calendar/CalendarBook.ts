@@ -355,7 +355,7 @@ export const CalendarBook = defineClass("CalendarBook", {
     joinLink: method(
       { url: t.string },
       t.string,
-      'Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".',
+      'Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).',
     ),
     offerFile: method(
       { path: t.string },

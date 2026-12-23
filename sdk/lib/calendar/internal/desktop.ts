@@ -28,6 +28,7 @@ import { buddies } from "../../../system/presence.ts";
 import { Buzz } from "../../../system/scripting/clients.ts";
 import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 import { createShare, invite, leaveShare, shares, type SyncShare } from "../../../system/sync.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { subscribeSyncStatus } from "../../../system/sync/watch.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { buildShareLink, SHARE_KIND, type SharePayload } from "./calendar-share.ts";
@@ -55,7 +56,7 @@ import {
   stopPublishing,
 } from "./publishing.ts";
 import { createCalendarReminders } from "./reminders.ts";
-import { joinCalendarLink, offerShareLink } from "./sharing.ts";
+import { joinCalendarLink, joinedText, offerShareLink } from "./sharing.ts";
 import {
   createCalendar,
   createEvent,
@@ -439,7 +440,11 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
       await refreshSubscription(id);
     },
     offerLink: (url) => offerShareLink(url),
-    joinLink: (url) => joinCalendarLink(url),
+    async joinLink(url) {
+      const result = await joinCalendarLink(url);
+      // One that is added and followed shows itself.
+      return result === "added" && sharesAreKept() ? "" : joinedText(result);
+    },
     async offerFile(path) {
       const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
       const from = match?.[1] ?? "";

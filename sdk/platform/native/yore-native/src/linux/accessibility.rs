@@ -310,7 +310,13 @@ impl Places {
                 if is_field =>
             {
                 let anchor = self.offset(&selection.anchor)?;
-                plain([17.0, token, revision, anchor, self.offset(&selection.focus)?])
+                plain([
+                    17.0,
+                    token,
+                    revision,
+                    anchor,
+                    self.offset(&selection.focus)?,
+                ])
             }
             (Action::ReplaceSelectedText, Some(ActionData::Value(text))) if is_field => {
                 Some(Request {

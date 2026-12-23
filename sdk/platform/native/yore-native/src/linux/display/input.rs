@@ -595,7 +595,10 @@ mod tests {
         };
         // Held for another key: that one is no capital letter for it.
         let caps = key(&mut input, CAPS, true, 0.0);
-        assert_eq!((caps[5], caps[10]), (1.0, f64::from(Keysym::Caps_Lock.raw())));
+        assert_eq!(
+            (caps[5], caps[10]),
+            (1.0, f64::from(Keysym::Caps_Lock.raw()))
+        );
         let h = key(&mut input, H, true, 50.0);
         assert_eq!((h[4], h[5], h[11]), (f64::from(u32::from('h')), 0.0, 0.0));
         key(&mut input, H, false, 90.0);
@@ -606,7 +609,10 @@ mod tests {
         // Twice: Caps Lock is on.
         assert_eq!(key(&mut input, CAPS, true, 400.0)[5], 0.0);
         assert_eq!(key(&mut input, CAPS, false, 450.0)[5], 0.0);
-        assert_eq!(key(&mut input, H, true, 500.0)[4], f64::from(u32::from('H')));
+        assert_eq!(
+            key(&mut input, H, true, 500.0)[4],
+            f64::from(u32::from('H'))
+        );
         // With no reader it is Caps Lock at once.
         input.give_reader(Vec::new());
         assert_eq!(key(&mut input, CAPS, true, 2000.0)[5], 0.0);

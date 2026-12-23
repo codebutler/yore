@@ -57,6 +57,19 @@ test("the question is asked by the two gates", () => {
   ]);
 });
 
+test("on Linux too a Windows program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/berrrywine";
+  expect(found(/(?<!function )\b(allowed|openPlaces)\(/g)).toEqual([
+    "apps/berrrywine/may-start.ts: allowed",
+    `${linux}/index.ts: allowed`,
+    `${linux}/index.ts: openPlaces`,
+  ]);
+  // The help viewer, which gets nothing of the user's; a file; the catalog's.
+  expect(found(/\bplaces\.(start)\(/g)).toEqual(
+    Array.from({ length: 3 }, () => `${linux}/index.ts: start`),
+  );
+});
+
 test("only the gates give a program the user’s files", () => {
   // access: "files", access = "files", or started("files", …
   expect(

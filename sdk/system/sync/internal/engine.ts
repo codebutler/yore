@@ -591,7 +591,8 @@ async function applyRemoteEntries(
   if (share.paused || peer.role === "read-only") return;
   if (!(await rootHolds(session))) return;
   const { held } = session;
-  if (held?.from.pubkey === peer.pubkey) {
+  const computer = ({ pubkey, deviceId }: PeerInfo) => peerClockKey(pubkey, deviceId);
+  if (held && computer(held.from) === computer(peer)) {
     // Who had deleted them has them again: there is less to ask, or nothing.
     const { size } = held.entries;
     for (const { path, deleted } of entries) if (!deleted) held.entries.delete(path);
@@ -1358,10 +1359,10 @@ interface LocalScan {
 }
 
 /** Notes what changed in the folder since it was last looked at, and which
- *  files are not there. Nothing is told, and nothing is deleted yet. */
-/** Everything there is in the folder. In another folder than the one that was
- *  in step (`same` false) what differs from what was noted was not made from it:
- *  it takes the place of nothing, and older texts there are no changes. */
+ *  files are not there. Nothing is told, and nothing is deleted yet. In another
+ *  folder than the one that was in step (`same` false) what differs from what
+ *  was noted was not made from it: it takes the place of nothing, and older
+ *  texts there are no changes. */
 async function scanLocal(
   share: ShareRecord,
   ignore: SyncIgnoreMatcher,

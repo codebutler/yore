@@ -138,8 +138,13 @@ export type WebRespData = WebInfoData | WebPageData;
 // sendAndWait / host.ts's handleRequest).
 export type WebResp =
   | { ok: true; data: WebRespData; error?: undefined }
-  | { ok: false; error: string; data?: undefined };
+  /** `why`: for the site's owner alone, never sent to a visitor. */
+  | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
+
+/** What a page that could not be made (ERENDER) answers to whoever may not be
+ *  the site's owner. Why is in the owner's request log. */
+export const PAGE_FAILED = "The computer that serves this page could not make it.";
 
 // Host-enforced limits.
 export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)

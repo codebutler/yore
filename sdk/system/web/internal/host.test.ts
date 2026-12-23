@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { mkdir, write } from "../../files.ts";
+import { publicRoot } from "../config.ts";
+import { KIND_GET, PROTOCOL_VERSION, type WebRespPayload } from "../protocol.ts";
+import { registerPageVmFactory } from "../render.ts";
+import { getLog } from "../request-log.ts";
+import { SELF } from "../../yorenet/internal/fabric.ts";
+import { handleRequestOn } from "./host.ts";
+import type { NetWebActions } from "./lobby.ts";
+
+let home = "";
+let vfs: ReturnType<typeof createNativeVfs>;
+let unbind: () => void;
+
+beforeAll(async () => {
+  home = await mkdtemp(join(tmpdir(), "yore-host-"));
+  vfs = createNativeVfs({ rootDirectory: home, catalog: [] });
+  await vfs.init();
+  unbind = bindFileSystem(vfs);
+  await mkdir(publicRoot().replace(/\/[^/]*$/, ""));
+  await mkdir(publicRoot());
+  await write(`${publicRoot()}/index.md`, { type: "webpage", body: "# Home" });
+  await write(`${publicRoot()}/script.md`, {
+    type: "webpage",
+    body: 'before <?wren var secret = "42" ?> after',
+  });
+  await write(`${publicRoot()}/open.md`, {
+    type: "webpage",
+    body: 'before <?wren var secret = "42" ',
+  });
+});
+afterAll(async () => {
+  unbind();
+  await vfs.dispose();
+  await rm(home, { recursive: true, force: true });
+});
+
+async function ask(path: string, peer: string | typeof SELF): Promise<WebRespPayload> {
+  const sent: WebRespPayload[] = [];
+  const actions = {
+    sendResp: (payload: WebRespPayload) => sent.push(payload),
+  } as unknown as NetWebActions;
+  await handleRequestOn(
+    { v: PROTOCOL_VERSION, reqId: "1", kind: KIND_GET, path, query: {} },
+    peer,
+    actions,
+  );
+  const [answer] = sent;
+  if (!answer) throw new Error("no answer");
+  return answer;
+}
+
+test("a page whose script cannot run gives a visitor an error, never its source", async () => {
+  registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
+  const answer = await ask("/script.md", "peer-1");
+  expect(answer.error).toBe("ERENDER");
+  expect(JSON.stringify(answer)).not.toContain("secret");
+  expect(answer).not.toHaveProperty("why");
+  // The owner reads why, on the page and in the log.
+  expect(await ask("/script.md", SELF)).toMatchObject({
+    error: "ERENDER",
+    why: "no Wren here",
+  });
+  expect(getLog().at(-1)?.error).toContain("no Wren here");
+});
+
+test("a script without its end is an error too", async () => {
+  registerPageVmFactory(() =>
+    Promise.resolve({ interpret: () => Promise.resolve(), dispose: () => Promise.resolve() }),
+  );
+  const answer = await ask("/open.md", "peer-1");
+  expect(answer.error).toBe("ERENDER");
+  expect(JSON.stringify(answer)).not.toContain("secret");
+  expect(await ask("/open.md", SELF)).toMatchObject({ why: "Line 1: a script without its ?>" });
+});

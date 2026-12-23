@@ -1,0 +1,350 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  bindBluetoothHost,
+  BluetoothReachError,
+  type BluetoothDevice,
+  type BluetoothState,
+  type PairingHelp,
+} from "../platform/bluetooth.ts";
+import { bindInputDevicesHost } from "../platform/input-devices.ts";
+import {
+  bindSystemNetworkHost,
+  WifiPasswordError,
+  type SystemNetworkState,
+} from "../platform/system-network.ts";
+import { bindSystemSoundHost, type SoundDevice } from "../platform/system-sound.ts";
+import { openNearby, type NearbyKindId } from "./nearby.ts";
+
+const undo: Array<() => void> = [];
+afterEach(() => {
+  for (const each of undo.splice(0).reverse()) each();
+});
+
+/** Something a host reads, which the test changes. */
+function followed<T>(value: T) {
+  const listeners = new Set<() => void>();
+  return {
+    read: () => value,
+    set(next: T) {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const BUDS = "38:18:4C:AA:BB:CC";
+const buds: BluetoothDevice = {
+  id: BUDS,
+  name: "Field Buds",
+  kind: "headphones",
+  paired: false,
+  connected: false,
+  signal: 80,
+  battery: null,
+};
+const speakers: SoundDevice = {
+  id: "alsa",
+  label: "Speakers",
+  kind: "speakers",
+  builtIn: true,
+  bluetooth: null,
+  chosen: true,
+};
+
+/** A computer with what the test gives it. */
+function computer(has: {
+  wifi?: SystemNetworkState["wifi"];
+  bluetooth?: BluetoothState;
+  outputs?: readonly SoundDevice[];
+}) {
+  const said: string[] = [];
+  const network = followed<SystemNetworkState>({
+    reach: "none",
+    devices: [
+      {
+        name: "wlan0",
+        kind: "wifi",
+        state: "connected",
+        connection: "",
+        addresses: [],
+        gateway: "",
+        dns: [],
+        hardware: "",
+      },
+    ],
+    wifi: has.wifi ?? null,
+  });
+  const radio = followed<BluetoothState | null>(has.bluetooth ?? null);
+  const outputs = followed({ outputs: has.outputs ?? [speakers] });
+  /** What the next join and connect do. */
+  const does = {
+    join: (_password: string | undefined, _calledOff: AbortSignal | undefined): Promise<void> =>
+      Promise.resolve(),
+    connect: (_help: PairingHelp): Promise<void> => Promise.resolve(),
+    disconnect: (): Promise<void> => Promise.resolve(),
+  };
+  const done = (what: string) => {
+    said.push(what);
+    return Promise.resolve();
+  };
+  undo.push(
+    bindSystemNetworkHost({
+      ...network,
+      scan: () => said.push("scan"),
+      setWifi: (on) => done(`wifi ${String(on)}`),
+      join: (_name, password, calledOff) => does.join(password, calledOff),
+      setConnected: (device, on) => done(`${device} ${String(on)}`),
+      forget: (name) => done(`forget ${name}`),
+    }),
+    bindBluetoothHost({
+      ...radio,
+      look() {
+        said.push("look");
+        return () => said.push("stop looking");
+      },
+      setOn: () => Promise.reject(new Error("It stays off.")),
+      connect: (_device, help) => does.connect(help),
+      disconnect: () => does.disconnect(),
+      forget: (device) => done(`forget ${device}`),
+    }),
+    bindSystemSoundHost({
+      read: () => null,
+      set() {},
+      setMuted() {},
+      subscribe: () => () => {},
+      devices: outputs.read,
+      subscribeDevices: outputs.subscribe,
+      chooseOutput: (id) => done(`play ${id}`),
+    }),
+    bindInputDevicesHost({
+      read: () => [{ id: "ps2", name: "Keyboard", kind: "keyboard", builtIn: true }],
+      subscribe: () => () => {},
+    }),
+  );
+  const ended = new AbortController();
+  undo.push(() => {
+    ended.abort();
+  });
+  const nearby = openNearby(ended.signal);
+  const kind = (id: NearbyKindId) => nearby.kinds.get().find((each) => each.id === id);
+  const thing = (id: NearbyKindId, name: string) =>
+    kind(id)?.things.find((each) => each.label === name);
+  return { nearby, network, radio, outputs, does, said, kind, thing, ended };
+}
+
+const home = { name: "Home", strength: 70, secure: true, active: false, known: false };
+const wifi = (...networks: (typeof home)[]) => ({ on: true, networks, remembered: [] as string[] });
+
+test("a kind is there only where the computer can do something with it", () => {
+  const kinds = (has: Parameters<typeof computer>[0]) => {
+    const { nearby } = computer(has);
+    const ids = nearby.kinds.get().map((each) => each.id);
+    for (const each of undo.splice(0).reverse()) each();
+    return ids;
+  };
+  expect(kinds({})).toEqual([]);
+  expect(kinds({ wifi: wifi() })).toEqual(["wifi"]);
+  expect(kinds({ bluetooth: { on: false, devices: [] } })).toEqual(["sound", "input"]);
+  expect(kinds({ outputs: [speakers, { ...speakers, id: "hdmi", chosen: false }] })).toEqual([
+    "sound",
+  ]);
+  // In a browser nothing is bound at all.
+  expect(openNearby(new AbortController().signal).kinds.get()).toEqual([]);
+});
+
+test("each network says where it stands, those in use first and those gone last", () => {
+  const { nearby } = computer({
+    wifi: {
+      on: true,
+      networks: [
+        { ...home, name: "Café", secure: false, strength: 30 },
+        { ...home, name: "Neighbour", strength: 90 },
+        { ...home, name: "Work", known: true },
+        { ...home, active: true, known: true, strength: 10 },
+      ],
+      remembered: ["Home", "Work", "Cabin"],
+    },
+  });
+  expect(nearby.kinds.get()[0]?.things.map((each) => [each.label, each.state, each.can])).toEqual([
+    ["Home", "connected", ["disconnect", "forget"]],
+    ["Work", "used-before", ["connect", "forget"]],
+    ["Neighbour", "needs-password", ["connect"]],
+    ["Café", "new", ["connect"]],
+    ["Cabin", "out-of-reach", ["forget"]],
+  ]);
+});
+
+test("a password is asked for first, and again when it was wrong", async () => {
+  const { nearby, does, thing, network } = computer({ wifi: wifi(home) });
+  const given: (string | undefined)[] = [];
+  does.join = (password) => {
+    given.push(password);
+    return password === "right"
+      ? Promise.resolve()
+      : Promise.reject(new WifiPasswordError("The password is not right."));
+  };
+  nearby.connect("wifi", "Home");
+  expect(given).toEqual([]);
+  expect(thing("wifi", "Home")).toMatchObject({
+    state: "needs-password",
+    question: { kind: "password" },
+    can: ["cancel"],
+  });
+  nearby.answer("wifi", "Home", "wrong");
+  expect(thing("wifi", "Home")).toMatchObject({ state: "joining", question: null });
+  await Bun.sleep(0);
+  expect(thing("wifi", "Home")).toMatchObject({
+    state: "refused",
+    question: { kind: "password" },
+    why: "The password is not right.",
+  });
+  nearby.answer("wifi", "Home", "right");
+  network.set({ ...network.read(), wifi: wifi({ ...home, active: true, known: true }) });
+  await Bun.sleep(0);
+  expect(given).toEqual(["wrong", "right"]);
+  expect(thing("wifi", "Home")).toMatchObject({ state: "connected", question: null, why: null });
+});
+
+test("joining can be called off, and what comes of it later is not heard", async () => {
+  const { nearby, does, thing } = computer({ wifi: wifi({ ...home, known: true }) });
+  let fail = (_error: Error) => {};
+  let signal: AbortSignal | undefined;
+  does.join = (_password, calledOff) => {
+    signal = calledOff;
+    return new Promise((_, reject) => {
+      fail = reject;
+    });
+  };
+  nearby.connect("wifi", "Home");
+  nearby.cancel("wifi", "Home");
+  expect(signal?.aborted).toBe(true);
+  fail(new Error("called off"));
+  await Bun.sleep(0);
+  expect(thing("wifi", "Home")).toMatchObject({ state: "used-before", why: null });
+});
+
+test("pairing shows its questions, and new headphones play once their sound is there", async () => {
+  const { nearby, does, thing, radio, outputs, said } = computer({
+    bluetooth: { on: true, devices: [buds] },
+  });
+  const answers: (string | null)[] = [];
+  does.connect = async ({ ask }) => {
+    const over = new AbortController();
+    void ask({ kind: "type-there", code: "008206", typed: 1 }, over.signal).then((given) =>
+      answers.push(given),
+    );
+    await Bun.sleep(5);
+    over.abort();
+    answers.push(await ask({ kind: "same-code", code: "42" }, new AbortController().signal));
+  };
+  nearby.connect("sound", BUDS);
+  await Bun.sleep(0);
+  expect(thing("sound", "Field Buds")).toMatchObject({
+    state: "pairing",
+    question: { kind: "type-there", code: "008206", typed: 1 },
+  });
+  await Bun.sleep(10);
+  expect(thing("sound", "Field Buds")?.question).toEqual({ kind: "same-code", code: "42" });
+  nearby.answer("sound", BUDS, "");
+  await Bun.sleep(5);
+  expect(answers).toEqual([null, ""]);
+  radio.set({ on: true, devices: [{ ...buds, paired: true, connected: true }] });
+  const own = { ...speakers, id: "bluez", bluetooth: BUDS.toLowerCase(), chosen: false };
+  outputs.set({ outputs: [speakers, own] });
+  await Bun.sleep(0);
+  expect(said).toEqual(["play bluez"]);
+  outputs.set({
+    outputs: [
+      { ...speakers, chosen: false },
+      { ...own, chosen: true },
+    ],
+  });
+  expect(thing("sound", "Field Buds")).toMatchObject({ state: "connected", inUse: true });
+  expect(thing("sound", "Speakers")).toMatchObject({ inUse: false, can: ["connect"] });
+  // The headphones are one thing, not also a wired one.
+  expect(nearby.kinds.get().find((each) => each.id === "sound")?.things).toHaveLength(2);
+  nearby.connect("sound", "alsa");
+  expect(said).toEqual(["play bluez", "play alsa"]);
+});
+
+test("one that did not answer is out of reach until it is heard again", async () => {
+  const known = { ...buds, paired: true, signal: null };
+  const { nearby, does, thing, radio } = computer({ bluetooth: { on: true, devices: [known] } });
+  does.connect = () => Promise.reject(new BluetoothReachError("It does not answer."));
+  expect(thing("sound", "Field Buds")?.state).toBe("used-before");
+  nearby.connect("sound", BUDS);
+  await Bun.sleep(0);
+  expect(thing("sound", "Field Buds")).toMatchObject({
+    state: "out-of-reach",
+    why: "It does not answer.",
+    can: ["connect", "forget"],
+  });
+  radio.set({ on: true, devices: [{ ...known, signal: 40 }] });
+  expect(thing("sound", "Field Buds")).toMatchObject({ state: "used-before", why: null });
+});
+
+test("one that will not let go stays connected, and says why", async () => {
+  const { nearby, does, thing } = computer({
+    bluetooth: { on: true, devices: [{ ...buds, paired: true, connected: true }] },
+  });
+  does.disconnect = () => Promise.reject(new Error("It is busy."));
+  nearby.disconnect("sound", BUDS);
+  await Bun.sleep(0);
+  expect(thing("sound", "Field Buds")).toMatchObject({ state: "connected", why: "It is busy." });
+  nearby.cancel("sound", BUDS);
+  expect(thing("sound", "Field Buds")?.why).toBeNull();
+});
+
+test("with the radio off, what is known stays, and what was only found goes", async () => {
+  const mouse = { ...buds, id: "m", name: "Mouse", kind: "mouse", paired: true } as const;
+  const { nearby, radio, kind } = computer({
+    bluetooth: { on: true, devices: [mouse, { ...mouse, id: "n", name: "New", paired: false }] },
+  });
+  expect(kind("input")?.things.map((each) => each.label)).toEqual(["Keyboard", "Mouse", "New"]);
+  radio.set({ ...radio.read()!, on: false });
+  expect(kind("input")?.things.map((each) => [each.label, each.can])).toEqual([
+    ["Keyboard", []],
+    ["Mouse", ["forget"]],
+  ]);
+  nearby.setRadio("input", true);
+  await Bun.sleep(0);
+  expect([kind("input")?.radio, kind("input")?.why, kind("sound")?.why]).toEqual([
+    { on: false },
+    "It stays off.",
+    "It stays off.",
+  ]);
+});
+
+test("a thing that did not change stays the same object", () => {
+  const { nearby, network, thing } = computer({ wifi: wifi(home, { ...home, name: "Work" }) });
+  const before = thing("wifi", "Home");
+  network.set({ ...network.read(), wifi: wifi(home, { ...home, name: "Work", strength: 20 }) });
+  expect(thing("wifi", "Home")).toBe(before!);
+  expect(nearby.kinds.get()[0]?.things[1]?.signal).toBe(20);
+});
+
+test("it looks while something looks, and an open question ends with it", async () => {
+  const { nearby, does, said, ended } = computer({
+    wifi: wifi(home),
+    bluetooth: { on: true, devices: [buds] },
+  });
+  nearby.look("wifi")();
+  nearby.look("input")();
+  nearby.look("sound");
+  let signal: AbortSignal | undefined;
+  does.connect = async (help) => {
+    signal = help.signal;
+    await help.ask({ kind: "code", digits: true }, new AbortController().signal);
+  };
+  nearby.connect("sound", BUDS);
+  await Bun.sleep(0);
+  ended.abort();
+  expect(signal?.aborted).toBe(true);
+  expect(said).toEqual(["scan", "look", "stop looking", "look", "stop looking"]);
+});

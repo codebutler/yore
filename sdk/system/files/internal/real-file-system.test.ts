@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
-import { renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  stat,
+  symlink,
+} from "node:fs/promises";
+import { mkdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
@@ -279,6 +290,126 @@ test("rename, move, copy and remove act on the real files", async () => {
   expect(await fs.exists(`${docs}/Sub`)).toBe(false);
   expect(await fs.pathFor(id)).toBeNull();
   expect(await fs.statById(id)).toBeNull();
+});
+
+test("a move, a rename and a patched name never replace another file unasked", async () => {
+  const docs = `${home}/Documents`;
+  const id = (await fs.writeText(`${docs}/a.txt`, "a")).id ?? "";
+  const other = (await fs.writeText(`${docs}/b.txt`, "b")).id ?? "";
+  for (const attempt of [
+    () => fs.move(`${docs}/a.txt`, `${docs}/b.txt`),
+    () => fs.rename(`${docs}/a.txt`, `${docs}/b.txt`),
+    () => fs.patch(`${docs}/a.txt`, { name: "b.txt" }),
+    () => fs.patchById(id, { name: "b.txt" }),
+    () => fs.renameById(id, { name: "b.txt" }),
+  ])
+    expect((await failure(attempt))?.code).toBe("EEXIST");
+  expect(await fs.readText(`${docs}/a.txt`)).toBe("a");
+  expect(await fs.readText(`${docs}/b.txt`)).toBe("b");
+  expect(await fs.pathFor(other)).toBe(`${docs}/b.txt`);
+  // Its own name in capitals is no other file's.
+  await fs.renameById(id, { name: "A.txt" });
+  expect((await readdir(docs)).sort()).toEqual(["A.txt", "b.txt"]);
+  expect(await fs.pathFor(id)).toBe(`${docs}/A.txt`);
+  await fs.move(`${docs}/A.txt`, `${docs}/b.txt`, { overwrite: true });
+  expect(await readdir(docs)).toEqual(["b.txt"]);
+  expect(await fs.readText(`${docs}/b.txt`)).toBe("a");
+  expect(await fs.pathFor(id)).toBe(`${docs}/b.txt`);
+  expect(await fs.pathFor(other)).toBeNull();
+});
+
+test("a copied folder's links lead where they led, in the copy", async () => {
+  const docs = `${home}/Documents`;
+  await fs.mkdir(`${docs}/F/sub`);
+  await fs.writeText(`${docs}/F/sub/file`, "original");
+  await symlink("sub/file", `${docs}/F/link`);
+  await symlink("not there", `${docs}/F/dangling`);
+  await symlink("../../outside", `${docs}/F/out`);
+  await fs.writeText(`${home}/outside`, "outside");
+  await fs.patch(`${docs}/F/sub`, { x: 4, y: 5 });
+  await fs.copy(`${docs}/F`, `${home}/G`);
+  expect(await readlink(`${home}/G/link`)).toBe("sub/file");
+  expect(await readlink(`${home}/G/dangling`)).toBe("not there");
+  expect(await fs.readText(`${home}/G/out`)).toBe("outside");
+  expect(await fs.stat(`${home}/G/sub`)).toMatchObject({ x: 4, y: 5 });
+  await fs.writeText(`${home}/G/link`, "changed");
+  expect(await fs.readText(`${docs}/F/sub/file`)).toBe("original");
+});
+
+test("a document moved to another volume is the same document there", async () => {
+  // `drive` stands for another volume.
+  const drive = join(root, "drive");
+  await mkdir(drive);
+  const onDrive = (path: string) => path.startsWith(`${drive}/`);
+  const ops: RealFileOperations = {
+    ...bunRealFileOperations(scanInodePath(root), {
+      renameNew: (from, to) => {
+        if (onDrive(from) !== onDrive(to)) return "EXDEV";
+        if (statSync(to, { throwIfNoEntry: false })) return "EEXIST";
+        renameSync(from, to);
+        return null;
+      },
+    }),
+    homeDirectory: () => home,
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  const folder = `${home}/Documents/F`;
+  await files.mkdir(folder);
+  const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
+  const alone = (await files.writeText(`${home}/Documents/alone.txt`, "alone")).id ?? "";
+  await files.patchById(id, { x: 7 });
+  const base = (await files.statById(id)) ?? undefined;
+  expect((await failure(() => files.move(folder, `${drive}/F`)))?.code).toBe("EXDEV");
+  const paths: string[] = [];
+  const stop = followById(files, id, { onPath: (path) => void paths.push(path) });
+  await files.move(folder, `${drive}/F`, { acrossVolumes: true });
+  await files.move(`${home}/Documents/alone.txt`, `${drive}/alone.txt`, { acrossVolumes: true });
+  stop();
+  expect(await readdir(`${home}/Documents`)).toEqual([]);
+  expect(new Set(paths)).toEqual(new Set([`${drive}/F/doc.txt`]));
+  expect(await files.pathFor(id)).toBe(`${drive}/F/doc.txt`);
+  expect(await files.pathFor(alone)).toBe(`${drive}/alone.txt`);
+  expect((await files.statById(id))?.x).toBe(7);
+  await files.writeById(id, { type: "note", body: "two" }, { base });
+  expect(await readFile(`${drive}/F/doc.txt`, "utf8")).toBe("two");
+});
+
+test("the host's word that the original is gone does not end a document on its way", async () => {
+  const drive = join(root, "drive");
+  await mkdir(drive);
+  const folder = `${home}/Documents/F`;
+  let report: (path: string) => void = () => {};
+  const find = scanInodePath(root);
+  const real = bunRealFileOperations(async (device, inode) => {
+    const path = await find(device, inode);
+    // Slow enough for the move to end meanwhile.
+    await new Promise((done) => setTimeout(done, 30));
+    return path;
+  });
+  const ops: RealFileOperations = {
+    ...real,
+    homeDirectory: () => home,
+    watch: (_path, changed) => {
+      report = changed;
+      return () => {};
+    },
+    async move(from, to) {
+      await cp(from, to, { recursive: true });
+      await rm(from, { recursive: true });
+      report(`${folder}/doc.txt`);
+      await new Promise((done) => setTimeout(done, 10));
+    },
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  await files.mkdir(folder);
+  const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
+  const ends: string[] = [];
+  const stop = followById(files, id, { onGone: () => void ends.push("gone") });
+  await files.move(folder, `${drive}/F`, { acrossVolumes: true });
+  await new Promise((done) => setTimeout(done, 100));
+  stop();
+  expect(ends).toEqual([]);
+  expect(await files.pathFor(id)).toBe(`${drive}/F/doc.txt`);
 });
 
 test("openWrite appends to the file", async () => {
@@ -1859,6 +1990,45 @@ test("restoring from the Trash keeps the file's id and reports the move", async 
   watching.cancel();
   expect((await withTrash.stat(back))?.id).toBe(id);
   expect(seen).toContainEqual(expect.objectContaining({ kind: "move", from: trashed, to: back }));
+});
+
+test("what is in another volume's trash is in the Trash folder's listing, and leaves it", async () => {
+  const volume = join(root, "disk/.Trash-1000/files");
+  mkdirSync(volume, { recursive: true });
+  const forgotten: string[] = [];
+  const withTrash = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    folders: { trash: join(home, "Trash/files") },
+    trash: {
+      restore: (path) => Promise.resolve(path),
+      empty: () => Promise.resolve(),
+      elsewhere: () => Promise.resolve([join(volume, "a.txt"), join(volume, "gone.txt")]),
+      forget: (path) => {
+        forgotten.push(path);
+        return Promise.resolve();
+      },
+    },
+  });
+  const trash = withTrash.folder("trash");
+  writeFileSync(join(volume, "a.txt"), "x");
+  // The folder itself need not be there yet.
+  const [item, ...more] = await withTrash.list(trash);
+  expect([item?.path, more]).toEqual([join(volume, "a.txt"), []]);
+  mkdirSync(trash, { recursive: true });
+  writeFileSync(join(trash, "b.txt"), "y");
+  expect((await withTrash.list(trash)).map(({ name }) => name)).toEqual(["a.txt", "b.txt"]);
+  const seen: unknown[] = [];
+  const watching = withTrash.watch(trash, (event: unknown) => seen.push(event));
+  await withTrash.remove(join(volume, "a.txt"));
+  expect(seen).toEqual([{ path: trash }]);
+  await withTrash.remove(join(trash, "b.txt"));
+  watching.cancel();
+  expect(forgotten).toEqual([join(volume, "a.txt"), join(trash, "b.txt")]);
+  // A file that is in no trash has no record in one.
+  writeFileSync(join(home, "c.txt"), "z");
+  await withTrash.remove(join(home, "c.txt"));
+  expect(forgotten).toHaveLength(2);
 });
 
 test("a host that cannot restore or empty the Trash says so", async () => {

@@ -17,6 +17,7 @@ import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
@@ -155,7 +156,7 @@ export async function runYoreNetDaemon(options: {
     push(
       bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(() => system))),
     );
-    const ops = bunRealFileOperations(linuxInodePath);
+    const ops = bunRealFileOperations(linuxInodePath, { renameNew: bunRenameNew() });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
     const real = createRealFileSystem({
       ops,

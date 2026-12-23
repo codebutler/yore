@@ -109,6 +109,72 @@ test("a document: the file's value; set records a step, marks it edited and save
   expect(files.follower()).toBeNull();
 });
 
+test("an edit during a write is written after it, from the file it made; closing waits for both", async () => {
+  const files = fakeFiles("first");
+  const win = new Window();
+  // The file as it is, and one that is written only when the test says so.
+  let file = { modifiedAt: 1, size: 5 };
+  const finish: (() => void)[] = [];
+  const failures: unknown[] = [];
+  const deps: DocumentFileDeps = {
+    ...files.deps,
+    readById: () => Promise.resolve({ body: "first", ...file }),
+    async writeById(_id, record, { base }) {
+      await new Promise<void>((done) => finish.push(done));
+      if (base?.modifiedAt !== file.modifiedAt || base.size !== file.size)
+        throw Object.assign(new Error("another program changed it"), { code: "ECHANGED" });
+      const body = String(record.body);
+      files.writes.push({ body });
+      file = { modifiedAt: file.modifiedAt + 1, size: body.length };
+      return file;
+    },
+    saveFailed: (_win, error) => failures.push(error),
+  };
+  const open = await openDocumentFile(deps, SPEC, "droplet:Jotter", "7", () => win);
+  open.document.set("second");
+  const saved = open.flush();
+  open.document.set("third!");
+  let closed = false;
+  const closing = open.close().then(() => {
+    closed = true;
+  });
+  const turn = () => new Promise((done) => setTimeout(done, 0));
+  await turn();
+  expect([finish.length, closed]).toEqual([1, false]);
+  requireFixture(finish[0], "the first write")();
+  await saved;
+  await turn();
+  expect(closed).toBe(false);
+  requireFixture(finish[1], "the second write")();
+  await closing;
+  expect(files.writes.map((write) => write.body)).toEqual(["second", "third!"]);
+  expect(failures).toEqual([]);
+});
+
+test("closing waits for a write that began before it, and says when that failed", async () => {
+  const files = fakeFiles("first");
+  let refuse: (error: Error) => void = () => {};
+  const writes: string[] = [];
+  const deps: DocumentFileDeps = {
+    ...files.deps,
+    writeById: (_id, record) => {
+      writes.push(String(record.body));
+      return new Promise((_, reject) => (refuse = reject));
+    },
+  };
+  const open = await openDocumentFile(deps, SPEC, "droplet:Jotter", "7", () => null);
+  open.document.set("second");
+  const saving = open.flush().catch((error: unknown) => error);
+  const closing = open.close().catch((error: unknown) => error);
+  refuse(new Error("no room"));
+  expect(String(await saving)).toContain("no room");
+  await new Promise((done) => setTimeout(done, 0));
+  // Closing tries what is not in the file yet once more.
+  expect(writes).toEqual(["second", "second"]);
+  refuse(new Error("still no room"));
+  expect(String(await closing)).toContain("still no room");
+});
+
 test("history: typing is one step, a new label another; Undo puts the value back and saves", async () => {
   const files = fakeFiles("a");
   const win = new Window();

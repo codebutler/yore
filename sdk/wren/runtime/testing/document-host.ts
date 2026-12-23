@@ -102,10 +102,14 @@ export function createDocumentHost(options: {
       for (const on of follows.get(entry.id) ?? []) on.onGone();
     }
   };
-  const move = (path: string, destination: string): Entry => {
+  const move = (path: string, destination: string, overwrite = false): Entry => {
     const entry = stat(path);
     if (!entry) throw new YoreError(`There is no ${path}.`, "ENOENT");
-    if (files.exists(destination)) throw new YoreError(`${destination} already exists.`, "EEXIST");
+    if (files.exists(destination) && destination !== path) {
+      if (!overwrite) throw new YoreError(`${destination} already exists.`, "EEXIST");
+      remove(destination);
+    }
+    if (destination === path) return entry;
     files.write(destination, entry.body, entry.type);
     files.remove(path);
     ids.delete(path);

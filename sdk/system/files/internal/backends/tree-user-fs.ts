@@ -2702,8 +2702,8 @@ export function createTreeUserFs(
     async patch(subPath, partial, ctx) {
       return strip(await engine.patch(subPath, partial, ctx));
     },
-    async move(from, to) {
-      return strip(await engine.move(from, to));
+    async move(from, to, opts) {
+      return strip(await engine.move(from, to, opts));
     },
     async writeById(id, record, ctx) {
       return strip(await engine.writeById(id, record, ctx));

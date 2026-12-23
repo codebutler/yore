@@ -6,7 +6,9 @@ import {
   folder,
   isWritablePath,
   list as vfsList,
+  move as vfsMove,
   readBlob,
+  remove as vfsRemove,
   stat as vfsStat,
   write as vfsWrite,
   writeBlob,
@@ -246,6 +248,18 @@ async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths):
   return { ok: true, data: { bytes: bytesToBase64(bytes), size: entry.size } };
 }
 
+/** What is no file: a neighbor may leave none of these. */
+const NOT_FILES = new Set([
+  "folder",
+  "alias",
+  "shortcut",
+  "app",
+  "game",
+  "wallpaper",
+  "saver",
+  "screensaver",
+]);
+
 async function doWrite(
   remotePath: string,
   recordPayload: unknown,
@@ -281,23 +295,31 @@ async function doWrite(
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
+  const type = typeof rp.type === "string" ? rp.type : "page";
+  if (NOT_FILES.has(type)) return { ok: false, error: "EINVAL" };
   // A peer's body is inline text; anything else is not a note it can send.
   if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
   const record: { type: string; body: string; creator?: string } = {
-    type: typeof rp.type === "string" ? rp.type : "page",
+    type,
     body: body ?? "",
   };
   if (typeof rp.creator === "string") record.creator = rp.creator;
 
+  // It is given its name only once it is whole, and only while nothing else has
+  // that name: whatever took it since the look above is not written over.
+  const extension = /\.[^./]{1,16}$/.exec(rel)?.[0] ?? "";
+  const whole = `${toLocal(parent)}/.yore-write-${crypto.randomUUID()}${extension}`;
   try {
     // A file that is no text comes as a data URL, and is written as the bytes.
     const data = record.type === "file" ? /^data:[^,]*;base64,(.*)$/s.exec(record.body) : null;
-    if (data?.[1] !== undefined) await writeBlob(localPath, base64ToBytes(data[1]));
-    else await vfsWrite(localPath, record);
+    if (data?.[1] !== undefined) await writeBlob(whole, base64ToBytes(data[1]));
+    else await vfsWrite(whole, record);
+    await vfsMove(whole, localPath);
     return { ok: true, data: { path: remotePath } };
   } catch (e) {
-    console.warn("[net-fs/host] write failed:", e);
+    await vfsRemove(whole).catch(() => undefined);
     const code = e && typeof e === "object" && "code" in e ? (e as { code: string }).code : null;
+    if (code !== "EEXIST") console.warn("[net-fs/host] write failed:", e);
     return { ok: false, error: code ?? "EINTERNAL" };
   }
 }

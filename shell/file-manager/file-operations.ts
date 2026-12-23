@@ -2,6 +2,7 @@
 import { boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { confirmDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 
 function describe(error: unknown): string {
@@ -90,7 +91,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
     for (const item of items) {
       if (!item.id) continue;
       const path = await files.pathFor(item.id);
-      if (path?.startsWith(`${trash}/`)) await files.remove(path);
+      if (path && isInTrash(path, trash)) await files.remove(path);
     }
   });
 }

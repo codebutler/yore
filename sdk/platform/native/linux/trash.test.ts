@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createXdgTrash, type XdgTrash } from "./trash.ts";
 
 let root = "";
@@ -33,7 +33,12 @@ beforeEach(async () => {
       Promise.resolve(path === join(root, "usb") || path.startsWith(join(root, "usb/")) ? 2 : 1),
   });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+  // Only ever the folder made above.
+  if (dirname(root) !== (await realpath(tmpdir())) || !basename(root).startsWith("yore-trash-"))
+    throw new Error(`${root} is not the test's own folder`);
+  await rm(root, { recursive: true, force: true });
+});
 
 async function failure(call: () => Promise<unknown>): Promise<string | null> {
   try {
@@ -123,4 +128,113 @@ test("emptying deletes the items and their records, folders included", async () 
   expect(await readdir(join(home, "files"))).toEqual([]);
   expect(await readdir(join(home, "info"))).toEqual([]);
   expect(await readdir(join(root, `usb/.Trash-${String(uid)}/files`))).toEqual([]);
+});
+
+test("a trash folder whose parts lead elsewhere is refused, and nothing there is deleted", async () => {
+  const precious = join(root, "docs/precious");
+  await mkdir(precious);
+  await writeFile(join(precious, "keep.txt"), "keep");
+  const own = join(root, `usb/.Trash-${String(uid)}`);
+  await writeFile(join(root, "usb/photos/p.png"), "x");
+  for (const part of ["files", "info"]) {
+    await rm(own, { recursive: true, force: true });
+    await mkdir(own);
+    await symlink(precious, join(own, part));
+    expect(await failure(() => trash.trash(join(root, "usb/photos/p.png")))).toContain(
+      "is not this user's trash folder",
+    );
+    await trash.empty();
+    expect(await readdir(precious)).toEqual(["keep.txt"]);
+    expect(await readdir(join(root, "usb/photos"))).toEqual(["p.png"]);
+  }
+  // One that was good when it was used, and is another by the time it is emptied.
+  await rm(own, { recursive: true, force: true });
+  await trash.trash(join(root, "usb/photos/p.png"));
+  await rm(join(own, "files"), { recursive: true });
+  await symlink(precious, join(own, "files"));
+  expect(await failure(() => trash.empty())).toContain("is not this user's trash folder");
+  expect(await readdir(precious)).toEqual(["keep.txt"]);
+  // So with the home Trash.
+  await rm(home, { recursive: true, force: true });
+  await mkdir(home, { recursive: true });
+  await symlink(precious, join(home, "files"));
+  await writeFile(join(root, "docs/a.txt"), "a");
+  expect(await failure(() => trash.trash(join(root, "docs/a.txt")))).toContain(
+    "is not this user's trash folder",
+  );
+});
+
+test("another user's trash folder is refused", async () => {
+  const own = join(root, `usb/.Trash-${String(uid + 1)}`);
+  await mkdir(join(own, "files"), { recursive: true });
+  await mkdir(join(own, "info"));
+  await writeFile(join(root, "usb/photos/p.png"), "x");
+  // The folders are this user's; the trash is asked for by the next one.
+  const theirs = createXdgTrash({
+    home: join(root, "usb/home/Trash"),
+    uid: uid + 1,
+    device: () => Promise.resolve(1),
+  });
+  expect(await failure(() => theirs.trash(join(root, "usb/photos/p.png")))).toContain(
+    "is not this user's trash folder",
+  );
+  expect(await readdir(join(root, "usb/photos"))).toEqual(["p.png"]);
+});
+
+test("emptying deletes the links in a trashed folder, not what they lead to", async () => {
+  await writeFile(join(root, "docs/keep.txt"), "keep");
+  await mkdir(join(root, "photos"));
+  await symlink(join(root, "docs"), join(root, "photos/link"));
+  await symlink(join(root, "docs"), join(root, "link"));
+  await trash.trash(join(root, "photos"));
+  await trash.trash(join(root, "link"));
+  await trash.empty();
+  expect(await readdir(join(home, "files"))).toEqual([]);
+  expect(await readdir(join(root, "docs"))).toEqual(["keep.txt"]);
+});
+
+test("what is trashed on another volume is found, by a program that did not trash it", async () => {
+  await writeFile(join(root, "usb/photos/p.png"), "x");
+  await writeFile(join(root, "usb/photos/q.png"), "x");
+  await writeFile(join(root, "docs/a.txt"), "a");
+  await trash.trash(join(root, "usb/photos/p.png"));
+  await trash.trash(join(root, "usb/photos/q.png"));
+  await trash.trash(join(root, "docs/a.txt"));
+  const next = createXdgTrash({
+    home,
+    uid,
+    volumes: () => Promise.resolve([root, join(root, "usb"), join(root, "gone")]),
+  });
+  const own = join(root, `usb/.Trash-${String(uid)}`);
+  expect((await next.elsewhere()).sort()).toEqual([
+    join(own, "files/p.png"),
+    join(own, "files/q.png"),
+  ]);
+  expect(await next.restore(join(own, "files/p.png"))).toBe(join(root, "usb/photos/p.png"));
+  // One that is there keeps its record; one that is deleted takes it with it.
+  await next.forget(join(own, "files/q.png"));
+  expect(await readdir(join(own, "info"))).toEqual(["q.png.trashinfo"]);
+  await rm(join(own, "files/q.png"));
+  await next.forget(join(own, "files/q.png"));
+  expect(await readdir(join(own, "info"))).toEqual([]);
+  await trash.trash(join(root, "usb/photos/p.png"));
+  await next.empty();
+  expect(await next.elsewhere()).toEqual([]);
+  expect(await readdir(join(own, "info"))).toEqual([]);
+  expect(await readdir(join(home, "info"))).toEqual([]);
+});
+
+test("a volume's trash that leads elsewhere is not listed, and nothing there is deleted", async () => {
+  const own = join(root, `usb/.Trash-${String(uid)}`);
+  await mkdir(join(own, "info"), { recursive: true });
+  await writeFile(join(root, "docs/keep.txt"), "keep");
+  await symlink(join(root, "docs"), join(own, "files"));
+  const next = createXdgTrash({
+    home,
+    uid,
+    volumes: () => Promise.resolve([join(root, "usb")]),
+  });
+  expect(await next.elsewhere()).toEqual([]);
+  await next.empty();
+  expect(await readdir(join(root, "docs"))).toEqual(["keep.txt"]);
 });

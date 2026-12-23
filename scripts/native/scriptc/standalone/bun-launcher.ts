@@ -33,6 +33,7 @@ import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
+import { bunRenameNew } from "../../../../sdk/platform/native/real-file-rename.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
 import { createSdlAudio, type SoundIdentity } from "../../../../sdk/platform/native/audio/sdl.ts";
@@ -251,6 +252,7 @@ export async function withBunPackagedPlatform(
         storage: createNativeStorage,
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
+        renameNew: bunRenameNew(),
         inodePath: paths.inodePath,
         ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,

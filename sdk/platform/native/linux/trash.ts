@@ -2,33 +2,31 @@
 // specification lays it out: an item is moved to `files/`, and `info/` keeps
 // where it was and when it went. Items on another volume go to that volume's
 // own trash (`.Trash-<uid>` at its top), so nothing is copied across disks.
-import {
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  unlink,
-} from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, realpath, rm, unlink } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
+import { YoreError } from "../../../std/errors.ts";
+import { renameToNew } from "../real-file-move.ts";
+import { bunRenameNew } from "../real-file-rename.ts";
 
 export interface XdgTrash {
   /** Moves the item to the Trash; resolves with where it went. */
   trash(path: string): Promise<string>;
   /** Moves a trashed item back; resolves with where it is. */
   restore(trashed: string): Promise<string>;
-  /** Deletes everything in the home Trash and in the trash of each volume
-   *  this process trashed to. */
+  /** Deletes everything in the home Trash and in the trash of each volume. */
   empty(): Promise<void>;
+  /** The trashed items on other volumes. */
+  elsewhere(): Promise<string[]>;
+  /** An item in the Trash was deleted: so is its record. */
+  forget(trashed: string): Promise<void>;
 }
 
 export interface XdgTrashOptions {
   /** The home Trash (`$XDG_DATA_HOME/Trash`). */
   readonly home: string;
   readonly uid: number;
+  /** The folders volumes are mounted at now (none: those trashed to). */
+  readonly volumes?: () => Promise<readonly string[]>;
   readonly now?: () => Date;
   /** A path's device (a test's volumes). */
   readonly device?: (path: string) => Promise<number>;
@@ -72,9 +70,17 @@ async function landing(path: string): Promise<string> {
     }
 }
 
+/** Whether an error says that a path has no item. */
+const missing = (error: unknown) => code(error) === "ENOENT" || code(error) === "ENOTDIR";
+
+/** How long a volume may take to say what is in its trash: one whose server is
+ *  gone never does. */
+const ANSWER_MS = 1000;
+
 export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
   const now = options.now ?? (() => new Date());
   const device = options.device ?? (async (path: string) => (await lstat(path)).dev);
+  const renameNew = bunRenameNew();
   /** Every trash folder this process has used, with the top of its volume
    *  (null for the home Trash, whose paths are absolute). */
   const used = new Map<string, string | null>([[options.home, null]]);
@@ -90,21 +96,83 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
     }
   }
 
+  /** Refuses a folder that is someone else's, or a link leading elsewhere: a
+   *  drive can come with either, and what is in it is moved and deleted. */
+  async function requireOwn(folder: string): Promise<void> {
+    const info = await lstat(folder);
+    if (!info.isDirectory() || info.uid !== options.uid)
+      throw new YoreError(`${folder} is not this user's trash folder`, "EPERM");
+  }
+
+  /** The same of a whole trash folder. (The home Trash itself may be a link:
+   *  only the user can have made that one.) */
+  async function requireOwnTrash(root: string): Promise<void> {
+    await requireOwn(root === options.home ? await realpath(root) : root);
+    for (const part of ["files", "info"]) await requireOwn(join(root, part));
+  }
+
+  async function makeTrash(root: string): Promise<void> {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    if (root !== options.home) await requireOwn(root);
+    for (const part of ["files", "info"])
+      await mkdir(join(root, part), { mode: 0o700 }).catch((error: unknown) => {
+        if (code(error) !== "EEXIST") throw error;
+      });
+    await requireOwnTrash(root);
+  }
+
+  /** Volumes that were asked and have not answered yet. */
+  const asked = new Set<string>();
+
+  /** This user's trash on the volume of `root`, with the names in it, or null:
+   *  there is none, it is not this user's, or the volume does not answer. */
+  async function lookAt(root: string) {
+    if (asked.has(root)) return null;
+    asked.add(root);
+    const answer = (async () => {
+      await requireOwnTrash(root);
+      const { dev, ino } = await lstat(root);
+      return {
+        root,
+        key: `${String(dev)}:${String(ino)}`,
+        names: await readdir(join(root, "files")),
+      };
+    })()
+      .catch((error: unknown) => {
+        if (!missing(error)) console.warn("[trash]", error);
+        return null;
+      })
+      .finally(() => asked.delete(root));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null);
+      }, ANSWER_MS);
+    });
+    return Promise.race([answer, late]).finally(() => {
+      clearTimeout(timer);
+    });
+  }
+
+  /** This user's trash on every other volume. */
+  async function others(): Promise<{ root: string; names: string[] }[]> {
+    const own = `.Trash-${String(options.uid)}`;
+    const tops = await (options.volumes?.() ?? Promise.resolve([]));
+    const roots = new Set([...used.keys(), ...tops.map((top) => join(top, own))]);
+    roots.delete(options.home);
+    const found = await Promise.all([...roots].map(lookAt));
+    // (One volume may be mounted at two places.)
+    return [...new Map(found.flatMap((one) => (one ? [[one.key, one] as const] : []))).values()];
+  }
+
   async function trashFor(path: string): Promise<{ root: string; top: string | null }> {
-    await mkdir(join(options.home, "files"), { recursive: true, mode: 0o700 });
-    await mkdir(join(options.home, "info"), { recursive: true, mode: 0o700 });
+    await makeTrash(options.home);
     const parent = dirname(path);
-    if ((await device(path)) === (await device(options.home)))
+    if ((await device(path)) === (await device(await realpath(options.home))))
       return { root: options.home, top: null };
     const top = await volumeTop(parent);
     const root = join(top, `.Trash-${String(options.uid)}`);
-    await mkdir(root, { recursive: true, mode: 0o700 });
-    // Someone else's folder, or a link leading elsewhere, is no trash.
-    const info = await lstat(root);
-    if (!info.isDirectory() || info.uid !== options.uid)
-      throw new Error(`${root} is not this user's trash folder`);
-    await mkdir(join(root, "files"), { recursive: true, mode: 0o700 });
-    await mkdir(join(root, "info"), { recursive: true, mode: 0o700 });
+    await makeTrash(root);
     used.set(root, top);
     return { root, top };
   }
@@ -141,14 +209,11 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
         }
         const target = join(root, "files", as);
         try {
-          // A file with no record is not overwritten.
-          if (await exists(target)) {
-            await unlink(info);
-            continue;
-          }
-          await rename(path, target);
+          await renameToNew(path, target, renameNew);
         } catch (error) {
           await unlink(info).catch(() => {});
+          // A file with no record is not overwritten.
+          if (code(error) === "EEXIST") continue;
           throw error;
         }
         return target;
@@ -159,6 +224,7 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
       const files = dirname(trashed);
       const root = dirname(files);
       if (basename(files) !== "files") throw new Error(`${trashed} is not a trashed item`);
+      await requireOwnTrash(root);
       const info = join(root, "info", `${basename(trashed)}.trashinfo`);
       const text = await readFile(info, "utf8");
       const written = /^Path=(.*)$/m.exec(text)?.[1];
@@ -176,27 +242,49 @@ export function createXdgTrash(options: XdgTrashOptions): XdgTrash {
         if (from.startsWith("/") || !within(top, path) || !within(top, await landing(path)))
           throw new Error(`${info} names a place outside its volume`);
       }
-      if (await exists(path))
-        throw Object.assign(new Error(`“${path}” already exists`), { code: "EEXIST" });
+      // Before any folder is made for it.
+      if (await exists(path)) throw new YoreError(`“${path}” already exists`, "EEXIST");
       await mkdir(dirname(path), { recursive: true });
-      await rename(trashed, path);
+      // In one step: what took its place meanwhile is not replaced either.
+      await renameToNew(trashed, path, renameNew);
       await unlink(info);
       return path;
     },
 
     async empty() {
-      for (const root of used.keys())
-        for (const part of ["files", "info"]) {
-          let names: string[];
-          try {
-            names = await readdir(join(root, part));
-          } catch (error) {
-            if (code(error) === "ENOENT") continue;
-            throw error;
-          }
-          for (const name of names)
-            await rm(join(root, part, name), { recursive: true, force: true });
+      const refused: unknown[] = [];
+      const roots = new Set([...used.keys(), ...(await others()).map(({ root }) => root)]);
+      for (const root of roots) {
+        try {
+          // Again: a drive may be another one by now.
+          await requireOwnTrash(root);
+        } catch (error) {
+          if (missing(error)) continue;
+          // The others are emptied all the same.
+          refused.push(error);
+          continue;
         }
+        for (const part of ["files", "info"])
+          for (const name of await readdir(join(root, part)))
+            // (`rm` deletes a link itself, never what it leads to.)
+            await rm(join(root, part, name), { recursive: true, force: true });
+      }
+      if (refused.length) throw refused[0];
+    },
+
+    elsewhere: async () =>
+      (await others()).flatMap(({ root, names }) => names.map((name) => join(root, "files", name))),
+
+    async forget(trashed) {
+      const files = dirname(trashed);
+      const root = dirname(files);
+      const own = root === options.home || basename(root) === `.Trash-${String(options.uid)}`;
+      if (!own || basename(files) !== "files" || (await exists(trashed))) return;
+      await requireOwnTrash(root);
+      await unlink(join(root, "info", `${basename(trashed)}.trashinfo`)).catch((error: unknown) => {
+        // (One another program put there may have none.)
+        if (!missing(error)) throw error;
+      });
     },
   };
 }

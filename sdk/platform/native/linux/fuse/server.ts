@@ -96,6 +96,14 @@ interface Draft {
   saved: Promise<void> | null;
   /** Whether its close was answered before it was saved. */
   owed: boolean;
+  /** How many have it open to write it. */
+  writers: number;
+}
+
+/** A file as one program has it open. */
+interface Handle {
+  readonly draft: Draft | null;
+  readonly writes: boolean;
 }
 
 const utf8 = new TextEncoder();
@@ -134,7 +142,7 @@ export function createFuseServer(
   options: {
     /** Writes one whole answer. */
     reply(answer: Uint8Array): void;
-    /** Whether a program still has the file at `path` open. */
+    /** Whether a program still has the file at `path` open, to read it even. */
     isOpen(path: string): Promise<boolean>;
     /** Takes a file whose close was answered and that could not be saved
      *  after all: whoever wrote it may have deleted the original. */
@@ -151,6 +159,7 @@ export function createFuseServer(
   let nextNode = ROOT + 1n;
   const drafts = new Map<string, Draft>();
   const folders = new Map<bigint, readonly { name: string; node: bigint; folder: boolean }[]>();
+  const handles = new Map<bigint, Handle>();
   let nextHandle = 1n;
 
   const childOf = (folder: string, name: string) =>
@@ -248,6 +257,17 @@ export function createFuseServer(
     return body;
   }
 
+  /** One more has a file open. */
+  function hold(draft: Draft | null, writes: boolean): bigint {
+    const handle = nextHandle++;
+    handles.set(handle, { draft, writes });
+    if (draft && writes) draft.writers++;
+    return handle;
+  }
+
+  /** Whether it is still to be saved. */
+  const isKept = (draft: Draft) => drafts.get(draft.path) === draft && !draft.saved;
+
   function settle(draft: Draft): Promise<void> {
     draft.saved ??= volume.create(draft.path, draft.bytes.slice(0, draft.length)).finally(() => {
       drafts.delete(draft.path);
@@ -255,13 +275,13 @@ export function createFuseServer(
     return draft.saved;
   }
 
-  /** The last who had it open closed it. */
+  /** The last who could write it closed it. */
   function closed(draft: Draft): Promise<void> {
-    if (!isPassing(draft.path) || draft.saved) return settle(draft);
+    if (!isPassing(draft.path)) return settle(draft);
     draft.owed = true;
     setTimeout(() => {
       // Nobody named it: that is its name.
-      if (drafts.get(draft.path) === draft && isPassing(draft.path)) void pay(draft, settle(draft));
+      if (isKept(draft) && isPassing(draft.path) && !draft.writers) void pay(draft, settle(draft));
     }, NAMED_WITHIN_MS);
     return Promise.resolve();
   }
@@ -293,7 +313,8 @@ export function createFuseServer(
     draft.path = to;
     drafts.set(to, draft);
     try {
-      await settle(draft);
+      // One that is still written is saved once it is closed.
+      if (!draft.writers) await settle(draft);
     } catch (error) {
       forgetPath(from);
       throw error;
@@ -387,10 +408,11 @@ export function createFuseServer(
       }
       case OP.OPEN: {
         const path = pathOf(node);
-        if (view.getUint32(0, true) & O_ACCMODE && !drafts.has(path))
-          throw new YoreError(path, "EROFS");
+        const writes = (view.getUint32(0, true) & O_ACCMODE) !== 0;
         const entry = await entryAt(path);
-        return opened(0n, entry.size === null ? DIRECT_IO : 0);
+        const draft = drafts.get(path) ?? null;
+        if (writes && (!draft || draft.saved)) throw new YoreError(path, "EROFS");
+        return opened(hold(draft, writes), entry.size === null ? DIRECT_IO : 0);
       }
       case OP.CREATE: {
         const path = childOf(pathOf(node), cString(body.subarray(16)));
@@ -401,10 +423,12 @@ export function createFuseServer(
           length: 0,
           saved: null,
           owed: false,
+          writers: 0,
         };
         drafts.set(path, draft);
         const out = found(path, await entryAt(path), true, 16);
-        out.set(opened(0n, 0), 128);
+        // (Whoever makes it ends it, whatever they may do with it.)
+        out.set(opened(hold(draft, true), 0), 128);
         return out;
       }
       case OP.READ: {
@@ -417,9 +441,8 @@ export function createFuseServer(
         return (await volume.read(path, at, count)).subarray(0, count);
       }
       case OP.WRITE: {
-        const path = pathOf(node);
-        const draft = drafts.get(path);
-        if (!draft || draft.saved) throw new YoreError(path, "EROFS");
+        const draft = handles.get(view.getBigUint64(0, true))?.draft;
+        if (!draft || draft.saved) throw new YoreError("not a new file", "EROFS");
         const at = Number(view.getBigUint64(8, true));
         const count = view.getUint32(16, true);
         if (at + count > draft.length) resize(draft, at + count);
@@ -431,14 +454,32 @@ export function createFuseServer(
       // Closing it saves it, and says whether that worked. (A shell closes a
       // copy of what it is still to write to: only the last one ends it.)
       case OP.FLUSH: {
-        const path = pathOf(node);
-        const draft = drafts.get(path);
-        if (draft && !(await options.isOpen(path))) await closed(draft);
+        const handle = handles.get(view.getBigUint64(0, true));
+        const draft = handle?.draft;
+        if (!draft || !handle.writes || !isKept(draft)) return EMPTY;
+        // Until it is known to be the last, whoever closes it hears that all
+        // is well, and is owed that.
+        draft.owed = true;
+        if (draft.writers > 1 || (await options.isOpen(draft.path))) return EMPTY;
+        if (draft.writers > 1 || !isKept(draft)) return EMPTY;
+        draft.owed = false;
+        await closed(draft);
         return EMPTY;
       }
+      // Nobody hears what the kernel is told when the last of a handle goes.
       case OP.RELEASE: {
-        const draft = drafts.get(pathOf(node));
-        if (draft) await closed(draft);
+        const number = view.getBigUint64(0, true);
+        const handle = handles.get(number);
+        handles.delete(number);
+        const draft = handle?.draft;
+        if (!draft || !handle.writes) return EMPTY;
+        draft.writers--;
+        if (draft.writers || !isKept(draft)) return EMPTY;
+        if (isPassing(draft.path)) await closed(draft);
+        else {
+          draft.owed = true;
+          await pay(draft, settle(draft));
+        }
         return EMPTY;
       }
       case OP.UNLINK: {

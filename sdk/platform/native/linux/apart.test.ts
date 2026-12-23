@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -115,6 +116,54 @@ realTest("a jump in a sound lands on the frame asked for", async () => {
     expect(after).toEqual(whole?.slice(3000, 4024));
   } finally {
     await sound.dispose();
+  }
+});
+
+/** Whether a process runs, or is stopped. */
+function isThere(pid: number): boolean {
+  try {
+    // What nobody asked after yet is a "zombie": it ended.
+    return !/\) [ZX] /.test(readFileSync(`/proc/${String(pid)}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+realTest("a decoder that does not listen ends with who started it", async () => {
+  const film = join(folder, "two.gif");
+  writeFileSync(film, TWO_PICTURES);
+  const asks = join(folder, "asks.js");
+  writeFileSync(
+    asks,
+    `
+    const { spawn } = require("node:child_process");
+    const { openSync } = require("node:fs");
+    const file = openSync(${JSON.stringify(film)}, "r");
+    const { pid, stdin, stdout } = spawn(process.env.YORE_MEDIA_HELPER, ["film"], {
+      env: {},
+      stdio: ["pipe", "pipe", "ignore", file],
+    });
+    stdin.write(new Uint8Array(new Float64Array([1, 1, 0, 0]).buffer));
+    stdout.once("data", () => console.log(pid));
+    `,
+  );
+  const parent = spawn(process.execPath, [asks], { stdio: ["ignore", "pipe", "inherit"] });
+  const pid = await new Promise<number>((resolve, reject) => {
+    parent.stdout.once("data", (said: Uint8Array) => {
+      resolve(Number(new TextDecoder().decode(said)));
+    });
+    parent.once("close", () => {
+      reject(new Error("Nobody asked"));
+    });
+  });
+  try {
+    // As in the middle of a long step: it hears nothing from here on.
+    process.kill(pid, "SIGSTOP");
+    parent.kill("SIGKILL");
+    for (let tries = 0; tries < 200 && isThere(pid); tries++) await Bun.sleep(10);
+    expect(isThere(pid)).toBe(false);
+  } finally {
+    if (isThere(pid)) process.kill(pid, "SIGKILL");
   }
 });
 

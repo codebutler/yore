@@ -149,6 +149,8 @@ function decodeApart(
     try {
       if (over) return;
       const [program, ...words] = helper;
+      // (The kernel ends it with the thread that starts it, which has to be one
+      // that stays: the program's own, no worker's.)
       const started = spawn(program, [...words, work], {
         env: {},
         stdio: ["pipe", "pipe", "ignore", file.fd],

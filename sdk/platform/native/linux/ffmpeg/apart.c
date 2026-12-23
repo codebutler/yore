@@ -87,14 +87,14 @@ static void give_up(const char *why) {
 
 /// What decoding takes of the kernel once the libraries are loaded. (What
 /// `newfstatat` tells of a file is not what is in it; the C library asks it
-/// about files that are open.) Threads have a rule of their own.
+/// about files that are open.) Threads and prctl have rules of their own.
 static const int ALLOWED[] = {
     SYS_read, SYS_write, SYS_readv, SYS_writev, SYS_pread64, SYS_lseek, SYS_close, SYS_ppoll,
     SYS_fstat, SYS_newfstatat, SYS_mmap, SYS_munmap, SYS_mprotect, SYS_mremap, SYS_madvise,
     SYS_brk, SYS_futex, SYS_set_robust_list, SYS_rseq, SYS_exit, SYS_exit_group,
     SYS_rt_sigaction, SYS_rt_sigprocmask, SYS_rt_sigreturn, SYS_sigaltstack, SYS_restart_syscall,
     SYS_sched_getaffinity, SYS_sched_yield, SYS_getpid, SYS_gettid, SYS_clock_gettime,
-    SYS_clock_nanosleep, SYS_nanosleep, SYS_gettimeofday, SYS_getrandom, SYS_prctl, SYS_sysinfo,
+    SYS_clock_nanosleep, SYS_nanosleep, SYS_gettimeofday, SYS_getrandom, SYS_sysinfo,
 #ifdef SYS_poll
     SYS_poll,
 #endif
@@ -113,6 +113,15 @@ static const int ALLOWED[] = {
 #define IF_IS(value, yes, no) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (value), (yes), (no))
 #define IF_HAS(bits, yes, no) BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, (bits), (yes), (no))
 #define ANSWER(what) BPF_STMT(BPF_RET | BPF_K, (what))
+
+/// Whoever started this may be killed while a long step is under way, in which
+/// nobody notices that the questions are over.
+static void end_with_who_asks(void) {
+  if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) < 0) give_up("The decoder would be left behind");
+  // It may have been before that.
+  struct pollfd asker = {.fd = 0};
+  if (poll(&asker, 1, 0) > 0) _exit(0);
+}
 
 static int shut_in(void) {
   // Where memory runs out this ends, and not a program of the user's.
@@ -138,6 +147,13 @@ static int shut_in(void) {
       IF_IS(SYS_clone, 0, 4),
       LOAD(args[0]),
       IF_HAS(CLONE_THREAD, 0, 1),
+      ANSWER(SECCOMP_RET_ALLOW),
+      ANSWER(SECCOMP_RET_ERRNO | EPERM),
+      // Threads have names. What else it does would take back that this ends
+      // with who started it.
+      IF_IS(SYS_prctl, 0, 4),
+      LOAD(args[0]),
+      IF_IS(PR_SET_NAME, 0, 1),
       ANSWER(SECCOMP_RET_ALLOW),
       ANSWER(SECCOMP_RET_ERRNO | EPERM),
   };
@@ -262,6 +278,7 @@ int main(int count, char **words) {
     return 2;
   }
   signal(SIGPIPE, SIG_IGN);
+  end_with_who_asks();
   if (shut_in() < 0) give_up("The decoder could not be shut in");
   if (is_film) film();
   else sound();

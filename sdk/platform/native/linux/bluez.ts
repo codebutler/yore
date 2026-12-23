@@ -14,6 +14,7 @@ import {
   followObjects,
   list,
   number,
+  readProperties,
   text,
   writeProperty,
   type ManagedObjects,
@@ -47,8 +48,20 @@ const ICONS: Readonly<Record<string, BluetoothKind>> = {
 const SERVICES: readonly (readonly [string, BluetoothKind])[] = [
   ["0000110b-", "speaker"],
   ["0000184e-", "headphones"],
+  ["00001124-", "keyboard"],
   ["00001812-", "keyboard"],
 ];
+const INPUTS: readonly BluetoothKind[] = ["keyboard", "mouse", "gamepad", "tablet"];
+
+/** Whether a device shown as `kind` offers to type as well: anything in the
+ *  room can call itself headphones. */
+function alsoTypes(device: Properties, kind: BluetoothKind): boolean {
+  if (INPUTS.includes(kind)) return false;
+  const services = list(device["UUIDs"]).map(text);
+  return SERVICES.some(
+    ([start, what]) => what === "keyboard" && services.some((each) => each.startsWith(start)),
+  );
+}
 
 function kindOf(device: Properties): BluetoothKind {
   const icon = text(device["Icon"]);
@@ -87,6 +100,7 @@ function devicesOf(objects: ManagedObjects): ReadonlyMap<string, [string, Blueto
       id,
       name: text(device["Alias"]) || name || id,
       kind: kindOf(device),
+      alsoTypes: alsoTypes(device, kindOf(device)),
       paired,
       connected: device["Connected"] === true,
       signal: strength(device["RSSI"]),
@@ -208,8 +222,12 @@ export function openBluez(
     return path;
   };
 
-  /** The device being paired, and who answers for it. */
-  let pairing: { readonly path: string; readonly help: PairingHelp } | null = null;
+  /** The device being paired, who answers for it, and when that is over. */
+  let pairing: {
+    readonly path: string;
+    readonly help: PairingHelp;
+    readonly over: Promise<void>;
+  } | null = null;
   /** The question that is open. */
   let asked: AbortController | null = null;
   const ask = (path: DBusValue | undefined, question: PairingQuestion) => {
@@ -217,7 +235,18 @@ export function openBluez(
     asked?.abort();
     const mine = new AbortController();
     asked = mine;
-    return pairing.help.ask(question, mine.signal);
+    return Promise.race([
+      pairing.help.ask(question, mine.signal),
+      new Promise<null>((resolve) => {
+        mine.signal.addEventListener(
+          "abort",
+          () => {
+            resolve(null);
+          },
+          { once: true },
+        );
+      }),
+    ]);
   };
   const answer = async (path: DBusValue | undefined, question: PairingQuestion) => {
     const given = await ask(path, question);
@@ -292,12 +321,23 @@ export function openBluez(
     },
   ]);
 
-  const pair = async (path: string, help: PairingHelp) => {
-    if (pairing) throw new Error("Another device is being paired.");
-    pairing = { path, help };
+  const remove = (path: string) =>
+    call(text(objects.get(path)?.[DEVICE]?.["Adapter"]), ADAPTER, "RemoveDevice", "o", [path]);
+
+  /** Pairs with a device the user was shown as `kind`. */
+  const pair = async (path: string, kind: BluetoothKind, help: PairingHelp) => {
+    while (pairing) {
+      // One called off is over in a moment.
+      if (!pairing.help.signal.aborted) throw new Error("Another device is being paired.");
+      await pairing.over;
+    }
+    let done = () => {};
+    pairing = { path, help, over: new Promise((resolve) => (done = resolve)) };
     const cancel = () => {
+      asked?.abort();
       call(path, DEVICE, "CancelPairing").catch(() => {});
     };
+    let isPaired = false;
     try {
       await call("/org/bluez", AGENTS, "RegisterAgent", "os", [AGENT, "KeyboardDisplay"]).catch(
         (error: unknown) => {
@@ -307,17 +347,34 @@ export function openBluez(
       help.signal.throwIfAborted();
       help.signal.addEventListener("abort", cancel, { once: true });
       // As long as the user takes.
-      await call(path, DEVICE, "Pair", "", [], 0).catch((error: unknown) => {
-        if (!isError(error, "AlreadyExists")) throw error;
-      });
+      await call(path, DEVICE, "Pair", "", [], 0).then(
+        () => (isPaired = true),
+        (error: unknown) => {
+          if (!isError(error, "AlreadyExists")) throw error;
+        },
+      );
+      help.signal.throwIfAborted();
+      // All it offers is known only now.
+      if (alsoTypes(await readProperties(bus, BLUEZ, path, DEVICE), kind)) {
+        const given = await ask(path, { kind: "also-types" });
+        help.signal.throwIfAborted();
+        if (given === null) throw new Error("It is not used, as it can type like a keyboard.");
+      }
       // It may connect by itself from now on.
       await writeProperty(bus, BLUEZ, path, DEVICE, "Trusted", new Variant("b", true));
+      help.signal.throwIfAborted();
+    } catch (error) {
+      // Called off or turned down once it was paired: it would come back.
+      if (isPaired) await remove(path).catch(() => {});
+      throw error;
     } finally {
       help.signal.removeEventListener("abort", cancel);
       asked?.abort();
       asked = null;
+      // Before the next one asks for an agent of its own.
+      await call("/org/bluez", AGENTS, "UnregisterAgent", "o", [AGENT]).catch(() => {});
       pairing = null;
-      call("/org/bluez", AGENTS, "UnregisterAgent", "o", [AGENT]).catch(() => {});
+      done();
     }
   };
   const connect = async (path: string) => {
@@ -371,6 +428,8 @@ export function openBluez(
     },
     async connect(id, help) {
       const path = pathOf(id);
+      const device = devicesOf(objects).get(id)?.[1];
+      let isNew = false;
       connecting++;
       lookNow();
       const leave = () => {
@@ -378,11 +437,19 @@ export function openBluez(
       };
       try {
         help.signal.throwIfAborted();
-        if (!devicesOf(objects).get(id)?.[1].paired) await pair(path, help);
+        // One that can type is asked about until the user has said yes.
+        const isTrusted = objects.get(path)?.[DEVICE]?.["Trusted"] === true;
+        if (device && (!device.paired || (device.alsoTypes && !isTrusted))) {
+          await pair(path, device.kind, help);
+          isNew = !device.paired;
+        }
         help.signal.throwIfAborted();
         help.signal.addEventListener("abort", leave, { once: true });
         await connect(path);
+        help.signal.throwIfAborted();
       } catch (error) {
+        // One the user did not want after all is not to come back by itself.
+        if (isNew && help.signal.aborted) await remove(path).catch(() => {});
         help.signal.throwIfAborted();
         throw bluetoothFailure(error);
       } finally {
@@ -397,9 +464,7 @@ export function openBluez(
       });
     },
     async forget(id) {
-      const path = pathOf(id);
-      const adapter = text(objects.get(path)?.[DEVICE]?.["Adapter"]);
-      await call(adapter, ADAPTER, "RemoveDevice", "o", [path]).catch((error: unknown) => {
+      await remove(pathOf(id)).catch((error: unknown) => {
         throw bluetoothFailure(error);
       });
     },

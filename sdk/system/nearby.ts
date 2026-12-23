@@ -47,6 +47,8 @@ export interface NearbyThing {
   readonly id: string;
   readonly label: string;
   readonly what: "network" | BluetoothKind | SoundDevice["kind"] | InputDevice["kind"];
+  /** It can also type like a keyboard, although it is none by its kind. */
+  readonly alsoTypes: boolean;
   readonly state: NearbyState;
   /** Whether the computer plays its sound through it. */
   readonly inUse: boolean;
@@ -111,9 +113,11 @@ interface Try {
   ended?: { readonly state: NearbyState; readonly heard: boolean };
 }
 
+/** What most things are not. */
+const PLAIN = { alsoTypes: false, inUse: false, wired: false, builtIn: false };
+
 /** What a thing is without what is being tried with it. */
-type Found = Omit<NearbyThing, "question" | "why" | "inUse" | "wired" | "builtIn"> &
-  Partial<Pick<NearbyThing, "inUse" | "wired" | "builtIn">>;
+type Found = Omit<NearbyThing, "question" | "why" | keyof typeof PLAIN> & Partial<typeof PLAIN>;
 
 const SOUND_KINDS: readonly BluetoothKind[] = ["headphones", "speaker"];
 const INPUT_KINDS: readonly BluetoothKind[] = ["keyboard", "mouse", "gamepad", "tablet"];
@@ -169,6 +173,7 @@ function deviceOf(device: BluetoothDevice, on: boolean, output: SoundDevice | un
     id: device.id,
     label: device.name,
     what: device.kind,
+    alsoTypes: device.alsoTypes,
     state: connected ? "connected" : paired ? "used-before" : "new",
     inUse: output?.chosen ?? false,
     signal: device.signal,
@@ -237,7 +242,7 @@ export function openNearby(
   /** `found`, with what is tried with it. */
   const withTry = (kind: NearbyKindId, found: Found): NearbyThing => {
     const key = keyOf(kind, found.id);
-    const base = { inUse: false, wired: false, builtIn: false, ...found };
+    const base = { ...PLAIN, ...found };
     let tried = tries.get(key);
     if (tried) tried.found = found;
     if (tried && !tried.running) {

@@ -43,6 +43,7 @@ const buds: BluetoothDevice = {
   id: BUDS,
   name: "Field Buds",
   kind: "headphones",
+  alsoTypes: false,
   paired: false,
   connected: false,
   signal: 80,

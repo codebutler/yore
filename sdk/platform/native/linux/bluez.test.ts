@@ -201,6 +201,7 @@ test("devices are read with how they are heard, and those with no name are left 
         id: BUDS,
         name: "Field Buds",
         kind: "headphones",
+        alsoTypes: false,
         paired: false,
         connected: false,
         signal: 80,
@@ -210,6 +211,7 @@ test("devices are read with how they are heard, and those with no name are left 
         id: "AA:00:00:00:00:02",
         name: "Slim Mouse",
         kind: "keyboard",
+        alsoTypes: false,
         paired: false,
         connected: false,
         signal: null,
@@ -384,4 +386,91 @@ test("the radio is let go of by the kernel first where it was held", async () =>
   await free.bluetooth.setOn(false);
   await free.settle();
   expect([free.bluetooth.read()?.on, free.unblocked()]).toEqual([false, 0]);
+});
+
+test("one called off once it is paired is forgotten again", async () => {
+  const { objects, device, settle, bluetooth, said } = await bluetoothd();
+  for (const last of ["Pair", "Connect"]) {
+    said.length = 0;
+    const calledOff = new AbortController();
+    const abort = () => {
+      calledOff.abort();
+      return Promise.resolve();
+    };
+    const path = device(BUDS, HEADSET, last === "Pair" ? { pair: abort } : { connect: abort });
+    await settle();
+    const done = bluetooth.connect(BUDS, { ...quietly(), signal: calledOff.signal });
+    expect(await done.catch((error: unknown) => (error as Error).name)).toBe("AbortError");
+    expect(said.at(-1)).toBe("RemoveDevice");
+    expect(said.includes("Connect")).toBe(last === "Connect");
+    expect(objects.get(path, DEVICE, "Paired")).toBeUndefined();
+    await settle();
+  }
+});
+
+test("headphones that can also type are used only when the user says so", async () => {
+  const { objects, device, settle, bluetooth, said, known } = await bluetoothd();
+  const add = () =>
+    device(
+      BUDS,
+      { ...HEADSET, UUIDs: ["as", []] },
+      {
+        // It says so only once it is paired.
+        pair: () => {
+          objects.set(pathOf(BUDS), DEVICE, "UUIDs", [
+            "as",
+            ["0000110b-0000-1000-8000-00805f9b34fb", "00001124-0000-1000-8000-00805f9b34fb"],
+          ]);
+          return Promise.resolve();
+        },
+      },
+    );
+  const asked: PairingQuestion[] = [];
+  const connect = (given: string | null) =>
+    bluetooth.connect(BUDS, {
+      signal: new AbortController().signal,
+      ask(question) {
+        asked.push(question);
+        expect(objects.get(pathOf(BUDS), DEVICE, "Trusted")).toBe(false);
+        return Promise.resolve(given);
+      },
+    });
+  add();
+  await settle();
+  expect(await connect(null).catch(String)).toContain("it can type like a keyboard");
+  expect(said).toEqual(["Pair", "RemoveDevice"]);
+  add();
+  await settle();
+  // Nobody answers, and then it is called off.
+  const calledOff = new AbortController();
+  const waits = bluetooth
+    .connect(BUDS, { signal: calledOff.signal, ask: () => new Promise(() => {}) })
+    .catch((error: unknown) => (error as Error).name);
+  await settle();
+  calledOff.abort();
+  expect(await waits).toBe("AbortError");
+  expect(said.slice(-3)).toEqual(["Pair", "CancelPairing", "RemoveDevice"]);
+  add();
+  await settle();
+  await connect("");
+  await settle();
+  expect(asked).toEqual([{ kind: "also-types" }, { kind: "also-types" }]);
+  expect(known(BUDS)).toMatchObject({ kind: "headphones", alsoTypes: true, connected: true });
+});
+
+test("one called off gives way to the next at once", async () => {
+  const { device, settle, bluetooth, known } = await bluetoothd();
+  const id = "11:22:33:44:55:66";
+  device(BUDS, HEADSET, { pair: () => new Promise(() => {}) });
+  device(id, KEYS);
+  await settle();
+  const calledOff = new AbortController();
+  const first = bluetooth.connect(BUDS, { ...quietly(), signal: calledOff.signal }).catch(String);
+  await settle();
+  expect(await bluetooth.connect(id, quietly()).catch(String)).toContain("being paired");
+  calledOff.abort();
+  await bluetooth.connect(id, quietly());
+  await first;
+  await settle();
+  expect(known(id)?.connected).toBe(true);
 });

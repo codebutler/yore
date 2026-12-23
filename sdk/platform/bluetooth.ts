@@ -15,6 +15,8 @@ export interface BluetoothDevice {
   readonly id: string;
   readonly name: string;
   readonly kind: BluetoothKind;
+  /** It can type like a keyboard, although it is none by its kind. */
+  readonly alsoTypes: boolean;
   /** The computer and it know each other. */
   readonly paired: boolean;
   readonly connected: boolean;
@@ -39,7 +41,10 @@ export type PairingQuestion =
   /** Does the device show `code` too? Any answer is yes. */
   | { readonly kind: "same-code"; readonly code: string }
   /** The code the device shows, or came with. */
-  | { readonly kind: "code"; readonly digits: boolean };
+  | { readonly kind: "code"; readonly digits: boolean }
+  /** It can also type like a keyboard, which its kind does not say: may it be
+   *  connected? Any answer is yes. */
+  | { readonly kind: "also-types" };
 
 export interface PairingHelp {
   /** Calls it off. */

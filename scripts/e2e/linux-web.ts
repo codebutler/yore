@@ -402,11 +402,8 @@ cases["content"] = async () => {
     await tab.shows("<title>first</title>", KEEP);
     await tab.shows(`<title>given</title><body>${html}`, KEEP);
     await wait(900);
-    holds(
-      `a WebView stays on what it was given (${name})`,
-      [await tab.title(), got()],
-      ["given", []],
-    );
+    const is = [await tab.title(), got(), tab.heard("failed").length];
+    holds(`a WebView stays on what it was given (${name})`, is, ["given", [], 0]);
     tab.close();
   }
   const tab = new Tab({ content: true, private: true, bridge: "0" });

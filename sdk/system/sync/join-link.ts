@@ -3,9 +3,11 @@
 // folder, where it goes on this computer, and what joining lets others do.
 // Settings ▸ Sync's own Join button is the user's act and does not come here.
 
+import { YoreError } from "../../std/errors.ts";
 import { confirmDialog } from "../dialog.ts";
 import { folder, stat } from "../files.ts";
 import { joinShare, shares, type SyncShare } from "../sync.ts";
+import { FOLDER_TAKEN } from "./internal/placing.ts";
 import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./invite.ts";
 
 /**
@@ -37,14 +39,24 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
   }
   if (!params) return null;
   const name = params.name ?? DEFAULT_SHARE_NAME;
-  const localRoot = await freeSyncFolder(name, await shares());
   const yours =
     params.role === "read-only"
       ? "Your own changes are not sent to them."
       : "So can you, for everybody.";
-  const join = await confirmDialog(
-    `Join the shared folder “${name}”?\n\nIt will be in ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
-    { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
-  );
-  return join ? joinShare(link, { localRoot }) : null;
+  for (;;) {
+    const localRoot = await freeSyncFolder(name, await shares());
+    const join = await confirmDialog(
+      `Join the shared folder “${name}”?\n\nIt will be in ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
+      { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
+    );
+    if (!join) return null;
+    // The folder may be in use by now: by another link agreed to meanwhile, or
+    // by the user. Then the question names the next one.
+    if ((await freeSyncFolder(name, await shares())) !== localRoot) continue;
+    try {
+      return await joinShare(link, { localRoot });
+    } catch (error) {
+      if (!(error instanceof YoreError && error.code === FOLDER_TAKEN)) throw error;
+    }
+  }
 }

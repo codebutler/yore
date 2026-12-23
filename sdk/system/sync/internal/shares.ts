@@ -12,6 +12,7 @@ import {
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { defaultSyncRoot } from "./folders.ts";
+import { placeShare } from "./placing.ts";
 import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -121,7 +122,6 @@ export async function joinShare(opts: {
   if (!folderPolicyForPath(localRoot).sync) {
     throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
   }
-  await ensureLocalRoot(localRoot, name);
   const rec: ShareRecord = {
     id: newShareId(),
     name,
@@ -140,7 +140,14 @@ export async function joinShare(opts: {
     peerClocks: {},
     lastSyncAt: null,
   };
-  await saveShare(rec);
+  const placed = await placeShare(rec, {
+    list: listShares,
+    save: async (share) => {
+      await ensureLocalRoot(localRoot, name);
+      await saveShare(share);
+    },
+  });
+  if (placed !== rec) return placed;
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
   refreshEnabled().catch((error: unknown) => {

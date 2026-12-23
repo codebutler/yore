@@ -90,7 +90,7 @@ function valueBytes(tag: Tag, value: IppValue): Uint8Array {
   return bytesOf(String(value), tag === "name" ? 255 : LARGEST_TEXT);
 }
 
-export function encodeRequest(request: IppRequest, id = 1): Uint8Array {
+export function encodeRequest(request: IppRequest, id = 1): Uint8Array<ArrayBuffer> {
   const parts: Uint8Array[] = [];
   const short = (value: number) => parts.push(Uint8Array.of(value >> 8, value & 0xff));
   const group = (tag: number, attributes: readonly IppAttribute[] | undefined) => {

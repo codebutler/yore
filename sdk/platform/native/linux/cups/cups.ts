@@ -77,7 +77,8 @@ async function ask(
   { user = "", timeout = ANSWER_MS }: { user?: string; timeout?: number | null } = {},
 ): Promise<IppAnswer> {
   const url = "uri" in where ? where.uri.replace(/^ipp/, "http") : "http://localhost/";
-  const answer = await fetch(url, {
+  // Bun's fetch also takes a socket's path, and how a server is trusted.
+  const options: RequestInit & { unix?: string; tls: { rejectUnauthorized: boolean } } = {
     method: "POST",
     body: encodeRequest(request),
     headers: {
@@ -89,7 +90,8 @@ async function ask(
     // A printer vouches for itself: nobody else does. CUPS takes it so, too.
     tls: { rejectUnauthorized: false },
     ...(timeout !== null && { signal: AbortSignal.timeout(timeout) }),
-  });
+  };
+  const answer = await fetch(url, options);
   const bytes = new Uint8Array(await answer.arrayBuffer());
   if (!answer.ok)
     throw new Refused(

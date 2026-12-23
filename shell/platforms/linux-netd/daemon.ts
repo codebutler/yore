@@ -19,6 +19,7 @@ import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts"
 import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
+import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
@@ -168,6 +169,8 @@ export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
   /** The WebRTC library. */
   readonly rtc: string;
+  /** What reads the mount's requests (fuse/reader.c). */
+  readonly fuse: string;
   readonly ended: AbortSignal;
 }): Promise<void> {
   const { folders, ended } = options;
@@ -281,23 +284,22 @@ export async function runYoreNetDaemon(options: {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
+    const unsent = (path: string, bytes: Uint8Array, error: unknown) => {
+      console.warn("[yore-netd] a file was not taken:", path, error);
+      const kept = keepIn(folders.user.downloads, basename(path), bytes);
+      notices.show(`It is kept as ${kept}.`, {
+        title: `“${basename(path)}” could not be put on the other computer`,
+        timeout: 0,
+      });
+      return Promise.resolve();
+    };
     const mount = await mountFuse(
       folder,
       "yore-neighbors",
-      neighborsVolume(files),
-      (path, bytes, error) => {
-        console.warn("[yore-netd] a file was not taken:", path, error);
-        const kept = keepIn(folders.user.downloads, basename(path), bytes);
-        notices.show(`It is kept as ${kept}.`, {
-          title: `“${basename(path)}” could not be put on the other computer`,
-          timeout: 0,
-        });
-        return Promise.resolve();
-      },
+      (host) => createFuseServer(neighborsVolume(files), { ...host, unsent }),
+      options.fuse,
     );
-    push(() => {
-      mount.unmount();
-    });
+    push(() => mount.unmount(true));
     push(() => mount.finish(LAST_FILES_MS));
     console.log(`[yore-netd] neighbors are in ${folder}`);
     await Promise.race([
@@ -331,7 +333,12 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
     });
   let status = 0;
   try {
-    await runYoreNetDaemon({ folders, rtc: join(lib, "libyore-rtc.so"), ended: ended.signal });
+    await runYoreNetDaemon({
+      folders,
+      rtc: join(lib, "libyore-rtc.so"),
+      fuse: join(lib, "libyore-fuse.so"),
+      ended: ended.signal,
+    });
   } catch (error) {
     console.error("[yore-netd]", error instanceof Error ? error.message : error);
     status = 1;

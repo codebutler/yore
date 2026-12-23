@@ -20,10 +20,13 @@ license=(custom)
 # was built with, and pacman puts no other in its place under Yore. (Mesa names
 # none for libgbm.)
 depends=(
+  avahi
+  cups
   dbus
   fakeroot
   fuse3
   glibc
+  ipp-usb
   libEGL.so
   libGLESv2.so
   libavcodec.so
@@ -41,6 +44,7 @@ depends=(
   libwayland-client.so
   libxkbcommon.so
   mesa
+  nss-mdns
   oo7
   pacman
   pam

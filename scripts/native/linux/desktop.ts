@@ -1120,12 +1120,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               return unknown ? null : label;
             },
             portal: {
-              more: (bus) =>
-                capturePortal(bus, {
-                  capture,
-                  nameOf,
-                  confirm: ({ message, ...asked }) => confirmDialog(message, asked),
-                }),
+              more: [
+                (bus) =>
+                  capturePortal(bus, {
+                    capture,
+                    nameOf,
+                    confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                  }),
+              ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
@@ -1134,6 +1136,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               },
               onLook: (changed) => surface.preferences.subscribe(changed),
             },
+            askPrint: (request, asker, closed) => apps.askPrint(request, asker, closed),
+            library: options.library,
             icons: named,
             decode,
             activationToken: () => tokens.make(),
@@ -1168,6 +1172,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               void sessionEnd.ask("restart");
             },
             cache: folders.cache,
+            config: folders.config,
             dataFolder: folders.data,
             keyring: {
               runtime,

@@ -84,6 +84,8 @@ export interface StandaloneRoot {
   readonly inputWakes?: boolean;
   /** `StandaloneAppSpec.pictures`. */
   readonly pictures?: MadePictures;
+  /** `StandaloneAppSpec.print`. */
+  readonly print?: StandaloneAppSpec["print"];
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
@@ -241,6 +243,7 @@ export async function presentPackage(
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
         ...(root.pictures ? { pictures: root.pictures } : {}),
+        ...(root.print ? { print: root.print } : {}),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
         // A clicked link goes where the app's link opener sends it (its

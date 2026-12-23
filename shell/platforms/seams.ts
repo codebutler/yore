@@ -172,6 +172,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindFileServersHost",
+    module: "sdk/platform/file-servers.ts",
+    // yore-mounts', as Filer's Places and the Chooser show them.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindYoreNetServiceHost",
     module: "sdk/platform/yorenet-service.ts",
     // yore-netd's, as Settings ▸ YoreNet reads it.
@@ -211,6 +223,19 @@ export const SEAMS = [
     seam: "bindBluetoothHost",
     module: "sdk/platform/bluetooth.ts",
     // The Linux desktop's (its tray) and its apps'.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindPrintingHost",
+    module: "sdk/platform/printing.ts",
+    // Its apps' (the Chooser, the print queue, what prints): the desktop only
+    // watches. Elsewhere the system prints with a dialog of its own.
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",

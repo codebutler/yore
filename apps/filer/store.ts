@@ -194,6 +194,8 @@ export async function recoverPath(
 // file picker, so it lives in shell/file-manager/places-tree.ts. Re-exported here so Filer's
 // view/window keep importing it from the store.
 export {
+  connectServer,
+  connectsServers,
   createTreeStore,
   HOST_SLOT_ID,
   isHostSlotId,

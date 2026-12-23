@@ -15,7 +15,9 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
-import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { bindFileServersHost } from "../../../sdk/platform/file-servers.ts";
+import { linuxFileServers } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { announceDrives, announceServers } from "../../../sdk/system/files/internal/drives.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
 import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
@@ -27,6 +29,7 @@ import {
 } from "../../../sdk/platform/system-network.ts";
 import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/transport.ts";
 import { busNotices } from "./notices.ts";
+import { printFrom } from "./print.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
@@ -77,6 +80,8 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
+import { bindPrintingHost } from "../../../sdk/platform/printing.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
 import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
@@ -322,6 +327,8 @@ export function bindLinuxAppSeams(options: {
   const network = lazyNetwork(system);
   const bluetooth = lazyBluetooth(system);
   const inputDevices = openInputDevices();
+  // It asks for nothing before something follows it.
+  const printing = openCups({ bus: system });
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
@@ -330,6 +337,11 @@ export function bindLinuxAppSeams(options: {
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
   const yoreNet = linuxYoreNetService(sessionBus);
+  const servers = linuxFileServers({
+    bus: sessionBus,
+    systemBus: system,
+    config: options.folders.config,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
@@ -351,6 +363,11 @@ export function bindLinuxAppSeams(options: {
     () => {
       drives.dispose();
     },
+    bindSeam("bindFileServersHost", () => bindFileServersHost(servers)),
+    announceServers(servers),
+    () => {
+      servers.dispose();
+    },
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
@@ -358,6 +375,10 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
     () => {
       bluetooth.dispose();
+    },
+    bindSeam("bindPrintingHost", () => bindPrintingHost(printing)),
+    () => {
+      printing.dispose();
     },
     bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
     () => {
@@ -465,6 +486,7 @@ export function linuxAppRoot(
       osFrameGestures: true,
       seeThroughPopups: true,
       inputWakes: true,
+      print: printFrom,
       // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },

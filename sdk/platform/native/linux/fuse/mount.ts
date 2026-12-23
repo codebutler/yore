@@ -1,12 +1,13 @@
 // Mounting a file system of our own without being root: `fusermount3` (fuse3)
 // opens `/dev/fuse`, mounts it at the folder, and passes the open file back
 // over a socket. It stays, and unmounts when this process is gone.
-import { spawn } from "node:child_process";
-import { closeSync, read, writeSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { closeSync, writeSync } from "node:fs";
 import { readdir, readlink } from "node:fs/promises";
+import { connect, type NetConnectOpts } from "node:net";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
-import { createFuseServer, REQUEST_BYTES, type FuseVolume } from "./server.ts";
+import { REQUEST_BYTES, type FuseServer } from "./wire.ts";
 
 interface LibC {
   socketpair(domain: number, type: number, protocol: number, out: Uint8Array): number;
@@ -22,6 +23,16 @@ const c = (): LibC =>
       recvmsg: { args: ["i32", "ptr", "i32"], returns: "i64" },
     },
   ).symbols);
+
+interface Reader {
+  yore_fuse_read(device: number, size: number): number;
+}
+let opened: Reader | null = null;
+const reader = (library: string): Reader =>
+  (opened ??= (
+    runtimeFFI.dlopen as unknown as (path: string, symbols: object) => { symbols: Reader }
+  )(library, { yore_fuse_read: { args: ["i32", "u32"], returns: "i32" } }).symbols);
+
 const address = (bytes: Uint8Array): bigint =>
   BigInt((runtimeFFI.ptr as unknown as (bytes: Uint8Array) => number)(bytes));
 
@@ -75,16 +86,68 @@ export interface FuseMount {
   readonly ended: Promise<void>;
   /** Saves what is owed (`FuseServer.finish`). */
   finish(within: number): Promise<void>;
-  unmount(): void;
+  /** Takes it away; refuses (EBUSY) while a program is in it. With `force` it
+   *  goes all the same, and what is open in it fails from then on. */
+  unmount(force?: boolean): Promise<void>;
 }
 
-/** Mounts `volume` at the empty folder `path`, called `name` in the system's
- *  list of mounts. Nobody but this user can look into it. */
+/** The longest unmounting may take. (It asks nobody but the kernel.) */
+const UNMOUNT_MS = 5000;
+
+const fusermount = (...args: string[]) =>
+  new Promise<void>((done, reject) => {
+    execFile("fusermount3", args, { timeout: UNMOUNT_MS }, (error, _out, said) => {
+      if (!error) done();
+      else
+        reject(
+          Object.assign(new Error(said.trim() || error.message), {
+            code: /busy/i.test(said) ? "EBUSY" : "EIO",
+          }),
+        );
+    });
+  });
+
+/** Requests as they came through the socket: put together from its pieces. */
+export function requestsFrom(serve: (request: Uint8Array) => void): (piece: Uint8Array) => void {
+  let kept = new Uint8Array(0);
+  return (piece) => {
+    let bytes = piece;
+    if (kept.length) {
+      bytes = new Uint8Array(kept.length + piece.length);
+      bytes.set(kept);
+      bytes.set(piece, kept.length);
+    }
+    let at = 0;
+    while (bytes.length - at >= 4) {
+      const length = new DataView(bytes.buffer, bytes.byteOffset + at).getUint32(0, true);
+      if (bytes.length - at < length) break;
+      // Its own: an answer may still need it when the socket writes here again.
+      serve(bytes.slice(at, at + length));
+      at += length;
+    }
+    kept = bytes.slice(at);
+  };
+}
+
+/** What a server is given to answer with. */
+export interface FuseHost {
+  /** Writes one whole answer. */
+  reply(answer: Uint8Array): void;
+  /** Whether a program still has the file at `path` open, to read it even. */
+  isOpen(path: string): Promise<boolean>;
+  readonly uid: number;
+  readonly gid: number;
+}
+
+/** Mounts what `serve` answers for at the empty folder `path`, called `name` in
+ *  the system's list of mounts (a word of ours, never another computer's).
+ *  Nobody but this user can look into it. */
 export async function mountFuse(
   path: string,
   name: string,
-  volume: FuseVolume,
-  unsent: (path: string, bytes: Uint8Array, error: unknown) => Promise<void>,
+  serve: (host: FuseHost) => FuseServer,
+  /** `libyore-fuse.so` (reader.c). */
+  library: string,
 ): Promise<FuseMount> {
   const pair = new Uint8Array(8);
   if (c().socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) !== 0)
@@ -129,12 +192,14 @@ export async function mountFuse(
     throw error;
   }
   const device = file;
-  const server = createFuseServer(volume, {
+  let mounted = true;
+  const server = serve({
     uid: process.getuid?.() ?? 0,
     gid: process.getgid?.() ?? 0,
     isOpen: (file) => isOpen(path + file),
-    unsent,
     reply(answer) {
+      // (Its number may be another file's by now.)
+      if (!mounted) return;
       try {
         writeSync(device, answer);
       } catch (error) {
@@ -143,37 +208,45 @@ export async function mountFuse(
       }
     },
   });
-  let mounted = true;
+  const requests = reader(library).yore_fuse_read(device, REQUEST_BYTES);
+  if (requests < 0) {
+    closeSync(device);
+    closeSync(ours);
+    throw new Error(`the mount cannot be read (error ${String(-requests)})`);
+  }
+  // (Node's own types leave out that `connect` takes an open one.)
+  const socket = connect({ fd: requests } as unknown as NetConnectOpts);
+  let end = () => {};
   const ended = new Promise<void>((done) => {
-    const next = () => {
-      const request = new Uint8Array(REQUEST_BYTES);
-      read(device, request, 0, request.length, null, (error, length) => {
-        const code = error && (error as { code?: string }).code;
-        if (error && code !== "EINTR" && code !== "EAGAIN" && code !== "ENOENT") {
-          // ENODEV: it was unmounted.
-          if (code !== "ENODEV") console.warn("[fuse] reading requests:", error);
-          mounted = false;
-          closeSync(device);
-          done();
-          return;
-        }
-        if (!error && length > 0)
-          server.serve(request.subarray(0, length)).catch((failure: unknown) => {
-            console.warn("[fuse] an answer was not taken:", failure);
-          });
-        next();
-      });
+    end = () => {
+      if (!mounted) return;
+      mounted = false;
+      // With the last of these the kernel fails whatever is still asked, so
+      // that no program waits, even one that is in a folder of it for good.
+      socket.destroy();
+      closeSync(device);
+      closeSync(ours);
+      done();
     };
-    next();
   });
+  const take = requestsFrom((request) => {
+    server.serve(request).catch((failure: unknown) => {
+      console.warn("[fuse] an answer was not taken:", failure);
+    });
+  });
+  socket.on("data", take);
+  socket.on("error", (error) => {
+    console.warn("[fuse] reading requests:", error);
+  });
+  socket.on("close", end);
   return {
     ended,
     finish: (within) => server.finish(within),
-    unmount() {
+    async unmount(force = false) {
       if (!mounted) return;
-      mounted = false;
-      // The one that mounted it unmounts it when our end closes.
-      closeSync(ours);
+      if (force) await fusermount("-u", "-z", "-q", "--", path).catch(() => {});
+      else await fusermount("-u", "--", path);
+      end();
     },
   };
 }

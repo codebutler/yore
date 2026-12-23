@@ -70,6 +70,7 @@ import { pathToFileURL } from "node:url";
 import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import type { PrintDocument } from "../../../sdk/platform/renderer/document-pages.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
 import {
   createNativeWindowHost,
@@ -561,6 +562,8 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** Prints for a window, where the OS has no print panel. */
+  readonly print?: (win: Window) => PrintDocument;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   /** Whose editing keys text fields answer to ("mac" when absent). */
@@ -662,6 +665,7 @@ export async function runStandaloneApp(
     cursor: (value) => {
       cursor.apply(value);
     },
+    ...(spec.print ? { print: spec.print } : {}),
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
     // Files dropped where no window takes them open as if dropped on the
     // app's Dock icon.

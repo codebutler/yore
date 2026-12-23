@@ -15,9 +15,10 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
+| `yore-mounts` | The folders of file servers (FUSE): runs only while one is connected | `shell/platforms/linux-mounts/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
-| `yore-wallpaper`, `yore-file-picker` | A wallpaper or saver; the file picker other programs get | `shell/platforms/linux-programs/` |
+| `yore-wallpaper`, `yore-file-picker`, `yore-print-dialog` | A wallpaper or saver; the file picker and the Print dialog other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
 
 All of them run one shared Bun with one copy of the native libraries in
@@ -55,7 +56,7 @@ folders and databases that only the user can open (`private-folder.ts`,
 `bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
-page to print to CUPS (`lp`). What is printed and what is saved as a PDF is the
+page to print to CUPS. What is printed and what is saved as a PDF is the
 same document, drawn by the Skia renderer page by page with its text kept as
 text (`sdk/platform/renderer/document-pages.ts`), here as on macOS. An app whose work a Linux machine cannot do yet is
 left out of the package with its reason (`NOT_ON_LINUX`,
@@ -383,16 +384,58 @@ and given to Settings over `computer.yore.Desktop`; one marked `transient` is no
 kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
 running out) do not pass here and are always shown.
 
+**Printing** (`sdk/platform/printing.ts`, `sdk/platform/native/linux/cups/`) is
+CUPS's: Yore speaks IPP to its socket and hears what changed over D-Bus. Printers
+are found by Avahi, those with a driver of their own included, which are shown and cannot be
+added. One that the user adds is not a queue of the computer's, which would need
+an administrator: it is kept in `~/.config/yore/printers.json`, and CUPS makes a
+queue for it at each use, as it does for any printer other programs find. The
+default is CUPS's own for a user (`~/.cups/lpoptions`), so other programs go by
+it. What was last chosen with a printer (paper, two-sided, color) is kept with it.
+The queues an administrator made are there too and cannot be removed. A printer
+is kept with the number it announces (its `UUID`). Another one that has the same
+name, on another network for instance, is not printed on: the Print dialog says
+that it is another one, and the Chooser can add it, too. That tells apart what has
+one name by chance, and is no proof: a number can be copied. A queue of the
+computer's has no number here; what it leads to is for CUPS to say.
+
+CUPS is started by who prints and ends when it is idle. The desktop follows it
+only while systemd says that it runs (`running.ts`), so watching never starts it.
+A printer icon is in the tray while something prints or is stuck
+(`print-tray.ts`) and leads to the **Print Queue**
+(`linux-programs/printing/`), where a job is cancelled. What CUPS gave up is told
+as a notification, for it is in no queue any more.
+
+Every program's Print opens one dialog (`linux-programs/printing/print-dialog.ts`).
+A Yore app has it as a sheet on its window with its pages beside it
+(`linux-app/print.ts`): they are laid out once for each paper, and only those
+chosen are drawn into the PDF. **Save as PDF…** stands among the printers. Other
+programs come through the portal (`print-portal.ts`), and the dialog is then a
+program of its own, `yore-print-dialog`, as the file picker is. Most ask first
+(`PreparePrint`), get the paper and the pages chosen, make a PDF of that and hand
+it over with the number they were given, which is good for one document of that
+program. One that hands over a PDF without asking is asked about then: its pages
+are made, so there is no orientation to choose, and CUPS takes out those chosen
+and fits them on the paper. The document comes as
+an open file over D-Bus. Bun's sockets drop those, so the portal's connection
+goes through the native library (`dbus/files.ts`, `yore-native/src/linux/bus.rs`).
+The portal is part of the desktop's process, so what programs hand over is bounded:
+eight dialogs and files are open at once, a document is read only after the user
+has said yes, and one after the other, so that one of them at most is in memory. A
+file belongs to what reads it until the read has ended, also when the program has
+taken the request back. What the user has said yes to is printed even then. CUPS has
+a minute, and a second for each megabyte, to take a document.
+
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
-keyboards and mice are one model: kinds, the things found of each, and what can be
+keyboards and mice, and printers are one model: kinds, the things found of each, and what can be
 done with one (connect, answer, cancel, disconnect, forget). It stands on
-NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+NetworkManager, BlueZ and CUPS (`network-manager.ts`, `bluez.ts`), and a kind the
 computer cannot have is not listed. Pairing questions come to an agent of our own
 (`org.bluez.Agent1`), which answers only for a device the user is connecting. A
 device that offers to type and calls itself something else (headphones) is
 trusted only once the user has said so. The **Chooser**
 (`linux-programs/chooser/`) shows the model and does none of the work;
-`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+`chooser:wifi`, `chooser:sound`, `chooser:input` and `chooser:printer` open it at a kind, as the
 tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
 Network shows each connection's addresses, router and name servers, and has a
 button that opens it.
@@ -572,6 +615,47 @@ unless the user went on to something else.
 types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
+
+### File servers
+
+Filer's **Connect to File Server…** makes a folder of another computer one of
+this computer, for every program: `smb://` (Windows, Samba, a NAS), `sftp://`
+(anything with SSH) and `https://` (WebDAV). It lists the servers that say they
+are there (Avahi) and takes an address. The folder is
+`$XDG_RUNTIME_DIR/yore/servers/<name>`, stands in Places with an Eject button,
+and keeps its place there when it is not connected: nothing is connected before
+it is opened. A password goes to the keyring only when that is ticked, in the
+form in which GNOME's and KDE's programs keep theirs.
+
+`yore-mounts` serves them (`linux-mounts/`), started by the bus with the first
+one, and ended a minute after the last. It is a process of its own because
+whoever works in such a folder waits for whoever serves it. The FUSE part is
+ours (`sdk/platform/native/linux/fuse/`): `reader.c` reads each mount's requests
+on a thread of its own, `files.ts` answers them.
+
+- **A server that is gone holds up nothing.** A question has ten seconds, then the
+  program gets an error, and the next ones get theirs at once for three seconds.
+  Places says that it is not there. No thumbnails are made in such a folder and
+  the tree does not look into it.
+- **What a server says is a stranger's word.** A name with a slash or a NUL is not
+  shown, a link is followed only inside its own folder, and the mount is `nosuid`,
+  `nodev`, `noexec` and this user's alone.
+- **A write that fails is heard at the write**, for a write is answered once the
+  server has it. WebDAV cannot do that: it takes whole files only, so a file that
+  is written to is one of this computer (`~/.cache/yore/sending`) until its program
+  closes it or syncs it, and that is where a failure is heard. Two programs that
+  write to one file there at once have the same copy; another computer that does is
+  overwritten.
+- After a lost connection a file that is read goes on, if it is still the same one.
+  One that is written to does not, and its program is told.
+
+SMB is version 2 and 3.0 with every answer's signature checked. A server that
+wants encryption, or offers no more than SMB 1, is refused with a sentence that
+says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+`~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
+with its key's fingerprint. A password is given to `ssh` through a pipe, never as
+an argument. WebDAV checks the certificate, and sends no password without one. NFS
+folders are those an administrator mounted.
 
 ### Older versions of files
 
@@ -887,6 +971,23 @@ drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the devic
 itself. A paired device that poses as one, and knows a listed address, is heard:
 as the buttons and the touchpad such a controller has, not as letters.
 
+### Printers
+
+Two services find and drive them, and the package switches neither on:
+
+```sh
+sudo systemctl enable --now cups.socket avahi-daemon
+```
+
+The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
+systemd is asked over D-Bus, and polkit for an administrator's password, once.
+Avahi also tells the network the computer's name, and the Chooser says so.
+
+A printer on a USB cable is driven by `ipp-usb`, which starts when one is plugged
+in. Yore prints by a printer's address. Other programs ask for it by its name
+(`….local`), which needs `mdns_minimal [NOTFOUND=return]` before `resolve` in the
+`hosts:` line of `/etc/nsswitch.conf`; that file is not the package's to change.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -984,10 +1085,15 @@ they saved with what was typed.
 
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
-  addresses. The choice of printer, copies and orientation.
-- Printers and shared folders in the Chooser.
+  addresses.
+- A printer that needs its maker's driver, and the choice of tray or quality.
+  Several pages on a sheet. Through the portal: the current page or a selection,
+  a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
+- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+  computer does not trust or that wants a digest password, and the times of files
+  on web servers other than Nextcloud and ownCloud. They are not in the Chooser.
 - The login screen does not turn idle screens off and offers no X11 session.
 - Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;

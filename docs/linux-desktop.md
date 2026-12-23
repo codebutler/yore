@@ -121,6 +121,14 @@ A Yore alias here is a symbolic link, to a folder, a file or a program's
 web address; an app's own scheme (`tips:startup`) counts only in Yore's own data
 folder.
 
+A link to a folder is listed as a folder, with `linkTarget` saying where it
+leads. Code that walks a tree must stop at one (it may lead back up: the seeded
+`Desktop/Home` does), and code that gives files to others must pass it by
+(`throughLink`, `sdk/system/files/links.ts`).
+
+A drag to another program hands on paths (`dragPaths`), so nothing is read
+when one is prepared.
+
 A program that is starting has a dashed button in the taskbar, and the pointer
 says so, until its first window is there. One that a fault, an error or the
 kernel's want of memory ended is named in a dialog that can open it again

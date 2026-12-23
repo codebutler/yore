@@ -225,6 +225,38 @@ machine code already. Thirteen apps, the emulators and engines, are still bundle
 run with the JIT: a few translate code as they run, and the rest have not been
 measured compiled.
 
+## A click that read everything
+
+Files died after half a minute of clicking around, killed by the kernel with
+gigabytes to its name. I found a cause quickly. It listed `/dev`, and to tell
+what kind of file `/dev/zero` is it read it to the end, which does not come. I
+fixed that and wrote it down as the answer.
+
+Then the test machine hung with all four processors in the kernel. The desktop
+itself was growing this time, by a hundred megabytes a second or so, after an
+icon was opened. A home here gets the shortcuts a Yore desktop has always had,
+one of them an icon called Home, and on Linux a shortcut is a symbolic link. The
+system calls showed something walking
+`Desktop/Home/Desktop/Home/Desktop/Home/…`.
+
+I named the culprit twice from reading code, and was wrong twice. The recursive
+folder watcher does not follow links. The start-up migration that walks the
+home never runs on Linux. I had a replacement watcher written, with a test that
+passed, before I checked. What settled it was ten lines that wrote down the call
+stack whenever a path went through that link.
+
+It was the press of the mouse. A browser wants a dragged file's contents the
+moment a drag begins, so Yore reads them as the button goes down, folders to
+their depth, in case. On Linux a drag hands over a *path*, and nobody ever
+looked at those bytes. A click on a big folder read all of it for nothing, and a
+click on Home read the home, which holds Desktop, which holds Home. The link
+only made it endless.
+
+The fix is one condition: a host that drags paths is not asked for contents. The
+links needed more. Every walk over a folder that treats a link as a folder had
+the same loop, and those that send files to other people had something worse: a
+link in a shared folder gave away whatever it led to.
+
 ## What isn't there
 
 Nearly all of this was built in a QEMU guest on an Apple laptop, drawn in
@@ -248,5 +280,7 @@ had hoped for.
 - **Splitting a process turns shortcuts into questions.** "Can windows wobble?",
   "who had the focus?", "is this file mine?" all had free answers in one heap.
   Each needed someone to ask, and the ones nobody asked failed silently.
+- **Two plausible stories in a row is the sign to stop reading.** Both of mine
+  explained every symptom. The stack trace took less time than either.
 - **A swallowed error ages badly.** Brush's empty `catch` was harmless for as
   long as Yore owned every file. Nothing in Brush changed; the disk under it did.

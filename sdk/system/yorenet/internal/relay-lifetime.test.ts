@@ -107,3 +107,62 @@ test("relay shutdown drops a socket that never closes", async () => {
     child.kill();
   }
 }, 10_000);
+
+// A relay that accepts the socket and never answers the close. Bun 1.5, which the
+// native desktop runs on, keeps such a socket, and so the process, open for as
+// long as the relay does. (Bun 1.4 drops it, so there this passes either way.)
+const SILENT_RELAY = `
+  import { createHash } from "node:crypto";
+  const relay = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: {
+    data(socket, bytes) {
+      const key = /sec-websocket-key: (.*)\\r/i.exec(bytes.toString())?.[1];
+      if (!key) return;
+      const accept = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+      socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+    },
+  } });
+  console.log(relay.port);
+`;
+
+/** Runs `script` against the silent relay: did it end by itself? */
+async function endsByItself(script: (url: string) => string): Promise<boolean> {
+  const relay = Bun.spawn([process.execPath, "--eval", SILENT_RELAY], { stdout: "pipe" });
+  try {
+    const { value } = await relay.stdout.getReader().read();
+    const url = `ws://127.0.0.1:${new TextDecoder().decode(value).trim()}`;
+    const child = Bun.spawn([process.execPath, "--eval", script(url)], { stdout: "ignore" });
+    const watchdog = setTimeout(() => {
+      child.kill();
+    }, 10_000);
+    await child.exited;
+    clearTimeout(watchdog);
+    return child.exitCode === 0;
+  } finally {
+    relay.kill();
+  }
+}
+
+test("a relay that never answers the close does not keep the process running", async () => {
+  const trystero = new URL("../../../../vendor/trystero/trystero.mjs", import.meta.url).href;
+  const probe = new URL("./relay-probe.ts", import.meta.url).href;
+  const [room, probed] = await Promise.all([
+    endsByItself(
+      (url) => `
+        const { joinRoom, getRelaySockets, disconnectRelays } = await import(${JSON.stringify(trystero)});
+        const room = joinRoom({ appId: "silent", passive: true, relayConfig: { urls: ["${url}"] } }, "room");
+        while (Object.values(getRelaySockets())[0]?.readyState !== 1) await Bun.sleep(5);
+        await room.leave();
+        await disconnectRelays(200);
+      `,
+    ),
+    endsByItself(
+      (url) => `
+        const { probeRelayDelivery } = await import(${JSON.stringify(probe)});
+        const event = JSON.stringify(["EVENT", { id: "a", kind: 1 }]);
+        const { result } = await probeRelayDelivery("${url}", async () => event, (u) => new WebSocket(u), 500);
+        if (result !== "timeout") throw new Error(result);
+      `,
+    ),
+  ]);
+  expect({ room, probed }).toEqual({ room: true, probed: true });
+}, 20_000);

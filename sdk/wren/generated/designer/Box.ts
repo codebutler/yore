@@ -485,6 +485,16 @@ export const BoxDesign: DesignerControl = {
       reader: "isVisible",
       default: true,
     },
+    {
+      key: "wrapping",
+      label: "Wrap",
+      description:
+        "Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.",
+      kind: "boolean",
+      setter: "wrapping",
+      reader: "isWrapping",
+      default: false,
+    },
   ],
   events: [
     {

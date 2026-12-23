@@ -18,14 +18,15 @@ diff --git a/dist/index.mjs b/dist/index.mjs
 index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..36f90e914eb89c3a12a66ffe6ee5441afbd43918 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -254,6 +254,35 @@ const joinRoom = createTopicStrategy({
+@@ -254,6 +254,37 @@ const joinRoom = createTopicStrategy({
  		delete announcementMessages.forRelay(client)[topic];
  	}
  });
 +// Call after all rooms have left. Unlike closing raw WebSockets, closing
 +// their clients also cancels queued reconnection attempts. A socket whose
 +// close handshake never completes is dropped after timeoutMs: its handlers
-+// are detached so it can no longer call back, and the wait ends.
++// are detached so it can no longer call back, and the wait ends. Outside a
++// browser an open socket also keeps the process running, so end it there.
 +const disconnectRelays = async (timeoutMs = 3e3) => {
 +	const clients = relayManager.clear();
 +	for (const [url, batcher] of Object.entries(batchers)) {
@@ -39,6 +40,7 @@ index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..36f90e914eb89c3a12a66ffe6ee5441a
 +		const closed = socket.readyState === 3 ? Promise.resolve() : new Promise((resolve) => {
 +			const drop = () => {
 +				socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
++				socket.terminate?.();
 +				resolve();
 +			};
 +			const timer = setTimeout(drop, timeoutMs);
@@ -54,7 +56,7 @@ index 2445288d9ea5de5e9b3d8f285fca9f53769c7845..36f90e914eb89c3a12a66ffe6ee5441a
  const getRelaySockets = relayManager.getSockets;
  const defaultRelayUrls = [
  	"0x-nostr-relay.fly.dev",
-@@ -287,6 +316,6 @@ const defaultRelayUrls = [
+@@ -287,6 +318,6 @@ const defaultRelayUrls = [
  	"testr.nymble.world"
  ].map((url) => "wss://" + url);
  //#endregion

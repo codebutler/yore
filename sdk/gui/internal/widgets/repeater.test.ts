@@ -838,3 +838,28 @@ test("moveByKey moves the pick as the list's keys would, without reporting it", 
   expect(changes).toEqual([]);
   mounted.dispose();
 });
+
+test("rows that fill: every row on request is built in flow, each an equal part of the list", () => {
+  const needed: number[] = [];
+  const list = new Repeater().h(300).rowsFill();
+  list.onRowNeeded(({ index, row }) => {
+    needed.push(index);
+    row.child(new Box());
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "rows-fill");
+  list.rowCount(60);
+  renderer.emit({ type: "resize", id: list.id, width: 320, height: 300 });
+  // No window: all sixty rows are asked for, and they are the list's own
+  // children rather than rows placed in a spacer.
+  expect(needed).toHaveLength(60);
+  expect(list.isRowsFill()).toBe(true);
+  const rows = list.childNodes.filter((node) => node.childNodes.length > 0);
+  expect(rows).toHaveLength(60);
+  for (const row of rows) {
+    const layout = widgetKernel(row).state.layout;
+    expect(layout.mode).toBe("column");
+    expect(layout.grow).toBeGreaterThan(0);
+  }
+  mounted.dispose();
+});

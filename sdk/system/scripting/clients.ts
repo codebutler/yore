@@ -99,26 +99,8 @@ export const Calendar = {
   async eventsBetween(
     args: { from: string; to: string },
     options?: TellOptions,
-  ): Promise<
-    {
-      id: string;
-      title: string;
-      start: string;
-      end: string;
-      allDay: boolean;
-      location: string;
-      category: string;
-    }[]
-  > {
-    return (await tell("calendar", "eventsBetween", args as JsonValue, options)) as {
-      id: string;
-      title: string;
-      start: string;
-      end: string;
-      allDay: boolean;
-      location: string;
-      category: string;
-    }[];
+  ): Promise<JsonValue[]> {
+    return (await tell("calendar", "eventsBetween", args as JsonValue, options)) as JsonValue[];
   },
 } as const;
 

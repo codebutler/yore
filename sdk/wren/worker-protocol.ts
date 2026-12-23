@@ -87,6 +87,9 @@ export type Response =
   | { type: "localTrace"; text: string }
   // A picture (Request "surface" op "picture") reached its surface.
   | { type: "pictureDrawn"; surface: number }
+  // The blocks a parked host call ran early (a Paint among them) are done:
+  // their frames reached these surfaces, and the thread is free again.
+  | { type: "frames"; committed: number[] }
   | { type: "error"; kind: number; module: string; line: number; message: string; context?: number }
   | { type: "call"; id: number; name: string; arg: string; context?: number }
   | { type: "callBin"; id: number; name: string; arg: Uint8Array; context?: number }

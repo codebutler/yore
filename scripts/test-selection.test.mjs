@@ -101,6 +101,9 @@ describe("changed-file dependency graph selection (synthetic repo)", () => {
     "apps/alpha/fixture.test.ts":
       'import { readdirSync } from "node:fs";\nreaddirSync("test-fixtures/alpha");\n',
     "docs/guide.md": "# Guide\n",
+    "sdk/spawned.ts": "export const mid = 3;\n",
+    "apps/zeta/spawn.test.ts":
+      'spawnSync(process.execPath, ["--eval", `\n  import { mid } from "./sdk/spawned.ts";\n`]);\n',
   };
 
   test("follows static, transitive, and dynamic imports without comment false positives", () => {
@@ -137,6 +140,14 @@ describe("changed-file dependency graph selection (synthetic repo)", () => {
       );
       expect(fixtureResult.full).toBe(false);
       expect(fixtureResult.selected).toEqual(["apps/alpha/fixture.test.ts"]);
+    });
+  });
+
+  test("follows the imports of a program a test runs with --eval", () => {
+    withTempRepo(repoFiles, (root) => {
+      const result = selectAffectedTests(["apps/", "sdk/"], ["sdk/spawned.ts"], root);
+      expect(result.full).toBe(false);
+      expect(result.selected).toEqual(["apps/zeta/spawn.test.ts"]);
     });
   });
 
@@ -251,6 +262,8 @@ describe("repository integration & ci.yml wiring", () => {
     );
     expect(manifestRes.full).toBe(false);
     expect(manifestRes.selected).toContain("shell/native-app-table.test.ts");
+    // It reads APP_TABLE only inside the program it runs with --eval.
+    expect(manifestRes.selected).toContain("shell/desktop-session-tray.test.ts");
   });
 
   test("selects contract and non-JS subsystem tests for config, workflows, Rust, and .wap edits", () => {

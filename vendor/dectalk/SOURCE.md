@@ -1,6 +1,6 @@
 # Vendored @dectalk/dectalk — provenance
 
-Vendored by `vendor/build.sh` on 2026-10-05T19:38:31.616Z.
+Vendored by `vendor/build.sh` on 2026-12-22T17:22:52.411Z.
 
 **Do not hand-edit `dectalk.mjs` — re-run `vendor/build.sh`.**
 

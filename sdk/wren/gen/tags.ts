@@ -19,6 +19,7 @@ export interface TemplateTag {
   readonly default?: string;
   readonly across?: { readonly key: string; readonly value: string };
   readonly picks?: string;
+  readonly fills?: string;
 }
 
 /** Where a tag was written. */
@@ -120,12 +121,14 @@ export interface Tags {
    *  its shape: one required index, a result. */
   readonly operator?: "[]";
   /** `@wren-template [default=<member>] [across=<setter>:<value>]
-   *  [picks=<setter>]` (the hook that asks for rows, `onRowNeeded`): a
+   *  [picks=<setter>] [fills=<setter>]` (the hook that asks for rows,
+   *  `onRowNeeded`): a
    *  designer's row template fills the class's rows on request. `default`
    *  names a public member whose rows the class shows when no template is
    *  given; `across` the enum setter whose value `value` lays the rows out
    *  across (a row each column wide) rather than down; `picks` the boolean
-   *  setter that says whether the user may pick a row. */
+   *  setter that says whether the user may pick a row; `fills` the boolean
+   *  setter that says whether the rows share the list's length. */
   readonly template?: TemplateTag;
   /** `@wren-exclusive-group <setter>` (a control class): the control is one
    *  of a set of exclusive options (a Radio). A designer names each set
@@ -462,11 +465,17 @@ export function readTags(
           );
         break;
       case "wren-template": {
-        const tag: { default?: string; across?: { key: string; value: string }; picks?: string } =
-          {};
+        const tag: {
+          default?: string;
+          across?: { key: string; value: string };
+          picks?: string;
+          fills?: string;
+        } = {};
         let bad = false;
         for (const word of words) {
-          const m = /^(default|across|picks)=([A-Za-z_]\w*)(?::([A-Za-z_][\w-]*))?$/.exec(word);
+          const m = /^(default|across|picks|fills)=([A-Za-z_]\w*)(?::([A-Za-z_][\w-]*))?$/.exec(
+            word,
+          );
           const [, key, member, value] = m ?? [];
           if (!key || !member || key in tag || (key === "across") !== (value !== undefined)) {
             bad = true;
@@ -474,11 +483,11 @@ export function readTags(
           }
           if (key === "across")
             tag.across = { key: member, value: checkedInvariant(value, "value") };
-          else tag[key as "default" | "picks"] = member;
+          else tag[key as "default" | "picks" | "fills"] = member;
         }
         if (bad)
           fail(
-            `takes default=<member> (the rows shown with no template), across=<setter>:<value> (the enum value that lays the rows out across) and picks=<setter> (whether a row may be picked), each at most once, got "${text}".`,
+            `takes default=<member> (the rows shown with no template), across=<setter>:<value> (the enum value that lays the rows out across) picks=<setter> (whether a row may be picked) and fills=<setter> (whether the rows share the list's length), each at most once, got "${text}".`,
           );
         else t.template = tag;
         break;

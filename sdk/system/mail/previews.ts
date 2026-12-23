@@ -21,6 +21,7 @@ import { APPS, loadAppModule } from "../apps.ts";
 import { filedLetter, type LedgerEntry } from "./internal/ledger.ts";
 import { publicEnvelope, shortPub, type StoredEnvelope } from "./internal/mail-model.ts";
 import { mailWorkerTransport } from "./internal/transport.ts";
+import { previewSourceFor } from "./internal/preview-sources.ts";
 import type { MailEnvelope } from "../mail.ts";
 import {
   mailPreviewWorkerTransport,
@@ -83,16 +84,25 @@ export function mountMainPreview(
   return null;
 }
 
-/** Lazily ask the app declaring `mailKinds` for a preview kind to register its
- *  preview renderer without the Mail app loading the sibling module directly. */
-export async function ensureMailPreviewOwner(ownerId: string): Promise<void> {
+/** Loads whatever draws letters of `kind`: its registered source, or the app
+ *  declaring it in `mailKinds` (asked to `registerMailPreviews`). False when
+ *  nothing does. In an app worker, the main thread is asked. */
+export async function ensurePreviewKind(kind: string): Promise<boolean> {
   const remote = mailPreviewWorkerTransport();
   if (remote) {
-    await remote.ensureOwner(ownerId);
-    return;
+    await remote.ensureOwner(kind);
+    return true;
   }
-  const instance = await loadAppModule(ownerId);
+  const source = previewSourceFor(kind);
+  if (source) {
+    await source();
+    return true;
+  }
+  const owner = ownerOfKind(kind);
+  if (!owner) return false;
+  const instance = await loadAppModule(owner);
   await instance.registerMailPreviews?.();
+  return true;
 }
 
 /** The app whose manifest declares it draws letters of `kind` (`mailKinds`). */
@@ -140,8 +150,9 @@ const mailService: LetterProvenance = {
 /**
  * The desktop's `previews` host service (a toolkit `Preview` widget's
  * cards): mount the card registered for the kind of the letter the mail
- * service filed as mailbox id `id`; when none is registered yet, load the
- * app that declares the kind in its `mailKinds` and try again.
+ * service filed as mailbox id `id`; when none is registered yet, load what
+ * draws the kind (a source registered with `internal/preview-sources.ts`, or the app that declares it in
+ * its `mailKinds`) and try again.
  *
  * Only the id comes from the program, and the letter must be one the
  * service itself filed: delivered to this desktop (opened for the user's
@@ -184,8 +195,6 @@ export async function mountLetterPreview(
   };
   const first = await mountPreview(host, kind, letter);
   if (first) return first;
-  const owner = ownerOfKind(kind);
-  if (!owner) return null;
-  await ensureMailPreviewOwner(owner);
+  if (!(await ensurePreviewKind(kind))) return null;
   return mountPreview(host, kind, letter);
 }

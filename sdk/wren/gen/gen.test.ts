@@ -1096,6 +1096,7 @@ export class Story extends Feed {}
       items: "items",
       selected: "selectedItem",
       across: { key: "direction", value: "row" },
+      fills: "rowsFill",
       picks: "rowsSelectable",
     });
     // On a class without the rows API it is an error.
@@ -1186,6 +1187,7 @@ export class Story extends Feed {}
       selected: "selectedItem",
       default: "defaultRow",
       across: { key: "direction", value: "row" },
+      fills: "rowsFill",
       picks: "rowsSelectable",
     });
   });

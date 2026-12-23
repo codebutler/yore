@@ -64,6 +64,10 @@ The port:
 Disabled: GUI, X11, NLS, Perl/Python/Ruby/Lua/Tcl, cscope, netbeans,
 libsodium, canberra, ACL, gpm.
 
+Vim bakes `$CC`, `$CFLAGS` and `$LDFLAGS` into what `:version` prints, so the
+build passes every path inside the `wasi-cc` wrapper and nowhere else
+(2026-12-22 rebuild: same tag, same code size, no machine path left).
+
 ## Refresh / rebump
 
 Bump `VIM_TAG` in `build.sh`, re-run it, and commit the new `vim.wasm` +

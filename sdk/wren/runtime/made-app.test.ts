@@ -234,6 +234,16 @@ describe("made app lifecycle", () => {
     ]);
   });
 
+  test("a file action reaches the program with its file (starting it first)", async () => {
+    const h = harness();
+    await h.app.runFileAction("subscribe", { entry: { path: "/Neighbors/Bob/Shared/team.ics" } });
+    await h.app.runFileAction("subscribe", { entry: {} });
+    expect(h.runs).toHaveLength(1);
+    expect(h.runs[0].intents).toEqual([
+      { kind: "action", action: "subscribe", path: "/Neighbors/Bob/Shared/team.ics" },
+    ]);
+  });
+
   test('Launch "new window": a relaunch opens a new copy instead of raising', async () => {
     const h = harness({ launch: "new-window" });
     await h.app.show();

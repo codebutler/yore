@@ -11,11 +11,10 @@
 // import graph and compiled in, and the resources its code names by URL are
 // staged. The app entries its manifests name (`worker`) are compiled into the
 // app worker's bundle (app-worker-entries.ts), so worker apps run in their
-// own workers here too. The desktop also reads the checkout's content folders at run time
-// (the static volumes, wallpapers, documents, help, Wren sources), so the
-// tracked files under the same roots the macOS packaged desktop carries
-// (package-compiled-desktop.mjs) are staged whole, less the TypeScript an
-// executable never reads.
+// own workers here too. The files the desktop reads by path at run time (the
+// static volumes, wallpapers, documents, help, Wren sources) are staged from
+// the list every packaged desktop carries (scripts/native/desktop-content.ts),
+// less the TypeScript an executable never reads.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -41,6 +40,7 @@ import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
 import { appWorkerEntries } from "./app-worker-entries.ts";
+import { desktopContentFiles } from "../../desktop-content.ts";
 import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 
 /** The desktop's launcher, the executable's main entry. */
@@ -50,38 +50,6 @@ const DESKTOP_ICON = "px-computer";
 /** What its main thread runs that is not the launcher's own (whose workers
  *  are compiled in by name): the desktop and its service workers. */
 const DESKTOP = ["scripts/native/desktop-ios.ts", "scripts/native/service-worker-factories.ts"];
-
-/** The checkout's roots the desktop reads at run time (the macOS packaged
- *  desktop's, package-compiled-desktop.mjs). */
-const CONTENT_ROOTS: ReadonlySet<string> = new Set([
-  "apps",
-  "sdk",
-  "shell",
-  "vendor",
-  "fonts",
-  "img",
-  "documents",
-  "docs",
-  "music",
-  "roms",
-  "data",
-  "soundfonts",
-  "templates",
-  "web",
-  "blog",
-]);
-
-/** The tracked content files staged whole: no tests, fixtures or
- *  TypeScript (an executable compiled ahead of time reads none). */
-export function contentFiles(tracked: readonly string[]): string[] {
-  return tracked.filter(
-    (path) =>
-      CONTENT_ROOTS.has(path.split("/")[0] ?? "") &&
-      !/(?:^|\/)(?:test-fixtures|fixtures)\//.test(path) &&
-      !/\.(?:test|spec)\.[^/]+$/.test(path) &&
-      !/\.tsx?$/.test(path),
-  );
-}
 
 function flags(args: readonly string[]) {
   let template: string | null = null;
@@ -167,7 +135,7 @@ export async function buildIosDesktop(args: readonly string[]) {
     .filter(Boolean);
   stageBundleAssets(repository, resources, [
     ...sharedUiAssets(),
-    ...contentFiles(tracked),
+    ...desktopContentFiles(tracked),
     ...packaged.files,
     ...packaged.folders.flatMap((folder) => folder.files),
   ]);
@@ -217,7 +185,7 @@ export async function buildIosDesktop(args: readonly string[]) {
       resources,
       staged: [
         ...sharedUiAssets(),
-        ...contentFiles(tracked),
+        ...desktopContentFiles(tracked),
         ...packaged.files,
         ...packaged.folders.flatMap((folder) => folder.files),
       ],

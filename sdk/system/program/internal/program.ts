@@ -77,7 +77,8 @@ export interface ProgramAsk {
 export type ProgramIntent =
   | { readonly kind: "open"; readonly paths: readonly string[] }
   | { readonly kind: "url"; readonly url: string; readonly scheme: string; readonly rest: string }
-  | { readonly kind: "launch" };
+  | { readonly kind: "launch" }
+  | { readonly kind: "action"; readonly action: string; readonly path: string };
 
 type IntentKind = ProgramIntent["kind"];
 type Listener = (intent: ProgramIntent) => void;

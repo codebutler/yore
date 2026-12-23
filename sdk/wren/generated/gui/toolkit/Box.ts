@@ -96,6 +96,11 @@ export const Box = defineClass("Box", {
         docs: '```wren\nimport "gui/toolkit" for Box\nvar pane = Box.new().scrolling("vertical")\nSystem.print(pane.getScrolling()) //> vertical\n```',
       },
     ),
+    wrapping: prop(
+      t.bool,
+      "Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.",
+      { wren: { get: "return this.isWrapping()", set: "this.wrapping(value)" }, reads: t.bool },
+    ),
     bordered: prop(
       t.bool,
       "Draws a thin border around the box (or, given false, none): along the edges `borderEdges` names, in `borderColor`.",
@@ -159,6 +164,17 @@ export const Box = defineClass("Box", {
       {},
       t.enum(["both", "horizontal", "vertical", "none"]),
       "Which ways the box scrolls content that does not fit.",
+    ),
+    wrapping: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Lets a row or column box move the children that do not fit onto another line (or, given false, keeps them on one). A form row that wraps keeps its fields on a narrow screen instead of running past the edge.",
+      { fluent: true, nowait: true },
+    ),
+    isWrapping: method(
+      {},
+      t.bool,
+      "Whether the box moves children that do not fit onto another line.",
     ),
     bordered: method(
       { value: t.optional(t.bool) },

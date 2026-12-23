@@ -18,10 +18,13 @@ source_dir="$build_dir/yoga-$source_ref"
 (cd "$source_dir" && patch --batch --forward -p1 < "$vendor_dir/current-grid.patch")
 python3 "$source_dir/enums.py"
 export EM_CACHE="${EM_CACHE:-$build_dir/em-cache}"
+# The bundle's asserts and path comments name the source tree, not this machine.
+export EM_COMPILER_WRAPPER="$vendor_dir/../prefix-map-clang.sh"
+export PREFIX_MAPS="$EM_CACHE=/emscripten/cache $source_dir=/yoga"
 emcmake cmake -S "$source_dir/javascript" -B "$build_dir/build" -G Ninja
 cmake --build "$build_dir/build" -j 4
+(cd "$source_dir" && bun build javascript/src/index.ts --target browser --format esm --outfile "$vendor_dir/yoga.mjs")
 cd "$repo_dir"
-bun build "$source_dir/javascript/src/index.ts" --target browser --format esm --outfile "$vendor_dir/yoga.mjs"
 bun --bun tsc --ignoreConfig "$source_dir/javascript/src/index.ts" --declaration --emitDeclarationOnly --outDir "$build_dir/types" --module esnext --moduleResolution bundler --target es2022 --skipLibCheck --allowImportingTsExtensions
 mkdir -p "$vendor_dir/types"
 cp -R "$build_dir/types/." "$vendor_dir/types/"

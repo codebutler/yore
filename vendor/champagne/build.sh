@@ -62,6 +62,9 @@ else
   REF="$CHAMPAGNE_REF"
 fi
 
+# Unicorn's assertions carry __FILE__: name the source tree, not this machine.
+export EM_COMPILER_WRAPPER="$VENDOR_DIR/../prefix-map-clang.sh"
+export PREFIX_MAPS="$(em-config CACHE)=/emscripten/cache $WORK=/build"
 CHAMPAGNE_BROWSER=ON "$SRC/tools/build-node-wasm.sh" "$WORK/build"
 
 out="$WORK/build/launcher"

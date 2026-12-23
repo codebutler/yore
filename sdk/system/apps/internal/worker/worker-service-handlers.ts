@@ -1395,9 +1395,9 @@ export function createWorkerServiceHandlers(
       });
       registeredPreviewCleanups.push(cleanup);
     },
-    "mailPreviews.ensureOwner": async (ownerId) => {
-      const { ensureMailPreviewOwner } = await import("../../../mail/previews.ts");
-      await ensureMailPreviewOwner(ownerId as string);
+    "mailPreviews.ensureOwner": async (kind) => {
+      const { ensurePreviewKind } = await import("../../../mail/previews.ts");
+      await ensurePreviewKind(kind as string);
     },
     "mailPreviews.mount": async (windowRef, slotWidgetId, kind, envelope) => {
       const slot = ctx.resolveWidget(windowRef as WindowRef, slotWidgetId as WidgetId);

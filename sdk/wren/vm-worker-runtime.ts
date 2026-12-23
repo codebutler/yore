@@ -4,7 +4,7 @@ import { createMainVM } from "./main.ts";
 import type { createDebugEngine } from "./debug-engine.ts";
 import { setImportRoots } from "./module-names.ts";
 import type { WorkerScope } from "../platform/worker-scope.ts";
-import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
+import { BLOCK, ENDED, RESUME } from "./bindings/emit-wren.ts";
 import type {
   SurfaceHost,
   SurfaceHostEvents,
@@ -52,6 +52,24 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
   >();
 
   function call(
+    name: string,
+    arg: string | Uint8Array,
+    context?: number,
+  ): Promise<string | Uint8Array> {
+    // A parked call goes back to waiting: the blocks it ran early are done.
+    // End their frames now, or a Canvas painted while its program waits (a
+    // dialog's chart, painted while `showDialog` waits) would show nothing
+    // until the call returns, and would never be asked to paint again.
+    if (name === RESUME) return endEarlyFrames().then(() => send(name, arg, context));
+    return send(name, arg, context);
+  }
+
+  async function endEarlyFrames(): Promise<void> {
+    const ids = await surfaces.flush();
+    scope.postMessage({ type: "frames", committed: ids });
+  }
+
+  function send(
     name: string,
     arg: string | Uint8Array,
     context?: number,

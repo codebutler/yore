@@ -21,6 +21,16 @@ class UrlEvent {
   rest as String
 }
 
+// A file action the user chose on a file (its row in the file's right-click
+// menu).
+class FileActionEvent {
+  // The action's id, as the app's `fileActions` names it.
+  action as String
+
+  // The file's path.
+  path as String
+}
+
 // Another program's request for one of this program's verbs (`Apps.tell`).
 class VerbRequest {
   // The verb asked for.
@@ -94,6 +104,9 @@ class Program {
 
   // Calls handler each time the program is launched again while it runs.
   static onLaunch(handler as Fn())
+
+  // Calls handler with each file action the user chooses on a file.
+  static onFileAction(handler as Fn(FileActionEvent))
 
   // Answers another program's requests for the verb `name` (`Apps.tell(app,
   // name, args)`) with handler.

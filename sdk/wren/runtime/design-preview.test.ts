@@ -682,6 +682,18 @@ describe("the preview's stand-ins", () => {
       if (names.length) shared[binding.desc.name] = names.sort();
     }
     expect(shared).toEqual({
+      Calendar: [
+        "categories",
+        "dayOf",
+        "hourAt",
+        "monthOf",
+        "monthTitle",
+        "periodTitle",
+        "step",
+        "stepMonth",
+        "weekdayInitials",
+        "weekdayNames",
+      ],
       Chat: ["curatedRooms", "slugifyRoomName"],
       Mail: [
         "forwardBody",

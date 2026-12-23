@@ -320,14 +320,22 @@ test("the first program of a kind of its own is found, though its folder came wi
     },
     unregister() {},
   });
+  // A watch on macOS hears nothing of its first moment, which is long on a busy
+  // computer: something comes to every folder now and then.
+  let turn = 0;
+  const stir = setInterval(() => {
+    turn += 1;
+    for (const each of [data, join(data, "flatpak"), join(data, "flatpak/exports"), later])
+      if (existsSync(each)) writeFileSync(join(each, `stirred-${String(turn)}`), "");
+  }, 100);
   try {
     // One folder after the other, as an installer makes them.
     mkdirSync(join(data, "flatpak"));
-    // A watch on macOS hears nothing of its first moment.
     await new Promise((resolve) => setTimeout(resolve, 1000));
     write(later, "org.example.Hello.desktop", entryText({ Name: "Hello", Exec: "hello" }));
     expect(await came.promise).toBe("org.example.Hello");
   } finally {
+    clearInterval(stir);
     programs.dispose();
   }
 }, 10_000);

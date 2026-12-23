@@ -26,6 +26,16 @@ const WHY: Readonly<Record<Unbrought, (files: number) => string>> = {
 /** Less than this in a part of the archive is its frame only. */
 const EMPTY_PART_BYTES = 1000;
 
+const TO_OTHERS = "be given to other people, or be read by other programs in your home folder";
+/** Why some of its files are not in their places, and how they would be. */
+const WAITS = {
+  // Not said: all of them are in their places.
+  own: "",
+  said: `nothing proves that this profile is unchanged, and these would ${TO_OTHERS}.`,
+  others: `nothing showed that this profile is your own, and these would speak for other people, ${TO_OTHERS}. Bring it again as its user, with the passphrase, to have them in their places.`,
+  unsigned: `an older Yore exported this profile and did not sign it, so nothing showed that it is your own, and these would speak for other people, ${TO_OTHERS}. A new export of the same Yore brings them to their places. If there is none, bring it again as its user, with the passphrase, and choose its letters too.`,
+};
+
 export class Tally {
   readonly #documents = new Map<string, number>();
   readonly #apps = new Map<string, number>();
@@ -73,8 +83,9 @@ export class Tally {
     choices: ProfileImportChoices,
     about: {
       /** Whose the archive is: signed by the user, signed by somebody else, or
-       *  signed by nobody (an older Yore). */
-      readonly proof: "own" | "others" | "unsigned";
+       *  signed by nobody (an older Yore), and then said by the user to be
+       *  theirs or not. */
+      readonly proof: "own" | "said" | "others" | "unsigned";
       /** Where what there were two of is, as the user reads it. */
       readonly beside: string;
       /** The folders the browser had been let into. */
@@ -86,9 +97,9 @@ export class Tally {
     const brought: string[] = [];
     const beside: string[] = [];
     const left: string[] = [];
-    const own = about.proof === "own";
+    const isTheirs = about.proof === "own" || about.proof === "said";
     if (this.became !== null) brought.push(`You are ${this.became} on this computer now.`);
-    else if (own) brought.push("You are the archive’s user here, as you were.");
+    else if (isTheirs) brought.push("You are the archive’s user here, as you were.");
     for (const [folder, count] of this.#documents)
       brought.push(`${some(count, "file")} in ${folder}.`);
     if (this.versions) brought.push(`${some(this.versions, "older version")} of files.`);
@@ -109,11 +120,7 @@ export class Tally {
     if (this.#unproven.size) {
       const { files, named } = list(this.#unproven);
       beside.push(
-        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside: nothing showed that this profile is your own, and these would speak for other people, be given to them, or be read by other programs in your home folder. ${
-          about.proof === "unsigned"
-            ? "An older Yore exported it, and did not sign it. A new export of the same Yore brings them to their places."
-            : "Bring it again as its user, with the passphrase, to have them in their places."
-        }`,
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside: ${WAITS[about.proof]}`,
       );
     }
     if (this.#synced.size) {
@@ -163,10 +170,9 @@ export class Tally {
       left.push(
         `Buddies: ${this.buddiesLeft.slice(0, 20).join(", ")}${this.buddiesLeft.length > 20 ? " and others" : ""}. Add those you know in Buzz.`,
       );
-    if (!own) {
-      if (choices.apps) left.push("Chats and posts: they are its user’s.");
+    if (!isTheirs && choices.apps) left.push("Chats and posts: they are its user’s.");
+    if (!isTheirs && this.became === null)
       left.push("Who the profile’s user is. You are who you were.");
-    }
     const [first, ...more] = this.#failed;
     if (first !== undefined) {
       console.warn("[profile-import] not written:", this.#failed);

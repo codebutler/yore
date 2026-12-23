@@ -238,6 +238,7 @@ function computer(over: Partial<ProfileImportTo> = {}) {
 const ALL: ProfileImportChoices = {
   passphrase: null,
   become: false,
+  letters: false,
   buddies: false,
   documents: true,
   apps: true,
@@ -580,6 +581,70 @@ test("an archive of an older Yore is nobody's proof, whatever its passphrase ope
   expect(existsSync(join(home, ".local/share/yore/apps/mail/Inbox/a.json"))).toBe(false);
   expect(Object.values(kept()).flat()).toEqual([]);
   expect(report.beside.join("\n")).toContain("A new export");
+});
+
+test("the letters of one nobody signed come when its user says so, and nothing given to others", async () => {
+  const { host, kept } = services();
+  const { to, identity } = computer({ services: host });
+  const files = {
+    ...OF_PEOPLE,
+    "Library/mail/Outbox/b.json": "would be sent",
+    "Shared/plan.txt": "for others",
+    "node_modules/x/index.js": "code",
+    "notes.txt": "read by others",
+  };
+  const opened = await openProfileArchive(await archive(files, {}, [], ROWS, null), to);
+  const report = await opened.bring({
+    ...ALL,
+    passphrase: PASSPHRASE,
+    become: true,
+    letters: true,
+  });
+  expect(identity.now.nostrPubkey).toBe(THEIRS.nostrPubkey);
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+  // Buddies see more of the user than others do: they are asked about.
+  expect(Object.fromEntries(Object.entries(kept()).filter(([, keys]) => keys.length > 0))).toEqual({
+    "chat/messages": ["m"],
+    "chirp/mine": ["a"],
+    "beacon/mine": ["d"],
+  });
+  const aside = "Documents/Yore Profile/Set Aside";
+  expect(read(`${aside}/Library/mail/Outbox/b.json`)).toBe("would be sent");
+  expect(read(`${aside}/Shared/plan.txt`)).toBe("for others");
+  expect(read(`${aside}/notes.txt`)).toBe("read by others");
+  expect(existsSync(join(home, "node_modules"))).toBe(false);
+  expect(report.brought.join("\n")).toContain("on this computer now");
+  expect(report.left.join("\n")).not.toContain("You are who you were");
+  expect(report.left.join("\n")).not.toContain("Chats and posts");
+});
+
+test("who already is its user can say so too", async () => {
+  const { to, identity } = computer();
+  identity.now = THEIRS;
+  const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, null), to);
+  await opened.bring({ ...ALL, passphrase: PASSPHRASE, letters: true });
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+});
+
+test("saying so does nothing without the passphrase, without being its user, or where another signed", async () => {
+  const { host, kept } = services();
+  const { to } = computer({ services: host });
+  const unsigned = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, null), to);
+  await unsigned.bring({ ...ALL, letters: true });
+  await unsigned.bring({ ...ALL, letters: true, passphrase: PASSPHRASE });
+  await expect(unsigned.bring({ ...ALL, letters: true, passphrase: "another" })).rejects.toThrow();
+  const others = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS), to);
+  await others.bring({ ...ALL, letters: true, passphrase: PASSPHRASE });
+  expect(existsSync(join(home, ".local/share/yore/apps/mail/Inbox/a.json"))).toBe(false);
+  expect(Object.values(kept()).flat()).toEqual([]);
+});
+
+test("who becomes the user of one nobody signed is told one thing about who they are", async () => {
+  const { to } = computer();
+  const opened = await openProfileArchive(await archive({}, {}, [], {}, null), to);
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE, become: true });
+  expect(report.brought.join("\n")).toContain("on this computer now");
+  expect(report.left.join("\n")).not.toContain("You are who you were");
 });
 
 test("what the user signed is theirs without a passphrase", async () => {

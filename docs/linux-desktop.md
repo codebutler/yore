@@ -558,12 +558,14 @@ what there were two of, and what stays in the archive and why.
   computer's, or that the user takes on with the passphrase. (The passphrase alone
   proves nothing: whoever has the archive can put its keys in another.) An archive
   whose signature is wrong is refused; one of an older Yore has none and proves
-  nothing. Of posts only that key's own come;
+  nothing. Whoever has only such a one may say that its letters, contacts, chats
+  and posts come all the same, once the passphrase opened it and they are its user
+  or become it (`letters`); what would be given to others waits for proof even so.
+  Of posts only that key's own come;
   others' are fetched again. Buddies of an unproven one are asked about, by name.
   So do files for `Shared`, and folders and files of the home folder itself, where
   other programs read some names (`~/node_modules`). What was in Sync is set aside
-  in any case: it comes by itself once the folder is joined. The passphrase shows
-  whose the keys are, not that nobody changed the rest: the export signs nothing yet.
+  in any case: it comes by itself once the folder is joined.
 - **Older versions** fill the store to its half at most, and none that was kept here
   goes for them, whatever time or name they say they have.
 - **Who the user is** changes only after a question of its own, with the passphrase

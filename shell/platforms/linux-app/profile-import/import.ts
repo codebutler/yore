@@ -22,7 +22,7 @@ import type {
 } from "../../../../sdk/system/profile-migration.ts";
 import { profileBundleSigner } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
 import { readArchive, type ArchiveEnd } from "./archive.ts";
-import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
+import { placeOf, realName, type ArchivedItem, type RealPlaces, type Whose } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
 import {
   appsWithRows,
@@ -295,16 +295,16 @@ export async function openProfileArchive(
 
   async function bringFiles(
     choices: ProfileImportChoices,
-    own: boolean,
+    whose: Whose,
     tally: Tally,
     progress: (bytes: number) => void,
   ): Promise<void> {
     /** Where each file of the archive is now, for its versions. */
     const where = new Map<string, string>();
-    const settles = await settling(files, places, own);
+    const settles = await settling(files, places, whose === "own");
 
     const bringItem = async (item: ArchivedItem, value: Row) => {
-      const place = placeOf(item, seen.items, places, own);
+      const place = placeOf(item, seen.items, places, whose);
       if (place.kind === "left") {
         if (item.type !== "folder") tally.left(place.why);
         return;
@@ -341,7 +341,7 @@ export async function openProfileArchive(
         }
         const put = await putFile(files, place.path, bytes, modifiedAt);
         // What there is of a file's history here is not crowded out by a stranger's.
-        if (own || put.how !== "same") where.set(item.id, put.path);
+        if (whose === "own" || put.how !== "same") where.set(item.id, put.path);
         if (put.how === "same") tally.same++;
         else tally.document(folderShown(place.path));
         if (put.how === "beside") tally.numbered++;
@@ -422,9 +422,17 @@ export async function openProfileArchive(
       (signer === ours?.nostrPubkey || (becomes && signer === theirs.nostrPubkey))
         ? signer
         : null;
+    /** Whose letters, chats and posts they are. One of an older Yore nobody
+     *  signed: there the user's word is all there is, and it is asked for. */
+    const letters =
+      own ??
+      (signer === null && choices.letters && theirs !== null && (isOurs || becomes)
+        ? theirs.nostrPubkey
+        : null);
+    const whose: Whose = own !== null ? "own" : letters !== null ? "said" : "unproven";
     const tally = new Tally();
     if (choices.documents || choices.apps)
-      await bringFiles(choices, own !== null, tally, telling("Bringing the files…", tell));
+      await bringFiles(choices, whose, tally, telling("Bringing the files…", tell));
     if (choices.apps) {
       const apart = to.appSettings();
       try {
@@ -434,7 +442,7 @@ export async function openProfileArchive(
           places,
           replace: choices.prefer === "archive",
           savers: to.savers(),
-          own: own !== null,
+          own: letters !== null,
           exists: async (each) => (await files.stat(each)) !== null,
         });
         tally.settings = settings.brought;
@@ -442,7 +450,8 @@ export async function openProfileArchive(
       } finally {
         apart.close();
       }
-      if (own !== null) tally.rows = await bringRows(seen.storage.databases, to.services, own);
+      if (letters !== null)
+        tally.rows = await bringRows(seen.storage.databases, to.services, letters);
       if (own !== null || choices.buddies)
         tally.buddies = await bringBuddies(seen.buddies, to.services);
       else tally.buddiesLeft = seen.contents.buddies;
@@ -454,7 +463,7 @@ export async function openProfileArchive(
       tally.became = theirs.screenName ?? "the archive’s user";
     }
     return tally.report(choices, {
-      proof: own !== null ? "own" : signer === null ? "unsigned" : "others",
+      proof: whose !== "unproven" ? whose : signer === null ? "unsigned" : "others",
       beside: shown(places.beside),
       folders: seen.header.hostMounts.grants.map(({ key, name }) => name ?? key),
       parts: seen.parts,

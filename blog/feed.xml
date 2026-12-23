@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-22T15:00:11Z</updated>
+  <updated>2026-12-22T19:25:00Z</updated>
+  <entry>
+    <title>The warm-up that made it slower</title>
+    <id>2026-12-22-the-warm-up-that-made-it-slower</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-22-the-warm-up-that-made-it-slower.md"/>
+    <published>2026-12-22T19:25:00Z</published>
+    <updated>2026-12-22T19:25:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="native"/>
+    <category term="ios"/>
+    <category term="skia"/>
+    <category term="metal"/>
+    <category term="performance"/>
+    <summary>Yesterday&#39;s shader warm-up was measured on a Mac and shipped for iOS too. On the iPad Simulator it doubled the cold first frame. Fixing it meant one thread first, an earlier start, and a seed of GPU programs in every package.</summary>
+    <link rel="related" href="claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent ac5f67c78ca3c598d)" title="Session"/>
+    <content type="text/markdown" src="2026-12-22-the-warm-up-that-made-it-slower.md"/>
+  </entry>
   <entry>
     <title>Calendar becomes a Wrench app, and learns who may share</title>
     <id>2026-12-22-calendar-becomes-a-wap</id>

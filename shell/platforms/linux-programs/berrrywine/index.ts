@@ -41,6 +41,7 @@ import {
   wantPackages,
   type OptionalPackageName,
 } from "../../../../sdk/system/optional-packages.ts";
+import { tellApp } from "../../../../sdk/system/scripting.ts";
 import { DOSBox } from "../../../../sdk/system/scripting/clients.ts";
 import { hideWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
@@ -82,6 +83,9 @@ interface OwnProgram extends ListedProgram {
 const GROUP = "My Programs";
 
 type Say = (doing: string) => void;
+
+/** How a help file of Windows' begins; those of DOS programs are called so too. */
+const HELP_MARK = [0x3f, 0x5f, 0x03, 0x00];
 
 /** The start of a file, which says what it is. */
 async function headOf(path: string): Promise<Uint8Array> {
@@ -234,19 +238,23 @@ export function create() {
     };
   }
 
-  /** Whether the file is one that is started here; else it was said. */
-  async function runsHere(path: string, name: string): Promise<boolean> {
-    if (/\.(?:msi|hlp)$/i.test(path)) return true;
-    const kind = sniffExeKind(await headOf(path));
+  /** Whether the file is one that is started here; else what does run it has
+   *  it now, or it was said that nothing does. */
+  async function runsHere(path: string, name: string, demo?: WineDemo): Promise<boolean> {
+    if (/\.msi$/i.test(path)) return true;
+    const head = await headOf(path);
+    if (/\.hlp$/i.test(path)) {
+      if (HELP_MARK.every((byte, index) => head[index] === byte)) return true;
+      await say(TITLE, `“${name}” is not a help file of Windows’.`);
+      return false;
+    }
+    const kind = sniffExeKind(head);
     if (kind === "pe" || (kind === "ne" && process.arch !== "arm64")) return true;
     if (kind === "dos") await DOSBox.openProgram({ path });
-    else
-      await say(
-        TITLE,
-        kind === "ne"
-          ? `“${name}” is a program for Windows 3.1. Those do not run on this kind of processor.`
-          : `“${name}” doesn’t look like a Windows program.`,
-      );
+    // An ARM processor has nothing that Wine could run 16-bit code with.
+    else if (kind === "ne")
+      await tellApp("berrrywine-classic", "openProgram", { path, ...(demo && { demo: demo.id }) });
+    else await say(TITLE, `“${name}” doesn’t look like a Windows program.`);
     return false;
   }
 
@@ -308,7 +316,7 @@ export function create() {
   async function startDemo(demo: WineDemo, entry: WineEntry, tell: Say): Promise<boolean> {
     const path = await realpath(entry.path);
     return once(path, async () => {
-      if (!(await runsHere(path, demo.label)) || !(await ready())) return false;
+      if (!(await runsHere(path, demo.label, demo)) || !(await ready())) return false;
       const start = await ask(path, demo.label);
       if (!start) return false;
       const { access: reach, folder, code, digest, unchanged } = start;

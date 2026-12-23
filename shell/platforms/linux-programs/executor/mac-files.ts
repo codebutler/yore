@@ -14,7 +14,7 @@ import {
 } from "../../../../sdk/system/files/classic-mac.ts";
 import { parseMacBinary } from "../../../../sdk/system/files/internal/plugins/classic-mac/macbinary.ts";
 import { runApart } from "../shelf/apart.ts";
-import { singleFolder } from "../shelf/folders.ts";
+import { onlyFiles, singleFolder } from "../shelf/folders.ts";
 import { holdFile, moveInto, readHeld, type Staged } from "../shelf/held.ts";
 import { inComing, makeFolder } from "./held-files.ts";
 
@@ -146,6 +146,7 @@ export function unpackMacArchive(file: string, { disk, coming }: MacDisk): Promi
     } finally {
       await archive.close();
     }
+    await onlyFiles(out);
     await singleFolder(out);
     const name = nameHere(basename(file).replace(/\.[^.]*$/, ""));
     const all = [{ path: out, called: (it: string) => it }];

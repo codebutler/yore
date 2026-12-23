@@ -232,6 +232,18 @@ function diskOf(paths: string[], links: Record<string, string> | null = null) {
   };
   return { files, done };
 }
+test("a program's view asks the disk for the move it was asked for", async () => {
+  const { files } = diskOf(["/Home/a.txt", "/Home/b.txt"]);
+  const asked: unknown[] = [];
+  const move: DriveFiles["move"] = (...args) => Promise.resolve(asked.push(args));
+  const view = programView({ ...files, move }, "/Home");
+  await view.move("/Home/a.txt", "/Home/b.txt", { overwrite: true });
+  await view.move("/Home/a.txt", "/Home/c.txt");
+  expect(asked).toEqual([
+    ["/Home/a.txt", "/Home/b.txt", { overwrite: true }],
+    ["/Home/a.txt", "/Home/c.txt", undefined],
+  ]);
+});
 const namesIn = async (files: DriveFiles, path: string) =>
   (await files.list(path)).map(({ name }) => name);
 /** Every way to a path is closed, and nothing was done. */
@@ -392,19 +404,6 @@ test("a folder in the Library is given by itself", async () => {
   expect(done.splice(0)).toHaveLength(1);
   for (const path of ["/Home/Library/executor/Mac/y", "/Home/a.txt"])
     await closed(view, path, done, `${dir}/x`);
-});
-
-test("a program’s move replaces a file only as the program’s system says", async () => {
-  const { files } = diskOf(["/Home/a", "/Home/b"]);
-  const told: unknown[] = [];
-  const move = (_from: string, _to: string, options?: { overwrite: boolean }) => {
-    told.push(options);
-    return Promise.resolve();
-  };
-  const view = programView({ ...files, move }, "/Home");
-  await view.move("/Home/a", "/Home/b", { overwrite: true });
-  await view.move("/Home/a", "/Home/c");
-  expect(told).toEqual([{ overwrite: true }, undefined]);
 });
 
 test("the clipboard of a confined program follows the user's hands", () => {

@@ -495,6 +495,51 @@ types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
 
+### Windows programs
+
+Berrrywine here is a program of its own, with the app's id
+(`shell/platforms/linux-programs/berrrywine/`): the system's Wine runs the
+programs. The catalog, the question before a program starts and what it is asked
+about are the app's (`apps/berrrywine/`).
+
+**Places.** Each program has a drive C: and a registry of its own, in
+`~/.local/share/yore/berrrywine/Windows/places/<id>`. Making one takes Wine the
+better part of a minute and 800 MB, so it is made once (`base-…`, by the version of
+Wine) and every place is an overlay of its changes over that. One wineserver may
+serve a prefix, and an overlay is one sandbox's: a second program of a running
+place is written to a named pipe, and the script beside the first starts it
+(`wine.ts`).
+
+**What it may have** is decided before it starts, and is one of two:
+
+- *Run*: bubblewrap, with its place and its folder and nothing else. No network, no
+  sound (the microphone cannot be shut off alone), no D-Bus, no X11, a list of
+  system calls, and a connection to the compositor that is kept apart (below). A
+  program that lies among other files is shown itself and its libraries, read
+  only; what it writes goes to a folder of the place.
+- *Run with My Files*: no sandbox. It can do what the user can. Bubblewrap only lays
+  its drive C: together.
+
+Programs that may do different things do not run from the same folder at the
+same time: one could change what the other loads.
+
+**What an installer leaves** in Wine's Start menu becomes `.desktop` files with the
+pictures of the programs, once everything in the place has ended (`menu.ts`).
+Wine's own `winemenubuilder` is off. Wine's own `.desktop` file, which would open
+a program with all of the user's files and no question, is offered for none of
+its types (`insteadOf` in the manifest, `yore-mimeapps.list`). Arch's `wine` also
+registers `.exe` with the kernel (`binfmt_misc`), so a terminal starts one like
+any other program, without the question. That stays: whoever types it there could
+type `wine` as well. Everything Yore opens itself (Filer, the Start menu, `xdg-open`,
+an attachment, a drop) goes through Berrrywine, and so the question.
+
+**Which Wine.** On Intel and AMD, Arch's `wine`. Arch Linux ARM has none:
+`packaging/arch/wine` and `wine-fex` build `yore-wine` and `yore-wine-fex`
+(`build-wine.sh`), which run Wine's side in ARM code and have FEX translate the
+program's. They are optional packages, asked for when the first program starts.
+16-bit programs need a processor mode ARM has not: there they open in
+`berrrywine-classic`, Yore's own engine as it is in the browser.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another
@@ -932,6 +977,9 @@ they saved with what was typed.
   `/srv`, `/mnt`, `/media` and `/run/media`.
 - The network for Mac programs that run by themselves, and for Palm programs.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- Windows programs: Windows draws their title bars, not Yore. One that was told
+  "Run" has no sound and no network. The 16-bit colours, the code page and the
+  pictures some programs of the catalog get in the browser are not set.
 - Windows of guest programs that do not say where they go (Wine, Champagne) are
   placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the

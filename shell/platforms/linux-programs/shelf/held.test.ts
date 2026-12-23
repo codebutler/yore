@@ -3,7 +3,7 @@ import { closeSync, mkdtempSync, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { holdFile, holdFolder, isItself, moveInto, replaceHeld } from "./held.ts";
+import { holdFile, holdFolder, isItself, moveInto, putInto, replaceHeld } from "./held.ts";
 
 // An open folder is asked where it is through /proc.
 const linux = test.if(process.platform === "linux");
@@ -74,5 +74,28 @@ linux("what comes takes a free name, and leaves the folder through no link", () 
     await symlink(ours, join(guest, "Disks"));
     expect(come(join(guest, "Disks"))).rejects.toThrow("link");
     expect((await readdir(ours)).sort()).toEqual(["new", "secret"]);
+  }),
+);
+
+linux("a copy takes the place of a link, and not of what it leads to", () =>
+  places(async ({ guest, ours }) => {
+    const help = join(ours, "readme.hlp");
+    await writeFile(help, "help");
+    const put = () => putInto(guest, "readme.hlp", help, join(ours, "aside"));
+    await symlink("../ours/secret", join(guest, "readme.hlp"));
+    await put();
+    expect(await readFile(join(ours, "secret"), "utf8")).toBe("secret");
+    expect(await isItself(join(guest, "readme.hlp"))).toBe(true);
+    // The next one of that name replaces it.
+    await writeFile(help, "more");
+    await put();
+    expect(await readFile(join(guest, "readme.hlp"), "utf8")).toBe("more");
+    await rm(guest, { recursive: true });
+    await symlink(ours, guest);
+    await put().then(
+      () => expect.unreachable(),
+      () => undefined,
+    );
+    expect((await readdir(ours)).sort()).toEqual(["readme.hlp", "secret"]);
   }),
 );

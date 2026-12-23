@@ -4,8 +4,8 @@
 // through the open folder it is in (linux-share/within.ts), and a sandbox gets
 // a folder that was opened and looked at, not its name.
 import { closeSync, constants, openSync, readlinkSync } from "node:fs";
-import { lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
-import { basename, extname } from "node:path";
+import { copyFile, lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
+import { basename, dirname, extname } from "node:path";
 import { openWithin, within } from "../../linux-share/within.ts";
 
 const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW } = constants;
@@ -95,4 +95,28 @@ export function moveInto(
       return free;
     }
   });
+}
+
+/** Copies the file `from` into the guest's folder `root` as `name`, in place of
+ *  what is called so there: a link goes, and what it led to stays as it is.
+ *  `aside` is a path beside the folder, where no guest writes. */
+export async function putInto(
+  root: string,
+  name: string,
+  from: string,
+  aside: string,
+): Promise<void> {
+  await rm(aside, { force: true });
+  try {
+    const file = await holdFile(from);
+    try {
+      await copyFile(`/proc/self/fd/${String(file.fd)}`, aside, constants.COPYFILE_EXCL);
+    } finally {
+      await file.close();
+    }
+    // Moved, for a program may be reading the one that is there.
+    await within(dirname(root), `${root}/${name}`, led(root), (by) => rename(aside, by));
+  } finally {
+    await rm(aside, { force: true });
+  }
 }

@@ -37,7 +37,9 @@ The answer is remembered, also for the programs and libraries beside it.
 again, and keeps its drive `C:`.
 
 The programs of the catalog are not asked about as long as they are as they
-came.
+came. A terminal never asks: `wine program.exe` there, or the name of the file
+where Wine is known to the system, runs the program with all your files and a
+drive `C:` that Berrrywine does not know.
 
 ## Installed programs
 
@@ -54,5 +56,9 @@ here under **My Programs**. Right-click one for:
 
 ## What does not run
 
-Programs for Windows 3.1 do not run on an ARM computer. Drivers, and games
-whose copy protection or anti-cheat needs one, do not run anywhere.
+Drivers, and games whose copy protection or anti-cheat needs one, do not run.
+
+On an ARM computer Wine has nothing that runs programs for Windows 3.1. They
+open in Yore's own engine instead, which asks its own question and keeps their
+files in the folder they lie in; *Wine Settings*, *Stop* and *My Programs* do
+not know them.

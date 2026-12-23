@@ -29,6 +29,8 @@ The first time you run a script or a Wrench app that was not written on this com
 
 A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.
 
+On Linux, Windows programs run in the system's Wine. There **Run** gives one no sound either, and one that runs with your files can do whatever you can: Wine is no wall. Everything you open in Yore is asked about, wherever it came from. A terminal does not ask: a program you start there by its name, or with `wine`, runs with all your files.
+
 ## Profile Transfer
 
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.

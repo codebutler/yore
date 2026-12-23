@@ -169,17 +169,16 @@ function runProject(p: ProjectDoc, mode: "app" | "ide") {
       host.scheduler.flush();
     }
   };
-  const form = () =>
-    strictFixture(
-      system.windows().find((w) => w.getTitle() === "Window1"),
-      "expected the Window1 window",
-    );
+  const window1 = () => system.windows().find((w) => w.getTitle() === "Window1");
+  const form = () => strictFixture(window1(), "expected the Window1 window");
+  /** The form's Load has run and its window is shown, which comes after. */
+  const opened = () => until(() => printed.includes("ready") && !!window1(), "the form");
   const stop = async () => {
     presentations.mockRestore();
     handle.end();
     await handle.ended;
   };
-  return { handle, printed, output, sheets, until, settle, form, stop };
+  return { handle, printed, output, sheets, until, settle, form, opened, stop };
 }
 
 /** A form whose Load fails: nothing of the program is left open. */
@@ -256,7 +255,7 @@ class Window1 is Window {
 test("Continue on a program with nothing open ends it", async () => {
   const run = runProject(failingUnload(), "app");
   try {
-    await run.until(() => run.printed.includes("ready"), "the form");
+    await run.opened();
     windowSystem(run.form()).pressCloseBox();
     await run.until(() => run.sheets().length === 1, "the Unload error sheet");
     // The form is gone; the run waits for the sheet's answer.
@@ -308,7 +307,7 @@ class Window1 is Window {
 test("a made app's first failed post at a place opens the sheet; the second there does not", async () => {
   const run = runProject(failingPosts(), "app");
   try {
-    await run.until(() => run.printed.includes("ready"), "the form");
+    await run.opened();
     const again = buttons(run.form())[0];
     const other = buttons(run.form())[1];
     strictFixture(again, "expected the again button").activate();
@@ -339,7 +338,7 @@ test("a made app's first failed post at a place opens the sheet; the second ther
 test("in the IDE a failed post is an Output line, never the sheet", async () => {
   const run = runProject(failingPosts(), "ide");
   try {
-    await run.until(() => run.printed.includes("ready"), "the form");
+    await run.opened();
     strictFixture(buttons(run.form())[0], "expected the again button").activate();
     await run.until(
       () => run.output.some((e) => e.kind === "error" && e.text.includes("widget cycle")),

@@ -1058,6 +1058,27 @@ await check("address-book resize", async () => {
     return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
   }
   const [gx, gy] = pointSchema.parse(evaluate(grip));
+  // It failed once on a slow runner with nothing to say why: a failure tells
+  // whether the press missed the grip, the frame did not grow, or the program
+  // was not told.
+  /** @param {number} x
+   * @param {number} y */
+  function resizeState(x, y) {
+    const win = document.querySelector('.yore-window[name^="wrench-run"]');
+    let under = document.elementFromPoint(x, y);
+    for (;;) {
+      const inner = under?.shadowRoot?.elementFromPoint(x, y);
+      if (!inner || inner === under) break;
+      under = inner;
+    }
+    const r = win?.getBoundingClientRect();
+    return JSON.stringify({
+      frame: r ? [r.left, r.top, r.width, r.height].map(Math.round) : null,
+      under: under ? `${under.tagName}.${under.className} ${getComputedStyle(under).cursor}` : null,
+      dialogs: [...document.querySelectorAll(".yore-dialog")].map((d) => d.getAttribute("label")),
+    });
+  }
+  const before = evaluate(resizeState, gx, gy);
   ab("mouse", "move", String(gx), String(gy));
   ab("mouse", "down");
   for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
@@ -1066,7 +1087,12 @@ await check("address-book resize", async () => {
     window.__smokeRunText().match(/(\d+) × (\d+)/)?.[0] !== "680 × 440"
       ? window.__smokeRunText().match(/(\d+) × (\d+)/)?.[0]
       : null,
-  );
+  ).catch((/** @type {unknown} */ error) => {
+    const after = evaluate(resizeState, gx, gy);
+    throw new Error(
+      `${String(error)}; grip ${String(gx)},${String(gy)}; before ${before}; after ${after}`,
+    );
+  });
   results.push(`address-book: its Resize reads 680 × 440, then ${resized} after a window drag`);
 });
 

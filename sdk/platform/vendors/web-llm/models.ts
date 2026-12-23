@@ -1,17 +1,17 @@
-// Models exposed in Butler's picker. `id` is the MLC prebuilt-model
+// The models WebLLM runs in a browser. `id` is the MLC prebuilt-model
 // id passed to webLLM(id) (see vendor/web-llm/). The quantization
 // suffix (q4f16_1, q4f32_1, etc.) is part of the id; WebLLM resolves
 // it against its prebuiltAppConfig.model_list. Browse the catalog at:
 //   https://github.com/mlc-ai/web-llm/blob/main/src/config.ts
 // `sizeMb` is a rough first-download estimate.
 //
-// `pkgId` is the model's "files"-kind package in sdk/system/packages/internal/registry.js:
-// index.js runs ensurePackage(pkgId) (the Setup wizard on first use)
-// before loadModel, which pre-fills WebLLM's Cache API scopes from the
+// `pkgId` is the model's "files"-kind package in sdk/system/packages/internal/registry.ts:
+// the app that opens a model runs ensurePackage(pkgId) (the Setup wizard on
+// first use) before, which pre-fills WebLLM's Cache API scopes from the
 // pinned upstream manifest — so the load itself never touches the
 // network. Adding a model here means adding a registry row + regenerating
 // manifests (scripts/build-butler-model-manifests.mjs) + declaring the
-// package in manifest.js.
+// package in apps/butler/manifest.ts.
 
 // Ordered smallest → largest so the picker reads as a clear quality
 // ladder. Qwen3 0.6B is the phone-tier minimum; Llama 3.2 3B is the
@@ -19,18 +19,15 @@
 // SmolLM2 was the awkward middle (too big for phones, too weak vs.
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
-import { isMobileUserAgent } from "../../sdk/system/environment/host.ts";
-
-export interface ButlerModel {
+export interface WebLlmModel {
   id: string;
   label: string;
   sizeMb: number;
   vramMb?: number;
   pkgId: string;
-  nativeTools?: boolean;
 }
 
-export const MODELS: ButlerModel[] = [
+export const MODELS: readonly WebLlmModel[] = [
   { id: "Qwen3-0.6B-q4f16_1-MLC", label: "Qwen 3 0.6B", sizeMb: 400, pkgId: "butler-qwen3-0.6b" },
   {
     id: "Llama-3.2-1B-Instruct-q4f16_1-MLC",
@@ -79,31 +76,5 @@ export const MODELS: ButlerModel[] = [
 // enough that the 2.2 GB Llama 3.2 3B usually can't load — pick a
 // phone-friendly default instead. Qwen3 0.6B at ~400 MB is the
 // smallest model in the list that still gives coherent chat replies.
-// (Detection itself lives in sdk/system/environment/host.ts's isMobileUserAgent —
-// it needs the real Navigator type, which this DOM-free file can't name.)
-export const DEFAULT_MODEL_ID = isMobileUserAgent()
-  ? "Qwen3-0.6B-q4f16_1-MLC"
-  : "Llama-3.2-3B-Instruct-q4f16_1-MLC";
-
-export function modelById(id: string) {
-  return MODELS.find((m) => m.id === id) || null;
-}
-
-// Does this model reliably do NATIVE function calling (structured tool_calls),
-// so Butler can skip the custom grammar-constrained decoder and use the
-// engine's `tools` API directly? Driven by a per-model `nativeTools:true` flag
-// (none set today — sub-7B models need constrained decoding, and WebLLM's
-// native FC is WIP + whitelisted). When a capable model is added, set the flag
-// on its entry and Butler routes it through runNativeToolTurn. See the
-// "Tool-calling strategy seam" note in index.js for how to drop the custom
-// decoder entirely once every supported model is native.
-export function modelSupportsNativeTools(id: string) {
-  return !!modelById(id)?.nativeTools;
-}
-
-// Context window (KV-cache tokens) to request when tool calling is on.
-// Every MLC prebuilt defaults to 4096, which the tool-schema-laden prompt
-// overflows (ContextWindowSizeExceededError). 8192 doubles the KV cache
-// (~0.45 GB extra on the 3B) but clears the tool path with headroom; plain
-// chat stays on the 4096 default. See llm.js appConfigWithContext.
-export const TOOL_CONTEXT_WINDOW = 8192;
+export const defaultModelId = (phone: boolean): string =>
+  phone ? "Qwen3-0.6B-q4f16_1-MLC" : "Llama-3.2-3B-Instruct-q4f16_1-MLC";

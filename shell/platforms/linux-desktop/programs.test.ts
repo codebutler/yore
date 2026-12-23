@@ -22,7 +22,6 @@ import {
   programCategory,
   programId,
   readDesktopEntries,
-  scopeName,
   startLinuxPrograms,
 } from "./programs.ts";
 
@@ -88,10 +87,6 @@ test("a window is matched to its program by app_id, then by the class the file n
   expect(entryOfWindow(entries, "nautilus")?.id).toBe("org.gnome.Nautilus");
   expect(entryOfWindow(entries, "")).toBeNull();
   expect(entryOfWindow(entries, "xterm")).toBeNull();
-});
-
-test("a scope's name escapes what systemd reads as a separator", () => {
-  expect(scopeName("my-app", "1234")).toBe("app-yore-my\\x2dapp-1234.scope");
 });
 
 test("a program starts in a process of its own, with the file, the display and a token", async () => {

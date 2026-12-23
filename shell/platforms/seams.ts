@@ -332,6 +332,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindLanguageModelHost",
+    module: "sdk/platform/language-models.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: ["shell/bootstrap-language-models.ts"],
+    unbound: PROBED,
+  },
+  {
     seam: "bindSecretsHost",
     module: "sdk/platform/secrets.ts",
     owner: {
@@ -1035,7 +1047,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-packages.ts"],
     unbound: PROBED,

@@ -276,7 +276,11 @@ export function openPackagedStorage(
     throw error;
   }
   try {
-    const own = platform.storage(profile);
+    const own = withBroughtSettings(
+      platform.storage(profile),
+      broughtSettingsFolder(appDataRoot),
+      (folder) => platform.storage(folder),
+    );
     try {
       const storage = withSharedPreferences(own, shared);
       return {

@@ -1130,6 +1130,28 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
             await tx.putState({ ...state, capturedVid: newest.vid, capturedRev: state.rev });
         }),
       ),
+    bring: (file, { ts, name, reason, label, bytes }) =>
+      asked(async () => {
+        if (bytes.length >= LARGEST || !(await keeps(file.path, file.stat))) return false;
+        await adopt(file);
+        const then = { ...file.stat, size: bytes.length, modifiedAt: ts };
+        const content = { read: () => Promise.resolve(bytes), close() {} };
+        const { kept } = await keep({ ...file, content }, async (tx) => {
+          if (tx.listVersions(file.id).some((one) => one.ts === ts && one.size === bytes.length))
+            return;
+          if (!tx.file(file.id)) tx.putFile(fileRow(file.id, file.path, file.stat));
+          await tx.addVersion({
+            recordId: file.id,
+            ts,
+            size: bytes.length,
+            snapshot: recordOf({ ...file, path: join(folderOf(file.path), name), stat: then }, true),
+            session: null,
+            reason,
+            label,
+          });
+        });
+        return kept;
+      }),
     begin: (file, { app, participants }) =>
       asked<SessionInfo>((answer) =>
         closing(file, async () => {

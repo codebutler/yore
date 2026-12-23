@@ -27,6 +27,16 @@ The first time you run a script or a Wrench app that was not written on this com
 
 ## Profile Transfer
 
+On Linux, **Choose a Profile…** opens an archive that Yore exported in a web browser and brings what is in it to this computer. It is read through first, so a damaged or incomplete one brings nothing. Then you choose:
+
+- **Documents** go into your own folders: Documents, Pictures, Music and so on, with their dates and older versions. Nothing of yours is replaced: another file of the same name keeps it, and the one that comes gets a number. Hidden files of the home folder and apps you installed go into a folder _Yore Profile_ in your documents; open an app there to install it.
+- **What apps keep**: their files and settings, posts, chats and web pages. Where an app has something else on this computer, you choose whose it goes on with; the other goes into the _Yore Profile_ folder. An app’s own setting that you already changed here stays. Quit the apps first.
+- **Who you are**: with the passphrase of the export you are its user on this computer too, once Yore was restarted. Who you were is kept, and **Be Again…** makes you that one again.
+
+It then says what was brought, and what was not: packages and the disks of Linux and Mac systems are installed again, synced folders are joined again in Settings ▸ Sync, and what was in the Trash stays behind. An archive that is brought twice brings nothing the second time.
+
+One person on two computers at once: mail and messages go to the one that came online last, and only one of them shows its shared folders to neighbors. To have your files on several, use Settings ▸ Sync.
+
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 
 Choose a unique passphrase of 16 to 1024 characters to encrypt your identity keys inside the archive. Keep other apps idle while exporting — if any store changes mid-export, the export cancels cleanly rather than writing an inconsistent snapshot.

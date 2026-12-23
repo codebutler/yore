@@ -1,0 +1,255 @@
+// The Bring a Profile panel: an archive a browser exported, what of it to
+// bring, and what became of it.
+import { computed } from "../../sdk/std/signal.ts";
+import {
+  Box,
+  Button,
+  Checkbox,
+  Frame,
+  Input,
+  Progress,
+  Text,
+  accentColor as accent,
+  dangerColor as danger,
+  each,
+  foregroundColor as fg,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
+import { confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { describeContents, type createProfileImport } from "./profile-import.ts";
+
+const line = () => new Text().size(13).lineHeight(1.4).foreground(fg(0.85));
+const hint = (text: string) => line().foreground(fg(0.55)).text(text);
+
+export function buildProfileImportPanel(
+  profile: ReturnType<typeof createProfileImport>,
+  window: Window,
+): Box {
+  const { stage, contents, report, owner } = profile;
+  const isOpen = computed(() => stage.get() === "open" || stage.get() === "bringing");
+  const idle = computed(() => stage.get() === "open");
+  const said = computed(() => {
+    const held = contents.get();
+    return held ? describeContents(held) : null;
+  });
+
+  async function choose(): Promise<void> {
+    const path = await openFileDialog({
+      title: "Choose a Profile",
+      fileAccept: ".yoreprofile",
+      okLabel: "Choose",
+      parent: window,
+    });
+    if (path) await profile.open(path);
+  }
+
+  const check = (state: typeof profile.documents, label: () => string) => {
+    const box = new Checkbox().bindChecked(state).bindEnabled(idle);
+    box.onChange((on) => {
+      state.set(on);
+    });
+    return box.bindText(computed(label));
+  };
+
+  const passphrase = new Input()
+    .password()
+    .size(14)
+    .grow()
+    .minW(0)
+    .placeholder("The passphrase it was exported with")
+    .spellcheck(false)
+    .bindEnabled(idle)
+    .onInput((value) => {
+      profile.setPassphrase(value);
+    });
+
+  const identity = new Box()
+    .flexCol()
+    .gap(4)
+    .padL(20)
+    .bindVisible(profile.beThem)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(6)
+        .child(passphrase)
+        .child(
+          new Button()
+            .text("Show Whose")
+            .flexNone()
+            .bindEnabled(computed(() => idle.get() && !profile.checking.get()))
+            .onClick(() => void profile.unlock()),
+        ),
+    )
+    .child(
+      line().bindText(
+        computed(() => {
+          const who = owner.get();
+          if (!who) return "Its keys are encrypted. Enter the passphrase to see whose they are.";
+          const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
+          return who.isOurs
+            ? `${name}: that is who you are here already.`
+            : `${name}. Who you are now is kept below, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
+        }),
+      ),
+    );
+
+  const choices = new Box()
+    .flexCol()
+    .gap(6)
+    .padX(10)
+    .bindVisible(isOpen)
+    .child(line().bindText(computed(() => said.get()?.from ?? "")))
+    .child(check(profile.documents, () => said.get()?.documents ?? ""))
+    .child(check(profile.apps, () => said.get()?.apps ?? ""))
+    .child(
+      new Box()
+        .padL(20)
+        .bindVisible(profile.apps)
+        .child(
+          check(
+            profile.keepOurs,
+            () => "Where an app has something else here, go on with this computer’s",
+          ),
+        ),
+    )
+    .child(check(profile.beThem, () => "Be the user it belongs to"))
+    .child(identity)
+    .child(
+      hint(
+        "Nothing of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents.",
+      ),
+    )
+    .child(
+      new Box()
+        .flexRow()
+        .child(
+          new Button()
+            .tint()
+            .text("Bring It")
+            .bindEnabled(profile.canBring)
+            .onClick(() => void profile.bring()),
+        ),
+    );
+
+  const section = (title: string, lines: () => readonly string[]) =>
+    new Box()
+      .flexCol()
+      .gap(2)
+      .bindVisible(computed(() => lines().length > 0))
+      .child(new Text(title).style("section"))
+      .child(
+        each(computed(lines), (said) => line().selectable().text(said))
+          .flexCol()
+          .gap(2),
+      );
+  const restart = () =>
+    new Button()
+      .tint()
+      .text("Restart Yore")
+      .onClick(() => void profile.restart());
+  const done = new Box()
+    .flexCol()
+    .gap(8)
+    .padX(10)
+    .bindVisible(computed(() => stage.get() === "done"))
+    .child(section("Brought", () => report.get()?.brought ?? []))
+    .child(section("Two of the Same Name", () => report.get()?.beside ?? []))
+    .child(section("Not Brought", () => report.get()?.left ?? []))
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .align("center")
+        .bindVisible(computed(() => report.get()?.needsRestart === true))
+        .child(restart())
+        .child(line().grow().minW(0).text("Programs that run know of it once Yore starts again.")),
+    );
+
+  const earlier = new Box()
+    .flexCol()
+    .gap(4)
+    .padX(10)
+    .bindVisible(computed(() => profile.earlier.get().length > 0))
+    .child(new Text("Who You Were Before").style("section"))
+    .child(
+      each(profile.earlier, (one) =>
+        new Box()
+          .flexRow()
+          .gap(8)
+          .align("center")
+          .child(
+            line()
+              .grow()
+              .minW(0)
+              .ellipsis()
+              .text(`${one.screenName ?? "No name"} (${one.pubkey.slice(0, 12)}…)`),
+          )
+          .child(
+            new Button()
+              .text("Be Again…")
+              .flexNone()
+              .onClick(() => {
+                void (async () => {
+                  const sure = await confirmDialog(
+                    `Be ${one.screenName ?? "this user"} again? Who you are now is kept here. Yore restarts, so save what is open first.`,
+                    { title: "Who You Are", okLabel: "Restart Yore", parent: window },
+                  );
+                  if (sure && (await profile.useAgain(one.pubkey))) await profile.restart();
+                })();
+              }),
+          ),
+      )
+        .flexCol()
+        .gap(4),
+    );
+
+  const panel = new Frame("Bring a Profile").look("panel").padX(0).padB(8).gap(8);
+  panel.titleWidget?.padX(10);
+  return panel
+    .child(
+      hint(
+        "Yore in a web browser exports all it keeps as one file, in Settings, Security, Profile Transfer. Choose that file to bring what is in it to this computer.",
+      ).padX(10),
+    )
+    .child(
+      new Box()
+        .flexRow()
+        .padX(10)
+        .child(
+          new Button()
+            .text("Choose a Profile…")
+            .bindEnabled(
+              computed(() => stage.get() !== "reading" && stage.get() !== "bringing"),
+            )
+            .onClick(() => void choose()),
+        ),
+    )
+    .child(
+      new Box()
+        .flexCol()
+        .gap(4)
+        .padX(10)
+        .bindVisible(computed(() => stage.get() === "reading" || stage.get() === "bringing"))
+        .child(
+          new Progress()
+            .wFull()
+            .bindValue(computed(() => Math.round((profile.progress.get()?.fraction ?? 0) * 100))),
+        )
+        .child(
+          line()
+            .foreground(accent(0.9))
+            .bindText(computed(() => profile.progress.get()?.step ?? "Reading the archive…")),
+        ),
+    )
+    .child(
+      line()
+        .padX(10)
+        .foreground(danger(0.95))
+        .bindText(computed(() => profile.error.get() ?? ""))
+        .bindVisible(computed(() => profile.error.get() !== null)),
+    )
+    .child(choices)
+    .child(done)
+    .child(earlier);
+}

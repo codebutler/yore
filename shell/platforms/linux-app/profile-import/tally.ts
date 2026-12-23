@@ -1,0 +1,127 @@
+// What bringing an archive came to, in sentences for whoever brought it.
+import type {
+  ProfileImportChoices,
+  ProfileImportReport,
+} from "../../../../sdk/system/profile-migration.ts";
+import type { Unbrought } from "./places.ts";
+
+const some = (count: number, one: string, more = `${one}s`) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? one : more}`;
+const isOrAre = (count: number, one: string, more: string) => (count === 1 ? one : more);
+
+/** What is said of what stays in the archive. */
+const WHY: Readonly<Record<Unbrought, (files: number) => string>> = {
+  trash: (files) => `What was in the Trash (${some(files, "file")}).`,
+  packages: () => "Installed packages. Install them here in Settings ▸ Packages.",
+  machines: () => "The disks of the systems that ran in the browser: Linux, and Mac OS X.",
+  desktop: () => "What was pinned to the taskbar, and what opened at the start.",
+  network: () => "What the other desktop shared with neighbors, and its virtual network.",
+  sync: () =>
+    "Which folders are synced. Join them here in Settings ▸ Sync; this computer is another of your devices.",
+  browsing: () => "Surf’s browsing data.",
+  links: (files) =>
+    `${some(files, "alias", "aliases")}, which ${isOrAre(files, "leads", "lead")} to places on the other desktop.`,
+};
+
+/** Less than this in a part of the archive is its frame only. */
+const EMPTY_PART_BYTES = 1000;
+
+export class Tally {
+  readonly #documents = new Map<string, number>();
+  readonly #apps = new Map<string, number>();
+  readonly #left = new Map<Unbrought, number>();
+  readonly #failed: string[] = [];
+  /** Files that were here already. */
+  same = 0;
+  /** Files that got a number after their name. */
+  numbered = 0;
+  /** Files of apps there were two of. */
+  aside = 0;
+  versions = 0;
+  versionsLost = 0;
+  settings = 0;
+  rows = 0;
+  /** Who the user became. */
+  became: string | null = null;
+
+  document(folder: string): void {
+    this.#documents.set(folder, (this.#documents.get(folder) ?? 0) + 1);
+  }
+  app(name: string): void {
+    this.#apps.set(name, (this.#apps.get(name) ?? 0) + 1);
+  }
+  left(why: Unbrought): void {
+    this.#left.set(why, (this.#left.get(why) ?? 0) + 1);
+  }
+  failed(path: string, why: string): void {
+    this.#failed.push(`${path}: ${why}`);
+  }
+
+  report(
+    choices: ProfileImportChoices,
+    about: {
+      /** Where what there were two of is, as the user reads it. */
+      readonly beside: string;
+      /** The folders the browser had been let into. */
+      readonly folders: readonly string[];
+      /** The bytes of the archive's other parts. */
+      readonly parts: ReadonlyMap<string, number>;
+    },
+  ): ProfileImportReport {
+    const brought: string[] = [];
+    const beside: string[] = [];
+    const left: string[] = [];
+    if (this.became !== null) brought.push(`You are ${this.became} on this computer now.`);
+    else if (choices.passphrase !== null)
+      brought.push("You are the archive’s user here, as you were.");
+    for (const [folder, count] of this.#documents)
+      brought.push(`${some(count, "file")} in ${folder}.`);
+    if (this.versions) brought.push(`${some(this.versions, "older version")} of files.`);
+    if (this.#apps.size) {
+      const names = [...this.#apps].map(([app, count]) => `${app} (${some(count, "file")})`);
+      brought.push(`What apps kept: ${names.join(", ")}.`);
+    }
+    if (this.settings) brought.push(`${some(this.settings, "setting")}.`);
+    if (this.rows) brought.push(`${some(this.rows, "record")} of chats, posts and web pages.`);
+    if (this.same)
+      brought.push(`${some(this.same, "file")} ${isOrAre(this.same, "was", "were")} here already.`);
+
+    if (this.numbered)
+      beside.push(
+        `${some(this.numbered, "file")} got a number after the name: there was another of that name.`,
+      );
+    if (this.aside)
+      beside.push(
+        `${some(this.aside, "file")} of apps ${isOrAre(this.aside, "was", "were")} on both. ${
+          choices.prefer === "archive" ? "This computer’s are" : "The profile’s are"
+        } in ${about.beside}.`,
+      );
+
+    if (this.versionsLost)
+      left.push(
+        `${some(this.versionsLost, "older version")}: too large, of a key, or there was no space.`,
+      );
+    for (const [why, count] of this.#left) left.push(WHY[why](count));
+    if (about.folders.length)
+      left.push(
+        `Folders the browser had been let into (${about.folders.join(", ")}). Here they are folders like any other.`,
+      );
+    const has = (part: string) => (about.parts.get(part) ?? 0) > EMPTY_PART_BYTES;
+    if (has("linux-disk") && !this.#left.has("machines")) left.push(WHY.machines(0));
+    if (has("local-media"))
+      left.push("Pictures for posts that were only ever kept in the browser.");
+    if (has("ndk-cache")) left.push("Posts kept for reading offline. Chirp gets them again.");
+    if (!choices.documents) left.push("Your documents, as you chose.");
+    if (!choices.apps) left.push("What apps kept, and the settings, as you chose.");
+    if (choices.passphrase === null) left.push("Who the profile’s user is. You are who you were.");
+    const [first, ...more] = this.#failed;
+    if (first !== undefined) {
+      console.warn("[profile-import] not written:", this.#failed);
+      left.push(
+        `${some(more.length + 1, "file")} could not be written. ${first}${more.length ? ", and others" : ""}`,
+      );
+    }
+    const needsRestart = this.became !== null || this.settings > 0;
+    return { brought, beside, left, needsRestart };
+  }
+}

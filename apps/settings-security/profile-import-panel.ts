@@ -96,6 +96,7 @@ export function buildProfileImportPanel(
       new Box()
         .flexRow()
         .gap(6)
+        .bindVisible(computed(() => contents.get()?.signed !== "user"))
         .child(passphrase)
         .child(
           new Button()
@@ -109,11 +110,18 @@ export function buildProfileImportPanel(
       line().bindText(
         computed(() => {
           const who = owner.get();
+          const signed = contents.get()?.signed;
+          if (signed === "user") return "You signed this profile yourself: all of it is yours.";
+          const unsigned =
+            "An older Yore exported this profile and did not sign it, so nothing shows that all of it is yours. Letters, contacts, calendars, chats and posts are not put in their apps; a new export brings them.";
           if (!who)
-            return "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
+            return signed === "nobody"
+              ? unsigned
+              : "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
           const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
-          return who.isOurs
-            ? `${name}: that is who you are here already.`
+          if (who.isOurs) return `${name}: that is who you are here already. ${unsigned}`;
+          return signed === "nobody"
+            ? `${name}, and not who you are here. ${unsigned}`
             : `${name}, and not who you are here. To have its letters, contacts and chats, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
         }),
       ),

@@ -90,9 +90,9 @@ export function createProfileImport(importer: ProfileImporter) {
     error.set(null);
     try {
       owner.set(await archive.identity(passphrase.get()));
-    } catch {
+    } catch (reason) {
       owner.set(null);
-      error.set("That is not the passphrase it was exported with.");
+      error.set(reasonOf(reason));
     } finally {
       checking.set(false);
     }
@@ -106,7 +106,10 @@ export function createProfileImport(importer: ProfileImporter) {
   );
 
   /** Whether the archive is proven to be the user's, or theirs to be. */
-  const isOwn = computed(() => owner.get() !== null && (beThem.get() || owner.get()?.isOurs));
+  const isOwn = computed(() => {
+    const signed = contents.get()?.signed;
+    return signed === "user" || (signed === "other" && beThem.get());
+  });
 
   /** `buddies`: take its buddies though nothing shows that it is the user's. */
   async function bring(buddies: boolean): Promise<void> {

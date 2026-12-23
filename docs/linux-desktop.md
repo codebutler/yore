@@ -554,8 +554,11 @@ what there were two of, and what stays in the archive and why.
   followed (`settled.ts`). A new app's folder or setting is set aside or left until it
   is judged by the rule and named there.
 - **Letters, contacts, calendars, chats and posts** are put in place only when the
-  archive is proven to be the user's: its passphrase opens keys that are this
-  computer's, or that the user takes on with it. Of posts only that key's own come;
+  archive is proven to be the user's: signed, all of it, with the key that is this
+  computer's, or that the user takes on with the passphrase. (The passphrase alone
+  proves nothing: whoever has the archive can put its keys in another.) An archive
+  whose signature is wrong is refused; one of an older Yore has none and proves
+  nothing. Of posts only that key's own come;
   others' are fetched again. Buddies of an unproven one are asked about, by name.
   So do files for `Shared`, and folders and files of the home folder itself, where
   other programs read some names (`~/node_modules`). What was in Sync is set aside

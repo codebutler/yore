@@ -20,7 +20,8 @@ import type {
   ProfileExportProgress,
   ProfileImportChoices,
 } from "../../../../sdk/system/profile-migration.ts";
-import { readArchive } from "./archive.ts";
+import { profileBundleSigner } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
+import { readArchive, type ArchiveEnd } from "./archive.ts";
 import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
 import {
@@ -121,9 +122,11 @@ interface Seen {
   readonly storage: Awaited<ReturnType<typeof validateProfileStorage>>;
   /** The keys, encrypted. */
   readonly envelope: string;
+  /** Its last line: the hash of all of it, and who signed that. */
+  readonly end: ArchiveEnd;
   /** The bytes of what is not taken from it. */
   readonly parts: ReadonlyMap<string, number>;
-  readonly contents: ProfileArchiveContents;
+  readonly contents: Omit<ProfileArchiveContents, "signed">;
   /** The apps that kept something. */
   readonly apps: readonly string[];
   readonly buddies: readonly ArchivedBuddy[];
@@ -141,7 +144,7 @@ async function look(
   const parts = new Map<string, number>();
   let older = 0;
   const got: { header?: ProfileBundleHeader; storage?: Seen["storage"]; envelope?: string } = {};
-  await readArchive(bytesOf(blob), {
+  const end = await readArchive(bytesOf(blob), {
     progress,
     most: MOST,
     header(header) {
@@ -200,7 +203,7 @@ async function look(
     settings: storage.settings.length,
     buddies: buddies.map(({ name }) => name),
   };
-  return { header, items, storage, envelope, parts, contents, apps: [...ids], buddies };
+  return { header, items, storage, envelope, end, parts, contents, apps: [...ids], buddies };
 }
 
 export async function openProfileArchive(
@@ -224,8 +227,22 @@ export async function openProfileArchive(
       throw new Error(`This is no whole profile archive: ${message(error)}`, { cause: error });
     },
   );
-  const keysOf = async (passphrase: string) =>
-    (await openIdentityTransfer(seen.envelope, passphrase)).identity;
+  /** Whose word it is that all of it is as it was exported; null where it is
+   *  nobody's, since an older Yore signed none. */
+  const signer = await profileBundleSigner(seen.end);
+  const here = (await to.identity.getIdentity())?.nostrPubkey;
+  const keysOf = async (passphrase: string) => {
+    const { identity } = await openIdentityTransfer(seen.envelope, passphrase).catch(
+      (error: unknown) => {
+        throw new Error("That is not the passphrase it was exported with.", { cause: error });
+      },
+    );
+    if (signer !== null && signer !== identity.nostrPubkey)
+      throw new Error(
+        "The keys in this profile are not those of whoever signed it: somebody put it together.",
+      );
+    return identity;
+  };
   /** A path as the user reads it: from their home folder on. */
   const shown = (real: string) =>
     real.startsWith(`${places.home}/`) ? real.slice(places.home.length + 1) : real;
@@ -353,7 +370,7 @@ export async function openProfileArchive(
       else tally.versionsLost++;
     };
 
-    await readArchive(bytesOf(blob), {
+    const end = await readArchive(bytesOf(blob), {
       progress,
       most: MOST,
       async file(entry) {
@@ -363,6 +380,11 @@ export async function openProfileArchive(
         if (item && isInHome(item)) await bringItem(item, entry.value);
       },
     });
+    // What speaks for the user comes after this, and as it was read first.
+    if (end.sha256 !== seen.end.sha256)
+      throw new Error(
+        "The archive was changed while its files were brought. Look at those that came, and open it again.",
+      );
   }
 
   async function bring(choices: ProfileImportChoices, tell?: Tell) {
@@ -392,8 +414,14 @@ export async function openProfileArchive(
         `There is too little space: it takes ${String(Math.ceil(needed / 1e6))} MB, and ${String(Math.floor(free / 1e6))} MB are free.`,
       );
 
-    /** The key whose archive it is, if that is who the user is or is to be. */
-    const own = theirs && (isOurs || becomes) ? theirs.nostrPubkey : null;
+    /** The key that signed it, if that is who the user is or is to be. The
+     *  passphrase shows only whose keys are in it: they may have been put
+     *  beside anything. */
+    const own =
+      signer !== null &&
+      (signer === ours?.nostrPubkey || (becomes && signer === theirs.nostrPubkey))
+        ? signer
+        : null;
     const tally = new Tally();
     if (choices.documents || choices.apps)
       await bringFiles(choices, own !== null, tally, telling("Bringing the files…", tell));
@@ -426,7 +454,7 @@ export async function openProfileArchive(
       tally.became = theirs.screenName ?? "the archive’s user";
     }
     return tally.report(choices, {
-      own: own !== null,
+      proof: own !== null ? "own" : signer === null ? "unsigned" : "others",
       beside: shown(places.beside),
       folders: seen.header.hostMounts.grants.map(({ key, name }) => name ?? key),
       parts: seen.parts,
@@ -434,7 +462,10 @@ export async function openProfileArchive(
   }
 
   return {
-    contents: seen.contents,
+    contents: {
+      ...seen.contents,
+      signed: signer === null ? "nobody" : signer === here ? "user" : "other",
+    },
     async identity(passphrase) {
       const theirs = await keysOf(passphrase);
       const ours = await to.identity.getIdentity();

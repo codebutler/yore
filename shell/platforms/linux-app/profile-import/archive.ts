@@ -60,14 +60,17 @@ async function textOf(chunks: AsyncIterable<Uint8Array>, most: number): Promise<
   return parts.join("");
 }
 
-/** Reads the archive through; rejects where it is damaged or cut off. */
+export type ArchiveEnd = Extract<ProfileBundleEvent, { readonly kind: "end" }>;
+
+/** Reads the archive through, to its last line; rejects where it is damaged or
+ *  cut off. */
 export async function readArchive(
   source: AsyncIterable<Uint8Array>,
   parts: ArchiveParts,
-): Promise<void> {
+): Promise<ArchiveEnd> {
   const events = parseProfileBundle(source)[Symbol.asyncIterator]();
   let read = 0;
-  let whole = false;
+  let end: ArchiveEnd | null = null;
   const progress = (bytes: number) => {
     read += bytes;
     parts.progress?.(read);
@@ -78,7 +81,7 @@ export async function readArchive(
       if (next.done) break;
       const event = next.value;
       if (event.kind === "head") parts.header?.(event.header);
-      else if (event.kind === "end") whole = true;
+      else if (event.kind === "end") end = event;
       else if (event.kind === "section-start") {
         const { section } = event;
         const chunks = contentOf(events, progress);
@@ -103,5 +106,6 @@ export async function readArchive(
   } finally {
     await events.return?.();
   }
-  if (!whole) throw new TypeError("The archive has no end");
+  if (!end) throw new TypeError("The archive has no end");
+  return end;
 }

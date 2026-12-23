@@ -7,7 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindPixelEncodingHost } from "../../../platform/pixel-encoding.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
-import { bindThumbnailEngine, type ThumbnailSource } from "../../../platform/thumbnails.ts";
+import {
+  bindThumbnailEngine,
+  DrawingOverrun,
+  type ThumbnailSource,
+} from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { property } from "../../bus.ts";
@@ -22,6 +26,8 @@ type Hear = (payload: unknown, peer: string) => unknown;
 const BOB = "b".repeat(64);
 const JPEG = "image/jpeg";
 let peer: string | null = "bob-1";
+/** Who else the host knows, by connection. */
+let others: [peerId: string, pubkey: string][] = [];
 let sharing = true;
 let shared = ["/Shared"];
 /** Requests as they crossed, by path. */
@@ -58,7 +64,10 @@ const actions = {
 };
 await mock.module("./lobby.ts", () => ({
   getActions: () => actions,
-  getRoster: () => (peer ? [{ hostname: "Bob", pubkey: BOB, peerId: peer }] : []),
+  getRoster: () => [
+    ...(peer ? [{ hostname: "Bob", pubkey: BOB, peerId: peer }] : []),
+    ...others.map(([peerId, pubkey]) => ({ hostname: pubkey, pubkey, peerId })),
+  ],
   findPeerByPubkey: () => peer,
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);
@@ -120,8 +129,11 @@ beforeAll(async () => {
         drawn.push(source);
         trusted.push(!options?.untrusted);
         most = Math.max(most, ++atOnce);
-        await drawing?.();
-        atOnce--;
+        try {
+          await drawing?.();
+        } finally {
+          atOnce--;
+        }
         return square(px);
       },
     }),
@@ -146,6 +158,7 @@ let runs = 0;
 beforeEach(() => {
   // Another connection each time: what the last test's host could do is gone.
   peer = `bob-${String(++runs)}`;
+  others = [];
   sharing = true;
   shared = ["/Shared"];
   asked = [];
@@ -246,12 +259,12 @@ test("a share that ends while a request waits gives nothing, though the picture 
   const slow = await put("/Shared/slow.png", image());
   const { open, opened } = gate();
   drawing = () => opened;
-  const running = client.thumbnail(BOB, "/Shared/slow.png", slow);
+  const running = failure(client.thumbnail(BOB, "/Shared/slow.png", slow));
   const waiting = failure(client.thumbnail(BOB, "/Shared/kept.png", first));
   await until(() => drawn.length === 2);
   shared = [];
   open();
-  await running;
+  expect(await running).toBe("ENOENT");
   expect(await waiting).toBe("ENOENT");
 });
 
@@ -436,6 +449,91 @@ test("a flood: one at a time for a peer, two in all, a few waiting, the rest ref
   } finally {
     hearsAnswer = null;
   }
+});
+
+/** Asks as `from` does, for files of their own named so. */
+function askAs(from: string, name: string): void {
+  hostHears(
+    { v: 2, reqId: name, kind: "thumbnail", path: `/Shared/${name}`, payload: { px: 64 } },
+    from,
+  );
+}
+
+test("each neighbor has a turn, however many files one waits for", async () => {
+  const names = ["p1", "p2", "p3", "p4", "q1", "q2", "r1"];
+  for (const name of names) await put(`/Shared/${name}`, image());
+  // Two connections of one neighbor are one neighbor.
+  others = [
+    ["p", "Pat"],
+    ["p-again", "Pat"],
+    ["q", "Quinn"],
+    ["r", "Robin"],
+  ];
+  const order: string[] = [];
+  let open = () => {};
+  drawing = () => new Promise<void>((resolve) => (open = resolve));
+  hearsAnswer = (answer) => order.push(String(answer["reqId"]));
+  try {
+    askAs("p", "p1");
+    await until(() => drawn.length === 1);
+    const openFirst = open;
+    askAs("p-again", "p2");
+    askAs("p", "p3");
+    askAs("p-again", "p4");
+    askAs("q", "q1");
+    await until(() => drawn.length === 2);
+    askAs("q", "q2");
+    askAs("r", "r1");
+    openFirst();
+    drawing = null;
+    open();
+    await until(() => order.length === names.length);
+    // Robin, who came last, waits for one turn and not for three.
+    expect(order.indexOf("r1")).toBeLessThan(order.indexOf("p3"));
+    expect(order.indexOf("q2")).toBeLessThan(order.indexOf("p4"));
+    expect(most).toBe(2);
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("a neighbor whose file took too long waits, and nobody else does", async () => {
+  for (const name of ["slow1", "slow2", "fine1"]) await put(`/Shared/${name}`, image());
+  others = [
+    ["s", "Sam"],
+    ["s-again", "Sam"],
+    ["t", "Toni"],
+  ];
+  const answers = new Map<string, Json>();
+  hearsAnswer = (answer) => answers.set(String(answer["reqId"]), answer);
+  try {
+    drawing = () => Promise.reject(new DrawingOverrun());
+    askAs("s", "slow1");
+    askAs("s", "slow2");
+    await until(() => answers.size === 2);
+    expect(answers.get("slow1")).toMatchObject({ ok: true, data: null }); // it has none
+    expect(answers.get("slow2")).toMatchObject({ ok: false, error: "EBUSY" });
+    drawing = null;
+    answers.clear();
+    askAs("s-again", "slow2");
+    askAs("t", "fine1");
+    await until(() => answers.size === 2);
+    expect(answers.get("slow2")).toMatchObject({ error: "EBUSY" });
+    expect(answers.get("fine1")).toMatchObject({ ok: true, data: { type: JPEG } });
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("a picture made while sharing ended is not sent", async () => {
+  const ask = await put("/Shared/over.png", image());
+  const { open, opened } = gate();
+  drawing = () => opened;
+  const answer = failure(client.thumbnail(BOB, "/Shared/over.png", ask));
+  await until(() => drawn.length === 1);
+  sharing = false;
+  open();
+  expect(await answer).toBe("EOFFLINE");
 });
 
 test("a tile nobody looks at any more is not asked for", async () => {

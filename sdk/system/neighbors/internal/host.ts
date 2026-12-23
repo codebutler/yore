@@ -181,6 +181,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     if (payload.kind === KIND_THUMBNAIL) {
       thumbnails.ask({
         peer: peerKey(peerId),
+        who: getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId),
         payload: payload.payload,
         file: () => readableFile(remotePath),
         respond,

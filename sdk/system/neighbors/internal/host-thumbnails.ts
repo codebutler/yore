@@ -1,9 +1,10 @@
 // Small pictures of this computer's files for the neighbors who may read
 // them (KIND_THUMBNAIL). One is made only once its turn has come and the file
 // has passed the same check as a read of it, a few at a time however many
-// neighbors ask, and kept for the next who does. Who draws it is the
+// neighbors ask, each neighbor in turn, and kept for the next who does. Who draws it is the
 // desktop's to say (useThumbnailMaker), as is that nobody will.
 
+import { DrawingOverrun } from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import {
@@ -24,7 +25,8 @@ export interface HostFile {
 
 /** Draws a file as a THUMBNAIL_TYPE picture that fits a `px` square, at most
  *  MAX_THUMBNAIL_BYTES long, or null when it has none. It limits what it
- *  reads and unpacks: the file may be one a neighbor left here. */
+ *  reads and unpacks: the file may be one a neighbor left here. Fails with a
+ *  DrawingOverrun when that took too long. */
 export type ThumbnailMaker = (file: HostFile, px: number) => Promise<Uint8Array | null>;
 
 /** Who draws: "later" while that is not settled (a desktop that starts),
@@ -52,7 +54,10 @@ const refusal = (who: "later" | "none"): Answer => ({
 type Answer = { ok: true; data: unknown } | { ok: false; error: string };
 
 export interface ThumbnailRequest {
+  /** The connection it came by. */
   readonly peer: string;
+  /** Who that is. Coming back by another connection, it is still them. */
+  readonly who: string;
   /** What the peer sent with it. */
   readonly payload: unknown;
   /** The file, if the peer may read it at the moment this is called. */
@@ -66,6 +71,10 @@ const WAITING = 64;
 const KEPT = 200;
 /** A file that could not be drawn is not tried again for this long. */
 const FAILED_MS = 60_000;
+/** A neighbor whose file took too long to draw is not drawn for this long. */
+const REST_MS = 30_000;
+/** Neighbors whose last turn is remembered. */
+const REMEMBERED = 200;
 
 interface Waiting {
   readonly request: ThumbnailRequest;
@@ -82,21 +91,25 @@ export class ThumbnailHost {
   /** How many are being made, those of peers that left included. */
   #busy = 0;
   readonly #made = new Map<string, Made>();
+  /** When who last had a turn, the longest ago first. */
+  readonly #served = new Map<string, number>();
+  readonly #resting = new Map<string, number>();
 
   constructor(now: () => number = () => performance.now()) {
     this.#now = now;
   }
 
   ask(request: ThumbnailRequest): void {
-    const { payload, peer } = request;
+    const { payload, who: neighbor } = request;
     const px = payload && typeof payload === "object" && "px" in payload ? payload.px : null;
     const who = source();
     if (typeof who === "string") request.respond(refusal(who));
     else if (typeof px !== "number" || !THUMBNAIL_SIZES.includes(px))
       request.respond({ ok: false, error: "ERANGE" });
     else if (
+      this.#rests(neighbor) ||
       this.#waiting.length >= WAITING ||
-      this.#waiting.filter((one) => one.request.peer === peer).length >= WAITING_PER_PEER
+      this.#waiting.filter((one) => one.request.who === neighbor).length >= WAITING_PER_PEER
     )
       request.respond({ ok: false, error: "EBUSY" });
     else {
@@ -116,17 +129,49 @@ export class ThumbnailHost {
     this.#made.clear();
   }
 
+  #rests(who: string): boolean {
+    const until = this.#resting.get(who);
+    if (until === undefined) return false;
+    if (until > this.#now()) return true;
+    this.#resting.delete(who);
+    return false;
+  }
+
+  /** Takes whose turn it is: of those nothing is being made for, the one who
+   *  had a turn the longest ago, and the oldest they wait for. */
+  #turn(): Waiting | null {
+    const busy = new Set([...this.#running].map((one) => one.request.who));
+    let next: Waiting | null = null;
+    const last = (one: Waiting) => this.#served.get(one.request.who) ?? -Infinity;
+    for (const one of this.#waiting)
+      if (!busy.has(one.request.who) && (!next || last(one) < last(next))) next = one;
+    if (!next) return null;
+    this.#waiting.splice(this.#waiting.indexOf(next), 1);
+    const { who } = next.request;
+    this.#served.delete(who);
+    this.#served.set(who, this.#now());
+    for (const oldest of this.#served.keys()) {
+      if (this.#served.size <= REMEMBERED) break;
+      this.#served.delete(oldest);
+    }
+    return next;
+  }
+
+  /** Lets `who` wait: their file took all the time a drawing may. */
+  #rest(who: string): void {
+    this.#resting.set(who, this.#now() + REST_MS);
+    const theirs = this.#waiting.filter((one) => one.request.who === who);
+    this.#waiting = this.#waiting.filter((one) => one.request.who !== who);
+    for (const { request } of theirs) request.respond({ ok: false, error: "EBUSY" });
+  }
+
   #pump(): void {
     // Whoever asked has stopped waiting for these.
     const oldest = this.#now() - THUMBNAIL_TIMEOUT_MS;
     this.#waiting = this.#waiting.filter((one) => one.since > oldest);
     while (this.#busy < RUNNING) {
-      const at = this.#waiting.findIndex(
-        ({ request }) => ![...this.#running].some((one) => one.request.peer === request.peer),
-      );
-      const one = this.#waiting[at];
+      const one = this.#turn();
       if (!one) return;
-      this.#waiting.splice(at, 1);
       this.#running.add(one);
       this.#busy++;
       void this.#answer(one)
@@ -160,15 +205,16 @@ export class ThumbnailHost {
         made = { picture: fits ? bytesToBase64(bytes) : null };
       } catch (error) {
         console.warn("[net-fs/host] no thumbnail:", error);
-        made = { failedAt: this.#now() };
+        // It would take too long again: that file has none.
+        const overran = error instanceof DrawingOverrun;
+        if (overran) this.#rest(request.who);
+        made = overran ? { picture: null } : { failedAt: this.#now() };
       }
-    }
-    this.#made.delete(key); // kept last: the least recently asked for go first
-    this.#made.set(key, made);
-    for (const oldest of this.#made.keys()) {
-      if (this.#made.size <= KEPT) break;
-      this.#made.delete(oldest);
-    }
+      this.#keep(key, made);
+      // It took a while: may they still read it?
+      const still = await request.file();
+      if (!still.ok) return still;
+    } else this.#keep(key, made);
     if ("failedAt" in made) return { ok: false, error: "EIO" };
     if (made.picture === null) return { ok: true, data: null };
     return {
@@ -180,5 +226,14 @@ export class ThumbnailHost {
         ...(size === undefined ? {} : { size }),
       },
     };
+  }
+
+  #keep(key: string, made: Made): void {
+    this.#made.delete(key); // kept last: the least recently asked for go first
+    this.#made.set(key, made);
+    for (const oldest of this.#made.keys()) {
+      if (this.#made.size <= KEPT) break;
+      this.#made.delete(oldest);
+    }
   }
 }

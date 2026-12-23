@@ -341,6 +341,15 @@ test("a project that scripts changed names them in the question", async () => {
   ]);
 });
 
+test("a library is asked about once, for every project that uses it", async () => {
+  answer = "always";
+  const library = { kind: "library", name: "Contacts", path: "/Home/Contacts.wrench" } as const;
+  await checkMayStart({ ...library, text: PROJECT });
+  await checkMayStart({ ...library, text: PROJECT });
+  expect(questions).toHaveLength(1);
+  expect(questions[0]).toStartWith("Allow Contacts to run?");
+});
+
 test("a script whose record holds no text is read from its file", async () => {
   const rec = put("/Backup/Tidy.wren", "");
   delete rec.body;

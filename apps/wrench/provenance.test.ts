@@ -1,9 +1,17 @@
 import { expect, test } from "bun:test";
 import {
+  addModule,
+  blankProject,
+  serializeProject,
+  setModuleCode,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
+import {
   askToRun,
   changeByScript,
   changeFromElsewhere,
   noteSave,
+  readRunText,
   type Provenance,
 } from "./provenance.ts";
 
@@ -12,6 +20,7 @@ const fresh = (): Provenance => ({
   changedElsewhere: false,
   ownText: null,
   scripts: [],
+  unasked: false,
 });
 
 test("an edit made here is noted, and an unchanged save is not", () => {
@@ -59,36 +68,92 @@ test("the scripts that changed it are known until the user saves by hand", () =>
   expect(entry.scripts).toEqual([]);
 });
 
-test("a run asks about a text that is not the user's, and again when it changed meanwhile", async () => {
-  let text = "mine";
-  const asked: string[] = [];
-  let during = () => {};
-  const run = () =>
-    askToRun(
-      () => text,
-      (now) => Promise.resolve(now === "mine"),
-      (now) => {
-        asked.push(now);
-        during();
-        return Promise.resolve();
-      },
-    );
-  await run();
-  expect(asked).toEqual([]);
-  text = "one";
-  during = () => {
-    text = "two";
-  };
-  await run();
-  expect(asked).toEqual(["one", "two"]);
+test("a running program gets what somebody else changed only when asked", () => {
+  const entry = fresh();
+  noteSave(entry, "mine 2", false);
+  expect(entry.unasked).toBe(false);
+  changeByScript(entry, "Tidy");
+  noteSave(entry, "mine + script", false);
+  expect(entry.unasked).toBe(true);
+  // The user's own Save takes a script's change, and not a partner's.
+  noteSave(entry, "mine + script", true);
+  expect(entry.unasked).toBe(false);
+  changeFromElsewhere(entry);
+  noteSave(entry, "theirs", true);
+  expect(entry.unasked).toBe(true);
 });
 
-test("a run that is refused does not start", async () => {
-  const refused = new Error("no");
-  const run = askToRun(
-    () => "theirs",
-    () => Promise.resolve(false),
-    () => Promise.reject(refused),
+/** A project of one module with this code. */
+function project(code: string): ProjectDoc {
+  const added = addModule({ ...blankProject(), forms: [] });
+  return setModuleCode(added.project, added.id, code);
+}
+const CONTACTS = serializeProject(project('import "Names.wrench" for Names\nclass Contacts {}'));
+const NAMES = serializeProject(project("class Names {}"));
+
+/** A project that imports a library with one of its own, and what is asked
+ *  about when only `mine` is the user's. */
+async function started(mine: readonly string[] | null, shipped: readonly string[] = []) {
+  const files: Record<string, string> = {
+    "/Home/Contacts.wrench": CONTACTS,
+    "/Home/Names.wrench": NAMES,
+  };
+  const book = project(
+    'import "Contacts.wrench" for Contacts\nimport "Gone.wrench" for Gone\nclass Main {}',
   );
-  expect(await run.catch((error: unknown) => error)).toBe(refused);
+  const text = serializeProject(book);
+  const run = await readRunText(
+    { text, project: book, path: "/Home/Book.wrench" },
+    (path) => Promise.resolve(files[path] ?? null),
+    (path) => Promise.resolve(shipped.includes(path)),
+  );
+  const asked: (string | null)[] = [];
+  await askToRun(
+    run,
+    (_path, part) => Promise.resolve(mine !== null && [text, ...mine].includes(part)),
+    (path) => {
+      asked.push(path);
+      // What is on disk moves on while the user reads the question.
+      files["/Home/Names.wrench"] = "changed";
+      return Promise.resolve();
+    },
+  );
+  return { run, asked };
+}
+
+test("a start asks about the project and every library that is not the user's", async () => {
+  expect((await started(null)).asked).toEqual([
+    null,
+    "/Home/Contacts.wrench",
+    "/Home/Names.wrench",
+  ]);
+  expect((await started([CONTACTS])).asked).toEqual(["/Home/Names.wrench"]);
+  expect((await started([CONTACTS, NAMES])).asked).toEqual([]);
+  expect((await started([CONTACTS], ["/Home/Names.wrench"])).asked).toEqual([]);
+});
+
+test("a run has the texts that were asked about, whatever the files say by then", async () => {
+  const { run } = await started(null);
+  expect(run.files).toEqual({
+    "/Home/Contacts.wrench": CONTACTS,
+    "/Home/Names.wrench": NAMES,
+    "/Home/Gone.wrench": null,
+  });
+  expect(Object.keys(run.imported)).toEqual(["/Home/Contacts.wrench", "/Home/Names.wrench"]);
+});
+
+test("a start that is refused stops at the first no", async () => {
+  const refused = new Error("no");
+  const asked: (string | null)[] = [];
+  const { run } = await started(null);
+  const start = askToRun(
+    run,
+    () => Promise.resolve(false),
+    (path) => {
+      asked.push(path);
+      return Promise.reject(refused);
+    },
+  );
+  expect(await start.catch((error: unknown) => error)).toBe(refused);
+  expect(asked).toEqual([null]);
 });

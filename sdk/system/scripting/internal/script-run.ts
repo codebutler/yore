@@ -17,8 +17,10 @@
 // and Wrench of an edit, Make App of an app. That is kept on this computer by
 // the text (`WRITTEN_KEY`), never in the file, so a change by any other way
 // (a sync, a neighbor's write, a download over it) is a program not seen
-// before. Run in Scribe or Wrench is the user running the text in front of
-// them, and does not come here; nor does an app the desktop ships.
+// before. Run in Scribe is the user running the text in front of them, and
+// does not come here; nor does an app the desktop ships. Run in Wrench does:
+// a project is more than what is in front, and scripts, partners and other
+// people's libraries change it.
 
 import { YoreError } from "../../../std/errors.ts";
 import { shownName } from "../../../std/shown-name.ts";
@@ -39,7 +41,8 @@ export type Libraries = Readonly<Record<string, string>>;
 
 /** A program about to start from a file. */
 export interface FileProgram {
-  readonly kind: "script" | "app";
+  /** A library is asked about by itself, for every program that imports it. */
+  readonly kind: "script" | "app" | "library";
   /** What the question calls it. */
   readonly name: string;
   /** Its file. */
@@ -260,7 +263,7 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
     },
     ask: async () => {
       const answer = await ask(
-        program.kind === "script" ? "Run Script" : "Run App",
+        { script: "Run Script", app: "Run App", library: "Use Library" }[program.kind],
         "Allow ",
         name,
         ` to run? ${whyAsked(program)}${network ? " It can also use the network." : ""}`,

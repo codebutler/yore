@@ -26,6 +26,8 @@ import { controlsFolder, watchControlPacks, watchLibraries } from "./library-wat
 import * as verbs from "./verbs.ts";
 import {
   askToRun,
+  readRunText,
+  type RunText,
   changeByScript,
   changeFromElsewhere,
   noteSave,
@@ -904,6 +906,7 @@ export function create() {
       changedElsewhere: false,
       ownText: null,
       scripts: [],
+      unasked: false,
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -1455,12 +1458,9 @@ export function create() {
       await vfs.patchById(entry.id, { body: serializeProject(packaged) });
       await ensureParentFolders(backingPath);
       const made = serializeProject(withoutTests(packaged));
-      const { assets } = environmentOf(entry.win).services;
       const imported: string[] = [];
       for (const [at, text] of Object.entries(libraries.texts))
-        // Those the project's own file keeps are known with it.
-        if (entry.libraries[at] !== text && !(await isShippedLibrary(assets, at, text)))
-          imported.push(text);
+        if (!(await isKnownLibrary(entry, at, text))) imported.push(text);
       const from = { text: state.text, libraries: entry.libraries, imported };
       await noteAppMade(id, made, libraries.texts, from);
       await vfsWrite(backingPath, {
@@ -2130,141 +2130,167 @@ export function create() {
     }
   }
 
-  /** Resolves when the project as it is now may run; rejects when it may not.
-   *  One question at a time. */
-  function checkMayRun(entry: WrenchEntry): Promise<void> {
-    return (entry.asking ??= askToRun(
-      () => {
-        void flushSave(entry);
-        return entry.store.serialize();
-      },
-      (text) =>
-        wasWrittenHere({ text, libraries: entry.libraries }).catch((error: unknown) => {
-          console.warn("[wrench] not known whose the project is:", error);
-          return false;
-        }),
-      (text) =>
-        checkMayStart({
-          kind: "app",
-          name: projectTitle(entry.store.snapshot(), entry.path),
-          path: entry.path,
-          text,
-          libraries: entry.libraries,
-          changedBy: entry.scripts,
-        }),
-    ).finally(() => {
-      entry.asking = null;
-    }));
+  /** Whether nobody has to be asked about a library: the project's own file
+   *  keeps it, so it is known with that, or it came with Yore. */
+  async function isKnownLibrary(entry: WrenchEntry, path: string, text: string): Promise<boolean> {
+    if (entry.libraries[path] === text) return true;
+    if (await isShippedLibrary(environmentOf(entry.win).services.assets, path, text)) return true;
+    return path.startsWith("/Apps/") && (await vfs.stat(path).catch(() => null))?.shipped === true;
   }
 
-  /** Runs `start` once the user, who chose it, let what scripts put in run. */
-  function whenMayRun(entry: WrenchEntry, start: () => void): void {
-    void checkMayRun(entry).then(start, async (error: unknown) => {
-      if (error instanceof YoreError && error.code === "CANCELLED") return;
-      await alertDialog(error instanceof Error ? error.message : String(error), {
-        title: "Wrench",
-        parent: entry.win,
-      });
+  /** What the project is made of now, once all of it may run; rejects when it
+   *  may not. Only that is then run, whatever changes meanwhile. */
+  async function allowedRunText(entry: WrenchEntry): Promise<RunText> {
+    void flushSave(entry);
+    const made = await readRunText(
+      { text: entry.store.serialize(), project: entry.store.snapshot(), path: entry.path },
+      (path) => vfsReadText(path).catch(() => null),
+      (path, text) => isKnownLibrary(entry, path, text),
+    );
+    const { assets } = environmentOf(entry.win).services;
+    // The project with the libraries its file keeps; an import by itself.
+    const partOf = (path: string | null, text: string) =>
+      path === null ? { text, libraries: entry.libraries } : { text };
+    await askToRun(
+      made,
+      async (path, text) =>
+        (path === null && (await isShippedLibrary(assets, entry.path, text))) ||
+        (await wasWrittenHere(partOf(path, text)).catch((error: unknown) => {
+          console.warn("[wrench] not known whose the project is:", error);
+          return false;
+        })),
+      (path, text) =>
+        checkMayStart({
+          ...partOf(path, text),
+          kind: path === null ? "app" : "library",
+          name:
+            path === null
+              ? projectTitle(made.project, entry.path)
+              : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
+          path: path ?? entry.path,
+          ...(path === null ? { changedBy: entry.scripts } : {}),
+        }),
+    );
+    return made;
+  }
+
+  /** Says why something the user chose did not start, unless they just said
+   *  so themselves. */
+  async function sayNotStarted(entry: WrenchEntry, error: unknown): Promise<void> {
+    if (error instanceof YoreError && error.code === "CANCELLED") return;
+    await alertDialog(error instanceof Error ? error.message : String(error), {
+      title: "Wrench",
+      parent: entry.win,
     });
   }
 
-  /** Start (F5). One run per designer window: a second Start raises its
-   *  windows. `allowed`: it was asked about already. */
+  /** Start (F5), as the user chooses it. */
   function run(
     entry: WrenchEntry,
     breakAtFirstLine = false,
     target?: Pick<AppEntry, "kind" | "startup">,
-    allowed = false,
   ): void {
-    if (!allowed && !entry.run && entry.scripts.length) {
-      whenMayRun(entry, () => {
-        run(entry, breakAtFirstLine, target, true);
-      });
-      return;
-    }
-    if (entry.run) {
-      for (const running of entry.run.windows()) showWindowGroup(running);
-      return;
-    }
-    if (refuseSession(entry, "run")) return;
-    target ??= defaultRunTarget(entry.store.snapshot()) ?? undefined;
-    if (!target) return;
-    if (target.kind === "terminal") {
-      if (entry.runState.get() === "starting") return;
-      entry.runState.set("starting");
-      const text = entry.store.serialize();
-      void (async () => {
-        const terminal = (await loadAppModule("terminal")) as {
-          openWith?: (options: {
-            command: {
-              title: string;
-              run: (context: {
-                stdin: { read(): Promise<Uint8Array | null> };
-                stdout: { write(bytes: Uint8Array): void };
-                stderr: { write(bytes: Uint8Array): void };
-                signal: AbortSignal;
-              }) => Promise<number>;
-            };
-          }) => Promise<unknown>;
-        };
-        await terminal.openWith?.({
-          command: {
-            title: projectTitle(entry.store.snapshot(), entry.path),
-            run: async (context) => {
-              let status = 0;
-              // A script may have changed it while the terminal opened.
-              if (entry.store.serialize() !== text)
-                await checkMayRun(entry).catch((error: unknown) => {
-                  entry.runState.set("idle");
-                  throw error;
-                });
-              const handle = startIdeRun(
-                entry,
-                breakAtFirstLine,
-                {
-                  ...terminalIO([], context.stdin, context.stdout),
-                  stdout: context.stdout,
-                  stderr: context.stderr,
-                  onError: () => {
-                    status = 1;
-                  },
-                },
-                target,
-              );
-              if (!handle) return 1;
-              const stop = () => {
-                handle.end();
-              };
-              context.signal.addEventListener("abort", stop, { once: true });
-              if (context.signal.aborted) stop();
-              try {
-                await handle.ended;
-              } finally {
-                context.signal.removeEventListener("abort", stop);
-              }
-              return context.signal.aborted ? 130 : status;
-            },
-          },
-        });
-      })().catch((error: unknown) => {
-        entry.runState.set("idle");
-        entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
-      });
-      return;
-    }
-    startIdeRun(entry, breakAtFirstLine, undefined, target);
+    void start(entry, breakAtFirstLine, target).catch((error: unknown) =>
+      sayNotStarted(entry, error),
+    );
   }
 
-  function startIdeRun(
+  /** Starts the project, asking first about what in it is not the user's. One
+   *  run per designer window: a second Start raises its windows. */
+  function start(
     entry: WrenchEntry,
     breakAtFirstLine = false,
+    target?: Pick<AppEntry, "kind" | "startup">,
+  ): Promise<void> {
+    if (entry.run) {
+      for (const running of entry.run.windows()) showWindowGroup(running);
+      return Promise.resolve();
+    }
+    if (refuseSession(entry, "run")) return Promise.resolve();
+    const chosen = target ?? defaultRunTarget(entry.store.snapshot());
+    if (!chosen || entry.runState.get() === "starting") return Promise.resolve();
+    // One question at a time; a second Start is the same one.
+    return (entry.asking ??= allowedRunText(entry)
+      .then((made) => {
+        // Closed, or a test is debugged, since.
+        if (!liveWindows().includes(entry.win) || refuseSession(entry, "run")) return;
+        startAllowed(entry, made, breakAtFirstLine, chosen);
+      })
+      .finally(() => {
+        entry.asking = null;
+      }));
+  }
+
+  function startAllowed(
+    entry: WrenchEntry,
+    made: RunText,
+    breakAtFirstLine: boolean,
+    target: Pick<AppEntry, "kind" | "startup">,
+  ): void {
+    if (target.kind !== "terminal") {
+      startIdeRun(entry, made, target, breakAtFirstLine);
+      return;
+    }
+    entry.runState.set("starting");
+    void (async () => {
+      const terminal = (await loadAppModule("terminal")) as {
+        openWith?: (options: {
+          command: {
+            title: string;
+            run: (context: {
+              stdin: { read(): Promise<Uint8Array | null> };
+              stdout: { write(bytes: Uint8Array): void };
+              stderr: { write(bytes: Uint8Array): void };
+              signal: AbortSignal;
+            }) => Promise<number>;
+          };
+        }) => Promise<unknown>;
+      };
+      await terminal.openWith?.({
+        command: {
+          title: projectTitle(made.project, entry.path),
+          run: async (context) => {
+            let status = 0;
+            const handle = startIdeRun(entry, made, target, breakAtFirstLine, {
+              ...terminalIO([], context.stdin, context.stdout),
+              stdout: context.stdout,
+              stderr: context.stderr,
+              onError: () => {
+                status = 1;
+              },
+            });
+            const stop = () => {
+              handle.end();
+            };
+            context.signal.addEventListener("abort", stop, { once: true });
+            if (context.signal.aborted) stop();
+            try {
+              await handle.ended;
+            } finally {
+              context.signal.removeEventListener("abort", stop);
+            }
+            return context.signal.aborted ? 130 : status;
+          },
+        },
+      });
+    })().catch((error: unknown) => {
+      entry.runState.set("idle");
+      entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
+    });
+  }
+
+  /** Runs what the user was asked about, and only that. */
+  function startIdeRun(
+    entry: WrenchEntry,
+    made: RunText,
+    target: Pick<AppEntry, "kind" | "startup">,
+    breakAtFirstLine: boolean,
     terminal?: ReturnType<typeof terminalIO> & {
       stdout: { write(bytes: Uint8Array): void };
       stderr: { write(bytes: Uint8Array): void };
       onError(): void;
     },
-    target?: Pick<AppEntry, "kind" | "startup">,
-  ): RunHandle | null {
+  ): RunHandle {
     // Output (the run log) and the Immediate window (System.print) share the
     // bottom group; the Immediate window is in front while the program runs,
     // and an error brings Output forward.
@@ -2273,19 +2299,21 @@ export function create() {
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
-    const saved = entry.store.snapshot();
-    const snapshot = target
-      ? { ...saved, project: { ...saved.project, startup: target.startup } }
-      : saved;
-    const runKind = target?.kind ?? saved.project.app.kind;
+    const { project } = made;
+    const snapshot = { ...project, project: { ...project.project, startup: target.startup } };
+    const runKind = target.kind;
     entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
+    // What changed since the question has not been asked about.
+    if (entry.store.serialize() === made.text) entry.unasked = false;
     let handle: RunHandle | null = null;
-    // What was written here so far is noted with the save (script-run.ts).
-    void flushSave(entry);
     // A peer's window runs the host's project: that text is asked about, and
     // not a name that anybody can give it.
-    const running = { text: entry.store.serialize(), libraries: entry.libraries };
+    const running = {
+      text: made.text,
+      libraries: entry.libraries,
+      imported: Object.values(made.imported),
+    };
     const source = { ...running, own: wasWrittenHere(running), edited: !entry.isPeer };
     const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
     const title = projectTitle(snapshot, entry.path);
@@ -2354,6 +2382,7 @@ export function create() {
         path: folder,
         source,
         file: entry.path,
+        readLibrary: (path) => Promise.resolve(made.files[path] ?? null),
         placeKey: entry.id,
         page: settings.get().page,
         editAndContinue,
@@ -2438,13 +2467,24 @@ export function create() {
     entry.applyTimer = null;
     const run = entry.run;
     if (!run) return;
-    if (entry.scripts.length) {
-      // What a script put in waits for the user, and Apply asks about it.
-      if (explicit)
-        whenMayRun(entry, () => {
-          if (entry.run === run) void applyAllowed(entry, run, true);
-        });
-      return;
+    if (entry.unasked) {
+      // What somebody else put in waits for the user, and Apply asks about it.
+      if (!explicit || entry.asking) return;
+      const ask = async () => {
+        let asked: string;
+        do asked = (await allowedRunText(entry)).text;
+        while (entry.run === run && entry.store.serialize() !== asked);
+      };
+      try {
+        await (entry.asking = ask().finally(() => {
+          entry.asking = null;
+        }));
+      } catch (error) {
+        await sayNotStarted(entry, error);
+        return;
+      }
+      if (entry.run !== run) return;
+      entry.unasked = false;
     }
     await applyAllowed(entry, run, explicit);
   }
@@ -2693,13 +2733,9 @@ export function create() {
   function insertCode(args: { code: string; into?: string; line?: number }, by = ""): number {
     return verbs.insertCode(scriptedEntry(by).store, args);
   }
-  /** `run` by a script: no user looked at the project first, so one that is
-   *  not theirs is asked about as an app started from a file is. */
   async function startProject(): Promise<void> {
     const entry = frontEntry();
-    const target = selectedRunTarget(entry);
-    if (!entry.run) await checkMayRun(entry);
-    run(entry, false, target, true);
+    await start(entry, false, selectedRunTarget(entry));
   }
   function endProject(): void {
     endSession(frontEntry());

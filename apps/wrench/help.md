@@ -1391,7 +1391,12 @@ right-click.
   its parameters, changing what the form inherits from, changing code
   outside the form's class, or changing a module. Typing
   notes that once in Output; Apply Code Changes asks **Restart** or **Keep
-  Editing**.
+  Editing**. What a script or a partner changed is applied only by Apply Code
+  Changes.
+- Start asks first about a project that was not written on this computer, or
+  that a script or a partner changed, and about each library it imports from
+  somebody else. **Always** keeps the answer for that text, and what you write
+  from there on is yours. **Save** takes over what a script put in.
 - Closing a form's window runs its Unload handler; **End** closes every
   window at once; closing the designer ends its run.
 

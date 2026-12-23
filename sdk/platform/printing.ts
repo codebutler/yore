@@ -54,6 +54,8 @@ export interface PrintingState {
   readonly jobs: readonly PrintJob[];
   /** Why none can be looked for, or null. */
   readonly why: string | null;
+  /** What prints here, or finds printers, does not run: `switchOn` starts it. */
+  readonly isOff: boolean;
 }
 
 /** Pages as people count them, both ends included. */
@@ -87,6 +89,9 @@ export interface PrintingHost {
   subscribe(listener: () => void): () => void;
   /** Looks for printers until the returned function runs. */
   look(): () => void;
+  /** Starts what printing needs, now and whenever the computer starts. The
+   *  user is asked for an administrator's password. */
+  switchOn(): Promise<void>;
   /** Adds one that was found. */
   add(printer: string): Promise<void>;
   remove(printer: string): Promise<void>;

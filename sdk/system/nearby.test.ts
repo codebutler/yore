@@ -488,6 +488,7 @@ test("a printer that is found is added, and one is the default", async () => {
     found: [den, { ...den, id: "Old", label: "Old", works: false }],
     jobs: [],
     why: null,
+    isOff: false,
   });
   const done = (what: string) => {
     said.push(what);
@@ -500,6 +501,7 @@ test("a printer that is found is added, and one is the default", async () => {
         said.push("look");
         return () => said.push("stop looking");
       },
+      switchOn: () => done("switch on"),
       add: (id) => done(`add ${id}`),
       remove: (id) => done(`remove ${id}`),
       setDefault: (id) => done(`default ${id}`),

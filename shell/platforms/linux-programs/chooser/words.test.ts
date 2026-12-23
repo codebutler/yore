@@ -26,6 +26,7 @@ const kind = (more: Partial<NearbyKind>): NearbyKind => ({
   id: "wifi",
   radio: { on: true },
   why: null,
+  isOff: false,
   things: [],
   ...more,
 });

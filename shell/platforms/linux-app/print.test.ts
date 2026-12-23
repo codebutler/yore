@@ -40,7 +40,7 @@ async function printed(
   };
   let listeners = 0;
   const host: PrintingHost = {
-    read: () => ({ printers: [], found: [], jobs: [], why: null }),
+    read: () => ({ printers: [], found: [], jobs: [], why: null, isOff: false }),
     subscribe: () => {
       listeners++;
       return () => {
@@ -48,6 +48,7 @@ async function printed(
       };
     },
     look: () => () => {},
+    switchOn: () => Promise.resolve(),
     add: () => Promise.resolve(),
     remove: () => Promise.resolve(),
     setDefault: () => Promise.resolve(),

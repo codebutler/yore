@@ -40,7 +40,7 @@ test("the icon is there for what already prints, and goes with the last", () => 
   showPrinting(
     ended.signal,
     {
-      read: () => ({ printers: [], found: [], jobs, why: null }),
+      read: () => ({ printers: [], found: [], jobs, why: null, isOff: false }),
       subscribe(listener) {
         tell = listener;
         return () => {};

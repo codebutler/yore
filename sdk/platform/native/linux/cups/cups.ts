@@ -36,6 +36,7 @@ import {
   type IppAttribute,
   type IppRequest,
 } from "./ipp.ts";
+import { switchOnPrinting } from "./switch-on.ts";
 import { followFile, openKept, readText, replaceFile, type KeptPrinter } from "./kept.ts";
 import { defaultOf, withDefault } from "./lpoptions.ts";
 
@@ -170,11 +171,15 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   }
   /** Null while CUPS is not there. */
   let queues: readonly Queue[] | null = null;
+  /** It was asked, and is not there. */
+  let isGone = false;
   let jobs: readonly PrintJob[] = [];
   let usual: string | null = null;
 
   const build = (): PrintingState | null => {
-    if (queues === null) return null;
+    // (A desktop that only waits for it to print has nothing to say then.)
+    const isOff = isGone && !onlyWhile;
+    if (queues === null && !isOff) return null;
     const { printers: own } = kept.read();
     let options = "";
     try {
@@ -188,7 +193,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       const now = answers.get(each.id);
       const held = queue(each.id);
       const isPrinting = held?.state === "printing";
-      const isAway = !now && isLate;
+      const isAway = isOff || (!now && isLate);
       return {
         ...printer,
         ...(now && {
@@ -198,12 +203,13 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         isOwn: true,
         state: isPrinting ? "printing" : isAway ? "away" : (now?.state ?? "ready"),
         trouble:
+          (isOff ? "Printing is switched off on this computer." : null) ??
           now?.trouble ??
           held?.trouble ??
           (isAway && !isPrinting ? "It does not answer. It may be switched off." : null),
       };
     });
-    const others = queues
+    const others = (queues ?? [])
       .filter((each) => !each.temporary && !own.some(({ id }) => id === each.id))
       .map(
         ({ temporary: _temporary, device: _device, ...each }): Omit<Printer, "isDefault"> => ({
@@ -247,6 +253,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         : [],
       jobs,
       why,
+      isOff: isOff || why !== null,
     };
   };
   let said = "null";
@@ -293,6 +300,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         }),
         cups({ operation: OPERATION.getDefault, about: [all(["printer-name"])] }).catch(none),
       ]);
+      isGone = false;
       queues = (printers?.printers ?? [])
         .filter((each) => textOf(each, "printer-name"))
         .map((each) => {
@@ -322,7 +330,10 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       for (const job of jobs) watched.set(job.id, job);
     } catch (error) {
       if (!isMissing(error)) console.warn("[printing] CUPS does not answer:", String(error));
-      if (isMissing(error)) queues = null;
+      if (isMissing(error)) {
+        queues = null;
+        isGone = true;
+      }
       jobs = [];
     }
     tell();
@@ -642,6 +653,14 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         hear();
         tell();
       };
+    },
+    async switchOn() {
+      await switchOnPrinting(await bus());
+      why = null;
+      stopHearing?.();
+      stopHearing = null;
+      hear();
+      await readAgain();
     },
     async add(id) {
       const printer = heard.find(({ name }) => queueName(name) === id);

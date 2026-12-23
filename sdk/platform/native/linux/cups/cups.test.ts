@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PrintChoice, PrintingState, PrintJob } from "../../../printing.ts";
-import type { DBusConnection } from "../dbus/connection.ts";
+import { DBusError, type DBusConnection } from "../dbus/connection.ts";
 import { createMemoryBus } from "../dbus/memory-bus.ts";
 import { text } from "../dbus/objects.ts";
 import { openCups, type CupsOptions } from "./cups.ts";
@@ -344,10 +344,41 @@ test("a desktop follows what is printed only while CUPS runs, and hears of one t
   expect(existsSync(join(home, "config"))).toBeFalse();
 });
 
-test("a computer without CUPS has no printing", async () => {
+test("where CUPS does not run printing can be switched on, and a PDF saved", async () => {
   const { host } = open({ socket: join(home, "nothing.sock") });
   await Bun.sleep(100);
-  expect(host.read()).toBeNull();
+  expect(host.read()).toMatchObject({ printers: [], jobs: [], isOff: true });
+  const calls: unknown[] = [];
+  let refusal: string | null = null;
+  const manager = (member: string, signature: string) => ({
+    in: signature,
+    out: "",
+    call(args: readonly unknown[]) {
+      if (refusal) throw new DBusError(refusal, "No");
+      calls.push([member, ...args]);
+      return undefined;
+    },
+  });
+  await daemon.own("org.freedesktop.systemd1");
+  daemon.serve("/org/freedesktop/systemd1", [
+    {
+      name: "org.freedesktop.systemd1.Manager",
+      methods: {
+        EnableUnitFiles: manager("EnableUnitFiles", "asbb"),
+        Reload: manager("Reload", ""),
+        StartUnit: manager("StartUnit", "ss"),
+      },
+    },
+  ]);
+  await host.switchOn();
+  expect(calls).toEqual([
+    ["EnableUnitFiles", ["cups.socket", "avahi-daemon.service"], false, false],
+    ["Reload"],
+    ["StartUnit", "cups.socket", "replace"],
+    ["StartUnit", "avahi-daemon.service", "replace"],
+  ]);
+  refusal = "org.freedesktop.DBus.Error.AccessDenied";
+  expect(await host.switchOn().catch(String)).toContain("It stays off");
 });
 
 test("whether CUPS runs is systemd's to say", async () => {

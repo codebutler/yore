@@ -104,7 +104,12 @@ export function verbsOf(kind: NearbyKindId, thing: NearbyThing | null) {
 }
 
 /** What stands where the list would, while nothing is in it. */
-export function nothingOf({ id, radio, why }: NearbyKind): readonly [string, string] {
+export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [string, string] {
+  if (id === "printer" && isOff)
+    return [
+      "Printing is switched off.",
+      "CUPS prints and Avahi finds printers. Both are installed, and do not run on this computer.",
+    ];
   if (id === "printer")
     return [
       why === null ? "No printer is there yet." : "Printers cannot be looked for.",
@@ -124,6 +129,7 @@ export function nothingOf({ id, radio, why }: NearbyKind): readonly [string, str
 /** The line at the bottom: what the picked thing waits for, else how the
  *  search goes. */
 export function statusOf(kind: NearbyKind, picked: NearbyThing | null): string {
+  if (kind.isOff) return "Printing is switched off";
   if (kind.why !== null) return kind.why;
   if (kind.id === "printer") {
     const found = kind.things.filter((each) => each.state === "new").length;

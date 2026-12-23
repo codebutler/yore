@@ -514,6 +514,42 @@ function chooserView(cx: ViewCx) {
         .textAlign("center")
         .bindText(computed(() => nothing.get()[1])),
     ]);
+  // What does not run is switched on from here, also while printers of before
+  // are in the list.
+  const isSwitching = signal(false);
+  const staysOff = signal<string | null>(null);
+  const isOff = computed(() => shown.get()?.isOff ?? false);
+  const offer = new Box()
+    .flexCol()
+    .items("center")
+    .gap(8)
+    .p(10)
+    .flexNone()
+    .bindVisible(isOff)
+    .children([
+      new Text()
+        .size(14)
+        .foreground(danger())
+        .role("status")
+        .bindVisible(computed(() => staysOff.get() !== null))
+        .bindText(computed(() => staysOff.get() ?? "")),
+      new Button("Switch On Printing…")
+        .bindEnabled(computed(() => !isSwitching.get()))
+        .onClick(() => {
+          const kind = kindId.get();
+          if (!kind) return;
+          isSwitching.set(true);
+          staysOff.set(null);
+          nearby
+            .switchOn(kind)
+            .catch((error: unknown) => {
+              staysOff.set(error instanceof Error ? error.message : String(error));
+            })
+            .finally(() => {
+              isSwitching.set(false);
+            });
+        }),
+    ]);
   const main = new Box()
     .flexCol()
     .grow()
@@ -528,6 +564,7 @@ function chooserView(cx: ViewCx) {
         .bindText(computed(() => (shown.get() ? KINDS[kindOf(shown.get())].ask : ""))),
       list.bindVisible(computed(() => !isEmpty.get())),
       none,
+      offer,
       card,
     ])
     .onKeyStroke((sample) =>

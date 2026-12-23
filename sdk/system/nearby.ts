@@ -87,6 +87,8 @@ export interface NearbyKind {
   readonly radio: { readonly on: boolean } | null;
   /** Why the radio could not be switched, or nothing can be found. */
   readonly why: string | null;
+  /** What finds them does not run, and can be switched on. */
+  readonly isOff: boolean;
   readonly things: readonly NearbyThing[];
 }
 
@@ -113,6 +115,9 @@ export interface Nearby {
   disconnect(kind: NearbyKindId, id: string): void;
   forget(kind: NearbyKindId, id: string): void;
   setRadio(kind: NearbyKindId, on: boolean): void;
+  /** Switches on what a kind needs, where it is off; the system may ask for a
+   *  password. Rejects with why it stays off. */
+  switchOn(kind: NearbyKindId): Promise<void>;
 }
 
 export { plainName };
@@ -361,6 +366,7 @@ export function openNearby(
       id,
       radio: on === null ? null : { on },
       why: on === null ? null : (radioWhy.get(radioOf(id)) ?? null),
+      isOff: false,
       things: [...found, ...(on === false ? [] : missed(id, found))].sort(inOrder).map((each) => {
         // The same object while nothing about it changed: its row stays.
         const thing = withTry(id, each);
@@ -415,6 +421,7 @@ export function openNearby(
           ...prints.found.map(newPrinterOf),
         ]),
         why: prints.why,
+        isOff: prints.isOff,
       });
     before = now;
     return kinds;
@@ -663,6 +670,9 @@ export function openNearby(
     forget(kind, id) {
       const by = { wifi: network, sound: bluetooth, input: bluetooth };
       act(kind, id, kind === "printer" ? printing?.remove(id) : by[kind]?.forget(id));
+    },
+    async switchOn(kind) {
+      if (kind === "printer") await printing?.switchOn();
     },
     setRadio(kind, on) {
       const radio = radioOf(kind);

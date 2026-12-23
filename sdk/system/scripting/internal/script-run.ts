@@ -3,8 +3,7 @@
 // the program's text is read (sdk/wren/droplets.ts for a script,
 // sdk/wren/runtime/made-app.ts for an app), so no way of launching those two
 // goes round it. An app that runs scripts of its own from files has to ask it
-// too: Buzz, whose Scripts folder has the whole library, is the next one, and
-// does not yet. Slide's button scripts and a web page's have no desktop
+// too, as Buzz does for its Scripts folder (apps/buzz/scripts/index.ts). Slide's button scripts and a web page's have no desktop
 // library, and are not asked about. A program written or made on
 // this computer starts with no question; any other is asked about the first
 // time, and the answer is kept with the user's other script permissions

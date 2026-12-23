@@ -8,6 +8,9 @@ to wait before they start.
 - The list shows every available screen saver, each with a checkbox.
 - Check the ones you want included. When the desktop goes idle, one is
   chosen from the savers you've enabled.
+- A saver made in Wrench that may not have been written on this computer asks
+  before it may run, when you tick or preview it. Until you allow it, another
+  saver plays in its place.
 - Click a row to select it as the preview target.
 
 ## Idle time

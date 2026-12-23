@@ -132,3 +132,37 @@ test("a copy that was whole gets its name, or one beside it", async () => {
   expect(await (await vfs.readBlob("/Home/Documents/w.txt")).text()).toBe("whole");
   expect(local.has(NOTES)).toBe(false);
 });
+
+test("a part on a disk that is not there now is looked for again", async () => {
+  const part = `/Disk/.copy-${crypto.randomUUID()}`;
+  local.set(NOTES, JSON.stringify([{ part, path: "/Disk/a.bin", size: 5 }]));
+  await nextStart().catch(() => {});
+  expect(local.has(NOTES)).toBe(true);
+  const removed: string[] = [];
+  const disk: BackendFs = {
+    list: () => fixturePromise(() => []),
+    stat: (sub) =>
+      fixturePromise(() =>
+        sub === "/"
+          ? { id: "root", name: "Disk", type: "folder", path: "/" }
+          : { ...file, size: 3 },
+      ),
+    remove: (sub) => fixturePromise(() => void removed.push(sub)),
+  };
+  vfs.mount("/Disk", disk, {});
+  await nextStart();
+  expect(removed).toHaveLength(1);
+  expect(local.has(NOTES)).toBe(false);
+});
+
+test("a copy that was put over an old file leaves no second one", async () => {
+  await vfs.write("/Home/Documents/a.bin", { type: "file", blob: new Blob(["old"]) });
+  const { beginCopy } = await import("./unfinished-copies.ts");
+  const copy = beginCopy("/Home/Documents", "/Home/Documents/a.bin", 5);
+  await vfs.write(copy.part, { type: "file", blob: new Blob(["whole"]), size: 5 });
+  copy.placed();
+  await nextStart();
+  expect(await parts()).toEqual([]);
+  expect((await names()).filter((name) => name.startsWith("a"))).toEqual(["a.bin"]);
+  expect(local.has(NOTES)).toBe(false);
+});

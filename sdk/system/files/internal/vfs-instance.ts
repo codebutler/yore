@@ -1091,7 +1091,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     source: PieceSource,
   ): Promise<FileEntry> {
     const { size } = source;
-    const { part: staging, over } = beginCopy(dirname(dstPath), dstPath, size);
+    const { part: staging, placed, over } = beginCopy(dirname(dstPath), dstPath, size);
     const mime = typeof payload.mime === "string" ? payload.mime : undefined;
     const writer = await openWrite(staging, { mime, deferPersistence: true }).catch(
       async (error: unknown) => {
@@ -1119,6 +1119,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       if (await stat(dstPath)) {
         // It stays the file it was, with its history.
         const entry = await write(dstPath, { ...payload, blob: await readBlob(staging) });
+        placed();
         await remove(staging);
         return entry;
       }

@@ -12,13 +12,15 @@ import {
 import type { FileEntry } from "./entries.ts";
 
 const NOTES = "yore.files.copying";
+/** Older notes than these are given up: their disk may never come again. */
+const MOST_NOTES = 50;
 const OURS = /\/\.copy-[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 
 /** Where a copy to `path` is while it is made. */
 interface Copy {
   readonly part: string;
   readonly path: string;
-  /** How long all of it is. */
+  /** How long all of it is; -1 when it is in its place already. */
   readonly size: number;
 }
 /** Those being made now. */
@@ -50,18 +52,26 @@ const forget = (part: string) => {
   keep(readNotes().filter((note) => note.part !== part));
 };
 
-/** Notes a copy to `path` in `folder`, before anything of it is there. `over`
- *  says that it is done with, and whether nothing is left of its part. */
+/** Notes a copy to `path` in `folder`, before anything of it is there. `placed`
+ *  says that its part is no longer needed; `over`, that it is done with, and
+ *  whether nothing is left of its part. */
 export function beginCopy(
   folder: string,
   path: string,
   size: number,
-): { readonly part: string; readonly over: (isGone: boolean) => void } {
+): {
+  readonly part: string;
+  readonly placed: () => void;
+  readonly over: (isGone: boolean) => void;
+} {
   const part = `${folder === "/" ? "" : folder}/.copy-${crypto.randomUUID()}`;
   underWay.add(part);
-  keep([...readNotes(), { part, path, size }]);
+  keep([...readNotes(), { part, path, size }].slice(-MOST_NOTES));
   return {
     part,
+    placed() {
+      keep(readNotes().map((note) => (note.part === part ? { ...note, size: -1 } : note)));
+    },
     over(isGone) {
       underWay.delete(part);
       if (isGone) forget(part);
@@ -92,6 +102,8 @@ export async function endCopies(files: CopyFiles): Promise<void> {
         await files.patch(part, { versioning: true });
         await files.renameById(there.id, { name, overwrite: false });
       } else if (there) await files.remove(part);
+      // Its disk may not be there at all now.
+      else if (!(await files.stat(part.slice(0, part.lastIndexOf("/")) || "/"))) continue;
       forget(part);
     } catch (error) {
       errors.push(error);

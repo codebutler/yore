@@ -221,3 +221,25 @@ for (const response of [null, undefined, {}, { choices: [] }, { choices: [{}] }]
     }
   });
 }
+
+test("what a tool read is in the log only when it is asked for", async () => {
+  for (const logResults of [false, true]) {
+    const said: unknown[] = [];
+    const { execToolCall } = recorder(() => "a secret note");
+    const answers = [JSON.stringify([{ name: "open_app", arguments: { app: "calc" } }]), "[]"];
+    await runGrammarToolTurn(
+      "P",
+      [],
+      {
+        engine: mockEngine(answers.map((content) => ({ content }))),
+        execToolCall,
+        specs: SPECS,
+        log: (...words) => said.push(...words),
+        logResults,
+      },
+      signal(),
+    );
+    expect(JSON.stringify(said).includes("a secret note")).toBe(logResults);
+    expect(JSON.stringify(said)).toContain("open_app");
+  }
+});

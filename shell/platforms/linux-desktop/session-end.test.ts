@@ -171,7 +171,7 @@ test("nothing closes while the user would rather wait for what stands against it
 
 test("the session goes on when the system refuses", async () => {
   const { end, log } = setUp([], { refused: true });
-  await expect(end.ask("shutdown")).rejects.toThrow("Not authorized");
+  expect(await end.ask("shutdown").catch(String)).toContain("Not authorized");
   expect(log).toEqual(["clear shutdown", "shutdown"]);
   expect(end.ending()).toBe(false);
 });

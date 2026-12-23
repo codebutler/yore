@@ -72,5 +72,5 @@ export const askDespite = (
           blockers.map(({ who, why }) => (why ? `${who}: ${why}` : who)).join("\n"),
         ).preWrap(),
       )
-      .child(new Text("What they are doing may be damaged if you go on.")),
+      .child(new Text("What is being done there may be damaged if you go on.")),
   );

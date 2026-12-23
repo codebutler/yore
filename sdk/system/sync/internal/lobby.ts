@@ -351,9 +351,9 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     // Whoever has got a file whole is known to have had it (`had` in engine.ts),
     // so a piece that goes nowhere is a failure.
     sendChunk: async (bytes, meta, peerId) => {
-      if (peerId !== undefined && !known(peerId))
+      if (!known(peerId))
         throw new YoreError("The other computer is not proven any more", "EUNPROVEN");
-      await toKnown(peerId, (to) => sendChunkRaw(bytes, to, meta));
+      await sendChunkRaw(bytes, peerId, meta);
     },
     sendChg: (payload, peerId) => toKnown(peerId, (to) => sendChg(payload, to)),
     sendAck: (payload, peerId) => toKnown(peerId, (to) => sendAck(payload, to)),

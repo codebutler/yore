@@ -48,7 +48,7 @@ export interface ProgramWatch {
   /** A program that will show a window was asked to start. The answer ends
    *  that by itself: it could not start. */
   starting(launch: AppLaunch): () => void;
-  /** A window of program `id` opened. */
+  /** A window of program `id` opened: its first start still waiting ends. */
   opened(id: string): void;
   ended(
     entry: DesktopEntry,
@@ -82,7 +82,10 @@ export function createProgramWatch(options: ProgramWatchOptions): ProgramWatch {
       launches.add(own);
       return own.end;
     },
-    opened: endOf,
+    // Each start shows a window of its own: this is the first one's.
+    opened(id) {
+      [...launches].find((each) => each.id === id)?.end();
+    },
     ended(entry, id, exit, { own, again }) {
       // One already running took what it was given, and this one left.
       endOf(id);

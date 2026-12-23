@@ -41,6 +41,17 @@ test("a program is starting until it has a window, or is gone", () => {
   expect(shown).toEqual([]);
 });
 
+test("each window ends one start of its program", () => {
+  const { watch: programs, shown } = watch();
+  programs.starting({ id: "text", label: "One" });
+  programs.starting({ id: "text", label: "Two" });
+  programs.opened("text");
+  expect(shown).toEqual(["Two"]);
+  programs.opened("text");
+  expect(shown).toEqual([]);
+  programs.dispose();
+});
+
 test("the user is told of a program that ended by itself, and why", () => {
   const { watch: programs, told, kill, endSession } = watch();
   programs.ended(entry, "filer", { code: null, signal: "SIGKILL" }, how);

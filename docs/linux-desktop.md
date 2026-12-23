@@ -126,6 +126,11 @@ leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 `Desktop/Home` does), and code that gives files to others must pass it by
 (`throughLink`, `sdk/system/files/links.ts`).
 
+Filer, the file picker and the desktop show a file's content as its icon. The
+pictures are drawn by the native library in a worker of each process
+(`sdk/platform/native/thumbnails.ts`), and are not kept: the freedesktop cache
+(`~/.cache/thumbnails`) is neither read nor written.
+
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
 
@@ -204,8 +209,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 ## Not there yet
 
-- Video in Yore's own player (there is no decoder bound; it says so), the apps
-  in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
+- Video in Yore's own player (there is no decoder bound; it says so), a movie's
+  thumbnail, the apps in `NOT_ON_LINUX`, and a screen reader's view of Yore's
+  windows (AT-SPI).
 - `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
 - A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not

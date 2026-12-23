@@ -9,7 +9,12 @@ import { join } from "node:path";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import { mainEntrySource, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
-import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import {
+  loadBindings,
+  packageRows,
+  reachedBindings,
+  SERVICE_BINDINGS,
+} from "./service-bindings.ts";
 
 const FIXTURES = "scripts/native/scriptc/standalone/fixtures";
 const named = (rows: readonly { binding: string }[]) =>
@@ -36,6 +41,15 @@ test("Viewer is given the PDF engine and the workers it runs in, and Glyphs is n
   expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
     "pdf.ts",
   );
+});
+
+test("Filer is given the thumbnail engine and the workers it draws in", async () => {
+  const filer = named(await reachedBindings("apps/filer/manifest.ts", SERVICE_BINDINGS));
+  expect(filer).toContain("thumbnails.ts");
+  expect(filer).toContain("workers.ts");
+  // On Linux every dialog's picker shows files' icons too.
+  const linux = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux: true });
+  expect(named(await reachedBindings("apps/text/manifest.ts", linux))).toContain("thumbnails.ts");
 });
 
 test("an app that speaks is given speech", async () => {

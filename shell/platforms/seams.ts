@@ -958,7 +958,7 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindPdfExportHost",
@@ -1070,14 +1070,15 @@ export const SEAMS = [
   {
     seam: "bindThumbnailEngine",
     module: "sdk/platform/thumbnails.ts",
+    // A packaged app whose code shows files' icons gets the native library's
+    // (macos-app/services/thumbnails.ts, chosen by the build).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-thumbnails.ts"],
-    unbound: PROBED,
+    adapters: ["shell/bootstrap-thumbnails.ts", LINUX_DESKTOP],
   },
   {
     seam: "bindWasmHost",

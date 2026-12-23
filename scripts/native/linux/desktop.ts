@@ -46,10 +46,13 @@ import {
 } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
 import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import { createNativeThumbnails } from "../../../sdk/platform/native/thumbnails.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativeWorkerHost } from "../../../sdk/platform/native/worker-host.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { bindPdfEngine } from "../../../sdk/platform/pdf.ts";
+import { createPdfiumEngine } from "../../../sdk/platform/pdfium/engine.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
@@ -61,6 +64,7 @@ import { bindSessionHost, type SessionAction } from "../../../sdk/platform/sessi
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
+import { bindThumbnailEngine } from "../../../sdk/platform/thumbnails.ts";
 import { bindWasmHost } from "../../../sdk/platform/wasm.ts";
 import { bindWorkerHost } from "../../../sdk/platform/worker-host.ts";
 import {
@@ -348,6 +352,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
     push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
+    // The desktop folder's icons show their files' content.
+    const thumbnails = createNativeThumbnails(options.library);
+    push(() => thumbnails.dispose());
+    push(bindThumbnailEngine(thumbnails.engine));
+    const pdf = createPdfiumEngine();
+    push(() => pdf.dispose());
+    push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
     let surfaces: ClientSurfaces | null = null;

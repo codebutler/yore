@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { required } from "../../std/testing/required.ts";
+import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
+import type { SkiaApi } from "../renderer/skia-api.ts";
+import { bindWorkerHost } from "../worker-host.ts";
+import { createNativeSkia } from "./skia/ffi.ts";
+import { drawThumbnail } from "./thumbnail-drawing.ts";
+import { createNativeThumbnails } from "./thumbnails.ts";
+import { nativeWorkerHost } from "./worker-host.ts";
+
+const library = process.env["YORE_SKIA_FFI_LIBRARY"];
+
+/** A PNG whose left half is red and right half blue. */
+function halves(kit: SkiaApi, width: number, height: number): Uint8Array<ArrayBuffer> {
+  const surface = required(kit.MakeSurface(width, height), "a surface");
+  const paint = new kit.Paint();
+  try {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.Color(255, 0, 0));
+    paint.setColor(kit.Color(0, 0, 255));
+    canvas.drawRect(kit.XYWHRect(width / 2, 0, width / 2, height), paint);
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      return new Uint8Array(required(image.encodeToBytes(), "a PNG"));
+    } finally {
+      image.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+  }
+}
+
+const at = (pixels: CanvasPixels, x: number, y: number) =>
+  Array.from(pixels.data.slice((y * pixels.width + x) * 4, (y * pixels.width + x) * 4 + 4));
+
+function checkDrawing(kit: SkiaApi): void {
+  const large = required(
+    drawThumbnail(kit, { kind: "image", bytes: halves(kit, 640, 320) }, 48),
+    "a picture",
+  );
+  expect([large.width, large.height]).toEqual([48, 24]);
+  expect(at(large, 10, 12)).toEqual([255, 0, 0, 255]);
+  expect(at(large, 40, 12)).toEqual([0, 0, 255, 255]);
+  // Its frame, over the picture's own edge.
+  expect(at(large, 0, 12)).not.toEqual([255, 0, 0, 255]);
+
+  // Pixel art is enlarged block by block: the colours stay apart.
+  const small = required(
+    drawThumbnail(kit, { kind: "image", bytes: halves(kit, 4, 4) }, 32),
+    "a small picture",
+  );
+  expect([small.width, small.height]).toEqual([32, 32]);
+  expect(at(small, 15, 16)).toEqual([255, 0, 0, 255]);
+  expect(at(small, 16, 16)).toEqual([0, 0, 255, 255]);
+
+  const text = required(drawThumbnail(kit, { kind: "text", lines: ["Title"] }, 64), "a text");
+  expect([text.width, text.height]).toEqual([49, 64]);
+  expect(at(text, 24, 50)).toEqual([255, 255, 255, 255]);
+  expect(at(text, 7, 7)[0]).toBeLessThan(120);
+
+  const data = new Uint8ClampedArray(8 * 16 * 4).fill(0);
+  const page = required(
+    drawThumbnail(kit, { kind: "page", pixels: { width: 8, height: 16, data } }, 32),
+    "a page",
+  );
+  expect([page.width, page.height]).toEqual([16, 32]);
+  // What the page left open is paper.
+  expect(at(page, 8, 16)).toEqual([255, 255, 255, 255]);
+
+  expect(
+    drawThumbnail(kit, { kind: "image", bytes: new TextEncoder().encode("no picture") }, 48),
+  ).toBeNull();
+}
+
+test("Skia draws a picture, a page and a text as thumbnails", async () => {
+  checkDrawing(
+    await init({
+      locateFile: (name) =>
+        fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+    }),
+  );
+});
+
+test.skipIf(!library)("the native library draws them in a worker", async () => {
+  const path = required(library, "the native library");
+  const native = createNativeSkia(path);
+  checkDrawing(native.kit);
+  const release = bindWorkerHost(nativeWorkerHost);
+  const thumbnails = createNativeThumbnails(path);
+  const { engine } = thumbnails;
+  try {
+    const bytes = new Blob([halves(native.kit, 640, 320)]);
+    const picture = required(await engine.render({ kind: "image", bytes }, 48), "a picture");
+    expect(at(picture, 10, 12)).toEqual([255, 0, 0, 255]);
+    expect(await engine.render({ kind: "image", bytes: new Blob(["no picture"]) }, 48)).toBeNull();
+    expect(await engine.render({ kind: "video", bytes: new Blob([]) }, 48)).toBeNull();
+  } finally {
+    await thumbnails.dispose();
+    await release();
+  }
+});

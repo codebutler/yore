@@ -179,6 +179,17 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // app that reaches the seam needs the workers binding too.
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
+  // Files' icons show their content, drawn by the native library in a worker.
+  { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/thumbnails.ts`, bunOnly: true },
+  // So do those in the picker the Linux root gives every dialog.
+  ...["workers", "pdf", "thumbnails"].map(
+    (name): ServiceBinding => ({
+      service: "sdk/system/dialog/internal/file-picker.ts",
+      binding: `${SERVICES}/${name}.ts`,
+      linuxOnly: true,
+    }),
+  ),
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

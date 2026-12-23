@@ -39,6 +39,8 @@ test("without one, a file is read from the disk and other bytes from memory", as
       expect(read(500, 3)).toEqual(bytes.slice(500, 503));
       expect(read(998, 9)).toEqual(bytes.slice(998));
     }
+    const part = await createBlobSpanReader((await openAsBlob(path)).slice(100, 200));
+    expect(part(0, 3)).toEqual(bytes.slice(100, 103));
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

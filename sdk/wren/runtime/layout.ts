@@ -222,6 +222,38 @@ export function axisAnchors(props: Readonly<Record<string, PropValue>>): {
   };
 }
 
+/** What `leadControl` reads of a control. */
+export interface LeadCandidate {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly props: Readonly<Record<string, PropValue>>;
+}
+
+/** The control a surface (a UserControl's, a list row's) takes its size
+ *  from, or null. That is its only top-level control, when it sits in the
+ *  top-left corner, hugs its content on some axis and, where it fills, was
+ *  drawn as wide or tall as the surface. It is laid out in flow, so the
+ *  surface that hugs is as tall as its text makes it; every other control is
+ *  placed, and a surface of placed controls has only its designed size.
+ *  `modes` are the axes as the control really lays them out. */
+export function leadControl<C extends LeadCandidate>(
+  top: readonly C[],
+  frame: { readonly width: number; readonly height: number },
+  modes: (control: C) => ControlModes,
+): C | null {
+  const only = top.length === 1 ? top[0] : undefined;
+  if (!only || only.x !== 0 || only.y !== 0) return null;
+  const anchors = axisAnchors(only.props);
+  if (anchors.horizontal !== "start" || anchors.vertical !== "start") return null;
+  const { width, height } = modes(only);
+  if (width !== "hug" && height !== "hug") return null;
+  if (width === "fill" && only.width !== frame.width) return null;
+  if (height === "fill" && only.height !== frame.height) return null;
+  return only;
+}
+
 /** Every pin combination, for the Anchor dropdown (the common ones first). */
 export const ANCHOR_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [
   ["top left", "Top, Left"],

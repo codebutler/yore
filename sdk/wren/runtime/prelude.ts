@@ -92,7 +92,7 @@ import {
   rowBuilderName,
 } from "./control-source.ts";
 import { CONTAINER_DESIGN, containerNames } from "./controls/catalog.ts";
-import { codeProperties } from "./controls/code-properties.ts";
+import { codeProperties, partTakesFormula } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
@@ -335,11 +335,13 @@ export interface BootBinding {
   /** The row's default: what the property shows while the formula's chain
    *  passes through null (F16 § 5.3), or a two-way row has no cell. */
   readonly default: PropValue;
+  /** The control is a UserControl: the setter is its class's own, which
+   *  takes each value rather than a signal. */
+  readonly part?: true;
 }
 
 /** A form's bindings, from its controls' `binds`: a row whose widget has a
- *  setter of that name (a UserControl's rows, which have none here, are
- *  left out — the designer reports them). */
+ *  setter of that name, or a UserControl's own property. */
 export function formBindings(controls: readonly PreludeControl[]): BootBinding[] {
   // A Repeater's template controls bind per row (formRepeaters), not here.
   const under = templateMap(controls);
@@ -404,9 +406,8 @@ function rowFallback(row: DesignRow): PropValue {
 }
 
 /** The bound rows of `controls`, labelled by `name(c)`: a row whose widget
- *  has a setter of that name (a UserControl's rows, which have none here,
- *  are left out — the designer reports them; a Repeater's own Items and
- *  Selected are not widget rows either: formRepeaters carries them). */
+ *  has a setter of that name, or a UserControl's own property (a Repeater's
+ *  Items and Selected are not widget rows: formRepeaters carries them). */
 function bindingsOf(
   controls: readonly PreludeControl[],
   name: (c: PreludeControl) => string,
@@ -415,7 +416,25 @@ function bindingsOf(
   for (const c of controls) {
     const design = DESIGNER_CONTROLS.find((d) => d.widget === c.type);
     for (const [key, bind] of Object.entries(c.binds ?? {})) {
-      const row = design?.rows.find((r) => r.key === key);
+      if (!design) {
+        // A UserControl's own property: its class's setter, called with
+        // each value.
+        if (!bind.twoWay && partTakesFormula(key))
+          out.push({
+            id: c.id,
+            key,
+            control: name(c),
+            setter: key,
+            label: `${name(c)}.${key}`,
+            formula: bind.formula,
+            twoWay: false,
+            // What it had before (WrenchBind_.part_).
+            default: null,
+            part: true,
+          });
+        continue;
+      }
+      const row = design.rows.find((r) => r.key === key);
       if (!row?.setter) continue;
       out.push({
         id: c.id,
@@ -1329,6 +1348,17 @@ class WrenchBind_ {
     pulse_(fid, pulse)
     return v == null ? default : v
   }
+  // A UserControl's bound property: its class's setter runs with each
+  // value, and with what the property held before while the formula gives
+  // null. What the getter and setter read is their own business, so only
+  // the formula is followed.
+  static part_(part, get, formula, label, fid, pulse, set) {
+    var was = Signal.untrack { get.call(part) }
+    Signal.effect {
+      var value = read_(formula, was, label, fid, pulse)
+      Signal.untrack { set.call(part, value) }
+    }
+  }
   // A formula's result in a row value (a spec's @wren-formula with a
   // target): text, numbers and widgets (a table cell may hold one) as they
   // are, null as "", anything else as its text.
@@ -1851,6 +1881,8 @@ function bindingLine(target: string, b: BootBinding): string {
   const label = wrenString(b.label);
   const fallback = wrenLiteral(b.default);
   const pulse = `[${wrenString(b.id)}, ${wrenString(b.key)}]`;
+  if (b.part)
+    return `WrenchBind_.part_(${target}, Fn.new {|part| part.${b.setter} }, Fn.new { ${b.formula} }, ${label}, fid_, ${pulse}, Fn.new {|part, value| part.${b.setter} = value })`;
   if (!b.twoWay)
     return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_, ${pulse}) }, ${label})`;
   const stem = `${defined(b.setter[0], "required b.setter[0]").toUpperCase()}${b.setter.slice(1)}`;

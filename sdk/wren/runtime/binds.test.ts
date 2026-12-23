@@ -14,9 +14,10 @@ import {
   serializeForm,
   setBind,
   setCode,
+  setFormProp,
   type WindowDoc,
 } from "./form-model.ts";
-import { blankProject, replaceForm } from "./project-model.ts";
+import { addUserControl, blankProject, replaceForm } from "./project-model.ts";
 import { addCommand } from "./command-model.ts";
 import { parseFormRecord as reread } from "./form-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
@@ -239,5 +240,87 @@ describe("a command's rows", () => {
     expect(() =>
       reread(withCommand({ checked: { formula: "done", twoWay: true } }) as never),
     ).toThrow("binds one way only");
+  });
+});
+
+describe("a UserControl's rows", () => {
+  /** A Badge: `caption` forwarded to its label, `scores` a list its code takes. */
+  const withBadge = (binds: Record<string, string>) => {
+    const { project, id } = addUserControl(blankProject());
+    let unit = setFormProp(project.userControls[0].doc, "name", "Badge");
+    unit = addControl(unit, "Text", { rect: { x: 0, y: 0 }, id: "c_text", name: "words" }).doc;
+    unit = setFormProp(unit, "exposed", [{ name: "caption", control: "c_text", prop: "text" }]);
+    unit = setCode(
+      unit,
+      `class Badge is UserControl {
+  scores { _scores }
+  scores=(list as List(of Num) or Null) {
+    _scores = list
+    System.print("scores %(list)")
+  }
+}
+`,
+    );
+    let doc = fixture();
+    const placed = { ...project, userControls: [{ id, doc: unit }] };
+    doc = {
+      ...doc,
+      controls: [
+        ...doc.controls,
+        {
+          id: "c_badge",
+          type: "Badge",
+          name: "badge",
+          x: 10,
+          y: 80,
+          width: 100,
+          height: 30,
+          tabIndex: 2,
+          props: { caption: "none" },
+          binds: Object.fromEntries(Object.entries(binds).map(([k, formula]) => [k, { formula }])),
+        },
+      ],
+    };
+    return replaceForm(
+      placed,
+      "f_1",
+      setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n'),
+    );
+  };
+
+  test("a forwarded and a code property each follow a formula; null gives back what it was", async () => {
+    const run = await startRun(
+      wireByName(
+        withBadge({
+          caption: 'count.value > 9 ? null : "%(count.value) left"',
+          scores: "[count.value]",
+        }),
+      ),
+    );
+    const caption = async () => {
+      run.vm.reset();
+      await run.vm.interpret("System.print(Windows.Window1.badge.caption)");
+      return run.vm.output().trim();
+    };
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output()).toBe("scores [2]\n");
+      expect(await caption()).toBe("2 left");
+      await run.vm.interpret("Windows.Window1.count.set(3)");
+      expect(run.vm.output()).toContain("scores [3]");
+      expect(await caption()).toBe("3 left");
+      await run.vm.interpret("Windows.Window1.count.set(10)");
+      expect(await caption()).toBe("none");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      await run.vm.dispose();
+    }
+  });
+
+  test("where it is stays the form's: a bound Left is left out", async () => {
+    const { formBindings } = await import("./prelude.ts");
+    const controls = withBadge({ left: "count.value", visible: "done.value" }).forms[0].doc
+      .controls;
+    expect(formBindings(controls).map((b) => b.key)).toEqual(["visible"]);
   });
 });

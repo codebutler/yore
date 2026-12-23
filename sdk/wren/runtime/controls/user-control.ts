@@ -20,7 +20,7 @@ import {
 } from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
 import { paintControlPreview } from "../control-preview.ts";
-import { codeProperties } from "./code-properties.ts";
+import { PLACEMENT, codeProperties } from "./code-properties.ts";
 import { stateStyles } from "./state-styles.ts";
 import { containerWidget } from "./widget-control.ts";
 import {
@@ -39,23 +39,6 @@ export interface UserControlUnit {
   readonly id: string;
   readonly doc: WindowDoc;
 }
-
-/** The rows a placed UserControl has whatever it exposes: where it is, its
- *  size and its Tab place — what the form, not the UserControl, decides. */
-const PLACEMENT = new Set([
-  "name",
-  "tag",
-  "left",
-  "top",
-  "width",
-  "height",
-  "widthSizing",
-  "heightSizing",
-  "colSpan",
-  "tabIndex",
-  "visible",
-  "enabled",
-]);
 
 /** The id of the UserControl's own container its slot `name` is, or null. */
 export function slotControl(doc: WindowDoc, name: string): string | null {

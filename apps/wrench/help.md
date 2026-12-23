@@ -1021,6 +1021,14 @@ the UserControl's class, with its own controls and fields.
     The form's value is set through the setter when the program starts,
     before any Load. A designer preview receives their stored values as
     data; it does not call the setters.
+    A property of any other type (`posts=(list as List(of Post))`, one
+    object of the project) has a row that only a formula fills, as a list's
+    **Items** is.
+  - **Formulas:** each of these properties, and `visible`, `enabled` and
+    `tag`, can follow a formula like any control's row. While the formula
+    gives null the property is what it was before. In a list's row template,
+    `item` is the row's item: a `PostCard` with `post` ← `item` shows one
+    post per row.
   - **Raises** (a row of the surface): `Changed(value: num)`, one per line.
     `raise("Changed", {"value": 3})` in its code raises one. A placed one
     has an Events row for it, and its handler's `e` is a
@@ -1038,6 +1046,11 @@ the UserControl's class, with its own controls and fields.
     names, its handlers, its code reaches them as `nameText`, never
     through the UserControl. A container that has slots of its own (a
     TabbedPane) or lays its children out (a Row) cannot be a slot.
+- **As tall as its content.** Put one control in the surface's top-left
+  corner, usually a Box whose **Flow** is a row or column, and set its
+  **Height Sizing** to Hug. The UserControl is then as tall as that control
+  where a form places it with Hug, and so is a list's row whose template is
+  one control that hugs: each post in a list takes the lines its text needs.
 - **Its controls are its own.** Inside the UserControl's class they are
   members as on a form (`star1`, `this.score`). Code anywhere else cannot
   reach them: `food.star1` on a form is marked as an error

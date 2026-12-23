@@ -9,12 +9,12 @@ export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   [
     "net-web",
     async () => {
-      const [{ registerPageVmFactory }, { createVM }, bootstrap] = await Promise.all([
+      const [{ registerPageVmFactory }, { timedPageVm }, bootstrap] = await Promise.all([
         import("../sdk/system/web/render.ts"),
-        import("../sdk/wren/index.ts"),
+        import("../sdk/wren/page-vm.ts"),
         import("../sdk/system/web/internal/bootstrap.ts"),
       ]);
-      registerPageVmFactory(createVM);
+      registerPageVmFactory(timedPageVm());
       return bootstrap;
     },
   ],

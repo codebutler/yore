@@ -28,9 +28,10 @@ import {
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
 import { registerPageVmFactory, renderPage } from "../../sdk/system/web/render.ts";
-import { createVM } from "../../sdk/wren/index.ts";
+import { PAGE_FAILED } from "../../sdk/system/web/protocol.ts";
+import { timedPageVm } from "../../sdk/wren/page-vm.ts";
 
-registerPageVmFactory(createVM);
+registerPageVmFactory(timedPageVm());
 import { kvSnapshot } from "../../sdk/system/web/storage.ts";
 import { type TreeNode } from "../../sdk/gui/toolkit.ts";
 
@@ -609,7 +610,12 @@ export async function renderPreviewSource(
       onLog: (msg: string) => entries.push({ kind: "log", message: msg }),
     });
   } catch (e) {
-    console.warn("[spin] preview render failed:", e);
+    // What a visitor gets, never the source. A mistake found before the scripts
+    // ran has been reported already, with its line.
+    out = PAGE_FAILED;
+    const why = e instanceof Error ? e.message : String(e);
+    if (!entries.some((entry) => entry.kind === "error" && why.endsWith(entry.message)))
+      entries.push({ kind: "error", message: why });
   }
   return { html: out, entries };
 }

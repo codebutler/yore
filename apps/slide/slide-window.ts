@@ -1243,6 +1243,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         go: (index: number) => {
           gotoCard(index, false);
         },
+        parent: () => entry.win,
         count: stack.cards.length,
         current: () => stack.current,
       });

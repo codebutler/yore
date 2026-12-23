@@ -6,6 +6,7 @@ import type { RequestEntry } from "../request-log.ts";
 export interface WebStorageWorkerTransport {
   kvGet(key: string): Promise<unknown>;
   kvSet(key: string, value: unknown): Promise<void>;
+  kvKeep(writes: readonly (readonly [string, unknown])[]): Promise<void>;
   kvDelete(key: string): Promise<void>;
   kvClear(): Promise<void>;
   kvSnapshot(): Promise<Record<string, unknown>>;

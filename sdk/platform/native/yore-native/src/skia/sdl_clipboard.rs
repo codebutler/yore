@@ -2,6 +2,7 @@
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr;
+use std::sync::{Mutex, PoisonError};
 
 use super::bridge::{
     last_error_already_set, main_boundary, require, yore_skia_bytes_put, yore_skia_host_get,
@@ -55,11 +56,10 @@ pub unsafe extern "C" fn ys_host_clipboard_write(h: u32, text: *const u8, n: usi
             slice[n - 1] == 0 && !slice[..n - 1].contains(&0),
             "invalid clipboard text span",
         )?;
-        Ok(if unsafe { SDL_SetClipboardText(text.cast::<c_char>()) } {
-            1
-        } else {
-            0
-        })
+        if n == 1 {
+            return Ok(c_int::from(unsafe { SDL_SetClipboardText(c"".as_ptr()) }));
+        }
+        Ok(copy(vec![(TEXT, slice[..n - 1].to_vec())]))
     })
 }
 
@@ -94,34 +94,67 @@ pub extern "C" fn ys_host_clipboard_read_png(h: u32) -> u32 {
     clipboard_read_mime(h, c"image/png")
 }
 
-struct RichClipboard {
-    text: Vec<u8>,
-    html: Vec<u8>,
-}
+/// What plain text is asked for as: what SDL offers it as on each system.
+const TEXT: &[&CStr] = if cfg!(target_os = "linux") {
+    &[
+        c"text/plain;charset=utf-8",
+        c"text/plain",
+        c"TEXT",
+        c"UTF8_STRING",
+        c"STRING",
+    ]
+} else {
+    &[c"text/plain;charset=utf-8"]
+};
 
-unsafe extern "C" fn rich_clipboard_data(
+/// What was copied: each form of it, by the types it can be asked for as.
+type Copied = Vec<(&'static [&'static CStr], Vec<u8>)>;
+
+/// The last thing copied that SDL is done with. SDL takes a late word of an
+/// earlier program's copy for one after ours and lets go of ours, yet it is
+/// ours the desktop has and asks for: it is kept until the next one goes, by
+/// when nothing can be asked of it any more.
+static LET_GO: Mutex<Option<Box<Copied>>> = Mutex::new(None);
+
+unsafe extern "C" fn copied_data(
     userdata: *mut c_void,
     mime: *const c_char,
     size: *mut usize,
 ) -> *const c_void {
-    if userdata.is_null() || size.is_null() {
+    if userdata.is_null() || mime.is_null() || size.is_null() {
         return ptr::null();
     }
-    let content = unsafe { &*userdata.cast::<RichClipboard>() };
-    let is_html = !mime.is_null() && unsafe { CStr::from_ptr(mime) }.to_bytes() == b"text/html";
-    let bytes = if is_html {
-        &content.html
-    } else {
-        &content.text
+    let copied = unsafe { &*userdata.cast::<Copied>() };
+    let mime = unsafe { CStr::from_ptr(mime) };
+    let Some((_, data)) = copied.iter().find(|(types, _)| types.contains(&mime)) else {
+        return ptr::null();
     };
-    unsafe { *size = bytes.len() };
-    bytes.as_ptr().cast()
+    unsafe { *size = data.len() };
+    data.as_ptr().cast()
 }
 
-unsafe extern "C" fn rich_clipboard_cleanup(userdata: *mut c_void) {
+unsafe extern "C" fn copied_cleanup(userdata: *mut c_void) {
     if !userdata.is_null() {
-        unsafe { drop(Box::from_raw(userdata.cast::<RichClipboard>())) };
+        let copied = unsafe { Box::from_raw(userdata.cast::<Copied>()) };
+        *LET_GO.lock().unwrap_or_else(PoisonError::into_inner) = Some(copied);
     }
+}
+
+/// Puts `copied` on the clipboard: 1 when it is there, 0 when SDL refused.
+fn copy(copied: Copied) -> c_int {
+    let types: Vec<*const c_char> = copied
+        .iter()
+        .flat_map(|(types, _)| types.iter().map(|mime| mime.as_ptr()))
+        .collect();
+    c_int::from(unsafe {
+        SDL_SetClipboardData(
+            Some(copied_data),
+            Some(copied_cleanup),
+            Box::into_raw(Box::new(copied)).cast(),
+            types.as_ptr(),
+            types.len(),
+        )
+    })
 }
 
 /// # Safety
@@ -148,51 +181,14 @@ pub unsafe extern "C" fn ys_host_clipboard_write_rich(
             html_slice[m - 1] == 0 && !html_slice[..m - 1].contains(&0),
             "invalid clipboard HTML span",
         )?;
-        let content = Box::into_raw(Box::new(RichClipboard {
-            text: text_slice[..n - 1].to_vec(),
-            html: html_slice[..m - 1].to_vec(),
-        }))
-        .cast::<c_void>();
-        let types = [
-            c"text/plain;charset=utf-8".as_ptr(),
-            c"text/plain".as_ptr(),
-            c"text/html".as_ptr(),
-        ];
-        Ok(
-            if unsafe {
-                SDL_SetClipboardData(
-                    Some(rich_clipboard_data),
-                    Some(rich_clipboard_cleanup),
-                    content,
-                    types.as_ptr(),
-                    types.len(),
-                )
-            } {
-                1
-            } else {
-                0
-            },
-        )
+        Ok(copy(vec![
+            (
+                &[c"text/plain;charset=utf-8", c"text/plain"],
+                text_slice[..n - 1].to_vec(),
+            ),
+            (&[c"text/html"], html_slice[..m - 1].to_vec()),
+        ]))
     })
-}
-
-unsafe extern "C" fn png_clipboard_data(
-    userdata: *mut c_void,
-    _mime: *const c_char,
-    size: *mut usize,
-) -> *const c_void {
-    if userdata.is_null() || size.is_null() {
-        return ptr::null();
-    }
-    let bytes = unsafe { &*userdata.cast::<Vec<u8>>() };
-    unsafe { *size = bytes.len() };
-    bytes.as_ptr().cast()
-}
-
-unsafe extern "C" fn png_clipboard_cleanup(userdata: *mut c_void) {
-    if !userdata.is_null() {
-        unsafe { drop(Box::from_raw(userdata.cast::<Vec<u8>>())) };
-    }
 }
 
 /// # Safety
@@ -202,25 +198,44 @@ pub unsafe extern "C" fn ys_host_clipboard_write_png(h: u32, bytes: *const u8, n
     main_boundary(-1, || {
         live_host(h)?;
         require(!bytes.is_null() && n > 0, "empty clipboard PNG")?;
-        let data = Box::into_raw(Box::new(
+        Ok(copy(vec![(
+            &[c"image/png"],
             unsafe { std::slice::from_raw_parts(bytes, n) }.to_vec(),
-        ))
-        .cast::<c_void>();
-        let types = [c"image/png".as_ptr()];
-        Ok(
-            if unsafe {
-                SDL_SetClipboardData(
-                    Some(png_clipboard_data),
-                    Some(png_clipboard_cleanup),
-                    data,
-                    types.as_ptr(),
-                    types.len(),
-                )
-            } {
-                1
-            } else {
-                0
-            },
-        )
+        )]))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(copied: *mut c_void, mime: &CStr) -> Option<Vec<u8>> {
+        let mut size = 0;
+        let data = unsafe { copied_data(copied, mime.as_ptr(), &raw mut size) };
+        (!data.is_null())
+            .then(|| unsafe { std::slice::from_raw_parts(data.cast::<u8>(), size) }.to_vec())
+    }
+
+    #[test]
+    fn what_was_copied_is_given_though_sdl_let_go_of_it() {
+        let copied = |text: &str| -> *mut c_void {
+            Box::into_raw(Box::<Copied>::new(vec![
+                (TEXT, text.into()),
+                (&[c"text/html"], format!("<b>{text}</b>").into()),
+            ]))
+            .cast()
+        };
+        let first = copied("first");
+        assert_eq!(ask(first, c"text/plain;charset=utf-8").unwrap(), b"first");
+        assert_eq!(ask(first, c"text/html").unwrap(), b"<b>first</b>");
+        assert_eq!(ask(first, c"image/png"), None);
+
+        unsafe { copied_cleanup(first) };
+        let held = || LET_GO.lock().unwrap().as_ref().unwrap()[0].1.clone();
+        assert_eq!(held(), b"first");
+        assert_eq!(ask(first, c"text/plain;charset=utf-8").unwrap(), b"first");
+        // Only the last one: what is copied is not kept for good.
+        unsafe { copied_cleanup(copied("second")) };
+        assert_eq!(held(), b"second");
+    }
 }

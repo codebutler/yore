@@ -550,6 +550,59 @@ fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
     assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
 }
 
+fn set_keymap(server: &mut Server, wire: &mut Wire, keyboard: u32) {
+    let seat = server.state.keyboard.clone();
+    let text = seat.with_xkb_state(&mut server.state, |context| {
+        let xkb = context.xkb().lock().unwrap();
+        unsafe { xkb.keymap() }.get_as_string(smithay::input::keyboard::xkb::KEYMAP_FORMAT_TEXT_V1)
+    });
+    let mut keymap = memory(0);
+    keymap.write_all(text.as_bytes()).unwrap();
+    keymap.write_all(&[0]).unwrap();
+    let arguments = [Number(1), Number(text.len() as i32 + 1)];
+    wire.say_with(keyboard, 0, &arguments, &[keymap.as_fd()]);
+}
+
+#[test]
+fn a_menu_opens_in_answer_to_a_key_an_input_method_gave_back() {
+    const KEY: u16 = 3;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let heard = program.wire.id();
+    program.wire.say(program.seat, 1, &[Object(heard)]);
+    let (_, xdg, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    let mut method = Program::connect(&mut server);
+    let manager = method.wire.bind("zwp_virtual_keyboard_manager_v1");
+    let keyboard = method.wire.id();
+    let create = [Object(method.seat), Object(keyboard)];
+    method.wire.say(manager, 0, &create);
+    set_keymap(&mut server, &mut method.wire, keyboard);
+    let mut opened_by = |server: &mut Server, key: i32| {
+        method
+            .wire
+            .say(keyboard, 1, &[Number(0), Number(key), Number(1)]);
+        assert!(method.wire.is_answered(server));
+        program.wire.talk(server);
+        let last = program.wire.heard.iter().rev();
+        let serial = last
+            .into_iter()
+            .find(|event| event.object == heard && event.opcode == KEY)
+            .map(|event| event.number(0))
+            .unwrap();
+        let (_, menu_xdg) = program.xdg_surface();
+        let popup = program.popup(menu_xdg, xdg);
+        let grab = [Object(program.seat), Number(serial as i32)];
+        program.wire.say(popup, 1, &grab);
+        program.wire.talk(server);
+        !program.was_ended(popup)
+    };
+    // The user is holding one key, and never touched the other.
+    server.state.key(106, true, true);
+    assert!(opened_by(&mut server, 106));
+    assert!(!opened_by(&mut server, 30));
+}
+
 #[test]
 fn a_keymap_smaller_than_it_is_said_to_be_is_left_out() {
     const PAGE: i32 = 4096;
@@ -574,19 +627,7 @@ fn a_keymap_smaller_than_it_is_said_to_be_is_left_out() {
         .say_with(keyboard, 0, &[Number(1), Number(PAGE)], &[pipe.as_fd()]);
     assert!(program.wire.is_answered(&mut server));
     // A real one is taken: a key before it would end the client.
-    let seat = server.state.keyboard.clone();
-    let text = seat.with_xkb_state(&mut server.state, |context| {
-        let xkb = context.xkb().lock().unwrap();
-        unsafe { xkb.keymap() }.get_as_string(smithay::input::keyboard::xkb::KEYMAP_FORMAT_TEXT_V1)
-    });
-    let mut keymap = memory(0);
-    keymap.write_all(text.as_bytes()).unwrap();
-    keymap.write_all(&[0]).unwrap();
-    let size = Number(text.len() as i32 + 1);
-    let keymap = &[keymap.as_fd()];
-    program
-        .wire
-        .say_with(keyboard, 0, &[Number(1), size], keymap);
+    set_keymap(&mut server, &mut program.wire, keyboard);
     program
         .wire
         .say(keyboard, 1, &[Number(0), Number(30), Number(1)]);

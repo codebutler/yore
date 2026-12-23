@@ -299,6 +299,8 @@ pub struct State {
     input: VecDeque<(Serial, u32)>,
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
+    /// The last key that went to a client.
+    last_pressed: Option<u32>,
     /// A key that was not sent changed the modifiers: the program in front
     /// hears of them before the next that is.
     modifiers_unsent: bool,
@@ -463,6 +465,7 @@ impl Server {
             active: None,
             input: VecDeque::new(),
             pressed: HashSet::new(),
+            last_pressed: None,
             modifiers_unsent: false,
             cursor: None,
             pace,
@@ -718,6 +721,24 @@ impl State {
         self.input.push_back((serial, client));
     }
 
+    /// Hands on what a virtual keyboard does. An input method is given every key
+    /// first, and gives back by one what it has no use for: that is the user's
+    /// own input too, under the serials it goes on with.
+    fn typed_back(&mut self, evdev: u32, hand_on: impl FnOnce(&mut Self)) {
+        let focus = (self.pressed.contains(&evdev) || self.last_pressed == Some(evdev))
+            .then(|| self.keyboard.current_focus())
+            .flatten();
+        let before = SERIAL_COUNTER.next_serial();
+        hand_on(self);
+        let after = SERIAL_COUNTER.next_serial();
+        // One for each keyboard its program has.
+        let mut serial = u32::from(before).wrapping_add(1);
+        while focus.is_some() && serial != u32::from(after) {
+            self.sent_input(Serial::from(serial), focus.clone());
+            serial = serial.wrapping_add(1);
+        }
+    }
+
     /// Whether `serial` is input the user gave `surface`'s client just now. A
     /// program asks for the pointer, the keyboard or the front only in answer
     /// to that.
@@ -830,6 +851,9 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
         let modifiers = keyboard.modifier_state();
+        if forward && down {
+            self.last_pressed = Some(evdev);
+        }
         if forward {
             let focus = keyboard.current_focus();
             if std::mem::take(&mut self.modifiers_unsent)

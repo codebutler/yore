@@ -148,9 +148,7 @@ const LARGEST_KEYMAP: u32 = 4 << 20;
 /// time. It gets a copy; one that cannot be made is left out, as it leaves out
 /// one that makes no sense.
 fn check_keymap(
-    _: &ZwpVirtualKeyboardV1,
     request: zwp_virtual_keyboard_v1::Request,
-    _: &VirtualKeyboardUserData<State>,
 ) -> Option<zwp_virtual_keyboard_v1::Request> {
     use zwp_virtual_keyboard_v1::Request;
     let Request::Keymap { format, fd, size } = request else {
@@ -161,6 +159,35 @@ fn check_keymap(
         Err(error) => {
             eprintln!("[wayland] a virtual keyboard's keymap was not taken: {error}");
             None
+        }
+    }
+}
+
+impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        object: &ZwpVirtualKeyboardV1,
+        request: zwp_virtual_keyboard_v1::Request,
+        data: &VirtualKeyboardUserData<Self>,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let Some(request) = check_keymap(request) else {
+            return;
+        };
+        let key = match &request {
+            zwp_virtual_keyboard_v1::Request::Key { key, .. } => Some(*key),
+            _ => None,
+        };
+        let hand_on = |state: &mut Self| {
+            <VirtualKeyboardManagerState as Dispatch<_, _, Self>>::request(
+                state, client, object, request, data, display, init,
+            );
+        };
+        match key {
+            Some(key) => state.typed_back(key, hand_on),
+            None => hand_on(state),
         }
     }
 }
@@ -223,6 +250,5 @@ guarded!(ZwpTextInputV3, TextInputUserData => TextInputManagerState, check_text_
 delegate_global_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
 delegate_dispatch!(State: [ZwpTextInputManagerV3: ()] => TextInputManagerState);
 
-guarded!(ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self> => VirtualKeyboardManagerState, check_keymap);
 delegate_global_dispatch!(State: [ZwpVirtualKeyboardManagerV1: VirtualKeyboardManagerGlobalData] => VirtualKeyboardManagerState);
 delegate_dispatch!(State: [ZwpVirtualKeyboardManagerV1: ()] => VirtualKeyboardManagerState);

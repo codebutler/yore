@@ -1045,6 +1045,25 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const reported = new Set<string>();
   let classifying: Promise<void> = Promise.resolve();
 
+  // Folders on their way to another volume (and where they go), with what the
+  // host reported in them meanwhile. A document there is gone from its old
+  // place a moment before it is known at the new one: that is not its end.
+  const crossing = new Map<string, Set<string>>();
+
+  /** Runs `move`, and hears what was reported in `from` and `to` after it. */
+  async function whileCrossing<T>(from: string, to: string, move: () => Promise<T>): Promise<T> {
+    const meanwhile = new Set<string>();
+    crossing.set(from, meanwhile);
+    crossing.set(to, meanwhile);
+    try {
+      return await move();
+    } finally {
+      crossing.delete(from);
+      crossing.delete(to);
+      for (const path of meanwhile) diskChanged(path);
+    }
+  }
+
   function diskChanged(path: string): void {
     // (Neither a file being written nor what is in a copy being made.)
     if (path.includes(`/${REAL_WRITE_TEMP_PREFIX}`)) return;
@@ -1053,6 +1072,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     classifying = classifying
       .then(() => {
         reported.delete(path);
+        for (const [folder, meanwhile] of crossing)
+          if (path === folder || path.startsWith(`${folder}/`)) {
+            meanwhile.add(path);
+            return;
+          }
         return inOrder(order, [path], () => classify(path));
       })
       .catch((error: unknown) => {
@@ -1511,9 +1535,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   /** Never replaces another item unless `overwrite` says so (EEXIST). */
-  async function move(from: string, to: string, opts: MoveOptions = {}): Promise<FileEntry> {
+  function move(from: string, to: string, opts: MoveOptions = {}): Promise<FileEntry> {
     from = normalize(from);
     to = normalize(to);
+    const now = () => moveNow(from, to, opts);
+    return opts.acrossVolumes ? whileCrossing(from, to, now) : now();
+  }
+
+  async function moveNow(from: string, to: string, opts: MoveOptions): Promise<FileEntry> {
     const info = await ops.stat(from);
     if (!info) throw notFound(from);
     const id = idFor(info, from); // the id it holds, which the move reports

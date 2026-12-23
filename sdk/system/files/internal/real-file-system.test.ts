@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -371,6 +372,44 @@ test("a document moved to another volume is the same document there", async () =
   expect((await files.statById(id))?.x).toBe(7);
   await files.writeById(id, { type: "note", body: "two" }, { base });
   expect(await readFile(`${drive}/F/doc.txt`, "utf8")).toBe("two");
+});
+
+test("the host's word that the original is gone does not end a document on its way", async () => {
+  const drive = join(root, "drive");
+  await mkdir(drive);
+  const folder = `${home}/Documents/F`;
+  let report: (path: string) => void = () => {};
+  const find = scanInodePath(root);
+  const real = bunRealFileOperations(async (device, inode) => {
+    const path = await find(device, inode);
+    // Slow enough for the move to end meanwhile.
+    await new Promise((done) => setTimeout(done, 30));
+    return path;
+  });
+  const ops: RealFileOperations = {
+    ...real,
+    homeDirectory: () => home,
+    watch: (_path, changed) => {
+      report = changed;
+      return () => {};
+    },
+    async move(from, to) {
+      await cp(from, to, { recursive: true });
+      await rm(from, { recursive: true });
+      report(`${folder}/doc.txt`);
+      await new Promise((done) => setTimeout(done, 10));
+    },
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  await files.mkdir(folder);
+  const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
+  const ends: string[] = [];
+  const stop = followById(files, id, { onGone: () => void ends.push("gone") });
+  await files.move(folder, `${drive}/F`, { acrossVolumes: true });
+  await new Promise((done) => setTimeout(done, 100));
+  stop();
+  expect(ends).toEqual([]);
+  expect(await files.pathFor(id)).toBe(`${drive}/F/doc.txt`);
 });
 
 test("openWrite appends to the file", async () => {

@@ -125,7 +125,7 @@ export function buildProfileImportPanel(
               : "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
           const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
           if (who.isOurs) return `${name}: that is who you are here already. ${unsigned}`;
-          return `${name}, and not who you are here. To have its letters, contacts and chats, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.${signed === "nobody" ? ` ${unsigned}` : ""}`;
+          return `${name}, and not who you are here. To have its letters, contacts, chats, calendars and posts, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.${signed === "nobody" ? ` ${unsigned}` : ""}`;
         }),
       ),
     );
@@ -161,7 +161,12 @@ export function buildProfileImportPanel(
         .gap(2)
         .padL(20)
         .bindVisible(profile.canTakeLetters)
-        .child(check(profile.letters, () => "Also bring its letters, contacts and chats"))
+        .child(
+          check(
+            profile.letters,
+            () => "Also bring its letters, contacts, chats, calendars and posts",
+          ),
+        )
         .child(hint("Nothing proves that this archive is unchanged since it was made.").padL(20)),
     )
     .child(

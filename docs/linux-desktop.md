@@ -517,10 +517,15 @@ QEMU's packages are optional; without them the app says which to install.
 - **The network** is a bridge, `yore-machines`, which NetworkManager makes, with
   addresses and the way out by it (`dnsmasq`), and one port for each machine. All of
   it is tied to the app's connection to the bus and is gone with the last machine, or
-  with the app. Nothing of Yore's listens there. What the user has listening on
-  every network (`sshd`) the machines reach too, as others in a LAN do. Without
-  NetworkManager or `dnsmasq` a machine has QEMU's own network, inside the sandbox
-  with the computer's; its network lamp says so. Yore's virtual network is not used.
+  with the app. The machines get out to other networks, but not at what
+  listens on this computer: a guard (`yore-machines.service`, nftables), which udev
+  and systemd start with the bridge, lets through an address (DHCP), names (DNS), a
+  ping and shared folders, and drops what says it is from elsewhere. Between two
+  machines of the user's own nothing is checked. Without NetworkManager, `dnsmasq`,
+  `nftables` or the guard a machine has no network, and its lamp says why: QEMU's
+  own would reach everything here, what listens for this computer alone included.
+  Basilisk II's Mac has a port on it too (`plug.ts`), and sends only as itself.
+  Yore's virtual network is not used.
 - **Files.** Everything is in `~/.local/share/yore/apps/machines`: the images, which
   are only read, and for each machine `disks/hda` (qcow2, what it changed) and
   `snapshot` (its memory, after Power Off). A snapshot is removed once the machine runs from it, not

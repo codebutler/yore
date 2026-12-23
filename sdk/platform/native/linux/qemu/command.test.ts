@@ -36,7 +36,7 @@ test("a machine may start no program and gain no rights", () => {
 });
 
 test("it sees its own folder and the images it was given, and no more", () => {
-  const args = sandboxArguments(pc, command);
+  const args = sandboxArguments(pc);
   const seen = args.flatMap((each, i) =>
     each === "--bind" || each === "--ro-bind" ? [`${each} ${String(args[i + 1])}`] : [],
   );
@@ -47,8 +47,8 @@ test("it sees its own folder and the images it was given, and no more", () => {
   ]);
   expect(args).toContain("--unshare-all");
   expect(args).not.toContain("--share-net");
-  // Its own network is the computer's: only then.
-  expect(sandboxArguments(pc, { ...command, network: "user" })).toContain("--share-net");
+  // Where there is no port for it, it has no network.
+  expect(qemuArguments(pc, { ...command, network: null })).not.toContain("-netdev");
 });
 
 test("the computer's own processor runs it, but for systems that is too fast for", () => {

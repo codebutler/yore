@@ -27,11 +27,15 @@ import {
 import { createControl } from "./control.ts";
 import type { MachineNetwork, MachinePort } from "./network.ts";
 import { createPeer } from "./peer.ts";
+import { plugIn } from "./plug.ts";
 import type { SocketRole, WireNews, WireStart } from "./wire-worker.ts";
 
 export interface MachineHostOptions {
   readonly network: MachineNetwork;
+  /** The thread that hears one QEMU (wire-worker.ts). */
   worker(): OwnedWorker;
+  /** The thread that hears one port of the network (frames-worker.ts). */
+  frames(): OwnedWorker;
 }
 
 const ROOT = "/org/qemu/Display1";
@@ -132,14 +136,11 @@ async function startMachine(
   let networkName: string | null = null;
   if (spec.network)
     try {
-      port = await network.attach(spec.id);
+      port = await network.attach(spec.id, { offload: true });
       networkName = "a private network";
     } catch (error) {
-      // QEMU can do it alone, but then nothing on this computer reaches the
-      // machine, and what it sends goes out as if a program here had sent it.
-      const why = error instanceof Error ? error.message : String(error);
-      console.warn("[machine] no private network:", why);
-      networkName = `QEMU's own network. ${why}`;
+      networkName = `No network: ${error instanceof Error ? error.message : String(error)}`;
+      console.warn(`[machine] ${networkName}`);
     }
 
   for (const role of roles) pair(role);
@@ -200,12 +201,12 @@ async function startMachine(
   const place = (channel: string) => 3 + inherited.findIndex((each) => each.channel === channel);
   const command: MachineCommand = {
     channels: { control: place("control"), monitor: place("monitor"), helper: place("helper") },
-    network: port ? 3 + inherited.length : spec.network ? "user" : null,
+    network: port ? 3 + inherited.length : null,
   };
   const child = spawn(
     "bwrap",
     [
-      ...sandboxArguments(spec, command),
+      ...sandboxArguments(spec),
       "--",
       `/usr/bin/qemu-system-${spec.processor}`,
       ...qemuArguments(spec, command),
@@ -520,5 +521,6 @@ async function startMachine(
 }
 
 export const createMachineHost = (options: MachineHostOptions): MachineHost => ({
+  plug: (id, address, heard) => plugIn(options.network, options.frames, { id, address, heard }),
   start: (spec, events) => startMachine(options, spec, events),
 });

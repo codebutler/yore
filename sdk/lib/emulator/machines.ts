@@ -5,4 +5,5 @@ export {
   type MachineDisk,
   type MachineSpec,
   type RunningMachine,
+  type MachineWire,
 } from "../../platform/machine-host.ts";

@@ -3,10 +3,14 @@
 // are this user's, written to no disk, and tied to our connection to the bus:
 // when that closes, with the last machine or with the program, they are gone.
 //
-// Nothing of Yore's listens on it by itself. What the computer offers on every
-// network (`sshd`) it offers there too, as on any other.
+// Nothing of Yore's listens on it by itself, and what else listens on this
+// computer the machines cannot reach: a guard systemd starts with the bridge
+// (yore-machines.service) has the kernel see to that. Without the guard there
+// is no network.
 import { closeSync, openSync } from "node:fs";
 import { userInfo } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
+import { crc32 } from "node:zlib";
 import { connectDBus, systemBusAddress, type DBusConnection } from "../dbus/connection.ts";
 import { number, readProperties, text } from "../dbus/objects.ts";
 import { Variant, type DBusValue } from "../dbus/wire.ts";
@@ -15,6 +19,9 @@ import { control } from "../open-files.ts";
 const NM = "org.freedesktop.NetworkManager";
 const ROOT = "/org/freedesktop/NetworkManager";
 const BRIDGE = "yore-machines";
+const GUARD = "yore-machines.service";
+const SYSTEMD = "org.freedesktop.systemd1";
+const GUARD_MS = 8000;
 const [UP, GONE] = [2, 4];
 const TIMEOUT_MS = 20_000;
 const LOOK_MS = 100;
@@ -52,36 +59,41 @@ export const portSettings = (name: string, user: string, uid: number): Settings 
 });
 
 /** A machine's interface: the kernel takes 15 letters. */
-export const portName = (id: string): string =>
-  `yore-${Bun.hash.crc32(id).toString(16).padStart(8, "0")}`;
+export const portName = (id: string): string => `yore-${crc32(id).toString(16).padStart(8, "0")}`;
 
 const [TUNSETIFF, IFF_TAP, IFF_NO_PI, IFF_VNET_HDR] = [0x4004_54ca, 0x2, 0x1000, 0x4000];
 
-/** Opens the machine's end of `name`, for QEMU to be given. */
-function openPort(name: string): number {
+/** Opens the machine's end of `name`. With `offload` each frame has a header
+ *  before it that spares QEMU's guests some sums. */
+function openPort(name: string, offload: boolean): number {
   const file = openSync("/dev/net/tun", "r+");
   const request = new Uint8Array(40);
   new TextEncoder().encodeInto(name, request);
-  new DataView(request.buffer).setInt16(16, IFF_TAP | IFF_NO_PI | IFF_VNET_HDR, true);
+  new DataView(request.buffer).setInt16(
+    16,
+    IFF_TAP | IFF_NO_PI | (offload ? IFF_VNET_HDR : 0),
+    true,
+  );
   if (control(file, TUNSETIFF, request)) return file;
   closeSync(file);
   throw new Error(`The network port ${name} cannot be opened`);
 }
 
 export interface MachinePort {
-  /** An open file for QEMU; closed by who asked for it. */
+  /** An open file; closed by who asked for it. */
   readonly file: number;
   release(): void;
 }
 
 export interface MachineNetwork {
-  /** Rejects when this computer has no NetworkManager, or it refuses. */
-  attach(id: string): Promise<MachinePort>;
+  /** Rejects when this computer has no NetworkManager, or it refuses, or the
+   *  guard does not come. */
+  attach(id: string, options?: { readonly offload?: boolean }): Promise<MachinePort>;
 }
 
 export function createMachineNetwork(
   connect: () => Promise<DBusConnection> = () => connectDBus(systemBusAddress()),
-  open: (name: string) => number = openPort,
+  open: (name: string, offload: boolean) => number = openPort,
 ): MachineNetwork {
   let held: { bus: Promise<DBusConnection>; bridge: Promise<string>; users: number } | null = null;
   const { username, uid } = userInfo();
@@ -117,8 +129,33 @@ export function createMachineNetwork(
       if (number(State) === UP) return;
       if (number(State) === GONE || performance.now() > until)
         throw new Error("NetworkManager could not make the machines' network (it needs dnsmasq)");
-      await Bun.sleep(LOOK_MS);
+      await sleep(LOOK_MS);
     }
+  }
+
+  /** Resolves once the guard stands. */
+  async function guarded(bus: DBusConnection): Promise<void> {
+    const until = performance.now() + GUARD_MS;
+    let state = "";
+    do {
+      try {
+        const [unit] = await bus.call({
+          destination: SYSTEMD,
+          path: "/org/freedesktop/systemd1",
+          interface: `${SYSTEMD}.Manager`,
+          member: "LoadUnit",
+          signature: "s",
+          body: [GUARD],
+        });
+        const now = await readProperties(bus, SYSTEMD, text(unit), `${SYSTEMD}.Unit`);
+        state = text(now["ActiveState"]);
+      } catch {
+        state = "failed";
+      }
+      if (state === "active") return;
+      await sleep(LOOK_MS);
+    } while (state !== "failed" && performance.now() < until);
+    throw new Error("what keeps machines out of this computer did not start (it needs nftables)");
   }
 
   const leave = (network: NonNullable<typeof held>) => {
@@ -133,7 +170,7 @@ export function createMachineNetwork(
   };
 
   return {
-    async attach(id) {
+    async attach(id, { offload = false } = {}) {
       if (!held) {
         const bus = connect();
         const bridge = bus.then((made) => make(made, bridgeSettings(username)));
@@ -142,38 +179,43 @@ export function createMachineNetwork(
       }
       const network = held;
       network.users++;
+      let takeDown = () => Promise.resolve<unknown>(null);
       try {
         const bridge = await network.bridge;
         const bus = await network.bus;
         const name = portName(id);
         const active = await make(bus, portSettings(name, username, uid));
+        takeDown = () =>
+          bus
+            .call({
+              destination: NM,
+              path: ROOT,
+              interface: NM,
+              member: "DeactivateConnection",
+              signature: "o",
+              body: [active],
+            })
+            .catch(() => {});
         // A bridge is up, with its addresses, only once it has a port.
         await up(bus, active);
         await up(bus, bridge);
-        const file = open(name);
+        await guarded(bus);
+        const file = open(name, offload);
         let released = false;
         return {
           file,
           release() {
             if (released) return;
             released = true;
-            bus
-              .call({
-                destination: NM,
-                path: ROOT,
-                interface: NM,
-                member: "DeactivateConnection",
-                signature: "o",
-                body: [active],
-              })
-              .catch(() => {})
-              .finally(() => {
-                leave(network);
-              });
+            void takeDown().finally(() => {
+              leave(network);
+            });
           },
         };
       } catch (error) {
-        leave(network);
+        void takeDown().finally(() => {
+          leave(network);
+        });
         throw error;
       }
     },

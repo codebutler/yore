@@ -77,7 +77,8 @@ export interface MachineChannel {
 export interface RunningMachine {
   /** What it runs on, for the user: "KVM", or that it is emulated. */
   readonly engine: string;
-  /** The network it is on, for the user; null without one. */
+  /** The network it is on, or why it is on none, for the user; null for a machine
+   *  without a network card. */
   readonly network: string | null;
   /** The emulator's own console, and the guest's helper. */
   readonly monitor: MachineChannel;
@@ -104,7 +105,19 @@ export interface RunningMachine {
   stop(): Promise<void>;
 }
 
+/** A place in the machines' network for an emulator that runs in Yore. */
+export interface MachineWire {
+  /** Sends one Ethernet frame. One with another sender's address than the
+   *  emulator's is not sent. */
+  send(frame: Uint8Array): void;
+  unplug(): void;
+}
+
 export interface MachineHost {
+  /** Plugs the emulator `id`, whose card has `address`, into the machines'
+   *  network; `heard` gets each frame that comes. Rejects with why there is
+   *  none. */
+  plug(id: string, address: string, heard: (frame: Uint8Array) => void): Promise<MachineWire>;
   /** Rejects with what the user can do about it. */
   start(spec: MachineSpec, events: MachineEvents): Promise<RunningMachine>;
 }

@@ -15,6 +15,10 @@ const bindMachines: SingleAppBinding = () =>
           workerHost().createModuleWorker(
             new URL("../../../../sdk/platform/native/linux/qemu/wire-worker.ts", import.meta.url),
           ),
+        frames: () =>
+          workerHost().createModuleWorker(
+            new URL("../../../../sdk/platform/native/linux/qemu/frames-worker.ts", import.meta.url),
+          ),
       }),
     ),
   );

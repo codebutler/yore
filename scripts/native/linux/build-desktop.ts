@@ -204,6 +204,9 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
       ["yore-updates.service", "lib/systemd/system/yore-updates.service"],
+      ["yore-machines.service", "lib/systemd/system/yore-machines.service"],
+      ["yore-machines.nft", "lib/yore/yore-machines.nft"],
+      ["70-yore-machines.rules", "lib/udev/rules.d/70-yore-machines.rules"],
       [
         "computer.yore.Updates.service",
         "share/dbus-1/system-services/computer.yore.Updates.service",

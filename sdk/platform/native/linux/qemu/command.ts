@@ -10,9 +10,10 @@ export type Channel = (typeof CHANNELS)[number];
 export interface MachineCommand {
   /** The numbers the machine's ends of `CHANNELS` have in QEMU. */
   readonly channels: Readonly<Record<Channel, number>>;
-  /** Its network: an open TAP device; "user" for QEMU's own, which needs the
-   *  computer's; null for none. */
-  readonly network: number | "user" | null;
+  /** Its network: an open TAP device; null for none. (QEMU's own network would
+   *  let it reach all that listens on this computer, for the computer alone
+   *  too.) */
+  readonly network: number | null;
 }
 
 const MB = 1024 * 1024;
@@ -91,7 +92,7 @@ export function qemuArguments(spec: MachineSpec, { channels, network }: MachineC
     ...(spec.network && network !== null
       ? [
           "-netdev",
-          network === "user" ? "user,id=net" : `tap,id=net,fd=${String(network)}`,
+          `tap,id=net,fd=${String(network)}`,
           "-device",
           `${spec.network.card === "pcnet" ? "pcnet" : "virtio-net-pci"},netdev=net,mac=${spec.network.address}`,
         ]
@@ -120,13 +121,12 @@ export const keysFolder = (spec: MachineSpec) => `${spec.folder}/keys`;
 
 /** The sandbox around it (bubblewrap): programs and libraries to read, this
  *  machine's folder to write, no network but the one that is handed over. */
-export function sandboxArguments(spec: MachineSpec, { network }: MachineCommand): string[] {
+export function sandboxArguments(spec: MachineSpec): string[] {
   const files = [spec.disk?.image, spec.kernel?.file, spec.kernel?.initial].filter(
     (file) => file !== undefined && !file.startsWith(`${spec.folder}/`),
   ) as string[];
   return [
     "--unshare-all",
-    ...(network === "user" ? ["--share-net"] : []),
     "--die-with-parent",
     "--new-session",
     "--clearenv",
@@ -135,8 +135,6 @@ export function sandboxArguments(spec: MachineSpec, { network }: MachineCommand)
     ...["--symlink", "usr/lib", "/lib", "--symlink", "usr/lib", "/lib64"],
     ...["--symlink", "usr/bin", "/bin"],
     ...["--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"],
-    // QEMU's own network asks the computer's name servers.
-    ...(network === "user" ? ["--ro-bind-try", "/etc/resolv.conf", "/etc/resolv.conf"] : []),
     ...["--proc", "/proc", "--dev", "/dev"],
     ...["--dev-bind-try", "/dev/kvm", "/dev/kvm"],
     ...["--tmpfs", "/tmp"],

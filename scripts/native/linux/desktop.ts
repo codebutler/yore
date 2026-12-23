@@ -872,6 +872,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
+            dataFolder: folders.data,
             shown: () => surface.shown(),
           });
           tellLogin = (locked) => {

@@ -96,8 +96,14 @@ export interface PrintingHost {
   lastChoice(printer: string | null): Partial<KeptChoice>;
   /** The paper of the country the computer is set to. */
   readonly regionPaper: string;
-  /** Hands a PDF to a printer; it is printed after this is done. */
-  print(document: Uint8Array, title: string, choice: PrintChoice): Promise<void>;
+  /** Hands a PDF to a printer; it is printed after this is done. `fits`: its
+   *  pages may be larger than the paper, and are then made smaller. */
+  print(
+    document: Uint8Array,
+    title: string,
+    choice: PrintChoice,
+    options?: { readonly fits?: boolean },
+  ): Promise<void>;
   cancel(job: number): Promise<void>;
 }
 

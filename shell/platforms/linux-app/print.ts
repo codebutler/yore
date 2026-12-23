@@ -9,7 +9,6 @@ import { paperSize } from "../../../sdk/platform/papers.ts";
 import {
   printingHost,
   type PrintChoice,
-  type Printer,
   type PrintingHost,
 } from "../../../sdk/platform/printing.ts";
 import type {
@@ -17,15 +16,15 @@ import type {
   PrintDocument,
 } from "../../../sdk/platform/renderer/document-pages.ts";
 import type { PdfPageSetup } from "../../../sdk/platform/renderer/pdf-image-pages.ts";
-import { signal } from "../../../sdk/std/signal.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { writeBlob } from "../../../sdk/system/files.ts";
 import {
   askHowToPrint,
+  followPrinters,
   type PrintDialogOptions,
   type PrintedDocument,
 } from "../linux-programs/printing/print-dialog.ts";
-import { askWhereToSave } from "../linux-programs/save-as.ts";
+import { askWhereToSave, pdfName } from "../linux-programs/save-as.ts";
 
 /** What a print asks and tells; a test answers itself. */
 export interface PrintParts {
@@ -54,16 +53,6 @@ function paperPoints(id: string): NonNullable<PdfPageSetup["paper"]> {
   return { width: points(size.width), height: points(size.height) };
 }
 
-/** A file name of a document's title. */
-const fileName = (title: string) =>
-  `${
-    title
-      .replace(/\p{Cc}/gu, "")
-      .replaceAll("/", "-")
-      .replace(/^\.+/, "")
-      .trim() || "Printed"
-  }.pdf`;
-
 /** What prints for `win`. */
 export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument {
   return async (layOut, options) => {
@@ -85,11 +74,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
       }
       return pages;
     };
-    const known = () => host.read()?.printers ?? null;
-    const printers = signal<readonly Printer[] | null>(known());
-    const unsubscribe = host.subscribe(() => {
-      printers.set(known());
-    });
+    const { printers, stop } = followPrinters(host);
     let what = "printed";
     try {
       const choice = await parts.ask({
@@ -101,7 +86,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
       });
       if (!choice) return;
       if (choice.printer === null) what = "saved";
-      const path = choice.printer === null ? await parts.saveAs(fileName(title), win) : null;
+      const path = choice.printer === null ? await parts.saveAs(pdfName(title), win) : null;
       if (choice.printer === null && path === null) return;
       const { pages: ranges } = choice;
       const pdf = await (
@@ -121,7 +106,7 @@ export function printFrom(win: Window, parts: PrintParts = PARTS): PrintDocument
         win,
       );
     } finally {
-      unsubscribe();
+      stop();
       for (const pages of laidOut.values())
         pages.then(
           (made) => {

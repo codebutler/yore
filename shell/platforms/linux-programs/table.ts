@@ -3,6 +3,7 @@
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as chooser } from "./chooser/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
+import { manifest as printDialog } from "./print-dialog/manifest.ts";
 import { manifest as printing } from "./printing/manifest.ts";
 import { manifest as settingsDisplays } from "./settings-displays/manifest.ts";
 import { manifest as settingsKeyboard } from "./settings-keyboard/manifest.ts";
@@ -15,6 +16,7 @@ import { manifest as wallpaper } from "./wallpaper/manifest.ts";
 export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   chooser,
   "file-picker": filePicker,
+  "print-dialog": printDialog,
   printing,
   "settings-displays": settingsDisplays,
   "settings-keyboard": settingsKeyboard,

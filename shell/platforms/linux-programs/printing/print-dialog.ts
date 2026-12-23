@@ -52,7 +52,28 @@ export interface PrintDialogOptions {
   readonly document:
     | ((choice: Pick<PrintChoice, "paper" | "orientation">) => Promise<PrintedDocument>)
     | null;
+  /** With no `document`: it is there already. Its pages lie as they do, and a
+   *  PDF of it is all of it. */
+  readonly isMade?: boolean;
+  /** The paper the program made its pages for. */
+  readonly paper?: string;
+  readonly title?: string;
   readonly parent?: Window | null;
+  /** Takes the dialog away, unanswered. */
+  readonly signal?: AbortSignal;
+}
+
+/** The printers of `host`, followed until `stop`. */
+export function followPrinters(host: Pick<PrintingHost, "read" | "subscribe">): {
+  readonly printers: ReadSignal<readonly Printer[] | null>;
+  readonly stop: () => void;
+} {
+  const known = () => host.read()?.printers ?? null;
+  const printers = signal(known());
+  const stop = host.subscribe(() => {
+    printers.set(known());
+  });
+  return { printers, stop };
 }
 
 const PDF = " pdf";
@@ -62,7 +83,7 @@ const PDF_PAPERS = papersOf(COMMON_PAPERS);
 
 /** Asks how to print; null when the user calls it off. */
 export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintChoice | null> {
-  const { host, document: layOut } = options;
+  const { host, document: layOut, isMade = false } = options;
   const printers = computed(() => options.printers.get() ?? []);
   const isAsking = computed(() => options.printers.get() === null);
   const picked = signal(PDF);
@@ -70,6 +91,8 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   const copies = signal(1);
   /** Empty: all of them. */
   const ranges = signal("");
+  // Every program says a paper, most of them only the country's.
+  const programPaper = options.paper === host.regionPaper ? null : options.paper;
   /** What was chosen the last time with this printer, then what is now. */
   const last = computed(() => host.lastChoice(picked.get() === PDF ? null : picked.get()));
   const wantedPaper = signal<string | null>(null);
@@ -78,6 +101,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     startPaper(
       papers.get(),
       wantedPaper.get(),
+      programPaper,
       last.get().paper,
       printer.get()?.loaded,
       host.regionPaper,
@@ -272,6 +296,8 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       const [first] = chosen.get() ?? [];
       if (first && isLeftOut(at.get())) at.set(first.first - 1);
     });
+  /** A PDF of a document that is there has its pages as they are. */
+  const isAsked = computed(() => !isMade || picked.get() !== PDF);
   const form = new Box()
     .flexCol()
     .gap(9)
@@ -300,7 +326,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
           }),
       ).bindVisible(computed(() => picked.get() !== PDF)),
     )
-    .child(row("Pages", typed))
+    .child(row("Pages", typed).bindVisible(isAsked))
     .child(
       row(
         "Paper",
@@ -315,7 +341,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
           .onChange((id) => {
             wantedPaper.set(id);
           }),
-      ),
+      ).bindVisible(isAsked),
     )
     .child(
       row(
@@ -332,7 +358,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
           .onChange((value) => {
             orientation.set(value === "landscape" ? "landscape" : "portrait");
           }),
-      ),
+      ).bindVisible(computed(() => !isMade)),
     )
     .child(
       row(
@@ -365,11 +391,12 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   body.child(form);
 
   const dialog = customDialog({
-    title: "Print",
+    title: options.title ?? "Print",
     body,
     okLabel: "Print",
     initialFocus: which,
     ...(options.parent ? { parent: options.parent } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
   });
   body.own(
     effect(() => {
@@ -378,7 +405,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       dialog.setPrimaryEnabled(
         !isAsking.get() &&
           isThere &&
-          (!ranges.get().trim() || chosen.get() !== null) &&
+          (!isAsked.get() || !ranges.get().trim() || chosen.get() !== null) &&
           (!layOut || pages.get() !== null),
       );
     }),
@@ -388,7 +415,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   return {
     printer: now?.id ?? null,
     copies: now ? copies.get() : 1,
-    pages: chosen.get(),
+    pages: isAsked.get() ? chosen.get() : null,
     paper: paper.get(),
     orientation: orientation.get(),
     twoSided: now?.printsBothSides ? twoSided.get() : "off",

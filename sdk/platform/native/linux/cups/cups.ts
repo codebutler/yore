@@ -670,7 +670,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       return Promise.resolve();
     },
     lastChoice: (id) => kept.read().choices[id ?? ""] ?? {},
-    async print(document, title, choice) {
+    async print(document, title, choice, { fits = false } = {}) {
       const { printer: id, copies, pages, paper, twoSided, color } = choice;
       const last: KeptChoice = { paper, twoSided, color };
       const remember = () => {
@@ -696,8 +696,8 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
             ["keyword", "media", paper],
             ["keyword", "sides", twoSided === "off" ? "one-sided" : `two-sided-${twoSided}`],
             ["keyword", "print-color-mode", color ? "color" : "monochrome"],
-            // The document has the size of the paper, and margins of its own.
-            ["keyword", "print-scaling", "none"],
+            // A document made for the paper has margins of its own.
+            ["keyword", "print-scaling", fits ? "auto-fit" : "none"],
             ...(pages
               ? [
                   [

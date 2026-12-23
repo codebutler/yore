@@ -8,6 +8,16 @@ import {
 } from "../../../sdk/system/dialog.ts";
 import { stat } from "../../../sdk/system/files.ts";
 
+/** The name of a PDF of the document `title`. */
+export const pdfName = (title: string): string =>
+  `${
+    title
+      .replace(/\p{Cc}/gu, "")
+      .replaceAll("/", "-")
+      .replace(/^\.+/, "")
+      .trim() || "Printed"
+  }.pdf`;
+
 /** The path to save at, or null when the user calls it off. */
 export async function askWhereToSave(options: SaveFileOptions): Promise<string | null> {
   const over = {

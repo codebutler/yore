@@ -47,3 +47,8 @@ export function showPrinting(
 export function tellNotPrinted({ title, printer }: PrintJob): void {
   notify(`“${plainName(title)}” was not printed.`, { title: plainName(printer) });
 }
+
+/** Says that another program's document was not printed, and why. */
+export function tellFailedPrint(title: string, why: string): void {
+  notify(`“${plainName(title)}” was not printed. ${plainName(why)}`, { title: "Print" });
+}

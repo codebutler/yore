@@ -7,6 +7,7 @@ import {
   type FileFilter,
 } from "../../../../sdk/system/dialog.ts";
 import { quitApp } from "../../../../sdk/system/apps.ts";
+import { createRequests } from "../requests.ts";
 import { askWhereToSave } from "../save-as.ts";
 
 export interface PickRequest {
@@ -22,9 +23,7 @@ export interface PickRequest {
 }
 
 export function create() {
-  const open = new Map<string, AbortController>();
-  /** Cancelled before they were asked: the two calls may cross. */
-  const cancelled = new Set<string>();
+  const requests = createRequests();
 
   async function pick(request: PickRequest, signal: AbortSignal): Promise<string[] | null> {
     const { mode, title, okLabel, folder, name, filters } = request;
@@ -49,32 +48,13 @@ export function create() {
       void quitApp("file-picker");
     },
     hide() {},
-    isVisible: () => open.size > 0,
+    isVisible: () => requests.isAsking(),
     onQuit() {
-      for (const each of open.values()) each.abort();
-      open.clear();
+      requests.end();
     },
-    async choose(request: PickRequest): Promise<string[] | null> {
-      if (cancelled.delete(request.id)) return null;
-      const ended = new AbortController();
-      open.get(request.id)?.abort();
-      open.set(request.id, ended);
-      // A withdrawn dialog never answers.
-      const withdrawn = new Promise<null>((resolve) => {
-        ended.signal.addEventListener("abort", () => {
-          resolve(null);
-        });
-      });
-      try {
-        return await Promise.race([pick(request, ended.signal), withdrawn]);
-      } finally {
-        if (open.get(request.id) === ended) open.delete(request.id);
-      }
-    },
-    cancel(id: string) {
-      const asked = open.get(id);
-      if (asked) asked.abort();
-      else cancelled.add(id);
+    choose: (request: PickRequest) => requests.run(request.id, (signal) => pick(request, signal)),
+    cancel: (id: string) => {
+      requests.cancel(id);
     },
   };
 }

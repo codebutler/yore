@@ -108,7 +108,7 @@ export function ownFolder(path: string, programs: string): string | null {
   if (shared.some((it) => within(folded(it), folded(dir)))) return null;
   if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
   if (dir.startsWith(`${programs}/`)) return dir;
-  return inLibrary(dir) ? null : dir;
+  return isPrivate(dir) ? null : dir;
 }
 
 /** One spelling of a path, whatever case or Unicode form a disk lets through. */
@@ -124,52 +124,84 @@ const folded = (path: string) =>
  *  folders and profiles included. */
 const libraries = () => [`${folder("home")}/Library`, parentOf(appDataFolder("programs"))];
 
-/** Whether a path is the Library or in it. */
-export function inLibrary(path: string): boolean {
-  return libraries().some((library) => within(folded(path), folded(library)));
+/** Whether a path (`folded`) is a hidden file of `home`, or in a hidden folder
+ *  there: at its top, where the keys and the settings of everything else are. */
+const isDotFile = (path: string, home: string) => path.startsWith(`${home}/.`);
+
+/** Whether a path is one no emulated program sees among the user's files: the
+ *  Library, or a hidden file or folder of the home folder. */
+export function isPrivate(path: string): boolean {
+  return (
+    isDotFile(folded(path), folded(folder("home"))) ||
+    libraries().some((library) => within(folded(path), folded(library)))
+  );
 }
 
 /**
  * What an emulated program sees of a folder it is given. Every drive and volume
  * of both engines is made of this and nothing else. Nothing outside the folder
  * is there (the folders on the way to it are, so that it can be a drive's
- * content), and of the home folder all but the Library: a folder in the Library
- * is only given by itself, by the engine that keeps it for the program.
+ * content), and of the home folder all but what is private (`isPrivate`): a
+ * folder in the Library is only given by itself, by the engine that keeps it for
+ * the program.
  *
  * A path that is not spelled out, or leads elsewhere through a link, is not
  * there, and neither is one of which the disk cannot say where it leads.
  */
 export function programView<F extends DriveFiles>(files: F, dir: string): F {
-  const kept = inLibrary(dir);
+  const kept = isPrivate(dir);
   const realPath = files.realPath?.bind(files) ?? realPathOf;
   /** Where a path leads; one with nothing there, where it would be. */
   const leads = async (path: string): Promise<string> =>
     (await realPath(path)) ??
     `${await leads(parentOf(path) || "/")}${path.slice(path.lastIndexOf("/"))}`;
+  // What the hidden files of the home folder are links to is as private.
+  let dotFiles: Promise<string[]> | null = null;
+  const behindDotFiles = () =>
+    (dotFiles ??= (async () => {
+      const home = folder("home");
+      const names = (await files.list(home).catch(() => [])).map(({ name = "" }) => name);
+      const top = folded(await leads(home));
+      const all = await Promise.all(
+        names
+          .filter((name) => name.startsWith("."))
+          .map((name) => leads(`${home}/${name}`).then(folded, () => "")),
+      );
+      // One that leads to all of the home folder hides itself and no more.
+      return all.filter((it) => it && !within(top, it));
+    })());
+  const hidden = async () => [
+    ...(await Promise.all(libraries().map((it) => leads(it).then(folded)))),
+    ...(await behindDotFiles()),
+  ];
   const spelledOut = (path: string) =>
     path === "/" || /^(?:\/(?!\.{1,2}(?:\/|$))[^/]+)+$/.test(path);
   const inside = async (path: string): Promise<boolean> => {
-    if (!spelledOut(path) || !within(path, dir) || (!kept && inLibrary(path))) return false;
+    if (!spelledOut(path) || !within(path, dir) || (!kept && isPrivate(path))) return false;
     try {
-      const [at, top, ...hidden] = await Promise.all(
-        [path, dir, ...(kept ? [] : libraries())].map((it) => leads(it).then(folded)),
+      const [at = "", top = "", home = ""] = await Promise.all(
+        [path, dir, folder("home")].map((it) => leads(it).then(folded)),
       );
-      return within(at ?? "", top ?? "") && !hidden.some((library) => within(at ?? "", library));
+      if (!within(at, top)) return false;
+      return kept || (!isDotFile(at, home) && !(await hidden()).some((it) => within(at, it)));
     } catch {
       return false;
     }
   };
   const above = (path: string) => dir.startsWith(path === "/" ? path : `${path}/`);
-  const holdsLibrary = (path: string) =>
-    libraries().some((library) => within(folded(library), folded(path)));
   const only =
     <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
     async (path: string, ...rest: A): Promise<R> => {
       if (!(await inside(path))) throw notThere(path);
       return does(path, ...rest);
     };
-  const mayMove = (path: string) => {
-    if (!kept && holdsLibrary(path)) throw new YoreError(`not to be moved: ${path}`, "EPERM");
+  /** Not what holds something private: elsewhere that would be in sight. */
+  const mayMove = async (path: string) => {
+    if (kept) return;
+    const at = folded(await leads(path));
+    const places = [...libraries().map(folded), ...(await hidden())];
+    if (places.some((it) => within(it, folded(path)) || within(it, at)))
+      throw new YoreError(`not to be moved: ${path}`, "EPERM");
   };
   return {
     ...files,
@@ -189,13 +221,13 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
     write: only((path, record: object) => files.write(path, record)),
     mkdir: only((path) => files.mkdir(path)),
     remove: only(async (path) => {
-      mayMove(path);
+      await mayMove(path);
       return removeOne(files, path);
     }),
     move: only(async (from: string, to: string) => {
       if (!(await inside(to))) throw notThere(to);
-      mayMove(from);
-      mayMove(to);
+      await mayMove(from);
+      await mayMove(to);
       return files.move(from, to);
     }),
     ...(files.patch && {
@@ -274,7 +306,7 @@ async function askAccess({
       .child(
         new TextLabel(
           `This ${system} program did not come with Yore. With My Files it can read and change ` +
-            "everything in your home folder, use the clipboard and the network, and chat as you. " +
+            "what is in your home folder, use the clipboard and the network, and chat as you. " +
             "So can whatever it opens or starts: choose that only for a program you trust.",
         ),
       )

@@ -5,7 +5,7 @@
 import {
   codeDigest,
   emulatedAccess,
-  inLibrary,
+  isPrivate,
   keptFolder,
   ownFolder,
   programView,
@@ -112,7 +112,7 @@ export async function mayStart(
   });
   if (!access) return null;
   if (folder) return { access, dir, siblings, registry: digest };
-  if (access === "files" && !inLibrary(dir)) {
+  if (access === "files" && !isPrivate(dir)) {
     const others = new Set(allCode.filter((sibling) => !code.includes(sibling)));
     return {
       access,

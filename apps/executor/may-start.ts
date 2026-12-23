@@ -24,7 +24,7 @@ import {
   emulatedAccess,
   emulatedAnswer,
   keptFolder,
-  inLibrary,
+  isPrivate,
   ownFolder,
   TakenFolder,
   programView,
@@ -210,7 +210,7 @@ export function createMacGate(
     // One with the user's files is found among them, unless it has a folder that
     // is not.
     const inHome =
-      access === "files" && within(folder.path, places.home()) && !inLibrary(folder.path);
+      access === "files" && within(folder.path, places.home()) && !isPrivate(folder.path);
     const prefix = access === "own" || inHome ? MAC_ROOT : "/program";
     return {
       access,

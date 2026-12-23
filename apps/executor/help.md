@@ -72,7 +72,7 @@ files. While a program runs it has its folder as it was at the start, with what 
 writes itself: what you put there meanwhile it sees the next time.
 
 **Your home folder is shown without its Library folder**, where the apps keep their
-data, so what lies on the Mac disk is only seen by the Browser and the programs in
+data, and without hidden files, whose names start with a dot. So what lies on the Mac disk is only seen by the Browser and the programs in
 it. A program that lies on the Mac disk, or among other things, is run from a copy
 of its own under `/Home/Library/executor/Programs`. It finds that folder as
 `vol:/program` and first offers to save there: go to `vol:/yore/Home` for your own.

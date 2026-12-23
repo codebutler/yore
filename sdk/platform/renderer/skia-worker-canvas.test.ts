@@ -7,10 +7,12 @@ import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import {
   blitCanvasPixels,
+  canvasPicture,
   commitCanvasWorkerFrame,
   onCanvasWorkerFrameDue,
   transferCanvasToWorker,
 } from "../../gui/canvas-surface.ts";
+import type { UiEnvironment } from "../ui-environment.ts";
 import { themePalette } from "../theme-palette.ts";
 import {
   SkiaWidgetRenderer,
@@ -48,6 +50,7 @@ function fixture(
   host?: SkiaWorkerSurfaces,
   canvas = new Canvas().w(4).h(3),
   pointerLockHost?: SkiaPointerLockHost,
+  services?: UiEnvironment,
 ) {
   const due: number[] = [];
   onCanvasWorkerFrameDue(canvas, () => due.push(due.length));
@@ -61,28 +64,32 @@ function fixture(
   });
   const renderer = new SkiaWidgetRenderer();
   let invalidations = 0;
-  const mounted = root.mount(renderer, {
-    kit,
-    surface,
-    text,
-    palette: themePalette("light"),
-    scale: 1,
-    invalidate: () => invalidations++,
-    ...(host ? { workerSurfaces: host } : {}),
-    ...(pointerLockHost ? { pointerLockHost } : {}),
-    environment: {
-      metrics: {
-        viewportWidth: 4,
-        viewportHeight: 3,
-        containingWidth: 4,
-        containingHeight: 3,
-        fontSize: 14,
-        characterWidth: 7,
-        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+  const mounted = root.mount(
+    renderer,
+    {
+      kit,
+      surface,
+      text,
+      palette: themePalette("light"),
+      scale: 1,
+      invalidate: () => invalidations++,
+      ...(host ? { workerSurfaces: host } : {}),
+      ...(pointerLockHost ? { pointerLockHost } : {}),
+      environment: {
+        metrics: {
+          viewportWidth: 4,
+          viewportHeight: 3,
+          containingWidth: 4,
+          containingHeight: 3,
+          fontSize: 14,
+          characterWidth: 7,
+          safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+        },
+        typography: { family: "ui", size: 14 },
       },
-      typography: { family: "ui", size: 14 },
     },
-  });
+    services,
+  );
   const tree = renderer.tree(root.id);
   return {
     canvas,
@@ -553,6 +560,128 @@ test("a painter-capable host leases the drawing thread a surface instead of a co
   }
 });
 
+for (const transport of ["stream", "lease"] as const) {
+  test(`a picture is claimed anew when its canvas changes roots, whichever let go of it (${transport})`, async () => {
+    const { canvasPainting } = await import("../../gui/internal/widgets/canvas.ts");
+    const { providePictureThread } = await import("../../gui/internal/picture-thread.ts");
+    const { pictureReplayThread } = await import("../drawing/picture-replay.ts");
+    const { screenlessEnvironment } = await import("../../gui/internal/sandbox-environment.ts");
+    const log: string[] = [];
+    const host: SkiaWorkerSurfaces = {
+      painterSurfaces: transport === "lease",
+      open(width, height) {
+        log.push(`open ${String(width)}x${String(height)}`);
+        return {
+          transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+          take: () => null,
+          close: () => void log.push("close"),
+        };
+      },
+    };
+    const { environment, scheduler } = screenlessEnvironment();
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) {
+        await Promise.resolve();
+        scheduler.advance(0);
+      }
+    };
+    const replay = pictureReplayThread();
+    let next = 0;
+    const shown: string[] = [];
+    const release = providePictureThread(
+      transport === "stream"
+        ? replay
+        : {
+            attach: () => ++next,
+            resize: () => {},
+            appearance: () => {},
+            picture: (surface) => shown.push(`picture ${String(surface)}`),
+            detach: (surface) => shown.push(`detach ${String(surface)}`),
+          },
+    );
+    const current = twoRoots(host, environment);
+    const { canvas, a, b } = current;
+    try {
+      canvasPicture(canvas, [{ op: "clear", args: ["#ff3300"] }]);
+      canvasPainting(canvas).resized(4, 3);
+      if (transport === "stream") expect(a.pixel()).toEqual([255, 51, 0, 255]);
+
+      // Taken out, the batch goes, and into another root, all in one turn.
+      a.root.remove(canvas);
+      a.root.flush();
+      b.root.child(canvas);
+      b.root.flush();
+      await settle();
+      if (transport === "stream") expect(b.pixel()).toEqual([255, 51, 0, 255]);
+      else expect(shown.splice(0)).toEqual(["picture 1", "detach 1", "picture 2"]);
+
+      // Its whole root unmounted and mounted again in one turn.
+      b.mounted.unmount();
+      const again = current.mount(b.root);
+      again.root.flush();
+      await settle();
+      if (transport === "stream") expect(again.pixel()).toEqual([255, 51, 0, 255]);
+      else {
+        expect(shown.splice(0)).toEqual(["detach 2", "picture 3"]);
+        // Every surface let go of is closed: none is left leased.
+        expect(log.splice(0)).toEqual(["open 4x3", "close", "open 4x3", "close", "open 4x3"]);
+      }
+
+      // Unmounted, and put into another root in one turn: Skia holds an
+      // unmounted root's canvases a moment for whoever takes them.
+      again.mounted.unmount();
+      a.root.child(b.root);
+      a.root.flush();
+      await settle();
+      if (transport === "stream") expect(a.pixel()).toEqual([255, 51, 0, 255]);
+      else {
+        expect(shown.splice(0)).toEqual(["detach 3", "picture 4"]);
+        expect(log).toEqual(["close", "open 4x3"]);
+      }
+    } finally {
+      current.dispose();
+      environment.dispose();
+      release();
+    }
+  });
+}
+
+test("a picture on a command stream shows again when its canvas is put back", async () => {
+  const { canvasPainting } = await import("../../gui/internal/widgets/canvas.ts");
+  const { providePictureThread } = await import("../../gui/internal/picture-thread.ts");
+  const { pictureReplayThread } = await import("../drawing/picture-replay.ts");
+  const { screenlessEnvironment } = await import("../../gui/internal/sandbox-environment.ts");
+  const release = providePictureThread(pictureReplayThread());
+  const { environment, scheduler } = screenlessEnvironment();
+  const current = fixture(undefined, undefined, undefined, environment);
+  const settle = async () => {
+    await Promise.resolve();
+    scheduler.advance(0);
+    await Promise.resolve();
+  };
+  const show = (color: string) => {
+    canvasPicture(current.canvas, [{ op: "clear", args: [color] }]);
+  };
+  try {
+    show("#ff3300");
+    canvasPainting(current.canvas).resized(4, 3);
+    expect(current.pixel()).toEqual([255, 51, 0, 255]);
+
+    current.root.remove(current.canvas);
+    await settle();
+    expect(current.tree.drawingCanvases.size).toBe(0);
+    current.root.child(current.canvas);
+    await settle();
+    expect(current.pixel()).toEqual([255, 51, 0, 255]);
+    show("#00ff00");
+    expect(current.pixel()).toEqual([0, 255, 0, 255]);
+  } finally {
+    current.dispose();
+    environment.dispose();
+    release();
+  }
+});
+
 for (const transport of ["stream", "webgl"] as const) {
   test(`${transport} callbacks wait for the individual canvas to escape hiding and clipping`, async () => {
     const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
@@ -660,7 +789,7 @@ test("RGBA blits retain untouched pixels, replace transparent pixels and scale n
 });
 
 /** Two roots on one renderer: a window and, say, a full-screen overlay. */
-function twoRoots(host: SkiaWorkerSurfaces) {
+function twoRoots(host: SkiaWorkerSurfaces, services?: UiEnvironment) {
   const renderer = new SkiaWidgetRenderer();
   const text = new SkiaText(kit, {
     ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
@@ -672,27 +801,31 @@ function twoRoots(host: SkiaWorkerSurfaces) {
       "skia-worker-canvas.test.ts:497: expected kit.MakeSurface(4, 3)",
     );
     surfaces.push(surface);
-    const mounted = root.mount(renderer, {
-      kit,
-      surface,
-      text,
-      palette: themePalette("light"),
-      scale: 1,
-      invalidate: () => {},
-      workerSurfaces: host,
-      environment: {
-        metrics: {
-          viewportWidth: 4,
-          viewportHeight: 3,
-          containingWidth: 4,
-          containingHeight: 3,
-          fontSize: 14,
-          characterWidth: 7,
-          safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+    const mounted = root.mount(
+      renderer,
+      {
+        kit,
+        surface,
+        text,
+        palette: themePalette("light"),
+        scale: 1,
+        invalidate: () => {},
+        workerSurfaces: host,
+        environment: {
+          metrics: {
+            viewportWidth: 4,
+            viewportHeight: 3,
+            containingWidth: 4,
+            containingHeight: 3,
+            fontSize: 14,
+            characterWidth: 7,
+            safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+          },
+          typography: { family: "ui", size: 14 },
         },
-        typography: { family: "ui", size: 14 },
       },
-    });
+      services,
+    );
     const tree = renderer.tree(root.id);
     return {
       root,
@@ -732,6 +865,7 @@ function twoRoots(host: SkiaWorkerSurfaces) {
     a,
     b,
     renderer,
+    mount,
     dispose() {
       // A test that unmounted a tree behind its kernel leaves it unflushable.
       for (const root of [a, b]) {

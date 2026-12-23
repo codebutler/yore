@@ -499,3 +499,289 @@ test("a picture on a window with no drawing thread is drawn by the host's pictur
     release();
   }
 });
+
+/** A canvas in a box, on a renderer that keeps surfaces as the real ones do:
+ *  a canvas has one, taken once, until a batch goes by without the canvas. */
+async function holding(type: "canvas-worker-transfer" | "drawing-command-stream") {
+  const { Box } = await import("./box.ts");
+  const host = recordingEnvironment();
+  const canvas = new Canvas();
+  const parent = new Box().child(canvas);
+  const other = new Box();
+  const root = new Box().child(parent).child(other);
+  const actions: string[] = [];
+  let held = false;
+  const { renderer } = host;
+  const apply = renderer.apply.bind(renderer);
+  renderer.apply = (tree, patches) => {
+    apply(tree, patches);
+    if (canvas.lifecycle !== "mounted") held = false;
+  };
+  const command = renderer.command.bind(renderer);
+  renderer.command = (tree, c) => {
+    if (c.type !== "canvas-surface") return command(tree, c);
+    const action = c.action;
+    actions.push(action.type);
+    if (action.type === "begin-drawing") {
+      if (held) throw new Error("Canvas: rendering control was already claimed");
+      held = true;
+      return {
+        type: "canvas-drawing",
+        target:
+          type === "drawing-command-stream"
+            ? { type, displayPaced: true }
+            : { type, width: action.width, height: action.height, displayPaced: true },
+      };
+    }
+    if (action.type === "drawing-picture" && !held) throw new Error("Canvas: no drawing stream");
+    return { type: "none" };
+  };
+  /** Threads whose surfaces are told apart, with what each was sent. */
+  const log: string[] = [];
+  const events: DrawingSurfaceEvents[] = [];
+  const thread: DrawingThread = {
+    attach(_target, size, appearance, e) {
+      events.push(e);
+      log.push(`attach ${String(events.length)} ${String(size.width)}x${String(size.height)}`);
+      frames.set(events.length, { size, appearance });
+      return events.length;
+    },
+    resize: (surface, size) => log.push(`resize ${String(surface)} ${String(size.width)}`),
+    picture: (surface, frame, picture) => {
+      log.push(`picture ${String(surface)} steps=${String(picture.length)}`);
+      const at = requiredFixtureValue(frames.get(surface), "an attached surface");
+      const e = requiredFixtureValue(events[surface - 1], "its events");
+      if (type === "drawing-command-stream") e.picture({ frame, ...at, picture });
+      e.committed();
+    },
+    appearance: (surface) => log.push(`appearance ${String(surface)}`),
+    detach: (surface) => log.push(`detach ${String(surface)}`),
+    frame: (surface, frame) => log.push(`${frame.kind} ${String(surface)}`),
+  };
+  const frames = new Map<number, { size: DrawingSurfaceSize; appearance: DrawingAppearance }>();
+  return {
+    ...host,
+    canvas,
+    parent,
+    other,
+    root,
+    actions,
+    log,
+    events,
+    thread,
+    mount() {
+      const mounted = widgetKernel(root).mount(renderer, "holding", host.environment);
+      renderer.emit({ type: "resize", id: canvas.id, width: 20, height: 20 });
+      return () => {
+        mounted.unmount();
+        held = false;
+      };
+    },
+    /** The microtasks after a change: the batch, then what waits on it. */
+    async settle() {
+      await Promise.resolve();
+      host.scheduler.advance(0);
+      await Promise.resolve();
+    },
+  };
+}
+
+const steps = (count: number): PictureCommand[] =>
+  Array.from({ length: count }, () => ({ op: "clear", args: ["#123456"] }));
+
+for (const type of ["canvas-worker-transfer", "drawing-command-stream"] as const) {
+  test(`a picture taken off a window and put back shows again (${type})`, async () => {
+    const s = await holding(type);
+    const release = providePictureThread(s.thread);
+    try {
+      canvasPicture(s.canvas, steps(1));
+      s.mount();
+      expect(s.log).toEqual(["attach 1 20x20", "picture 1 steps=1"]);
+
+      s.parent.remove(s.canvas);
+      await s.settle();
+      expect(s.log.splice(0)).toEqual(["attach 1 20x20", "picture 1 steps=1", "detach 1"]);
+      canvasPicture(s.canvas, steps(2)); // Nowhere to show it yet.
+      expect(s.log).toEqual([]);
+
+      // It has the size it had, so a renderer may report none.
+      s.parent.child(s.canvas);
+      await s.settle();
+      expect(s.log).toEqual(["attach 2 20x20", "picture 2 steps=2"]);
+      s.renderer.emit({ type: "resize", id: s.canvas.id, width: 20, height: 20 });
+      expect(s.log).toHaveLength(2);
+      canvasPicture(s.canvas, steps(3));
+      expect(s.log.at(-1)).toBe("picture 2 steps=3");
+
+      s.root.dispose();
+      expect(s.log.at(-1)).toBe("detach 2");
+    } finally {
+      release();
+    }
+  });
+
+  test(`a picture shown the moment its canvas is back is drawn once (${type})`, async () => {
+    const s = await holding(type);
+    const release = providePictureThread(s.thread);
+    try {
+      canvasPicture(s.canvas, steps(1));
+      s.mount();
+      s.parent.remove(s.canvas);
+      s.root.flush(); // The renderer drops it, all in one turn.
+      s.parent.child(s.canvas);
+      s.log.length = 0;
+      canvasPicture(s.canvas, steps(2));
+      await s.settle();
+      expect(s.log).toEqual(["attach 2 20x20", "picture 2 steps=2"]);
+      s.root.dispose();
+    } finally {
+      release();
+    }
+  });
+
+  test(`a picture shows again when its whole window is mounted anew in one turn (${type})`, async () => {
+    const s = await holding(type);
+    const release = providePictureThread(s.thread);
+    try {
+      canvasPicture(s.canvas, steps(1));
+      const unmount = s.mount();
+      unmount();
+      s.mount();
+      await s.settle();
+      expect(s.log.filter((line) => !line.startsWith("resize"))).toEqual([
+        "attach 1 20x20",
+        "picture 1 steps=1",
+        "detach 1",
+        "attach 2 20x20",
+        "picture 2 steps=1",
+      ]);
+      s.root.dispose();
+    } finally {
+      release();
+    }
+  });
+
+  test(`a canvas that only moves keeps its surface and is not drawn again (${type})`, async () => {
+    const s = await holding(type);
+    const release = providePictureThread(s.thread);
+    try {
+      canvasPicture(s.canvas, steps(1));
+      s.mount();
+      s.log.length = 0;
+      s.other.child(s.canvas);
+      await s.settle();
+      s.other.remove(s.canvas);
+      s.parent.child(s.canvas);
+      await s.settle();
+      expect(s.log).toEqual([]);
+      // A picture given between the two parents is drawn once it is back.
+      s.parent.remove(s.canvas);
+      canvasPicture(s.canvas, steps(2));
+      s.other.child(s.canvas);
+      await s.settle();
+      expect(s.log).toEqual(["picture 1 steps=2"]);
+      expect(s.actions.filter((action) => action === "begin-drawing")).toHaveLength(1);
+      s.root.dispose();
+    } finally {
+      release();
+    }
+  });
+
+  test(`a program's Paint handler paints a canvas put back, from its own thread (${type})`, async () => {
+    const s = await holding(type);
+    const paints: CanvasPaintEvent[] = [];
+    const updates: CanvasUpdateEvent[] = [];
+    s.canvas.onUpdate((e) => updates.push(e));
+    s.canvas.onPaint((e) => paints.push(e), s.thread);
+    s.mount();
+    s.events[0]?.idle();
+    s.canvas.animate(true);
+    s.events[0]?.idle(); // Update ran: its Paint is under way when the canvas goes.
+    expect([updates.length, paints.length]).toEqual([1, 2]);
+
+    s.parent.remove(s.canvas);
+    await s.settle();
+    s.scheduler.advance(1000);
+    // Late answers about the surface it had, and nothing asked of a canvas away.
+    s.events[0]?.committed();
+    s.events[0]?.idle();
+    expect([updates.length, paints.length]).toEqual([1, 2]);
+
+    s.parent.child(s.canvas);
+    await s.settle();
+    expect(s.log).toEqual(["attach 1 20x20", "detach 1", "attach 2 20x20"]);
+    // The animation goes on, with no jump over the time away.
+    expect(updates.map((e) => e.elapsed)).toEqual([0, 0]);
+    s.events[1]?.idle();
+    expect(paints).toHaveLength(3);
+    s.root.dispose();
+  });
+
+  test(`a painter worker outlives its canvas's time off a window (${type})`, async () => {
+    const { canvasPainting } = await import("./canvas.ts");
+    const s = await holding(type);
+    let ended = 0;
+    canvasPainting(s.canvas).remote(s.thread, () => ended++);
+    s.mount();
+    s.parent.remove(s.canvas);
+    await s.settle();
+    s.parent.child(s.canvas);
+    await s.settle();
+    expect(s.log).toEqual(["attach 1 20x20", "paint 1", "detach 1", "attach 2 20x20", "paint 2"]);
+    expect(ended).toBe(0);
+    s.root.dispose();
+    expect(ended).toBe(1);
+  });
+}
+
+test("whenPainted settles when the canvas is taken out before its Paint is done", async () => {
+  const s = await holding("canvas-worker-transfer");
+  s.canvas.onPaint(() => {}, s.thread);
+  s.mount(); // Its first Paint is under way.
+  let settled = 0;
+  void s.canvas.whenPainted().then(() => settled++);
+  await s.settle();
+  expect(settled).toBe(0);
+  s.parent.remove(s.canvas);
+  await s.settle();
+  expect(settled).toBe(1);
+
+  // Asked while it is out: it waits for the Paint it gets once it is back.
+  void s.canvas.whenPainted().then(() => settled++);
+  await s.settle();
+  expect(settled).toBe(1);
+  s.parent.child(s.canvas);
+  await s.settle();
+  s.events[1]?.committed();
+  s.events[1]?.idle();
+  s.scheduler.advance(100);
+  await s.settle();
+  expect(settled).toBe(2);
+  s.root.dispose();
+});
+
+test("a canvas's surface is let go even when the batch without it fails", async () => {
+  const s = await holding("canvas-worker-transfer");
+  s.canvas.onPaint(() => {}, s.thread);
+  s.mount();
+  const { renderer } = s;
+  const apply = renderer.apply.bind(renderer);
+  renderer.apply = () => {
+    throw new Error("the renderer refused it");
+  };
+  const microtask = globalThis.queueMicrotask;
+  const queued: (() => void)[] = [];
+  globalThis.queueMicrotask = (run) => void queued.push(run);
+  try {
+    s.parent.remove(s.canvas);
+    expect(queued).toHaveLength(1);
+    expect(() => {
+      queued[0]?.();
+    }).toThrow("the renderer refused it");
+  } finally {
+    globalThis.queueMicrotask = microtask;
+    renderer.apply = apply;
+  }
+  expect(s.log).toEqual(["attach 1 20x20", "detach 1"]);
+  s.root.dispose();
+});

@@ -52,13 +52,14 @@ test.each([
   ["the other spelling of é", "/Home/Sync/Caf\u00e9", "/Home/Sync/Cafe\u0301"],
   ["inside it", "/Home/Sync/Photos", "/Home/Sync/photos/Trips"],
   ["around it", "/Home/Sync/Photos/Trips", "/Home/Sync/Photos/"],
-])("a folder that is another share's is refused: %s", async (_how, has, wants) => {
+])("a folder that is another share's is refused: %s", async (how, has, wants) => {
   const shares = store();
   shares.kept.push({ roomId: "a", localRoot: has });
   const refused = await placeShare({ roomId: "b", localRoot: wants }, shares).catch(
     (error: unknown) => error,
   );
   expect(refused).toMatchObject({ code: FOLDER_TAKEN });
+  if (how === "inside it") expect(String(refused)).toContain("Stop sharing it first");
   expect(shares.kept).toHaveLength(1);
   // One that only begins with the same letters is another folder.
   await placeShare({ roomId: "c", localRoot: `${has} 2` }, shares);

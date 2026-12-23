@@ -15,6 +15,11 @@ interface Placed {
 /** The code of the refusal of a folder that another share has. */
 export const FOLDER_TAKEN = "EEXIST";
 
+/** Whether a join was refused for its folder; the error may come from another thread. */
+export function isFolderTaken(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === FOLDER_TAKEN;
+}
+
 /** Whether a share may not go in `folder`, for one of `shares` is there, in it or around it. */
 export function folderTaken(folder: string, shares: readonly Pick<Placed, "localRoot">[]): boolean {
   return shares.some(({ localRoot }) => foldersMeet(localRoot, folder));
@@ -25,7 +30,7 @@ export function refuseInside(folder: string, shares: readonly Pick<Placed, "loca
   const around = shares.find(({ localRoot }) => liesIn(localRoot, folder));
   if (around)
     throw new YoreError(
-      `${around.localRoot} is a shared folder itself, and another one cannot go inside it.`,
+      `${around.localRoot} is a shared folder itself, and another one cannot go inside it. Stop sharing it first: Settings ▸ Sync ▸ Leave.`,
       FOLDER_TAKEN,
     );
 }
@@ -41,9 +46,10 @@ export function placeShare<S extends Placed>(
     const all = await store.list();
     const same = all.find(({ roomId }) => roomId === share.roomId);
     if (same) return same;
+    refuseInside(share.localRoot, all);
     if (folderTaken(share.localRoot, all))
       throw new YoreError(
-        `${share.localRoot} is, holds or lies in another shared folder.`,
+        `There is a shared folder in ${share.localRoot}, and another one cannot go around it.`,
         FOLDER_TAKEN,
       );
     await store.save(share);

@@ -3,11 +3,10 @@
 // folder, where it goes on this computer, and what joining lets others do.
 // Settings ▸ Sync's own Join button is the user's act and does not come here.
 
-import { YoreError } from "../../std/errors.ts";
 import { confirmDialog } from "../dialog.ts";
 import { folder, stat } from "../files.ts";
 import { joinShare, shares, type SyncShare } from "../sync.ts";
-import { FOLDER_TAKEN, folderTaken, refuseInside } from "./internal/placing.ts";
+import { folderTaken, isFolderTaken, refuseInside } from "./internal/placing.ts";
 import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./invite.ts";
 
 /**
@@ -57,7 +56,7 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
     try {
       return await joinShare(link, { localRoot });
     } catch (error) {
-      if (!(error instanceof YoreError && error.code === FOLDER_TAKEN)) throw error;
+      if (!isFolderTaken(error)) throw error;
     }
   }
 }

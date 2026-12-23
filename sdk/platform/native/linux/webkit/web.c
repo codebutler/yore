@@ -1176,6 +1176,26 @@ static void respond(const Message *m) {
 
 // --- What the app asks for --------------------------------------------------
 
+/// Whoever closes a page says no to all it asked.
+static void answer_none(uint32_t view) {
+  GArray *open = g_array_new(FALSE, FALSE, sizeof(uint32_t));
+  GHashTableIter each;
+  gpointer key, value;
+  g_hash_table_iter_init(&each, questions);
+  while (g_hash_table_iter_next(&each, &key, &value))
+    if (((Question *)value)->view == view) {
+      uint32_t number = GPOINTER_TO_UINT(key);
+      g_array_append_val(open, number);
+    }
+  for (guint i = 0; i < open->len; i++) {
+    static const char *nothing[] = {"", NULL};
+    // Below nought is no for a menu too, whose items are numbers.
+    Message m = {.n = {g_array_index(open, uint32_t, i), -1}};
+    answer(&m, nothing);
+  }
+  g_array_unref(open);
+}
+
 static void page_scale(Page *page, double scale) {
   if (scale > 0) wpe_toplevel_scale_changed(page->toplevel, scale);
 }
@@ -1373,7 +1393,10 @@ static void perform(const Message *m, Page *page, const char **fields) {
   }
   if (!page) return;
   switch ((enum Command)m->kind) {
-    case DO_CLOSE: g_hash_table_remove(pages, GUINT_TO_POINTER(m->view)); break;
+    case DO_CLOSE:
+      answer_none(m->view);
+      g_hash_table_remove(pages, GUINT_TO_POINTER(m->view));
+      break;
     case DO_LOAD: go(page, fields[0]); break;
     case DO_RELOAD:
       // Also what a page stands in for that did not come (DO_HTML).

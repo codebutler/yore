@@ -94,7 +94,7 @@ export async function serveLocalFileRequest(opts: {
 
   // Only a folder has a slash after its name: who may ask for one is told by
   // that (mayReadFile in sdk/lib/webkit).
-  if (/\/$/.test(opts.path) && !folder) return { status: 404, body: "Not Found" };
+  if (opts.path.endsWith("/") && !folder) return { status: 404, body: "Not Found" };
 
   // A folder with no home page. Not its bytes (Surf offered to save the
   // folder record), and not a listing: nothing the gateway sees tells a

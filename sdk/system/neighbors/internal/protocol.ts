@@ -21,11 +21,27 @@ export const KIND_STAT = "stat";
  *  file's words; a body without it may be a data URL of its bytes. */
 export const KIND_READ = "read";
 /** Part of a file's bytes: `payload` is `{ at, count }` (at most
- *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's> }`.
+ *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's>,
+ *  modifiedAt }`. A file longer than one KIND_READ answer is read so.
  *  Added within protocol version 2: a host that predates it answers EINVAL,
  *  and the client reads the file whole with KIND_READ instead. */
 export const KIND_BYTES = "bytes";
+/** A new file whole, in one request: `{ type, body, creator? }`, `body` its
+ *  words or a picture's data URL, at most MAX_BYTES long. */
 export const KIND_WRITE = "write";
+/** A new file in pieces, for one that KIND_WRITE cannot carry. Every request
+ *  has `{ id, at, bytes }`: an id of the sender's making (hex), how many bytes
+ *  went before, and the next as base64 (at most MAX_PART_BYTES). The first has
+ *  no bytes and says what is coming: `{ type, mime?, creator?, size?, text? }`
+ *  (`text: true`: the bytes are the words of a file of this type, in UTF-8).
+ *  Each answer is `{ at: <bytes kept so far> }`. The last has `end: true`; its
+ *  answer, `{ size }`, comes when the file is in its place. `drop: true` gives
+ *  it up. The host makes the file empty at the start, fills it at the end, and
+ *  removes it when no piece comes for a minute, the sender leaves, or an error
+ *  is answered: ESTALE (no such file is on its way, or the piece is not the
+ *  next), EBUSY (too many are), EEXIST, EFBIG (over MAX_FILE_BYTES), ENOSPC.
+ *  Added within protocol version 2: a host that predates it answers EINVAL. */
+export const KIND_PUT = "put";
 /** Stop pushing change events for a folder and everything below it ("/":
  *  every folder), sent when a share is unmounted or a host disconnected.
  *  Added within protocol version 2 so mixed versions keep working: a host
@@ -58,6 +74,8 @@ export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 
 export const MAX_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 256 * 1024;
+/** The longest file sent or read in pieces. */
+export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
 export const REQ_TIMEOUT_MS = 8000;
 export const EVT_DEBOUNCE_MS = 250;
 

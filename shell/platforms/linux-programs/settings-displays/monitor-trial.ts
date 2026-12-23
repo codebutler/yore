@@ -3,8 +3,10 @@
 
 import {
   changeMonitor,
+  isMonitorTrial,
   monitorChoices,
   monitors,
+  onMonitorTrialChange,
   setMonitorChoices,
   setMonitorTrial,
   type MonitorChange,
@@ -30,6 +32,13 @@ export function monitorTrial(ask: (signal: AbortSignal) => Promise<boolean>, tri
     const timer = setTimeout(() => {
       stop.abort();
     }, trialMs);
+    // The desktop goes back on it itself when its keys for the scale are
+    // pressed, or when this took too long.
+    const unhear = onMonitorTrialChange(() => {
+      if (trial !== mine || isMonitorTrial()) return;
+      trial = null;
+      stop.abort();
+    });
     const over = new Promise<boolean>((resolve) => {
       stop.signal.addEventListener("abort", () => {
         resolve(false);
@@ -40,6 +49,7 @@ export function monitorTrial(ask: (signal: AbortSignal) => Promise<boolean>, tri
       kept = await Promise.race([ask(stop.signal), over]);
     } finally {
       clearTimeout(timer);
+      unhear();
       if (trial === mine) {
         trial = null;
         if (!kept) setMonitorChoices(before);

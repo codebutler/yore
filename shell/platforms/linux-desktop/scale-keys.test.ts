@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../sdk/platform/storage-host.ts";
-import { monitorChoices, publishMonitors, type Monitor } from "../../../sdk/system/monitors.ts";
+import {
+  isMonitorTrial,
+  monitorChoices,
+  publishMonitors,
+  setMonitorChoices,
+  setMonitorTrial,
+  type Monitor,
+} from "../../../sdk/system/monitors.ts";
 import { scaleStep, stepScale } from "./scale-keys.ts";
 
 const key = (of: Partial<KeyInput>) =>
@@ -47,6 +54,13 @@ test("the monitor under the pointer goes one scale up or down", () => {
   expect(scales()).toEqual([1.25, 2]);
   stepScale(-1, { x: 1930, y: 5 });
   expect(scales()).toEqual([1, 1.5]);
+  // While another change is tried they go back on it, and do no more.
+  const before = monitorChoices();
+  setMonitorTrial(before);
+  setMonitorChoices({ A: { rotation: 90 } });
+  stepScale(1, { x: 5, y: 5 });
+  expect(monitorChoices()).toEqual(before);
+  expect(isMonitorTrial()).toBe(false);
   // There is no smaller one.
   data.delete("yore.monitors.chosen");
   stepScale(-1, { x: 5, y: 5 });

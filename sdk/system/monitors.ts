@@ -42,6 +42,8 @@ export interface Monitor {
   readonly scale: number;
   /** How far its picture is turned on it. */
   readonly rotation: MonitorRotation;
+  /** The graphics cannot turn it. */
+  readonly cannotTurn?: boolean;
 }
 
 /** What the user chose for a monitor; what is left out the desktop chooses. */
@@ -116,26 +118,39 @@ export function setMonitorTrial(before: MonitorChoices | null): void {
   else storage.remove(TRIED);
 }
 
+/** Whether a change is being tried now. */
+export function isMonitorTrial(): boolean {
+  return storage.get(TRIED) !== null;
+}
+
+/** Hears a trial begin or end, whoever ended it. */
+export function onMonitorTrialChange(fn: () => void): () => void {
+  return onLocalStorageKeyChange(TRIED, fn);
+}
+
+/** Goes back on what is tried now; false when nothing is. */
+export function endMonitorTrial(): boolean {
+  if (!isMonitorTrial()) return false;
+  const trial = parsed(TRIED);
+  if (isRecord(trial) && isRecord(trial["before"])) setMonitorChoices(readChoices(trial["before"]));
+  setMonitorTrial(null);
+  return true;
+}
+
 /** The desktop's: goes back on a trial nobody ended, `limitMs` after it began.
  *  Whoever began one asks the user and ends it; but a program can end before
  *  that, and so can the computer, when it shows nothing. */
 export function watchMonitorTrials(limitMs: number): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const goBack = () => {
-    const trial = parsed(TRIED);
-    if (isRecord(trial) && isRecord(trial["before"]))
-      setMonitorChoices(readChoices(trial["before"]));
-    setMonitorTrial(null);
-  };
   // One from before the desktop began has nobody left to end it.
-  if (storage.get(TRIED) !== null) goBack();
+  endMonitorTrial();
   let watched: string | null = null;
   const unhear = onLocalStorageKeyChange(TRIED, () => {
     const trial = storage.get(TRIED);
     if (trial === watched) return;
     watched = trial;
     clearTimeout(timer);
-    if (trial !== null) timer = setTimeout(goBack, limitMs);
+    if (trial !== null) timer = setTimeout(endMonitorTrial, limitMs);
   });
   return () => {
     clearTimeout(timer);
@@ -353,6 +368,7 @@ function readMonitor(value: unknown): Monitor | null {
     height,
     scale: isNumber(scale) && scale > 0 ? scale : 1,
     rotation: readRotation(value["rotation"]) ?? 0,
+    ...(value["cannotTurn"] === true ? { cannotTurn: true } : {}),
   };
 }
 

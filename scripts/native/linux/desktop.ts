@@ -297,6 +297,7 @@ function asMonitor(screen: LinuxScreen): Monitor {
     height,
     scale,
     rotation: MONITOR_ROTATIONS.find((each) => each === rotation) ?? 0,
+    ...(screen.turns ? {} : { cannotTurn: true }),
   };
 }
 

@@ -23,6 +23,7 @@ import {
   type MonitorMode,
   type MonitorRotation,
 } from "../../../../sdk/system/monitors.ts";
+import { note } from "../panel-parts.ts";
 import { arrangement } from "./arrangement.ts";
 import { askToKeep } from "./keep-question.ts";
 import { monitorTrial } from "./monitor-trial.ts";
@@ -170,7 +171,7 @@ function displaysView(cx: ViewCx): { root: Window } {
   )
     .w(118)
     .ariaLabel("Rotation")
-    .bindEnabled(usable)
+    .bindEnabled(computed(() => usable.get() && !current.get()?.cannotTurn))
     .bindValue(computed(() => String(current.get()?.rotation ?? 0)))
     .onChange((value) => {
       const turned = MONITOR_ROTATIONS.find((each) => String(each) === value);
@@ -232,7 +233,12 @@ function displaysView(cx: ViewCx): { root: Window } {
               .bindVisible(computed(() => !several.get())),
           )
           .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
-          .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58))),
+          .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58)))
+          .child(
+            note("This computer's graphics cannot turn the picture.").bindVisible(
+              computed(() => current.get()?.cannotTurn === true),
+            ),
+          ),
       ),
   };
 }

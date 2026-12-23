@@ -1,8 +1,11 @@
 // Ctrl+Alt with + and -: the monitor under the pointer is drawn larger or
-// smaller. Nothing asks whether to keep it, for the other key undoes it.
+// smaller. Nothing asks whether to keep it, for the other key undoes it. While
+// Settings asks about another change ("Keep this setting?") the keys go back on
+// that one instead: whoever presses them may see nothing.
 import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import {
   changeMonitor,
+  endMonitorTrial,
   monitorChoices,
   monitors,
   monitorScales,
@@ -23,6 +26,7 @@ export function stepScale(
   step: 1 | -1,
   at: { readonly x: number; readonly y: number } | null,
 ): void {
+  if (endMonitorTrial()) return;
   const list = monitors().filter((monitor) => monitor.enabled);
   const under = list.find(
     ({ x, y, width, height }) =>

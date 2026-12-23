@@ -174,6 +174,9 @@ test("a folder that holds other things is nobody's own", () => {
     `${programs}/x.exe`,
   ])
     expect([path, ownFolder(path, programs)]).toEqual([path, null]);
+  // The same folders in the spelling of a disk that ignores case.
+  for (const path of ["/Home/desktop/x.exe", "/home/DOWNLOADS/x.exe"])
+    expect([path, ownFolder(path, programs)]).toEqual([path, null]);
   for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
     expect(ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
 });

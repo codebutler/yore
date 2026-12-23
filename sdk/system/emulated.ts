@@ -103,8 +103,9 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
  */
 export function ownFolder(path: string, programs: string): string | null {
   const dir = parentOf(path);
-  if (parentOf(dir) === "" || dir === `${folder("home")}/Downloads`) return null;
-  if (sharedFolders().some((shared) => shared === dir || shared.startsWith(`${dir}/`))) return null;
+  if (parentOf(dir) === "") return null;
+  const shared = [...sharedFolders(), `${folder("home")}/Downloads`];
+  if (shared.some((it) => within(folded(it), folded(dir)))) return null;
   if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
   if (dir.startsWith(`${programs}/`)) return dir;
   return inLibrary(dir) ? null : dir;

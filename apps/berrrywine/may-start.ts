@@ -33,15 +33,17 @@ export function entryName(entry: WineEntry | null | undefined): string {
   return String(entry?.origName || entry?.name || "app.exe");
 }
 
-/** Everything beside the program: read once, which is what the question is about
+/** What lies beside the program, and in a folder of its own (`deep`) all that is
+ *  in there: read once, which is what the question is about
  *  and what becomes its C:\. */
 async function gatherSiblings(
   files: DriveFiles,
   entry: WineEntry,
+  deep: boolean,
 ): Promise<WineBootInput["siblings"]> {
   const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
   if (!dir) return [];
-  return [...(await takeFolder(programView(files, dir), dir))].flatMap(
+  return [...(await takeFolder(programView(files, dir), dir, { deep }))].flatMap(
     ([path, { record, bytes }]) =>
       bytes && path !== entry.path && record.type === "file"
         ? [
@@ -88,13 +90,14 @@ export async function mayStart(
   name: string,
   bytes: Uint8Array,
 ): Promise<ProgramStart | null> {
-  const siblings = await gatherSiblings(files, entry);
   const dir = entry.path.slice(0, entry.path.lastIndexOf("/"));
+  const own = ownFolder(entry.path, demosDir());
+  const siblings = await gatherSiblings(files, entry, own !== null);
   const file = baseName(entry.path);
   const allCode = siblings.filter((sibling) => isCode(sibling.bytes));
   if (await isCatalogProgram(dir, [bytes, ...allCode.map((sibling) => sibling.bytes)]))
     return { access: "files", dir, siblings };
-  const folder = isCatalogFolder(dir) ? null : ownFolder(entry.path, demosDir());
+  const folder = isCatalogFolder(dir) ? null : own;
   const code = folder ? allCode : allCode.filter(({ relPath }) => isLibraryName(relPath));
   const digest = await codeDigest([
     { path: "", parts: [bytes] },
@@ -133,7 +136,7 @@ export async function mayStart(
   return {
     access,
     dir: kept,
-    siblings: await gatherSiblings(files, { type: "file", path: `${kept}/${file}` }),
+    siblings: await gatherSiblings(files, { type: "file", path: `${kept}/${file}` }, true),
     registry: digest,
   };
 }

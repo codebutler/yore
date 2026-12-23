@@ -2,6 +2,7 @@
 // gate really reads and copies.
 
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { setPermissionsWorkerTransport } from "../../sdk/system/scripting/internal/permissions.ts";
 import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
@@ -19,10 +20,21 @@ await mock.module("../../sdk/system/dialog/internal/open-dialog.ts", () => ({
   },
 }));
 const saved = new Map<string, "always" | "never">();
+const memory = (map = new Map<string, string>()): KeyValueStorage => ({
+  get: (key) => map.get(key) ?? null,
+  set: (key, value) => void map.set(key, value),
+  delete: (key) => void map.delete(key),
+  clear: () => {
+    map.clear();
+  },
+  entries: (prefix = "") => [...map].filter(([key]) => key.startsWith(prefix)),
+});
+const local = memory();
 const releases: (() => void)[] = [];
 beforeAll(() => {
   releases.push(
     bindVfsFolders(),
+    bindStorageHost({ local, session: memory(), onLocalChange: () => () => {} }),
     setPermissionsWorkerTransport({
       loadPermissions: () =>
         Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
@@ -358,6 +370,17 @@ test("a program that keeps settings in its own file is not asked about again", a
   expect(await code("/Home/Game/Game")).toBe("game, with settings, more");
   expect((await start("/Home/Game/Game")).access).toBe("files");
   expect(asked).toBe(1);
+});
+
+test("such a program keeps its System Folder too", async () => {
+  answer = "files";
+  put("/Home/Game/Keeps", "Skeeps");
+  const first = await start("/Home/Game/Keeps");
+  await run(first, [{ offset: 0, text: "T" }]);
+  const second = await start("/Home/Game/Keeps");
+  expect(second.profile).toBe(first.profile);
+  await run(second, [{ offset: 0, text: "U" }]);
+  expect((await start("/Home/Game/Keeps")).profile).toBe(first.profile);
 });
 
 test("any other change to its file asks again", async () => {

@@ -72,6 +72,34 @@ test("it is taken whole, with forks, by path", async () => {
   expect(new TextDecoder().decode(required(taken.get("/Home/Game/game")?.bytes))).toBe("code");
 });
 
+test("of a folder with other things in it only the files there are read", async () => {
+  put("/Home/Game/other", "other");
+  const taken = await takeFolder(files, "/Home/Game", { deep: false });
+  expect([...taken.keys()].sort()).toEqual(["/Home/Game/game", "/Home/Game/other"]);
+});
+
+test("a large file is not opened, and the program and the small ones come first", async () => {
+  const GB = 1024 ** 3;
+  const sizes = { film: 50 * GB, photo: 300, "game.exe": 200, "lib.dll": 100 };
+  const opened = new Set<string>();
+  const taken = await takeFolder(
+    {
+      list: () =>
+        Promise.resolve(
+          Object.entries(sizes).map(([name, size]) => ({ name, type: "file", size })),
+        ),
+      readBlob: (path) => {
+        opened.add(path);
+        return Promise.resolve(new Blob(["x"]));
+      },
+    },
+    "/G",
+    { program: "/G/game.exe" },
+  );
+  expect([...taken.keys()]).toEqual(["/G/game.exe", "/G/lib.dll", "/G/photo"]);
+  expect([...opened]).toEqual(["/G/game.exe", "/G/lib.dll", "/G/photo"]);
+});
+
 test("what others change there is not seen, and elsewhere it is", async () => {
   const drive = (await TakenFolder.take(files, "/Home/Game")).over(files);
   put("/Home/Game/game", "other code", { type: "file", forks: { rsrc: new Blob(["other"]) } });

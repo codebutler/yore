@@ -25,9 +25,8 @@ import {
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
 import { hasRealFiles } from "../../platform/real-files.ts";
-import { folder } from "../files.ts";
-import { neighborsWorkerTransport } from "./internal/transport.ts";
 import { appDataFolder, folder } from "../files.ts";
+import { neighborsWorkerTransport } from "./internal/transport.ts";
 import { sharedPathIn } from "../sharing/internal/reserved.ts";
 
 /** What a computer shares before its user has said anything. Yore's own

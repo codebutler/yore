@@ -60,6 +60,12 @@ export function placeOf(address: string): EngineSurfaceLocation {
   }
 }
 
+/** Whether an address leads to this computer's files, as the engine writes it
+ *  or as Surf does. Only a page of theirs may send the user to one. */
+export function leadsToFiles(address: string): boolean {
+  return new RegExp(`^\\s*(file|${FILE_SCHEME}):`, "i").test(address);
+}
+
 const text = (status: number, body: string): WebAnswer => ({
   status,
   headers: { "content-type": "text/plain; charset=utf-8" },

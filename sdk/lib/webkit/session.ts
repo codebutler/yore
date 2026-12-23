@@ -6,7 +6,7 @@ import type { Canvas, EngineSurfaceLoad, Window } from "../../gui/toolkit.ts";
 import { environmentOf } from "../../gui/environment.ts";
 import type { WebPage, WebPageEvent } from "../../platform/native/linux/webkit/engine.ts";
 import { showContextMenuAt } from "../gecko/chrome.ts";
-import { engineAddress, placeOf, shownAddress } from "./addresses.ts";
+import { engineAddress, leadsToFiles, placeOf, shownAddress } from "./addresses.ts";
 import { failurePage } from "./failure-page.ts";
 import { pageSize, pasteInto, pageCanvas, type WebHost } from "./page-canvas.ts";
 
@@ -47,6 +47,21 @@ export function locationChanges(): {
   };
 }
 
+/** The address a page gives another program, as that program gets it, and its
+ *  scheme. Null for one that is no address, or that wraps another
+ *  (`#link=`): what the user is asked about is what opens. */
+export function outsideAddress(
+  asked: string,
+): { readonly scheme: string; readonly address: string } | null {
+  let at: URL;
+  try {
+    at = new URL(asked);
+  } catch {
+    return null;
+  }
+  return /#link=/i.test(at.href) ? null : { scheme: at.protocol.slice(0, -1), address: at.href };
+}
+
 export async function startWebSession(
   host: WebHost,
   canvas: Canvas,
@@ -67,6 +82,9 @@ export async function startWebSession(
   };
   /** The page's latest address and what it can do, for its menu. */
   let here = { address: "", back: false, forward: false };
+
+  /** A page of the web's, or of a site's, sends nobody to a file. */
+  const mayOpen = (address: string) => !leadsToFiles(address) || leadsToFiles(here.address);
 
   function heard(event: WebPageEvent): void {
     switch (event.type) {
@@ -117,6 +135,10 @@ export async function startWebSession(
         return;
       case "new-window": {
         const { opened } = event;
+        if (!mayOpen(event.address)) {
+          if (opened !== null) engine.adopt(opened)?.close();
+          return;
+        }
         events.newWindow(shownAddress(event.address), opened ?? undefined);
         if (opened !== null)
           setTimeout(() => {
@@ -131,7 +153,8 @@ export async function startWebSession(
         events.console?.(event.error ? "error" : "log", event.text);
         return;
       case "outside":
-        void openOutside(event.address);
+        if (!leadsToFiles(event.address)) void openOutside(event.address);
+        else if (mayOpen(event.address)) page.load(engineAddress(event.address));
         return;
       case "downloaded":
         void downloaded(event.path, event.why);
@@ -150,10 +173,25 @@ export async function startWebSession(
     }
   }
 
-  async function openOutside(address: string): Promise<void> {
-    const { dispatchUrl, hasScheme, parseSchemeUrl } = await import("../../system/urls.ts");
-    const scheme = parseSchemeUrl(address)?.scheme;
-    if (!scheme) return;
+  /** The user is being asked about another program: one at a time. */
+  let opening = false;
+  async function openOutside(asked: string): Promise<void> {
+    if (opening) return;
+    opening = true;
+    try {
+      await confirmedOutside(asked);
+    } finally {
+      opening = false;
+    }
+  }
+  async function confirmedOutside(asked: string): Promise<void> {
+    const { dispatchUrl, hasScheme } = await import("../../system/urls.ts");
+    const outside = outsideAddress(asked);
+    if (!outside) {
+      console.warn("[webkit] a page's link was not opened:", asked);
+      return;
+    }
+    const { scheme, address } = outside;
     if (hasScheme(scheme)) {
       const { confirmDialog } = await import("../../system/dialog.ts");
       const yes = await confirmDialog(`Open “${scheme}:” in an app?`, {
@@ -224,13 +262,13 @@ export async function startWebSession(
         },
         paste: () => pasteInto(page),
         navigate: (url) => {
-          page.load(engineOf(url));
+          if (mayOpen(url)) page.load(engineOf(url));
         },
         newWindow: (url) => {
-          events.newWindow(url);
+          if (mayOpen(url)) events.newWindow(url);
         },
         saveUrl: (url) => {
-          page.download(engineOf(url));
+          if (mayOpen(url)) page.download(engineOf(url));
         },
       },
       { x: left + event.x, y: top + event.y },

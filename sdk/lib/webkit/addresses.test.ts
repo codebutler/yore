@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { WebDocumentHost } from "../../platform/web-document-host.ts";
-import { answerAddress, engineAddress, placeOf, shownAddress } from "./addresses.ts";
+import { answerAddress, engineAddress, leadsToFiles, placeOf, shownAddress } from "./addresses.ts";
 
 const KEY = "ab".repeat(32);
 
@@ -79,4 +79,11 @@ test("a site's own form, and its own script, get past that", async () => {
   // Nobody answers for the site here, which is past the refusal.
   for (const headers of [{ origin: `yore://${KEY}` }, { referer: `yore://${KEY}/page` }])
     expect((await ask(`yore://${KEY}/vote`, "POST", headers)).status).not.toBe(403);
+});
+
+test("an address of this computer's files is known however it is written", () => {
+  for (const address of ["file:///etc/passwd", " FILE:///x", "yore-file://local/x"])
+    expect(leadsToFiles(address)).toBe(true);
+  for (const address of ["https://a.test/file:", `yore://${KEY}/`, "about:blank"])
+    expect(leadsToFiles(address)).toBe(false);
 });

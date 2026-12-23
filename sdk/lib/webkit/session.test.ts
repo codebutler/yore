@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { failurePage } from "./failure-page.ts";
 import { savedName } from "./questions.ts";
-import { locationChanges } from "./session.ts";
+import { locationChanges, outsideAddress } from "./session.ts";
 
 test("a page's addresses: sent there, a link, one put in its place, and back", () => {
   const changes = locationChanges();
@@ -28,4 +28,16 @@ test("a page that did not load names its address as text", () => {
   expect(page).not.toContain("<script>");
   expect(page).toContain("No &lt;b&gt;");
   expect(page).toContain("Reload");
+});
+
+test("what the user is asked to open is what opens", () => {
+  expect(outsideAddress("mailto:a@b.test")).toEqual({
+    scheme: "mailto",
+    address: "mailto:a@b.test",
+  });
+  expect(outsideAddress("MAILTO:a@b.test")?.scheme).toBe("mailto");
+  // dispatchUrl opens what is inside such a one.
+  expect(outsideAddress("mailto:a@b.test#link=text%3Anote")).toBeNull();
+  expect(outsideAddress("mailto:a@b.test#LINK=text%3Anote")).toBeNull();
+  expect(outsideAddress("no address")).toBeNull();
 });

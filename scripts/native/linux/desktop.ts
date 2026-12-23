@@ -568,9 +568,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             const env: Record<string, string> = {};
             for (const [key, value] of Object.entries(process.env))
               if (value !== undefined) env[key] = value;
-            // The desktop's own display is not its programs'.
-            delete env["DISPLAY"];
-            delete env["SDL_VIDEODRIVER"];
+            // The desktop's own display and name are not its programs': an SDL
+            // game would call its windows the desktop's.
+            for (const own of ["DISPLAY", "SDL_VIDEODRIVER", "SDL_APP_ID", "YORE_APP"])
+              delete env[own];
             return {
               ...env,
               WAYLAND_DISPLAY: running().socket,

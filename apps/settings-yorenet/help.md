@@ -193,3 +193,38 @@ Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
+
+## Remote Desktop
+
+Turn this on and other Yore desktops can ask to see yours, in **Porthole**.
+It is off until you do, and off, this computer does not appear there.
+
+Every visit begins with a question on this screen, with the visitor's name and
+the start of their key. The name is what they call themselves; the key is what
+their computer has proved. Seeing the desktop and using it are two questions.
+**Whoever uses it can do everything you can:** open and change your files, run
+programs, and send things in your name.
+
+- **Allow Once** is for this visit. **Always Allow** lets them in from now on
+  without asking, also when nobody is here. They are then listed under
+  **Trusted**, where you can take it back.
+- **Block** turns them away from now on, without a question. They are listed
+  under **Blocked**.
+- **Copy 10-minute invite link** puts a link on the clipboard for somebody who
+  does not have you in their list. It lets them ask; you still answer.
+- **Stop current session** ends every visit at once.
+
+While somebody looks, an icon in the tray says so, and its menu ends the visit
+or takes the control back. A key or a click of yours takes the control back too.
+
+### On Linux
+
+- A visit ends when the screen locks or the screen saver starts, and nobody can
+  connect or unlock it from afar until you have. That goes for the trusted ones
+  too.
+- A dialog of the desktop's that asks for a password is not shown to visitors.
+  They see that one is being asked for, and can cancel it, not answer it. A
+  password you type into another program's window or a web page is not hidden:
+  the desktop cannot tell it from any other text.
+- With several monitors a visitor sees the main one.
+- The clipboard and sound do not go across.

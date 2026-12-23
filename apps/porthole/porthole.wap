@@ -485,6 +485,44 @@ modules:
           _fitting.set(_viewer.fitting)
         }
       }
+resources:
+  - name: Help.md
+    text: |
+      # Porthole
+
+      See another Yore desktop in a window, and use it once whoever is there agrees.
+
+      ## Open a desktop
+
+      - **Desktops** lists the computers on YoreNet that let others ask. Double-click
+        one. Each opens in a tab of its own.
+      - A computer that is not in the list: choose **Connect to desktop** in the
+        toolbar and enter its public key, its `npub`, or an invite link you were sent.
+      - The other computer asks its user. Until they answer you see nothing, and they
+        may say no.
+
+      ## Use it
+
+      - **Request control** asks a second time, now for the mouse and the keyboard.
+        Before that you can only look. The same button gives control back.
+      - What you type reaches the other computer. For a key your browser or this
+        desktop keeps to itself, `Escape` among them, use **Send key or shortcut**:
+        `Escape`, or `Ctrl+Shift+P`.
+      - **Show remote desktop at actual size** turns off fitting it into the window.
+      - A key or a click at the other computer takes control back at once. Ask again
+        to go on.
+
+      ## When the picture stops
+
+      - The other computer is asking its user something, or for a password. A notice
+        says so where the picture was. You can cancel a password question if you have
+        control, but a password can only be typed there.
+      - The visit ends when that computer locks, starts its screen saver, or goes
+        offline. Its tab closes, and a notice says why.
+
+      ## Let others see this desktop
+
+      That is in Settings ▸ YoreNet ▸ Remote Desktop. It is off until you turn it on.
 tests:
   - id: t_1
     name: PortholeTests

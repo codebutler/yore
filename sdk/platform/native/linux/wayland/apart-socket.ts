@@ -125,12 +125,13 @@ export function openApartSocket(
     };
     say(DISPLAY, 1, [REGISTRY]);
     say(DISPLAY, 0, [LISTED]);
-    let manager: number | null = null;
+    const managers: number[] = [];
     hear(LISTED, ({ object, opcode, body }) => {
       if (object === REGISTRY && opcode === 0 && textAt(body, 4) === MANAGER)
-        manager = body.getUint32(0, true);
+        managers.push(body.getUint32(0, true));
     });
-    if (manager === null) throw new Error(`it has no ${MANAGER}`);
+    const [manager] = managers;
+    if (manager === undefined) throw new Error(`it has no ${MANAGER}`);
     const listener = listenSocket(path);
     toClose.push(listener);
     const { read, write } = openPipe();

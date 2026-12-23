@@ -182,8 +182,8 @@ static void *show(void *of) {
     if (there < 0) give_up(yore_film_error(showing->film));
     if (there == 0) continue;
     if (!opened) {
-      double format[5];
-      yore_film_state(showing->film, format);
+      double format[4];
+      yore_film_format(showing->film, format);
       tell(OPEN, format, 4, NULL, 0);
       opened = 1;
     }
@@ -203,7 +203,7 @@ static void *show(void *of) {
 static void film(void) {
   static struct showing showing = {.lock = PTHREAD_MUTEX_INITIALIZER,
                                    .changed = PTHREAD_COND_INITIALIZER};
-  showing.film = yore_film_open_fd(FILE_GIVEN, 0);
+  showing.film = yore_film_open(FILE_GIVEN);
   pthread_t thread;
   if (!showing.film || pthread_create(&thread, NULL, show, &showing) != 0)
     give_up("The film cannot be opened: out of memory");
@@ -233,7 +233,7 @@ static void film(void) {
 // ── A sound ────────────────────────────────────────────────────────────────
 
 static void sound(void) {
-  struct yore_media *media = yore_media_open_fd(FILE_GIVEN);
+  struct yore_media *media = yore_media_open(FILE_GIVEN);
   if (!media) give_up(yore_media_error());
   double format[3];
   yore_media_format(media, format);

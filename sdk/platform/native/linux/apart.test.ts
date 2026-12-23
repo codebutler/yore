@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { answerReader, openApartFilm, openApartSound } from "./apart.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "apart-"));
@@ -46,6 +47,76 @@ function helper(name: string, code: string) {
   );
   return { helper: [process.execPath, file] as const, folder };
 }
+
+// With the program itself (build-natives.sh media).
+const realTest = test.skipIf(!process.env["YORE_MEDIA_HELPER"]);
+
+/** A GIF of one pixel: red for half a second, then blue. */
+const pixel = (color: number) => [
+  ...[0x21, 0xf9, 4, 0, 50, 0, 0, 0],
+  ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+  ...[2, 2, color ? 0x4c : 0x44, 1, 0],
+];
+const TWO_PICTURES = new Uint8Array([
+  ...new TextEncoder().encode("GIF89a"),
+  ...[1, 0, 1, 0, 0x80, 0, 0],
+  ...[255, 0, 0, 0, 0, 255],
+  ...pixel(0),
+  ...pixel(1),
+  0x3b,
+]);
+
+realTest("a film's pictures come when they are due, and again after a jump", async () => {
+  const film = openApartFilm(TWO_PICTURES, { folder });
+  const colorAt = async (clock: number) => {
+    for (let tries = 0; tries < 200; tries++) {
+      const taken = film.take(clock);
+      if (taken) return { at: taken.at, color: [...taken.pixels.subarray(0, 4)] };
+      await Bun.sleep(5);
+    }
+    return null;
+  };
+  const red = { at: 0, color: [255, 0, 0, 255] };
+  try {
+    expect(await colorAt(0)).toEqual(red);
+    expect(film.format()).toMatchObject({ width: 1, height: 1, sound: false });
+    expect(film.take(0.2)).toBeNull();
+    expect(await colorAt(0.6)).toEqual({ at: 0.5, color: [0, 0, 255, 255] });
+    film.seek(0);
+    expect(await colorAt(0)).toEqual(red);
+  } finally {
+    film.close();
+  }
+});
+
+realTest("what is no film, or names others, is refused with a reason", async () => {
+  const list = join(folder, "list.m3u8");
+  writeFileSync(join(folder, "film.gif"), TWO_PICTURES);
+  writeFileSync(list, "#EXTM3U\n#EXTINF:1,\nfilm.gif\n");
+  for (const source of [list, new TextEncoder().encode("a letter")]) {
+    const film = openApartFilm(source, { folder });
+    expect(await refusal(film.made(5000))).toStartWith("Not a film: ");
+    film.close();
+  }
+});
+
+realTest("a jump in a sound lands on the frame asked for", async () => {
+  const sound = openApartSound(
+    fileURLToPath(
+      new URL("../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", import.meta.url),
+    ),
+  );
+  try {
+    const { sampleRate, channels } = await sound.ready;
+    expect({ sampleRate, channels }).toEqual({ sampleRate: 22050, channels: 1 });
+    const [whole] = await sound.read(8192);
+    await sound.seek(3000 / sampleRate);
+    const [after] = await sound.read(1024);
+    expect(after).toEqual(whole?.slice(3000, 4024));
+  } finally {
+    await sound.dispose();
+  }
+});
 
 const picture = (tone: number) => `new Uint8Array(4).fill(${String(tone)})`;
 const FILM = new Uint8Array([1]);
@@ -130,7 +201,10 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
 test("a decoder that is gone is noticed by who wants a picture, not by who shows the last", async () => {
   const film = openApartFilm(
     FILM,
-    helper("goes", `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`),
+    helper(
+      "goes",
+      `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`,
+    ),
   );
   expect(await film.made(5000).catch(() => false)).toBeBoolean();
   const gone = () => {

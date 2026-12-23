@@ -885,7 +885,9 @@ they saved with what was typed.
 - The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
   Text, Beacon and Quick Look.
 - A film's colours are those of an ordinary screen: one made for HDR looks pale.
-  Its first sound track is the one that plays, and subtitles are not shown.
+  Its first sound track is the one that plays, and subtitles are not shown. The
+  graphics card decodes none (#3016); how much of the processor a large film takes
+  has not been measured.
 - Mac programs in Executor: what makes a file one is in its resource fork, and a
   real file keeps none (`readFork` in `real-file-system.ts`).
 - Windows of guest programs (Wine, Executor, Champagne) are placed by the

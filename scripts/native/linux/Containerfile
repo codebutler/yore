@@ -13,7 +13,7 @@ RUN pacman -Syu --noconfirm --needed \
       libx11 libxext libxcursor libxi libxfixes libxrandr libxss libdecor alsa-lib libpulse \
       xorg-xwayland weston foot grim wtype wl-clipboard gn \
  && pacman -Scc --noconfirm
-# ffmpeg is for libyore-media.so; the X11 programs for scripts/e2e/linux-desktop.ts.
+# ffmpeg is for yore-media; the X11 programs for scripts/e2e/linux-desktop.ts.
 RUN pacman -Sy --noconfirm --needed ffmpeg xterm xwayland-satellite ttf-liberation && pacman -Scc --noconfirm
 ENV PATH=/opt/yore-linux/bun/bin:/usr/bin CARGO_HOME=/opt/yore-linux/cargo
 WORKDIR /src

@@ -53,7 +53,6 @@
     "sdk/platform/native/guarded-fetch.ts",
     "sdk/platform/native/internet-address.ts",
     "sdk/platform/native/web-asset.ts",
-    "sdk/platform/native/audio/decoder-linux.ts",
     "sdk/platform/native/audio/decoder-worker.ts",
     "sdk/platform/native/linux/**",
     "sdk/platform/native/macos/**"

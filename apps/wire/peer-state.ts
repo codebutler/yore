@@ -37,6 +37,10 @@ export function askWith(asker: Consent) {
   consent = asker;
 }
 
+/** Which connection a peer stands for now, or null (PeerKeys.linkOf). */
+export function linkOf(peerId: string): number | null {
+  return keys?.linkOf(peerId) ?? null;
+}
 export function isProven(peerId: string, pubkey: string): boolean {
   return keys?.keyOf(peerId) === pubkey;
 }
@@ -49,13 +53,14 @@ export function mayAsk(peerId: string, pubkey: string): boolean {
   return isProven(peerId, pubkey) || !!consent?.given(peerId, pubkey);
 }
 /** The computer to ask for something of `pubkey`: the one that has proven to be
- *  theirs, or one the user agrees to. Null while there is none. */
-export async function whereTo(pubkey: string): Promise<string | null> {
+ *  theirs, or one the user agrees to, who is asked unless `mayPrompt` is false.
+ *  Null while there is none. */
+export async function whereTo(pubkey: string, mayPrompt = true): Promise<string | null> {
   const first = peerIdFor(pubkey);
   if (!first) return null;
   if (!mayAsk(first, pubkey)) await keys?.proves(first, pubkey);
   const asked = peerIdFor(pubkey);
-  if (asked && !mayAsk(asked, pubkey)) await consent?.ask(asked, pubkey);
+  if (mayPrompt && asked && !mayAsk(asked, pubkey)) await consent?.ask(asked, pubkey);
   const peerId = peerIdFor(pubkey);
   return peerId && mayAsk(peerId, pubkey) ? peerId : null;
 }

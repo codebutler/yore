@@ -620,6 +620,8 @@ export interface WorkerWebRequestLogSnapshot {
 export interface WorkerPeerStanding {
   readonly standing: "waiting" | "proven" | "old" | "failed";
   readonly key: string | null;
+  /** Which connection it is, or null when there is none to rely on. */
+  readonly link: number | null;
 }
 
 /** Mirrored public user identity for synchronous `currentIdentity()` reads in workers. */

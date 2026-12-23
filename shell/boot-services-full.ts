@@ -669,7 +669,11 @@ function createWorkerDesktopServices(): DesktopBootService {
                     const proof = roomProof(room);
                     const told = new Map<string, string>();
                     const tell = (peer: string) => {
-                      const now = { standing: proof.standing(peer), key: proof.keyOf(peer) };
+                      const now = {
+                        standing: proof.standing(peer),
+                        key: proof.keyOf(peer),
+                        link: proof.linkOf(peer),
+                      };
                       const text = JSON.stringify(now);
                       if (disposed || peer === room.peerId || told.get(peer) === text) return;
                       told.set(peer, text);

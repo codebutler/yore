@@ -872,10 +872,14 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
       "guest asked for the host's proof",
     );
     expect(textOf(guestWin)).toContain("Connecting to host");
-    page.pushRoomProof(guestRoom, "far-host", { standing: "proven", key: hostPubkey });
+    page.pushRoomProof(guestRoom, "far-host", {
+      standing: "proven",
+      key: hostPubkey,
+      link: 1,
+    });
     await until(() => textOf(guestWin).includes("hosted by Ada"), 5_000, "host proven");
     expect(textOf(guestWin)).not.toContain("Connecting to host");
-    page.pushRoomProof(guestRoom, "far-host", { standing: "failed", key: null });
+    page.pushRoomProof(guestRoom, "far-host", { standing: "failed", key: null, link: 1 });
     await until(
       () => textOf(guestWin).includes("The host could not be verified"),
       5_000,

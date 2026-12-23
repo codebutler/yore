@@ -20,6 +20,10 @@ export interface PeerKeys {
   /** The key `peer` has proven on the connection it has now, or null. Ask at
    *  each use: it ends with the connection. */
   keyOf(peer: string): string | null;
+  /** Which connection `peer` stands for now: a number no other one ever has.
+   *  Null when it is not here. What is kept about a computer is kept by this:
+   *  its peer id is its own choice. */
+  linkOf(peer: string): number | null;
   /** What to say of `peer` who goes by `pubkey`: "Needs a newer Yore",
    *  "Unverified", or "" (it has proven the key, or still has time to). */
   unproven(peer: string, pubkey: string): string;
@@ -36,6 +40,7 @@ export function peerKeys(room: Room): PeerKeys {
   const proof = roomProof(room);
   return {
     keyOf: (peer) => proof.keyOf(peer),
+    linkOf: (peer) => proof.linkOf(peer),
     unproven(peer, pubkey) {
       const standing = proof.standing(peer);
       if (standing === "waiting" || proof.keyOf(peer) === pubkey) return "";
@@ -66,29 +71,41 @@ export function peerKeys(room: Room): PeerKeys {
 }
 
 /** The computers the user has said to go on with although they proved nothing.
- *  A yes is for one key at one computer, and lasts as long as this. */
+ *  A yes is for one key on one connection: it ends with it, and with this. */
 export interface Consent {
   given(peer: string, pubkey: string): boolean;
-  /** Puts the question; a second one for the same key waits for the first. */
+  /** Puts the question; a second one for the same waits for the first. */
   ask(peer: string, pubkey: string): Promise<boolean>;
 }
 
-export function consent(question: (peer: string, pubkey: string) => Promise<boolean>): Consent {
-  const given = new Set<string>();
+export function consent(
+  /** Which connection a peer stands for now (PeerKeys.linkOf). */
+  linkOf: (peer: string) => number | null,
+  question: (peer: string, pubkey: string) => Promise<boolean>,
+): Consent {
+  const agreed = new Set<string>();
   const asking = new Map<string, Promise<boolean>>();
+  const about = (peer: string, pubkey: string): string | null => {
+    const link = linkOf(peer);
+    return link === null ? null : `${String(link)} ${pubkey}`;
+  };
   return {
-    given: (peer, pubkey) => given.has(`${peer} ${pubkey}`),
+    given(peer, pubkey) {
+      const it = about(peer, pubkey);
+      return it !== null && agreed.has(it);
+    },
     ask(peer, pubkey) {
-      const about = `${peer} ${pubkey}`;
-      const pending = asking.get(about);
+      const it = about(peer, pubkey);
+      if (it === null) return Promise.resolve(false);
+      const pending = asking.get(it);
       if (pending) return pending;
       const answer = question(peer, pubkey)
         .then((yes) => {
-          if (yes) given.add(about);
+          if (yes) agreed.add(it);
           return yes;
         })
-        .finally(() => asking.delete(about));
-      asking.set(about, answer);
+        .finally(() => asking.delete(it));
+      asking.set(it, answer);
       return answer;
     },
   };

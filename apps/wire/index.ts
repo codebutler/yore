@@ -172,14 +172,14 @@ export function create(context: AppFactoryContext) {
   );
 
   peerState.askWith(
-    consent((peerId, pubkey) =>
+    consent(peerState.linkOf, (peerId, pubkey) =>
       confirmDialog(
         `${peerState.nameFor(pubkey)}: ${peerState.unproven(peerId, pubkey) || "Unverified"}. ` +
-          "The computer that goes by this name has not proven that it is theirs, so the file could come from somebody else.",
+          "The computer that goes by this name has not proven that it is theirs, so what it shares could come from somebody else.",
         {
           parent: app.active()?.root ?? null,
           title: "Unverified Computer",
-          okLabel: "Download Anyway",
+          okLabel: "Continue Anyway",
           signal: startupController.signal,
         },
       ),

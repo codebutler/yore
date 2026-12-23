@@ -53,8 +53,12 @@ export interface DownloadState {
   name: string;
   sourcePath: string;
   peerPubkey: string;
-  /** The computer the file was asked of. Nobody else's bytes are taken. */
+  /** The computer the file was asked of, and the connection to it. Nobody
+   *  else's bytes are taken. */
   peerId: string | null;
+  link: number | null;
+  /** Whether that computer had proven to be `peerPubkey`'s. */
+  proven: boolean;
   peerScreenName: string;
   hash: string | null;
   expectedSize: number;
@@ -63,7 +67,6 @@ export interface DownloadState {
   bytesSent: number;
   bytesTotal: number;
   chunks: Map<number, Uint8Array>;
-  chunkOrder: number[];
   accumulatedBytes: number;
   status: string;
   savePath: string | null;
@@ -435,6 +438,8 @@ export function download({
     sourcePath: path,
     peerPubkey,
     peerId: null,
+    link: null,
+    proven: false,
     peerScreenName: peerScreenName || peerState.nameFor(peerPubkey),
     hash: hash || null,
     expectedSize: size || 0,
@@ -443,7 +448,6 @@ export function download({
     bytesSent: 0, // for the speed sampler (we treat dl bytes the same way)
     bytesTotal: size || 0,
     chunks: new Map(),
-    chunkOrder: [],
     accumulatedBytes: 0,
     status: "transferring",
     savePath: null,
@@ -456,13 +460,18 @@ export function download({
   return reqId;
 }
 
+/** Whether `peerId` is still the computer the file was asked of. */
+function isSource(dl: DownloadState, peerId: string): boolean {
+  return dl.peerId === peerId && dl.link !== null && peerState.linkOf(peerId) === dl.link;
+}
+
 /** Asks for the file: the computer that has proven to be the person's, at once.
  *  While there is none the download waits for one, or for the user to agree to
  *  the one there is; without either it is paused, and Resume asks again. */
-function requestFile(dl: DownloadState, run: TransferRun, offset?: number): void {
+function requestFile(dl: DownloadState, run: TransferRun): void {
   const peerId = peerState.peerIdFor(dl.peerPubkey);
   if (peerId && peerState.mayAsk(peerId, dl.peerPubkey)) {
-    sendRequest(dl, run, peerId, offset);
+    sendRequest(dl, run, peerId);
     return;
   }
   dl.status = "proving";
@@ -472,7 +481,7 @@ function requestFile(dl: DownloadState, run: TransferRun, offset?: number): void
     (target) => {
       if (!isCurrentDownload(dl, run) || dl.status !== "proving") return;
       if (target) {
-        sendRequest(dl, run, target, offset);
+        sendRequest(dl, run, target);
         return;
       }
       dl.status = "paused";
@@ -489,8 +498,21 @@ function requestFile(dl: DownloadState, run: TransferRun, offset?: number): void
   );
 }
 
-function sendRequest(dl: DownloadState, run: TransferRun, peerId: string, offset?: number): void {
+/** The bytes there are go on only from where they came from: the computers
+ *  proven to be the person's, or the one unproven computer on the same
+ *  connection. From anybody else the file begins anew, under a request of its
+ *  own, so that nothing of the old one can come into it. */
+function sendRequest(known: DownloadState, run: TransferRun, peerId: string): void {
+  const link = peerState.linkOf(peerId);
+  const proven = peerState.isProven(peerId, known.peerPubkey);
+  const goesOn = proven ? known.proven : !known.proven && link !== null && known.link === link;
+  const dl = goesOn || !known.accumulatedBytes ? known : begunAnew(known, run);
+  const offset = dl.accumulatedBytes || undefined;
+  if (offset) dl.chunks = new Map([[BEFORE, joined(dl)]]);
+  dl.received = 0;
   dl.peerId = peerId;
+  dl.link = link;
+  dl.proven = proven;
   dl.status = "transferring";
   dl.errorCode = undefined;
   armTimer(dl);
@@ -511,6 +533,41 @@ function sendRequest(dl: DownloadState, run: TransferRun, peerId: string, offset
     dl.status = "failed";
     notify();
   }
+}
+
+/** Where the bytes of earlier requests are among the chunks: the sender numbers
+ *  those of each request from 0. */
+const BEFORE = -1;
+
+/** What has arrived, in its order. */
+function joined(dl: DownloadState): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(dl.accumulatedBytes);
+  let offset = 0;
+  for (const seq of [...dl.chunks.keys()].sort((a, b) => a - b)) {
+    const part = dl.chunks.get(seq);
+    if (!part) continue;
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return bytes;
+}
+
+function begunAnew(old: DownloadState, run: TransferRun): DownloadState {
+  const dl: DownloadState = {
+    ...old,
+    reqId: newReqId(),
+    total: 0,
+    received: 0,
+    bytesSent: 0,
+    chunks: new Map(),
+    accumulatedBytes: 0,
+    timer: null,
+    samples: [],
+  };
+  downloads.delete(old.reqId);
+  run.retirement.own(removePartial(old));
+  claimDownload(dl, run);
+  return dl;
 }
 
 function armTimer(dl: DownloadState) {
@@ -550,7 +607,7 @@ export function handleIncomingChunk(payload: unknown, peerId: string, meta: unkn
   // legacy truthiness, repeated getter reads and key identity without a schema assertion.
   const rowsByKey: ReadonlyMap<unknown, DownloadState> = downloads;
   const dl = framing.reqId ? rowsByKey.get(framing.reqId) : undefined;
-  if (!dl || dl.status !== "transferring" || dl.peerId !== peerId) return;
+  if (!dl || dl.status !== "transferring" || !isSource(dl, peerId)) return;
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
   const seq = nativeInt32(framing.seq ?? 0);
@@ -567,9 +624,8 @@ export function handleIncomingChunk(payload: unknown, peerId: string, meta: unkn
   dl.total = total;
   if (!dl.chunks.has(seq)) {
     dl.chunks.set(seq, data);
-    dl.chunkOrder.push(seq);
     dl.accumulatedBytes += data.byteLength;
-    dl.received = dl.chunks.size;
+    dl.received++;
     dl.bytesSent += data.byteLength;
     pushSample(dl, data.byteLength);
   }
@@ -617,7 +673,7 @@ export function handleIncomingError(
   // download we initiated. Look in both maps.
   const dl = downloads.get(payload.reqId);
   if (dl) {
-    if (dl.peerId !== peerId) return;
+    if (!isSource(dl, peerId)) return;
     const run = downloadRuns.get(dl);
     if (!run || !isCurrentDownload(dl, run)) return;
     clearTimeout(dl.timer ?? undefined);
@@ -641,7 +697,7 @@ export function handleIncomingQueued(
 ) {
   if (!payload) return;
   const dl = downloads.get(payload.reqId);
-  if (dl?.peerId !== peerId) return;
+  if (!dl || !isSource(dl, peerId)) return;
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
   if (payload.position > 0) {
@@ -659,15 +715,7 @@ async function finishDownload(dl: DownloadState, run: TransferRun) {
   if (!isCurrentDownload(dl, run)) return;
   clearTimeout(dl.timer ?? undefined);
   // Assemble bytes in seq order.
-  const merged = new Uint8Array(dl.accumulatedBytes);
-  let offset = 0;
-  const sorted = [...dl.chunks.keys()].sort((a, b) => a - b);
-  for (const seq of sorted) {
-    const part = dl.chunks.get(seq);
-    if (!part) continue;
-    merged.set(part, offset);
-    offset += part.byteLength;
-  }
+  const merged = joined(dl);
   // Keep crypto's existing best-effort fallback, but a refused hash never
   // becomes an accepted file merely because deleting its partial fails.
   let hashMismatch = false;
@@ -884,19 +932,11 @@ async function persistPartial(dl: DownloadState, run: TransferRun) {
   if (!isCurrentDownload(dl, run) || dl.status === "complete") return;
   try {
     // Snapshot current bytes into a Blob.
-    const sorted = [...dl.chunks.keys()].sort((a, b) => a - b);
-    const buf = new Uint8Array(dl.accumulatedBytes);
-    let off = 0;
-    for (const seq of sorted) {
-      const part = dl.chunks.get(seq);
-      if (!part) continue;
-      buf.set(part, off);
-      off += part.byteLength;
-    }
-    const blob = new Blob([buf]);
+    const blob = new Blob([joined(dl)]);
     const write = partialsDb.put({
       reqId: dl.reqId,
       peerPubkey: dl.peerPubkey,
+      proven: dl.proven,
       peerScreenName: dl.peerScreenName,
       sourcePath: dl.sourcePath,
       name: dl.name,
@@ -958,6 +998,8 @@ async function restorePartials(run: TransferRun, signal?: AbortSignal) {
       sourcePath: row.sourcePath,
       peerPubkey: row.peerPubkey,
       peerId: null,
+      link: null,
+      proven: row.proven,
       peerScreenName: row.peerScreenName,
       hash: row.hash,
       expectedSize: row.expectedSize,
@@ -965,8 +1007,7 @@ async function restorePartials(run: TransferRun, signal?: AbortSignal) {
       received: 0,
       bytesSent: row.receivedBytes,
       bytesTotal: row.expectedSize,
-      chunks: new Map([[0, buf]]),
-      chunkOrder: [0],
+      chunks: new Map([[BEFORE, buf]]),
       accumulatedBytes: row.receivedBytes,
       status: "paused",
       savePath: null,
@@ -985,7 +1026,7 @@ export function resumeDownload(reqId: string) {
   const run = downloadRuns.get(dl);
   if (!run || !isCurrentDownload(dl, run)) return;
   if (!peerState.peerIdFor(dl.peerPubkey)) return; // peer offline; user can retry later
-  requestFile(dl, run, dl.accumulatedBytes);
+  requestFile(dl, run);
 }
 
 // ── Utilities ──────────────────────────────────────────────────────

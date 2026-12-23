@@ -2,6 +2,9 @@
 // proven to be theirs, and to another one only when the user agrees.
 
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { Button, Window } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { noteNativeRoom } from "../../sdk/net/internal/room-proof.ts";
 import { consent } from "../../sdk/net/peer-keys.ts";
 import * as rooms from "../../sdk/net/rooms.ts";
@@ -11,10 +14,19 @@ import {
   decidedProof,
   FakeRoom,
 } from "../../sdk/system/yorenet/internal/testing/fake-connections.ts";
+import { buildBrowseView } from "./browse-window.ts";
 import * as net from "./net.ts";
 import * as partials from "./partials-db.ts";
 import * as peers from "./peer-state.ts";
-import { ACT_HELLO, ACT_HIT, ACT_SEARCH, ACT_XF_ERR, ACT_XF_REQ } from "./protocol.ts";
+import {
+  ACT_HELLO,
+  ACT_HIT,
+  ACT_LS_REQ,
+  ACT_LS_RESP,
+  ACT_SEARCH,
+  ACT_XF_ERR,
+  ACT_XF_REQ,
+} from "./protocol.ts";
 import * as settings from "./settings.ts";
 import { createWireStore } from "./store.ts";
 import * as transfer from "./transfer.ts";
@@ -35,13 +47,21 @@ beforeEach(async () => {
   proof = decidedProof(proven);
   asked = [];
   answer = false;
-  const room: unknown = Reflect.construct(rooms.Room, [
-    "wire",
-    Object.assign(native, { leave() {} }),
-    "self",
-  ]);
+  const end = native;
+  const under = {
+    makeAction: (name: string) => end.makeAction(name),
+    onPeerJoin: (fn: (peerId: string) => void) => {
+      end.onPeerJoin(fn);
+    },
+    onPeerLeave: (fn: (peerId: string) => void) => {
+      end.onPeerLeave(fn);
+    },
+    getPeers: () => end.getPeers(),
+    leave() {},
+  };
+  const room: unknown = Reflect.construct(rooms.Room, ["wire", under, "self"]);
   if (!(room instanceof rooms.Room)) throw new Error("no Room");
-  noteNativeRoom(room, { native: native as never, app: "yore-wire", name: "wire", proof });
+  noteNativeRoom(room, { native: under as never, app: "yore-wire", name: "wire", proof });
   const me = { pubkey: "a".repeat(64), screenName: "Me", profile: "" };
   mocks = [
     spyOn(rooms, "join").mockResolvedValue(room),
@@ -53,7 +73,7 @@ beforeEach(async () => {
   ];
   await net.start();
   peers.askWith(
-    consent((peerId) => {
+    consent(peers.linkOf, (peerId) => {
       asked.push(peerId);
       return Promise.resolve(answer);
     }),
@@ -179,4 +199,184 @@ test("a found file says when its user is not proven to be who they say", async (
   hit("bob", BOB);
   hit("other", BOB);
   expect(store.searchRows()[0]).toMatchObject({ sources: 1, peerId: "bob", unproven: "" });
+});
+
+interface Asked {
+  reqId: string;
+  offset?: number;
+}
+const lastRequest = () => {
+  const { data, to } = required(
+    native.sent.filter(({ action }) => action === ACT_XF_REQ).at(-1),
+    "request",
+  );
+  return { ...(data as Asked), to };
+};
+const sends = (from: string, seq: number, total: number, ...bytes: number[]) => {
+  transfer.handleIncomingChunk(new Uint8Array(bytes), from, {
+    reqId: lastRequest().reqId,
+    seq,
+    total,
+    done: seq === total - 1,
+  });
+};
+const held = () => [...required(transfer.snapshot().downloads[0], "download").chunks.values()];
+/** The computer it was asked of goes silent. */
+function pause(): void {
+  required(transfer.snapshot().downloads[0], "download").status = "paused";
+}
+
+test("a file goes on at the person's other computer, after its proof", () => {
+  hello("bob", BOB);
+  proves("bob", BOB);
+  store.downloadFrom(BOB, "song.mp3");
+  sends("bob", 0, 2, 1, 2);
+  pause();
+  native.leave("bob");
+  hello("laptop", BOB);
+  proves("laptop", BOB);
+  const { reqId } = row();
+  store.resumeDownload(reqId);
+  expect(lastRequest()).toMatchObject({ to: "laptop", reqId, offset: 2 });
+  // Each request numbers its chunks from 0.
+  sends("laptop", 0, 2, 3);
+  expect(held()).toEqual([new Uint8Array([1, 2]), new Uint8Array([3])]);
+  expect(partials.put).not.toHaveBeenCalledWith(expect.objectContaining({ proven: false }));
+});
+
+test("a file begins anew when it goes from an unproven computer to a proven one", async () => {
+  hello("other", BOB);
+  answer = true;
+  store.downloadFrom(BOB, "song.mp3");
+  await drain();
+  sends("other", 0, 2, 1, 2);
+  const first = row().reqId;
+  pause();
+  // The same computer goes on, while it is on the same connection.
+  store.resumeDownload(first);
+  expect(lastRequest()).toMatchObject({ to: "other", reqId: first, offset: 2 });
+  pause();
+  hello("bob", BOB);
+  proves("bob", BOB);
+  store.resumeDownload(first);
+  const again = lastRequest();
+  expect(again).toMatchObject({ to: "bob" });
+  expect(again.offset).toBeUndefined();
+  expect(again.reqId).not.toBe(first);
+  expect([store.transfers().downloads.length, held()]).toEqual([1, []]);
+  expect(partials.remove).toHaveBeenCalledWith(first);
+});
+
+test("a kept part whose computer had proven nothing is not gone on with", async () => {
+  const kept = (reqId: string, proven: boolean) => ({
+    reqId,
+    peerPubkey: BOB,
+    proven,
+    peerScreenName: "Bob",
+    sourcePath: "song.mp3",
+    name: "song.mp3",
+    hash: "",
+    expectedSize: 4,
+    receivedBytes: 2,
+    blob: new Blob([new Uint8Array([1, 2])]),
+    updatedAt: 1,
+  });
+  mocks.push(spyOn(partials, "all").mockResolvedValue([kept("sure", true), kept("not", false)]));
+  await transfer.restoreFromIdb();
+  hello("bob", BOB);
+  proves("bob", BOB);
+  store.resumeDownload("sure");
+  expect(lastRequest()).toMatchObject({ reqId: "sure", offset: 2 });
+  store.resumeDownload("not");
+  expect(lastRequest().offset).toBeUndefined();
+  expect(lastRequest().reqId).not.toBe("not");
+});
+
+test("a yes ends with the connection, and so does what is taken from it", async () => {
+  hello("other", BOB);
+  answer = true;
+  store.downloadFrom(BOB, "song.mp3");
+  await drain();
+  sends("other", 0, 9, 1);
+  // Another computer under the same peer id.
+  proof.replaced("other");
+  sends("other", 1, 9, 2);
+  native.receive(ACT_XF_ERR, { v: 1, reqId: row().reqId, error: "ENOENT" }, "other");
+  expect([row().status, held()]).toEqual(["transferring", [new Uint8Array([1])]]);
+  answer = false;
+  store.downloadFrom(BOB, "second.mp3");
+  await drain();
+  expect([asked, requests()]).toEqual([["other", "other"], ["other"]]);
+});
+
+test("a folder is asked for after the proof, and again of whoever is behind the key then", async () => {
+  const host = recordingEnvironment();
+  const box = { left: 0, top: 0, width: 80, height: 24, right: 80, bottom: 24 };
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, what) =>
+    what.type === "measure" ? { type: "rect", rect: box } : command(tree, what);
+  const window = new Window({ frame: { name: "wire-browse" } });
+  host.environment.mount(window);
+  const nodes = (node: WidgetNode): WidgetNode[] => [node, ...node.childNodes.flatMap(nodes)];
+  const shows = (text: string) => nodes(window).some((node) => node.getText() === text);
+  const listings = () => native.sent.filter(({ action }) => action === ACT_LS_REQ);
+  const answers = (from: string, name: string) => {
+    const { reqId } = required(listings().at(-1), "listing").data as Asked;
+    native.receive(
+      ACT_LS_RESP,
+      { v: 1, reqId, path: "/", entries: [{ name, kind: "folder" }] },
+      from,
+    );
+  };
+  hello("other", BOB);
+  const view = buildBrowseView(window, BOB);
+  try {
+    expect([shows("Checking…"), listings()]).toEqual([true, []]);
+    await drain();
+    expect([asked, listings(), shows("Unverified.")]).toEqual([["other"], [], true]);
+    answer = true;
+    const { id } = required(
+      nodes(window).find(
+        (node): node is Button => node instanceof Button && node.getText() === "Try Again",
+      ),
+      "Try Again",
+    );
+    host.renderer.emit({
+      type: "press",
+      id,
+      button: 0,
+      clientX: 4,
+      clientY: 4,
+      clickCount: 1,
+      bounds: box,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    await drain();
+    expect(listings().map(({ to }) => to)).toEqual(["other"]);
+    answers("other", "of the other");
+    await drain();
+    expect(shows("of the other")).toBe(true);
+
+    // The person comes: their files are shown, whoever's were before.
+    hello("bob", BOB);
+    proves("bob", BOB);
+    expect(shows("of the other")).toBe(false);
+    await drain();
+    expect(listings().map(({ to }) => to)).toEqual(["other", "bob"]);
+    answers("other", "from the wrong one");
+    answers("bob", "of bob");
+    await drain();
+    expect([shows("from the wrong one"), shows("of bob")]).toEqual([false, true]);
+
+    // Gone, and only the other one is left, on a new connection: nobody is asked.
+    proof.replaced("other");
+    native.leave("bob");
+    await drain();
+    expect([shows("of bob"), shows("Unverified.")]).toEqual([false, true]);
+    expect([listings().length, asked.length]).toEqual([2, 2]);
+  } finally {
+    view.dispose();
+    window.dispose();
+    host.environment.dispose();
+  }
 });

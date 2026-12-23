@@ -88,6 +88,10 @@ export interface PeerProof {
   /** The same for every peer at once, by peer id. */
   keys(): Map<string, string>;
   standing(peerId: string): Standing;
+  /** Which connection `peerId` stands for now: a number no other one ever has,
+   *  for whatever is kept about this one alone. Null when it is not here or its
+   *  certificate has changed. */
+  linkOf(peerId: string): number | null;
   /** What is to be said of a peer when there is no more time to wait for it. */
   verdict(peerId: string): "old" | "failed";
   /** Asks a computer again that has proven nothing, or another key than the one
@@ -103,7 +107,10 @@ export interface PeerProof {
 }
 
 /** What a room says of its peers wherever its program runs. */
-export type RoomProof = Pick<PeerProof, "keyOf" | "standing" | "ask" | "onChange" | "stop">;
+export type RoomProof = Pick<
+  PeerProof,
+  "keyOf" | "standing" | "linkOf" | "ask" | "onChange" | "stop"
+>;
 
 interface Round {
   readonly challenge: string;
@@ -113,6 +120,7 @@ interface Round {
 interface Peer {
   readonly id: string;
   readonly connection: object;
+  readonly link: number;
   readonly offChanged: () => void;
   standing: Standing;
   key: string | null;
@@ -125,6 +133,8 @@ interface Peer {
   speaks: boolean;
   answered: number[];
 }
+
+let links = 0;
 
 function dbg(message: string, ...details: unknown[]): void {
   if (readLocalStorage("yore.net.proofDebug") === "1")
@@ -224,11 +234,14 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
     if (known) {
       drop(known);
       changed(peerId);
+      // Whoever heard of it may have met the new one already.
+      return meet(peerId);
     }
     if (!connection) return null;
     const peer: Peer = {
       id: peerId,
       connection,
+      link: ++links,
       offChanged: onPrintsChanged(connection, () => {
         endRound(peer);
         settle(peer, "failed");
@@ -373,6 +386,10 @@ export function installPeerProof(room: ProofRoom, options: PeerProofOptions): Pe
       const peer = peers.get(peerId);
       if (!peer) return "waiting";
       return peer.key && !current(peer) ? "failed" : peer.standing;
+    },
+    linkOf(peerId) {
+      const peer = meet(peerId);
+      return peer && current(peer) ? peer.link : null;
     },
     verdict(peerId) {
       const peer = peers.get(peerId);

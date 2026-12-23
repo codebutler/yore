@@ -9,6 +9,7 @@ import { ensureOnline, noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { sign, verify, newMsgId } from "./protocol.ts";
 import {
+  lobbyLinkOf,
   provenToBe,
   start as startPresence,
   stop as stopPresence,
@@ -340,7 +341,7 @@ function traceRecv<T>(
   };
 }
 
-export { sign, verify, newMsgId };
+export { lobbyLinkOf, sign, verify, newMsgId };
 export {
   joinChatRoom,
   leaveChatRoom,

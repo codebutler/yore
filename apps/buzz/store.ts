@@ -23,6 +23,7 @@ import {
 } from "../../sdk/system/presence.ts";
 import {
   getLobbyActions,
+  lobbyLinkOf,
   newMsgId,
   selfPeerId,
   type PeerTarget,
@@ -367,7 +368,7 @@ export function createBuzzStore(
   // ── who a message goes to ───────────────────────────────────────────────
   const { sendUnproven } = options;
   /** The computers a message is sent to without a proof, as the user has said. */
-  const agreed = consent((_, pubkey) => {
+  const agreed = consent(lobbyLinkOf, (_, pubkey) => {
     const buddy = getByPubkey(pubkey);
     return buddy && sendUnproven ? sendUnproven(buddy) : Promise.resolve(false);
   });

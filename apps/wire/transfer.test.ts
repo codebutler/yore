@@ -15,6 +15,7 @@ async function fixture() {
   peers.upsert("peer", { pubkey: "pubkey", screenName: "Peer" });
   peers.prove({
     keyOf: (peer) => (peer === "peer" ? "pubkey" : null),
+    linkOf: () => 1,
     unproven: () => "",
     ask() {},
     proves: () => Promise.resolve(true),

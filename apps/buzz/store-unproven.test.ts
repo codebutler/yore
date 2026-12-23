@@ -21,6 +21,8 @@ let kept: Kept[] = [];
 let buddy: { pubkey: string; peerId: string; proven: boolean; unproven: string } | null = null;
 /** What settles while a message waits for the proof. */
 let settle = () => {};
+/** The connection every peer id stands for. */
+let link = 1;
 let sent: { to: unknown; evenUnproven: boolean | undefined }[] = [];
 const signed = {} as SignedProof;
 
@@ -42,6 +44,7 @@ await mock.module("../../sdk/system/presence.ts", () => ({
 await mock.module("../../sdk/net/chat/lobby.ts", () => ({
   ...lobby,
   selfPeerId: () => "self",
+  lobbyLinkOf: () => link,
   getLobbyActions: () => ({
     sendIm: (_: unknown, to: unknown, options?: { evenUnproven?: boolean }) => {
       sent.push({ to, evenUnproven: options?.evenUnproven });
@@ -113,9 +116,14 @@ test("the user's yes is for that one computer", async () => {
   await store.sendIm("alice", "two", undefined);
   expect(asked).toBe(1);
   expect(sent.map(({ evenUnproven }) => evenUnproven)).toEqual([true, true]);
-  if (buddy) buddy.peerId = "peer-2";
+  // Somebody else comes in under the same peer id.
+  link = 2;
   await store.sendIm("alice", "three", undefined);
   expect(asked).toBe(2);
+  if (buddy) buddy.peerId = "peer-2";
+  link = 3;
+  await store.sendIm("alice", "four", undefined);
+  expect(asked).toBe(3);
   expect(sent.at(-1)?.to).toBe("peer-2");
 });
 

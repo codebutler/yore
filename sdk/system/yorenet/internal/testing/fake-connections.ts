@@ -124,13 +124,25 @@ export function joinRooms(a: FakeRoom, aId: string, b: FakeRoom, bId: string) {
 export function decidedProof(keys: ReadonlyMap<string, string>): PeerProof & {
   /** Tells whoever listens that `keys` says something else of a peer now. */
   changed(peerId: string): void;
+  /** The peer id stands for another connection from now on. */
+  replaced(peerId: string): void;
 } {
   const listeners = new Set<(peerId: string) => void>();
   const keyOf = (peerId: string) => keys.get(peerId) ?? null;
+  const links = new Map<string, number>();
+  let made = 0;
+  const changed = (peerId: string) => {
+    for (const fn of listeners) fn(peerId);
+  };
   return {
     keyOf,
     keys: () => new Map(keys),
     standing: (peerId) => (keys.has(peerId) ? "proven" : "failed"),
+    linkOf(peerId) {
+      const link = links.get(peerId) ?? ++made;
+      links.set(peerId, link);
+      return link;
+    },
     verdict: () => "failed",
     ask: () => {},
     whenProven: (peerId) => Promise.resolve(keyOf(peerId)),
@@ -141,8 +153,10 @@ export function decidedProof(keys: ReadonlyMap<string, string>): PeerProof & {
     stop: () => {
       listeners.clear();
     },
-    changed(peerId) {
-      for (const fn of listeners) fn(peerId);
+    changed,
+    replaced(peerId) {
+      links.delete(peerId);
+      changed(peerId);
     },
   };
 }

@@ -358,7 +358,7 @@ const pendingPings = new Map<
 // Pending lsReqs we initiated.
 const pendingLs = new Map<
   string,
-  { resolve: (result: LsResult) => void; timer: ReturnType<typeof setTimeout> }
+  { resolve: (result: LsResult) => void; timer: ReturnType<typeof setTimeout>; peerId: string }
 >();
 
 interface WireHandlers {
@@ -703,7 +703,7 @@ export function lsReq(peerId: string, path: string): Promise<LsResult> {
       pendingLs.delete(reqId);
       resolve({ ok: false, error: "ETIMEDOUT" });
     }, REQ_TIMEOUT_MS);
-    pendingLs.set(reqId, { resolve, timer });
+    pendingLs.set(reqId, { resolve, timer, peerId });
     try {
       send.lsReq({ v: PROTOCOL_VERSION, reqId, path }, peerId);
     } catch {
@@ -750,10 +750,10 @@ async function handleLsReq(
   own(run, notify(payload, peerId));
 }
 
-function handleLsResp(payload: unknown) {
+function handleLsResp(payload: unknown, peerId: string) {
   if (!record(payload) || typeof payload.reqId !== "string") return;
   const entry = pendingLs.get(payload.reqId);
-  if (!entry) return;
+  if (entry?.peerId !== peerId) return;
   if (!optionalString(payload.error)) return;
   if (payload.error) {
     clearTimeout(entry.timer);

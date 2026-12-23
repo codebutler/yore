@@ -195,6 +195,11 @@ function list(pubkey: string): void {
   else roster.delete(pubkey);
 }
 
+/** Which connection of the lobby `peerId` stands for now (PeerProof.linkOf). */
+export function lobbyLinkOf(peerId: string): number | null {
+  return proof?.linkOf(peerId) ?? null;
+}
+
 /** Whether the computer at `peerId` is proven to be that of whoever goes by
  *  `pubkey`, once it has had its time to prove it. */
 export async function provenToBe(peerId: string, pubkey: string): Promise<boolean> {

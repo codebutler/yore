@@ -12,6 +12,7 @@ function setup() {
   const proof: RoomProof = {
     keyOf: (peer) => keys.get(peer) ?? null,
     standing: (peer) => standings.get(peer) ?? "waiting",
+    linkOf: () => 1,
     ask: (peer, key) => void asked.push(`${peer} ${key ?? ""}`),
     onChange(fn) {
       listeners.add(fn);
@@ -66,12 +67,16 @@ test("what is said of a peer without a proof tells an older Yore from a failed o
 });
 
 test("a yes is for one key at one computer, and one question is open at a time", async () => {
+  const links: Record<string, number> = { peer: 1, other: 2 };
   const answers: ((yes: boolean) => void)[] = [];
-  const agreed = consent(() => {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    answers.push(resolve);
-    return promise;
-  });
+  const agreed = consent(
+    (peer) => links[peer] ?? null,
+    () => {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      answers.push(resolve);
+      return promise;
+    },
+  );
   const first = agreed.ask("peer", "bob");
   const second = agreed.ask("peer", "bob");
   expect(answers).toHaveLength(1);
@@ -82,4 +87,15 @@ test("a yes is for one key at one computer, and one question is open at a time",
   expect(await again).toBe(true);
   expect(agreed.given("peer", "bob")).toBe(true);
   expect([agreed.given("other", "bob"), agreed.given("peer", "eve")]).toEqual([false, false]);
+  // The peer id is somebody else's connection now, and later none's.
+  links.peer = 3;
+  expect(agreed.given("peer", "bob")).toBe(false);
+  const other = agreed.ask("peer", "bob");
+  links.peer = 4;
+  answers[2]?.(true);
+  await other;
+  expect(agreed.given("peer", "bob")).toBe(false);
+  Reflect.deleteProperty(links, "peer");
+  expect(await agreed.ask("peer", "bob")).toBe(false);
+  expect(answers).toHaveLength(3);
 });

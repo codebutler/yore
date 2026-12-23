@@ -1935,6 +1935,7 @@ export function installWorkerServiceProxies(options: {
               return {
                 keyOf: (peerId) => state.proofs.get(peerId)?.key ?? null,
                 standing: (peerId) => state.proofs.get(peerId)?.standing ?? "waiting",
+                linkOf: (peerId) => state.proofs.get(peerId)?.link ?? null,
                 ask(peerId, key) {
                   const known = state.proofs.get(peerId);
                   if (!known || known.standing !== "proven" || (key && known.key !== key))

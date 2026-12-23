@@ -26,7 +26,13 @@ import {
 } from "./netbios.ts";
 import type { RpcServerInfo } from "./rpc.ts";
 import { isSmb1Packet, parseSmb1NegotiateDialects, Smb1ServerConnection } from "./smb1.ts";
-import { SMB2_PROTOCOL_ID, Smb2ServerConnection, type SmbServerBackend } from "./smb2.ts";
+import {
+  SMB2_PROTOCOL_ID,
+  Smb2ServerConnection,
+  type SmbDoor,
+  type SmbServerBackend,
+} from "./smb2.ts";
+import { SMB3_SEALED_ID } from "./smb3-keys.ts";
 
 export interface SmbServerIdentity {
   readonly serverName: string;
@@ -58,6 +64,7 @@ export class SmbConnectionMux {
   readonly #framer: SmbStreamFramer;
   readonly #send: (bytes: Uint8Array) => void;
   readonly #onFatal?: () => void;
+  readonly #door: SmbDoor | null;
 
   #calledServerName: string | null = null;
   #smb2: Smb2ServerConnection | null = null;
@@ -71,6 +78,9 @@ export class SmbConnectionMux {
     readonly connId: string;
     readonly send: (bytes: Uint8Array) => void;
     readonly onFatal?: () => void;
+    /** Who may in. With one nobody is a guest, and SMB1, which could not keep
+     *  that promise, is not spoken. */
+    readonly door?: SmbDoor;
     readonly serversForBrowser?: () => readonly RpcServerInfo[];
   }) {
     this.#directTcp = opts.directTcp;
@@ -78,10 +88,12 @@ export class SmbConnectionMux {
     this.#connId = opts.connId;
     this.#send = opts.send;
     this.#onFatal = opts.onFatal;
+    this.#door = opts.door ?? null;
     this.#serversForBrowser = opts.serversForBrowser;
     this.#framer = new SmbStreamFramer({
       directTcp: opts.directTcp,
-      maxBytes: 1024 * 1024,
+      // As much as one message writes, and what is said about it.
+      maxBytes: (opts.door ? 1024 + 64 : 1024) * 1024,
     });
   }
 
@@ -148,12 +160,13 @@ export class SmbConnectionMux {
     const magic = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
 
     let reply: Uint8Array | null = null;
-    if (magic === SMB2_PROTOCOL_ID) {
+    if (magic === SMB2_PROTOCOL_ID || (magic === SMB3_SEALED_ID && this.#smb2)) {
       if (!this.#smb2) {
         this.#smb2 = new Smb2ServerConnection({
           backend: this.#backend,
           connId: this.#connId,
           calledServerName: this.#calledServerName,
+          door: this.#door,
         });
       }
       reply = await this.#smb2.handleMessage(payload);
@@ -167,6 +180,7 @@ export class SmbConnectionMux {
             backend: this.#backend,
             connId: this.#connId,
             calledServerName: this.#calledServerName,
+            door: this.#door,
           });
           const upg = smb2.handleSmb1UpgradeNegotiate(dialects);
           if (upg) {
@@ -175,7 +189,8 @@ export class SmbConnectionMux {
           }
         }
       }
-      if (reply === null) {
+      if (reply === null && this.#door) this.#end();
+      else if (reply === null) {
         if (!this.#smb1) {
           this.#smb1 = new Smb1ServerConnection({
             backend: this.#backend,
@@ -195,6 +210,13 @@ export class SmbConnectionMux {
           : encodeNbtSessionPacket(NBT_SESSION_TYPE.MESSAGE, reply),
       );
     }
+    if (this.#smb2?.isOver) this.#end();
+  }
+
+  #end(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#onFatal?.();
   }
 }
 

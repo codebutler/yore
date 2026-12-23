@@ -43,8 +43,10 @@ with no GPU. The Bun that compiled the program is the only one that can run it.
 ## What is real
 
 There is no Yore filesystem here. `/Home` is the user's home folder, the
-Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. Settings that
-every program reads are in `~/.config/yore`. The Terminal is the user's own
+Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed
+on another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores
+and empties those too. A move never replaces another file unasked, and one to
+another volume is a whole copy first. Settings that every program reads are in `~/.config/yore`. The Terminal is the user's own
 shell on a PTY. Sound, screens, network, Bluetooth, power, drives and printing
 go to the system's own services over D-Bus, spoken by our own TypeScript
 (`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do

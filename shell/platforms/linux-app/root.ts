@@ -32,6 +32,7 @@ import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/tr
 import { busNotices } from "./notices.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
+import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
@@ -372,7 +373,11 @@ export function linuxAppRoot(
   const own = linuxYoreFolders(folders);
   let running: { readonly id: string; readonly program: string } | null = null;
   let programs: LinuxPrograms | null = null;
-  const trash = createXdgTrash({ home: join(folders.data, "Trash"), uid });
+  const trash = createXdgTrash({
+    home: join(folders.data, "Trash"),
+    uid,
+    volumes: mountedVolumes,
+  });
   return {
     platformName: "linux-app",
     appData: own.appData,

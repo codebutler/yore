@@ -10,7 +10,7 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
@@ -1951,6 +1951,45 @@ test("restoring from the Trash keeps the file's id and reports the move", async 
   watching.cancel();
   expect((await withTrash.stat(back))?.id).toBe(id);
   expect(seen).toContainEqual(expect.objectContaining({ kind: "move", from: trashed, to: back }));
+});
+
+test("what is in another volume's trash is in the Trash folder's listing, and leaves it", async () => {
+  const volume = join(root, "disk/.Trash-1000/files");
+  mkdirSync(volume, { recursive: true });
+  const forgotten: string[] = [];
+  const withTrash = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    folders: { trash: join(home, "Trash/files") },
+    trash: {
+      restore: (path) => Promise.resolve(path),
+      empty: () => Promise.resolve(),
+      elsewhere: () => Promise.resolve([join(volume, "a.txt"), join(volume, "gone.txt")]),
+      forget: (path) => {
+        forgotten.push(path);
+        return Promise.resolve();
+      },
+    },
+  });
+  const trash = withTrash.folder("trash");
+  writeFileSync(join(volume, "a.txt"), "x");
+  // The folder itself need not be there yet.
+  const [item, ...more] = await withTrash.list(trash);
+  expect([item?.path, more]).toEqual([join(volume, "a.txt"), []]);
+  mkdirSync(trash, { recursive: true });
+  writeFileSync(join(trash, "b.txt"), "y");
+  expect((await withTrash.list(trash)).map(({ name }) => name)).toEqual(["a.txt", "b.txt"]);
+  const seen: unknown[] = [];
+  const watching = withTrash.watch(trash, (event: unknown) => seen.push(event));
+  await withTrash.remove(join(volume, "a.txt"));
+  expect(seen).toEqual([{ path: trash, kind: "remove" }]);
+  await withTrash.remove(join(trash, "b.txt"));
+  watching.cancel();
+  expect(forgotten).toEqual([join(volume, "a.txt"), join(trash, "b.txt")]);
+  // A file that is in no trash has no record in one.
+  writeFileSync(join(home, "c.txt"), "z");
+  await withTrash.remove(join(home, "c.txt"));
+  expect(forgotten).toHaveLength(2);
 });
 
 test("a host that cannot restore or empty the Trash says so", async () => {

@@ -192,3 +192,49 @@ test("emptying deletes the links in a trashed folder, not what they lead to", as
   expect(await readdir(join(home, "files"))).toEqual([]);
   expect(await readdir(join(root, "docs"))).toEqual(["keep.txt"]);
 });
+
+test("what is trashed on another volume is found, by a program that did not trash it", async () => {
+  await writeFile(join(root, "usb/photos/p.png"), "x");
+  await writeFile(join(root, "usb/photos/q.png"), "x");
+  await writeFile(join(root, "docs/a.txt"), "a");
+  await trash.trash(join(root, "usb/photos/p.png"));
+  await trash.trash(join(root, "usb/photos/q.png"));
+  await trash.trash(join(root, "docs/a.txt"));
+  const next = createXdgTrash({
+    home,
+    uid,
+    volumes: () => Promise.resolve([root, join(root, "usb"), join(root, "gone")]),
+  });
+  const own = join(root, `usb/.Trash-${String(uid)}`);
+  expect((await next.elsewhere()).toSorted()).toEqual([
+    join(own, "files/p.png"),
+    join(own, "files/q.png"),
+  ]);
+  expect(await next.restore(join(own, "files/p.png"))).toBe(join(root, "usb/photos/p.png"));
+  // One that is there keeps its record; one that is deleted takes it with it.
+  await next.forget(join(own, "files/q.png"));
+  expect(await readdir(join(own, "info"))).toEqual(["q.png.trashinfo"]);
+  await rm(join(own, "files/q.png"));
+  await next.forget(join(own, "files/q.png"));
+  expect(await readdir(join(own, "info"))).toEqual([]);
+  await trash.trash(join(root, "usb/photos/p.png"));
+  await next.empty();
+  expect(await next.elsewhere()).toEqual([]);
+  expect(await readdir(join(own, "info"))).toEqual([]);
+  expect(await readdir(join(home, "info"))).toEqual([]);
+});
+
+test("a volume's trash that leads elsewhere is not listed, and nothing there is deleted", async () => {
+  const own = join(root, `usb/.Trash-${String(uid)}`);
+  await mkdir(join(own, "info"), { recursive: true });
+  await writeFile(join(root, "docs/keep.txt"), "keep");
+  await symlink(join(root, "docs"), join(own, "files"));
+  const next = createXdgTrash({
+    home,
+    uid,
+    volumes: () => Promise.resolve([join(root, "usb")]),
+  });
+  expect(await next.elsewhere()).toEqual([]);
+  await next.empty();
+  expect(await readdir(join(root, "docs"))).toEqual(["keep.txt"]);
+});

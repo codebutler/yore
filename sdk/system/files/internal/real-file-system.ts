@@ -24,6 +24,7 @@
 // body as UTF-8 (verbatim, even when it begins with `data:`), an image's
 // data URL or Blob as its bytes.
 import { YoreError } from "../../../std/errors.ts";
+import { isInTrash } from "./trash-path.ts";
 import { filePanelHost } from "../../../platform/file-panels.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
@@ -87,6 +88,11 @@ export interface RealTrash {
   /** Moves a trashed item back; resolves with where it is. */
   restore(trashed: string): Promise<string>;
   empty(): Promise<void>;
+  /** The trashed items that are not in the Trash folder: each is in the trash
+   *  of the volume it was on. */
+  elsewhere?(): Promise<readonly string[]>;
+  /** The item at this path in the Trash was deleted. */
+  forget?(trashed: string): Promise<void>;
 }
 
 function unsupported(what: string): YoreError<"ENOTSUP"> {
@@ -1178,7 +1184,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function list(path: string): Promise<FileEntry[]> {
     path = normalize(path);
-    const items = await ops.list(path);
+    const inTrash = options.trash !== undefined && path === folder("trash");
+    const items = await ops.list(path).catch((error: unknown) => {
+      // Nothing was trashed yet.
+      if (inTrash && (error as { code?: unknown } | null)?.code === "ENOENT") return [];
+      throw error;
+    });
+    const elsewhere = (inTrash && (await options.trash?.elsewhere?.())) || [];
     // A listing holds no file (see holdId).
     const entries = await Promise.all(
       items.map((i) =>
@@ -1188,6 +1200,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         }),
       ),
     );
+    for (const at of elsewhere) {
+      const stat = await ops.stat(at).catch(() => null);
+      if (stat) entries.push(await entryFor(at, stat, false).catch(() => null));
+    }
     return entries
       .filter((entry) => entry !== null)
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -1584,6 +1600,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       await removeTree(path, info);
       vacate(path);
       notify(path, { kind: "remove" });
+      await leftTrash(path);
       return;
     }
     const id = idFor(info, path);
@@ -1592,6 +1609,22 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     seen.delete(id);
     vacate(path);
     notify(path, { kind: "remove", id });
+    await leftTrash(path);
+  }
+
+  /** An item was deleted: one that was in the Trash has a record there. */
+  async function leftTrash(path: string): Promise<void> {
+    if (!options.trash || !isInTrash(path, folder("trash"))) return;
+    await options.trash.forget?.(path).catch((error: unknown) => {
+      console.warn("[real-files] the Trash keeps its record of", path, error);
+    });
+    trashChanged(path);
+  }
+
+  /** Whoever shows the Trash folder shows what is in a volume's trash too. */
+  function trashChanged(path: string): void {
+    const trash = folder("trash");
+    if (!path.startsWith(`${trash}/`)) notify(trash, { kind: "remove" });
   }
 
   async function removeById(id: string): Promise<void> {
@@ -1644,6 +1677,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const trashed = await panels.trash(path);
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
+    if (options.trash) trashChanged(normalize(trashed));
     if (info.link) {
       vacate(path);
       notify(path, { kind: "remove" });
@@ -1665,6 +1699,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const restored = normalize(await options.trash.restore(path));
     records.movePaths(path, restored);
     notifyMove(path, restored, id, (await ops.stat(restored)) ?? info);
+    trashChanged(path);
     return restored;
   }
 

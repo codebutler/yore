@@ -12,7 +12,10 @@ import { capturePortal, type CapturePortalOptions } from "./capture-portal.ts";
 
 type Share = CapturePortalOptions["capture"]["share"];
 
-function setUp(options: Partial<CapturePortalOptions["capture"]> = {}) {
+function setUp(
+  options: Partial<CapturePortalOptions["capture"]> = {},
+  confirm?: CapturePortalOptions["confirm"],
+) {
   const served = new Map<string, readonly DBusInterface[]>();
   const told: string[] = [];
   const bus = {
@@ -31,10 +34,12 @@ function setUp(options: Partial<CapturePortalOptions["capture"]> = {}) {
       ...options,
     },
     nameOf: (app) => app || "Another program",
-    confirm(asked) {
-      confirmed.push(asked);
-      return Promise.resolve(true);
-    },
+    confirm:
+      confirm ??
+      (({ signal: _signal, ...asked }) => {
+        confirmed.push(asked);
+        return Promise.resolve(true);
+      }),
   });
   served.set("/", portal.interfaces);
   const call = async (path: string, member: string, args: readonly DBusValue[]) => {
@@ -118,4 +123,25 @@ test("pictures, colours and questions are answered", async () => {
       cancelLabel: "Don't Allow",
     },
   ]);
+});
+
+test("a caller that closes its request takes away what the user is asked", async () => {
+  const signals: AbortSignal[] = [];
+  /** A question that is taken away never answers. */
+  const asks = ({ signal }: { readonly signal: AbortSignal }) => {
+    signals.push(signal);
+    return new Promise<never>(() => {});
+  };
+  const { call, served } = setUp({ picture: asks, color: asks }, asks);
+  for (const [member, args] of [
+    ["Screenshot", ["/r/1", "", "", NONE]],
+    ["PickColor", ["/r/1", "", "", NONE]],
+    ["AccessDialog", ["/r/1", "", "", "Use the camera?", "", "", NONE]],
+  ] as const) {
+    const answer = call("/", member, args);
+    await call("/r/1", "Close", []);
+    expect(signals.at(-1)?.aborted).toBe(true);
+    expect((await Promise.race([answer, Bun.sleep(500)]))?.[0]).toBe(1);
+    expect(served.has("/r/1")).toBe(false);
+  }
 });

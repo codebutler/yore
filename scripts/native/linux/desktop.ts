@@ -793,8 +793,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     (app ? installed().identify(app, 0).label : "") || "Another program",
                   confirm: ({ message, ...asked }) => confirmDialog(message, asked),
                 }),
-              pick: (request, asker) => apps.pick(request, asker),
-              cancel: (id) => apps.cancel(id),
+              pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
                 const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);

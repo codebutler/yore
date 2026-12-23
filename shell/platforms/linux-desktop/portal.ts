@@ -32,12 +32,12 @@ export interface Look {
 export interface PortalOptions {
   /** `parent` is the window of the asking program it is for, by the name that
    *  program gave it (`wayland:<handle>`), and `app` who that says it is:
-   *  either may be empty. */
+   *  either may be empty. `closed`: the program wants no answer any more. */
   pick(
     request: PickRequest,
     asker: { readonly parent: string; readonly app: string },
+    closed: AbortSignal,
   ): Promise<readonly string[] | null>;
-  cancel(id: string): Promise<void>;
   /** Keeps the screen on until released. */
   stayAwake(): () => void;
   /** More the same bus name answers at the portal's place. */
@@ -138,6 +138,7 @@ export async function servePortal(
       paths: readonly string[],
     ) => ReadonlyMap<string, Variant> | Promise<ReadonlyMap<string, Variant>>,
   ): Promise<readonly DBusValue[]> => {
+    const closed = new AbortController();
     const stop = bus.serve(handle, [
       {
         name: REQUEST,
@@ -146,7 +147,7 @@ export async function servePortal(
             in: "",
             out: "",
             call() {
-              options.cancel(request.id).catch(() => {});
+              closed.abort();
               return undefined;
             },
           },
@@ -154,7 +155,8 @@ export async function servePortal(
       },
     ]);
     try {
-      const paths = await options.pick(request, asker);
+      const paths = await options.pick(request, asker, closed.signal);
+      if (closed.signal.aborted) return [CANCELLED, new Map()];
       return paths?.length ? [DONE, await answer(paths)] : [CANCELLED, new Map()];
     } catch (error) {
       console.warn("[portal] no file was picked:", String(error));
@@ -205,6 +207,7 @@ export async function servePortal(
     };
   };
 
+  /** Ends a hold on idleness, each. */
   const holds = new Set<() => void>();
   const more = options.more?.(bus);
   const stop = bus.serve(PATH, [
@@ -285,6 +288,11 @@ export async function servePortal(
           call([handle, , , flags]) {
             if ((number(flags) & 8) === 0) return undefined;
             const release = options.stayAwake();
+            const end = () => {
+              if (!holds.delete(end)) return;
+              stopHold();
+              release();
+            };
             const stopHold = bus.serve(text(handle), [
               {
                 name: REQUEST,
@@ -293,16 +301,14 @@ export async function servePortal(
                     in: "",
                     out: "",
                     call() {
-                      stopHold();
-                      holds.delete(stopHold);
-                      release();
+                      end();
                       return undefined;
                     },
                   },
                 },
               },
             ]);
-            holds.add(stopHold);
+            holds.add(end);
             return undefined;
           },
         },

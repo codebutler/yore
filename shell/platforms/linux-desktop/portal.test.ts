@@ -81,7 +81,6 @@ test("a file chosen for another program comes back as an address", async () => {
       asked.push(request);
       return Promise.resolve(answer);
     },
-    cancel: () => Promise.resolve(),
     look: () => ({ dark: true, accent: [0, 0, 0] }),
     onLook: () => () => {},
     stayAwake: () => () => {},
@@ -146,14 +145,14 @@ test("a file chosen for another program comes back as an address", async () => {
 
 test("a caller that closes its request takes the picker away", async () => {
   const { bus, call } = fakeBus();
-  let end: (paths: null) => void = () => {};
   await servePortal(bus, {
-    pick: () => new Promise((resolve) => (end = resolve)),
-    cancel(id) {
-      expect(id).toBe("/r/9");
-      end(null);
-      return Promise.resolve();
-    },
+    pick: (_request, _asker, closed) =>
+      new Promise((resolve) => {
+        // One that answers all the same is too late.
+        closed.addEventListener("abort", () => {
+          resolve(["/home/ada/late.txt"]);
+        });
+      }),
     look: () => ({ dark: true, accent: [0, 0, 0] }),
     onLook: () => () => {},
     stayAwake: () => () => {},
@@ -169,7 +168,6 @@ test("the look is told as it is, and again when it changes", async () => {
   let changed = () => {};
   await servePortal(bus, {
     pick: () => Promise.resolve(null),
-    cancel: () => Promise.resolve(),
     look: () => look,
     onLook(listener) {
       changed = listener;
@@ -200,7 +198,6 @@ test("names that lead out of the folder the user picks are refused before they a
       askers.push(asker);
       return Promise.resolve(["/home/ada/Pictures"]);
     },
-    cancel: () => Promise.resolve(),
     look: () => ({ dark: false, accent: [0, 0, 0] }),
     onLook: () => () => {},
     stayAwake: () => () => {},
@@ -241,7 +238,6 @@ test("files saved together never go to a name that is taken", async () => {
     const { bus, call } = fakeBus();
     await servePortal(bus, {
       pick: () => Promise.resolve([folder]),
-      cancel: () => Promise.resolve(),
       look: () => ({ dark: false, accent: [0, 0, 0] }),
       onLook: () => () => {},
       stayAwake: () => () => {},
@@ -272,7 +268,6 @@ test("a program that keeps the screen on does so until it closes its request", a
   let held = 0;
   await servePortal(bus, {
     pick: () => Promise.resolve(null),
-    cancel: () => Promise.resolve(),
     look: () => ({ dark: false, accent: [0, 0, 0] }),
     onLook: () => () => {},
     stayAwake() {
@@ -287,4 +282,23 @@ test("a program that keeps the screen on does so until it closes its request", a
   await call("/r/2", "Close", []);
   expect(held).toBe(0);
   expect(served.has("/r/2")).toBe(false);
+});
+
+test("a portal that ends lets the screen go off again", async () => {
+  const { bus, call, served } = fakeBus();
+  let held = 0;
+  const stop = await servePortal(bus, {
+    pick: () => Promise.resolve(null),
+    look: () => ({ dark: false, accent: [0, 0, 0] }),
+    onLook: () => () => {},
+    stayAwake() {
+      held++;
+      return () => void held--;
+    },
+  });
+  for (const handle of ["/r/1", "/r/2"])
+    await call(DESKTOP, "Inhibit", [handle, "app", "", 8, new Map()]);
+  expect(held).toBe(2);
+  stop();
+  expect([held, served.size]).toEqual([0, 0]);
 });

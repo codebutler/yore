@@ -50,7 +50,7 @@ export interface CaptureOptions {
     offered: readonly Offered[];
     signal?: AbortSignal;
   }): Promise<string | null>;
-  askWhere(options: { point: boolean }): Promise<DesktopRect | null>;
+  askWhere(options: { point: boolean; signal?: AbortSignal }): Promise<DesktopRect | null>;
   openFile(path: string): void;
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
 }
@@ -70,9 +70,15 @@ export interface Capture {
   print(what: "all" | "part" | "window"): void;
   /** A picture for a program; the file it is in, or null when the user wants
    *  none. */
-  picture(options: { readonly choose: boolean; readonly app: string }): Promise<string | null>;
+  picture(options: {
+    readonly choose: boolean;
+    readonly app: string;
+    readonly signal: AbortSignal;
+  }): Promise<string | null>;
   /** The colour of a place the user presses, each channel 0 to 1. */
-  color(): Promise<readonly [number, number, number] | null>;
+  color(options: {
+    readonly signal: AbortSignal;
+  }): Promise<readonly [number, number, number] | null>;
   /** Asks what to share with `app` and shares it; null when nothing. */
   share(options: {
     readonly app: string;
@@ -245,7 +251,7 @@ export function createCapture(options: CaptureOptions): Capture {
         notify(`No picture was taken: ${error instanceof Error ? error.message : String(error)}`);
       });
     },
-    async picture({ choose, app }) {
+    async picture({ choose, app, signal }) {
       if (options.locked()) return null;
       if (!choose) return (await keep(everything()))?.path ?? null;
       const found = offers(true, true);
@@ -254,14 +260,15 @@ export function createCapture(options: CaptureOptions): Capture {
         message: `${app} wants a picture of the screen. What should be in it?`,
         okLabel: "Take It",
         offered: [...found.values()].map((each) => each.offered),
+        signal,
       });
-      const picked = id === null ? undefined : found.get(id);
+      const picked = id === null || signal.aborted ? undefined : found.get(id);
       return picked ? ((await keep(picked.source))?.path ?? null) : null;
     },
-    async color() {
+    async color({ signal }) {
       if (options.locked()) return null;
-      const at = await options.askWhere({ point: true });
-      if (!at) return null;
+      const at = await options.askWhere({ point: true, signal });
+      if (!at || signal.aborted) return null;
       const taken = await pixels.still({ kind: "area", area: () => at }, { pointer: false });
       const [red, green, blue] = taken?.data ?? [];
       return red === undefined || green === undefined || blue === undefined

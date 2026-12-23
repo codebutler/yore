@@ -83,7 +83,6 @@ interface FileEntry {
   creator?: string;
   mime?: unknown;
   body?: unknown;
-  file?: unknown;
   target?: unknown;
 }
 
@@ -421,8 +420,9 @@ async function doRead(remotePath: string): Promise<HostResp> {
   // approximation for the wire-size guard.
   let body = s.body;
   let words = typeof body === "string" && s.type !== "image";
-  // A file kept as bytes: words go as they are, the rest as a data URL.
-  if (body == null && s.type !== "folder" && !s.file && !s.target) {
+  // A file kept as bytes, or one that came with Yore: words go as they are,
+  // the rest as a data URL.
+  if (body == null && s.type !== "folder" && !s.target) {
     const stored = await readPart(s.path, 0, MAX_BYTES, (size) => (size * 4) / 3 <= MAX_BYTES);
     if (!stored.bytes) return { ok: false, error: "ETOOBIG" };
     const mime = (typeof s.mime === "string" && s.mime) || stored.type || mimeForName(s.name);
@@ -442,8 +442,6 @@ async function doRead(remotePath: string): Promise<HostResp> {
       body: body ?? null,
       // Or words that look like a data URL would be taken for one.
       ...(words ? { text: true } : {}),
-      // Pass through fields apps rely on (Amp reads `file` URL paths).
-      ...(s.file ? { file: s.file } : {}),
       ...(s.target ? { target: s.target } : {}),
     },
   };

@@ -33,10 +33,11 @@ import { promiseFrom } from "../../../std/promise.ts";
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 // ('netfs:' alone is the /Neighbors folder, sources.ts's NEIGHBORS_ROOT_ID.)
 
+import { YoreError } from "../../../std/errors.ts";
 import * as client from "./client.ts";
 import { getRoster } from "./lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { withContent } from "./remote-content.ts";
+import { knownFields, withContent } from "./remote-content.ts";
 import { MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
@@ -82,8 +83,8 @@ function parseId(id: string) {
   };
 }
 
-// Shape a remote entry at its host-relative path. Strips the host-supplied
-// id; we stamp our own.
+// Shape a remote entry at its host-relative path. `remoteEntry` has only the
+// fields taken from what the host sent; the id is ours.
 type RemoteEntry = { path?: string; name?: string; type?: string } & Record<string, unknown>;
 type RemoteFolder = RemoteEntry & { path: string; name: string };
 
@@ -103,7 +104,11 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
 async function readRemote(pubkey: string, remote: string): Promise<NeighborRecord | null> {
   try {
     const rec = (await client.read(pubkey, remote)) as RemoteEntry | null;
-    return rec && shapeRemoteEntry(withContent(rec), pubkey);
+    if (!rec) return null;
+    // An older host names a file that came with Yore instead of sending it.
+    if (rec["file"] != null && rec["body"] == null)
+      throw new YoreError("Its computer cannot send this file. Update Yore there.", "ENOTSUP");
+    return shapeRemoteEntry(withContent(rec), pubkey);
   } catch (e) {
     if ((e as { code?: string }).code === "ENOENT") return null;
     throw e;
@@ -336,15 +341,18 @@ export const yoreNetSource: NeighborSource = {
   fs: {
     async list(pubkey: string, remote: string) {
       const entries = await client.list(pubkey, remote);
-      return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, pubkey));
+      return entries
+        .map((e) => knownFields(e as RemoteEntry))
+        .filter((e) => e["name"] !== undefined)
+        .map((e) => shapeRemoteEntry(e, pubkey));
     },
 
-    // Looking a file up does not fetch it. What an alias points at, only a
-    // read of it says.
+    // Looking a file up does not fetch it. What an alias or a shortcut points
+    // at, only a read of it says.
     async stat(pubkey: string, remote: string) {
       const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
-      if (rec?.type === "alias") return readRemote(pubkey, remote);
-      return rec && shapeRemoteEntry(rec, pubkey);
+      if (rec?.type === "alias" || rec?.type === "shortcut") return readRemote(pubkey, remote);
+      return rec && shapeRemoteEntry(knownFields(rec), pubkey);
     },
 
     read: readRemote,

@@ -386,6 +386,13 @@ test("a text arrives as its words, whether kept as words or as bytes", async () 
   expect(raw.body).toMatch(/^data:.*;base64,AP8=$/);
 });
 
+test("a file that came with Yore is sent as it is, not named", async () => {
+  await put("/Shared/song.mid", { type: "music", file: "music/now-youre-gone.mid" });
+  const sent = (await client.read(BOB, "/Shared/song.mid")) as { body?: unknown };
+  expect(sent).not.toHaveProperty("file");
+  expect(sent.body).toMatch(/^data:audio\/[^;]*midi?;base64,TVRoZ/); // MThd
+});
+
 test("a read that waits or is under way when sharing ends gives nothing", async () => {
   const paths = ["0", "1", "2"].map((name) => `/Shared/read-${name}.bin`);
   for (const path of paths) await put(path, { type: "file", blob: new Blob(["secret"]) });

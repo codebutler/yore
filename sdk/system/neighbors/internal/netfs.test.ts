@@ -444,6 +444,32 @@ describe("netFS inside a mounted share", () => {
     expect(await netFS.stat("/Bob/Shared/to")).toMatchObject({ target: "/Home/x" });
   });
 
+  test("so is a shortcut", async () => {
+    await openShare();
+    const file = { name: "web", type: "shortcut", path: "/Shared/web" };
+    statResult = () => file;
+    readResult = () => ({ ...file, target: "https://example.com/" });
+    expect(await netFS.stat("/Bob/Shared/web")).toMatchObject({ target: "https://example.com/" });
+  });
+
+  test("a record naming a file of this site is not one a neighbor can send", async () => {
+    await openShare();
+    const file = { name: "a.txt", type: "txt", path: "/Shared/a.txt" };
+    const sent = { ...file, file: "https://example.com/a", appId: "x" };
+    const id = `netfs:${BOB}:/Shared/a.txt`;
+    const seen = { ...file, id, path: "/Bob/Shared/a.txt" };
+    statResult = () => sent;
+    readResult = () => ({ ...sent, body: "yo", text: true });
+    expect(await netFS.stat("/Bob/Shared/a.txt")).toEqual(seen);
+    expect(await netFS.read("/Bob/Shared/a.txt")).toEqual({ ...seen, body: "yo" });
+    // An older host gives nothing but the address: that is no empty file.
+    readResult = () => ({ ...sent, body: null });
+    await rejects(netFS.read("/Bob/Shared/a.txt"), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ENOTSUP" });
+      return true;
+    });
+  });
+
   test("ENOENT is null, other errors propagate, read of nothing throws", async () => {
     await openShare();
     readResult = () => {

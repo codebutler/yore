@@ -589,6 +589,8 @@ fn copy_text(text: *const c_char) -> Vec<u8> {
 
 impl Drop for LinuxApp {
     fn drop(&mut self) {
+        // Its thread reads the connection that ends here.
+        self.wake.get_mut().take();
         for (_, pad) in self.gamepads.get_mut().drain() {
             unsafe { SDL_CloseGamepad(pad) };
         }

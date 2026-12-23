@@ -380,7 +380,20 @@ One that is not shown (Do Not Disturb, or a program that is off) is closed as
 expired, so that a program that waits goes on. The last fifty are kept in memory
 and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
 kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
-running out) do not pass here and are always shown.
+running out) do not pass here and are always shown. Above the text stands who
+sent it, with the icon of the installed program its desktop entry names, else the
+one the notification names. A picture that comes with it (`image-data`,
+`image-path`, or a file as its icon where the program is known) stands beside the
+text (`notice-pictures.ts`). A file that may never answer is not waited for: the
+notification shows, and the picture joins it if it comes within two seconds.
+
+**What plays** (`players.ts`, `playing-tray.ts`). The programs that say what they
+play (MPRIS: browsers, music and video players) share one tray icon, with the
+title, Pause or Play, Next, Previous and the program's window. It and the
+keyboard's play keys are for the same player: of those that play the one that
+began last, else the one heard last. It is there once something has played and
+goes when the player stops or ends. Yore's own apps are left out, since they show
+in the tray themselves what they play.
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice are one model: kinds, the things found of each, and what can be

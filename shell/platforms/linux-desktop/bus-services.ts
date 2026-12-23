@@ -22,7 +22,9 @@ import {
   type LoginSession,
 } from "../../../sdk/platform/native/linux/login-session.ts";
 import { serveDesktop, type DesktopScreen } from "./desktop-service.ts";
-import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
+import { PLAY_KEYS } from "./media-keys.ts";
+import { followPlayers, type Players } from "./players.ts";
+import { showPlaying } from "./playing-tray.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
@@ -440,14 +442,20 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     ],
   ]);
-  let play: Promise<(member: string) => Promise<void>> | null = null;
+  let players: Players | null = null;
+  start("players", session, (bus) => {
+    const following = followPlayers(bus);
+    players = following;
+    showPlaying(following, ended.signal);
+    return () => {
+      following.dispose();
+    };
+  });
   for (const [evdev, member] of PLAY_KEYS)
     keys.set(evdev, () => {
-      (play ??= session.then(createMediaKeys))
-        .then((ask) => ask(member))
-        .catch((error: unknown) => {
-          console.warn("[linux-desktop] the player was not asked:", String(error));
-        });
+      players?.tell(member).catch((error: unknown) => {
+        console.warn("[linux-desktop] the player was not asked:", String(error));
+      });
     });
   return {
     isOnBattery: () => onBattery,

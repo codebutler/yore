@@ -94,8 +94,10 @@ function saverSetting(
   now: string | null,
   savers: readonly string[],
 ): string | null {
-  const theirs = recordIn(JSON.stringify(recordIn(stored)["enabled"] ?? null));
-  const enabled = Object.fromEntries(savers.map((id) => [id, theirs[id] !== false]));
+  const chosen = recordIn(stored)["enabled"];
+  if (!chosen || typeof chosen !== "object") return null;
+  const theirs = new Map(Object.entries(chosen));
+  const enabled = Object.fromEntries(savers.map((id) => [id, theirs.get(id) !== false]));
   if (!Object.values(enabled).includes(true)) return null;
   return JSON.stringify({ ...recordIn(now), enabled });
 }

@@ -35,6 +35,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
@@ -536,6 +537,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
           const marker = join(runtime, "yore/locked");
+          /** Ends when no password is typed at the lock any more. */
+          let dumpsHeld: (() => void) | null = null;
           // One started again after a crash finds its programs running.
           const firstOfLogin = !existsSync(begun);
           mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
@@ -551,6 +554,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             open: () => openLockScreen(surface.environment, userName()),
             check: checkLogin,
             changed: (locked) => {
+              dumpsHeld?.();
+              dumpsHeld = locked ? keepOutOfDumps() : null;
               tellLogin?.(locked);
               screen?.lockChanged(locked);
             },

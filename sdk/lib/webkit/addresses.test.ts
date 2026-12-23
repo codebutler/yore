@@ -23,7 +23,10 @@ test("and shown as the address it was opened by", () => {
     pubkey: KEY,
   });
   expect(placeOf("https://a.test/x")).toEqual({ kind: "http", url: "https://a.test/x" });
-  expect(placeOf("not an address")).toEqual({ kind: "unknown", url: "not an address" });
+  // Whatever else it is at is shown as it is, never the address before it.
+  for (const url of ["about:blank", "blob:https://a.test/1", "data:text/html,x"])
+    expect(placeOf(url)).toEqual({ kind: "other", url });
+  expect(placeOf("")).toEqual({ kind: "other", url: "about:blank" });
 });
 
 const documents: WebDocumentHost = {

@@ -26,6 +26,7 @@
 // could; a typed address or a Reload fetches it from the desktop
 // (`fetchSourceText`).
 
+import type { EngineSurfaceLocation } from "../../sdk/gui/engines.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { after } from "../../sdk/std/timers.ts";
 import { dbg as geckoDebug } from "../../sdk/lib/gecko/chrome.ts";
@@ -50,7 +51,6 @@ import {
 import { getAppValue } from "../../sdk/system/prefs.ts";
 import { hostnameFor, onReady, fetchPage } from "../../sdk/system/web.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
-import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
 import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
 import {
   fileUrlToVfs,
@@ -365,7 +365,7 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     updateNavButtons();
   }
 
-  function recordEngineLocation(info: ReverseUrl, kind: LocationChangeKind): void {
+  function recordEngineLocation(info: EngineSurfaceLocation, kind: LocationChangeKind): void {
     geckoDebug("Surf location", {
       info,
       kind,
@@ -731,8 +731,10 @@ function build(options: SurfTabOptions, disposeRoot: () => void): SurfTabView {
     editAddress: () => (showingPage.get() ? canonicalUrl(history.current()) : requestedUrl) || "",
     navigate: (url, options) => load(normalizeInput(url), options?.source),
     async showOpened(url, opened) {
-      // One opened empty is filled by the page that opened it.
-      const address = url || "about:blank";
+      // Where it is, it says itself: until then it is empty, whatever it asked
+      // for, and the page that opened it may write in it.
+      const address = "about:blank";
+      dbg(serial, "opened", url);
       requestedUrl = address;
       history.navigate(address);
       engineAt = address;

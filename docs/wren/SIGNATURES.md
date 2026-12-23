@@ -1886,9 +1886,9 @@ A key pressed or released in a terminal.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
 
-Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
+Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`), something else, shown as it is (`other`: about:, blob:), or a place the engine cannot name yet (`unknown`).
 
-- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http" or "unknown".
+- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http", "other" or "unknown".
 - `url` — `url as String`. The address as the desktop writes it.
 - `hostname` — `hostname as String or Null`. A YoreNet site's name.
 - `path` — `path as String or Null`. The path within the site, or the desktop file's path.

@@ -351,9 +351,10 @@ class TerminalKeySample(of T as TerminalSurface) {
 }
 
 // Where an engine's page is: a YoreNet site (`yore`), a desktop file
-// (`file`), the web (`http`) or something else (`unknown`).
+// (`file`), the web (`http`), something else, shown as it is (`other`:
+// about:, blob:), or a place the engine cannot name yet (`unknown`).
 class EngineSurfaceLocation {
-  // What kind of place it is: "yore", "file", "http" or "unknown".
+  // What kind of place it is: "yore", "file", "http", "other" or "unknown".
   kind as String
 
   // The address as the desktop writes it.

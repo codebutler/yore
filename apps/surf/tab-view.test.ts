@@ -460,3 +460,26 @@ test("a tab made for an opened page takes that page, not another at its address"
   await settle();
   expect(engine.loads).toEqual([{ url: "about:blank", opened: 9 }]);
 });
+
+test("an opened page shows no address before the engine says where it is", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.showOpened("https://bank.test/", 9);
+  await settle();
+  expect(view.address.get()).toBe("about:blank");
+  engine.events?.location({ kind: "http", url: "https://bank.test/" }, "seed");
+  expect(view.address.get()).toBe("https://bank.test/");
+});
+
+test("a page that is at no site's address shows that, not the address before", async () => {
+  const { view, renderer } = tab();
+  view.pane.mount(renderer, "root", hosted());
+  view.setShown(true);
+  await view.navigate("https://bank.test/");
+  await settle();
+  engine.events?.location({ kind: "other", url: "blob:https://evil.test/1" }, "navigate");
+  expect(view.address.get()).toBe("blob:https://evil.test/1");
+  engine.events?.location({ kind: "other", url: "about:blank" }, "redirect");
+  expect(view.address.get()).toBe("about:blank");
+});

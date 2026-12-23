@@ -79,9 +79,7 @@ export async function startWebSession(
         return;
       case "location": {
         here = event;
-        const place = placeOf(event.address);
-        if (place.kind === "unknown") return;
-        events.location(place, changes.classify(event.address, event.behind));
+        events.location(placeOf(event.address), changes.classify(event.address, event.behind));
         return;
       }
       case "load":

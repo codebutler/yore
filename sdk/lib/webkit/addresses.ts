@@ -40,7 +40,7 @@ export function placeOf(address: string): EngineSurfaceLocation {
   try {
     at = new URL(address);
   } catch {
-    return { kind: "unknown", url: address };
+    return { kind: "other", url: address || "about:blank" };
   }
   const path = `${at.pathname || "/"}${at.search}${at.hash}`;
   switch (at.protocol) {
@@ -56,7 +56,7 @@ export function placeOf(address: string): EngineSurfaceLocation {
       return { kind: "yore", url: `yore://${hostname}${path}`, hostname, path, pubkey };
     }
     default:
-      return { kind: "unknown", url: address };
+      return { kind: "other", url: address };
   }
 }
 

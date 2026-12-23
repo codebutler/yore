@@ -1798,7 +1798,6 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     openReadSource,
     async readURL(path: string) {
       const entry = await readEntry(path);

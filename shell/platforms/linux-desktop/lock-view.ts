@@ -33,7 +33,7 @@ import { strangerRow } from "./stranger-view.ts";
 import type { Stranger } from "./strangers.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
-/** More are typed than are drawn: the field has an end. */
+/** More may be typed than are drawn: the field has an end. */
 const DOTS = 32;
 
 export function openLockScreen(
@@ -55,11 +55,45 @@ export function openLockScreen(
     );
     return widget;
   };
+  /** What is drawn, before the selection, in it and after it: as many as fit,
+   *  with the caret among them. */
   const written = computed(() => {
-    const { question, answer, typed } = state.get();
-    return question?.secret === false ? answer : "•".repeat(Math.min(typed, DOTS));
+    const { question, answer, typed, caret, selected } = state.get();
+    const shown = question?.secret === false ? Array.from(answer) : Array.from("•".repeat(typed));
+    const first = Math.max(0, caret - DOTS);
+    const part = (from: number, to: number) =>
+      shown.slice(Math.max(first, from), Math.min(first + DOTS, to)).join("");
+    const [from, to] = selected;
+    return {
+      parts: [part(0, from), part(from, to), part(to, typed)] as const,
+      caretFirst: caret === from,
+    };
   });
   const isBusy = computed(() => state.get().mode === "checking");
+  const text = (part: 0 | 1 | 2) => {
+    const shown = computed(() => written.get().parts[part]);
+    return new Text()
+      .size(14)
+      .letterSpacing(0.03)
+      .pre()
+      .flexNone()
+      .bindText(shown)
+      .bindVisible(computed(() => shown.get() !== ""));
+  };
+  // It takes no room, so what is typed stays where it is as it moves.
+  const caret = (first: boolean) =>
+    new Box()
+      .w(6)
+      .h(14)
+      .mR(-6)
+      .flexNone()
+      .background(fg(0.5))
+      .bindVisible(
+        computed(
+          () =>
+            state.get().focus === "answer" && !isBusy.get() && written.get().caretFirst === first,
+        ),
+      );
   const field = ringed(
     new Box()
       .flexRow()
@@ -78,15 +112,7 @@ export function openLockScreen(
     .role("group")
     .bindAriaLabel(computed(() => state.get().question?.text ?? "Password"))
     .bindOpacity(computed(() => (isBusy.get() ? 0.6 : 1)))
-    .children([
-      new Text().size(14).letterSpacing(0.03).nowrap().bindText(written),
-      new Box()
-        .w(6)
-        .h(14)
-        .flexNone()
-        .background(fg(0.5))
-        .bindVisible(computed(() => state.get().focus === "answer" && !isBusy.get())),
-    ]);
+    .children([text(0), caret(true), text(1).background(accent(0.3)), caret(false), text(2)]);
   const press = (button: Button, control: LockControl): Button => {
     ringed(button, control);
     const held = computed(() => state.get().pressed === control);

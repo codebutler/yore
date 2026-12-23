@@ -430,11 +430,33 @@ export function unprovenMember(
 
 export function roomMembers(slug: string): (RoomMember & { unproven: string })[] {
   const state = rooms.get(slug);
-  if (!state) return [];
-  return [...state.members].map(([peerId, member]) => ({
-    ...member,
-    unproven: unprovenMember(state, peerId, member.pubkey),
-  }));
+  return state ? membersToShow(state) : [];
+}
+
+/** Who is in the room, each with what is to be said of its computer. Of those who
+ *  go by one key only the proven ones are shown, whoever came first; while there
+ *  is none, one that still has time to prove it. */
+export function membersToShow(
+  state: Pick<RoomState, "entry" | "members">,
+): (RoomMember & { unproven: string })[] {
+  const PROVEN = 0;
+  const PROVING = 1;
+  const UNSURE = 2;
+  const members = [...state.members].map(([peerId, member]) => {
+    const unproven = unprovenMember(state, peerId, member.pubkey);
+    const isWaiting = !isProxyPeerId(peerId) && state.entry.proof?.standing(peerId) === "waiting";
+    const standing = unproven ? UNSURE : isWaiting ? PROVING : PROVEN;
+    return { ...member, unproven, standing };
+  });
+  const best = new Map<string, (typeof members)[number]>();
+  for (const member of members)
+    if (member.standing < (best.get(member.pubkey)?.standing ?? Infinity))
+      best.set(member.pubkey, member);
+  return members.flatMap(({ standing, ...member }, i) => {
+    const first = best.get(member.pubkey);
+    const isShown = standing === PROVING ? first === members[i] : first?.standing === standing;
+    return isShown ? [member] : [];
+  });
 }
 
 export function roomTopic(slug: string) {

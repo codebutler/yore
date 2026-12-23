@@ -28,7 +28,10 @@ let asked: string[];
 let answer: () => Promise<"allow" | "deny">;
 let decisions: { to: unknown; decision: DecidePayload }[];
 let output: unknown[];
+let ended: ByteSurface[];
 let shell: ByteSurface | null;
+/** What happens while a shell is opened. */
+let opening: () => void;
 let offer: (payload: OfferPayload, peerId: string) => void = () => {};
 let data: (bytes: Uint8Array, peerId: string, meta: DataMeta) => void = () => {};
 
@@ -65,7 +68,9 @@ await mock.module("../../yorenet/internal/peer-request.ts", () => ({
 }));
 await mock.module("./sessions.ts", () => ({
   acceptConnection: ({ surface }: { surface: ByteSurface }) => {
+    opening();
     shell = surface;
+    surface.onClose(() => ended.push(surface));
     return Promise.resolve();
   },
 }));
@@ -79,7 +84,7 @@ await mock.module("../../identity/internal/system-signature.ts", () => ({
   ...signatures,
   signSystem: () => Promise.resolve("0".repeat(128)),
 }));
-const { wireP2pRecv, hangUpPeer } = await import("./p2p-wire.ts");
+const { wireP2pRecv, hangUpUnproven } = await import("./p2p-wire.ts");
 const host = await import("./p2p-host.ts");
 
 wireP2pRecv(actions, isKey);
@@ -95,6 +100,8 @@ beforeEach(() => {
   decisions = [];
   output = [];
   shell = null;
+  ended = [];
+  opening = () => {};
   answer = () => Promise.resolve("allow");
 });
 
@@ -141,6 +148,15 @@ test("a proof that ends while the user thinks opens nothing", async () => {
   expect(shell).toBeNull();
 });
 
+test("a shell whose caller goes while it is opened ends, and is not reported open", async () => {
+  opening = () => {
+    proven.delete("alice");
+    hangUpUnproven("alice");
+  };
+  expect(await call("alice")).toMatchObject({ ok: false });
+  expect(ended.filter((surface) => surface === shell)).toHaveLength(1);
+});
+
 test("a shell takes and gives nothing once the proof has ended, and closes", async () => {
   const sid = required((await call("alice"))?.sid, "a session");
   const open = required<ByteSurface>(shell, "the shell");
@@ -158,6 +174,6 @@ test("a shell takes and gives nothing once the proof has ended, and closes", asy
   open.write(new TextEncoder().encode("secret"));
   expect(typed).toEqual(["ls"]);
   expect(output).toEqual([["files", "alice"]]);
-  hangUpPeer("alice");
+  hangUpUnproven("alice");
   expect(closed).toBe(true);
 });

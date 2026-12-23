@@ -182,10 +182,10 @@ export async function start() {
   });
 
   // One recv handler per action (Trystero keeps only the last); demux fans out.
-  const { hangUpPeer, wireP2pRecv } = await import("./p2p-wire.ts");
+  const { hangUpUnproven, wireP2pRecv } = await import("./p2p-wire.ts");
   wireP2pRecv(actions, isProven);
   proof.onChange((peerId) => {
-    if (!proof?.keyOf(peerId)) hangUpPeer(peerId);
+    hangUpUnproven(peerId);
     if (heard.has(peerId)) notify();
   });
 

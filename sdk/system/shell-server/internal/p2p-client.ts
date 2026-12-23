@@ -174,6 +174,8 @@ export async function openRemoteSession(opts: {
 function attachClientSession(sid: string, peerId: string, pubkey: string): ShellSession {
   const actions = getActions();
   if (!actions) throw new Error("remote: lobby stopped before session opened");
+  if (!isProven(peerId, pubkey))
+    throw new Error("remote: the connection to that computer has ended");
   let onDataCb: ((b: Uint8Array) => void) | null = null;
   let closed = false;
 

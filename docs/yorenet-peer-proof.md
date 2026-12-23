@@ -37,19 +37,19 @@ key, that peer proves the key on the connection itself
 | `failed` | Unverified | It took part and did not prove the key, or its proof has ended |
 
 Both are treated the same: nothing is sent to it as that key's computer and
-nothing it sends counts as from it. It takes no computer's name, and is listed, if
-at all, with the start of the key it claims.
+nothing it sends counts as from it. It takes no neighbor's name, and is listed, if
+at all, with the start of the key it claims or marked.
 
 ## Who asks for one
 
 | Service | Uses the proof for |
 | --- | --- |
 | File sharing (`neighbors/internal/lobby.ts`) | The roster, so the names, folders and network addresses of neighbors; requests and answers |
-| Sites (`web/internal/rendezvous.ts`) | Which peer in a key's room is asked. A visitor proves nothing and stays unnamed |
-| Remote Shell (`shell-server/internal/lobby.ts`) | The list, both sides of an offer, and every frame of a session |
+| Sites (`web/internal/rendezvous.ts`) | Which peer in a key's room is asked, and whose answer counts. A visitor proves nothing and stays unnamed |
+| Remote Shell (`shell-server/internal/lobby.ts`) | The list, both sides of an offer, what a session's frames say in both directions, and that it ends with the proof |
 | Remote Desktop (`sdk/net/remote-desktop/internal/lobby.ts`) | The list, a request, and the session's own room (`sdk/net/internal/room-proof.ts`) |
 
-What is open to everybody stays so: a shared folder can still be read by a computer
+What is open to everybody stays so: a shared folder can still be used by a computer
 that proved nothing.
 
 A service that acts on whose computer a peer is calls `installPeerProof` on its

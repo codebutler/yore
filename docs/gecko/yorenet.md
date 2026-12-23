@@ -32,8 +32,8 @@ disallows objects and base URL changes. Wren runs only on the publisher.
 user's own site (the folder Spin edits and its published copy) has that address
 as its origin. Every other file has an origin of its own: it is answered with
 `LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
-downloads but not `allow-same-origin`. A PDF is the exception, as the engine's
-viewer shows it.
+downloads but not `allow-same-origin`. A PDF is the exception: an engine shows
+it in its own viewer or, as this build does, offers to save it.
 
 - Its pictures, styles and scripts load, and its links open other local pages.
   A page it opens in a new window has its own rights, not this one's.

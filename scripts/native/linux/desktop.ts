@@ -692,6 +692,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             reserve: (edge, size) => reserveStrut({ edge, size }),
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
+            starting: (app) => watch.waiting(app),
             dropped: (paths, at, own) => {
               surface.drop(paths, at, own);
             },

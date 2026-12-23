@@ -28,6 +28,9 @@ function partial<T extends object>(name: string, given: Partial<T>): T {
 
 /** A desktop whose windows are made only when the test says so, as the real
  *  one makes them some time after a program's first picture. */
+/** The process X11 programs' windows are of. */
+const X11 = 600;
+
 function rig() {
   const queue: WaylandServerEvent[] = [];
   const calls: string[] = [];
@@ -61,6 +64,10 @@ function rig() {
   const pointing: string[] = [];
   /** The lock screen, or a saver, is over everything. */
   let shut = false;
+  /** The app each window is of. */
+  const apps = new Map<string, string>();
+  /** The programs that were started, and wait for their window. */
+  const starts: { id: string; label: string; at: number }[] = [];
   let layerPointer: ((sample: WaylandPointerSample) => void) | null = null;
 
   type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
@@ -146,6 +153,7 @@ function rig() {
       key: nothing,
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
+      x11Speaker: () => X11,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
@@ -163,8 +171,9 @@ function rig() {
           dispose: () => calls.push("layer gone"),
         });
       },
-      mountToplevel: ({ instanceKey, sheet }) =>
+      mountToplevel: ({ instanceKey, sheet, app }) =>
         new Promise((resolve) => {
+          apps.set(instanceKey, app);
           if (sheet)
             calls.push(
               `${instanceKey} is a sheet on ${name(sheet.on)} under ${String(sheet.titlebar)}`,
@@ -219,7 +228,11 @@ function rig() {
       calls.push(`keep ${edge} ${String(size)}`);
       return nothing;
     },
-    identify: () => ({ app: "program", label: "Program" }),
+    identify: (appId) =>
+      appId.startsWith("Unheard of")
+        ? { app: appId, label: appId, unknown: true }
+        : { app: appId || "program", label: "Program" },
+    starting: (app) => starts.find((each) => app === null || each.id === app) ?? null,
     dropped: (paths, at, own) =>
       calls.push(`dropped ${paths.join()} ${String(at.x)},${String(at.y)} ${own ? "own" : "copy"}`),
   });
@@ -314,6 +327,8 @@ function rig() {
     pointers,
     keys,
     pointing,
+    apps,
+    starts,
     shut: (on: boolean) => void (shut = on),
     pressLayer() {
       clients.press(() =>
@@ -376,6 +391,30 @@ test("a program's next window has the keyboard when its last one had it", async 
   appear(3);
   await make();
   expect(calls).toContain("keyboard 3");
+});
+
+test("an X11 window is of the program the user started, and has the keyboard if they waited", async () => {
+  const x11 = async (appId: string, waited: boolean, starting = true) => {
+    const { calls, say, appear, draw, make, clients, apps, starts } = rig();
+    appear(1);
+    await make();
+    say({ type: "focus-requested", id: 1 });
+    clients.press(() => {});
+    await Bun.sleep(2);
+    if (starting) starts.push({ id: "tux", label: "Tux", at: performance.now() });
+    await Bun.sleep(2);
+    if (!waited) clients.press(() => {});
+    say({ type: "created", id: 2, client: X11, pid: X11 }, { type: "app-id", id: 2, appId });
+    draw(2, 100, 100);
+    await make();
+    return [apps.get("wayland-2"), calls.includes("keyboard 2")];
+  };
+  expect(await x11("Unheard of 0.8", true)).toEqual(["tux", true]);
+  expect(await x11("tux", true)).toEqual(["tux", true]);
+  expect(await x11("Unheard of 0.8", false)).toEqual(["tux", false]);
+  // It is another program's, or nothing was started.
+  expect(await x11("xterm", true)).toEqual(["xterm", false]);
+  expect(await x11("Unheard of 0.8", true, false)).toEqual(["Unheard of 0.8", false]);
 });
 
 test("a dialog has the keyboard when its window had it, and only then", async () => {

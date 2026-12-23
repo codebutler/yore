@@ -1143,6 +1143,14 @@ pub extern "C" fn ys_wl_x11() -> c_int {
     })
 }
 
+/// The process every X11 program's windows are of; 0 when there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_x11_speaker() -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| Ok(server.state.x11.as_ref().map_or(0, |x11| x11.speaker as c_int)))
+    })
+}
+
 /// Drags files of the desktop's own, from where the pointer is: `list` is
 /// their URIs, a line each.
 ///

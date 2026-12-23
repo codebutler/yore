@@ -28,6 +28,9 @@ const SETTLED: Duration = Duration::from_secs(5);
 /// An X11 display's number, its lock file and its sockets.
 pub struct X11 {
     pub number: u32,
+    /// The process that speaks for X11 programs: the one all their windows are
+    /// of. 0 while there is none.
+    pub speaker: u32,
     lock: PathBuf,
     socket: PathBuf,
     listeners: Vec<UnixListener>,
@@ -162,6 +165,7 @@ impl X11 {
                 Ok((socket, listeners, held)) => {
                     return Some(Self {
                         number,
+                        speaker: 0,
                         lock,
                         socket,
                         listeners,
@@ -181,7 +185,7 @@ impl X11 {
         None
     }
 
-    fn run(&self) -> std::io::Result<()> {
+    fn run(&mut self) -> std::io::Result<()> {
         let sockets = self
             .listeners
             .iter()
@@ -210,6 +214,7 @@ impl X11 {
         }
         let began = Instant::now();
         let mut child = command.spawn()?;
+        self.speaker = child.id();
         drop(sockets);
         let ended = self.ended.clone();
         std::thread::spawn(move || {
@@ -237,6 +242,7 @@ impl State {
         let Some(x11) = &mut self.x11 else {
             return;
         };
+        x11.speaker = 0;
         for listener in &x11.listeners {
             let Ok(listener) = listener.try_clone() else {
                 continue;

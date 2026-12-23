@@ -88,6 +88,8 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** No program here goes by what the window says it is. */
+  readonly unknown?: true;
 }
 
 export interface LinuxClientsOptions {
@@ -117,6 +119,11 @@ export interface LinuxClientsOptions {
   identify(appId: string, pid: number): ClientIdentity;
   /** How long ago process `pid` started, in ms; null when nobody knows. */
   processAge?(pid: number): number | null;
+  /** The start of a program that still waits for its window, and when it was
+   *  asked for: `app`'s, or, when that is null, the only one there is. */
+  starting?(
+    app: string | null,
+  ): { readonly id: string; readonly label: string; readonly at: number } | null;
   /** Files a program dragged were let go on the desktop; `own` when it is a
    *  Yore app. */
   dropped?(
@@ -137,6 +144,8 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   readonly pid: number;
   title: string;
   appId: string;
+  /** The desktop's id for the app it is of, once it has a window. */
+  app?: string;
   parent: number;
   /** Its parent waits for it. */
   modal: boolean;
@@ -787,7 +796,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   async function mount(top: Toplevel, content: MountContent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
-    const identity = options.identify(top.appId, top.pid);
+    let identity = options.identify(top.appId, top.pid);
+    // All X11 windows are one process's, and many say no name we know: one is
+    // of the program that is being started.
+    const x11 = top.pid !== 0 && top.pid === server.x11Speaker();
+    const start = x11 ? (options.starting?.(identity.unknown ? null : identity.app) ?? null) : null;
+    if (start) identity = { app: start.id, label: start.label };
+    top.app = identity.app;
     if (content.geometry) top.clientDecorated = decorated(top, content as ContentEvent);
     // One opened on behalf of another program's window is that window's dialog.
     const asker = askers.get(identity.app);
@@ -916,14 +931,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
     );
-    const age = first && !parent ? (options.processAge?.(top.pid) ?? null) : null;
+    const age = first && !parent && !x11 ? (options.processAge?.(top.pid) ?? null) : null;
     if (
       (parent && host.frameState(parent).active) ||
       [...toplevels.values()].some(
         (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
       ) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
-      (age !== null && age < performance.now() - lastInput)
+      (age !== null && age < performance.now() - lastInput) ||
+      (start && !parent && start.at > lastInput)
     )
       win.activate();
     for (const event of top.asked.splice(0)) handle(event);
@@ -1538,9 +1554,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (down && !repeat && !heard && mayHold === before) freePointer();
     },
     programs: () =>
-      [...toplevels.values()].flatMap((top) =>
-        top.win ? [options.identify(top.appId, top.pid).app] : [],
-      ),
+      [...toplevels.values()].flatMap((top) => (top.win && top.app !== undefined ? [top.app] : [])),
     windows: () =>
       [...toplevels.values()].flatMap((top) =>
         top.win ? [{ window: top.win, pid: top.pid }] : [],

@@ -16,6 +16,7 @@ const symbols = {
   ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_x11: { args: [], returns: "i32" },
+  ys_wl_x11_speaker: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_captured: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -39,6 +40,7 @@ interface Calls {
   ys_wl_image(host: number, picture: number, opaque: number): number;
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
   ys_wl_x11(): number;
+  ys_wl_x11_speaker(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_wl_exported(handle: Buffer, bytes: Buffer): number;
   ys_wl_captured(id: number, pixels: Buffer, bytes: Buffer): number;
@@ -232,6 +234,8 @@ export interface WaylandServer {
   dragFiles(list: string): void;
   /** The display X11 programs find (`$DISPLAY`); null where they cannot run. */
   readonly x11: string | null;
+  /** The process every X11 program's windows are of; 0 when there is none. */
+  x11Speaker(): number;
   output(size: WaylandSize, scale: number): void;
   keyRepeat(rate: number, delay: number): void;
   layers(id: number): WaylandLayer[];
@@ -439,6 +443,7 @@ export function startWaylandServer(
   return {
     socket,
     x11: x11 < 0 ? null : `:${String(x11)}`,
+    x11Speaker: () => check(s.ys_wl_x11_speaker()),
     dispatch: () => check(s.ys_wl_dispatch()),
     events() {
       const events: WaylandServerEvent[] = [];

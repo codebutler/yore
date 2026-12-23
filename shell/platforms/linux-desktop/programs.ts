@@ -568,7 +568,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       const id = started.get(pid);
       const own = id === undefined ? undefined : entries.get(id);
       if (id !== undefined && own) return { app: id, label: own.name };
-      return { app: appId || "program", label: appId || "Program" };
+      return { app: appId || "program", label: appId || "Program", unknown: true };
     },
     dispose() {
       disposed = true;

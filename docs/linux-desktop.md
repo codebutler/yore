@@ -175,6 +175,10 @@ from, as large as it needs, with its shadow drawn in it and nothing dimmed. Its
 keys are that window's. A press in that window, or another window coming to the
 front, dismisses it as a press on the backdrop does.
 
+A menu's window takes the keyboard while it is open. One that belongs to the
+field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
+takes only the pointer, and the field keeps the keys.
+
 The first login adds what a new Yore home has: the music, games, documents and
 sticky note, the desktop's icons, Quick Launch's pins and the startup items
 (`shell/system-defaults.ts`, `kept`). Each is added once, beside what is there:
@@ -346,6 +350,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
+- SDL takes another program's copy, announced as one is made here, for the later
+  one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
+  app itself cannot until something is copied again.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.

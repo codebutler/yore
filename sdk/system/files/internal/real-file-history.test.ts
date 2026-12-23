@@ -534,14 +534,68 @@ test("a file that is gone can be had again, with its versions", async () => {
   expect(await gone()).toEqual([]);
 });
 
-/** A program begins `days` later, and looks after the files (`sweep`). */
-async function later(days: number, held = false): Promise<void> {
-  setSystemTime(Date.now() + days * 24 * HOUR);
-  start({ held });
-  await historyUsage();
+/** A program begins `days` later, and looks after the files (`sweep`). Yore
+ *  ran on some days between, or not (`idle`). */
+async function later(days: number, held = false, idle = false): Promise<void> {
+  const runs = idle ? 1 : Math.max(1, Math.min(days, 4));
+  for (let run = runs; run > 0; run--) {
+    setSystemTime(Date.now() + (run === runs ? days - runs + 1 : 1) * 24 * HOUR);
+    start({ held });
+    await historyUsage();
+    if (run > 1) await stop();
+  }
   await Bun.sleep(5200);
   // (Its end waits for what it began.)
   await restart({ held });
+}
+
+/** When the store's file at `path` was found to be deleted for certain; `at`
+ *  notes that first. */
+async function goneAt(path: string, at?: number): Promise<number | null> {
+  const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+  const found = await store.run((tx) => {
+    const [file] = tx.filesAt(path);
+    if (file && at !== undefined) tx.setGone(file.id, at);
+    return file ? (at ?? file.goneAt) : null;
+  });
+  await store.dispose();
+  return found;
+}
+
+/** Another Yore program, a process of its own, saves the file. */
+async function saveInProcess(path: string, text: string): Promise<void> {
+  const from = (module: string) => JSON.stringify(import.meta.resolve(module));
+  const program = `
+    const { createSqliteRealFileRecords } = await import(${from("./real-file-records.ts")});
+    const { createSqliteVersionStore } = await import(${from("./backends/sqlite-versions.ts")});
+    const { bunSqliteFileHost } = await import(${from("./backends/bun-sqlite-host.ts")});
+    const { bunRealFileOperations } = await import(${from("../../../platform/native/real-files.ts")});
+    const { createRealFileVersions } = await import(${from("./real-file-history.ts")});
+    const { bindRealFileVersions } = await import(${from("./real-file-versions.ts")});
+    const { createRealFileSystem } = await import(${from("./real-file-system.ts")});
+    const root = ${JSON.stringify(root)};
+    const store = createSqliteVersionStore(${JSON.stringify(DATABASE())}, bunSqliteFileHost);
+    const release = bindRealFileVersions(createRealFileVersions({ store, source: "page" }));
+    const records = createSqliteRealFileRecords(root + "/files.sqlite3", bunSqliteFileHost);
+    const ops = bunRealFileOperations(() => Promise.resolve(null));
+    const fs = createRealFileSystem({
+      ops: {
+        ...ops,
+        homeDirectory: () => root,
+        space: () => Promise.resolve({ free: ${String(50 * GB)}, total: ${String(100 * GB)} }),
+      },
+      appDataRoot: root + "/data",
+      records,
+      folders: { trash: root + "/Trash" },
+    });
+    await fs.writeText(${JSON.stringify(path)}, ${JSON.stringify(text)});
+    await release();
+    records.close();
+    process.exit(0);
+  `;
+  const child = Bun.spawn([process.execPath, "--eval", program], { stderr: "pipe" });
+  const said = await new Response(child.stderr).text();
+  expect([await child.exited, said]).toEqual([0, ""]);
 }
 
 test("a month after a file was found to be deleted only its named versions are left", async () => {
@@ -566,10 +620,10 @@ test("a month after a file was found to be deleted only its named versions are l
     [named, 2, 1],
   ]);
   await stop();
-  await later(29);
+  await later(26);
   expect(await left()).toHaveLength(2);
   await stop();
-  await later(2);
+  await later(4);
   expect(await left()).toEqual([[named, 1, 1]]);
 }, 30_000);
 
@@ -605,6 +659,99 @@ test("that a file was deleted is known to the programs after the one that held i
   // The other is only not found: it may be anywhere.
   expect(await gone()).toEqual([lost]);
 }, 15_000);
+
+test("a file another Yore program saved, moved away since, is not taken for deleted", async () => {
+  await restart({ held: true });
+  const [path, moved] = [join(docs, "a.txt"), join(root, "Elsewhere/a.txt")];
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  const id = await idOf(path);
+  // This program holds the file that was there before.
+  await saveInProcess(path, "two");
+  await mkdir(dirname(moved));
+  await rename(path, moved);
+  // (It is not found, which is no reason.)
+  expect(await gone()).toEqual([path]);
+  expect(await goneAt(path)).toBeNull();
+  // Nor is it when a new file at its old place asks.
+  await fs.writeText(path, "another");
+  await fs.checkpoint(path);
+  await stop();
+  const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+  expect((await store.run((tx) => tx.files())).map((file) => file.goneAt)).toEqual([null, null]);
+  await store.dispose();
+  await later(31, true);
+  expect((await historyUsage())?.files.map(({ versions }) => versions)).toEqual([1, 1]);
+  expect(await idOf(moved)).toBe(id);
+  expect(await kept(moved)).toEqual(["one"]);
+}, 30_000);
+
+test("a file that is worked on is not gone, whatever was found before", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  await goneAt(path, 1);
+  start();
+  await fs.writeText(path, "two");
+  await stop();
+  expect(await goneAt(path)).toBeNull();
+  // Opened in a window, not changed.
+  await goneAt(path, 1);
+  start();
+  await (await fs.beginSession(path, { app: "text" })).end();
+  await stop();
+  expect(await goneAt(path)).toBeNull();
+  start();
+});
+
+test("a clock that jumped a month ahead deletes nothing", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await rm(path);
+  expect(await gone()).toEqual([path]);
+  await stop();
+  await later(400, false, true);
+  expect(await gone()).toEqual([path]);
+  // Yore ran on that day. Some more, and it is a month.
+  await stop();
+  await later(3);
+  expect(await gone()).toEqual([]);
+}, 30_000);
+
+test("any doubt whether a file is gone, and its month starts anew", async () => {
+  const names = ["a.txt", "In/b.txt", "c.txt"];
+  const [copied, inFolder, sure] = names.map((name) => join(docs, name)) as [
+    string,
+    string,
+    string,
+  ];
+  await fs.mkdir(dirname(inFolder));
+  for (const path of [copied, inFolder, sure]) {
+    await fs.writeText(path, path);
+    await fs.checkpoint(path);
+  }
+  await stop();
+  // One's content is there by another name; of one the folder is not there.
+  await writeFile(join(docs, "same.txt"), copied);
+  await rm(copied);
+  await rm(sure);
+  await rm(dirname(inFolder), { recursive: true });
+  start({ held: false });
+  expect(await gone()).toHaveLength(3);
+  await stop();
+  await later(31);
+  expect((await gone())?.sort()).toEqual([inFolder, copied].sort());
+  await stop();
+  await rm(join(docs, "same.txt"));
+  await mkdir(dirname(inFolder));
+  await later(20);
+  expect(await gone()).toHaveLength(2);
+  await stop();
+  await later(11);
+  expect(await gone()).toEqual([]);
+}, 45_000);
 
 test("versions go to the file that was saved anew before any of them goes", async () => {
   const path = join(docs, "a.txt");
@@ -1010,18 +1157,28 @@ test("a store that never answers holds up no save", async () => {
   start();
 }, 20_000);
 
-test("a store of the first version is read, and goes on", async () => {
-  const path = join(docs, "a.txt");
-  await fs.writeText(path, "one");
-  await fs.checkpoint(path);
-  await stop();
-  const database = bunSqliteFileHost.open(DATABASE(), { create: false });
-  database.exec("ALTER TABLE files DROP COLUMN gone; PRAGMA user_version=1");
-  database.close();
-  start();
-  expect(await kept(path)).toEqual(["one"]);
-  expect((await historyUsage())?.files).toHaveLength(1);
-});
+for (const [version, older] of [
+  [1, "ALTER TABLE files DROP COLUMN gone; ALTER TABLE files DROP COLUMN gone_day"],
+  // (What it found to be gone may have been there.)
+  [2, "UPDATE files SET gone = 1; ALTER TABLE files DROP COLUMN gone_day"],
+] as const)
+  test(`a store of version ${String(version)} is read, and goes on`, async () => {
+    const path = join(docs, "a.txt");
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+    await stop();
+    const database = bunSqliteFileHost.open(DATABASE(), { create: false });
+    database.exec(`${older}; DROP TABLE days; PRAGMA user_version=${String(version)}`);
+    database.close();
+    const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+    expect(await store.run((tx) => tx.files())).toMatchObject([
+      { path, goneAt: null, goneDays: 0 },
+    ]);
+    await store.dispose();
+    start();
+    expect(await kept(path)).toEqual(["one"]);
+    expect((await historyUsage())?.files).toHaveLength(1);
+  });
 
 test("a program that ended in the middle leaves nothing half kept", async () => {
   const path = join(docs, "a.txt");

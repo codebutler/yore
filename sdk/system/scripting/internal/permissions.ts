@@ -177,6 +177,8 @@ export async function askPermission(
       cancel: false,
       defaultButton: "none",
       okLabel: "Allow",
+      // The program chose the moment, not the user (in-front.ts).
+      agree: ["Allow"],
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
   // Screen modal by design: a permission is a system-level grant, and the
@@ -189,6 +191,7 @@ export async function askPermission(
     cancel: false,
     defaultButton: "none",
     okLabel: "Always",
+    agree: ["Always", "Once"],
     extraButtons: [
       { label: "Never", value: "never" },
       { label: "Once", value: "once" },

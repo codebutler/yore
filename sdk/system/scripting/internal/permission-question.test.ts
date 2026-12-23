@@ -1,11 +1,13 @@
 // The permission question itself, in a mounted dialog: what a key pressed as it
 // appears does, and what each way out of it answers.
 
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { Button, Text, type Widget, type Window } from "../../../gui/toolkit.ts";
+import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
+import * as timers from "../../../std/timers.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -21,8 +23,15 @@ import { askPermission, createPermissionGate, PermissionError } from "./permissi
 let host: ReturnType<typeof recordingWindowEnvironment>;
 let opened: Promise<Window>;
 let releases: (() => void)[];
+/** The second a question has to be read; the test lets it pass. */
+let readIt: () => void;
 
 beforeEach(() => {
+  readIt = () => {};
+  const waiting = spyOn(timers, "after").mockImplementation((_ms, done) => {
+    readIt = done as () => void;
+    return { cancel() {} } as unknown as timers.Timer;
+  });
   host = recordingWindowEnvironment(1024, 720, {
     host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
   });
@@ -33,6 +42,15 @@ beforeEach(() => {
     windowClosed() {},
   });
   releases = [
+    () => {
+      waiting.mockRestore();
+    },
+    bindLifecycleHost({
+      onUnhandledRejection: () => () => {},
+      isPageHidden: () => false,
+      onPageHide: () => () => {},
+      onVisibilityChange: () => () => {},
+    }),
     installDesktopEnvironment(host.environment),
     bindDesktopWindowSystem(system),
     bindAppRuntime({ APPS: {}, captureProcessScope: () => null } as unknown as AppRuntime),
@@ -73,6 +91,19 @@ const buttons = (node: Widget): Button[] => [
   ...node.childNodes.flatMap(buttons),
 ];
 
+function press(win: Window, label: string): void {
+  buttons(win)
+    .find((button) => button.getText() === label)
+    ?.activate();
+}
+
+async function until(reached: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !reached(); i++) {
+    await Bun.sleep(1);
+    host.scheduler.flush();
+  }
+}
+
 function gate(transient = false) {
   const saved: Record<string, string> = {};
   const check = createPermissionGate({
@@ -105,6 +136,24 @@ test.each([false, true])(
   },
 );
 
+test.each([
+  [false, ["Always", "Once"], ["Never"]],
+  [true, ["Allow"], ["Don’t Allow"]],
+] as const)("what agrees waits until it was read (transient=%s)", async (transient, yes, no) => {
+  const { asked } = gate(transient);
+  const win = await opened;
+  await until(() => win.isActive());
+  const takes = () =>
+    buttons(win)
+      .filter((button) => button.isEnabled())
+      .map((button) => button.getText());
+  expect(takes()).toEqual([...no]);
+  readIt();
+  expect(takes().sort()).toEqual([...yes, ...no].sort());
+  press(win, yes[0]);
+  await asked;
+});
+
 test("a question a link raised: Cancel answers Enter and Escape", async () => {
   const answer = confirmDialog("Join?", { okLabel: "Join", defaultButton: "cancel" });
   const win = await opened;
@@ -120,8 +169,8 @@ test("the file is named on a line of its own", async () => {
   const texts = (node: Widget): string[] =>
     node instanceof Text ? [node.getText()] : node.childNodes.flatMap(texts);
   expect(texts(win)).toContain("/Home/Downloads/Sort.wren");
-  buttons(win)
-    .find((button) => button.getText() === "Once")
-    ?.activate();
+  await until(() => win.isActive());
+  readIt();
+  press(win, "Once");
   await asked;
 });

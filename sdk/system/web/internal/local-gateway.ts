@@ -7,6 +7,7 @@
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { isPage, pageText } from "../pages.ts";
 import { hasScript, renderPage } from "../render.ts";
 import {
   isSameLocalOrigin,
@@ -99,7 +100,7 @@ export async function serveLocalFileRequest(opts: {
     };
   }
 
-  if (entry.type === "webpage" || entry.type === "note") {
+  if (isPage(entry)) {
     const signer =
       method === "POST"
         ? await verifyPost(
@@ -150,28 +151,46 @@ async function servePage(
   },
 ): Promise<LocalFileResponse> {
   let text = "";
-  if (typeof entry.body === "string") {
-    text = entry.body;
-  } else if (entry.file) {
-    try {
-      const blob = await readBlob(entry.path || opts.path);
-      text = await blob.text();
-    } catch {
-      return { status: 404, body: "Not Found" };
-    }
+  try {
+    text =
+      entry.file && typeof entry.body !== "string"
+        ? await (await readBlob(entry.path || opts.path)).text()
+        : await pageText(entry);
+    // A whole document on a disk stays its own bytes: it may say that its
+    // letters are not UTF-8.
+    if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !hasScript(text))
+      return {
+        status: 200,
+        headers: { "content-type": "text/html" },
+        body:
+          opts.method === "HEAD"
+            ? ""
+            : new Uint8Array(await (await readBlob(entry.path || opts.path)).arrayBuffer()),
+      };
+  } catch {
+    return { status: 404, body: "Not Found" };
   }
 
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
   if (opts.method !== "HEAD" && hasScript(body)) {
-    body = await renderPage(body, {
-      path: opts.path,
-      method: opts.method,
-      query: opts.query,
-      post: opts.post,
-      signer: opts.signer,
-    });
+    try {
+      body = await renderPage(body, {
+        path: opts.path,
+        method: opts.method,
+        query: opts.query,
+        post: opts.post,
+        signer: opts.signer,
+      });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      return {
+        status: 500,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+        body: `The script in this page did not run. ${why}.`,
+      };
+    }
   }
   // Use the shared document wrapper and gateway fonts for Markdown. Preserve
   // full authored HTML, including local JavaScript (unlike published pages).
@@ -200,7 +219,7 @@ async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
   } catch {
     return null;
   }
-  const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+  const pages = entries.filter(isPage);
   const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
   const pick = idx ?? pages.at(0);
   if (!pick?.path) return null;

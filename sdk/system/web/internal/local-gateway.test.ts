@@ -12,6 +12,7 @@ import {
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { serveLocalFileRequest } from "./local-gateway.ts";
+import { registerPageVmFactory } from "../render.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
@@ -107,4 +108,36 @@ describe("serveLocalFileRequest", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+test("a real disk's files are pages: a folder's index, Markdown, a document as it is", async () => {
+  const LATIN = Uint8Array.from("<!doctype html><meta charset=latin1>\xe9", (c) => c.charCodeAt(0));
+  const disk: Record<string, Uint8Array> = {
+    "/site/index.html": LATIN,
+    "/site/notes.md": new TextEncoder().encode("# Notes"),
+    "/site/counter.md": new TextEncoder().encode("<?wren var secret = 1 ?>"),
+  };
+  const entry = (path: string) => ({ type: "file", path, name: path.replace(/^.*\//, "") });
+  const fake = {
+    resolveAlias: () => Promise.resolve(null),
+    stat: (path: string) =>
+      Promise.resolve(
+        path === "/site" ? { type: "folder", path } : disk[path] ? entry(path) : null,
+      ),
+    list: () => Promise.resolve(Object.keys(disk).map(entry)),
+    readBlob: (path: string) => Promise.resolve(new Blob([disk[path] ?? ""] as BlobPart[])),
+  };
+  const release = bindFileSystem(fake as unknown as Parameters<typeof bindFileSystem>[0]);
+  registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
+  const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
+  try {
+    expect((await get("/site")).body).toEqual(LATIN);
+    expect((await get("/site/notes.md")).body).toContain("<h1");
+    const failed = await get("/site/counter.md");
+    expect(failed.status).toBe(500);
+    expect(failed.body).toContain("no Wren here");
+    expect(failed.body).not.toContain("secret");
+  } finally {
+    release();
+  }
 });

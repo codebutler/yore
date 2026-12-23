@@ -48,6 +48,8 @@
     "sdk/platform/native/real-file-move.ts",
     "sdk/platform/native/real-file-rename.ts",
     "sdk/platform/native/foreign-volumes.ts",
+    "sdk/platform/native/film-source.ts",
+    "sdk/platform/native/thumbnail-worker.ts",
     "sdk/platform/native/external-file-drop.ts",
     "sdk/platform/native/guarded-fetch.ts",
     "sdk/platform/native/internet-address.ts",

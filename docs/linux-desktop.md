@@ -361,6 +361,8 @@ does; where the decoder is too slow for it, pictures are left out. In an app,
 films from 1280x720 on are decoded by the graphics card where it can (VA-API); the
 desktop itself does without, for a fault in the card's driver ends the process. Both read the
 file itself; a film of the web is put into `/var/tmp` while it is played.
+The films of a neighbor have no picture for an icon, for making one would decode
+what somebody else sent before the user asked for it; Quick Look plays them.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.
 

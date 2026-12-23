@@ -20,7 +20,7 @@ import type {
   NativeThumbnailReply,
   NativeThumbnailRequest,
   NativeThumbnailSource,
-} from "./thumbnail-worker.ts";
+} from "./thumbnail-protocol.ts";
 
 /** How long a worker may take until its first answer: it loads the library. */
 const START_LIMIT_MS = 60_000;

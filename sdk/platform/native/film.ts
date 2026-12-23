@@ -39,5 +39,14 @@ export interface Film {
   close(): void;
 }
 
+/** A film an address was made ready for. */
+export interface LoadedFilm {
+  readonly film: FilmSource;
+  /** The address its sound is played from. */
+  readonly sound: string;
+  /** Once nobody plays it. */
+  release(): Promise<void>;
+}
+
 /** What a film is opened from: a file's path, or its bytes. */
 export type FilmSource = string | Uint8Array;

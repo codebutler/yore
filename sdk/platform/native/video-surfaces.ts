@@ -19,8 +19,7 @@ import type {
   VideoPlayerEvent,
 } from "../renderer/skia-video.ts";
 import type { ContentState, WidgetId } from "../renderer/types.ts";
-import type { LoadedFilm } from "./film-source.ts";
-import type { Film, FilmFormat, FilmPicture, FilmSource } from "./film.ts";
+import type { Film, FilmFormat, FilmPicture, FilmSource, LoadedFilm } from "./film.ts";
 
 export interface VideoHost {
   load(address: string, signal: AbortSignal): Promise<LoadedFilm>;

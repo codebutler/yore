@@ -9,26 +9,8 @@ import { webWorkerScope } from "../web-worker.ts";
 import type { FilmSource } from "./film.ts";
 import { openLinuxFilm } from "./linux/film.ts";
 import { createNativeSkia } from "./skia/ffi.ts";
-import { drawFilmThumbnail, drawThumbnail, type DrawnSource } from "./thumbnail-drawing.ts";
-
-export type NativeThumbnailSource =
-  | DrawnSource
-  /** A movie: a file's path, or its bytes. */
-  | { readonly kind: "video"; readonly film: FilmSource };
-
-export type NativeThumbnailRequest =
-  /** The native library, before anything else. */
-  | { readonly library: string }
-  | {
-      readonly id: number;
-      readonly size: number;
-      readonly source: NativeThumbnailSource;
-      readonly untrusted: boolean;
-    };
-
-export type NativeThumbnailReply =
-  | { readonly id: number; readonly pixels: CanvasPixels | null }
-  | { readonly id: number; readonly error: string };
+import { drawFilmThumbnail, drawThumbnail } from "./thumbnail-drawing.ts";
+import type { NativeThumbnailReply, NativeThumbnailRequest } from "./thumbnail-protocol.ts";
 
 const scope = webWorkerScope<NativeThumbnailRequest, NativeThumbnailReply>();
 let native: ReturnType<typeof createNativeSkia> | null = null;

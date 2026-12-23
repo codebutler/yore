@@ -6,15 +6,7 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blobFile, createBlobAddress, fileBlobAt, noteBlobFile } from "../blob-files.ts";
-import type { FilmSource } from "./film.ts";
-
-export interface LoadedFilm {
-  readonly film: FilmSource;
-  /** The address its sound is played from. */
-  readonly sound: string;
-  /** Once nobody plays it. */
-  release(): Promise<void>;
-}
+import type { LoadedFilm } from "./film.ts";
 
 async function reply(address: string, signal: AbortSignal): Promise<Response> {
   const response = await fetch(address, { signal });

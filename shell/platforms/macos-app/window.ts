@@ -578,6 +578,9 @@ export interface StandaloneAppSpec {
   /** The app's files are the machine's own, at their own paths (Linux): what
    *  is dragged between programs is the files, not copies of them. */
   readonly sharesFiles?: boolean;
+  /** Its bindings bring what an AudioPlayer and a VideoPlayer play with
+   *  (Linux). Without, a window that has one is refused by name. */
+  readonly playsMedia?: boolean;
   /** The native library wakes an idle loop when input arrives, on any
    *  runtime (Linux); the loop then does not poll for it. */
   readonly inputWakes?: boolean;
@@ -639,8 +642,9 @@ export async function runStandaloneApp(
   const render = createSkiaWindowRenderer({
     kit: native.kit,
     workerSurfaces,
-    audioMedia: createAudioMedia,
-    videoMedia: boundVideoMedia(native.kit),
+    ...(spec.playsMedia
+      ? { audioMedia: createAudioMedia, videoMedia: boundVideoMedia(native.kit) }
+      : {}),
     text,
     layout,
     keyboard,

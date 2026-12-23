@@ -91,7 +91,7 @@ export class WebPictures {
   /** Whose the next document is (the one shown stays whose it was). */
   next(key: string, name: string): void {
     const shown = name.replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim();
-    const letters = [...shown];
+    const letters = Array.from(shown);
     this.#next = { key, name: letters.length > 40 ? `${letters.slice(0, 39).join("")}…` : shown };
   }
 

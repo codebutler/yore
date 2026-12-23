@@ -9,6 +9,7 @@ import { MarkdownView } from "./widgets/markdown-view.ts";
 import { VideoPlayer } from "./widgets/video-player.ts";
 import { WebView } from "./widgets/web-view.ts";
 import { setWidgetDesignMode, type Widget } from "./widgets/widget.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 
 const WEB = "https://pictures.example/a.png";
 const LOCAL = "data:image/png;base64,AAAA";
@@ -25,7 +26,8 @@ const loads = (widget: Widget): string[] =>
 const pressIn = (bar: Widget) => {
   const button = bar.childNodes.at(-1);
   if (!(button instanceof Button)) throw new Error("the bar has no button");
-  button._replayKey({} as Parameters<Button["_replayKey"]>[0]);
+  recordingEnvironment().environment.mount(bar);
+  button.activate();
 };
 
 test("an address is on the web unless it is here or in itself", () => {
@@ -88,7 +90,7 @@ test("a page's text is held by a policy read before anything else in it", () => 
   expect(heldPage(`<head>${ours}</head>`)).toEndWith(`<head>${ours}</head>`);
   expect(heldPage(`<META http-equiv=refresh content="0;${WEB}">`)).not.toContain("<META");
   for (const it of ["iframe srcdoc=x", "frame src=x", "OBJECT data=x", "embed src=x"])
-    expect(heldPage(`<p>${"<"}${it}>`)).not.toContain(`<${it}`);
+    expect(heldPage(`<p><${it}>`)).not.toContain(`<${it}`);
   // A space that HTML does not know is text, so the page has begun with it.
   expect(heldPage("\u00a0<!doctype html>a")).toStartWith("<meta http-equiv=");
   expect(heldPage(" \n<!doctype html>a")).toStartWith(" \n<!doctype html><meta http-equiv=");

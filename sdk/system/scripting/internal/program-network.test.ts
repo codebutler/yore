@@ -56,8 +56,13 @@ const made = (spec: Partial<ProgramSpec>) =>
 const running = (text: string) => made({ source: () => ({ text }) });
 const start = (text: string) =>
   checkMayStart({ kind: "script", name: "Feeds", path: "/Home/Downloads/Feeds.wren", text });
-const refused = (use: Promise<void>) =>
-  expect(use).rejects.toThrow(/not allowed to use the network/);
+const refused = async (use: Promise<void>) => {
+  const why = await use.then(
+    () => null,
+    (error: unknown) => String(error),
+  );
+  expect(why).toMatch(/not allowed to use the network/);
+};
 
 test("the text or a library of it says that a program uses the network", () => {
   expect(importsNetwork(NET)).toBe(true);

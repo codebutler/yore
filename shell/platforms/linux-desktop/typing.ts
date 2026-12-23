@@ -108,7 +108,16 @@ export function followKeyboard(options: {
       .filter((each) => !wanted.some((one) => same(one, each)))
       .slice(0, MOST_LAYOUTS - 1);
     const all = [...wanted.slice(0, MOST_LAYOUTS - login.length), ...login];
-    if (!configure(all)) configure([...all.slice(0, MOST_LAYOUTS - 1), US]);
+    const refused: unknown[] = [];
+    const withUs = (some: readonly KeyboardLayoutId[]) => [...some.slice(0, MOST_LAYOUTS - 1), US];
+    // The last two are for a list xkb refuses one of.
+    for (const some of [all, withUs(all), withUs(wanted), withUs(login)])
+      try {
+        if (configure(some)) return;
+      } catch (error) {
+        refused.push(error);
+      }
+    if (refused.length) throw refused[0];
   };
   let applied = "";
   const apply = () => {

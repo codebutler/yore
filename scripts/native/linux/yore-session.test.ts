@@ -63,13 +63,19 @@ test("it types as the text console does, where nothing else says how", () => {
   made.push(folder);
   const YORE_VCONSOLE = join(folder, "vconsole.conf");
   const YORE_KEYMAPS = join(folder, "map");
+  const YORE_KEYBOARD = join(folder, "keyboard");
   writeFileSync(
     YORE_KEYMAPS,
     "# a table\nsg\t\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\nde-latin1\tde\tpc105\t-\tterminate:x\t-\n",
   );
   const typed = (says: string, own: Readonly<Record<string, string>> = {}) => {
     writeFileSync(YORE_VCONSOLE, says);
-    const { keyboard } = session([END_STATUS.logoff], { YORE_VCONSOLE, YORE_KEYMAPS, ...own });
+    const { keyboard } = session([END_STATUS.logoff], {
+      YORE_VCONSOLE,
+      YORE_KEYMAPS,
+      YORE_KEYBOARD,
+      ...own,
+    });
     return keyboard;
   };
   expect(typed("KEYMAP=de-latin1\nFONT=x\n")).toBe("de/");
@@ -77,6 +83,11 @@ test("it types as the text console does, where nothing else says how", () => {
   expect(typed("KEYMAP=us\nXKBLAYOUT=fr\nXKBVARIANT=oss\n")).toBe("fr/oss");
   expect(typed("KEYMAP=nobody-knows\n")).toBe("/");
   expect(typed("KEYMAP=sg\n", { XKB_DEFAULT_LAYOUT: "de" })).toBe("de/");
+  // Debian has it in a file of its own.
+  writeFileSync(YORE_KEYBOARD, 'XKBMODEL="pc105"\nXKBLAYOUT="us,ru"\nXKBVARIANT=",phonetic"\n');
+  expect(typed("KEYMAP=sg\n")).toBe("us,ru/,phonetic");
+  writeFileSync(YORE_KEYBOARD, "# nothing\n");
+  expect(typed("KEYMAP=sg\n")).toBe("ch/de_nodeadkeys");
 });
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {

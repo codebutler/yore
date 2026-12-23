@@ -7,13 +7,38 @@ import { defaultRunTarget, parseProject } from "../../../sdk/wren/runtime/projec
 import { installedWrapRows } from "../../../shell/wrap-app-manifest.ts";
 import { dropletRegistration } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { checkMayStart } from "../../../sdk/system/scripting/internal/script-run.ts";
+import {
+  launchCommands,
+  parseDesktopEntry,
+} from "../../../sdk/platform/native/linux/desktop-entry.ts";
+import { SHEBANG } from "../../../sdk/platform/native/linux/made-apps.ts";
 import type { AppPackage } from "../scriptc/standalone/package.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
+const dataFolder = (environment: Environment) =>
+  environment["XDG_DATA_HOME"] || join(homedir(), ".local/share");
+
+/** What the user knows an app installed here by; null for any other file,
+ *  which is known by its own name and not by the one it gives itself. */
+function installedName(name: string, path: string, environment: Environment): string | null {
+  try {
+    const file = `computer.yore.wap.${name}.desktop`;
+    const entry = parseDesktopEntry(
+      name,
+      readFileSync(join(dataFolder(environment), "applications", file), "utf8"),
+    );
+    return entry && launchCommands(entry).some((command) => command.includes(path))
+      ? entry.name
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The libraries an app made in Wrench was made with (made-apps.ts). */
 function librariesOf(name: string, environment: Environment): Record<string, string> {
-  const data = environment["XDG_DATA_HOME"] || join(homedir(), ".local/share");
+  const data = dataFolder(environment);
   let text: string;
   try {
     text = readFileSync(join(data, "yore/wap", `${name}.libraries.json`), "utf8");
@@ -64,9 +89,10 @@ export function readWapPackage(
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
   if (/\.wren$/i.test(path)) return scriptPackage(path, environment["YORE_APP"] ?? "wap.script");
-  // Less the line that makes an installed app a program (made-apps.ts): what is
-  // left is the text Make App noted as written here.
-  const body = readFileSync(path, "utf8").replace(/^#!.*\n/, "");
+  // Less the line that makes an installed app a program: what is left is the
+  // text Make App noted as written here.
+  const text = readFileSync(path, "utf8");
+  const body = text.startsWith(SHEBANG) ? text.slice(SHEBANG.length) : text;
   const project = parseProject(body);
   const target = defaultRunTarget(project);
   const app =
@@ -80,7 +106,10 @@ export function readWapPackage(
     libraries: librariesOf(name, environment),
   };
   // Nothing says where the file came from: one not made here is asked about.
-  const rows = installedWrapRows(path, project, carried, false, checkMayStart);
+  const installed = installedName(name, path, environment);
+  const rows = installedWrapRows(path, project, carried, false, (program) =>
+    checkMayStart(installed === null ? program : { ...program, name: installed }),
+  );
   return {
     initialApp: app.id,
     catalog: { ...Object.fromEntries(rows.filter(([id]) => id === app.id)), ...companions },

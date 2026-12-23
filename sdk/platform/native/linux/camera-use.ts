@@ -192,22 +192,54 @@ async function holdsOn(folder: string): Promise<number | null> {
   }
 }
 
+/** What a file is, whatever it is called where a process sees it. */
+export interface FileNode {
+  readonly ino: number;
+  /** Of a device: which one. */
+  readonly rdev: number;
+}
+
+/** A number that only names its file (`O_PATH`): no driver hears of it. */
+const O_PATH = 0o10000000;
+
 /** Each number a process has one of `files` open by, of those that may be
- *  seen. */
-export async function usersOf(files: ReadonlySet<string>, proc: string): Promise<readonly Use[]> {
+ *  seen. A name says nothing: a process can have a `/dev` of its own. */
+export async function usersOf(
+  files: readonly string[],
+  { proc, dev }: Pick<Roots, "proc" | "dev">,
+  nodeOf: (path: string) => Promise<FileNode> = stat,
+): Promise<readonly Use[]> {
+  const numbers = new Set<number>();
+  const devices = new Map<number, string>();
+  for (const file of files) {
+    const node = await nodeOf(file).catch(() => null);
+    if (!node) continue;
+    numbers.add(node.ino);
+    devices.set(node.rdev, file);
+  }
+  const fileOf = async (folder: string, fd: string): Promise<string | null> => {
+    const link = await readlink(`${folder}/fd/${fd}`);
+    if (!link.startsWith("/")) return null;
+    const about = await readFile(`${folder}/fdinfo/${fd}`, "utf8");
+    if (parseInt(/^flags:\s*([0-7]+)/m.exec(about)?.[1] ?? "0", 8) & O_PATH) return null;
+    // Only what may be one is looked at: a file on another computer that does
+    // not answer would keep whoever asks for it.
+    const ino = Number(/^ino:\s*(\d+)/m.exec(about)?.[1]);
+    if (!numbers.has(ino) && !link.startsWith(`${dev}/`)) return null;
+    return devices.get((await nodeOf(`${folder}/fd/${fd}`)).rdev) ?? null;
+  };
   const pids = (await readdir(proc)).filter((name) => /^\d+$/.test(name));
   const users = await Promise.all(
     pids.map(async (pid) => {
-      const folder = `${proc}/${pid}/fd`;
-      const open = await readdir(folder).catch(() => []);
+      const folder = `${proc}/${pid}`;
+      const open = await readdir(`${folder}/fd`).catch(() => []);
       const uses = await Promise.all(
-        open.map(async (fd) => ({
-          pid: Number(pid),
-          fd: Number(fd),
-          file: await readlink(`${folder}/${fd}`).catch(() => ""),
-        })),
+        open.map(async (fd): Promise<Use[]> => {
+          const file = await fileOf(folder, fd).catch(() => null);
+          return file === null ? [] : [{ pid: Number(pid), fd: Number(fd), file }];
+        }),
       );
-      return uses.filter(({ file }) => files.has(file));
+      return uses.flat();
     }),
   );
   return users.flat();
@@ -252,6 +284,7 @@ export function followCameraUse(
     readonly opens?: () => OpenWatch;
     readonly roots?: Roots;
     readonly same?: SameOpening;
+    readonly nodeOf?: (path: string) => Promise<FileNode>;
     readonly lookMs?: number;
     readonly againMs?: number;
     readonly shownMs?: number;
@@ -321,9 +354,8 @@ export function followCameraUse(
     return false;
   };
   const names = async (): Promise<readonly string[]> => {
-    const uses = await usersOf(new Set([...cameras.keys(), ...modules.keys()]), roots.proc).catch(
-      () => [],
-    );
+    const files = [...new Set([...cameras.keys(), ...modules.keys()])];
+    const uses = await usersOf(files, roots, options.nodeOf).catch(() => []);
     const isHidden = await isMissing(uses);
     // What changed while it was looked is looked at again.
     if (take()) asked++;
@@ -345,14 +377,19 @@ export function followCameraUse(
     asked++;
     if (looking) return;
     looking = true;
-    for (let tries = 1, seen = 0; seen !== asked && !isOver(); tries++) {
-      seen = asked;
-      const now = await names();
-      if (isOver()) break;
-      // Out of date already; but whoever never stops is still shown.
-      if (seen === asked || tries % 3 === 0) changed(now);
+    try {
+      for (let tries = 1, seen = 0; seen !== asked && !isOver(); tries++) {
+        seen = asked;
+        const now = await names();
+        if (isOver()) break;
+        // Out of date already; but whoever never stops is still shown.
+        if (seen === asked || tries % 3 === 0) changed(now);
+      }
+    } catch (error) {
+      console.error("[camera] who uses one is not known:", String(error));
+    } finally {
+      looking = false;
     }
-    looking = false;
   };
   const plugged = async () => {
     modules = await moduleNodes(roots);

@@ -103,6 +103,18 @@ programs too: one with no use for the key passes it on (`Run`). A program that
 is not Yore's keeps F2; Alt+F2 opens Run over every one. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
 
+**Who is asked before acting as the user.** The Wrench apps Yore ships are
+trusted as its native apps are: their projects are built into their programs,
+and the build says so for a file of the shipped list only
+(`SHIPPED_WRAP_PROJECTS`). Whatever `yore-wap` opens is asked, a copy of a
+shipped app too.
+
+**A held key** is repeated by the program that hears it, as Wayland has it, and
+by the desktop for its own fields (`display/held.rs`). A desktop that stalls for
+longer than the delay between a press and its release has a program type the
+letter again; `wl_keyboard` 10, where the desktop repeats, would end that
+(Smithay 0.7 has 9).
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's

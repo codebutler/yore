@@ -215,7 +215,8 @@ export interface WebRequest {
   readonly method: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array;
-  /** Whose the page that is there is (its origin), "" when nobody's yet. */
+  /** Whose the page that is there is: its origin, or its address when the app
+   *  answers that itself; "" when nobody's yet. */
   readonly page: string;
   /** It is for the next page itself, not for something in the one there. */
   readonly next: boolean;

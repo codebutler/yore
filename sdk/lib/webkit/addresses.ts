@@ -9,6 +9,7 @@ import type { WebDocumentHost } from "../../platform/web-document-host.ts";
 import type { WebAnswer, WebRequest } from "../../platform/native/linux/webkit/engine.ts";
 import { WEB_ASSET_ROOT } from "../../system/web/document.ts";
 import { answerLocalFile, answerPeerPage } from "../../system/web/internal/answers.ts";
+import { vfsPathFromRequestPath } from "../../system/web/internal/local-gateway-host.ts";
 import { systemWebPages } from "../../system/web/internal/system-pages.ts";
 import { ensureNetworkForBrowse, hostnameFor, resolveHost } from "../../system/web.ts";
 import * as web from "../../system/web.ts";
@@ -117,7 +118,29 @@ function fromItsOwnSite(request: WebRequest, to: URL): boolean {
   if (from.protocol !== to.protocol) return false;
   if (from.protocol !== "yore:") return from.host === to.host;
   const site = siteOf(from);
-  return site !== null && site === siteOf(to);
+  return site !== null && site === siteOf(to) && site === siteAt(request.page);
+}
+
+/** The key of the site the page at `address` is of. */
+function siteAt(address: string): string | null {
+  return /^yore:/i.test(address) ? siteOf(new URL(address)) : null;
+}
+
+/** What pages are made of, by name. */
+const PARTS =
+  /\.(x?html?|md|markdown|css|m?js|svg|png|jpe?g|gif|webp|avif|bmp|ico|woff2?|ttf|otf|mp3|ogg|oga|opus|wav|m4a|flac|mp4|m4v|webm|ogv|vtt)$/i;
+
+/** Whether the page that was opened at `page` gets the file or folder at
+ *  `asked`: what is beside it or below, and elsewhere only what pages are made
+ *  of; nothing hidden that it is not itself in. WebKit asks for a page's sake,
+ *  and this is what holds should a page take over WebKit's process. */
+export function mayReadFile(page: string, asked: string): boolean {
+  const folder = vfsPathFromRequestPath(page.replace(/[^/]*$/, ""));
+  const path = vfsPathFromRequestPath(asked);
+  const beside = folder === "/" || path === folder || path.startsWith(`${folder}/`);
+  const way = beside ? path.slice(folder.length) : path;
+  if (/(^|\/)\./.test(way)) return false;
+  return beside || asked.endsWith("/") || PARTS.test(path);
 }
 
 /** The status an address is refused with, whatever is there; null for one that
@@ -130,6 +153,10 @@ export function refused(request: WebRequest): number | null {
   // A page that is no YoreNet site has nothing of one in it, not even a frame:
   // the site would learn who visits that page, and the user would not know.
   if (at.protocol === "yore:" && !request.next && !/^yore:/i.test(request.page)) return 403;
+  if (at.protocol === `${FILE_SCHEME}:` && !request.next) {
+    if (!request.page.startsWith(`${FILE_ORIGIN}/`)) return 403;
+    if (!mayReadFile(new URL(request.page).pathname, at.pathname)) return 403;
+  }
   // What is posted is signed as the user, so only the site itself may.
   return method === "POST" && !fromItsOwnSite(request, at) ? 403 : null;
 }

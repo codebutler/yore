@@ -111,6 +111,7 @@ typedef struct {
   bool leaving;    // a page was asked for and has not come yet
   guint location;  // the idle call that tells a new address
   char *origin;    // whose the page that is there is, as its process says; NULL until it does
+  char *place;     // where among the app's own addresses it is, as is known here; NULL: at none
   char *going;     // where the app or the user sent it, until it is asked for
   bool sent;       // the page on its way is one the app or the user sent it to
 } Page;
@@ -675,6 +676,30 @@ static bool sent_to(Page *page, const char *address) {
   return length && page->going && strcspn(page->going, "#") == length && !strncmp(address, page->going, length);
 }
 
+/// Whose the page that is there is. Its process says so, which a page that has
+/// taken it over could say wrong: one of the app's own is that only when it
+/// came to be so on a way known here, and then it is an address, not an origin.
+static const char *whose(const Page *page) {
+  if (!own(page->origin)) return page->origin;
+  return alike(page->origin, page->place) ? page->place : NULL;
+}
+
+/// The page is at `address` now. Of the app's own it is at one the app or the
+/// user sent it to, or that one of the same kind led to. A file stays the one
+/// that was opened: what it leads to has no right to more files.
+static void arrive(Page *page, const char *address) {
+  // Empty, it is still whose it was.
+  if (!address || !*address || g_str_has_prefix(address, "about:")) return;
+  if (own(address) && !page->sent) {
+    if (of_files(address) && alike(address, page->place)) return;
+    if (!alike(address, page->place)) address = NULL;
+  } else if (!own(address)) {
+    address = NULL;
+  }
+  g_free(page->place);
+  page->place = address ? g_strndup(address, strcspn(address, "?#")) : NULL;
+}
+
 static void send_to(Page *page, const char *address) {
   g_free(page->going);
   page->going = g_strdup(address);
@@ -736,8 +761,10 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   page->leaving = event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED;
   if (event == WEBKIT_LOAD_STARTED) page->sent = sent_to(page, webkit_web_view_get_uri(web));
   if (event == WEBKIT_LOAD_COMMITTED) {
+    arrive(page, webkit_web_view_get_uri(web));
     g_clear_pointer(&page->origin, g_free);
     g_clear_pointer(&page->going, g_free);
+    page->sent = false;
     tell_location(page);
   }
   emit(m);
@@ -815,7 +842,7 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
     return NULL;
   }
   const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
-  if (outside(page, action, address) || (own(address) && !alike(address, page->origin))) return NULL;
+  if (outside(page, action, address) || (own(address) && !alike(address, whose(page)))) return NULL;
   int width, height;
   wpe_toplevel_get_size(page->toplevel, &width, &height);
   WebKitWebView *opened = g_object_ref_sink(
@@ -824,6 +851,7 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
   Page *next = page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
   // Empty, it is its opener's.
   next->origin = g_strdup(page->origin);
+  next->place = g_strdup(page->place);
   tell_new_window(page, action, id);
   return opened;
 }
@@ -882,7 +910,7 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     // in it, and which frame this is about WebKit does not say. (None of the
     // app's own redirects: a redirect is always the web's.)
     bool redirect = webkit_navigation_action_is_redirect(action);
-    if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->origin))) {
+    if (own(address) && !sent_to(page, address) && (redirect || !alike(address, whose(page)))) {
       webkit_policy_decision_ignore(decision);
       if (redirect)
         failed(page, address, "A web page sent you here by itself. Reload to go there.", false);
@@ -917,7 +945,7 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     // Content that goes elsewhere by itself; or a frame that asked for the very
     // address the user is on the way to.
     bool whole = webkit_response_policy_decision_is_main_frame_main_resource(response);
-    if (whole ? page->flags & FLAG_CONTENT && !page->sent : own(address) && !alike(address, page->origin)) {
+    if (whole ? page->flags & FLAG_CONTENT && !page->sent : own(address) && !alike(address, whose(page))) {
       webkit_policy_decision_ignore(decision);
       return TRUE;
     }
@@ -1038,7 +1066,7 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   if (list) soup_message_headers_foreach(list, add_header, headers);
   field(m, headers->str);
   g_string_free(headers, TRUE);
-  field(m, page ? page->origin : NULL);
+  field(m, page ? whose(page) : NULL);
   // Once: what else the page there asks for is not the next page.
   m->n[2] = page && sent_to(page, webkit_uri_scheme_request_get_uri(request));
   if (m->n[2]) g_clear_pointer(&page->going, g_free);
@@ -1105,7 +1133,7 @@ static void page_free(gpointer data) {
   pthread_mutex_unlock(&lock);
   if (left) picture_done(left);
   g_object_unref(page->web);
-  g_free(page->origin), g_free(page->going);
+  g_free(page->origin), g_free(page->going), g_free(page->place);
   g_free(page);
 }
 

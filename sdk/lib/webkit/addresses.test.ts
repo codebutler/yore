@@ -4,6 +4,7 @@ import {
   answerAddress,
   engineAddress,
   engineAddressByKey,
+  mayReadFile,
   leadsToFiles,
   placeOf,
   shownAddress,
@@ -62,7 +63,8 @@ test("a page's fonts are answered, and other methods refused", async () => {
 });
 
 test("the system's own page comes with the app", async () => {
-  const page = await ask(engineAddress("file:///System/Web/Welcome%20to%20YoreNet.html"));
+  const address = engineAddress("file:///System/Web/Welcome%20to%20YoreNet.html");
+  const page = await ask(address, "GET", {}, { next: true });
   expect(page).toMatchObject({
     status: 200,
     body: new TextEncoder().encode("file web/welcome-to-yorenet.html"),
@@ -96,6 +98,46 @@ test("a site's own form, and its own script, get past that", async () => {
   // Nobody answers for the site here, which is past the refusal.
   for (const headers of [{ origin: `yore://${KEY}` }, { referer: `yore://${KEY}/page` }])
     expect((await ask(`yore://${KEY}/vote`, "POST", headers)).status).not.toBe(403);
+});
+
+test("a site's page posts to its own site only, whatever its process says", async () => {
+  const headers = { origin: `yore://${KEY}` };
+  for (const page of [`yore://${"cd".repeat(32)}/`, "yore-file://local/x.html"])
+    expect((await ask(`yore://${KEY}/vote`, "POST", headers, { page })).status).toBe(403);
+  // Nor to where it is on its way.
+  const page = "https://evil.test";
+  expect((await ask(`yore://${KEY}/vote`, "POST", headers, { page, next: true })).status).toBe(403);
+});
+
+test("a file is for the page that was opened, and what that is made of", async () => {
+  const page = "/home/u/site/index.html";
+  for (const asked of [
+    "/home/u/site/data.txt",
+    "/home/u/site/sub/x.json",
+    "/home/u/site/",
+    "/home/u/style.css",
+    "/home/u/other/page.html",
+    "/usr/share/doc/",
+  ])
+    expect([asked, mayReadFile(page, asked)]).toEqual([asked, true]);
+  for (const asked of [
+    "/home/u/notes.txt",
+    "/home/u/site/.env",
+    "/home/u/site/.git/a.css",
+    "/home/u/.config/a.css",
+    "/home/u/site/%2e%2e%2fnotes.txt",
+    "/home/u/site/..%2f.ssh%2fid",
+    "/home/u/site2/notes.txt",
+    "/etc/passwd",
+  ])
+    expect([asked, mayReadFile(page, asked)]).toEqual([asked, false]);
+  // A page in a hidden folder has its own.
+  expect(mayReadFile("/home/u/.cache/doc/a.html", "/home/u/.cache/doc/b.txt")).toBe(true);
+  expect(mayReadFile("/a.html", "/b.txt")).toBe(true);
+
+  const secret = "yore-file://local/etc/passwd";
+  for (const from of ["https://evil.test", `yore://${KEY}/`, "yore-file://", ""])
+    expect((await ask(secret, "GET", {}, { page: from })).status).toBe(403);
 });
 
 test("an address of this computer's files is known however it is written", () => {

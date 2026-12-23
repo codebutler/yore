@@ -291,6 +291,18 @@ test("a part of a file is that part, of a file a neighbor may read", async () =>
     expect(await part("/Shared/long", at, count)).toBeNull();
 });
 
+test("a picture read whole has its bytes, up to what one answer may carry", async () => {
+  await put("/Shared/whole.png", image(10, 10));
+  const read = async (path: string) => (await client.read(BOB, path)) as { body?: unknown };
+  expect((await read("/Shared/whole.png")).body).toBe(
+    `data:${JPEG};base64,${bytesToBase64(jpeg(10, 10))}`,
+  );
+  await put("/Shared/empty", { type: "file", blob: new Blob([]) });
+  expect((await read("/Shared/empty")).body ?? null).toBeNull();
+  await put("/Shared/photo.png", { type: "image", blob: new Blob([jpeg(10, 10, 800_000)]) });
+  expect(await failure(read("/Shared/photo.png"))).toBe("ETOOBIG");
+});
+
 test("a size that is not offered is refused without calling the host old", async () => {
   expect([1, 32, 33, 128, 9000].map(offeredSize)).toEqual([32, 32, 64, 128, 256]);
   for (const px of [48, 0, -1, 1e9, "64", null]) {

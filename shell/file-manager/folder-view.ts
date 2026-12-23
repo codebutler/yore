@@ -45,7 +45,7 @@ import {
   isUserReadOnly,
 } from "../../sdk/system/files.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
-import { upgradeGlyph } from "../../sdk/system/icons/internal/thumbnails.ts";
+import { upgradeGlyph, type ThumbnailEntry } from "../../sdk/system/icons/internal/thumbnails.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
@@ -103,6 +103,14 @@ export interface FolderViewHandle {
   setSelection: (paths: Set<string> | Iterable<string>) => void;
   /** The rendered entry for `path` (any column / the current listing). */
   getEntry: (path: string) => FolderEntry | undefined;
+  /** Gives an entry's better glyphs as they come, for a box of `size` pixels:
+   *  its detected type's, then its picture. None once `signal` ends. */
+  upgradeGlyph: (
+    entry: ThumbnailEntry,
+    size: number,
+    apply: (spec: GlyphSpec) => void,
+    signal: AbortSignal,
+  ) => void;
   /** The folder a save should land in. In column mode that is the focused
    *  folder (or a focused file's parent), which is known before the drilled
    *  column's listing returns. Otherwise the navigated folder. */
@@ -1660,6 +1668,9 @@ export function createFolderView(opts: {
     getSelection,
     setSelection,
     getEntry,
+    upgradeGlyph(entry, size, apply, signal) {
+      upgradeGlyph(entry, apply, { thumbnail: size, signal });
+    },
     browsedFolder,
     handleArrowKey,
     listHasFocus: () => listFocused,

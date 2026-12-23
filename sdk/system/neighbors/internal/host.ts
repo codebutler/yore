@@ -378,7 +378,14 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   // Cap body size. Doc bodies are utf-8 strings; image bodies are
   // data:image/png;base64,… strings. Either way, .length is an OK
   // approximation for the wire-size guard.
-  const body = s.body;
+  let body = s.body;
+  // A file that is no text has its bytes elsewhere: they go as a data URL.
+  if (body == null && s.type !== "folder" && !s.file && !s.target) {
+    const blob = await readBlob(s.path);
+    if ((blob.size * 4) / 3 > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
+    if (blob.size > 0)
+      body = `data:${blob.type || "application/octet-stream"};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
+  }
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
   }

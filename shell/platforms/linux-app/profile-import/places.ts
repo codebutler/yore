@@ -232,7 +232,8 @@ export function placeOf(
   if (isFolder && isNamed && inFirst.length === 0) return { kind: "left", why: "desktop" };
   if (first === RUNS_PAGES || isHidden || STARTERS.test(name))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
-  const why = own ? SPREADS[first] : (SPREADS[first] ?? (isNamed ? undefined : "unproven"));
+  const spreads = Object.hasOwn(SPREADS, first) ? SPREADS[first] : undefined;
+  const why = spreads ?? (isNamed || own ? undefined : "unproven");
   if (why === "synced" || (why && !own))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false, why);
   // Other programs read some names there that are not hidden: Node looks for

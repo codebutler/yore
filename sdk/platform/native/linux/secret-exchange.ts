@@ -10,21 +10,18 @@ import {
   createCipheriv,
   createDecipheriv,
   createDiffieHellman,
+  createDiffieHellmanGroup,
   hkdfSync,
   randomBytes,
 } from "node:crypto";
 
-/** The Oakley groups 2 and 5 (RFC 2409, RFC 3526). */
-const FIRST =
+/** The Oakley group 2 (RFC 2409), which has no name here. */
+const MODP_1024 = Buffer.from(
   "ffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e34" +
-  "04ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6" +
-  "f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece";
-const PRIMES = {
-  modp1024: `${FIRST}65381ffffffffffffffff`,
-  modp1536:
-    `${FIRST}45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552` +
-    "bb9ed529077096966d670c354e4abc9804f1746c08ca237327ffffffffffffffff",
-} as const;
+    "04ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6" +
+    "f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece65381ffffffffffffffff",
+  "hex",
+);
 
 export interface KeyAgreement {
   /** What the other side is told. */
@@ -33,17 +30,21 @@ export interface KeyAgreement {
   agree(theirs: Uint8Array): Uint8Array;
 }
 
-export function beginAgreement(group: keyof typeof PRIMES): KeyAgreement {
-  const prime = Buffer.from(PRIMES[group], "hex");
-  const mine = createDiffieHellman(prime, 2);
+/** The sessions' group is the first, the prompter's the second. */
+export function beginAgreement(group: "modp1024" | "modp1536"): KeyAgreement {
+  // A prime given as a number is tested to be one, which takes a tenth of a
+  // second for this one and ten times that for the other.
+  const mine =
+    group === "modp1024" ? createDiffieHellman(MODP_1024, 2) : createDiffieHellmanGroup("modp5");
+  const { length } = mine.getPrime();
   const publicKey = new Uint8Array(mine.generateKeys());
   return {
     publicKey,
     agree(theirs) {
       const secret = mine.computeSecret(theirs);
       // As long as the group, whatever zeros it starts with.
-      const whole = Buffer.alloc(prime.length);
-      secret.copy(whole, prime.length - secret.length);
+      const whole = Buffer.alloc(length);
+      secret.copy(whole, length - secret.length);
       const nothing = new Uint8Array();
       const key = new Uint8Array(hkdfSync("sha256", whole, nothing, nothing, 16));
       secret.fill(0);

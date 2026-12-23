@@ -29,11 +29,17 @@ on:
     branches:
       - main
       - wrench-integration
-    # Catalog rebuilds only change derived feed/index files; they cannot
-    # affect Wren bindings, so do not queue a no-op regeneration for them.
-    paths-ignore:
-      - blog/feed.xml
-      - apps/help/sdk-index.json
+    # What the generator reads. A catalog rebuild changes none of it.
+    paths:
+      - "sdk/**"
+      - "apps/**/*.ts"
+      - "docs/wren/SIGNATURES.md"
+      - "scripts/build-wren-bindings.mjs"
+      - "package.json"
+      - "bun.lock"
+      - "tsconfig.json"
+      - ".oxfmtrc.json"
+      - "!**/*.test.ts"
   workflow_dispatch:
 
 permissions:

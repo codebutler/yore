@@ -23,7 +23,7 @@ interface Run {
 export interface VisualsOptions {
   showAs(pid: number, layer: OwnLayer): () => void;
   obstacles(): readonly DesktopObstacleRect[];
-  /** Whether the desktop is on a screen now. */
+  /** Whether anybody sees the desktop now. */
   isSeen(): boolean;
   taken(): readonly Taken[];
   onInput(heard: (sample: RawInputSample) => void): () => void;

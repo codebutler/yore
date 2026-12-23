@@ -184,7 +184,10 @@ shown the last one (`wl_surface.frame`, asked for in `client-frames.cc`), and it
 process sleeps until then. So one that nobody sees draws nothing: under a saver,
 minimized, or while the screens are off. In the dark the desktop answers no frame
 at all, tells every program that its windows are suspended, and starts no saver;
-a key or the mouse brings it all back. A saver is opaque, so what is under it is
+a key or the mouse brings it all back. Somebody who looks from another computer, and
+a program that films the screen, count as seeing it: for them the desktop and its
+programs draw on while the screens are off (`LinuxSurfaceHost.watch`). They keep
+neither the screens on nor the lock away. A saver is opaque, so what is under it is
 not drawn either. Where the processor draws in place of a GPU, a wallpaper or
 saver gets a frame every 50 ms at most (`SOFTWARE_PICTURE_MS`,
 `scripts/native/linux/desktop.ts`), whichever it is. Of a frame only what differs

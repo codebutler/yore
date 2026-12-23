@@ -141,6 +141,12 @@ export interface LinuxSurfaceHost {
   /** Whether what is drawn is on the screens: not while they are off, or
    *  another session's. */
   isLit(): boolean;
+  /** Whether anybody sees what is drawn: on the screens, or from elsewhere
+   *  (`watch`) while they are off. */
+  isSeen(): boolean;
+  /** Somebody looks at what is drawn who is not at the screens: with those off
+   *  the desktop and its programs draw on, until the answer is called. */
+  watch(): () => void;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
   /** Hears each frame once it is drawn, with its picture and what it changed
@@ -178,8 +184,10 @@ export interface LinuxSurfaceOptions {
     display: NativeSkiaWindow,
   ): SkiaWorkerSurfaces & { dispose(): void };
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
+  /** Whether a frame can be drawn while no screen shows it. */
+  drawsInTheDark?(): boolean;
   /** Ends each turn, after the frame it drew if it drew one. */
-  turned?(lit: boolean): void;
+  turned?(seen: boolean): void;
 }
 
 /** `YORE_FRAME_DEBUG=1`: each second something was shown, how many frames and
@@ -243,6 +251,14 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const preferences = createAppearancePreferences(storageHost(), app.status());
   const scheme = () => (preferences.read().colorScheme === "dark" ? "dark" : "light");
   const workerSurfaces = options.workerSurfaces(app, peer);
+  /** How many look at the desktop from elsewhere. */
+  let watchers = 0;
+  /** No screen shows it, and somebody sees it all the same. */
+  const isInTheDark = ({ hidden }: typeof status) =>
+    hidden && watchers > 0 && options.drawsInTheDark?.() === true;
+  /** In the dark no screen says when it had the last frame. */
+  const canDraw = (now: typeof status) =>
+    isInTheDark(now) || (!now.hidden && !now.unseen && now.inFlight < 2);
   // A frame the display refused is drawn again once it can take one.
   let unshown = false;
   const takeUnshown = () => {
@@ -298,7 +314,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       geometry: status.geometry,
       acquireFrame(geometry) {
         const now = peer.poll();
-        if (now.hidden || now.unseen || now.inFlight >= 2) {
+        if (!canDraw(now)) {
           unshown = true;
           return null;
         }
@@ -316,7 +332,9 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           bufferAge: frame.bufferAge,
           present(damage) {
             try {
-              unshown = !frame.present(damage);
+              // In the dark it is only for those who hear of each frame. (A
+              // screen that is on again begins with a whole one.)
+              unshown = !frame.present(damage) && !isInTheDark(now);
             } catch (error) {
               if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
               unshown = true;
@@ -381,6 +399,18 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         };
       },
       isLit: () => !status.hidden,
+      isSeen: () => !status.hidden || isInTheDark(status),
+      watch() {
+        watchers++;
+        wake.wake();
+        let watching = true;
+        return () => {
+          if (!watching) return;
+          watching = false;
+          watchers--;
+          wake.wake();
+        };
+      },
       shown() {
         // Those on their way were drawn before now.
         const after = status.presentedFrame + status.inFlight;
@@ -621,8 +651,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       if (busy) running.flush();
       parts?.mark("input");
       const before = performance.now();
-      // With the screens another session's, or off, it waits for them.
-      if (!status.hidden && !status.unseen && status.inFlight < 2 && takeUnshown()) host.drawNow();
+      // With the screens another session's, or off and nobody looking, it waits.
+      if (canDraw(status) && takeUnshown()) host.drawNow();
       parts?.mark("drawing");
       advance();
       parts?.mark("the desktop's own work");
@@ -654,12 +684,12 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.(!status.hidden);
+      options.turned?.(!status.hidden || isInTheDark(status));
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
-      busy ||= nextDueMs === 0 || (unshown && !status.hidden && !status.unseen);
+      busy ||= nextDueMs === 0 || (unshown && (isInTheDark(status) || (!status.hidden && !status.unseen)));
       if (busy) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         const delay = Math.max(0, due - now);

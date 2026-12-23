@@ -34,6 +34,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import type {
   CheckpointOptions,
   FileBase,
@@ -2247,9 +2248,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const held = urls.get(id);
       if (held) return held.url;
       const blob = await readBlob(path);
-      const url = URL.createObjectURL(blob);
-      urls.set(id, { url, blob });
-      return url;
+      const made = createReadUrl(blob);
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, { url: made.url, blob });
+      return made.url;
     },
     readFork: () => Promise.resolve(null),
     // Permissions are the host's: a write that is refused rejects with its error.

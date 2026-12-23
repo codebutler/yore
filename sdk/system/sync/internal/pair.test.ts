@@ -1,8 +1,9 @@
 // Two desktops that keep one folder in step: two real engines, each in a
 // process of its own over real files. The test is the network between them.
 import { afterEach, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -11,6 +12,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   truncate,
   writeFile,
 } from "node:fs/promises";
@@ -529,7 +531,6 @@ test(
     const away = join(a.home, "away");
     await rename(a.root, away);
     await a.ask("changed", { paths: ["Letter.txt"] });
-    await pair.rest();
     await until(() => !a.inRoom);
     expect((await stopOf(a))?.why).toBe("gone");
     await rename(away, a.root);
@@ -1000,6 +1001,161 @@ test(
     await pair.part();
     await pair.connect();
     expect(await b.files()).toEqual({ "Letter.txt": "newer" });
+  },
+  LIMIT,
+);
+
+/** What `desktop` said about anything called `name`. */
+function saidOf(desktop: Desktop, name: string): unknown[] {
+  return desktop.sent.filter(({ payload }) => JSON.stringify(payload).includes(name));
+}
+
+async function letOutOn(desktop: Desktop) {
+  return (await desktop.status()).shares[0]?.letOut;
+}
+
+test(
+  "what the list here kept back stays when another list takes its place, until the user agrees",
+  async () => {
+    const list = { ".syncignore": "Private/\n*.key\n" };
+    const pair = await together({ ...letter, ...list });
+    const { a, b } = pair;
+    await b.write("Private/diary.txt", "mine");
+    await a.write(".syncignore", "*.key\n");
+    await pair.rest();
+    expect(saidOf(b, "Private")).toEqual([]);
+    expect(await letOutOn(b)).toEqual(["Private/"]);
+    // Nor when it is made or changed later, or after a restart.
+    await b.write("Private/diary.txt", "mine, longer");
+    await pair.part();
+    await b.ask("stop");
+    await b.ask("start");
+    await pair.connect();
+    expect(saidOf(b, "Private")).toEqual([]);
+    // Agreeing to something else than what stands there is no answer.
+    await b.ask("agree", { rules: ["*.key"] });
+    await pair.rest();
+    expect(saidOf(b, "Private")).toEqual([]);
+    await b.ask("agree", { rules: ["Private/"] });
+    await pair.rest();
+    expect(await letOutOn(b)).toBeUndefined();
+    expect((await a.files())["Private/diary.txt"]).toBe("mine, longer");
+  },
+  LIMIT,
+);
+
+test(
+  "two lists changed apart both keep back what they did, whichever gets the name",
+  async () => {
+    const pair = await together({ ...letter, ".syncignore": "*.tmp\n" });
+    const { a, b } = pair;
+    await pair.part();
+    await b.write(".syncignore", "*.tmp\nLaptop/\n");
+    await b.write("Laptop/diary.txt", "of the laptop");
+    await Bun.sleep(20);
+    await a.write(".syncignore", "*.tmp\nDesk/\n");
+    await a.write("Desk/diary.txt", "of the desk");
+    await pair.rest();
+    await pair.connect();
+    expect([saidOf(a, "Desk/"), saidOf(b, "Laptop/")]).toEqual([[], []]);
+    const lists = (files: Record<string, string>) =>
+      Object.entries(files).filter(([path]) => path.startsWith(".syncignore"));
+    expect(lists(await a.files())).toEqual(lists(await b.files()));
+    expect(await letOutOn(b)).toEqual(["Laptop/"]);
+    expect(await letOutOn(a)).toBeUndefined();
+  },
+  LIMIT,
+);
+
+test(
+  "a list deleted elsewhere lets nothing out here, and the user's own change does",
+  async () => {
+    const pair = await together({ ...letter, ".syncignore": "Private/\n" });
+    const { a, b } = pair;
+    await a.write("Private/desk.txt", "desk");
+    await b.write("Private/laptop.txt", "laptop");
+    await a.remove(".syncignore");
+    await pair.rest();
+    expect(await letOutOn(b)).toEqual(["Private/"]);
+    expect(saidOf(b, "Private")).toEqual([]);
+    // Who deleted it meant it. (It is refused where the list still holds.)
+    expect(saidOf(a, "Private/desk.txt")).not.toEqual([]);
+    expect((await b.files())["Private/desk.txt"]).toBeUndefined();
+  },
+  LIMIT,
+);
+
+// Where the disk tells "Private" from "private" (Linux) there is nothing to test.
+const folds = existsSync(PEER.toUpperCase());
+
+test.skipIf(!folds)(
+  "a file here is not reached by another spelling of its name",
+  async () => {
+    const pair = await together({ ...letter, ".syncignore": "private/\n" });
+    const { a, b } = pair;
+    await b.write("private/diary.txt", "mine");
+    // Sync has not heard of this one yet.
+    await writeFile(join(b.root, "extra.txt"), "of the laptop");
+    const entry = { type: "file", size: 4, mtime: 9, hash: "0".repeat(64), peer: "a", seq: 9 };
+    const entries = ["Private/diary.txt", "Extra.txt"].map((path) => ({ ...entry, path }));
+    const { roomId } = await b.share();
+    const from = { v: 2, shareId: roomId, pubkey: "a", sig: "", vectorClock: { a: 9 } };
+    await b.ask("wire", { kind: "chg", payload: { ...from, entries } });
+    await pair.rest();
+    expect([...saidOf(b, "rivate"), ...saidOf(b, "xtra")]).toEqual([]);
+    expect((await b.status()).shares[0]?.problems).toEqual([
+      { path: "Extra.txt", why: "spelling" },
+    ]);
+    await b.write("extra.txt", "of the laptop");
+    await pair.rest();
+    expect((await a.files())["extra.txt"]).toBe("of the laptop");
+    expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "nothing behind a link in the folder is written, read or deleted",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    const outside = join(b.home, "Outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "secret.txt"), "mine");
+    await symlink(outside, join(b.root, "linked"));
+    await symlink(join(outside, "secret.txt"), join(b.root, "note.txt"));
+    await b.ask("changed", { paths: ["linked", "note.txt", "linked/secret.txt"] });
+    await pair.rest();
+    const untouched = async () => {
+      expect(await readdir(outside)).toEqual(["secret.txt"]);
+      expect(await readFile(join(outside, "secret.txt"), "utf8")).toBe("mine");
+      expect((await lstat(join(b.root, "linked"))).isSymbolicLink()).toBe(true);
+      expect((await lstat(join(b.root, "note.txt"))).isSymbolicLink()).toBe(true);
+      expect([...saidOf(b, "linked"), ...saidOf(b, "note.txt")]).toEqual([]);
+    };
+    await untouched();
+    for (const path of ["linked/secret.txt", "linked/new.txt", "note.txt"])
+      await a.write(path, "theirs");
+    await pair.rest();
+    await untouched();
+    expect((await b.status()).shares[0]?.problems).toContainEqual({
+      path: "note.txt",
+      why: "link",
+    });
+    // Asked for by name, and by what is in it.
+    const { roomId } = await b.share();
+    const hash = new Bun.CryptoHasher("sha256").update("mine").digest("hex");
+    for (const path of ["linked/secret.txt", "note.txt"])
+      await b.ask("wire", {
+        kind: "need",
+        payload: { v: 2, shareId: roomId, reqId: path, path, hash },
+      });
+    await pair.rest();
+    await untouched();
+    await a.remove("linked");
+    await a.remove("note.txt");
+    await pair.rest();
+    await untouched();
   },
   LIMIT,
 );

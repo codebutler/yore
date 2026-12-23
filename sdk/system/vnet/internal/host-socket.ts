@@ -16,12 +16,13 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();
   let closed = false;
+  let sent: Promise<void> = Promise.resolve();
 
   const sock: HostSocket = {
     onData: null,
     onClose: null,
     send(bytes) {
-      writer.write(bytes).catch(() => {});
+      sent = writer.write(bytes).catch(() => {});
     },
     close() {
       if (closed) return;
@@ -44,15 +45,24 @@ export function adaptByteStream(duplex: ByteDuplex): HostSocket {
 
   queueMicrotask(() => {
     void (async () => {
+      let error = false;
       try {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
           sock.onData?.(value);
         }
-        if (!closed) sock.onClose?.(false);
       } catch {
-        if (!closed) sock.onClose?.(true);
+        error = true;
+      }
+      if (closed) return;
+      // To its user the socket is over now. The stack holds the connection until
+      // this end is closed too, and has room for 128. What was sent goes first.
+      try {
+        sock.onClose?.(error);
+      } finally {
+        if (!error) await sent;
+        sock.close();
       }
     })();
   });

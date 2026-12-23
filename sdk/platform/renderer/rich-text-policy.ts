@@ -6,7 +6,7 @@ import { RICH_PICTURE_SOURCE } from "./rich-text-embeds.ts";
 
 function allowedClipartSource(src: string | null): boolean {
   if (!src) return false;
-  if (src.startsWith("img/clipart/") || src.startsWith("/img/clipart/")) return true;
+  if (/^\/?img\/clipart\/[\w.-]+$/.test(src)) return true;
   return /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src);
 }
 

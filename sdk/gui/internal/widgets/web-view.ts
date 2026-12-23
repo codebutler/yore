@@ -274,7 +274,10 @@ export class WebView extends Widget {
   /**
    * Sandboxes the page: it may do only what `permits` allows (`{}` allows
    * nothing — no scripts, a unique origin, no forms). A view never
-   * sandboxed runs the page with the desktop's own permissions.
+   * sandboxed lets the page run scripts and submit forms.
+   *
+   * A page that runs scripts always has an origin of its own: it cannot
+   * read the desktop's storage or files, nor load the site's own scripts.
    */
   sandbox(permits: WebViewSandbox | null): this {
     // Applies from the next page, as an iframe's sandbox attribute does.
@@ -289,7 +292,7 @@ export class WebView extends Widget {
     return this.content({ webSandbox: this.#sandbox });
   }
 
-  /** What the page may do, or null where the view was never sandboxed (the desktop's own permissions). */
+  /** What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms). */
   getSandbox(): WebViewSandbox | null {
     return this.#sandbox ?? null;
   }
@@ -368,7 +371,7 @@ export class WebView extends Widget {
   }
 
   /**
-   * A message from the page's own document (same origin only): a String,
+   * A message from the page (`parent.postMessage(value, "*")`): a String,
    * Num, Bool, null, List or Map. A message carrying binary data is not
    * reported here.
    */

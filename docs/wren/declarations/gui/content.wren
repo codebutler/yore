@@ -1190,12 +1190,12 @@ class WebView is Widget {
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox as WebViewSandbox or Null
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox=(value as WebViewSandbox)
 
   // Draws the frame around the page (true, the default) or none, for a page
@@ -1230,11 +1230,11 @@ class WebView is Widget {
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox(permits as WebViewSandbox) as WebView
 
-  // What the page may do, or null where the view was never sandboxed (the
-  // desktop's own permissions).
+  // What the page may do, or null where the view was never sandboxed (it may
+  // run scripts and submit forms).
   getSandbox() as WebViewSandbox or Null
 
   // Draws the frame around the page (true, the default) or none, for a page
@@ -1258,9 +1258,9 @@ class WebView is Widget {
   // The page finished loading.
   onLoad(fn as Fn(WebViewLoadEvent))
 
-  // A message from the page's own document (same origin only): a String, Num,
-  // Bool, null, List or Map. A message carrying binary data is not reported
-  // here.
+  // A message from the page (`parent.postMessage(value, "*")`): a String,
+  // Num, Bool, null, List or Map. A message carrying binary data is not
+  // reported here.
   onMessage(fn as Fn(WebViewMessageEvent))
 }
 
@@ -2152,11 +2152,12 @@ class RichTextEmbedGeometry(of T as RichTextEditor) {
 
 // What a sandboxed page may do. Every permission is off unless given.
 class WebViewSandbox {
-  // The page may run scripts.
+  // The page may run scripts, in an origin of its own.
   scripts as Bool or Null
 
-  // The page keeps its own origin, so it can read its own storage and its
-  // document can be reached (`postMessage`); off, it is a unique origin.
+  // A page that runs no scripts has the desktop's origin, so its links are
+  // reported (`onLink`). With `scripts` it does nothing: a page that runs
+  // scripts always has an origin of its own.
   sameOrigin as Bool or Null
 
   // The page may submit forms (reported through `onForm`).
@@ -2627,9 +2628,9 @@ class WebViewLoadEvent(of T as WebView) {
 
 // What a WebView's Message event carries.
 class WebViewMessageEvent(of T as WebView) {
-  // A message from the page's own document (same origin only): a String, Num,
-  // Bool, null, List or Map. A message carrying binary data is not reported
-  // here.
+  // A message from the page (`parent.postMessage(value, "*")`): a String,
+  // Num, Bool, null, List or Map. A message carrying binary data is not
+  // reported here.
   message as Any
 
   // The object the event happened to: the one whose handler or block it is.

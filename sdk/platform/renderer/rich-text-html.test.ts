@@ -35,18 +35,18 @@ test("dropElement examines original attributes before URL scrubbing", () => {
   expect(result.html).toBe('<img src="https://example.test/art.png">');
 });
 
-test("comments remain represented without contributing offset text", () => {
-  const result = parseRichHtml("a<!-- retained -->b", policy);
-  expect(result.root.childNodes[1].data).toBe(" retained ");
-  expect(result.html).toBe("a<!-- retained -->b");
+test("a comment is no part of a document", () => {
+  const result = parseRichHtml("a<!-- left out -->b", policy);
+  expect(result.root.childNodes).toHaveLength(1);
+  expect(result.html).toBe("ab");
   expect(buildOffsetMap(result.root).text).toBe("ab");
 });
 
-test("structural serialization retains foreign attributes, comments and template content", () => {
+test("structural serialization retains foreign attributes and template content", () => {
   const permissive = { ...policy, dropTags: [], urlAttrs: [] };
   for (const html of [
     '<svg viewBox="0 0 10 10" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#art"></use></svg>',
-    "<p>a<!-- note -->&nbsp;<b>b</b></p>",
+    "<p>a&nbsp;<b>b</b></p>",
     "<p>body</p><template><p>inert &amp; content</p></template>",
     "<table><tbody><tr><td>A</td><td>B</td></tr></tbody></table>",
   ]) {

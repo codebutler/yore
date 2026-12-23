@@ -16,6 +16,7 @@ import {
   stat,
   folder,
 } from "../../files.ts";
+import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
 import {
@@ -465,6 +466,7 @@ async function applyRemoteEntry(
   if (session.ignore.isIgnored(remote.path, remote.type === "folder")) return;
   if (pathUnavailable(remote.path, session.unavailablePaths)) return;
   const abs = joinRoot(share.localRoot, remote.path);
+  if (await throughLink(abs, share.localRoot)) return;
   const currentEntry = propertyAt(share.synced, remote.path) || null;
   const hadStartupChange = session.startupBaseline.has(remote.path);
   const previousEntry = session.startupBaseline.get(remote.path) || null;
@@ -597,6 +599,7 @@ async function finalizeDownload(
 ): Promise<boolean> {
   const abs = joinRoot(session.share.localRoot, destRel);
   try {
+    if (await throughLink(abs, session.share.localRoot)) throw new Error("not in the share");
     await commitStagedBlob(abs, stagedBlob);
     if (stagePath) await cleanupStaging(stagePath);
   } catch (e) {
@@ -742,6 +745,7 @@ async function handleNeed(session: Session, payload: NeedPayload, peerId: string
   const abs = joinRoot(session.share.localRoot, payload.path);
   let blob: Blob;
   try {
+    if (await throughLink(abs, session.share.localRoot)) throw new Error("not in the share");
     blob = await readBlob(abs);
     if (blob.size > MAX_FILE_BYTES) throw new Error("too large");
   } catch (e) {
@@ -1072,6 +1076,10 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
       const rel = relFromRoot(session.share.localRoot, abs);
       if (rel == null || rel === "") continue;
       try {
+        if (await throughLink(abs, session.share.localRoot)) {
+          session.unavailablePaths.add(rel);
+          continue;
+        }
         const st = await stat(abs);
         if (!st) throw new Error("ENOENT");
         if (st.type === "folder") {

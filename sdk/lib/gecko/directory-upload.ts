@@ -57,10 +57,10 @@ export async function collectDirectoryUpload(
       if (!name || !safeSegment(name) || !entryPath)
         throw new Error(`Invalid file entry: ${entry.name || "unnamed"}`);
       const path = relative ? `${relative}/${name}` : name;
-      if (entry.type === "folder") {
-        // (Not through a link, which may lead back up.)
-        if (!entry.linkTarget) await visit(entryPath, path);
-      } else {
+      // What a link leads to was not picked, and may hold this folder.
+      if (entry.linkTarget) continue;
+      if (entry.type === "folder") await visit(entryPath, path);
+      else {
         files.push({ path, source: await readFile(entry, signal) });
         signal.throwIfAborted();
       }

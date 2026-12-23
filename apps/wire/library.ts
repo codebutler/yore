@@ -11,6 +11,7 @@
 import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../sdk/system/files.ts";
 import * as settings from "./settings.ts";
 import { sniffMagic } from "../../sdk/system/files/detect.ts";
+import { throughLink } from "../../sdk/system/files/links.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
 import { scheduleIdle } from "../../sdk/system/environment/host.ts";
@@ -212,6 +213,13 @@ export function isPathShared(path: string) {
   return rootOf(path) !== null;
 }
 
+/** Whether a shared path is a symbolic link, or in one: what it leads to is
+ *  not shared. */
+export async function isThroughLink(path: string): Promise<boolean> {
+  const root = rootOf(path);
+  return root !== null && (await throughLink(path, root));
+}
+
 // ── Scan ───────────────────────────────────────────────────────────
 
 // scan({ roots? }) — full or partial rescan. Cancellable: a later call
@@ -324,9 +332,9 @@ async function walk(
     if (!isListRow(e) || !e.name) continue;
     if (IGNORE_NAMES.has(e.name)) continue;
     if (IGNORE_PREFIXES.some((p) => e.name.startsWith(p))) continue;
+    if (e.linkTarget) continue; // What it leads to is not shared.
 
     if (e.type === "folder") {
-      if (e.linkTarget) continue; // It may lead back up.
       await walk(root, e.path, depth + 1, into, token);
       continue;
     }
@@ -650,6 +658,7 @@ export async function listTree(path: string): Promise<ListEntry[]> {
   if (!isPathShared(path)) {
     throw new YoreError(`Path is not shared: ${path}`, "EFORBIDDEN");
   }
+  if (await isThroughLink(path)) throw new YoreError(`Path is not shared: ${path}`, "EFORBIDDEN");
   let entries: unknown[];
   try {
     entries = await vfsList(path);
@@ -663,7 +672,10 @@ export async function listTree(path: string): Promise<ListEntry[]> {
     .filter(isListRow)
     .filter(
       (e) =>
-        e.name && !IGNORE_NAMES.has(e.name) && !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
+        e.name &&
+        !e.linkTarget &&
+        !IGNORE_NAMES.has(e.name) &&
+        !IGNORE_PREFIXES.some((p) => e.name.startsWith(p)),
     )
     .map((e): ListEntry => {
       if (e.type === "folder") return { name: e.name, kind: "folder" };

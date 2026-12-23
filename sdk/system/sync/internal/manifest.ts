@@ -61,9 +61,13 @@ export async function walkLocalTree(
       const rel = relFromRoot(localRoot, e.path as string);
       if (rel == null || rel === "") continue;
       if (!sanitizeRelPath(rel)) continue;
+      // What a link leads to is not in the share, and may hold it. It is not
+      // gone either: the others keep what they have there.
+      if (e.linkTarget) {
+        unavailable.add(rel);
+        continue;
+      }
       if (e.type === "folder") {
-        // What a link leads to is not in the share, and may hold it.
-        if (e.linkTarget) continue;
         if (ignore.isIgnored(rel, true)) continue;
         out.set(rel, {
           path: rel,

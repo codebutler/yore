@@ -462,6 +462,8 @@ export async function mirrorTree(
   dstRoot: string,
 ): Promise<{ written: number; removed: number }> {
   const srcMap = await collectTree(srcRoot);
+  // What a link leads to is not published.
+  for (const [rel, entry] of srcMap) if (entry.linkTarget) srcMap.delete(rel);
   const dstMap = await collectTree(dstRoot);
 
   let written = 0;

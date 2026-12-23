@@ -514,6 +514,18 @@ test("Wire completed-row clearing cannot resurrect an admitted partial after fin
   }
 });
 
+test("Wire refuses to send what a symbolic link leads to", async () => {
+  const f = await fixture();
+  const link = spyOn(library, "isThroughLink").mockResolvedValue(true);
+  try {
+    await transfer.handleIncomingRequest(request("key"), "peer");
+    expect(f.errors.map((each) => each.error)).toEqual(["EFORBIDDEN"]);
+  } finally {
+    link.mockRestore();
+    await f.dispose();
+  }
+});
+
 test("Wire canceled returned reads preserve their native failure once through their caller", async () => {
   const f = await fixture();
   const pending = Promise.withResolvers<FileEntry>();

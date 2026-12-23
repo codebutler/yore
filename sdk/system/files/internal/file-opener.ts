@@ -291,7 +291,9 @@ export async function openEntry(
   // 5. Shortcuts: URLs go through the scheme dispatcher (including web
   // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
-    if (!entry.target) {
+    // A listing from another computer tells no targets: the file itself does.
+    const target = entry.target || (entry.path && (await vfsStat(entry.path))?.target);
+    if (!target) {
       showOpenError(
         `Can’t open “${entryName(entry)}” — it does not say what it opens.`,
         entry,
@@ -299,14 +301,31 @@ export async function openEntry(
       );
       return;
     }
-    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
-    const parsed = parseSchemeUrl(entry.target);
-    if (parsed && hasScheme(parsed.scheme)) {
-      await dispatchUrl(entry.target);
+    // A neighbor's leads to a place in its folders or to a web page, and a
+    // page goes to the browser: the dispatcher also opens apps, by an address
+    // of theirs or one inside a web address.
+    if (entry.path?.startsWith("/Neighbors/") && !target.startsWith("/")) {
+      const { protocol } = URL.canParse(target) ? new URL(target) : { protocol: "" };
+      if (protocol === "https:" || protocol === "http:") {
+        const { Surf } = await import("../../scripting/clients.ts");
+        await Surf.openTab({ url: target });
+      } else {
+        showOpenError(
+          `Can’t open “${entryName(entry)}” — it does not lead to a web page.`,
+          entry,
+          parent,
+        );
+      }
       return;
     }
-    if (!(await readyNeighborTarget(entry.target, parent))) return;
-    const resolved = await vfsStat(entry.target);
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
+    const parsed = parseSchemeUrl(target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(target);
+      return;
+    }
+    if (!(await readyNeighborTarget(target, parent))) return;
+    const resolved = await vfsStat(target);
     if (resolved) return openEntry(resolved, parent);
     return;
   }

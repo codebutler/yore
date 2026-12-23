@@ -71,6 +71,7 @@ beforeEach(() => {
       ask: () => false,
       freePointer() {},
       keyTaken() {},
+      letGo() {},
     },
     rest: {
       darken: (on) => (dark = on),

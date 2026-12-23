@@ -5,7 +5,12 @@
 import { promiseFrom } from "../../../std/promise.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { getState, networkState } from "../../yorenet.ts";
-import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "../config.ts";
+import {
+  followServing,
+  getServingEnabledSync,
+  setServingEnabled,
+  servingEnabledProp,
+} from "../config.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";
 import { isTelnetListening, startTelnetTcp, stopTelnetTcp } from "./tcp.ts";
 import { isSshListening, startSshTcp, stopSshTcp } from "./ssh.ts";
@@ -78,6 +83,7 @@ export function start() {
     });
 
     unsubscribe = [
+      followServing(),
       networkState.on((next: string, prev: string | undefined) => {
         if (prev === undefined) return;
         if (next === "online" && prev !== "online") {

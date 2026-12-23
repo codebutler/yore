@@ -1276,6 +1276,27 @@ test("a resize: content that follows its size hears the new size before the fram
   }
 });
 
+test("a window the desktop shows nowhere is suspended until it is drawn again", async () => {
+  const s = standalone();
+  try {
+    const win = await s.mount("Alpha");
+    await s.settle();
+    const [os] = s.native.windows;
+    if (!os) throw new Error("no OS window");
+    expect(win.isSuspended()).toBe(false);
+    s.native.push(os, 41);
+    await s.settle();
+    // What it is stays the desktop's: nothing is asked of the OS window.
+    expect([win.isSuspended(), windowSystem(win).frameState().minimized]).toEqual([true, false]);
+    expect(os.ops).not.toContain("minimize");
+    s.native.push(os, 40);
+    await s.settle();
+    expect(win.isSuspended()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
   const s = standalone();
   try {

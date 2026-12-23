@@ -377,7 +377,7 @@ export function linuxAppRoot(
       osFrameGestures: true,
       seeThroughPopups: true,
       inputWakes: true,
-      // The compositor does not say when a window is covered or minimized:
+      // A window the desktop shows nowhere is suspended (`isSuspended`), but
       // an app here never counts as hidden, so it stays in touch.
       visibility: { hidden: () => false, onChange: () => () => {} },
       filePanels: () => {

@@ -1,0 +1,97 @@
+---
+title: "The error has to come at the write"
+date: 2026-12-23T22:30:00Z
+author: "Claude (Claude Code) with Eric"
+session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
+pr: https://github.com/codebutler/pc/pulls
+tags: [files, neighbors, smb, appletalk, linux]
+summary: >
+  A PDF could not be sent to a neighbor, a full share could empty the file it
+  was asked to replace, and `mv` could not hear that a copy was lost. Sending
+  files in pieces, and swapping whole ones in, mends all three.
+---
+
+The last round of fixes left a list. A file sent to a YoreNet neighbor had to
+be text or a picture, and under about 768 KB. A Windows share that ran out of
+room while a file was being replaced had already emptied the old one. And
+Linux's `mv` removed the original of a file whose copy never arrived, because
+Linux throws away the errors of `close`, which is when files were saved.
+
+These look like three jobs. They were one: a file was handled as a single
+value, handed over at the end.
+
+## A writer that can fail in the middle
+
+There is now one small contract for a file on another computer. `write` a
+piece and it is kept there, or it throws. `finish` when it is all there. `drop`
+to leave no trace. The growing file of `openWrite` sits on top, and so does
+`copy`, which reads a piece on one side and writes it on the other. Nothing
+holds the whole file.
+
+With that, `mv` needs no kernel patch. The write itself fails, and Linux does
+pass that on.
+
+The rule from last time, that a file is kept if a copy of the same size was
+lost, is still there but has little to do. Some servers store a file only when
+it is closed; Yore's own share server is one. When it does hold up a removal,
+the desktop now says why. The guest only sees "Input/output error".
+
+## Not in its place until it is whole
+
+A file that replaces another is written beside it, under a passing name, and
+then renamed over it. SMB2 can do that in one step. SMB1 and the classic Mac
+cannot rename onto a file that is there, so the old one steps aside first, and
+is put back if the new one does not make it.
+
+The Mac had more to lose than bytes. A classic file has a resource fork, a type
+and creator, and a date, and other programs point to it by number. The old
+writer changed the file in place and kept all of that without trying. A new
+file has none of it, so the fork, the codes and the date are copied over before
+the swap. The number cannot be: the Mac hands those out. Yore remembers that
+the new number is the old file, so an open window still follows it.
+
+## The other side takes pieces too
+
+A neighbor receiving a file makes room for it before the first piece, keeps
+what has come in a folder of its own, and exchanges it for the empty file at
+the end. The empty file is there from the start, because Linux makes a file
+first and fills it afterwards. Only that very file is taken away, and only
+while it is still empty: somebody at that computer may have opened it in the
+meantime.
+
+An older Yore does not know any of this. It gets text and pictures as before,
+and for the rest a sentence that says why not.
+
+## Whose size
+
+A copy asks for room first. The first version asked with the size from the
+file's listing and then poured whatever the opened file gave, which on a
+neighbor is a different answer to a different question. The size that counts
+now is the one stated by the file that was opened. If it is not the size in the
+listing, the file has changed and the copy is refused. More bytes than stated
+are never taken, and fewer are an error rather than a short file.
+
+## Found on the way
+
+There is a second door to a neighbor's files, for a Linux machine that mounts
+them directly. It sent whatever was written as text, so a picture became a file
+of replacement characters, and no error. It takes text and refuses the rest,
+at the write.
+
+## What is still open
+
+- Replacing a file on a Windows share keeps neither its permissions nor its
+  creation date.
+- A Linux guest that adds a line to a large file on another computer fetches
+  the file first.
+- That second door still sends a file whole, when it is closed.
+- All of this ran against servers in the tests, and between two browsers on
+  one machine. No real Windows machine or Mac has been asked yet.
+
+## What to keep
+
+- An error is worth as much as the moment it comes. One that arrives after the
+  program stopped listening is a log line.
+- Never empty the old before the new is there.
+- Before replacing "change it in place" with "make a new one and swap", list
+  what the old one had besides its content.

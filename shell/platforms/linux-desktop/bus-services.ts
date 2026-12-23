@@ -34,6 +34,7 @@ import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
+import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
@@ -223,8 +224,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("network", system, (bus) => {
     const network = openNetworkManager(bus);
     const unbind = bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network));
-    showNetwork(ended.signal, () => {
-      void openApp("settings-network");
+    showNetwork(ended.signal, {
+      choose: () => void dispatchUrl("chooser:wifi"),
+      settings: () => void openApp("settings-network"),
     });
     return () => {
       unbind();
@@ -234,7 +236,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("bluetooth", system, (bus) => {
     const bluetooth = openBluez(bus);
     const unbind = bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth));
-    showBluetooth(ended.signal);
+    showBluetooth(ended.signal, () => void dispatchUrl("chooser:sound"));
     return () => {
       unbind();
       bluetooth.dispose();

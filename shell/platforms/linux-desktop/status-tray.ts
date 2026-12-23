@@ -66,8 +66,16 @@ function failed(error: unknown): void {
   notify(error instanceof Error ? error.message : String(error), { title: "Network" });
 }
 
+/** Where the tray's menus lead. */
+export type NetworkWindows = Readonly<{
+  /** The window that joins networks. */
+  choose: () => void;
+  /** The one with this computer's addresses. */
+  settings: () => void;
+}>;
+
 /** Shows the network's icon until `ended` aborts. */
-export function showNetwork(ended: AbortSignal, openPanel: () => void): void {
+export function showNetwork(ended: AbortSignal, open: NetworkWindows): void {
   const state = followConnections(ended);
   let shown = false;
   const menuOf = (now: SystemNetworkState) => {
@@ -92,9 +100,9 @@ export function showNetwork(ended: AbortSignal, openPanel: () => void): void {
               if (!network.active) joinWithPassword(network, { signal: ended }).catch(failed);
             }),
         );
-      menu.add(new Menu().separator());
+      menu.add(new Menu().separator()).add(new Menu("Chooser…").onClick(open.choose));
     }
-    return menu.add(new Menu("Network Settings…").onClick(openPanel));
+    return menu.add(new Menu("Network Settings…").onClick(open.settings));
   };
   const stop = effect(() => {
     const now = state.get();
@@ -134,8 +142,8 @@ export function deviceLabel({ label, battery }: NearbyThing): string {
 }
 
 /** Shows Bluetooth's icon, where the computer has it, until `ended` aborts:
- *  the devices it knows, to connect or let go. */
-export function showBluetooth(ended: AbortSignal): void {
+ *  the devices it knows, to connect or let go, and the way to a new one. */
+export function showBluetooth(ended: AbortSignal, choose: () => void): void {
   const nearby = openNearby(ended, { only: "bluetooth" });
   /** What was said of each device already. */
   const said = new Map<string, string>();
@@ -174,6 +182,7 @@ export function showBluetooth(ended: AbortSignal): void {
             else nearby.connect(kind, thing.id);
           }),
       );
+    menu.add(new Menu().separator()).add(new Menu("Chooser…").onClick(choose));
     // The menu is closed by the time something fails.
     const tell = (key: string, why: string | null, title: string) => {
       if (why !== null && said.get(key) !== why)

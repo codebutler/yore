@@ -19,6 +19,7 @@ const buds: BluetoothDevice = {
   connected: true,
   signal: null,
   battery: 70,
+  alsoTypes: false,
 };
 
 test("the Bluetooth menu has the devices the computer knows, while there is a radio", () => {
@@ -52,7 +53,7 @@ test("the Bluetooth menu has the devices the computer knows, while there is a ra
     return menu ? menuRows(menu) : [];
   };
   try {
-    showBluetooth(ended.signal);
+    showBluetooth(ended.signal, () => said.push("chooser"));
     expect(icon()).toBeNull();
     const mouse = { ...buds, id: "m", name: "Mouse", kind: "mouse", connected: false } as const;
     const devices = [buds, { ...mouse, battery: null }, { ...mouse, id: "n", paired: false }];
@@ -63,12 +64,14 @@ test("the Bluetooth menu has the devices the computer knows, while there is a ra
       "",
       "Field Buds, 70%",
       "Mouse",
+      "",
+      "Chooser…",
     ]);
     for (const row of rows()) if ("action" in row) void row.action?.();
-    expect(said).toEqual(["on false", `disconnect ${buds.id}`, "connect m"]);
+    expect(said).toEqual(["on false", `disconnect ${buds.id}`, "connect m", "chooser"]);
     tell({ on: false, devices });
     expect(spec()?.label).toBe("Bluetooth is off");
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(3);
     tell(null);
     expect(icon()).toBeNull();
   } finally {

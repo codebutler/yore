@@ -1,6 +1,7 @@
 // How the desktop's process ends, and what yore-session makes of it.
 
 import type { DesktopEnd } from "../../../shell/platforms/linux-desktop/session-end.ts";
+import type { GreeterEnd } from "../../../shell/platforms/linux-greeter/greeter.ts";
 
 /** The exit status that says how it ended (yore-session). A fault counts
  *  against a desktop that keeps failing; a restart the user asked for does
@@ -11,10 +12,14 @@ export const END_STATUS: Readonly<Record<DesktopEnd, number>> = {
   fault: 70,
 };
 
-/** How a login screen ends that has started no session, as its script reads it
- *  (yore-greeter): to be started again with another keyboard, or because the
- *  user wants a login in text. */
-export const LOGIN_STATUS = { again: 75, text: 76 } as const;
+/** The same of the login screen, as its script reads it (yore-greeter). That
+ *  a session starts is told by a file: a status can be a fault's. */
+export const LOGIN_STATUS: Readonly<Record<GreeterEnd, number>> = {
+  started: 0,
+  again: 75,
+  text: 76,
+  fault: 70,
+};
 
 const ENDING_MS = 5000;
 

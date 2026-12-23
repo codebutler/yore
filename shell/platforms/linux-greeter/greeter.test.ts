@@ -1,0 +1,86 @@
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Greetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import { signal } from "../../../sdk/std/signal.ts";
+import { YORE } from "./desktops.ts";
+import { createGreeter, parseRemembered, type GreeterChoices } from "./greeter.ts";
+
+const made: string[] = [];
+afterEach(() => {
+  for (const path of made.splice(0)) rmSync(path, { recursive: true, force: true });
+});
+const PLASMA = { id: "plasma", name: "Plasma", command: ["startplasma"], names: ["KDE"] };
+
+function screen(folder = mkdtempSync(join(tmpdir(), "yore-login-")), gone = false) {
+  made.push(folder);
+  const said: string[] = [];
+  const ready = () => Promise.resolve({ kind: "ready" as const });
+  const greetd: Greetd = {
+    create: () => (gone ? Promise.reject(new Error("greetd is gone")) : ready()),
+    answer: ready,
+    start(command, environment) {
+      said.push([...command, ...environment.slice(2)].join(" "));
+      return Promise.resolve();
+    },
+    cancel: () => Promise.resolve(),
+    close() {},
+  };
+  const greeter = createGreeter({
+    greetd,
+    run: folder,
+    memory: join(folder, "state/choices.json"),
+    choices: signal<GreeterChoices>({
+      users: [],
+      desktops: [YORE, PLASMA],
+      layouts: [],
+      actions: [],
+    }),
+    keyboard: { layout: "us", variant: "" },
+    act: () => Promise.resolve(),
+    end: (how) => said.push(existsSync(join(folder, "started")) ? `${how}, as the file says` : how),
+  });
+  return { folder, greeter, said };
+}
+
+test("the script is told that a session starts, and who and what is remembered", async () => {
+  const first = screen();
+  expect(first.greeter.desktopOf("ada")).toBe(YORE);
+  first.greeter.setDesktop("ada", "plasma");
+  first.greeter.login.choose("ada");
+  await Bun.sleep(2);
+  expect(first.said).toEqual(["startplasma XDG_CURRENT_DESKTOP=KDE", "started, as the file says"]);
+  const second = screen(first.folder);
+  expect(second.greeter.lastUser).toBe("ada");
+  expect(second.greeter.desktopOf("ada")).toBe(PLASMA);
+  // One that is no longer installed is not started.
+  writeFileSync(join(first.folder, "state/choices.json"), '{"desktops":{"ada":"gone","b":1}}');
+  expect(screen(first.folder).greeter.desktopOf("ada")).toBe(YORE);
+  expect(parseRemembered("{")).toEqual({ user: null, desktops: {} });
+});
+
+test("another keyboard starts it again, for the same user, and goes on into the session", async () => {
+  const first = screen();
+  expect(() => {
+    first.greeter.setKeyboard({ layout: "de\n; reboot", variant: "" });
+  }).toThrow("no keyboard layout");
+  first.greeter.setKeyboard({ layout: "de", variant: "nodeadkeys" });
+  expect(first.said).toEqual(["again"]);
+  expect(readFileSync(join(first.folder, "keyboard"), "utf8")).toBe("de\nnodeadkeys\n");
+  const second = screen(first.folder);
+  second.greeter.login.choose("ada");
+  await Bun.sleep(2);
+  expect(second.said[0]).toBe(
+    "yore-session XDG_CURRENT_DESKTOP=Yore XKB_DEFAULT_LAYOUT=de XKB_DEFAULT_VARIANT=nodeadkeys",
+  );
+});
+
+test("with greetd gone it is a fault, told once", async () => {
+  const { greeter, said, folder } = screen(undefined, true);
+  greeter.login.choose("ada");
+  await Bun.sleep(2);
+  greeter.leaveForText();
+  expect(said).toEqual(["fault"]);
+  expect(existsSync(join(folder, "started"))).toBe(false);
+});

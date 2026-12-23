@@ -55,8 +55,9 @@ export function createLogin(options: {
   const state = signal(NOBODY);
   /** Counts the logins begun: what comes of an earlier one is not heard. */
   let turn = 0;
-  /** Whether greetd has a login of ours that is not over. */
-  let open = false;
+  /** Whether greetd may have a login that is not over: at first one of a login
+   *  screen that ended in the middle of it. */
+  let open = true;
   let done = false;
   let answered = false;
 

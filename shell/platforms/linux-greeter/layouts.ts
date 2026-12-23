@@ -1,8 +1,5 @@
-// The keyboard layouts the computer has (xkeyboard-config's list), and the one
-// it is set to.
+// The keyboard layouts the computer has (xkeyboard-config's list).
 import { readFile } from "node:fs/promises";
-import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { readProperties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 
 export interface KeyboardLayout {
   /** xkb's names (`de`, `nodeadkeys`; no variant is ""). */
@@ -33,18 +30,4 @@ export function parseLayouts(rules: string): readonly KeyboardLayout[] {
 
 export async function listLayouts(file = LIST): Promise<readonly KeyboardLayout[]> {
   return parseLayouts(await readFile(file, "utf8").catch(() => ""));
-}
-
-/** What `localectl` set for the whole computer; null where nothing is. */
-export async function systemLayout(
-  bus: DBusConnection,
-): Promise<{ readonly layout: string; readonly variant: string } | null> {
-  const locale = await readProperties(
-    bus,
-    "org.freedesktop.locale1",
-    "/org/freedesktop/locale1",
-    "org.freedesktop.locale1",
-  );
-  const layout = text(locale["X11Layout"]);
-  return layout ? { layout, variant: text(locale["X11Variant"]) } : null;
 }

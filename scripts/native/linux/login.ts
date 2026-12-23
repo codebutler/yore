@@ -1,0 +1,253 @@
+// Yore's login screen on the display: `yore-compositor --login <folder>`, run
+// by yore-greeter (session/yore-greeter) as greetd's user. It is the desktop's
+// surface with nothing on it but the login: no Wayland server, no programs, no
+// files of anybody's.
+//
+// It must never keep anybody out. What it does that cannot be seen to work is
+// told by files the script reads: `beat` from the first picture that was
+// shown, `started` once greetd has a session. A key that no view hears
+// (Ctrl+Alt+Backspace) leaves for the login in text.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
+import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
+import {
+  actOnComputer,
+  computerActions,
+} from "../../../sdk/platform/native/linux/computer-power.ts";
+import {
+  connectDBus,
+  systemBusAddress,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
+import { bindPreferences } from "../../../sdk/platform/preferences.ts";
+import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { signal } from "../../../sdk/std/signal.ts";
+import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { createDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
+import { listDesktops } from "../../../shell/platforms/linux-greeter/desktops.ts";
+import {
+  createGreeter,
+  type GreeterChoices,
+  type GreeterEnd,
+} from "../../../shell/platforms/linux-greeter/greeter.ts";
+import { listLayouts } from "../../../shell/platforms/linux-greeter/layouts.ts";
+import { openTestView } from "../../../shell/platforms/linux-greeter/test-view.ts";
+import { listUsers } from "../../../shell/platforms/linux-greeter/users.ts";
+import {
+  presentLinuxSurface,
+  type LinuxSurfaceSession,
+} from "../../../shell/platforms/linux-desktop/surface.ts";
+import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
+import type { PackagedAppPlatform } from "../../../shell/platforms/macos-app/run.ts";
+import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { createNativeStorage } from "../storage.ts";
+import { LOGIN_STATUS } from "./ending.ts";
+
+export interface LinuxLoginOptions {
+  readonly platform: PackagedAppPlatform;
+  readonly folders: XdgFolders;
+  /** The script's folder. */
+  readonly run: string;
+  readonly size: { readonly width: number; readonly height: number };
+}
+
+const BEAT_MS = 2000;
+const ENDING_MS = 1500;
+const CTRL = new Set([29, 97]);
+const ALT = new Set([56, 100]);
+const BACKSPACE = 14;
+
+/** Runs the login screen; how it ended. */
+export async function runLinuxLogin(options: LinuxLoginOptions): Promise<GreeterEnd> {
+  const { platform, folders, run } = options;
+  const socket = process.env["GREETD_SOCK"];
+  if (!socket) throw new Error("There is no greetd to log in with ($GREETD_SOCK)");
+  // Before the display is taken: with none there is nothing to show.
+  const greetd = await connectGreetd(socket);
+  const result: { how: GreeterEnd } = { how: "fault" };
+  const releases: Array<() => void> = [
+    () => {
+      greetd.close();
+    },
+  ];
+  const release = () => {
+    for (const stop of releases.splice(0).reverse())
+      try {
+        stop();
+      } catch (error) {
+        console.error("[login] teardown:", error);
+      }
+  };
+  try {
+    const kept = join(folders.data, "yore-login");
+    mkdirSync(kept, { recursive: true });
+    const storage = createNativeStorage(kept);
+    releases.push(() => {
+      storage.dispose();
+    });
+    releases.push(bindStorageHost(storage));
+    releases.push(bindMobileHost({ coarsePointer: () => false, initializeShell: () => false }));
+    const native = platform.native();
+    releases.push(() => {
+      native.dispose();
+    });
+    const assets: AssetReader = (path) => platform.readAsset(path);
+    if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);
+    if (platform.rasterizeSvg) assets.rasterizeSvg = platform.rasterizeSvg.bind(platform);
+    /** What is copied from a field here is for no program after it. */
+    let copied = "";
+    await presentLinuxSurface({
+      native,
+      layout: platform.layout,
+      readAsset: assets,
+      size: options.size,
+      clipboard: {
+        readText: () => copied,
+        writeText(text) {
+          copied = text;
+          return true;
+        },
+      },
+      workerSurfaces: () => createNativePixelWorkerSurfaces(native.kit),
+      startSession(surface): Promise<LinuxSurfaceSession> {
+        const ended = new AbortController();
+        const stops: Array<() => void> = [];
+        const end = (next: GreeterEnd) => {
+          if (ended.signal.aborted) return;
+          result.how = next;
+          // The session waits for this process to be gone.
+          setTimeout(() => {
+            console.error("[login] it did not end");
+            process.exit(LOGIN_STATUS[next]);
+          }, ENDING_MS).unref();
+          ended.abort();
+        };
+        stops.push(bindPreferences(surface.preferences));
+        stops.push(bindFontsReady(() => surface.environment.services.fonts.ready(["ui", "mono"])));
+        stops.push(installDesktopEnvironment(surface.environment));
+        const windows = createDesktopWindowSystem(surface.environment.services.scheduler);
+        stops.push(() => {
+          windows.dispose();
+        });
+        const system = Promise.resolve().then(() => connectDBus(systemBusAddress()));
+        stops.push(() => {
+          system.then(
+            (bus) => {
+              bus.close();
+            },
+            () => {},
+          );
+        });
+        const choices = signal<GreeterChoices>({
+          users: [],
+          desktops: listDesktops(folders.dataDirs, {
+            locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
+          }),
+          layouts: [],
+          actions: [],
+        });
+        /** Adds what is found; one that cannot be read is left out. */
+        const add = (what: string, found: Promise<Partial<GreeterChoices>>) => {
+          found.then(
+            (more) => {
+              choices.set({ ...choices.get(), ...more });
+            },
+            (error: unknown) => {
+              console.warn(`[login] no ${what}:`, String(error));
+            },
+          );
+        };
+        const key = (name: string) => process.env[name] ?? "";
+        const greeter = createGreeter({
+          greetd,
+          run,
+          memory: join(folders.home, "choices.json"),
+          choices,
+          keyboard: { layout: key("XKB_DEFAULT_LAYOUT"), variant: key("XKB_DEFAULT_VARIANT") },
+          act: async (action) => {
+            await actOnComputer(await system, action);
+          },
+          end,
+        });
+        const terminate = () => {
+          end("fault");
+        };
+        for (const name of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+          process.on(name, terminate);
+          stops.push(() => {
+            process.off(name, terminate);
+          });
+        }
+        const held = new Set<number>();
+        const holds = (keys: ReadonlySet<number>) => [...keys].some((each) => held.has(each));
+        const dispose = () => {
+          for (const stop of stops.splice(0).reverse()) stop();
+          return Promise.resolve();
+        };
+        return Promise.resolve({
+          windows,
+          signal: ended.signal,
+          async start() {
+            stops.push(openTestView(surface.environment, greeter));
+            add(
+              "users",
+              listUsers().then((users) => ({ users })),
+            );
+            add(
+              "layouts",
+              listLayouts().then((layouts) => ({ layouts })),
+            );
+            add(
+              "power actions",
+              system.then(computerActions).then((actions) => ({ actions })),
+            );
+            // Only what reached the screens counts, unless they are another
+            // session's now: then nobody waits for this one.
+            while (!ended.signal.aborted) {
+              await surface.shown();
+              if (surface.peer.poll().presentedFrame > 0 || !surface.isLit()) break;
+            }
+            if (ended.signal.aborted) return;
+            let beats = 0;
+            const beat = () => {
+              writeFileSync(join(run, "beat"), String(++beats));
+            };
+            beat();
+            const beating = setInterval(beat, BEAT_MS);
+            stops.push(() => {
+              clearInterval(beating);
+            });
+          },
+          pump() {},
+          take: () => false,
+          typing: () => false,
+          key(evdev, down, _repeat, route) {
+            if (down) held.add(evdev);
+            else held.delete(evdev);
+            if (down && evdev === BACKSPACE && holds(CTRL) && holds(ALT)) end("text");
+            else route();
+          },
+          press(route) {
+            route();
+          },
+          release(_at, route) {
+            route();
+          },
+          moved() {},
+          dragPaths: () => false,
+          dragging: () => false,
+          dispose,
+        });
+      },
+    });
+  } catch (error) {
+    // greetd has its session: what goes wrong after is nobody's trouble.
+    if (result.how !== "started") throw error;
+    console.error("[login] it did not end cleanly:", error);
+  } finally {
+    release();
+  }
+  return result.how;
+}

@@ -14,7 +14,8 @@ const wrong = () => new GreetdError("AUTH_ERR", true);
 function setUp(script: readonly (GreetdStep | Error | Promise<GreetdStep>)[]) {
   const said: string[] = [];
   const rest = [...script];
-  let open = false;
+  // As a login screen that ended in the middle of a login left it.
+  let open = true;
   const next = () => {
     const step = rest.shift() ?? new Error("greetd is gone");
     return step instanceof Error ? Promise.reject(step) : Promise.resolve(step);
@@ -35,7 +36,7 @@ function setUp(script: readonly (GreetdStep | Error | Promise<GreetdStep>)[]) {
       return Promise.resolve();
     },
     cancel() {
-      said.push("cancel");
+      if (said.length) said.push("cancel");
       open = false;
       return Promise.resolve();
     },

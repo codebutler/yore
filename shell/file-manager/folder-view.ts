@@ -676,11 +676,13 @@ export function createFolderView(opts: {
   let startRename: (
     path: string,
     onCommit: Parameters<EditName>[0],
+    options: { readonly folder: boolean },
   ) => Promise<unknown> | undefined = () => undefined;
   const editName =
     (path: string): EditName =>
     (onCommit) => {
-      dispatchFolderAction(() => startRename(path, onCommit));
+      const folder = getEntry(path)?.type === "folder";
+      dispatchFolderAction(() => startRename(path, onCommit, { folder }));
     };
 
   /** The one selected entry, when its name may be changed. */
@@ -800,9 +802,9 @@ export function createFolderView(opts: {
       },
     );
 
-    startRename = (path, onCommit) => {
+    startRename = (path, onCommit, options) => {
       const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
-      return tile && commitFileTileRename(tile, onCommit);
+      return tile && commitFileTileRename(tile, onCommit, options);
     };
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
@@ -1009,9 +1011,9 @@ export function createFolderView(opts: {
       break;
     }
     const rowLabels = new Map<string, IconGridLabel>();
-    startRename = (path, onCommit) => {
+    startRename = (path, onCommit, options) => {
       const label = rowLabels.get(path);
-      return label && commitIconGridLabelRename(label, onCommit);
+      return label && commitIconGridLabelRename(label, onCommit, options);
     };
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
@@ -1338,9 +1340,9 @@ export function createFolderView(opts: {
   // ── Column mode ────────────────────────────────────────────────────────
 
   function buildColumnStrip(): ColumnBrowser {
-    startRename = (path, onCommit) => {
+    startRename = (path, onCommit, options) => {
       const label = columns.find((column) => column.labels.has(path))?.labels.get(path);
-      return label && commitIconGridLabelRename(label, onCommit);
+      return label && commitIconGridLabelRename(label, onCommit, options);
     };
     const strip: ColumnBrowser = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)

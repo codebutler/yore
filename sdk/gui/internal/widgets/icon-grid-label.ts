@@ -5,19 +5,36 @@ import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } fro
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 type RenameCommit = (name: string) => void | Promise<void>;
+/** How a name is edited. */
+export interface RenameOptions {
+  /** The field's width; the label's own by default. */
+  readonly width?: number;
+  /** It names a folder: a dot in it begins no extension. */
+  readonly folder?: boolean;
+}
 let renameAt: (
   label: IconGridLabel,
-  width?: number,
+  options?: RenameOptions,
   commit?: RenameCommit,
 ) => Promise<string | null>;
+
+/** Where a file's name ends and its extension begins ("Notes.tar.gz": after
+ *  "Notes"): what a rename selects, so that typing a new name keeps what the
+ *  file is. A name that is all extension (".profile") is all name. */
+export function nameEnd(name: string): number {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1 || /\s/.test(name.slice(dot))) return name.length;
+  const inner = name.lastIndexOf(".", dot - 1);
+  return inner > 0 && name.slice(inner, dot).toLowerCase() === ".tar" ? inner : dot;
+}
 
 /** Internal shared file UI: retain the name until its storage commit settles. */
 export function commitIconGridLabelRename(
   label: IconGridLabel,
   commit: RenameCommit,
-  width?: number,
+  options?: RenameOptions,
 ): Promise<string | null> {
-  return renameAt(label, width, commit);
+  return renameAt(label, options, commit);
 }
 
 /** Internal (the shared desktop): `beginRename` with the field `width` wide
@@ -26,7 +43,7 @@ export function beginIconGridLabelRenameAt(
   label: IconGridLabel,
   width: number,
 ): Promise<string | null> {
-  return renameAt(label, width);
+  return renameAt(label, { width });
 }
 
 /**
@@ -37,9 +54,9 @@ export function beginIconGridLabelRenameAt(
 export class IconGridLabel extends Widget {
   #renamePending = false;
   static {
-    renameAt = (label, width, commit) =>
+    renameAt = (label, options, commit) =>
       new Promise((resolve) => {
-        label.#rename(resolve, width, commit);
+        label.#rename(resolve, options, commit);
       });
   }
 
@@ -63,7 +80,7 @@ export class IconGridLabel extends Widget {
 
   #rename(
     done: (name: string | null) => void,
-    editWidth?: number,
+    { width: editWidth, folder = false }: RenameOptions = {},
     commitName?: RenameCommit,
   ): void {
     const parent = this.parent;
@@ -153,6 +170,6 @@ export class IconGridLabel extends Widget {
       .onBlurValue(() => {
         finish(true);
       });
-    input.focus().setTextSelection({ start: 0, end: original.length });
+    input.focus().setTextSelection({ start: 0, end: folder ? original.length : nameEnd(original) });
   }
 }

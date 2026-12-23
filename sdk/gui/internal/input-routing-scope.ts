@@ -15,6 +15,7 @@ import { windowBudget } from "../../platform/window-budget.ts";
 import { FocusScope, type FocusOwner, type FocusReceipt } from "./focus-scope.ts";
 import { KeyHoldContext, withKeyHold } from "./key-hold.ts";
 import type { ControlKeyDefault } from "./key-hold-policy.ts";
+import { richTextKeyDefault } from "./text-keys.ts";
 
 export interface KeyOperationReceipt {
   current(): boolean;
@@ -490,6 +491,12 @@ export class InputRoutingScope {
         consume() {},
         stopPropagation() {},
       });
+    // Text with the focus that no widget owns (a rich-text editor's own field)
+    // takes its keys only as they are pressed, like any editor.
+    const controlDefault = (sample: KeyInput): ControlKeyDefault | null => {
+      if (originalId !== null) return root?.keyDefault(originalId, sample) ?? null;
+      return sample.inText ? richTextKeyDefault(sample) : null;
+    };
     const replayDefault = () => root?.replayKeyDefault(originalId, snapshot()) ?? "none";
     const replayShortcut = () => {
       const sample = snapshot();
@@ -497,8 +504,7 @@ export class InputRoutingScope {
       const shortcut = new KeyHoldContext({
         scope: root ?? this,
         sample,
-        control: () =>
-          originalId === null ? null : (root?.keyDefault(originalId, sample) ?? null),
+        control: () => controlDefault(sample),
         phase: "shortcut",
         replay: replayDefault,
         alive: () => !!root?.alive() && (originalId === null || root.keyAlive(originalId)),
@@ -522,8 +528,7 @@ export class InputRoutingScope {
     const publicHold = new KeyHoldContext({
       scope: root ?? this,
       sample: routedInput,
-      control: () =>
-        originalId === null ? null : (root?.keyDefault(originalId, routedInput) ?? null),
+      control: () => controlDefault(routedInput),
       phase: "public",
       replay: () => {
         if (publicHold.commandsDeferred && root?.runDeferredCommands(snapshot(), originalId))
@@ -565,8 +570,7 @@ export class InputRoutingScope {
     const shortcutHold = new KeyHoldContext({
       scope: root ?? this,
       sample: routedInput,
-      control: () =>
-        originalId === null ? null : (root?.keyDefault(originalId, routedInput) ?? null),
+      control: () => controlDefault(routedInput),
       phase: "shortcut",
       replay: replayDefault,
       alive: () => !!root?.alive(),

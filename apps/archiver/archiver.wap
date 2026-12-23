@@ -1,0 +1,1591 @@
+version: 14
+project:
+  name: Archiver
+  description: Open, browse, and extract archive files — zip, rar, 7z, tar, gz, and more.
+  keywords:
+    - archive
+    - zip
+    - unzip
+    - rar
+    - unrar
+    - 7z
+    - 7zip
+    - tar
+    - gzip
+    - extract
+    - decompress
+    - winzip
+    - winrar
+    - compress
+    - sit
+    - stuffit
+    - macintosh
+    - resource fork
+  defaultTarget: archiver
+  icon: archive
+  app:
+    openExts: [zip, rar, 7z, tar, gz, tgz, bz2, tbz, tbz2, xz, txz, lzma, zst, zstd, cab, cpio, ar, jar, war, apk, sit]
+    openWithExts: [iso]
+    document:
+      form: f_archive
+      label: Archives
+      icon: archive
+      content: view
+    fileActions:
+      - id: extract
+        label: Extract
+        icon: archive
+        match:
+          type: file
+          ext: [zip, rar, 7z, tar, gz, tgz, bz2, tbz, tbz2, xz, txz, lzma, zst, zstd, cab, iso, cpio, ar, jar, war, apk, sit]
+        background: true
+    credits:
+      - libarchive
+      - stuffit
+    entries:
+      - id: archiver
+        label: Archiver
+        kind: app
+        category: accessories
+        startup: f_archive
+windows:
+  - id: f_archive
+    window:
+      name: ArchiveWindow
+      text: Archiver
+      width: 658
+      height: 424
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_body
+        type: Box
+        name: body
+        x: 0
+        y: 0
+        width: 658
+        height: 424
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_toolbarStandIn
+        type: Box
+        name: toolbarStandIn
+        width: 658
+        height: 30
+        tabIndex: 1
+        parent: c_body
+        props:
+          flow: row
+          gap: 8
+          items: center
+          padding: "0 6"
+          widthSizing: fill
+      - id: c_pathField
+        type: AddressField
+        name: pathField
+        width: 400
+        height: 26
+        tabIndex: 2
+        parent: c_toolbarStandIn
+        handlers:
+          Input: pathTyped
+          Navigate: pathPressed
+          Submit: pathEntered
+        binds:
+          crumbs: ArchiveTree.crumbs(archiveName.value, cwd.value)
+          value: "\"/\" + cwd.value"
+        props:
+          browseLabel: Browse path
+          fieldLabel: Path
+          typeLabel: Type a path
+          widthSizing: fill
+      - id: c_viewSwitch
+        type: Segmented
+        name: viewSwitch
+        width: 86
+        height: 24
+        tabIndex: 3
+        parent: c_toolbarStandIn
+        handlers:
+          Change: viewChanged
+        binds:
+          value: mode.value
+        props:
+          ariaLabel: View As
+          segmentIcons: "bulletlist\ngrid-2x2\nview-columns"
+          segmentLabels: "List view\nIcon view\nColumn view"
+          variant: icons
+          widthSizing: hug
+      - id: c_stage
+        type: Box
+        name: stage
+        width: 658
+        height: 368
+        tabIndex: 4
+        parent: c_body
+        props:
+          flow: free
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_iconView
+        type: IconGrid
+        name: iconView
+        x: 0
+        y: 0
+        width: 658
+        height: 368
+        tabIndex: 5
+        parent: c_stage
+        handlers:
+          Open: iconOpened
+          SelectionChange: iconPicked
+        binds:
+          enabled: shown.value == null
+          fileTiles: "mode.value == \"Icon view\" ? ArchiveTree.tiles(rows.value, icons.value) : []"
+          value: ArchiveTree.ids(selected.value)
+          visible: "opened.value && mode.value == \"Icon view\""
+        props:
+          ariaLabel: Files in this folder
+          arrowKeys: true
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listView
+        type: DataTable
+        name: listView
+        x: 0
+        y: 0
+        width: 658
+        height: 368
+        tabIndex: 6
+        parent: c_stage
+        handlers:
+          RowDblClick: rowOpened
+        binds:
+          enabled: shown.value == null
+          items: rows
+          selected:
+            formula: selected
+            twoWay: true
+          visible: "opened.value && mode.value == \"List view\""
+        specs:
+          columns:
+            source: items
+            persistKey: archiver.list
+            columns:
+              - id: name
+                header: Name
+                template: true
+                sort: item["name"]
+                width: 300
+                align: left
+                sortable: true
+              - id: size
+                header: Size
+                cell: ArchiveText.size(item["size"])
+                sort: item["size"]
+                width: 90
+                align: right
+                sortable: true
+              - id: type
+                header: Type
+                cell: item["kind"]
+                sort: item["kind"]
+                width: 110
+                align: left
+                sortable: true
+              - id: modified
+                header: Modified
+                cell: ArchiveText.date(item["mtime"])
+                sort: item["mtime"]
+                width: 140
+                align: left
+                sortable: true
+            rows: []
+        props:
+          ariaLabel: Files in this folder
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_nameCell
+        type: Box
+        name: nameCell
+        x: 0
+        y: 0
+        width: 300
+        height: 16
+        tabIndex: 7
+        parent: c_listView
+        slot: name
+        props:
+          flow: row
+          gap: 6
+          items: center
+          widthSizing: fill
+      - id: c_rowIcon
+        type: Icon
+        name: rowIcon
+        width: 16
+        height: 16
+        tabIndex: 8
+        parent: c_nameCell
+        binds:
+          iconName: item["glyph"]
+          visible: "!icons.value.containsKey(item[\"path\"])"
+      - id: c_rowPicture
+        type: Image
+        name: rowPicture
+        width: 16
+        height: 16
+        tabIndex: 9
+        parent: c_nameCell
+        binds:
+          source: icons.value[item["path"]]
+          visible: icons.value.containsKey(item["path"])
+      - id: c_rowName
+        type: Text
+        name: rowName
+        width: 260
+        height: 14
+        tabIndex: 10
+        parent: c_nameCell
+        binds:
+          text: item["name"]
+        props:
+          ellipsis: true
+          heightSizing: hug
+          nowrap: true
+          style: inline
+          widthSizing: fill
+      - id: c_columnView
+        type: ColumnBrowser
+        name: columnView
+        x: 0
+        y: 0
+        width: 658
+        height: 368
+        tabIndex: 11
+        parent: c_stage
+        handlers:
+          ColumnPress: columnPressed
+          FocusRequest: columnFocused
+          ItemPress: columnItemPressed
+        binds:
+          columns: "mode.value == \"Column view\" ? ArchiveTree.columns(tree.value, archiveName.value, cwd.value, selected.value, icons.value) : []"
+          enabled: shown.value == null
+          focusedItem: ArchiveTree.idOf(selected.value)
+          selectedItems: ArchiveTree.ids(selected.value)
+          visible: "opened.value && mode.value == \"Column view\""
+        props:
+          ariaLabel: Folders in the archive
+          arrowKeys: true
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_opening
+        type: Box
+        name: opening
+        x: 0
+        y: 0
+        width: 658
+        height: 368
+        tabIndex: 12
+        parent: c_stage
+        binds:
+          visible: "!opened.value"
+        props:
+          flow: column
+          foreground: foreground@0.6
+          gap: 6
+          heightSizing: fill
+          items: center
+          justify: center
+          widthSizing: fill
+      - id: c_openingIcon
+        type: Icon
+        name: openingIcon
+        width: 48
+        height: 48
+        tabIndex: 13
+        parent: c_opening
+        props:
+          foreground: foreground@0.3
+          iconName: archive
+      - id: c_openingText
+        type: Text
+        name: openingText
+        width: 200
+        height: 20
+        tabIndex: 14
+        parent: c_opening
+        props:
+          text: Opening archive…
+          widthSizing: hug
+      - id: c_preview
+        type: Box
+        name: preview
+        x: 0
+        y: 0
+        width: 658
+        height: 368
+        tabIndex: 15
+        parent: c_stage
+        binds:
+          visible: shown.value != null
+        props:
+          background: window
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_previewBar
+        type: Box
+        name: previewBar
+        width: 658
+        height: 34
+        tabIndex: 16
+        parent: c_preview
+        props:
+          background: input
+          borderColor: foreground@0.15
+          borderEdges: bottom
+          bordered: true
+          flow: row
+          gap: 8
+          items: center
+          padding: "5 8"
+          widthSizing: fill
+      - id: c_previewName
+        type: Text
+        name: previewName
+        width: 500
+        height: 20
+        tabIndex: 17
+        parent: c_previewBar
+        binds:
+          text: ArchivePreview.name(shown.value)
+        props:
+          ellipsis: true
+          heightSizing: hug
+          nowrap: true
+          style: bold
+          widthSizing: fill
+      - id: c_closePreview
+        type: Button
+        name: closePreview
+        width: 72
+        height: 24
+        tabIndex: 18
+        parent: c_previewBar
+        handlers:
+          Click: closePreviewClick
+        props:
+          text: Close
+      - id: c_imagePane
+        type: Box
+        name: imagePane
+        width: 658
+        height: 60
+        tabIndex: 19
+        parent: c_preview
+        binds:
+          visible: ArchivePreview.isKind(shown.value, "image")
+        props:
+          flow: column
+          heightSizing: fill
+          padding: 10
+          widthSizing: fill
+      - id: c_picture
+        type: Image
+        name: picture
+        width: 638
+        height: 40
+        tabIndex: 21
+        parent: c_imagePane
+        binds:
+          ariaLabel: ArchivePreview.name(shown.value)
+          source: ArchivePreview.address(shown.value, "image")
+        props:
+          fit: scale-down
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_soundPane
+        type: Box
+        name: soundPane
+        width: 658
+        height: 60
+        tabIndex: 23
+        parent: c_preview
+        binds:
+          visible: ArchivePreview.isKind(shown.value, "audio")
+        props:
+          flow: column
+          heightSizing: fill
+          justify: center
+          padding: 10
+          widthSizing: fill
+      - id: c_sound
+        type: AudioPlayer
+        name: sound
+        width: 100
+        height: 1
+        tabIndex: 24
+        parent: c_soundPane
+        binds:
+          source: ArchivePreview.address(shown.value, "audio")
+      - id: c_soundControls
+        type: MediaControls
+        name: soundControls
+        width: 638
+        height: 30
+        tabIndex: 25
+        parent: c_soundPane
+        handlers:
+          Download: soundDownload
+        binds:
+          player: sound
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_films
+        type: Repeater
+        name: films
+        width: 658
+        height: 60
+        tabIndex: 26
+        parent: c_preview
+        binds:
+          items: ArchivePreview.films(shown.value)
+          visible: ArchivePreview.isKind(shown.value, "video")
+        props:
+          empty: ""
+          heightSizing: fill
+          padding: 10
+          rowsFill: true
+          widthSizing: fill
+      - id: c_filmRow
+        type: Box
+        name: filmRow
+        x: 0
+        y: 0
+        width: 638
+        height: 200
+        tabIndex: 27
+        parent: c_films
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_film
+        type: VideoPlayer
+        name: film
+        width: 638
+        height: 160
+        tabIndex: 28
+        parent: c_filmRow
+        handlers:
+          Loaded: filmLoaded
+        binds:
+          source: item["url"]
+        props:
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_filmControls
+        type: MediaControls
+        name: filmControls
+        width: 638
+        height: 30
+        tabIndex: 29
+        parent: c_filmRow
+        handlers:
+          Download: filmDownload
+        binds:
+          player: filmPlayer.value
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_pages
+        type: PdfPages
+        name: pages
+        width: 658
+        height: 60
+        tabIndex: 30
+        parent: c_preview
+        handlers:
+          LoadError: pagesFailed
+          PasswordRequest: pagesLocked
+        binds:
+          visible: ArchivePreview.isKind(shown.value, "pdf")
+        props:
+          fit: width
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_words
+        type: TextArea
+        name: words
+        width: 638
+        height: 60
+        tabIndex: 31
+        parent: c_preview
+        binds:
+          value: ArchivePreview.text(shown.value)
+          visible: ArchivePreview.isKind(shown.value, "text")
+        props:
+          ariaLabel: Contents
+          font: default 15px
+          heightSizing: fill
+          margin: 10
+          readOnly: true
+          widthSizing: fill
+      - id: c_noPreview
+        type: Box
+        name: noPreview
+        width: 658
+        height: 60
+        tabIndex: 32
+        parent: c_preview
+        binds:
+          visible: ArchivePreview.isKind(shown.value, "none")
+        props:
+          flow: column
+          foreground: foreground@0.6
+          heightSizing: fill
+          items: center
+          justify: center
+          widthSizing: fill
+      - id: c_noPreviewText
+        type: Text
+        name: noPreviewText
+        width: 300
+        height: 20
+        tabIndex: 33
+        parent: c_noPreview
+        props:
+          text: No preview for this file.
+          widthSizing: hug
+      - id: c_noPreviewSize
+        type: Text
+        name: noPreviewSize
+        width: 300
+        height: 18
+        tabIndex: 34
+        parent: c_noPreview
+        binds:
+          text: ArchivePreview.advice(shown.value)
+        props:
+          font: default 12px
+          widthSizing: hug
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        width: 658
+        height: 26
+        tabIndex: 35
+        parent: c_body
+        props:
+          widthSizing: fill
+      - id: c_status
+        type: Text
+        name: status
+        width: 600
+        height: 20
+        tabIndex: 36
+        parent: c_statusBar
+        binds:
+          text: ArchiveText.status(notice.value, tree.value, cwd.value, selected.value)
+        props:
+          ellipsis: true
+          nowrap: true
+          selectable: true
+          widthSizing: fill
+    tray:
+      - id: t_archiveName
+        kind: Signal
+        name: archiveName
+        type: String
+        value: "\"\""
+      - id: t_tree
+        kind: Signal
+        name: tree
+        type: ArchiveTree or Null
+        value: "null"
+      - id: t_cwd
+        kind: Signal
+        name: cwd
+        type: String
+        value: "\"\""
+      - id: t_back
+        kind: Signal
+        name: visited
+        type: List(of String)
+        value: "[]"
+      - id: t_forward
+        kind: Signal
+        name: ahead
+        type: List(of String)
+        value: "[]"
+      - id: t_selected
+        kind: Signal
+        name: selected
+        type: ArchiveItem or Null
+        value: "null"
+      - id: t_icons
+        kind: Signal
+        name: icons
+        type: Map(of String, String)
+        value: "{}"
+      - id: t_mode
+        kind: Signal
+        name: mode
+        type: String
+        value: "\"Icon view\""
+      - id: t_shown
+        kind: Signal
+        name: shown
+        type: ArchiveShown or Null
+        value: "null"
+      - id: t_notice
+        kind: Signal
+        name: notice
+        type: String or Null
+        value: "null"
+      - id: t_filmPlayer
+        kind: Signal
+        name: filmPlayer
+        type: VideoPlayer or Null
+        value: "null"
+      - id: t_opened
+        kind: Computed
+        name: opened
+        type: Bool
+        formula: tree.value != null
+      - id: t_rows
+        kind: Computed
+        name: rows
+        type: List(of ArchiveItem)
+        formula: ArchiveTree.rows(tree.value, cwd.value)
+    commands:
+      - id: m_back
+        name: back
+        text: Back
+        icon: arrow-left
+        group: Navigate
+        handler: backRun
+        binds:
+          enabled: visited.value.count > 0
+      - id: m_forward
+        name: forward
+        text: Forward
+        icon: arrow-right
+        group: Navigate
+        handler: forwardRun
+        binds:
+          enabled: ahead.value.count > 0
+      - id: m_up
+        name: up
+        text: Up
+        icon: arrow-up
+        group: Navigate
+        handler: upRun
+        binds:
+          enabled: cwd.value != ""
+      - id: m_extract
+        name: extract
+        text: Extract
+        icon: download
+        group: Archive
+        handler: extractRun
+        binds:
+          enabled: opened.value
+      - id: m_view
+        name: view
+        text: View
+        icon: eye
+        group: Archive
+        handler: viewRun
+        binds:
+          enabled: ArchiveTree.isFile(selected.value)
+    toolbar:
+      entries:
+        - back
+        - forward
+        - up
+        - pathField
+        - viewSwitch
+        - extract
+        - view
+    code: |
+      import "gui/address-field" for AddressCompletion, AddressField, AddressFieldInputEvent, AddressFieldNavigateEvent, AddressFieldSubmitEvent
+      import "gui/bars" for Segmented, SegmentedChangeEvent
+      import "gui/commands" for CommandRunEvent
+      import "gui/content" for MediaControls, MediaControlsDownloadEvent, MediaPlayerLoadedEvent, PdfLoadError, PdfPages, PdfPasswordRequest, VideoPlayer
+      import "gui/lists" for ColumnBrowser, ColumnBrowserColumnPressEvent, ColumnBrowserFocusRequestEvent, ColumnBrowserItemPress, DataTable, DataTableRowDblClickEvent, IconGrid, IconGridOpenEvent, IconGridSelectionChangeEvent
+      import "gui/toolbar-item" for ToolbarItem
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent, WindowUnloadEvent
+      import "lib/archive" for Archive, ArchiveReader
+      import "system/dialog" for Dialog
+      import "system/files" for Files
+      import "system/media-save" for MediaSave
+      import "system/prefs" for Prefs
+
+      // One archive in a window of its own. The entries are an ArchiveTree
+      // in the tree cell; the three views, the path, the status and the quick
+      // look are formulas over it and over where the user is (cwd), what they
+      // picked (selected) and what they opened (shown). The handlers only
+      // move those cells. lib/archive does the reading and the writing.
+      class ArchiveWindow is Window {
+        _reader as ArchiveReader or Null
+        _opening as Bool
+        _gone as Bool
+
+        formLoad(e as WindowLoadEvent) {
+          _opening = false
+          _gone = false
+          // A form's toolbar holds its commands; the path and the view switch
+          // are controls, offered to it as toolbar items under the names its
+          // arrangement gives them. Their designed row only stands in for the
+          // toolbar in the designer.
+          this.addToolbarItem(ToolbarItem.new("pathField", "Path").icon("folder").content(pathField))
+          this.addToolbarItem(ToolbarItem.new("viewSwitch", "View As").icon("grid-2x2").content(viewSwitch))
+          toolbarStandIn.visible = false
+          mode.set(ArchiveText.mode(Prefs.get("archiver", "view")))
+          var file = this.document
+          if (file != null) {
+            archiveName.set(file.name)
+            file.onPathChange {|event| archiveName.set(event.path.split("/")[-1]) }
+          }
+          this.onShowingChange {|event|
+            if (event.showing && !_opening) open_()
+          }
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          _gone = true
+          var reader = _reader
+          _reader = null
+          if (reader != null) reader.close()
+        }
+
+        // ── The archive ─────────────────────────────────────────────────
+        open_() {
+          var file = this.document
+          if (file == null) return
+          _opening = true
+          notice.set("Opening…")
+          var error = ArchiveFile.attempt {
+            var opening = Archive.openFile(file.path)
+            // Closed while it opened: nothing else will close the archive.
+            if (_gone) {
+              opening.close()
+            } else {
+              _reader = opening
+            }
+          }
+          if (error == null) error = list_()
+          if (_gone) return
+          if (error == null) {
+            notice.set(null)
+            focusView_()
+            findIcons_()
+            return
+          }
+          // An archive that would not open leaves no empty window behind.
+          if (error != ArchiveFile.noPassword) {
+            Dialog.alert("Can't open \"%(archiveName.value)\" — it may be corrupt or an unsupported format.", {"title": "Archiver"})
+          }
+          this.close()
+        }
+
+        // Reads what is in the archive; null when it could.
+        list_() as String or Null {
+          var reader = _reader
+          if (reader == null) return null
+          return ArchiveFile.unlocked(reader) { tree.set(ArchiveTree.new(reader.entries())) }
+        }
+
+        // The pictures the files carry (a Mac file's, a Windows program's)
+        // take the place of their kind's glyph as they are found.
+        findIcons_() {
+          var reader = _reader
+          if (reader == null) return
+          var archive = tree.value
+          if (archive == null) return
+          var found = {}
+          var fresh = 0
+          for (entry in archive.entries) {
+            if (_gone) return
+            var picture as String or Null = null
+            ArchiveFile.attempt { picture = reader.icon(entry.path) }
+            if (picture == null) continue
+            found[entry.path] = picture
+            fresh = fresh + 1
+            // The first few at once, then in lots: every change redraws.
+            if (fresh >= 16 || found.count <= 4) {
+              icons.set(ArchiveTree.copy(found))
+              fresh = 0
+            }
+          }
+          if (fresh > 0 && !_gone) icons.set(found)
+        }
+
+        // ── Going places ────────────────────────────────────────────────
+        go_(folder as String) {
+          if (folder == cwd.value) return
+          visited.set(visited.value + [cwd.value])
+          ahead.set([])
+          show_(folder)
+        }
+        show_(folder as String) {
+          selected.set(null)
+          cwd.set(folder)
+        }
+        backRun(e as CommandRunEvent) {
+          var stack = visited.value
+          if (stack.isEmpty) return
+          ahead.set([cwd.value] + ahead.value)
+          visited.set(stack.take(stack.count - 1).toList)
+          show_(stack[-1])
+        }
+        forwardRun(e as CommandRunEvent) {
+          var stack = ahead.value
+          if (stack.isEmpty) return
+          visited.set(visited.value + [cwd.value])
+          ahead.set(stack.skip(1).toList)
+          show_(stack[0])
+        }
+        upRun(e as CommandRunEvent) { go_(ArchiveTree.parent(cwd.value)) }
+
+        pathPressed(e as AddressFieldNavigateEvent(of AddressField)) { go_(ArchiveTree.inside(e.address)) }
+        pathTyped(e as AddressFieldInputEvent(of AddressField)) {
+          pathField.completions = ArchiveTree.completions(tree.value, e.text)
+        }
+        // A path that is no folder of the archive goes back to be corrected.
+        pathEntered(e as AddressFieldSubmitEvent(of AddressField)) {
+          var archive = tree.value
+          var folder = ArchiveTree.inside(e.text)
+          if (archive != null && archive.isFolder(folder)) {
+            go_(folder)
+          } else {
+            pathField.edit(e.text)
+          }
+        }
+
+        // ── The three views ─────────────────────────────────────────────
+        viewChanged(e as SegmentedChangeEvent(of Segmented)) {
+          mode.set(e.value)
+          Prefs.set("archiver", "view", e.value)
+          focusView_()
+        }
+        focusView_() {
+          if (mode.value == "List view") {
+            listView.focus()
+          } else if (mode.value == "Column view") {
+            columnView.focus()
+          } else {
+            iconView.focus()
+          }
+        }
+        find_(id as String) as ArchiveItem or Null {
+          var archive = tree.value
+          return archive == null ? null : archive.find(id)
+        }
+        // Into a folder, or a quick look at a file.
+        activate_(item as ArchiveItem or Null) {
+          if (item == null) return
+          if (item["isFolder"]) {
+            go_(item["path"])
+          } else {
+            look_(item)
+          }
+        }
+
+        iconPicked(e as IconGridSelectionChangeEvent(of IconGrid)) {
+          selected.set(e.ids.isEmpty ? null : find_(e.ids[0]))
+        }
+        iconOpened(e as IconGridOpenEvent(of IconGrid)) { activate_(find_(e.id)) }
+        rowOpened(e as DataTableRowDblClickEvent(of DataTable)) { activate_(selected.value) }
+
+        columnItemPressed(e as ColumnBrowserItemPress(of ColumnBrowser)) {
+          var item = find_(e.id)
+          if (e.clickCount > 1) {
+            activate_(item)
+          } else {
+            selected.set(item)
+          }
+        }
+        // A column's empty space backs the pick out to that column's folder.
+        columnPressed(e as ColumnBrowserColumnPressEvent(of ColumnBrowser)) {
+          selected.set(e.column == ArchiveTree.folderId(cwd.value) ? null : find_(e.column))
+        }
+        columnFocused(e as ColumnBrowserFocusRequestEvent(of ColumnBrowser)) { selected.set(find_(e.id)) }
+
+        // ── The quick look ──────────────────────────────────────────────
+        viewRun(e as CommandRunEvent) { activate_(selected.value) }
+        look_(item as ArchiveItem) {
+          var reader = _reader
+          if (reader == null) return
+          var name = item["name"]
+          var kind = ArchivePreview.kindOf(name, item["size"])
+          var next = {"kind": kind, "name": name, "size": item["size"], "url": "", "text": ""}
+          notice.set("Reading %(name)…")
+          var error = ArchiveFile.unlocked(reader) {
+            if (kind == "text") {
+              next["text"] = reader.read(item["path"])
+            } else if (kind == "pdf") {
+              pages.open(reader.read(item["path"]))
+            } else if (kind != "none") {
+              next["url"] = reader.url(item["path"])
+            }
+          }
+          if (_gone) return
+          notice.set(null)
+          if (error == null) {
+            filmPlayer.set(null)
+            shown.set(next)
+            closePreview.focus()
+          } else if (error != ArchiveFile.noPassword) {
+            Dialog.alert("Can't read \"%(name)\" — %(error)", {"title": "Archiver"})
+          }
+        }
+        closePreviewClick(e as PressSample(of Button)) {
+          filmPlayer.set(null)
+          shown.set(null)
+          pages.close()
+          focusView_()
+        }
+        // A PDF can have a password of its own.
+        pagesLocked(e as PdfPasswordRequest(of PdfPages)) {
+          var title = ArchivePreview.name(shown.value)
+          var password = Dialog.prompt(e.retry ? "Wrong password. Try again:" : "This PDF is password-protected. Enter password:", {"title": title, "okLabel": "Unlock", "trim": false})
+          if (password == null) {
+            pages.cancelPassword()
+          } else {
+            pages.password(password)
+          }
+        }
+        pagesFailed(e as PdfLoadError(of PdfPages)) {
+          var pdf = shown.value
+          if (pdf != null) shown.set({"kind": "none", "name": pdf["name"], "size": pdf["size"], "url": "", "text": ""})
+        }
+        // The video player is made with its row, so its controls get it here.
+        filmLoaded(e as MediaPlayerLoadedEvent(of VideoPlayer), item as ArchiveShown) { filmPlayer.set(e.source) }
+        filmDownload(e as MediaControlsDownloadEvent(of MediaControls), item as ArchiveShown) {
+          var player = filmPlayer.value
+          if (player != null) MediaSave.saveMediaSource(player, item["name"])
+        }
+        soundDownload(e as MediaControlsDownloadEvent(of MediaControls)) {
+          MediaSave.saveMediaSource(sound, ArchivePreview.name(shown.value))
+        }
+
+        // ── Extracting ──────────────────────────────────────────────────
+        // The picked file or folder, or everything, into a new folder named
+        // after the archive, so nothing already there is written over.
+        extractRun(e as CommandRunEvent) {
+          var reader = _reader
+          if (reader == null) return
+          var picked = selected.value
+          var parent = Dialog.openFolder({"title": "Extract to folder", "folder": Files.folder("documents"), "okLabel": "Extract Here"})
+          if (parent == null || _gone) return
+          var folder = Files.uniqueName(parent, ArchiveText.withoutExt(archiveName.value))
+          var root = (parent == "/" ? "" : parent) + "/" + folder
+          var error = ArchiveFile.attempt { Files.mkdir(root) }
+          if (error != null) {
+            Dialog.alert("Can't create \"%(folder)\" — %(error).", {"title": "Archiver"})
+            return
+          }
+          var line = ""
+          error = ArchiveFile.unlocked(reader) {
+            var done = reader.extract(root, {"paths": picked == null ? null : [picked["path"]]}) {|progress|
+              notice.set("Extracting… %(progress.done)/%(progress.total)")
+            }
+            line = ArchiveText.extracted(done.extracted, done.failed, root)
+          }
+          if (_gone) return
+          notice.set(error == null ? line : null)
+          if (error != null && error != ArchiveFile.noPassword) {
+            Dialog.alert("Can't extract \"%(archiveName.value)\" — %(error)", {"title": "Archiver"})
+          }
+        }
+      }
+modules:
+  - id: m_archive
+    name: ArchiveModel
+    code: |
+      import "gui/address-field" for AddressCompletion, AddressCrumb
+      import "gui/lists" for ColumnBrowserColumn, ColumnBrowserItem, IconGridFile
+      import "lib/archive" for ArchiveEntry
+      import "std/strings" for Strings
+      import "std/time" for Date
+
+      // One row of a folder in the archive: a file, or a folder with the
+      // size of everything in it. path is where it is inside the archive;
+      // id tells a folder from a file of the same path.
+      record ArchiveItem { id as String, path as String, name as String, isFolder as Bool, size as Num, mtime as Num, glyph as String, kind as String }
+      // What the quick look shows: kind is "text", "image", "audio",
+      // "video", "pdf" or "none"; text and url are "" where they say nothing.
+      record ArchiveShown { kind as String, name as String, size as Num, url as String, text as String }
+
+      // The words: sizes, dates and the status line.
+      class ArchiveText {
+        static size(bytes as Num) as String {
+          if (bytes < 1024) return "%(bytes) B"
+          var units = ["KB", "MB", "GB", "TB"]
+          var n = bytes / 1024
+          var unit = 0
+          while (n >= 1024 && unit < units.count - 1) {
+            n = n / 1024
+            unit = unit + 1
+          }
+          if (n >= 10) return "%(n.round) %(units[unit])"
+          var tenths = (n * 10).round
+          return "%((tenths / 10).floor).%(tenths % 10) %(units[unit])"
+        }
+        static date(ms as Num) as String {
+          if (ms == 0) return ""
+          var d = Date.fromEpoch(ms)
+          return "%(d.year)-%(two_(d.month))-%(two_(d.day)) %(two_(d.hour)):%(two_(d.minute))"
+        }
+        static two_(n as Num) as String { n < 10 ? "0%(n)" : "%(n)" }
+        static count(n as Num, noun as String) as String { "%(n) %(noun)" + (n == 1 ? "" : "s") }
+        // "photos.tar.gz" is "photos.tar".
+        static withoutExt(name as String) as String {
+          var parts = name.split(".")
+          if (parts.count > 1) name = parts[0...-1].join(".")
+          return name == "" ? "archive" : name
+        }
+        static status(notice as String or Null, tree as ArchiveTree or Null, cwd as String, selected as ArchiveItem or Null) as String {
+          if (notice != null) return notice
+          if (tree == null) return ""
+          var folders = 0
+          var rows = tree.at(cwd)
+          for (row in rows) if (row["isFolder"]) folders = folders + 1
+          var line = "%(count(tree.entries.count, "file")) · %(size(tree.size)) total · %(count(folders, "folder")), %(count(rows.count - folders, "file")) here"
+          if (selected == null) return line
+          line = line + "  —  selected: %(selected["name"])"
+          return selected["isFolder"] ? line : line + " (%(size(selected["size"])))"
+        }
+        static extracted(done as Num, failed as Num, folder as String) as String {
+          return "Extracted %(count(done, "file")) to %(folder)" + (failed > 0 ? " (%(failed) failed)" : "")
+        }
+        // The view to start in: the one last chosen, else icons.
+        static mode(saved as Any) as String { saved == "List view" || saved == "Column view" ? saved : "Icon view" }
+      }
+
+      // An archive's flat list of files as folders. A folder's rows are made
+      // once, so a row stays the same object while the archive is open.
+      class ArchiveTree {
+        _entries as List(of ArchiveEntry)
+        _size as Num
+        _folders as Map(of String, List(of ArchiveItem))
+        _items as Map(of String, ArchiveItem)
+
+        construct new(entries as List(of ArchiveEntry)) {
+          _entries = entries
+          _size = 0
+          _folders = {"": []}
+          _items = {}
+          for (entry in entries) {
+            _size = _size + entry.size
+            var folder = ArchiveTree.parent(entry.path)
+            for (above in ArchiveTree.chain(folder)) {
+              if (above != "") folder_(above)["size"] = folder_(above)["size"] + entry.size
+            }
+            add_({"id": "file:" + entry.path, "path": entry.path, "name": entry.name, "isFolder": false,
+              "size": entry.size, "mtime": entry.mtime, "glyph": entry.glyph, "kind": entry.typeName}, folder)
+          }
+          for (folder in _folders.keys.toList) _folders[folder] = ArchiveTree.sorted(_folders[folder])
+        }
+        // The row of the folder at path, made with the first file in it.
+        folder_(path as String) as ArchiveItem {
+          var id = ArchiveTree.folderId(path)
+          var item = _items[id]
+          if (item != null) return item
+          item = {"id": id, "path": path, "name": path.split("/")[-1], "isFolder": true, "size": 0, "mtime": 0,
+            "glyph": "folder", "kind": "Folder"}
+          _folders[path] = []
+          add_(item, ArchiveTree.parent(path))
+          return item
+        }
+        add_(item as ArchiveItem, folder as String) {
+          _items[item["id"]] = item
+          var rows = _folders[folder]
+          if (rows != null) rows.add(item)
+        }
+
+        entries as List(of ArchiveEntry) { _entries }
+        size as Num { _size }
+        // The rows of a folder ("" is the top): its folders, then its files.
+        at(folder as String) as List(of ArchiveItem) {
+          var rows = _folders[folder]
+          return rows == null ? [] : rows
+        }
+        isFolder(path as String) as Bool { _folders.containsKey(path) }
+        find(id as String) as ArchiveItem or Null { _items[id] }
+
+        static rows(tree as ArchiveTree or Null, cwd as String) as List(of ArchiveItem) { tree == null ? [] : tree.at(cwd) }
+        static folderId(path as String) as String { "folder:" + path }
+        static idOf(item as ArchiveItem or Null) as String or Null { item == null ? null : item["id"] }
+        static ids(item as ArchiveItem or Null) as List(of String) { item == null ? [] : [item["id"]] }
+        static isFile(item as ArchiveItem or Null) as Bool { item != null && !item["isFolder"] }
+        static copy(icons as Map(of String, String)) as Map(of String, String) {
+          var next = {}
+          for (entry in icons) next[entry.key] = entry.value
+          return next
+        }
+
+        // Folders first, then by name whatever its case.
+        static sorted(items as List(of ArchiveItem)) as List(of ArchiveItem) {
+          var keyed = items.map {|item| [item["isFolder"] ? 0 : 1, Strings.downcase(item["name"]).codePoints.toList, item] }.toList
+          keyed.sort {|a, b| a[0] < b[0] || (a[0] == b[0] && before_(a[1], b[1])) }
+          return keyed.map {|k| k[2] }.toList
+        }
+        static before_(a as List(of Num), b as List(of Num)) as Bool {
+          for (i in 0...a.count.min(b.count)) {
+            if (a[i] != b[i]) return a[i] < b[i]
+          }
+          return a.count < b.count
+        }
+
+        // "docs/img" is in "docs", which is in "" (the top).
+        static parent(path as String) as String {
+          var parts = path.split("/")
+          return parts.count < 2 ? "" : parts[0...-1].join("/")
+        }
+        // The folders down to a path, the top first: "", "docs", "docs/img".
+        static chain(path as String) as List(of String) {
+          var out = [""]
+          if (path == "") return out
+          var walked = ""
+          for (part in path.split("/")) {
+            walked = walked == "" ? part : walked + "/" + part
+            out.add(walked)
+          }
+          return out
+        }
+        // An address of the path field ("/docs/") as a path in the archive.
+        static inside(address as String) as String {
+          return address.split("/").where {|part| part != "" }.join("/")
+        }
+        static crumbs(name as String, cwd as String) as List(of AddressCrumb) {
+          var out = []
+          for (path in chain(cwd)) {
+            out.add({"label": path == "" ? (name == "" ? "/" : name) : path.split("/")[-1], "address": "/" + path})
+          }
+          return out
+        }
+        // The folders a typed path could go on to.
+        static completions(tree as ArchiveTree or Null, typed as String) as List(of AddressCompletion) {
+          var out = []
+          if (tree == null || !typed.startsWith("/")) return out
+          var parts = typed.split("/")
+          var start = Strings.downcase(parts[-1])
+          for (row in tree.at(inside(parts[0...-1].join("/")))) {
+            if (out.count == 8) break
+            if (row["isFolder"] && Strings.downcase(row["name"]).startsWith(start)) {
+              out.add({"address": "/" + row["path"], "label": row["name"], "icon": "folder"})
+            }
+          }
+          return out
+        }
+
+        static tiles(rows as List(of ArchiveItem), icons as Map(of String, String)) as List(of IconGridFile) {
+          var out = []
+          for (row in rows) {
+            out.add({"id": row["id"], "title": row["name"], "icon": row["glyph"], "picture": icons[row["path"]]})
+          }
+          return out
+        }
+        // The folder shown, every folder between it and the pick, and a
+        // picked folder's own contents.
+        static columns(tree as ArchiveTree or Null, name as String, cwd as String, picked as ArchiveItem or Null, icons as Map(of String, String)) as List(of ColumnBrowserColumn) {
+          if (tree == null) return []
+          var end = cwd
+          if (picked != null) end = picked["isFolder"] ? picked["path"] : parent(picked["path"])
+          var open = chain(end).where {|path| path == cwd || path.startsWith(cwd == "" ? "" : cwd + "/") }.toList
+          if (open.isEmpty) open = [cwd]
+          var out = []
+          for (path in open) {
+            var items = []
+            for (row in tree.at(path)) {
+              items.add({"id": row["id"], "label": row["name"], "branch": row["isFolder"], "icon": row["glyph"], "picture": icons[row["path"]]})
+            }
+            out.add({"id": folderId(path), "label": path == "" ? name : path.split("/")[-1], "items": items})
+          }
+          return out
+        }
+      }
+
+      // The quick look at one file.
+      class ArchivePreview {
+        static images { ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"] }
+        static sounds { ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"] }
+        static films { ["mp4", "webm", "mov", "m4v", "ogv"] }
+        static texts as List(of String) {
+          return ["txt", "md", "markdown", "json", "js", "mjs", "ts", "css", "html", "htm", "xml", "csv", "tsv", "log",
+            "ini", "cfg", "conf", "yml", "yaml", "sh", "py", "rb", "c", "h", "cpp", "java", "sql", "svg", "rs", "go", "toml"]
+        }
+        // How a file is shown. A file of no known kind is shown as text when
+        // it is small, and not at all when it is not.
+        static kindOf(name as String, size as Num) as String {
+          var parts = Strings.downcase(name).split(".")
+          var ext = parts.count > 1 ? parts[-1] : ""
+          if (images.contains(ext)) return "image"
+          if (sounds.contains(ext)) return "audio"
+          if (films.contains(ext)) return "video"
+          if (ext == "pdf") return "pdf"
+          return texts.contains(ext) || size < 256 * 1024 ? "text" : "none"
+        }
+        static isKind(shown as ArchiveShown or Null, kind as String) as Bool { shown != null && shown["kind"] == kind }
+        static name(shown as ArchiveShown or Null) as String { shown == null ? "" : shown["name"] }
+        static text(shown as ArchiveShown or Null) as String { shown == null ? "" : shown["text"] }
+        static address(shown as ArchiveShown or Null, kind as String) as String or Null {
+          return shown != null && shown["kind"] == kind ? shown["url"] : null
+        }
+        static advice(shown as ArchiveShown or Null) as String {
+          return shown == null ? "" : "%(ArchiveText.size(shown["size"])) — use Extract to save it."
+        }
+        // A list of the film shown, or of none: the player is made only for a
+        // film, since not every desktop can show one.
+        static films(shown as ArchiveShown or Null) as List(of ArchiveShown) {
+          return shown != null && shown["kind"] == "video" ? [shown] : []
+        }
+      }
+  - id: m_file
+    name: ArchiveFile
+    code: |
+      import "lib/archive" for Archive, ArchiveExtraction, ArchiveReader
+      import "system/dialog" for Dialog
+      import "system/files" for Files
+      import "system/program" for Program
+
+      // Extract on a file's own menu runs here, with no window.
+      Program.onFileAction {|e|
+        if (e.action == "extract") ArchiveFile.extractBeside(e.path)
+      }
+
+      // Work on an archive that can fail, and the password it may ask for.
+      class ArchiveFile {
+        // What unlocked gives when the user would not give the password.
+        static noPassword { "no password" }
+
+        // Runs work; null when it is done, else why it failed.
+        static attempt(work as Fn()) as String or Null {
+          var fiber = Fiber.new { work.call() }
+          fiber.try()
+          return fiber.error == null ? null : reason_(fiber.error.toString)
+        }
+        // Runs work on an archive. When it needs the password, the user is
+        // asked until one fits (then work runs again) or they give up.
+        static unlocked(reader as ArchiveReader, work as Fn()) as String or Null {
+          while (true) {
+            var fiber = Fiber.new { work.call() }
+            fiber.try()
+            if (fiber.error == null) return null
+            var error = fiber.error.toString
+            if (!error.startsWith("ENCRYPTED")) return reason_(error)
+            if (!unlock_(reader)) return noPassword
+          }
+        }
+        static unlock_(reader as ArchiveReader) as Bool {
+          while (true) {
+            var password = Dialog.prompt("This archive is password-protected. Enter password:", {"title": "Encrypted archive", "okLabel": "Unlock", "trim": false})
+            if (password == null) return false
+            if (attempt { reader.unlock(password) } == null) return true
+            Dialog.alert("Wrong password — try again.", {"title": "Encrypted archive"})
+          }
+        }
+        // An error's message without the code before it ("EROFS: …").
+        static reason_(error as String) as String {
+          var at = error.indexOf(": ")
+          if (at < 1) return error
+          for (c in error[0...at]) if (!"ABCDEFGHIJKLMNOPQRSTUVWXYZ_".contains(c)) return error
+          return error[at + 2..-1]
+        }
+
+        // The archive at path into the folder it is in, with a progress
+        // dialog that can stop it.
+        static extractBeside(path as String) {
+          var name = path.split("/")[-1]
+          var say = Fn.new {|message| Dialog.alert(message, {"title": "Extract"}) }
+          var opened as ArchiveReader or Null = null
+          attempt { opened = Archive.openFile(path) }
+          var reader = opened
+          if (reader == null) {
+            say.call("Can't open \"%(name)\" — it may be corrupt or an unsupported format.")
+            return
+          }
+          var count = 0
+          var error = unlocked(reader) { count = reader.entries().count }
+          if (error == null && count == 0) {
+            say.call("\"%(name)\" is empty — nothing to extract.")
+          } else if (error == null) {
+            var result as ArchiveExtraction or Null = null
+            error = unlocked(reader) { result = beside_(reader, path, name) }
+            var done = result
+            if (error != null && error != noPassword) say.call("Can't extract \"%(name)\" — %(error)")
+            if (done != null && !done.cancelled && done.failed > 0 && done.extracted == 0) say.call("Couldn't extract \"%(name)\".")
+          } else if (error != noPassword) {
+            say.call("Can't read the contents of \"%(name)\".")
+          }
+          reader.close()
+        }
+        static beside_(reader as ArchiveReader, path as String, name as String) as ArchiveExtraction or Null {
+          var progress = Dialog.progress({"title": "Extract", "message": "Extracting “%(name)”…"}) { reader.cancel() }
+          progress.setProgress(0)
+          var result as ArchiveExtraction or Null = null
+          var fiber = Fiber.new {
+            result = reader.extractBeside(path) {|step|
+              progress.setMessage("Extracting “%(name)”…  %(step.done)/%(step.total)")
+              progress.setProgress(step.done / step.total)
+            }
+          }
+          fiber.try()
+          progress.close()
+          if (fiber.error != null) Fiber.abort(fiber.error)
+          return result
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Archiver
+
+      Open, browse, and extract archive files without unpacking them first.
+
+      ## Supported formats
+
+      Archiver reads zip, rar, 7z, tar, gz, bz2, xz, cab, iso, and more. It is the
+      default opener for these files, except `.iso`, which opens as a disc: choose
+      Archiver under **Open With ▸** to look inside one instead.
+
+      ## Browsing an archive
+
+      - Each archive opens in its own window. To open another, choose **Open…**
+        from the Command Palette (click the window title), or double-click one in
+        Filer.
+      - Folders inside the archive work like any other folder — double-click to
+        go in. The path field shows where you are: click a part of it to go back
+        there, use **Back**, **Forward** and **Up**, or click the box at its end
+        to type a path inside the archive.
+      - The three buttons after the path show the files as a list, as icons or in
+        columns.
+      - **View** opens the selected file for a quick look without extracting it:
+        text, pictures, sound, video and PDFs.
+
+      ## Extracting
+
+      - **Extract** writes the selected file or folder to disk, or the whole
+        archive when nothing is selected. It asks for a folder and makes a new one
+        in it, named after the archive.
+      - To unpack an archive where it is, right-click it in Filer or on the
+        desktop and choose **Extract**.
+      - The status bar reports the archive's contents and the current selection.
+tests:
+  - id: t_1
+    name: ArchiverTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun, TestWindow
+      import "system/files" for Files
+      import "lib/archive" for Archive
+
+      class Trip {
+        static path as String { Files.folder("home") + "/Downloads/trip.zip" }
+        static documents as String { Files.folder("documents") }
+        // Four files, 18 bytes: a folder in a folder, and two at the top.
+        static pack() {
+          Fake.archives.add(path, {"plans/map.txt": "north", "plans/old/list.txt": "tent", "Readme.txt": "hello", "cat.png": "meow"})
+        }
+        static tree as ArchiveTree {
+          pack()
+          return ArchiveTree.new(Archive.openFile(path).entries())
+        }
+        // The window of the archive, picked in the Open dialog a launch shows.
+        static open() as TestWindow {
+          Fake.dialogs.answer("open-file", path)
+          return TestRun.start()
+        }
+        static openPacked(view as String) as TestWindow {
+          pack()
+          var form = open()
+          form.select("viewSwitch", view)
+          return form
+        }
+        static names(rows as List(of ArchiveItem)) as List(of String) { rows.map {|row| row["name"] }.toList }
+      }
+
+      Testie.test("The words") {|it|
+        it.should("say sizes the way a person does") {
+          Expect.value(ArchiveText.size(512)).toEqual("512 B")
+          Expect.value(ArchiveText.size(1536)).toEqual("1.5 KB")
+          Expect.value(ArchiveText.size(20 * 1024 * 1024)).toEqual("20 MB")
+        }
+        it.should("name a folder after the archive") {
+          Expect.value(ArchiveText.withoutExt("photos.tar.gz")).toEqual("photos.tar")
+          Expect.value(ArchiveText.withoutExt("photos")).toEqual("photos")
+          Expect.value(ArchiveText.withoutExt(".zip")).toEqual("archive")
+        }
+        it.should("count what was extracted, and what was not") {
+          Expect.value(ArchiveText.extracted(1, 0, "/a")).toEqual("Extracted 1 file to /a")
+          Expect.value(ArchiveText.extracted(3, 2, "/a")).toEqual("Extracted 3 files to /a (2 failed)")
+        }
+      }
+
+      Testie.test("The tree") {|it|
+        it.should("list folders first, then files by name whatever their case") {
+          var tree = Trip.tree
+          Expect.value(Trip.names(tree.at(""))).toEqual(["plans", "cat.png", "Readme.txt"])
+          Expect.value(Trip.names(tree.at("plans"))).toEqual(["old", "map.txt"])
+          Expect.value(Trip.names(tree.at("nowhere"))).toEqual([])
+        }
+        it.should("give a folder the size of everything in it") {
+          var tree = Trip.tree
+          Expect.value(tree.size).toEqual(18)
+          Expect.value(tree.at("")[0]["size"]).toEqual(9)
+        }
+        it.should("walk paths") {
+          Expect.value(ArchiveTree.parent("docs/img")).toEqual("docs")
+          Expect.value(ArchiveTree.parent("docs")).toEqual("")
+          Expect.value(ArchiveTree.chain("docs/img")).toEqual(["", "docs", "docs/img"])
+          Expect.value(ArchiveTree.inside("/docs//img/")).toEqual("docs/img")
+        }
+        it.should("complete a typed path with the folders it could go on to") {
+          var tree = Trip.tree
+          var addresses = Fn.new {|typed| ArchiveTree.completions(tree, typed).map {|c| c["address"] }.toList }
+          Expect.value(addresses.call("/PL")).toEqual(["/plans"])
+          Expect.value(addresses.call("/plans/")).toEqual(["/plans/old"])
+          Expect.value(addresses.call("/cat")).toEqual([])
+          Expect.value(addresses.call("plans")).toEqual([])
+        }
+        it.should("open a column for every folder down to the pick") {
+          var tree = Trip.tree
+          var titles = Fn.new {|cwd, id| ArchiveTree.columns(tree, "trip.zip", cwd, tree.find(id), {}).map {|c| c["label"] }.toList }
+          Expect.value(titles.call("", "file:Readme.txt")).toEqual(["trip.zip"])
+          Expect.value(titles.call("", "folder:plans/old")).toEqual(["trip.zip", "plans", "old"])
+          Expect.value(titles.call("plans", "file:plans/old/list.txt")).toEqual(["plans", "old"])
+        }
+      }
+
+      Testie.test("The quick look") {|it|
+        it.should("choose how to show a file by its name, and a small unknown one as text") {
+          Expect.value(ArchivePreview.kindOf("Cat.PNG", 1)).toEqual("image")
+          Expect.value(ArchivePreview.kindOf("song.mp3", 1)).toEqual("audio")
+          Expect.value(ArchivePreview.kindOf("film.webm", 1)).toEqual("video")
+          Expect.value(ArchivePreview.kindOf("paper.pdf", 1)).toEqual("pdf")
+          Expect.value(ArchivePreview.kindOf("Makefile", 100)).toEqual("text")
+          Expect.value(ArchivePreview.kindOf("disk.bin", 1024 * 1024)).toEqual("none")
+        }
+        it.should("show a file's text, and go back to the files") {
+          var form = Trip.openPacked("List view")
+          Expect.value(form.command("view").isEnabled()).toEqual(false)
+          form.select("listView", "Readme.txt")
+          form.run("view")
+          Expect.value(form["previewName"].text).toEqual("Readme.txt")
+          Expect.value(form["words"].value).toEqual("hello")
+          form.click("closePreview")
+          Expect.value(form["preview"].visible).toEqual(false)
+          Expect.value(form["listView"].enabled).toEqual(true)
+        }
+        it.should("show a picture from the archive") {
+          var form = Trip.openPacked("List view")
+          form.select("listView", "cat.png")
+          form.run("view")
+          Expect.value(form["imagePane"].visible).toEqual(true)
+          Expect.value(form["picture"].source).toEqual("fake-archive:%(Trip.path)/cat.png")
+          Expect.value(form["words"].visible).toEqual(false)
+        }
+      }
+
+      Testie.test("The window") {|it|
+        it.should("open the archive picked at launch, and say what is in it") {
+          Trip.pack()
+          var form = Trip.open()
+          Expect.value(form["status"].text).toEqual("4 files · 18 B total · 1 folder, 2 files here")
+          Expect.value(form["iconView"].visible).toEqual(true)
+          Expect.value(form["opening"].visible).toEqual(false)
+          Expect.value(form.command("up").isEnabled()).toEqual(false)
+        }
+        it.should("go into a folder, and Back, Forward and Up") {
+          var form = Trip.openPacked("List view")
+          form.select("listView", "plans")
+          Expect.value(form["status"].text.endsWith("selected: plans")).toEqual(true)
+          form.doubleClick("listView")
+          Expect.value(form["listView[0].rowName"].text).toEqual("old")
+          form.run("back")
+          Expect.value(form["listView[0].rowName"].text).toEqual("plans")
+          Expect.value(form.command("back").isEnabled()).toEqual(false)
+          form.run("forward")
+          Expect.value(form["listView[1].rowName"].text).toEqual("map.txt")
+          form.run("up")
+          Expect.value(form["listView[0].rowName"].text).toEqual("plans")
+        }
+        it.should("walk the columns with the arrow keys") {
+          var form = Trip.openPacked("Column view")
+          form.click("columnView")
+          form.press("ArrowDown")
+          form.press("ArrowRight")
+          form.press("ArrowRight")
+          Expect.value(form["status"].text.endsWith("selected: list.txt (4 B)")).toEqual(true)
+        }
+        it.should("show the picture a file carries in place of its kind's glyph") {
+          Trip.pack()
+          Fake.archives.icon(Trip.path, "cat.png", "data:image/png;base64,AAAA")
+          var form = Trip.open()
+          form.select("viewSwitch", "List view")
+          Expect.value(form["listView[1].rowPicture"].source).toEqual("data:image/png;base64,AAAA")
+          Expect.value(form["listView[1].rowIcon"].visible).toEqual(false)
+          Expect.value(form["listView[2].rowIcon"].visible).toEqual(true)
+        }
+        it.should("ask for the password until it fits") {
+          var form = Trip.openPacked("List view")
+          Fake.archives.lock(Trip.path, "secret")
+          Fake.dialogs.answer("Enter password", "guess")
+          Fake.dialogs.answer("Enter password", "secret")
+          form.select("listView", "Readme.txt")
+          form.run("view")
+          Expect.value(Fake.dialogs.shown.contains("Wrong password — try again.")).toEqual(true)
+          Expect.value(form["words"].value).toEqual("hello")
+        }
+        it.should("show nothing when the password is not given") {
+          var form = Trip.openPacked("List view")
+          Fake.archives.lock(Trip.path, "secret")
+          Fake.dialogs.answer("Enter password", null)
+          form.select("listView", "Readme.txt")
+          form.run("view")
+          Expect.value(form["preview"].visible).toEqual(false)
+          Expect.value(form["status"].text.endsWith("selected: Readme.txt (5 B)")).toEqual(true)
+        }
+      }
+
+      Testie.test("Extracting") {|it|
+        it.should("write everything into a new folder named after the archive") {
+          Trip.pack()
+          var form = Trip.open()
+          Fake.dialogs.answer("open-folder", Trip.documents)
+          form.run("extract")
+          Expect.value(Fake.files.read(Trip.documents + "/trip/plans/old/list.txt")).toEqual("tent")
+          Expect.value(form["status"].text).toEqual("Extracted 4 files to %(Trip.documents)/trip")
+          // Again: beside the first, never over it.
+          Fake.dialogs.answer("open-folder", Trip.documents)
+          form.run("extract")
+          Expect.value(Fake.files.exists(Trip.documents + "/trip (2)/Readme.txt")).toEqual(true)
+        }
+        it.should("write only what is picked") {
+          var form = Trip.openPacked("List view")
+          form.select("listView", "plans")
+          Fake.dialogs.answer("open-folder", Trip.documents)
+          form.run("extract")
+          Expect.value(form["status"].text).toEqual("Extracted 2 files to %(Trip.documents)/trip")
+          Expect.value(Fake.files.exists(Trip.documents + "/trip/Readme.txt")).toEqual(false)
+        }
+        it.should("unpack beside the archive from a file's own menu") {
+          Trip.pack()
+          ArchiveFile.extractBeside(Trip.path)
+          Expect.value(Fake.files.read(Files.folder("home") + "/Downloads/trip/plans/map.txt")).toEqual("north")
+        }
+        it.should("say so when the file is no archive") {
+          Fake.files.write(Trip.path, "junk")
+          ArchiveFile.extractBeside(Trip.path)
+          Expect.value(Fake.dialogs.shown[-1]).toEqual("Can't read the contents of \"trip.zip\".")
+        }
+      }

@@ -6,7 +6,7 @@
 // Yore's own programs keep the ids they have on every platform (`calc`,
 // `filer`), so what the shell opens by id opens them; any other goes by its
 // desktop file's.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
@@ -211,6 +211,45 @@ export function scopeName(id: string, random: string): string {
   return `app-yore-${escaped}-${random}.scope`;
 }
 
+/** The arguments of a `systemd-run` of release `systemd` that starts `command`
+ *  in a scope of its own, called `unit`. */
+export function scopeArguments(
+  unit: string,
+  description: string,
+  command: readonly string[],
+  systemd: number,
+): string[] {
+  return [
+    "--user",
+    "--scope",
+    "--collect",
+    "--quiet",
+    // A `$` in a file's name is no variable. Releases that would read it as
+    // one have the option; older ones do not know it, and never did.
+    ...(systemd >= 254 ? ["--expand-environment=no"] : []),
+    "--slice=app.slice",
+    `--unit=${unit}`,
+    `--description=${description}`,
+    "--",
+    ...command,
+  ];
+}
+
+const releases = new Map<string, Promise<number>>();
+/** The release of the `systemd-run` at `program`; 0 when it does not say. */
+function systemdRelease(program: string): Promise<number> {
+  let asked = releases.get(program);
+  if (!asked) {
+    asked = new Promise((resolve) => {
+      execFile(program, ["--version"], { timeout: 5000 }, (_error, out) => {
+        resolve(Number(/^systemd (\d+)/.exec(out)?.[1] ?? 0));
+      });
+    });
+    releases.set(program, asked);
+  }
+  return asked;
+}
+
 export function findExecutable(name: string, path: string): string | null {
   if (name.includes("/")) return existsSync(name) ? name : null;
   for (const folder of path.split(":")) {
@@ -322,26 +361,20 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     }
     const token = told || piped ? "" : await options.activationToken();
     const runtime = environment["XDG_RUNTIME_DIR"];
+    const systemdRun =
+      runtime && existsSync(join(runtime, "systemd/private"))
+        ? findExecutable("systemd-run", path)
+        : null;
     // The user's service manager gives the program a scope of its own, so a
     // program that runs away takes nothing else with it.
-    if (
-      runtime &&
-      existsSync(join(runtime, "systemd/private")) &&
-      findExecutable("systemd-run", path)
-    ) {
-      args = [
-        "--user",
-        "--scope",
-        "--collect",
-        "--quiet",
-        "--slice=app.slice",
-        `--unit=${scopeName(entry.id, randomBytes(4).toString("hex"))}`,
-        `--description=${entry.name}`,
-        "--",
-        program,
-        ...args,
-      ];
-      program = "systemd-run";
+    if (systemdRun) {
+      args = scopeArguments(
+        scopeName(entry.id, randomBytes(4).toString("hex")),
+        entry.name,
+        [program, ...args],
+        await systemdRelease(systemdRun),
+      );
+      program = systemdRun;
     }
     return new Promise((resolve, reject) => {
       const child = spawn(program, args, {

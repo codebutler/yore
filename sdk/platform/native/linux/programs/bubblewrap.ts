@@ -2,6 +2,12 @@
 // named in `SandboxOptions` is not there for the program: no file of the
 // user's, no other program, no D-Bus, no X11.
 //
+// Two things it does not offer, since neither can be given alone. Sound: the
+// sound server's socket also records the microphone, shows the streams of
+// other programs and of the screen, and loads modules. The network: in the
+// session's network a program also reaches the abstract sockets of all its
+// services (X11, D-Bus). A program that needs either is not run in here.
+//
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
 import { closeSync, lstatSync, readlinkSync, writeSync } from "node:fs";
@@ -37,10 +43,6 @@ export interface SandboxOptions {
   readonly environment: Readonly<Record<string, string>>;
   /** Its windows. None: it shows none. */
   readonly wayland?: ApartSocket;
-  /** The Internet, and with it every service this computer has for itself. */
-  readonly network?: boolean;
-  /** The sound server's sockets, by which it can also listen to a microphone. */
-  readonly sound?: { readonly runtime: string };
   /** Its processes may look into each other: Wine's have to. */
   readonly traces?: boolean;
 }
@@ -62,11 +64,6 @@ const WAYLAND = "wayland-0";
 const SETTINGS = [
   ...["fonts", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "locale.conf"],
   ...["glvnd", "vulkan", "drirc", "egl", "alternatives"],
-];
-/** And to reach the network. */
-const NETWORK = [
-  ...["resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf", "services", "protocols"],
-  ...["ssl", "ca-certificates", "pki"],
 ];
 /** The graphics card, and the kernel's help for Wine. */
 const DEVICES = [
@@ -111,7 +108,7 @@ export function openSandbox(
   };
   /** The number the program has it under. */
   const give = (file: number) => String(FIRST + files.push(file) - 1);
-  const { wayland, sound, network = false, traces = false } = options;
+  const { wayland, traces = false } = options;
   const environment: Record<string, string> = {
     HOME,
     USER: "user",
@@ -126,16 +123,11 @@ export function openSandbox(
     const hold = wayland && give(wayland.hold);
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
-      ...["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc"],
+      ...["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
       ...["--unshare-uts", "--hostname", "computer", "--unshare-cgroup-try", "--new-session"],
-      ...(network ? [] : ["--unshare-net"]),
       ...["--ro-bind", "/usr", "/usr"],
       ...["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
-      ...[...SETTINGS, ...(network ? NETWORK : [])].flatMap((name) => [
-        "--ro-bind-try",
-        `/etc/${name}`,
-        `/etc/${name}`,
-      ]),
+      ...SETTINGS.flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
       ...["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"],
       ...["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm"],
       ...["--perms", "1777", "--tmpfs", "/tmp"],
@@ -155,9 +147,6 @@ export function openSandbox(
     for (const [path, text] of Object.entries(options.texts ?? {}))
       args.push("--ro-bind-data", give(handed(new TextEncoder().encode(text))), path);
     if (wayland) args.push("--ro-bind", wayland.path, `${RUNTIME}/${WAYLAND}`);
-    if (sound)
-      for (const name of ["pipewire-0", "pulse"])
-        args.push("--ro-bind-try", `${sound.runtime}/${name}`, `${RUNTIME}/${name}`);
     args.push("--clearenv");
     for (const [name, value] of Object.entries(environment)) args.push("--setenv", name, value);
     // Last: what comes before still makes folders.

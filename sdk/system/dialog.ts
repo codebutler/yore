@@ -183,6 +183,12 @@ export interface MessageBoxOptions {
    *  desktop usable (a request that arrived unasked) instead of a screen
    *  modal. It takes no keys: answer it with its buttons or its close box. */
   modal?: boolean;
+  /** For a question that something else than the user's own act opened (a page,
+   *  a script, another computer): the labels of the buttons that agree. They
+   *  are greyed until the dialog has been in front for a second, and again each
+   *  time it comes back to the front, so no click or key meant for something
+   *  else agrees. */
+  agree?: readonly string[];
 }
 
 /**
@@ -216,7 +222,7 @@ export async function messageDialog(
   if (remote) return remote.message(message, opts);
   const { Box, Text, Icon } = await loadToolkit();
   const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
-  const text = new Text(message).preWrap().maxW(420);
+  const text = new Text(message).preWrap().wrapAnywhere().maxW(420);
   const body = new Box().flexRow().items("start").gap(12);
   if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
   body.child(text);
@@ -230,6 +236,7 @@ export async function messageDialog(
     owner: opts.owner,
     signal: opts.signal,
     ...(opts.modal === false ? { modal: false } : {}),
+    ...(opts.agree ? { agree: opts.agree } : {}),
   }).result();
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;

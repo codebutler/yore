@@ -11,6 +11,7 @@ test("pages and SVGs are never at an address of the desktop's origin", async () 
     "application/xml",
     "application/rss+xml",
     "text/xsl",
+    'text/html; title="a, b"',
   ]) {
     expect(urlKind(type)).toBe("page");
     const lease = await createReadUrl(new Blob(["<p>é</p>"], { type }));
@@ -21,7 +22,14 @@ test("pages and SVGs are never at an address of the desktop's origin", async () 
 });
 
 test("pictures, sounds and text keep an object URL and their type", async () => {
-  for (const type of ["image/png", "audio/mpeg", "video/mp4", "text/plain;charset=utf-8"]) {
+  for (const type of [
+    "image/png",
+    "image/vnd.microsoft.icon",
+    "audio/mpeg",
+    "video/mp4",
+    'video/mp4;codecs="avc1.4d401f, mp4a.40.2"',
+    "text/plain;charset=utf-8",
+  ]) {
     const lease = await createReadUrl(new Blob(["x"], { type }));
     expect(lease.url).toStartWith("blob:");
     expect((await fetch(lease.url)).headers.get("content-type")).toBe(type);
@@ -30,7 +38,25 @@ test("pictures, sounds and text keep an object URL and their type", async () => 
 });
 
 test("bytes of no known kind are only bytes", async () => {
-  for (const type of ["", "unknown/unknown", "multipart/related", "text/javascript"]) {
+  for (const type of [
+    "",
+    "unknown/unknown",
+    "multipart/related",
+    "text/javascript",
+    // An office document is none a browser shows, and no page.
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    // A type no browser can read, or could read another way.
+    "image/a b",
+    "image/<",
+    "image/",
+    "image/png,x",
+    "image/png,text/html",
+    "image/png;,text/html",
+    "image/png;x=a,text/html",
+    "video/x y",
+    "image/svg-xml",
+  ]) {
+    expect(urlKind(type)).toBe("unknown");
     let made = "";
     await createReadUrl(new Blob(["<p>"], { type }), (blob) => {
       made = blob.type;

@@ -6,18 +6,27 @@
 // is a page.
 import type { FileContentUrl } from "./file-content.ts";
 
+/** A type a browser can read, whole: `kind/name` and parameters. Of any other
+ *  it would look at the bytes instead, and could find a page in them. */
+const VALID =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*(?:\s*;\s*[\w!#$&^.+-]+=(?:[\w!#$&^.+-]+|"[^"\\]*"))*\s*;?\s*$/;
 /** Kinds a browser never runs scripts of. Never add SVG, HTML or XML. */
 const PASSIVE =
-  /^(?:(?:image|audio|video|font)\/[^;]+|text\/(?:plain|css|csv|markdown)|application\/(?:json|octet-stream|pdf|wasm|zip))$/;
-const PAGE = /html|xml|xsl|svg/;
+  /^(?:(?:image|audio|video|font)\/.+|text\/(?:plain|css|csv|markdown)|application\/(?:json|octet-stream|pdf|wasm|zip))$/;
+/** Kinds a browser shows as a page; an office document is not one, though its
+ *  name has "xml" in it. */
+const PAGE = /\/(?:.*[+.])?(?:x?html|xml|xslt?|svg)$/;
+const PAGE_LIKE = /html|xml|xsl|svg/;
 
 export type UrlKind = "passive" | "page" | "unknown";
 
 /** What a type says of the bytes, parameters and case aside. */
 export function urlKind(type: string): UrlKind {
-  const essence = (type.split(";", 1)[0] ?? "").trim().toLowerCase();
+  const whole = type.trim().toLowerCase();
+  if (!VALID.test(whole)) return "unknown";
+  const essence = (whole.split(";", 1)[0] ?? "").trim();
   if (PAGE.test(essence)) return "page";
-  return PASSIVE.test(essence) ? "passive" : "unknown";
+  return PASSIVE.test(essence) && !PAGE_LIKE.test(essence) ? "passive" : "unknown";
 }
 
 async function dataUrl(blob: Blob): Promise<string> {
@@ -25,7 +34,9 @@ async function dataUrl(blob: Blob): Promise<string> {
   const pieces: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 32768)
     pieces.push(String.fromCharCode(...bytes.subarray(offset, offset + 32768)));
-  return `data:${blob.type};base64,${btoa(pieces.join(""))}`;
+  // A comma would end the type.
+  const type = blob.type.includes(",") ? blob.type.split(";", 1).join("") : blob.type;
+  return `data:${type};base64,${btoa(pieces.join(""))}`;
 }
 
 function objectUrl(blob: Blob): FileContentUrl {
@@ -39,7 +50,9 @@ function objectUrl(blob: Blob): FileContentUrl {
 }
 
 /** A URL for `blob`; `create` makes the ones that are object URLs, before this
- *  returns. Only a page's takes time. */
+ *  returns. Only a page's takes time: a promise is not to be kept for the next
+ *  read, since the file may be written meanwhile, and holds nothing to
+ *  release. */
 export function createReadUrl(
   blob: Blob,
   create: (blob: Blob) => FileContentUrl = objectUrl,

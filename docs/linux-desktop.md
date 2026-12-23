@@ -190,6 +190,50 @@ give a name no desktop file has. Such a window is taken for that of the program
 that is starting, when there is only one: it has its icon, and the keyboard
 unless the user went on to something else.
 
+## Keys
+
+A turn of the desktop's loop also draws and runs JavaScript, and on a busy
+computer one lasts a second and more. So that a key pressed once is typed once
+all the same:
+
+- **The devices are read on a thread of their own** (`display/devices.rs`),
+  with the kernel's times. What they did waits for the loop in a queue
+  (`display/heard.rs`) that never leaves out a key, a button or a finger;
+  movement that waits adds up. The kernel itself keeps some twenty keys.
+- **A release does not wait for the loop** (`keys.rs`). A program that repeats
+  keys itself does so 400 ms after the press it heard, until it hears the
+  release, so the thread tells whoever holds a key that it is up: the focused
+  program, and the input method. The loop then finds that done. A press that
+  the loop only gets to once the key is up is followed by its release at once.
+  Modifiers, and everything a key opens, stay with the loop, in order.
+- **The desktop repeats a key where a program lets it.** The seat is version
+  10: a `wl_keyboard` that knows that version is told a rate of 0 and hears
+  `repeated`. Older ones are told 400 ms and 30 a second. This
+  follows KWin, Mutter and Smithay (which COSMIC builds on); wlroots has no
+  `repeated` yet. The early release is ours alone: their loops are short.
+
+| Who | Its keyboard's version | Repeats |
+| --- | --- | --- |
+| Yore's apps (SDL 3), Qt 6.12, GTK 4 | 10, where they were built with it | the desktop |
+| GTK 3, Firefox | 5 | itself, after asking the desktop whether it still answers |
+| foot | 8 | itself, by a timer alone |
+| X11 programs (`xwayland-satellite`) | 8 | Xwayland |
+| Fcitx | the input method's own | itself, as a release and a press for its program |
+
+An input method has every key first. The desktop never says `repeated` to it
+(its protocol has no such word); a key it gives back is its program's until the
+user's own key is up, however late the method says so. Every time a program is
+told is on one clock (`CLOCK_MONOTONIC`): SDL reckons from them how long a key
+was held.
+
+A held key stops at its release, when another window or a layer gets the
+keyboard, and when the screen locks.
+
+What this cannot do: with the whole process stopped, nobody reads the devices.
+A person's typing is kept by the kernel for a second or two then, but an older
+program goes on repeating the key that was down. The thread has the priority of
+any other, too: a computer that gives it no time for 400 ms may repeat a letter.
+
 ## Try it
 
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):
@@ -216,6 +260,22 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 `YORE_LINUX_SSH_PORT=2224` points `vm-ssh.sh` at it. The guest's driver there is
 Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs. The desktop follows the
 window's size: `spice-vdagent` in the guest lets UTM ask for one.
+
+A copy of a disk that has been used is the same person: its first session made
+the YoreNet key (`~/.local/share/yore/apps/identity.sqlite3`), the mail and the
+settings, and two machines with one key are one person on YoreNet, with
+messages for either. So make a disk for somebody else from `build-image.sh`,
+which has no session's files, and copy it before its first start. For a disk
+that was started, with nobody logged in (`sudo systemctl stop greetd`):
+
+```sh
+sudo rm -rf ~yore/.local/share/yore ~yore/.config/yore ~yore/.local/state/yore
+sudo rm -f /etc/ssh/ssh_host_* && sudo truncate -s 0 /etc/machine-id
+```
+
+The next session makes new ones. To give a machine a key of its own and keep
+everything else, move `identity.sqlite3` and its `-wal` and `-shm` away while
+nobody is logged in.
 
 The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
 browser too. A screen's scale comes from the density it reports, or from the
@@ -256,6 +316,13 @@ Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
 partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
+`YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
+on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
+
+`scripts/native/linux/check-keys.py`, run as root on a machine with the desktop,
+types in programs on a keyboard of its own while the computer is busy
+(`--busy 6`) or the desktop stands still (`--freeze 1200`), and compares what
+they saved with what was typed.
 
 ## Not there yet
 

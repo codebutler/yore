@@ -494,6 +494,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       path: req.path,
       method: req.method,
       query: req.query,
+      search: req.search,
       post,
       auth,
       host: effectiveHost,

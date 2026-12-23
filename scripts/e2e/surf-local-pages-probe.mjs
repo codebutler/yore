@@ -432,6 +432,11 @@ try {
       got.every((name) => [...SHOWN, "storage"].includes(name)),
       got,
     );
+    // So it has no service worker, which would outlive the page.
+    check(
+      "and it is not a secure context",
+      guest("document.defaultView.isSecureContext") === false,
+    );
   });
   await step("a local page", async () => {
     const { origin, got } = await attemptsOf(`${DOCUMENTS}/attempts.html`);

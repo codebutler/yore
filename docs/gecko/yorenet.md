@@ -38,8 +38,13 @@ it in its own viewer or, as this build does, offers to save it.
 
 Surf asks for every file at `local.`. Each host sends a request for what belongs to
 the other there, so links, pictures, styles and scripts lead from one to the
-other. A page of the site shows a file outside of it and cannot read it, and
-`site.` does not look whether that file exists.
+other, with the query as it was written. A page of the site shows a file outside of
+it and cannot read it. `site.` says nothing of that file; that it is there the page
+can tell, since it can show it.
+
+A Yore alias in the site leads to where the file is, so to `local.` when that is
+outside. On a disk of real files a symbolic link in the site is part of the site,
+as with other web servers.
 
 For a page at `local.`:
 

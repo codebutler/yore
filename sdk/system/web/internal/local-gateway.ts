@@ -66,6 +66,8 @@ export async function serveLocalFileRequest(opts: {
   path: string;
   method: string;
   query?: Record<string, string>;
+  /** The query as it was written: it is sent on as it is. */
+  search?: string;
   post?: Record<string, string>;
   auth?: PostSignature;
   /** The Host header that matched this gateway (`local.<zone>` or
@@ -94,12 +96,12 @@ export async function serveLocalFileRequest(opts: {
   /** The other host, where `path` is. */
   const elsewhere = (path: string): LocalFileResponse => {
     if (method === "POST") return { status: 403, body: "Forbidden" };
-    const query = new URLSearchParams(opts.query).toString();
     const address = path.split("/").map(encodeURIComponent).join("/");
-    const location = `//${otherLocalHost(opts.host)}${address}${query && `?${query}`}`;
+    const location = `//${otherLocalHost(opts.host)}${address}${opts.search ? `?${opts.search}` : ""}`;
     return { status: 307, headers: { location }, body: "" };
   };
-  // Not looked up: a page of the site learns of no other file whether it is there.
+  // Not looked up, and nothing is said of it here. What a page can show, the
+  // other host answers, so it can still tell that such a file is there.
   if (atSite && !isOfOwnSite(`${vfsPath}/`)) return elsewhere(vfsPath);
   let entry: FileEntry | null = null;
   try {

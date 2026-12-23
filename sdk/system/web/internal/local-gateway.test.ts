@@ -332,11 +332,14 @@ test("each host has its own files and sends the rest to the other", async () => 
     );
     const asked = await serveLocalFileRequest({
       path: "/home/Site/a%20%26%20b.html",
-      query: { q: "1 & 2" },
+      query: { q: "2", flag: "" },
+      search: "flag&q=1&q=%22",
       method: "HEAD",
       host: `${LOCAL}:80`,
     });
-    expect(asked.headers?.["location"]).toBe(`//${SITE}:80/home/Site/a%20%26%20b.html?q=1+%26+2`);
+    expect(asked.headers?.["location"]).toBe(
+      `//${SITE}:80/home/Site/a%20%26%20b.html?flag&q=1&q=%22`,
+    );
     expect((await get("/home/Site", SITE)).body).toContain("home");
 
     // The site's host has no other file, says nothing of one, and does not look.

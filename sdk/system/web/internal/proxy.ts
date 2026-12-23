@@ -49,7 +49,7 @@ import { askForSite, shownAddress } from "./ask.ts";
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";
 import { signPost } from "../post-signature.ts";
-import { PAGE_FAILED, SITE_UNREACHABLE } from "../protocol.ts";
+import { PAGE_FAILED, SITE_OLD, SITE_UNPROVEN, SITE_UNREACHABLE } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** The Host without its port and the dot that may end a full name. */
@@ -333,6 +333,8 @@ const PAGE_ERRORS: Record<string, { status: number; body: string }> = {
   ENOENT: { status: 404, body: "This site has no such page." },
   ETIMEDOUT: { status: 504, body: "The computer this site is on did not answer in time." },
   EOFFLINE: { status: 503, body: SITE_UNREACHABLE },
+  EOLD: { status: 503, body: SITE_OLD },
+  EUNPROVEN: { status: 503, body: SITE_UNPROVEN },
   EDISABLED: { status: 503, body: "This site is switched off." },
   EAUTH: { status: 403, body: "This site did not accept the form's signature." },
 };
@@ -462,13 +464,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
-  // Checked before peer-key / directory routing so the reserved label never
-  // falls through as an unknown Host.
-  if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875), and
+  // http://site.<zone>/… for the user's own site. Checked before peer-key /
+  // directory routing so the reserved labels never fall through as an unknown
+  // Host.
+  if (effectiveHost && matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
       neighbor ||
-      !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
+      !answersLocalRequest(effectiveHost, {
         method: req.method,
         path: req.path,
         origin: req.headers.origin,
@@ -493,6 +496,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       path: req.path,
       method: req.method,
       query: req.query,
+      search: req.search,
       post,
       auth,
       host: effectiveHost,

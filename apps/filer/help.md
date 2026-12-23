@@ -36,6 +36,15 @@ its folder says so and offers the one thing to do next:
 | … needs you to sign in (Sign In…) | It asked for a name and password               |
 | … could not be reached (Try Again) | It did not answer; the reason is shown below |
 | … is not sharing anything        | Connected, but it offers no volumes            |
+| …: Needs a newer Yore            | Its Yore cannot prove yet whose computer it is |
+| …: Unverified                    | It did not prove whose computer it is          |
+
+A YoreNet peer proves whose computer it is before Filer opens it, so that a
+name in this list is not enough to pass for a friend's computer. One that has
+not is listed with the start of its key behind its name, and nothing is sent to
+it. If it **needs a newer Yore**, update it there, or reload Yore if it runs in a
+browser, and press **Try Again** here. If it stays **Unverified**, ask the person
+whose computer it is meant to be before you trust it.
 
 ### Signing in
 

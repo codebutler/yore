@@ -7897,11 +7897,11 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 
-A verified host advertisement formatted for a picker list.
+A host advertisement formatted for a picker list.
 
-- `key` — `key as String`. The verified public key used to connect to this desktop.
+- `key` — `key as String`. The public key used to connect to this desktop.
 - `name` — `name as String`. The host's advertised display name.
-- `detail` — `detail as String`. A short key hint shown alongside the display name.
+- `detail` — `detail as String`. A short key hint shown alongside the display name, or why this desktop cannot be used: it needs a newer Yore, or did not prove its key.
 
 ## RemoteDesktopDiscoveryHostsEvent (value, import "net/remote-desktop-client")
 

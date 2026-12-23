@@ -7,7 +7,8 @@
 //
 // Engine URLs (what Necko fetches over Module.tcpTransport → hostConnect):
 //   http://<name>-<32hex>.<32hex>.<zone>/<path>   yore, via the net-web gateway
-//   http://local.<zone>/<vfs-path>                file, via the file:// gateway
+//   http://local.<zone>/<vfs-path>                file, via the file:// gateway,
+//   http://site.<zone>/<vfs-path>                 which sends the user's own site here
 //   http(s)://…                                   identity
 //
 // Leaf module — no vnet registry, no roster, no DOM. Callers pass `zone` and
@@ -19,7 +20,7 @@ import {
   normalizePubkeyHex,
 } from "../../system/vnet/internal/yore6-addr.ts";
 import { sanitizeDnsLabel } from "../../system/vnet/internal/proxy/dns.ts";
-import { LOCAL_FILE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
+import { LOCAL_FILE_LABEL, OWN_SITE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
 import { requiredItem } from "../../std/array.ts";
 
 /** Reserved host label for the file:// gateway under a proxy DNS zone. */
@@ -149,7 +150,7 @@ export function fromEngineUrl(engineUrl: string, zones: string[]): ReverseUrl {
   const zoneList = zones.map(normalizeZone).filter(Boolean);
 
   for (const zone of zoneList) {
-    if (host === `${LOCAL_FILE_HOST}.${zone}`) {
+    if (host === `${LOCAL_FILE_HOST}.${zone}` || host === `${OWN_SITE_LABEL}.${zone}`) {
       return { kind: "file", url: "file://" + (path.startsWith("/") ? path : "/" + path), path };
     }
   }

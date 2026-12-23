@@ -53,6 +53,7 @@ export async function askPeer(policy: PeerPolicy, request: PeerRequest): Promise
       // The first is the primary, at the right; the rest go left to right before
       // it, so the refusals sit away from it: Block, Deny, Always Allow, Allow Once.
       buttons: [ALLOW_ONCE, BLOCK, deny, ALWAYS_ALLOW],
+      agree: [ALLOW_ONCE, ALWAYS_ALLOW],
       modal: false,
       ...(request.signal ? { signal: request.signal } : {}),
     },

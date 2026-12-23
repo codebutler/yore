@@ -1271,11 +1271,17 @@ export async function startNativeDesktop(options: {
       ? { path: options.library }
       : nativeRtcLibrary(repository, options.rtcLibrary);
     let peerConnection: typeof RTCPeerConnection | null = null;
+    let missing = "path" in rtc ? "" : rtc.unavailable;
     if ("path" in rtc)
-      peerConnection = (
-        await import("../../sdk/platform/native/rtc/peer-connection.ts")
-      ).nativePeerConnectionClass(rtc.path);
-    else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+      try {
+        peerConnection = (
+          await import("../../sdk/platform/native/rtc/peer-connection.ts")
+        ).nativePeerConnectionClass(rtc.path);
+      } catch (error) {
+        // An executable linked before the library had all this needs.
+        missing = error instanceof Error ? error.message : String(error);
+      }
+    if (missing) console.warn(`[native-rtc] YoreNet is unavailable: ${missing}`);
     cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(

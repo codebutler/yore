@@ -892,7 +892,7 @@ export class SkiaPainter {
     const grid = this.#grid(canvas);
     const line = (left: number, top: number, right: number, bottom: number) => {
       const box = { left, top, right, bottom, width: right - left, height: bottom - top };
-      canvas.drawRect(this.#rect(grid?.rect(box) ?? box), paint);
+      canvas.drawRect(this.#rect(grid?.stroke(box) ?? box), paint);
     };
     if (!(lines.spacing > 0)) throw new Error("grid lines need a positive spacing");
     const origin = paddingBoxRect(rect, style);
@@ -947,7 +947,7 @@ export class SkiaPainter {
       for (; y < rect.bottom; y += pitch)
         if (y + 1 > rect.top) {
           const line = { ...rect, top: y, bottom: y + 1, height: 1 };
-          canvas.drawRect(this.#rect(grid?.rect(line) ?? line), paint);
+          canvas.drawRect(this.#rect(grid?.stroke(line) ?? line), paint);
         }
     } finally {
       canvas.restore();

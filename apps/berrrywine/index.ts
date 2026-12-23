@@ -22,12 +22,7 @@ import { DOSBox } from "../../sdk/system/scripting/clients.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
-import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
-import {
-  chooseDocument,
-  noteDocumentRecent,
-  type DocumentCfg,
-} from "../../sdk/system/documents.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import * as files from "../../sdk/system/files.ts";
 import type { EmulatedAccess } from "../../sdk/system/emulated.ts";
 import { buildWineView } from "./view.ts";
@@ -36,34 +31,14 @@ import { wineInstanceToken, type WineDriver, type WineBootInput } from "./wine-c
 import type { WineLaunchSetup } from "./worker/protocol.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
-import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
-import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS, withLocalExtraFiles } from "./catalog-local.ts";
-import {
-  installDemo,
-  isInstalled,
-  removeDemo,
-  exePath,
-  demoDlls,
-  demoSetup,
-  demoBaseUrl,
-  isCatalogCode,
-} from "./demos-store.ts";
+import { createCatalog } from "./catalog-window.ts";
+import { demoDlls, demoSetup, demoBaseUrl, isCatalogCode } from "./demos-store.ts";
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
-import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 import { entryName, mayStart, type WineEntry } from "./may-start.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
-
-/** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
- *  shows up near the top of the category rail. Upstream entries carry any files
- *  the desktop adds to them (Winamp's MIDI plug-in). */
-const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS.map(withLocalExtraFiles)];
-const ALL_DEMO_GROUPS: string[] = [
-  ...WINE_LOCAL_DEMO_GROUPS,
-  ...WINE_DEMO_GROUPS.filter((g) => !WINE_LOCAL_DEMO_GROUPS.includes(g)),
-];
 
 export interface WineLaunchOptions {
   /** Extra command line (e.g. "/s" for screensavers — defaulted for .scr). */
@@ -132,7 +107,6 @@ export function create() {
     }
     if (onSettled) completion.then(onSettled, onSettled);
   }
-  const catalogViews = new Set<DemosViewHandle>();
 
   /** Whether it was started: not when it cannot be, or the user said no. */
   async function openExeEntry(entry: WineEntry, opts: WineLaunchOptions): Promise<boolean> {
@@ -322,152 +296,21 @@ export function create() {
     return true;
   }
 
-  // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
-  // The desktop's document dialog: programs only, with the programs run
-  // lately on its Recent tab.
-  const programs: DocumentCfg = {
-    app: "berrrywine",
-    appLabel: "Berrrywine",
-    fileIcon: "px-wine",
-    canCreate: false,
-    fileAccept: ".exe,.scr",
-    get startFolder() {
-      return files.folder("home");
-    },
-    open: async (path) => {
-      const entry = (await files.stat(path)) as WineEntry | null;
-      if (!entry) return;
-      noteDocumentRecent(programs, path);
+  const catalog = createCatalog({
+    open: async (entry) => {
       await openExeEntry(entry, {});
     },
-  };
-  async function openLocal(from: Window | null): Promise<void> {
-    await chooseDocument(programs, { parent: from });
-  }
-
-  // ── Catalog window (the app's main window) ───────────────────────────────
-  let busy = false;
-
-  async function scanRows(): Promise<DemoRow[]> {
-    return Promise.all(
-      ALL_DEMOS.map(async (demo) => ({ demo, installed: await isInstalled(demo) })),
-    );
-  }
-
-  async function refreshCatalog(view: DemosViewHandle): Promise<void> {
-    const rows = await scanRows();
-    view.handle.setRows(rows);
-    const installed = rows.filter((r) => r.installed).length;
-    view.handle.setStatus(
-      `${String(rows.length)} programs · ${String(installed)} installed — double-click to run, or Open…`,
-    );
-  }
-
-  async function runDemo(
-    view: DemosViewHandle,
-    demo: WineDemo,
-    from: Window | null,
-  ): Promise<void> {
-    if (busy) return;
-    busy = true;
-    try {
-      if (!(await isInstalled(demo))) {
-        view.handle.setStatus(`Downloading ${demo.label}…`);
-        view.handle.setProgress(0);
-        await installDemo(demo, ({ done, total, label }) => {
-          view.handle.setProgress(Math.round((done / total) * 100));
-          view.handle.setStatus(
-            `Downloading ${demo.label} — ${label} (${String(done)}/${String(total)})`,
-          );
-        });
-        await refreshCatalog(view);
-      } else {
-        // An install predating a catalog change is missing whatever the entry
-        // gained since (new data files, or a corrected guest layout — Comic
-        // Chat's ComicArt tree used to install flat). isInstalled() only proves
-        // the exe is there, so top up the rest: installDemo skips every file
-        // already present, making this a no-op for an up-to-date install.
-        // Best-effort — a straggler must not block launching what IS installed.
-        await installDemo(demo).catch(() => {});
-      }
-      view.handle.setStatus(`Launching ${demo.label}…`);
-      const entry = (await files.stat(exePath(demo))) as WineEntry | null;
-      if (!entry) throw new Error("installed file vanished");
-      const started = await openExeEntry(entry, {
+    start: (demo, entry) =>
+      openExeEntry(entry, {
         args: demo.args,
         winver: demo.winver,
         dlls: demoDlls(demo),
         setup: demoSetup(demo),
-      });
-      view.handle.setStatus(started ? `Launched ${demo.label}` : `${demo.label} was not started`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      view.handle.setStatus(`Failed: ${msg}`);
-      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, {
-        parent: from,
-        title: "Berrrywine",
-      });
-    } finally {
-      view.handle.setProgress(null);
-      busy = false;
-    }
-  }
-
-  async function removeDemoFlow(
-    view: DemosViewHandle,
-    demo: WineDemo,
-    from: Window | null,
-  ): Promise<void> {
-    const ok = await confirmDialog(`Move “${demo.label}” to the Trash?`, {
-      parent: from,
-      title: "Berrrywine",
-      okLabel: "Remove",
-    });
-    if (!ok) return;
-    await removeDemo(demo).catch(() => {});
-    await refreshCatalog(view);
-  }
-
-  // Singleton catalog window (fixed instanceKey — mountWindow's cache dedups
-  // concurrent opens and returns the existing window on re-launch).
-  async function showCatalog(): Promise<void> {
-    const { win, value } = await mountToolkitInstanceWindow<DemosViewHandle>(
-      {
-        app: "berrrywine",
-        instanceKey: "berrrywine:catalog",
-        title: "Berrrywine",
-        label: "Berrrywine",
-        minimized: true,
-        width: 680,
-        height: 460,
-        minWidth: 480,
-        minHeight: 300,
-      },
-      (window) => {
-        window.title("Berrrywine");
-        let viewRef: DemosViewHandle | undefined;
-        function catalogView(): DemosViewHandle {
-          if (!viewRef) throw new Error("Wine catalog is not initialized");
-          return viewRef;
-        }
-        const view = buildDemosView(window, {
-          groups: ALL_DEMO_GROUPS,
-          onRun: (demo) => runDemo(catalogView(), demo, window),
-          onRemove: (demo) => removeDemoFlow(catalogView(), demo, window),
-          onOpen: () => openLocal(window),
-        });
-        viewRef = view;
-        return view;
-      },
-    );
-    catalogViews.add(value);
-    win.onUnload(() => {
-      catalogViews.delete(value);
-      value.dispose();
-    });
-    showWindowGroup(win);
-    retirement.own(refreshCatalog(value));
-  }
+      }),
+    own: (work) => {
+      retirement.own(work);
+    },
+  });
 
   function hide(): void {
     for (const w of getAllInstanceWindows("berrrywine")) hideWindowGroup(w);
@@ -478,7 +321,7 @@ export function create() {
   }
 
   return {
-    show: showCatalog,
+    show: catalog.show,
     hide,
     isVisible,
     openFile: async (entry: WineEntry): Promise<void> => {
@@ -499,8 +342,7 @@ export function create() {
       try {
         for (const driver of drivers) ownShutdown(driver);
         drivers.clear();
-        for (const view of catalogViews) view.dispose();
-        catalogViews.clear();
+        catalog.dispose();
       } catch (error) {
         failed = true;
         primary = error;

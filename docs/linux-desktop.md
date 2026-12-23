@@ -134,7 +134,8 @@ open "$(scripts/native/linux/build-utm.sh)"   # then the play button
 ```
 
 `YORE_LINUX_SSH_PORT=2224` points `vm-ssh.sh` at it. The guest's driver there is
-Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs.
+Mesa's `virgl`, and programs hand the desktop their pictures as dma-bufs. The desktop follows the
+window's size: `spice-vdagent` in the guest lets UTM ask for one.
 
 The UI's pixel font is sharp at two pixels to one, and soft at one to one, in a
 browser too. A screen's scale comes from the density it reports, or from the

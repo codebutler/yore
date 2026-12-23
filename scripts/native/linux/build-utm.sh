@@ -6,8 +6,9 @@
 # (https://mac.getutm.app). Then:
 #   open "<the machine>"      and press the play button
 #   ssh -p 2224 yore@127.0.0.1 (password: yore); $YORE_UTM_SSH_PORT, another
-# The desktop is WIDTH x HEIGHT (1440 x 900), drawn with SCALE (2) pixels to each
-# of its own, as a Retina display has; the window shows them one to one. SCALE=1
+# The desktop starts at WIDTH x HEIGHT (1440 x 900) and follows the window's size
+# (spice-vdagent in the guest). It is drawn with SCALE (2) pixels to each of its
+# own, as a Retina display has, and shown one to one. SCALE=1
 # asks a quarter as much of the GPU and blurs the text on such a display.
 set -euo pipefail
 vm="${YORE_LINUX_VM:-$HOME/Library/Caches/Yore Native/linux/vm}"
@@ -26,7 +27,7 @@ import os, plistlib, random, uuid
 
 env = os.environ.get
 scale = int(env("SCALE", "2"))
-size = f'{int(env("WIDTH", "1440")) * scale}x{int(env("HEIGHT", "900")) * scale}'
+width, height = int(env("WIDTH", "1440")) * scale, int(env("HEIGHT", "900")) * scale
 
 def drive(name, kind, interface):
     return {"Identifier": str(uuid.uuid4()).upper(), "ImageName": name, "ImageType": kind,
@@ -46,11 +47,16 @@ config = {
              "PS2Controller": False,
              "AdditionalArguments": [
                  '-append "root=/dev/vda rw console=ttyAMA0 console=tty0 vt.default_utf8=1 '
-                 f'quiet loglevel=3 video=Virtual-1:{size} yore.scale={scale}"']},
+                 f'quiet loglevel=3 yore.scale={scale}"',
+                 f"-global virtio-gpu-device.xres={width}",
+                 f"-global virtio-gpu-device.yres={height}",
+                 # The agent would place the pointer by Xwayland's size, not the
+                 # screen's: the tablet keeps it.
+                 "-spice agent-mouse=off"]},
     "Input": {"UsbBusSupport": "3.0", "UsbSharing": False, "MaximumUsbShare": 3},
     "Sharing": {"DirectoryShareMode": "None", "DirectoryShareReadOnly": False,
                 "ClipboardSharing": False},
-    "Display": [{"Hardware": "virtio-gpu-gl-pci", "DynamicResolution": False,
+    "Display": [{"Hardware": "virtio-gpu-gl-pci", "DynamicResolution": True,
                  "NativeResolution": scale > 1, "UpscalingFilter": "Linear",
                  "DownscalingFilter": "Linear"}],
     "Drive": [drive("root.img", "Disk", "VirtIO"), drive("Image", "LinuxKernel", "None"),

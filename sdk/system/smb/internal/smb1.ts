@@ -423,6 +423,8 @@ export function buildSmb1SessionSetupRequest(opts: {
   readonly ansiPassword?: Uint8Array;
   readonly unicodePassword?: Uint8Array;
   readonly unicode?: boolean;
+  /** Later requests may carry Unicode names, whatever this one's strings are. */
+  readonly unicodeNames?: boolean;
 }): Uint8Array {
   const unicode = opts.unicode ?? false;
   const ansiPw = opts.ansiPassword ?? new Uint8Array(0);
@@ -435,7 +437,8 @@ export function buildSmb1SessionSetupRequest(opts: {
   dv.setUint16(8, 1, true); // VcNumber
   dv.setUint16(14, ansiPw.length, true); // OEMPasswordLen
   dv.setUint16(16, uniPw.length, true); // UnicodePasswordLen
-  dv.setUint32(22, SMB1_CAP.NT_SMBS | SMB1_CAP.STATUS32 | (unicode ? SMB1_CAP.UNICODE : 0), true);
+  const names = unicode || opts.unicodeNames ? SMB1_CAP.UNICODE : 0;
+  dv.setUint32(22, SMB1_CAP.NT_SMBS | SMB1_CAP.STATUS32 | names, true);
   const data = concatBytes(
     ansiPw,
     uniPw,
@@ -470,6 +473,8 @@ export function buildSmb1ExtSessionSetupRequest(opts: {
   readonly sessionKey?: number;
   readonly securityBlob: Uint8Array;
   readonly unicode?: boolean;
+  /** Later requests may carry Unicode names, whatever this one's strings are. */
+  readonly unicodeNames?: boolean;
 }): Uint8Array {
   const unicode = opts.unicode ?? false;
   const words = new Uint8Array(24); // WordCount = 12
@@ -485,7 +490,7 @@ export function buildSmb1ExtSessionSetupRequest(opts: {
     SMB1_CAP.NT_SMBS |
     SMB1_CAP.STATUS32 |
     SMB1_CAP.EXTENDED_SECURITY |
-    (unicode ? SMB1_CAP.UNICODE : 0);
+    (unicode || opts.unicodeNames ? SMB1_CAP.UNICODE : 0);
   dv.setUint32(20, caps >>> 0, true); // Capabilities
 
   // [MS-SMB] §2.2.4.6.1: SecurityBlob followed by optional Pad (for Unicode), NativeOS, NativeLanMan.

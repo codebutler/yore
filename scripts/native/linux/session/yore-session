@@ -53,7 +53,11 @@ while :; do
   [ -z "$stopping" ] || break
   case $status in
     0) break ;;
-    75) failures=0; continue ;;
+    75)
+      failures=0
+      # It may be another version now, and so is YoreNet's.
+      ! command -v systemctl >/dev/null || systemctl --user try-restart yore-netd.service 2>/dev/null
+      continue ;;
   esac
   echo "[yore-session] the desktop ended with status $status" >>"$log"
   # One that keeps failing at once gives the login back.

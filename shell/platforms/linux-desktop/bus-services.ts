@@ -29,6 +29,8 @@ import type { ScreenLock } from "./lock.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
+import { bindSystemUpdatesHost } from "../../../sdk/platform/system-updates.ts";
+import { linuxUpdates } from "../../../sdk/platform/native/linux/updates.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
@@ -39,6 +41,7 @@ import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showBattery, showNetwork } from "./status-tray.ts";
+import { showUpdates } from "./updates-tray.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -90,6 +93,10 @@ export interface BusServicesOptions {
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake">;
   readonly screen: DesktopScreen & StayAwake;
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart(): void;
+  /** The user's cache. */
+  readonly cache: string;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -144,7 +151,11 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
-  start("desktop", session, (bus) => serveDesktop(bus, options.focus, options.screen));
+  start("desktop", session, (bus) =>
+    serveDesktop(bus, options.focus, options.screen, () => {
+      options.restart();
+    }),
+  );
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
@@ -202,6 +213,24 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       network.dispose();
+    };
+  });
+  start("updates", system, () => {
+    const updates = linuxUpdates({
+      system: () => system,
+      session: () => session,
+      cache: options.cache,
+      daily: true,
+    });
+    const unbind = bindSeam("bindSystemUpdatesHost", () => bindSystemUpdatesHost(updates));
+    if (!updates) return unbind;
+    const hide = showUpdates(updates, () => {
+      void openApp("software-update");
+    });
+    return () => {
+      hide();
+      unbind();
+      updates.dispose();
     };
   });
   let mountWaiting = () => {};

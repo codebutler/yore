@@ -30,6 +30,7 @@ async function desktop(focused: number) {
       programs: () => ["text", "firefox", "text"],
     },
     { lock: () => {}, playSaver: () => false },
+    () => void restarts++,
   );
   const call = (member: string, pid: number, ...args: string[]) =>
     Promise.resolve(

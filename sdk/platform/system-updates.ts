@@ -80,16 +80,17 @@ export interface SystemUpdatesHost {
   restartDesktop(): Promise<void>;
 }
 
-let current: SystemUpdatesHost | null = null;
+let current: { readonly host: SystemUpdatesHost | null } | null = null;
 
-export function bindSystemUpdatesHost(host: SystemUpdatesHost): () => void {
+/** `host` is null where the computer's packages are none Yore can update. */
+export function bindSystemUpdatesHost(host: SystemUpdatesHost | null): () => void {
   if (current) throw new Error("The system's updates are already bound");
-  current = host;
+  const bound = (current = { host });
   return () => {
-    if (current === host) current = null;
+    if (current === bound) current = null;
   };
 }
 
 export function systemUpdatesHost(): SystemUpdatesHost | null {
-  return current;
+  return current?.host ?? null;
 }

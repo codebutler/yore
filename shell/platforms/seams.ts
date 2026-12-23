@@ -183,6 +183,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSystemUpdatesHost",
+    module: "sdk/platform/system-updates.ts",
+    // The Linux desktop's (its tray) and its Software Update window's.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindFileOpenersHost",
     module: "sdk/platform/file-openers.ts",
     owner: {

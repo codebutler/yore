@@ -1,0 +1,54 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { kernelReplaced, programReplaced, readFound } from "./updates.ts";
+
+let root = "";
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "yore-updates-"));
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("the computer must start again once the running kernel's modules are gone", () => {
+  const kernel = (name: string) => {
+    mkdirSync(join(root, name));
+    writeFileSync(join(root, name, "modules.dep"), "");
+  };
+  // A container has no kernel of its own.
+  expect(kernelReplaced("6.1", join(root, "none"))).toBe(false);
+  expect(kernelReplaced("6.1", root)).toBe(false);
+  kernel("6.1");
+  expect(kernelReplaced("6.1", root)).toBe(false);
+  kernel("6.2");
+  expect(kernelReplaced("6.1", root)).toBe(false);
+  // What an update leaves of the old one is no kernel.
+  rmSync(join(root, "6.1", "modules.dep"));
+  expect(kernelReplaced("6.1", root)).toBe(true);
+});
+
+test("a program runs on in a file that is no longer there", () => {
+  mkdirSync(join(root, "7"));
+  symlinkSync("/usr/lib/yore/bun", join(root, "7", "exe"));
+  expect(programReplaced(7, root)).toBe(false);
+  mkdirSync(join(root, "8"));
+  symlinkSync("/usr/lib/yore/bun (deleted)", join(root, "8", "exe"));
+  expect(programReplaced(8, root)).toBe(true);
+  expect(programReplaced(9, root)).toBe(false);
+});
+
+test("what another program found is read as far as it is that", () => {
+  expect(readFound("{")).toBeNull();
+  expect(readFound('{"checked":"now"}')).toBeNull();
+  expect(
+    readFound(
+      '{"checked":5,"error":"","waiting":[{"name":"a","version":"2","from":"1","size":3},{"name":7},null]}',
+    ),
+  ).toEqual({
+    checked: 5,
+    error: "",
+    waiting: [{ name: "a", version: "2", from: "1", size: 3 }],
+  });
+});

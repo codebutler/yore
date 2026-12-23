@@ -164,6 +164,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screensaver.ts",
     linuxOnly: true,
   },
+  // What updates wait, and the service that installs them.
+  {
+    service: "sdk/platform/system-updates.ts",
+    binding: "shell/platforms/linux-app/services/updates.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",

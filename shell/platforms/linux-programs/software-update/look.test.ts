@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test";
+import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
+import { ago, notShown, progressOf, updateLook } from "./look.ts";
+
+const NOW = 1_000_000_000;
+const state = (changes: Partial<SystemUpdatesState>): SystemUpdatesState => ({
+  checked: NOW - 3 * 60 * 60_000,
+  checking: false,
+  checkError: "",
+  waiting: [],
+  passedOver: null,
+  run: null,
+  installed: "2-1",
+  previous: null,
+  restart: "none",
+  ...changes,
+});
+const run = (changes: Partial<UpdateRun>): UpdateRun => ({
+  kind: "update",
+  phase: "preparing",
+  step: "",
+  done: 0,
+  total: 0,
+  packages: [],
+  question: null,
+  outcome: null,
+  error: "",
+  ...changes,
+});
+const one = { name: "mesa", version: "2-1", from: "1-1", size: 5 };
+
+test("what waits, and when it was looked for", () => {
+  expect(updateLook(state({}), false, NOW)).toEqual({
+    headline: "Everything is up to date",
+    detail: "Checked 3 hours ago",
+  });
+  expect(updateLook(state({ waiting: [one] }), false, NOW).headline).toBe("1 update waits");
+  expect(updateLook(state({ waiting: [one, one] }), false, NOW).headline).toBe("2 updates wait");
+  // One that was gone back from is not hidden from the user.
+  expect(updateLook(state({ passedOver: "3-1" }), false, NOW).detail).toBe(
+    "Checked 3 hours ago. Yore 3-1 is left out: you went back from it.",
+  );
+  expect(updateLook(state({ checked: null }), false, NOW).headline).toBe("Look for updates");
+});
+
+test("a run is said before what waits, its end until the user has seen it", () => {
+  const waiting = [one];
+  const downloading = run({
+    phase: "downloading",
+    done: 1500,
+    total: 3000,
+    step: "downloading mesa",
+  });
+  expect(updateLook(state({ waiting, run: downloading }), true, NOW).headline).toBe("Downloading…");
+  expect(progressOf(downloading)).toBe(0.5);
+  expect(progressOf(run({ phase: "checking", total: 3 }))).toBeNull();
+  const failed = run({ outcome: "failed", error: "no" });
+  expect(updateLook(state({ waiting, run: failed }), false, NOW).headline).toBe(
+    "The update could not be installed",
+  );
+  expect(updateLook(state({ waiting, run: failed }), true, NOW).headline).toBe("1 update waits");
+});
+
+test("how long ago", () => {
+  expect(
+    [0, 60_000, 59 * 60_000, 61 * 60_000, 50 * 60 * 60_000].map((ms) => ago(NOW - ms, NOW)),
+  ).toEqual(["just now", "1 minute ago", "59 minutes ago", "1 hour ago", "2 days ago"]);
+});
+
+test("a question says what it would do beside what was agreed to", () => {
+  expect(notShown(["mesa-2-1"], [one])).toBe("");
+  expect(notShown(["mesa-2-1", "old-1-1 [removal]", "new-1-1"], [one])).toBe(
+    "Not in the list below: old-1-1 (removed), new-1-1",
+  );
+});

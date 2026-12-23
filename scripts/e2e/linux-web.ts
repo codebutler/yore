@@ -76,7 +76,10 @@ const PAGES: Readonly<Record<string, string>> = {
     console.log("shown again"); const all = () => { new Image().src = U; fetch(U).catch(() => {}); ${frame("U")} };
     all(); setTimeout(all, 300); setTimeout(() => { location.href = U }, 600) })`,
   frameto: frame(`"/to"`),
-  flood: `setTimeout(() => { for (let i = 0; i < 4e5; i++) { console.log("x".repeat(200)); document.title = i } }, 100)`,
+  // In turns of its own, as WebKit tells the title once a turn.
+  flood: `const turn = new MessageChannel(); let i = 0; turn.port2.onmessage = () => {
+    for (let n = 0; n < 50; n++) console.log("x".repeat(200)); document.title = i++; turn.port1.postMessage(0) };
+    turn.port1.postMessage(0)`,
   save: later(`location.href = "/file"`),
 };
 const seen: { path: string; cookie: string }[] = [];
@@ -282,7 +285,9 @@ cases["pressed"] = async () => {
     await wait(400);
     await tab.press();
     await wait(name === "later" ? 2000 : 1000);
-    holds(`nor by a press that is no link to it (${name})`, got(), []);
+    holds(`nor by a press that is no link to it (${name})`, asked, []);
+    const opened = tab.opened !== null;
+    holds(`and has no window for it (${name})`, opened, name === "later");
     tab.close();
   }
 };
@@ -328,6 +333,12 @@ cases["redirect"] = async () => {
   await until(() => tab.heard("failed").length > 0);
   await wait(300);
   holds("a redirect to a site is refused, and said", [tab.heard("failed").length, got()], [1, []]);
+  const site = await new Tab().to(`${SITE}/home`);
+  asked = [];
+  site.page.load(`${WEB}/to`);
+  await until(() => site.heard("failed").length > 0);
+  holds("from a site too", [site.heard("failed").length, asked], [1, []]);
+  site.close();
   // What Surf shows then, whose Reload is the user's word.
   await tab.shows("<title>failed</title>");
   tab.page.html(
@@ -472,7 +483,7 @@ cases["flood"] = async () => {
   let last = performance.now();
   // What an app does with each line.
   tab.listens = () => {
-    for (const end = performance.now() + 0.03; performance.now() < end; );
+    for (const end = performance.now() + 0.2; performance.now() < end; );
   };
   const beat = setInterval(() => {
     longest = Math.max(longest, performance.now() - last);
@@ -480,10 +491,15 @@ cases["flood"] = async () => {
   }, 5);
   tab.page.load(`${WEB}/?do=flood`);
   await until(() => tab.heard("console").length > 0);
-  await wait(4000);
+  await wait(5000);
+  // Its answer waits behind all it said.
+  const told = Number(await tab.page.evaluate("Date.now()", true));
+  const late = Date.now() - told;
   clearInterval(beat);
+  holds("nor what else it has to say", late < 1000, true);
+  holds("and its title is heard", tab.heard("title").length > 5, true);
   holds("a page that never stops talking does not hold up the app", longest < 250, true);
-  console.log(`     ${String(Math.round(longest))} ms, ${String(tab.events.length)} events`);
+  console.log(`     ${String(Math.round(longest))} ms, and ${String(late)} ms`);
   tab.close();
 };
 cases["large"] = async () => {

@@ -207,6 +207,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindOptionalPackagesHost",
+    module: "sdk/platform/optional-packages.ts",
+    // Where an app stands on software of the system's.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBluetoothHost",
     module: "sdk/platform/bluetooth.ts",
     // The Linux desktop's (its tray) and its apps'.
@@ -855,7 +867,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: QUIET,

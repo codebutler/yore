@@ -478,3 +478,10 @@ export function sdlKeyOf(
     physical.location === 3 || typed === undefined ? scancodeKeycode(physical.scancode) : typed;
   return Object.freeze({ ...physical, keycode });
 }
+
+/** The USB usage number of a physical key ("KeyA"), which is what SDL numbers
+ *  keys by; null for one it does not know. */
+export function usageOfCode(code: string): number | null {
+  tables ??= readTables();
+  return tables.codes.get(code)?.scancode ?? null;
+}

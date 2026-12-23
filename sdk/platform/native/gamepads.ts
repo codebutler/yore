@@ -43,6 +43,16 @@ export function nativeGamepadEvent(
   }
 }
 
+const NATIVE_KINDS = ["added", "removed", "button", "axis"] as const;
+
+/** Hears an event of the native library, where it is a controller's. */
+export function hearNativeGamepad(values: ArrayLike<number>): boolean {
+  const kind = NATIVE_KINDS[(values[0] ?? 0) - 22];
+  if (!kind) return false;
+  nativeGamepadEvent(kind, values[2] ?? 0, values[3], values[4]);
+  return true;
+}
+
 export function clearNativeGamepads(): void {
   nativePads.clear();
 }

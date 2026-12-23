@@ -99,6 +99,11 @@ optdepends=(
   'qemu-hw-display-virtio-gpu-pci: the picture of ARM and RISC-V in Machines'
   'greetd: a login screen'
   'flatpak: programs from Flathub'
+  'libretro-nestopia: NES games in Retro'
+  'libretro-snes9x: SNES games in Retro'
+  'libretro-gambatte: Game Boy games in Retro'
+  'libretro-mgba: Game Boy Advance games in Retro'
+  'libretro-genesis-plus-gx: Genesis, Master System and Game Gear games in Retro'
   'greetd-tuigreet: the login in text that takes over when the login screen fails'
   'plymouth: a picture while the computer starts and ends'
 )
@@ -124,7 +129,7 @@ build() {
   bun install --frozen-lockfile
   mkdir -p "$YORE_LINUX_CACHE"
   scripts/native/linux/build-skia.sh
-  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media web
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media web engines
   [ "${YORE_LINUX_JIT:-0}" = 1 ] || vendor/bun/build-linux.sh
 }
 

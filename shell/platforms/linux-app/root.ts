@@ -15,6 +15,8 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
+import { bindGamepadHost } from "../../../sdk/platform/gamepads.ts";
+import { clearNativeGamepads, nativeGamepadHost } from "../../../sdk/platform/native/gamepads.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
@@ -410,6 +412,8 @@ export function bindLinuxAppSeams(options: {
       ),
     ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
+    bindSeam("bindGamepadHost", () => bindGamepadHost(nativeGamepadHost)),
+    clearNativeGamepads,
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
     bindSeam("bindSystemSoundHost", () => bindSystemSoundHost(sound)),
     sound.subscribe(restoreAudioPreferences),

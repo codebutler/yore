@@ -15,6 +15,10 @@ install -m 755 "$native/libSDL3.so.0" "$lib/libSDL3.so.0"
 # In a folder of its own: WebKit loads every module it finds in one.
 install -Dm 755 "$native/web/libyore-web-process.so" "$lib/web/libyore-web-process.so"
 strip --strip-unneeded "$lib"/*.so* "$lib"/web/*.so
+install -Dm 755 -t "$lib/engines" "$native"/engines/*
+strip "$lib"/engines/*
+install -Dm 644 "$here/../../../vendor/doom/doom1.wad" "$lib/engines/doom1.wad"
+"$bun" "$here/stage-presets.ts" "$lib/engines/presets"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here/yore-launch.c"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-pam-helper" "$here/yore-pam-helper.c" -lpam
 install -Dm 644 "$here/session/yore.pam" "$root/etc/pam.d/yore"

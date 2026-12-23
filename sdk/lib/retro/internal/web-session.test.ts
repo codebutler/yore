@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { RETRO_KEYS, retroSavePath, retroSaveRecords } from "./retro.ts";
-import { bindVfsFolders } from "../system/testing/internal/folders.ts";
+import { RETRO_KEYS } from "./keys.ts";
+import { retroSavePath, retroSaveRecords } from "./web-session.ts";
+import { bindVfsFolders } from "../../../system/testing/internal/folders.ts";
 
 // Services here ask the bound filesystem for their folders.
 let releaseFolders: () => void = () => {};

@@ -127,6 +127,9 @@ while :; do
     echo "yore-session: the desktop could not start (see $log)" >&2
     tail -5 "$log" >&2
     go_back || exit 1
+    # Its start is a login's, and unlocks. A desktop that was locked comes back
+    # by way of the login screen, whichever version's script would be next.
+    [ ! -e "$XDG_RUNTIME_DIR/yore/locked" ] || exit 0
     # This script is another version's now, too.
     exec "$0" "$@"
   fi

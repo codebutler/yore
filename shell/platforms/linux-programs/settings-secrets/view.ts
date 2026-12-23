@@ -181,7 +181,12 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
 
   const showOrHide = act(async () => {
     if (shown.get()) store.hide();
-    else if (await trusted()) await store.show();
+    else if (await trusted()) {
+      await store.show();
+      // The user may have gone while it was asked for and read.
+      if (window.isSuspended()) store.hide();
+      else leave(!window.isActive());
+    }
   });
   const copy = act(async () => {
     if (await trusted()) await store.copy();

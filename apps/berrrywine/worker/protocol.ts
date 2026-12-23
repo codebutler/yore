@@ -122,10 +122,11 @@ export interface BootMessage {
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
-  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's whole VFS,
-   *  always present (browse the host from inside Windows apps). The worker's Z:
-   *  client lists/reads/writes it; the shell services it against a
-   *  vfsSyncBacking rooted at "/". */
+  /** #660: the Z:\ (host) drive's SAB — a live window onto the user's home folder
+   *  at its VFS path (browse the host from inside Windows apps). Absent for a
+   *  program that has only its own folder. The worker's Z: client
+   *  lists/reads/writes it; the shell services it against the VFS with nothing
+   *  but that folder in it. */
   hostSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** This machine's name as Yore knows it (net-fs identity) — what the guest's
@@ -336,7 +337,7 @@ export interface RunningMessage {
 /** #660: a worker SyncVfsClient parked on Atomics.wait for an FS request — the
  *  shell services it against the async VFS and notifies back. `drive` selects
  *  which servicer's SAB has the pending request: "c" = the exe folder (C:\
- *  write-through), "z" = Yore's /Home (the Z:\ live drive). Absent ⇒ "c". */
+ *  write-through), "z" = the Z:\ live drive. Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
   drive?: "c" | "z";

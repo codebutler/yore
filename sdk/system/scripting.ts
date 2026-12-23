@@ -10,6 +10,7 @@ export type {
   Snippet,
 } from "./scripting/internal/dictionary-model.ts";
 export {
+  EMULATED_DOING,
   PERMISSIONS_PREF_KEY,
   PROGRAM_ACTIONS,
   SCRIPT_RUN_DOING,

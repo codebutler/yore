@@ -1,0 +1,205 @@
+// The files an emulated program is given. What was looked at to decide whether
+// it may start has to be what runs, whoever else writes to the folder
+// meanwhile. So a program's folder is taken once, into memory: that is what the
+// digest is made of, what the engine gets, and, with what the program itself
+// writes, all it sees of the folder until it ends.
+
+import { YoreError } from "../../../std/errors.ts";
+
+/** A file or folder as the VFS lists it. */
+export interface DriveRecord {
+  name?: string;
+  type?: string;
+  size?: number;
+  forks?: Readonly<Record<string, Blob | undefined>> | null;
+  /** Where it leads, when it is a link: the rest says what is there. */
+  linkTarget?: unknown;
+}
+
+/** The file operations an emulator's drives are made of. */
+export interface DriveFiles {
+  stat(path: string): Promise<DriveRecord | null>;
+  list(path: string): Promise<DriveRecord[]>;
+  readBlob(path: string): Promise<Blob>;
+  write(path: string, record: object): Promise<unknown>;
+  mkdir(path: string): Promise<unknown>;
+  remove(path: string): Promise<void>;
+  move(from: string, to: string): Promise<unknown>;
+  patch?(path: string, fields: object): Promise<unknown>;
+  readFork?(path: string, name: string): Promise<Blob | null>;
+  /** Where the path leads, on a disk with links. Default: the bound one's. */
+  realPath?(path: string): Promise<string | null>;
+}
+
+export const notThere = (path: string) => new YoreError(`no such file: ${path}`, "ENOENT");
+export const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
+
+/** Removes what a program may: a file, a link and never what it leads to, or a
+ *  folder with nothing in it, also nothing the program does not see. */
+export async function removeOne(files: DriveFiles, path: string): Promise<void> {
+  const it = await files.stat(path);
+  if (!it) throw notThere(path);
+  const single = it.type !== "folder" || typeof it.linkTarget === "string";
+  if (!single && (await files.list(path)).length)
+    throw new YoreError(`not empty: ${path}`, "ENOTEMPTY");
+  await files.remove(path);
+}
+
+/** One file or folder as it was taken. */
+export interface TakenFile {
+  /** Its record; the forks are in memory. */
+  readonly record: DriveRecord;
+  /** Its bytes, in memory. Null: a folder. */
+  readonly bytes: Uint8Array<ArrayBuffer> | null;
+}
+
+// A program's folder is taken whole, but a user's folder shouldn't drag the
+// whole disk in. Sized for the biggest programs of Berrrywine's catalog
+// (installed game demos nest data several folders deep, and Half-Life: Uplink
+// is ~92 MB). What is over is not there for the program.
+const MAX_DEPTH = 8;
+const MAX_FILE = 128 * 1024 * 1024;
+const MAX_TOTAL = 384 * 1024 * 1024;
+
+const inMemory = async (blob: Blob): Promise<Uint8Array<ArrayBuffer>> =>
+  new Uint8Array(await blob.arrayBuffer());
+
+async function takeFile(
+  files: Pick<DriveFiles, "readBlob">,
+  path: string,
+  record: DriveRecord,
+): Promise<TakenFile> {
+  const bytes = await inMemory(await files.readBlob(path));
+  const forks: Record<string, Blob> = {};
+  for (const [name, fork] of Object.entries(record.forks ?? {}))
+    if (fork instanceof Blob) forks[name] = new Blob([await inMemory(fork)]);
+  return { record: { ...record, size: bytes.length, forks }, bytes };
+}
+
+/** Reads everything in `dir`, by path; `dir` itself is not in it. */
+export async function takeFolder(
+  files: Pick<DriveFiles, "list" | "readBlob">,
+  dir: string,
+): Promise<Map<string, TakenFile>> {
+  const taken = new Map<string, TakenFile>();
+  let total = 0;
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    if (depth > MAX_DEPTH) return;
+    for (const record of await files.list(folder).catch(() => [])) {
+      if (!record.name) continue;
+      const path = `${folder}/${record.name}`;
+      if (record.type === "folder") {
+        taken.set(path, { record, bytes: null });
+        await walk(path, depth + 1);
+        continue;
+      }
+      try {
+        // Asked for its size first: a large one is not read.
+        const { size } = await files.readBlob(path);
+        if (size > MAX_FILE || total + size > MAX_TOTAL) continue;
+        const file = await takeFile(files, path, record);
+        total += file.bytes?.length ?? 0;
+        taken.set(path, file);
+      } catch {
+        // Unreadable: not there for the program either.
+      }
+    }
+  };
+  await walk(dir, 0);
+  return taken;
+}
+
+/**
+ * A folder as it was when it was taken, plus what is written through `over`.
+ * What others change in it on the disk is not seen here, and what is written
+ * here also goes to the disk.
+ */
+export class TakenFolder {
+  readonly path: string;
+  readonly #files: Map<string, TakenFile>;
+
+  private constructor(path: string, files: Map<string, TakenFile>) {
+    this.path = path;
+    this.#files = files;
+  }
+
+  static async take(files: DriveFiles, path: string): Promise<TakenFolder> {
+    return new TakenFolder(path, await takeFolder(files, path));
+  }
+
+  /** `disk` with this folder in place of the one there. */
+  over<F extends DriveFiles>(disk: F): F & Required<Pick<DriveFiles, "patch" | "readFork">> {
+    const held = this.#files;
+    const inside = (path: string) => within(path, this.path);
+    const put = (path: string, record: DriveRecord, bytes: TakenFile["bytes"]) => {
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      held.set(path, { record: { ...record, name, size: bytes?.length ?? 0 }, bytes });
+    };
+    const drop = (path: string) => {
+      for (const it of held.keys()) if (within(it, path)) held.delete(it);
+    };
+    /** What is about to be moved, as the program sees it. */
+    const all = async (path: string): Promise<[string, TakenFile][]> => {
+      if (inside(path)) return [...held].filter(([it]) => within(it, path));
+      const record = await disk.stat(path);
+      if (!record) return [];
+      if (record.type !== "folder") return [[path, await takeFile(disk, path, record)]];
+      return [[path, { record, bytes: null }], ...(await takeFolder(disk, path))];
+    };
+    return {
+      ...disk,
+      stat: async (path: string) =>
+        inside(path) && path !== this.path ? (held.get(path)?.record ?? null) : disk.stat(path),
+      list: async (path: string) =>
+        inside(path)
+          ? [...held]
+              .filter(([it]) => it.slice(0, it.lastIndexOf("/")) === path)
+              .map(([, { record }]) => record)
+          : disk.list(path),
+      readBlob: async (path: string) => {
+        if (!inside(path)) return disk.readBlob(path);
+        const bytes = held.get(path)?.bytes;
+        if (!bytes) throw notThere(path);
+        return new Blob([bytes]);
+      },
+      readFork: async (path: string, name: string) =>
+        inside(path)
+          ? (held.get(path)?.record.forks?.[name] ?? null)
+          : ((await disk.readFork?.(path, name)) ?? null),
+      write: async (path: string, record: DriveRecord & { blob?: unknown }) => {
+        const { blob, ...fields } = record;
+        const bytes = inside(path) && blob instanceof Blob ? await inMemory(blob) : null;
+        const done = await disk.write(path, record);
+        if (bytes) put(path, { ...held.get(path)?.record, ...fields }, bytes);
+        return done;
+      },
+      patch: async (path: string, fields: object) => {
+        const before = held.get(path);
+        if (inside(path) && !before) throw notThere(path);
+        const done = await disk.patch?.(path, fields);
+        if (before) put(path, { ...before.record, ...fields }, before.bytes);
+        return done;
+      },
+      mkdir: async (path: string) => {
+        const done = await disk.mkdir(path);
+        if (inside(path) && path !== this.path && !held.has(path))
+          put(path, { type: "folder" }, null);
+        return done;
+      },
+      remove: async (path: string) => {
+        // Somebody else may have put something in a folder, or taken it away.
+        if (await disk.stat(path)) await removeOne(disk, path);
+        drop(path);
+      },
+      move: async (from: string, to: string) => {
+        const moving = inside(to) ? await all(from) : [];
+        const done = await disk.move(from, to);
+        drop(from);
+        drop(to);
+        for (const [it, { record, bytes }] of moving)
+          put(to + it.slice(from.length), record, bytes);
+        return done;
+      },
+    };
+  }
+}

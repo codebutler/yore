@@ -1,0 +1,405 @@
+// The question about a program that did not come with Yore, and what its
+// answer is worth.
+
+import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { bindVfsFolders } from "./testing/internal/folders.ts";
+import type { DriveFiles } from "./emulated.ts";
+
+interface Asked {
+  title: string;
+  okLabel: string;
+  defaultButton: unknown;
+  extraButtons: { label: string; value: string }[];
+}
+const asked: Asked[] = [];
+let answer: unknown = false;
+const real = await import("./dialog/internal/open-dialog.ts");
+await mock.module("./dialog/internal/open-dialog.ts", () => ({
+  ...real,
+  openDialog: (opts: Asked) => {
+    asked.push(opts);
+    return Promise.resolve(answer);
+  },
+}));
+
+const permissions = await import("./scripting/internal/permissions.ts");
+const {
+  carryAnswer,
+  codeDigest,
+  contentDigest,
+  emulatedAccess,
+  emulatedAnswer,
+  OwnClipboard,
+  ownFolder,
+  programView,
+} = await import("./emulated.ts");
+
+const saved = new Map<string, "always" | "never">();
+const releases: (() => void)[] = [];
+beforeAll(() => {
+  releases.push(
+    bindVfsFolders(),
+    permissions.setPermissionsWorkerTransport({
+      loadPermissions: () =>
+        Promise.resolve([...saved].map(([appId, value]) => ({ appId, value }))),
+      setPermission: (appId, value) => {
+        if (value === "ask") saved.delete(appId);
+        else saved.set(appId, value);
+        return Promise.resolve();
+      },
+    }),
+  );
+});
+afterAll(() => {
+  for (const release of releases) release();
+});
+beforeEach(() => {
+  saved.clear();
+  asked.length = 0;
+  answer = false;
+});
+
+const A = "a".repeat(64);
+const B = "b".repeat(64);
+const program = (digest: string, name = "Game") => ({
+  system: "Windows" as const,
+  name,
+  path: `/Home/Games/${name}.exe`,
+  folder: null,
+  digest,
+});
+
+test("two answers, no default, and Cancel saves nothing", async () => {
+  expect(await emulatedAccess(program(A))).toBeNull();
+  expect(saved.size).toBe(0);
+  expect(asked).toMatchObject([
+    {
+      title: "Run “Game”?",
+      okLabel: "Run",
+      defaultButton: false,
+      extraButtons: [{ label: "Run with My Files", value: "files" }],
+    },
+  ]);
+  answer = true;
+  expect(await emulatedAccess(program(A))).toBe("own");
+  answer = "files";
+  expect(await emulatedAccess(program(B))).toBe("files");
+  expect(asked).toHaveLength(3);
+});
+
+test("the answer belongs to the content, whatever the file is called", async () => {
+  answer = "files";
+  await emulatedAccess(program(A));
+  expect(await emulatedAccess(program(A, "Renamed"))).toBe("files");
+  expect(asked).toHaveLength(1);
+  answer = true;
+  expect(await emulatedAccess(program(B))).toBe("own");
+  expect(asked).toHaveLength(2);
+});
+
+test("two starts at once ask once", async () => {
+  answer = true;
+  expect(await Promise.all([emulatedAccess(program(A)), emulatedAccess(program(A))])).toEqual([
+    "own",
+    "own",
+  ]);
+  expect(asked).toHaveLength(1);
+});
+
+test("a Never in Settings refuses, whichever answer it was", async () => {
+  for (const access of ["own", "files"] as const) {
+    saved.clear();
+    saved.set(permissions.emulatedKey(access, A, "Game"), "never");
+    saved.set(permissions.emulatedKey(access === "own" ? "files" : "own", A, "Game"), "always");
+    let refused = "";
+    await emulatedAccess(program(A)).catch((error: unknown) => {
+      refused = String(error);
+    });
+    expect(refused).toContain("You chose never to run “Game”");
+  }
+  expect(asked).toEqual([]);
+});
+
+test("a program that changed itself takes its answer along", async () => {
+  saved.set(permissions.emulatedKey("own", A, "Game"), "always");
+  await carryAnswer("own", A, B, "Game", true);
+  expect([await emulatedAnswer(A), await emulatedAnswer(B)]).toEqual([null, "own"]);
+  // Its original is still there.
+  await carryAnswer("own", B, A, "Game", false);
+  expect([await emulatedAnswer(A), await emulatedAnswer(B)]).toEqual(["own", "own"]);
+});
+
+test("no answer is carried to more access, over a Never, or once it was taken back", async () => {
+  saved.set(permissions.emulatedKey("own", A, "Game"), "always");
+  await carryAnswer("files", A, B, "Game", true);
+  expect(await emulatedAnswer(B)).toBeNull();
+  await carryAnswer("own", "c".repeat(64), B, "Game", true);
+  expect(await emulatedAnswer(B)).toBeNull();
+  saved.set(permissions.emulatedKey("own", B, "Game"), "never");
+  await carryAnswer("own", A, B, "Game", true);
+  expect([await emulatedAnswer(A), await emulatedAnswer(B)]).toEqual(["own", "never"]);
+});
+
+test("a digest tells forks, names and files apart", async () => {
+  expect(await contentDigest(["abc"])).toBe(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+  const digests = await Promise.all([
+    contentDigest(["ab", "c"]),
+    contentDigest(["a", "bc"]),
+    contentDigest(["abc", ""]),
+    codeDigest([{ path: "", parts: ["abc"] }]),
+    codeDigest([{ path: "x.dll", parts: ["abc"] }]),
+  ]);
+  expect(new Set(digests).size).toBe(5);
+  const two = [
+    { path: "", parts: ["a"] },
+    { path: "x.dll", parts: ["b"] },
+  ];
+  expect(await codeDigest(two)).toBe(await codeDigest([...two].reverse()));
+});
+
+test("a folder that holds other things is nobody's own", () => {
+  const programs = "/Home/Library/berrrywine/Programs";
+  for (const path of [
+    "/x.exe",
+    "/Home/x.exe",
+    "/Home/Desktop/x.exe",
+    "/Home/Downloads/x.exe",
+    "/Home/Documents/x.exe",
+    "/Home/Library/x.exe",
+    "/Home/Library/notes/x.exe",
+    "/Neighbors/ann/x.exe",
+    "/Neighbors/ann/Shared/x.exe",
+    `${programs}/x.exe`,
+  ])
+    expect([path, ownFolder(path, programs)]).toEqual([path, null]);
+  for (const dir of ["/Home/Desktop/Game", "/Home/Downloads/Game/bin", `${programs}/Game`])
+    expect(ownFolder(`${dir}/x.exe`, programs)).toBe(dir);
+});
+
+/** A disk with these files, and what was done to it. */
+function diskOf(paths: string[], links: Record<string, string> | null = null) {
+  const done: string[] = [];
+  const did =
+    (name: string) =>
+    (...args: unknown[]) => {
+      done.push([name, ...args.filter((it) => typeof it === "string")].join(" "));
+      return Promise.resolve();
+    };
+  const files: DriveFiles = {
+    stat: (path) =>
+      Promise.resolve(
+        paths.some((it) => it.startsWith(`${path}/`))
+          ? { type: "folder" }
+          : paths.includes(path)
+            ? { type: "file" }
+            : null,
+      ),
+    list: (path) => {
+      const from = path === "/" ? "/" : `${path}/`;
+      const names = paths.filter((it) => it.startsWith(from)).map((it) => it.slice(from.length));
+      return Promise.resolve(
+        [...new Set(names.map((it) => it.split("/")[0] ?? ""))].map((name) => ({ name })),
+      );
+    },
+    readBlob: (path) => Promise.resolve(new Blob([path])),
+    write: did("write"),
+    mkdir: did("mkdir"),
+    remove: did("remove"),
+    move: did("move"),
+    patch: did("patch"),
+    readFork: (path) => Promise.resolve(new Blob([path])),
+    ...(links && {
+      realPath: (path) => {
+        for (const [link, to] of Object.entries(links))
+          if (path === link || path.startsWith(`${link}/`))
+            return to
+              ? Promise.resolve(to + path.slice(link.length))
+              : Promise.reject(new Error("ELOOP"));
+        return Promise.resolve(path);
+      },
+    }),
+  };
+  return { files, done };
+}
+const namesIn = async (files: DriveFiles, path: string) =>
+  (await files.list(path)).map(({ name }) => name);
+/** Every way to a path is closed, and nothing was done. */
+async function closed(view: DriveFiles, path: string, done: string[], ok = "/Home/a.txt") {
+  expect(await view.stat(path)).toBeNull();
+  const tries = await Promise.allSettled([
+    view.list(path),
+    view.readBlob(path),
+    view.readFork?.(path, "rsrc") ?? Promise.reject(new Error()),
+    view.patch?.(path, {}) ?? Promise.reject(new Error()),
+    view.write(path, {}),
+    view.mkdir(path),
+    view.remove(path),
+    view.move(path, `${ok}2`),
+    view.move(ok, path),
+  ]);
+  expect([path, tries.map(({ status }) => status)]).toEqual([path, tries.map(() => "rejected")]);
+  expect(done).toEqual([]);
+}
+
+test("a program with the user’s files sees the home folder without its Library", async () => {
+  const { files, done } = diskOf([
+    "/Home/a.txt",
+    "/Home/Library/executor/Profiles/x/System",
+    "/Home/Library/berrrywine/Programs/App/app.ini",
+    "/Home/Documents/Library/mine",
+    "/Neighbors/ann/b.txt",
+  ]);
+  const view = programView(files, "/Home");
+  expect(await namesIn(view, "/")).toEqual(["Home"]);
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents"]);
+  // Only the one in the home folder is the Library.
+  expect(await namesIn(view, "/Home/Documents/Library")).toEqual(["mine"]);
+  for (const path of [
+    "/Home/Library",
+    "/Home/Library/executor/Profiles",
+    "/Home/Library/executor/Profiles/x/System",
+    "/Home/Library/berrrywine/Programs/App/app.ini",
+    // However it is spelled.
+    "/Home/library/executor",
+    "/Home/LIBRARY",
+    "/Home/L\u0131brary",
+    "/Home/\uff2c\uff49brary",
+    "/Home/Lib\u200drary/executor",
+    "/Home//Library",
+    "/Home/./Library",
+    "/Home/Documents/../Library",
+    "/Home/../Neighbors/ann/b.txt",
+    "/Neighbors/ann/b.txt",
+    "/Homework",
+  ])
+    await closed(view, path, done);
+});
+
+test("the Library stays where it is", async () => {
+  const { files, done } = diskOf(["/Home/a.txt", "/Home/Library/x", "/Home/Documents/b"]);
+  const view = programView(files, "/Home");
+  const tries = await Promise.allSettled([
+    view.move("/Home", "/Home/Documents/Home"),
+    view.move("/Home/Documents", "/Home"),
+    view.move("/Home/Documents", "/Home/Library"),
+    view.move("/Home/Documents", "/Home/library"),
+    view.remove("/Home"),
+  ]);
+  expect(tries.map(({ status }) => status)).toEqual(tries.map(() => "rejected"));
+  expect(done).toEqual([]);
+  await view.move("/Home/Documents", "/Home/Papers");
+  await view.write("/Home/new", {});
+  expect(done).toEqual(["move /Home/Documents /Home/Papers", "write /Home/new"]);
+});
+
+test("a link leads where it leads", async () => {
+  const { files, done } = diskOf(
+    [
+      "/Home/a.txt",
+      "/Home/link/executor",
+      "/Home/out/x",
+      "/Home/odd/x",
+      "/Home/near/b",
+      "/Home/Documents/b",
+      "/Home/Library/x",
+    ],
+    {
+      "/Home/link": "/Home/Library",
+      "/Home/out": "/etc",
+      "/Home/odd": "",
+      "/Home/near": "/Home/Documents",
+    },
+  );
+  const view = programView(files, "/Home");
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "near", "Documents"]);
+  expect(await (await view.readBlob("/Home/near/b")).text()).toBe("/Home/near/b");
+  for (const path of ["/Home/link/executor", "/Home/out/x", "/Home/odd/x"])
+    await closed(view, path, done);
+  // Nor is the Library reached when it is itself behind a link.
+  const moved = diskOf(["/Home/a.txt", "/Home/Library/x", "/Home/Data/x"], {
+    "/Home/Library": "/Home/Data",
+  });
+  await closed(programView(moved.files, "/Home"), "/Home/Data/x", moved.done);
+  // A program with one folder does not leave it that way either.
+  const own = diskOf(["/Home/Game/x", "/Home/Game/link/a.txt"], { "/Home/Game/link": "/Home" });
+  await closed(
+    programView(own.files, "/Home/Game"),
+    "/Home/Game/link/a.txt",
+    own.done,
+    "/Home/Game/x",
+  );
+});
+
+test("a folder goes only when nothing is in it, a link by itself", async () => {
+  // Papers holds a link into the Library, which the program does not see.
+  const links = {
+    "/Home/Papers/link": "/Home/Library",
+    "/Home/near": "/Home/Documents",
+    "/Home/note": "/Home/a.txt",
+  };
+  const { files, done } = diskOf(
+    ["/Home/a.txt", "/Home/note", "/Home/near/b", "/Home/Documents/b", "/Home/Papers/link/x"],
+    links,
+  );
+  const empty = "/Home/Empty";
+  const disk: DriveFiles = {
+    ...files,
+    stat: (path) => (path === empty ? Promise.resolve({ type: "folder" }) : files.stat(path)),
+  };
+  const view = programView(disk, "/Home");
+  expect(await namesIn(view, "/Home/Papers")).toEqual([]);
+  // A disk that does not tell a link from the folder it leads to: that stays.
+  for (const path of ["/Home/Papers", "/Home/Documents", "/Home/near"])
+    expect([path, (await Promise.allSettled([view.remove(path)]))[0].status]).toEqual([
+      path,
+      "rejected",
+    ]);
+  expect(done).toEqual([]);
+  await view.remove(empty);
+  await view.remove("/Home/note");
+  expect(done.splice(0)).toEqual([`remove ${empty}`, "remove /Home/note"]);
+  // One that says so removes the link.
+  const telling: DriveFiles = {
+    ...disk,
+    stat: async (path) => {
+      const it = await disk.stat(path);
+      return it && path === "/Home/near" ? { ...it, linkTarget: "/Home/Documents" } : it;
+    },
+  };
+  await programView(telling, "/Home").remove("/Home/near");
+  expect(done).toEqual(["remove /Home/near"]);
+});
+
+test("a folder in the Library is given by itself", async () => {
+  const dir = "/Home/Library/executor/Kept/Game";
+  const { files, done } = diskOf([`${dir}/x`, "/Home/Library/executor/Mac/y", "/Home/a.txt"]);
+  const view = programView(files, dir);
+  expect(await namesIn(view, dir)).toEqual(["x"]);
+  await view.move(`${dir}/x`, `${dir}/z`);
+  expect(done.splice(0)).toHaveLength(1);
+  for (const path of ["/Home/Library/executor/Mac/y", "/Home/a.txt"])
+    await closed(view, path, done, `${dir}/x`);
+});
+
+test("the clipboard of a confined program follows the user's hands", () => {
+  const key = (name: string, held: Partial<Record<"ctrl" | "shift" | "alt" | "meta", true>>) => ({
+    key: name,
+    ctrl: false,
+    shift: false,
+    alt: false,
+    meta: false,
+    ...held,
+  });
+  expect(OwnClipboard.pastes(key("v", { ctrl: true }))).toBe(true);
+  expect(OwnClipboard.pastes(key("V", { meta: true, shift: true }))).toBe(true);
+  expect(OwnClipboard.pastes(key("Insert", { shift: true }))).toBe(true);
+  expect(OwnClipboard.pastes(key("v", {}))).toBe(false);
+  expect(OwnClipboard.pastes(key("v", { ctrl: true, alt: true }))).toBe(false);
+  expect(OwnClipboard.pastes(key("c", { ctrl: true }))).toBe(false);
+  const clipboard = new OwnClipboard();
+  expect(clipboard.mayCopy()).toBe(false);
+  clipboard.touched();
+  expect(clipboard.mayCopy()).toBe(true);
+});

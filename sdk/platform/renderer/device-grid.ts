@@ -1,4 +1,4 @@
-import type { Rect } from "./types.ts";
+import type { BorderState, PaintState, Rect } from "./types.ts";
 
 /** The screen's own pixels under a canvas whose scale is not whole. At 150 % a
  *  line one pixel thick covers one of them or two, by where it stands, so the
@@ -37,5 +37,19 @@ export function deviceGrid(scale: number, x: number, y: number): DeviceGrid {
       const [top, bottom] = side(rect.top, rect.bottom, y);
       return { left, top, right, bottom, width: right - left, height: bottom - top };
     },
+  };
+}
+
+/** `style` with borders as thick as lines on `grid` are. */
+export function bordersOnGrid(style: PaintState, grid: DeviceGrid): PaintState {
+  const line = (border: BorderState | undefined) =>
+    border && { ...border, width: grid.line(border.width) };
+  return {
+    ...style,
+    border: line(style.border),
+    borderTop: line(style.borderTop),
+    borderRight: line(style.borderRight),
+    borderBottom: line(style.borderBottom),
+    borderLeft: line(style.borderLeft),
   };
 }

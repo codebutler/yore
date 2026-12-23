@@ -360,8 +360,12 @@ for (const [scale, thick] of [
     const line = [200, 20, 30] as const,
       gray = [230, 230, 230],
       white = [255, 255, 255];
-    for (const at of [0, 1, 2, 3, 5, 7]) {
+    for (const [at, radius] of [0, 1, 2, 3, 5, 7].flatMap((at) => [
+      [at, 0],
+      [at, 3],
+    ]) as [number, number][]) {
       const box = new Box()
+        .rounded(radius)
         .absolute()
         .left(at)
         .top(at)

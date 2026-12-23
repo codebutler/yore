@@ -4,7 +4,7 @@ import type { TextCaretStyle } from "./text-caret.ts";
 import { animationSample, pulseBackground } from "./animation-frames.ts";
 import { frameControlMark } from "./frame-chrome-style.ts";
 import { edgeStrokeRects } from "./edge-strokes.ts";
-import { deviceGrid, type DeviceGrid } from "./device-grid.ts";
+import { bordersOnGrid, deviceGrid, type DeviceGrid } from "./device-grid.ts";
 import { titledFrameEdges } from "./titled-frame.ts";
 import type { SkiaTerminal } from "./skia-terminal.ts";
 import type { SkiaEditorSurface } from "./skia-editor.ts";
@@ -790,11 +790,12 @@ export class SkiaPainter {
     return across === 1 ? deviceGrid(scale, x * scale, y * scale) : null;
   }
 
-  #fillBox(canvas: Canvas, rect: Rect, style: PaintState, paint: Paint): void {
+  #fillBox(canvas: Canvas, asked: Rect, style: PaintState, paint: Paint): void {
+    const rect = this.#grid(canvas)?.rect(asked) ?? asked;
     // Most widget backgrounds are square. Avoid allocating/normalizing eight
     // corner radii just to discover that drawRect was sufficient.
     if (style.radius === undefined || style.radius === 0) {
-      canvas.drawRect(this.#rect(this.#grid(canvas)?.rect(rect) ?? rect), paint);
+      canvas.drawRect(this.#rect(rect), paint);
       return;
     }
     const box = roundedBox(rect, style, "border");
@@ -812,7 +813,7 @@ export class SkiaPainter {
     // Skia interprets stroke width zero as a device hairline; CSS omits it.
     if (line.width <= 0) return;
     const box = roundedBox(asked, { radius }, "border");
-    const grid = box.radii.some((value) => value > 0) ? null : this.#grid(canvas);
+    const grid = this.#grid(canvas);
     const rect = grid?.rect(asked) ?? asked;
     const border = grid ? { ...line, width: grid.line(line.width) } : line;
     if (border.pattern !== "solid" && !box.radii.some((value) => value > 0)) {
@@ -954,15 +955,18 @@ export class SkiaPainter {
     }
   }
 
-  #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
+  #borders(canvas: Canvas, asked: Rect, given: PaintState, inherited: RgbColor): void {
     if (
-      !style.border &&
-      !style.borderTop &&
-      !style.borderRight &&
-      !style.borderBottom &&
-      !style.borderLeft
+      !given.border &&
+      !given.borderTop &&
+      !given.borderRight &&
+      !given.borderBottom &&
+      !given.borderLeft
     )
       return;
+    const grid = this.#grid(canvas);
+    const rect = grid?.rect(asked) ?? asked;
+    const style = grid ? bordersOnGrid(given, grid) : given;
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
     const visible = (border: BorderState | undefined): border is BorderState =>
       border !== undefined &&
@@ -986,30 +990,28 @@ export class SkiaPainter {
     if (solidBorderSides(style) && !outer.radii.some((radius) => radius > 0)) {
       if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
       const paint = new this.kit.Paint();
-      const grid = this.#grid(canvas);
-      const box = grid?.rect(rect) ?? rect;
       try {
         paint.setAntiAlias(false);
         const edgeRects = [
           (width: number) => ({
-            ...box,
-            bottom: Math.min(box.bottom, box.top + width),
-            height: Math.min(box.height, width),
+            ...rect,
+            bottom: Math.min(rect.bottom, rect.top + width),
+            height: Math.min(rect.height, width),
           }),
           (width: number) => ({
-            ...box,
-            left: Math.max(box.left, box.right - width),
-            width: Math.min(box.width, width),
+            ...rect,
+            left: Math.max(rect.left, rect.right - width),
+            width: Math.min(rect.width, width),
           }),
           (width: number) => ({
-            ...box,
-            top: Math.max(box.top, box.bottom - width),
-            height: Math.min(box.height, width),
+            ...rect,
+            top: Math.max(rect.top, rect.bottom - width),
+            height: Math.min(rect.height, width),
           }),
           (width: number) => ({
-            ...box,
-            right: Math.min(box.right, box.left + width),
-            width: Math.min(box.width, width),
+            ...rect,
+            right: Math.min(rect.right, rect.left + width),
+            width: Math.min(rect.width, width),
           }),
         ] as const;
         for (let side = 0; side < overrides.length; side++) {
@@ -1018,7 +1020,7 @@ export class SkiaPainter {
           paint.setColor(this.#color(border.color, inherited));
           const edgeRect = edgeRects[side];
           if (!edgeRect) throw new RangeError(`Missing border edge geometry ${String(side)}`);
-          canvas.drawRect(this.#rect(edgeRect(grid?.line(border.width) ?? border.width)), paint);
+          canvas.drawRect(this.#rect(edgeRect(border.width)), paint);
         }
       } finally {
         paint.delete();

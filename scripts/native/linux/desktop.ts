@@ -732,7 +732,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             const env: Record<string, string> = {};
             // The desktop's own display and name are not its programs': an SDL
             // game would call its windows the desktop's.
-            const own = new Set(["DISPLAY", "SDL_VIDEODRIVER", "SDL_APP_ID", "YORE_APP"]);
+            const own = new Set([
+              "DISPLAY",
+              "SDL_VIDEODRIVER",
+              "SDL_APP_ID",
+              "YORE_APP",
+              "UV_THREADPOOL_SIZE",
+            ]);
             for (const [key, value] of Object.entries(process.env))
               if (value !== undefined && !own.has(key)) env[key] = value;
             return {

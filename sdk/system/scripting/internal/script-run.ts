@@ -54,7 +54,7 @@ const MAX_WRITTEN = 500;
  *  every part after its length, so nothing can stand for another cut. A
  *  library is never known by itself: one somebody else wrote stays theirs,
  *  whatever app made here uses it. */
-async function digestOf(text: string, libraries: Libraries = {}): Promise<string> {
+export async function programDigest(text: string, libraries: Libraries = {}): Promise<string> {
   const pairs = Object.entries(libraries).sort(([a], [b]) => (a < b ? -1 : 1));
   const whole = [text, ...pairs.flat()].map((part) => `${String(part.length)}:${part}`).join("");
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(whole));
@@ -93,6 +93,20 @@ async function savedAnswer(hash: string): Promise<"always" | "never" | undefined
   return (await loadPermissions()).find(({ appId }) => appId.startsWith(prefix))?.value;
 }
 
+/** What starting a program from a file would do now: it may start, the user
+ *  has to be asked, or they said never. Asks nothing, for a list of programs
+ *  that waits with the unknown ones instead of asking about each. */
+export async function mayStart(
+  program: Pick<FileProgram, "text" | "libraries">,
+): Promise<"yes" | "ask" | "never"> {
+  await noting;
+  if (program.text === "") return "yes";
+  const hash = await programDigest(program.text, program.libraries);
+  if (writtenHere(hash)) return "yes";
+  const saved = await savedAnswer(hash);
+  return saved === "always" ? "yes" : (saved ?? "ask");
+}
+
 let noting: Promise<void> = Promise.resolve();
 
 /** One note at a time; a program starting waits for them. */
@@ -117,9 +131,9 @@ export function noteScriptEdited(
   const remote = dropletWorkerTransport();
   if (remote) return remote.noteScriptEdited(fileId, from, to, libraries);
   return note(async () => {
-    const before = await digestOf(from, libraries);
+    const before = await programDigest(from, libraries);
     if (from !== "" && !writtenHere(before) && (await savedAnswer(before)) !== "always") return;
-    keepWritten(fileId, await digestOf(to, libraries));
+    keepWritten(fileId, await programDigest(to, libraries));
   });
 }
 
@@ -128,7 +142,7 @@ export function noteAppMade(id: string, project: string, libraries: Libraries): 
   const remote = dropletWorkerTransport();
   if (remote) return remote.noteAppMade(id, project, libraries);
   return note(async () => {
-    keepWritten(`app:${id}`, await digestOf(project, libraries));
+    keepWritten(`app:${id}`, await programDigest(project, libraries));
   });
 }
 
@@ -139,21 +153,18 @@ export function noteAppMade(id: string, project: string, libraries: Libraries): 
  */
 export async function checkMayStart(program: FileProgram, ask = askPermission): Promise<void> {
   const { name, path, text, libraries } = program;
-  await noting;
-  if (text === "") return;
-  const hash = await digestOf(text, libraries);
-  if (writtenHere(hash)) return;
-  const key = scriptRunKey(hash, name);
-  const saved = await savedAnswer(hash);
-  if (saved === "never")
+  const answer = await mayStart(program);
+  if (answer === "yes") return;
+  if (answer === "never")
     throw new PermissionError(
       `You chose never to run this ${program.kind}. Settings ▸ Security changes that.`,
     );
+  const key = scriptRunKey(await programDigest(text, libraries), name);
   const gate = createPermissionGate({
-    load: () => (saved ? { [key]: saved } : {}),
+    load: () => ({}),
     save: (answers) => {
-      const answer = answers[key];
-      if (answer === "always" || answer === "never") return setPermission(key, answer);
+      const saved = answers[key];
+      if (saved === "always" || saved === "never") return setPermission(key, saved);
       return undefined;
     },
     ask: () =>

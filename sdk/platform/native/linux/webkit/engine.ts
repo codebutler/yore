@@ -215,7 +215,7 @@ export interface WebRequest {
   readonly method: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array;
-  /** The address of the page that is there, "" for none. */
+  /** Whose the page that is there is (its origin), "" when nobody's yet. */
   readonly page: string;
   /** It is for the next page itself, not for something in the one there. */
   readonly next: boolean;
@@ -322,7 +322,7 @@ export interface WebEngineOptions {
   /** libyore-web.so, and the library that draws the app's windows. */
   readonly library: string;
   readonly graphics: string;
-  /** The folder of the module WebKit's processes load (console.c). */
+  /** The folder of the module WebKit's processes load (process.c). */
   readonly modules: string;
   /** Where cookies, sites' data and the cache are kept; null: nowhere. */
   readonly folders: { readonly data: string; readonly cache: string } | null;

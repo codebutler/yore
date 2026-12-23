@@ -144,7 +144,7 @@ export function treeProblems(root) {
     "usr/lib/yore/libyore-cast.so",
     "usr/lib/yore/libyore-media.so",
     "usr/lib/yore/libyore-web.so",
-    "usr/lib/yore/web/libyore-web-console.so",
+    "usr/lib/yore/web/libyore-web-process.so",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",

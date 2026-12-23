@@ -14,7 +14,7 @@
 #                           system's FFmpeg (ffmpeg/media.c)
 #   build-natives.sh web    libyore-web.so: web pages, by the system's WPE
 #                           WebKit (webkit/web.c), and the module its processes
-#                           load (webkit/console.c), in web/
+#                           load (webkit/process.c), in web/
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -142,9 +142,9 @@ web() {
     $(pkg-config --cflags --libs wpe-webkit-2.0 wpe-platform-2.0)
   mv "$native/lib/libyore-web.so.tmp" "$native/lib/libyore-web.so"
   # shellcheck disable=SC2046 # pkg-config's words are arguments
-  cc "${flags[@]}" -Wl,-soname,libyore-web-console.so -o "$native/lib/web/libyore-web-console.so.tmp" \
-    "$source/console.c" $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
-  mv "$native/lib/web/libyore-web-console.so.tmp" "$native/lib/web/libyore-web-console.so"
+  cc "${flags[@]}" -Wl,-soname,libyore-web-process.so -o "$native/lib/web/libyore-web-process.so.tmp" \
+    "$source/process.c" $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
+  mv "$native/lib/web/libyore-web-process.so.tmp" "$native/lib/web/libyore-web-process.so"
 }
 
 for step in "$@"; do

@@ -36,7 +36,7 @@ enum Event {
   EV_TEXT_INPUT,    // n0: typing goes somewhere, n1: enum WPEInputPurpose, n2..n5: the caret
   EV_COPIED,        // text put on the clipboard
   EV_EVALUATED,     // the result or why not; n0: the request's number, n1: it worked
-  EV_REQUEST,       // address, method, headers, the address of the page that is there, then the body;
+  EV_REQUEST,       // address, method, headers, whose the page that is there is, then the body;
                     // n0: the request's number, n1: bytes before the body, n2: it is for the next page itself
   EV_DOWNLOADED,    // path, why not
   EV_GONE,          // the page's process ended; n0: enum WebKitWebProcessTerminationReason
@@ -110,7 +110,7 @@ typedef struct {
   int flags;
   bool leaving;    // a page was asked for and has not come yet
   guint location;  // the idle call that tells a new address
-  char *at;        // the address of the page that is there
+  char *origin;    // whose the page that is there is, as its process says; NULL until it does
   char *going;     // where the app or the user sent it, until it is asked for
 } Page;
 
@@ -680,46 +680,6 @@ static void go(Page *page, const char *address) {
   page->going = g_strdup(webkit_web_view_get_uri(page->web));
 }
 
-/// Tells of a link to one of the app's own pages that the user pressed in a page
-/// of another kind: in the page itself (no frame of it has this script), by a
-/// press no script can make. "1" is for a new page.
-static const char pressed_script[] =
-    "for (const kind of ['click', 'auxclick']) addEventListener(kind, (e) => {"
-    "  if (!e.isTrusted || e.defaultPrevented || e.button > 1) return;"
-    "  const link = e.composedPath().find((n) => (n.localName === 'a' || n.localName === 'area') && n.href);"
-    "  const to = link && URL.parse(link.href);"
-    "  if (!to || to.protocol === location.protocol || !own.includes(to.protocol)) return;"
-    "  e.preventDefault();"
-    "  const apart = e.button === 1 || e.ctrlKey || link.target === '_blank';"
-    "  webkit.messageHandlers.pressed.postMessage((apart ? '1' : '0') + to.href);"
-    "})";
-
-static void on_pressed(WebKitUserContentManager *content, JSCValue *value, Page *page) {
-  (void)content;
-  char *text = jsc_value_to_string(value);
-  const char *address = text && *text ? text + 1 : "";
-  if (own(address) && !of_files(address)) {
-    if (*text == '0') go(page, address);
-    else emit_text(EV_NEW_WINDOW, page->id, address);
-  }
-  g_free(text);
-}
-
-static void watch_links(Page *page) {
-  GString *script = g_string_new("{const own = [");
-  for (char **scheme = own_schemes; *scheme && **scheme; scheme++) g_string_append_printf(script, "'%s:',", *scheme);
-  g_string_append_printf(script, "]; %s}", pressed_script);
-  WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(page->web);
-  g_signal_connect(content, "script-message-received::pressed", G_CALLBACK(on_pressed), page);
-  webkit_user_content_manager_register_script_message_handler(content, "pressed", bridge_world);
-  WebKitUserScript *made =
-      webkit_user_script_new_for_world(script->str, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, bridge_world, NULL, NULL);
-  webkit_user_content_manager_add_script(content, made);
-  webkit_user_script_unref(made);
-  g_string_free(script, TRUE);
-}
-
 /// Back or forward, to a page that was there.
 static void walk(Page *page, WebKitBackForwardListItem *item) {
   if (!item) return;
@@ -771,12 +731,7 @@ static void on_load(WebKitWebView *web, WebKitLoadEvent event, Page *page) {
   field(m, webkit_web_view_get_uri(web));
   page->leaving = event == WEBKIT_LOAD_STARTED || event == WEBKIT_LOAD_REDIRECTED;
   if (event == WEBKIT_LOAD_COMMITTED) {
-    // An empty page is of the one that opened it or was there before.
-    const char *address = webkit_web_view_get_uri(web);
-    if (g_strcmp0(address, "about:blank") || !page->at) {
-      g_free(page->at);
-      page->at = g_strdup(address);
-    }
+    g_clear_pointer(&page->origin, g_free);
     g_clear_pointer(&page->going, g_free);
     tell_location(page);
   }
@@ -838,15 +793,15 @@ static WebKitWebView *on_create(WebKitWebView *web, WebKitNavigationAction *acti
     return NULL;
   }
   const char *address = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
-  if (own(address) && !alike(address, page->at)) return NULL;
+  if (own(address) && !alike(address, page->origin)) return NULL;
   int width, height;
   wpe_toplevel_get_size(page->toplevel, &width, &height);
   WebKitWebView *opened = g_object_ref_sink(
       g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", web, "settings", settings, NULL));
   uint32_t id = next_opened++;
   Page *next = page_new(id, opened, page->flags, width, height, wpe_toplevel_get_scale(page->toplevel));
-  next->at = g_strdup(page->at);
-  watch_links(next);
+  // Empty, it is its opener's.
+  next->origin = g_strdup(page->origin);
   tell_new_window(page, action, id);
   return opened;
 }
@@ -856,17 +811,28 @@ static void on_close(WebKitWebView *web, Page *page) {
   emit(message_new(EV_CLOSED, page->id));
 }
 
+/// What process.c tells.
 static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, Page *page) {
   (void)web;
+  const char *what = webkit_user_message_get_name(message);
   GVariant *values = webkit_user_message_get_parameters(message);
-  if (strcmp(webkit_user_message_get_name(message), "console") || !values) return FALSE;
-  gboolean error;
+  if (!values || !g_variant_is_of_type(values, G_VARIANT_TYPE("(bs)"))) return FALSE;
+  gboolean yes;
   const char *text;
-  g_variant_get(values, "(b&s)", &error, &text);
-  Message *m = message_new(EV_CONSOLE, page->id);
-  m->n[0] = error;
-  field(m, text);
-  emit(m);
+  g_variant_get(values, "(b&s)", &yes, &text);
+  if (!strcmp(what, "console")) {
+    Message *m = message_new(EV_CONSOLE, page->id);
+    m->n[0] = yes;
+    field(m, text);
+    emit(m);
+  } else if (!strcmp(what, "document")) {
+    g_free(page->origin);
+    page->origin = g_strdup(text);
+  } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text) && !of_files(text)) {
+    // `yes`: in a new page.
+    if (yes) emit_text(EV_NEW_WINDOW, page->id, text);
+    else go(page, text);
+  }
   return TRUE;
 }
 
@@ -900,11 +866,11 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     }
     WebKitNavigationType how = webkit_navigation_action_get_navigation_type(action);
     // Only the user leaves for one of the app's own pages from another kind of
-    // page, never the page by itself (on_pressed). Nor does a frame in it, and
+    // page, never the page by itself (process.c's "pressed"). Nor does a frame in it, and
     // which frame this is about WebKit does not say. (None of the app's own
     // redirects: a redirect is always the web's.)
     bool redirect = webkit_navigation_action_is_redirect(action);
-    if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->at))) {
+    if (own(address) && !sent_to(page, address) && (redirect || !alike(address, page->origin))) {
       webkit_policy_decision_ignore(decision);
       if (redirect)
         failed(page, address, "A web page sent you here by itself. Reload to go there.", false);
@@ -932,7 +898,7 @@ static gboolean on_policy(WebKitWebView *web, WebKitPolicyDecision *decision, We
     // A frame that asked for the very address the user is on the way to.
     WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
     const char *address = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
-    if (own(address) && !alike(address, page->at) &&
+    if (own(address) && !alike(address, page->origin) &&
         !webkit_response_policy_decision_is_main_frame_main_resource(response)) {
       webkit_policy_decision_ignore(decision);
       return TRUE;
@@ -1054,7 +1020,7 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   if (list) soup_message_headers_foreach(list, add_header, headers);
   field(m, headers->str);
   g_string_free(headers, TRUE);
-  field(m, page ? page->at : NULL);
+  field(m, page ? page->origin : NULL);
   // Once: what else the page there asks for is not the next page.
   m->n[2] = page && sent_to(page, webkit_uri_scheme_request_get_uri(request));
   if (m->n[2]) g_clear_pointer(&page->going, g_free);
@@ -1121,7 +1087,7 @@ static void page_free(gpointer data) {
   pthread_mutex_unlock(&lock);
   if (left) picture_done(left);
   g_object_unref(page->web);
-  g_free(page->at), g_free(page->going);
+  g_free(page->origin), g_free(page->going);
   g_free(page);
 }
 
@@ -1188,7 +1154,6 @@ static void page_open(uint32_t id, const double *n, const char *policy, const ch
       flags & FLAG_NO_SCRIPTS ? settings_no_scripts : settings, "default-content-security-policy",
       *policy ? policy : NULL, NULL));
   Page *page = page_new(id, web, flags, (int)n[0], (int)n[1], n[2]);
-  if (!(flags & FLAG_CONTENT)) watch_links(page);
   if (!*bridge) return;
   WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
   g_signal_connect(content, "script-message-received::yore", G_CALLBACK(on_bridge), page);
@@ -1413,6 +1378,8 @@ static void begin(const Options *options) {
       if (local) webkit_security_manager_register_uri_scheme_as_local(security, *scheme);
       else webkit_security_manager_register_uri_scheme_as_cors_enabled(security, *scheme);
     }
+    webkit_web_context_set_web_process_extensions_initialization_user_data(
+        context, g_variant_new_strv((const char *const *)own_schemes, -1));
     data_folder = options->data, cache_folder = options->cache;
     settings = webkit_settings_new();
     settings_no_scripts = webkit_settings_new_with_settings("enable-javascript-markup", FALSE, NULL);
@@ -1451,7 +1418,7 @@ static void post(GSourceFunc run, gpointer data, GDestroyNotify free) {
 /// Starts the engine, once in a process; `woken_by` is called on any thread
 /// when there is something new to read, and not again until it is read.
 /// `text` has fields: where data and cache go (empty: nothing is kept), the
-/// folder of console.c's module, the schemes the app answers, languages, and
+/// folder of process.c's module, the schemes the app answers, languages, and
 /// the GPU's two device files (empty: pictures in memory).
 /// `formats` has, for each format the app shows, its fourcc and its modifier's
 /// halves. Null, or why it did not start.

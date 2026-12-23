@@ -73,8 +73,15 @@ async function statOf(path: string): Promise<RealStat> {
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
   const target = resolve(dirname(path), await readlink(path));
+  const found = await stat(path).catch((error: unknown) => {
+    // One that leads nowhere, or round to itself.
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)))) throw error;
+    // What it leads to may not be looked at (a closed folder, a server that
+    // is gone). The link is there all the same.
+    return own;
+  });
   return {
-    ...realStat(await stat(path)),
+    ...realStat(found),
     link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
   };
 }
@@ -206,9 +213,11 @@ export function bunRealFileOperations(
             return { name, stat: await statOf(join(path, name)) };
           } catch (error) {
             // Gone between readdir and stat, or a link that leads nowhere
-            // or round to itself.
-            if (code(error) === "ENOENT" || code(error) === "ELOOP") return null;
-            throw error;
+            // or round to itself. Or an item nothing can be known of (where
+            // a drive or a server was that is gone): the rest are there.
+            if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
+              console.warn(`[real-files] ${join(path, name)} is left out:`, error);
+            return null;
           }
         }),
       );

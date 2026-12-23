@@ -6,6 +6,7 @@ import {
   chmod,
   link,
   lstat,
+  mkdir,
   mkdtemp,
   open,
   readdir,
@@ -156,6 +157,25 @@ test("a hard-linked file that cannot be written whole keeps what it held", async
   expect(kept).toEqual([3]);
   expect(await readFile(b, "utf8")).toBe("what it held");
   expect((await readdir(root)).toSorted()).toEqual(["a.txt", "b.txt"]);
+});
+
+test("an item that cannot be looked at does not take the folder with it", async () => {
+  const closed = join(root, "closed");
+  await mkdir(closed);
+  await writeFile(join(closed, "in"), "x");
+  await writeFile(join(root, "a.txt"), "a");
+  await symlink(join(closed, "in"), join(root, "link"));
+  await chmod(closed, 0o000);
+  try {
+    const items = await ops().list(root);
+    expect(items.map((item) => item.name).toSorted()).toEqual(["a.txt", "closed", "link"]);
+    // The link is there, whatever it leads to, and can be removed.
+    expect(items.find((item) => item.name === "link")?.stat.link?.target).toBe(join(closed, "in"));
+    await ops().remove(join(root, "link"));
+  } finally {
+    await chmod(closed, 0o700);
+  }
+  expect(await readFile(join(closed, "in"), "utf8")).toBe("x");
 });
 
 test("stat reports kind, size and inode; a missing path is null", async () => {

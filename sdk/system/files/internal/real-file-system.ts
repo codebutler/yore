@@ -1181,9 +1181,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const items = await ops.list(path);
     // A listing holds no file (see holdId).
     const entries = await Promise.all(
-      items.map((i) => entryFor(join(path, i.name), i.stat, false)),
+      items.map((i) =>
+        entryFor(join(path, i.name), i.stat, false).catch((error: unknown) => {
+          console.warn(`[real-files] ${join(path, i.name)} is left out:`, error);
+          return null;
+        }),
+      ),
     );
-    return entries.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return entries
+      .filter((entry) => entry !== null)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }
 
   async function readBlob(path: string): Promise<Blob> {

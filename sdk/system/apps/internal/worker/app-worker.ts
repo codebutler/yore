@@ -1223,6 +1223,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
       ...(meta.verbs !== undefined ? { verbs: meta.verbs } : {}),
       ...(meta.events !== undefined ? { events: meta.events } : {}),
       ...(meta.dynamic ? { _dynamic: true } : {}),
+      ...(meta.shipped ? { shipped: true } : {}),
       module: () => Promise.reject(unavailable(`APPS.${meta.id}.module`)),
     }) as AppManifest;
   }

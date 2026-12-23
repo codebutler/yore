@@ -438,6 +438,7 @@ export interface WorkerAppMeta {
   readonly verbs?: Readonly<Record<string, WorkerAppVerbMeta>>;
   readonly events?: Readonly<Record<string, unknown>>;
   readonly dynamic: boolean;
+  readonly shipped?: boolean;
 }
 
 /** Serializable recovery hint on a document exporter. */

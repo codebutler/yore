@@ -52,30 +52,22 @@ function unshared(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : bytes.slice();
 }
 
-/** How long after a file could not be kept no other is removed. */
-const HOLD_MS = 60_000;
-
-/** The files a guest wrote whose bytes could not be kept. A guest's writes are
- *  kept when it closes a file, and Linux tells no program of an error then: a
- *  `mv` to a full disk or to a neighbor that is gone would go on to remove the
- *  original. So a removal that comes soon after is refused, until the file is
- *  kept after all or is itself removed. */
+/** The files a guest wrote whose bytes could not be kept, with their sizes. A
+ *  growing file is kept when the guest closes it, and Linux's 9P client drops an
+ *  error it gets then: a `mv` to a full disk or to a neighbor that is gone goes
+ *  on to remove the original. So a file of the same size as one that was not
+ *  kept is not removed, once for each: after the error it is the user's word.
+ *  A stopgap, until each write goes through to where the file is, and fails
+ *  there. */
 class UnkeptFiles {
-  readonly #paths = new Set<string>();
-  readonly #now: () => number;
-  #until = 0;
+  readonly #files = new Map<string, { size: number; spared: Set<string> }>();
 
-  constructor(now: () => number) {
-    this.#now = now;
-  }
-
-  async keep(path: string, save: () => Promise<void>): Promise<void> {
+  async keep(path: string, size: () => number, save: () => Promise<void>): Promise<void> {
     try {
       await save();
-      this.#paths.delete(path);
+      this.#files.delete(path);
     } catch (error) {
-      this.#paths.add(path);
-      this.#until = this.#now() + HOLD_MS;
+      this.#files.set(path, { size: size(), spared: new Set() });
       throw error;
     }
   }
@@ -83,36 +75,44 @@ class UnkeptFiles {
   /** Throws where a file that was not kept would take another's place, as
    *  programs that save beside a file and rename do. */
   moving(path: string): void {
-    if (this.#paths.has(path)) throw new YoreError(`${path} could not be written`, "EIO");
+    if (this.#files.has(path)) throw new YoreError(`${path} could not be written`, "EIO");
   }
 
-  /** Throws where removing `path` may remove the only copy. */
-  removing(path: string): void {
-    this.#paths.delete(path);
-    const now = this.#now();
-    if (now > this.#until) this.#paths.clear();
-    const [unkept] = this.#paths;
-    if (unkept === undefined) return;
-    this.#until = now + HOLD_MS; // a folder's files are removed one by one
-    throw new YoreError(`${path} is not removed: ${unkept} could not be written`, "EIO");
+  /** Throws where `path` may be the only copy of a file that was not kept. */
+  async removing(path: string, sizeOf: () => Promise<number>): Promise<void> {
+    this.#files.delete(path);
+    if (this.#files.size === 0) return;
+    const size = await sizeOf();
+    if (size === 0) return; // nothing to lose
+    for (const [unkept, file] of this.#files) {
+      if (file.size !== size || file.spared.has(path)) continue;
+      file.spared.add(path);
+      throw new YoreError(`${path} is not removed: ${unkept} could not be written`, "EIO");
+    }
   }
 }
 
 function writer(file: FileWriter, path: string, unkept: UnkeptFiles): VfsWriter {
+  const size = () => file.size;
   return {
     get size() {
       return file.size;
     },
     write: (bytes) => file.write(unshared(bytes)),
     truncate: (size) => file.truncate(size),
-    flush: () => unkept.keep(path, () => file.flush()),
-    close: () => unkept.keep(path, () => file.close()),
+    flush: () => unkept.keep(path, size, () => file.flush()),
+    close: () => unkept.keep(path, size, () => file.close()),
   };
 }
 
 /** The desktop's files as the 9P server's VFS. */
-export function ninePVfs(files: NinePFiles, now: () => number = () => performance.now()): NinePVfs {
-  const unkept = new UnkeptFiles(now);
+export function ninePVfs(files: NinePFiles): NinePVfs {
+  const unkept = new UnkeptFiles();
+  async function sizeOf(path: string): Promise<number> {
+    const entry = await files.stat(path);
+    if (!entry || entry.type === "folder" || entry.type === "alias") return 0;
+    return entry.size ?? (await files.readBlob(path)).size;
+  }
   const vfs: NinePVfs = {
     async stat(path) {
       const entry = await files.stat(path);
@@ -129,13 +129,18 @@ export function ninePVfs(files: NinePFiles, now: () => number = () => performanc
     },
     readBlob: (path) => files.readBlob(path),
     // An empty one is a file being made: that error the guest does hear.
-    write: (path, rec) =>
-      rec.blob?.size
-        ? unkept.keep(path, async () => void (await files.write(path, rec)))
-        : files.write(path, rec),
+    write(path, rec) {
+      const size = rec.blob?.size;
+      if (!size) return files.write(path, rec);
+      return unkept.keep(
+        path,
+        () => size,
+        async () => void (await files.write(path, rec)),
+      );
+    },
     mkdir: (path) => files.mkdir(path),
     async remove(path) {
-      unkept.removing(path);
+      await unkept.removing(path, () => sizeOf(path));
       return files.remove(path);
     },
     async move(src, dst) {

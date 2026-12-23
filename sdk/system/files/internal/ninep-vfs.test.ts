@@ -1,63 +1,97 @@
 import { expect, test } from "bun:test";
 import { ninePVfs, type NinePFiles } from "./ninep-vfs.ts";
 
-test("nothing is removed soon after a guest's file could not be kept", async () => {
-  let full = true;
-  let now = 0;
+function world() {
+  const state = { full: true };
+  const sizes: Record<string, number> = { "/here/a": 4, "/here/b": 5, "/here/empty": 0 };
   const removed: string[] = [];
-  const save = () => (full ? Promise.reject(new Error("full")) : Promise.resolve());
+  const save = () => (state.full ? Promise.reject(new Error("full")) : Promise.resolve());
   const files: NinePFiles = {
-    stat: () => Promise.resolve(null),
+    stat: (path) =>
+      Promise.resolve(
+        path === "/here/note"
+          ? { path, type: "note" } // its size not told
+          : path === "/here"
+            ? { path, type: "folder" }
+            : { path, type: "file", size: sizes[path] ?? 0 },
+      ),
     list: () => Promise.resolve([]),
-    readBlob: () => Promise.resolve(new Blob()),
+    readBlob: () => Promise.resolve(new Blob(["note"])),
     write: (_path, record) => (record.blob?.size ? save() : Promise.resolve()),
     mkdir: () => Promise.resolve(),
     move: () => Promise.resolve(),
     remove: (path) => Promise.resolve(removed.push(path)),
-    openWrite: () =>
-      Promise.resolve({
-        size: 0,
-        write: () => Promise.resolve(),
+    openWrite: () => {
+      let size = 0;
+      return Promise.resolve({
+        get size() {
+          return size;
+        },
+        write: (bytes: Blob | Uint8Array | ArrayBuffer | string) => {
+          size += bytes instanceof Uint8Array ? bytes.length : 0;
+          return Promise.resolve();
+        },
         truncate: () => Promise.resolve(),
         flush: save,
         close: save,
-      }),
+      });
+    },
   };
-  const vfs = ninePVfs(files, () => now);
-  const remove = async (path: string) => {
-    removed.length = 0;
-    await Promise.resolve(vfs.remove(path)).catch(() => {});
-    return removed.length === 1;
+  const vfs = ninePVfs(files);
+  const works = (act: () => unknown) =>
+    Promise.resolve()
+      .then(act)
+      .then(
+        () => true,
+        () => false,
+      );
+  return {
+    state,
+    vfs,
+    works,
+    removes: (path: string) => works(() => vfs.remove(path)),
+    /** Writes four bytes there, and whether they were kept. */
+    async writes(this: void, path: string) {
+      const writer = await vfs.openWrite?.(path, {
+        append: false,
+        versioning: false,
+        deferPersistence: true,
+      });
+      await writer?.write(new Uint8Array(4));
+      return { writer, kept: await works(() => writer?.close()) };
+    },
   };
-  const options = { append: false, versioning: false, deferPersistence: true } as const;
-  const writer = await vfs.openWrite?.("/there/a", options);
-  if (!writer) throw new Error("no writer");
-  expect(await remove("/here/a")).toBe(true);
-  expect(
-    await writer.close().then(
-      () => "kept",
-      () => "not kept",
-    ),
-  ).toBe("not kept");
-  expect(await remove("/here/a")).toBe(false);
-  expect(await remove("/here/b")).toBe(false); // the next of a folder
-  // Nor does it take another's place.
-  expect(await Promise.resolve(vfs.move("/there/a", "/there/old")).catch(() => "no")).toBe("no");
-  // Kept after all.
-  full = false;
-  await writer.close();
-  expect(await remove("/here/a")).toBe(true);
-  // Written whole, as a file changed in its middle is.
-  full = true;
-  const whole = { type: "file", blob: new Blob(["x"]) };
-  expect(await Promise.resolve(vfs.write("/there/b", whole)).catch(() => "no")).toBe("no");
-  expect(await remove("/here/b")).toBe(false);
-  expect(await remove("/there/b")).toBe(true); // the file itself
-  expect(await remove("/here/b")).toBe(true);
-  // Nor for good.
-  await Promise.resolve(vfs.write("/there/c", whole)).catch(() => {});
-  now += 50_000;
-  expect(await remove("/here/c")).toBe(false);
-  now += 61_000;
-  expect(await remove("/here/c")).toBe(true);
+}
+
+test("the original of a file that could not be kept stays, and other files go", async () => {
+  const { state, vfs, works, removes, writes } = world();
+  expect(await removes("/here/a")).toBe(true);
+  const { writer, kept } = await writes("/there/a");
+  expect(kept).toBe(false);
+  expect(await removes("/here/b")).toBe(true);
+  expect(await removes("/here/empty")).toBe(true);
+  expect(await removes("/here")).toBe(true);
+  expect(await removes("/here/note")).toBe(false);
+  expect(await removes("/here/a")).toBe(false);
+  // It takes no other's place either.
+  expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(false);
+  // Told of it, the user may.
+  expect(await removes("/here/a")).toBe(true);
+  // Lost once more: once more it stays, until the file is kept after all.
+  expect((await writes("/there/a")).kept).toBe(false);
+  expect(await removes("/here/a")).toBe(false);
+  expect((await writes("/there/c")).kept).toBe(false);
+  state.full = false;
+  expect(await works(() => writer?.close())).toBe(true);
+  expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(true);
+});
+
+test("so with one written whole, and until it is removed itself", async () => {
+  const { vfs, works, removes } = world();
+  const whole = { type: "file", blob: new Blob(["four"]) };
+  expect(await works(() => vfs.write("/there/a", whole))).toBe(false);
+  expect(await removes("/here/a")).toBe(false);
+  expect(await works(() => vfs.write("/there/a", whole))).toBe(false);
+  expect(await removes("/there/a")).toBe(true);
+  expect(await removes("/here/a")).toBe(true);
 });

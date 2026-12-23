@@ -190,8 +190,9 @@ export async function openVisitPort(options: {
             type: "picture",
             width: taken.width,
             height: taken.height,
-            logicalWidth: area.width,
-            logicalHeight: area.height,
+            // A scale may leave part of a pixel; what is said is whole ones.
+            logicalWidth: Math.round(area.width),
+            logicalHeight: Math.round(area.height),
           },
           taken.data,
         );
@@ -243,13 +244,13 @@ export async function openVisitPort(options: {
           controller = next;
           listen();
         }
-        if (!next && said.some(({ control }) => control)) say({ type: "ended" });
+        if (!next && said.some(({ control }) => control)) say({ type: "ended", taken: false });
         if (!next || next === takenFrom || remote.active()) return;
         remote.start();
         if (remote.active()) return;
         // It begins once it is given anew, not by itself.
         takenFrom = next;
-        say({ type: "ended" });
+        say({ type: "ended", taken: false });
         return;
       }
       case "ask": {
@@ -359,7 +360,7 @@ export async function openVisitPort(options: {
     },
     ended() {
       takeBack();
-      say({ type: "ended" });
+      say({ type: "ended", taken: gate.visiting() !== "no" });
     },
     dispose() {
       unfollow();

@@ -84,8 +84,9 @@ export type VisitNews =
     }
   /** The screens are off. */
   | { readonly type: "no-picture" }
-  /** The desktop was taken back by whoever is at it. */
-  | { readonly type: "ended" };
+  /** The visitor does not use the desktop any more; `taken`: whoever is at it
+   *  took it back. */
+  | { readonly type: "ended"; readonly taken: boolean };
 
 const HEAD = 8;
 const LONGEST_MESSAGE = 64 * 1024;

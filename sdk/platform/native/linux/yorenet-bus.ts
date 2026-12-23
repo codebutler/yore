@@ -194,7 +194,7 @@ export function linuxYoreNetService(
     });
   };
   return {
-    offers: new Set(["files"]),
+    offers: new Set(["files", "remote-desktop"]),
     read() {
       open().catch(unreachable);
       return held && stateOf(held);

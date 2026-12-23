@@ -26,7 +26,7 @@ let remote: RemoteInput;
 let port: VisitPort;
 let lines: DesktopLine[];
 /** What the lines of this test heard: one of the last test may end late. */
-let heard: { ended: number; closed: number; stopped: string[] };
+let heard: { ended: number; taken: number; closed: number; stopped: string[] };
 let icon: TrayIconSpec | null;
 let told: string[];
 let questions: {
@@ -43,7 +43,7 @@ beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "yore-visit-"));
   path = join(folder, "yore/visit.sock");
   away = false;
-  heard = { ended: 0, closed: 0, stopped: [] };
+  heard = { ended: 0, taken: 0, closed: 0, stopped: [] };
   icon = null;
   questions = [];
   told = [];
@@ -96,7 +96,10 @@ async function open(claims = claim): Promise<DesktopLine> {
     path,
     claim: claims,
     encodePng: () => Promise.resolve(new Uint8Array()),
-    ended: () => void mine.ended++,
+    ended(taken) {
+      mine.ended++;
+      if (taken) mine.taken++;
+    },
     stop: (visitor, what) => void mine.stopped.push(`${what} of ${visitor}`),
     closed: () => void mine.closed++,
   });
@@ -292,6 +295,7 @@ test("the lock ends it, with whatever was asked for", async () => {
   draw();
   expect(await picture).toBeNull();
   await until(() => heard.ended === 1);
+  expect(heard.taken).toBe(0);
   expect([line.capture.available(), remote.active()]).toEqual([false, false]);
   // It cannot be begun again behind the lock, nor goes on after it.
   line.visitors([ada]);

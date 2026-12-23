@@ -56,8 +56,9 @@ export function openDesktopLine(options: {
   waiting?(waits: Waits | null): void;
   /** The user ended a visit, or takes only the control. */
   stop(visitor: string, what: "control" | "visit"): void;
-  /** The desktop was taken back by whoever is at it. */
-  ended(): void;
+  /** The visitor does not use the desktop any more; `taken`: whoever is at it
+   *  took it back. */
+  ended(taken: boolean): void;
   /** The desktop is gone. */
   closed(): void;
 }): Promise<DesktopLine> {
@@ -229,7 +230,7 @@ export function openDesktopLine(options: {
           options.stop(news.visitor, news.what);
           return;
         case "ended":
-          options.ended();
+          options.ended(news.taken);
       }
     };
     const read = readVisits(MOST_BYTES, (message, bytes) => {

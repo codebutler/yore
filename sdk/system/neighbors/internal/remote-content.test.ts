@@ -84,6 +84,20 @@ test("of what a neighbor sends, only what a record from there may have is taken"
 
 test("a shortcut leads to a web page, and to nothing else outside the shared folders", () => {
   expect(webAddress("shortcut", "https://example.com/a")).toBe("https://example.com/a");
+  expect(webAddress("shortcut", "https://example.com/100%#link")).toBe(
+    "https://example.com/100%#link",
+  );
+  // One that carries an app's address, as Yore's own share links do.
+  for (const address of [
+    "https://x.test/#link=settings-sync%3Ajoin%3Fs%3D1",
+    "https://x.test/#link=settings-sync:join?s=1",
+    "HTTPS://X.TEST/#LINK=SETTINGS-SYNC%3AJOIN%3FS%3D1",
+    "https://x.test/#link=settings-sync%253Ajoin%253Fs%253D1",
+    "https://x.test/#%6Cink%3Dsettings-sync%3Ajoin",
+    "https://x.test/%2523link%253Dsettings-sync%253Ajoin",
+    "https://x.test/a?b=%ff#link=%zz",
+  ])
+    expect(webAddress("shortcut", address)).toBeNull();
   expect(webAddress("shortcut", "HTTP://example.com")).toBe("http://example.com/");
   for (const [type, target] of [
     ["alias", "https://example.com/"],

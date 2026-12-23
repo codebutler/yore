@@ -301,6 +301,23 @@ export async function openEntry(
       );
       return;
     }
+    // A neighbor's leads to a place in its folders or to a web page, and a
+    // page goes to the browser: the dispatcher also opens apps, by an address
+    // of theirs or one inside a web address.
+    if (entry.path?.startsWith("/Neighbors/") && !target.startsWith("/")) {
+      const { protocol } = URL.canParse(target) ? new URL(target) : { protocol: "" };
+      if (protocol === "https:" || protocol === "http:") {
+        const { Surf } = await import("../../scripting/clients.ts");
+        await Surf.openTab({ url: target });
+      } else {
+        showOpenError(
+          `Can’t open “${entryName(entry)}” — it does not lead to a web page.`,
+          entry,
+          parent,
+        );
+      }
+      return;
+    }
     const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
     const parsed = parseSchemeUrl(target);
     if (parsed && hasScheme(parsed.scheme)) {

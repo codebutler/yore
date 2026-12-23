@@ -27,8 +27,8 @@ import {
 } from "../../../platform/thumbnails.ts";
 import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
-import { listMounts, readBlob, resolveAlias } from "../../files.ts";
-import { realPathOf } from "../../files/internal/files-binding.ts";
+import { readBlob, resolveAlias } from "../../files.ts";
+import { onNeighbor } from "../../files/internal/neighbor-files.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
@@ -55,18 +55,6 @@ const CACHE_LIMIT = 400;
 const log = (...values: unknown[]) => {
   flagLog("yore.files.thumbnailDebug", "thumbnails", ...values);
 };
-
-/** Whether the file at `path` is a neighbor's, or a link on the way leads to
- *  one. */
-async function onNeighbor(path: string): Promise<boolean> {
-  const shared = listMounts().filter((mount) => mount.backend === "neighbors");
-  const inShared = (at: string) =>
-    shared.some((mount) => at === mount.path || at.startsWith(`${mount.path}/`));
-  // By name first: following a neighbor's path would ask the neighbor.
-  if (!shared.length || inShared(path)) return shared.length > 0;
-  const real = await realPathOf(path);
-  return real !== null && inShared(real);
-}
 
 /** The kind of thumbnail a detected MIME type gets, or null for none. */
 export function thumbnailKindForMime(

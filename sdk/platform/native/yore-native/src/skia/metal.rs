@@ -46,8 +46,9 @@ use super::bridge::{
     yore_skia_mtl_context_abandon, yore_skia_mtl_context_abandoned, yore_skia_mtl_context_create,
     yore_skia_mtl_context_destroy, yore_skia_mtl_context_flush_surface,
     yore_skia_mtl_context_flush_sync, yore_skia_mtl_context_precompile,
-    yore_skia_mtl_wrap_drawable, yore_skia_mtl_wrap_texture, yore_skia_surface_end_if_present,
-    yore_skia_surface_is_live, yore_skia_surface_put, yore_skia_surface_unref,
+    yore_skia_mtl_programs_warm, yore_skia_mtl_wrap_drawable, yore_skia_mtl_wrap_texture,
+    yore_skia_surface_end_if_present, yore_skia_surface_is_live, yore_skia_surface_put,
+    yore_skia_surface_unref,
 };
 use super::gpu_time::{GpuAttribution, GpuFrameTiming, GpuSpanLog, SkiaSpan};
 use super::sdl::*;
@@ -814,23 +815,73 @@ fn program_cache_path() -> Option<CString> {
     CString::new(dir.join("skia-programs.bin").to_str()?).ok()
 }
 
+/// The GPU programs a packaged app carries, recorded from runs of the desktop
+/// (scripts/native/program-seed.ts): the package stages the file with its
+/// other assets, under `app` in the bundle's resources. None outside a
+/// bundle. `YORE_SKIA_PROGRAM_SEED` names another (`0`: none).
+fn program_seed_path() -> Option<CString> {
+    match std::env::var("YORE_SKIA_PROGRAM_SEED") {
+        Ok(value) if value == "0" => return None,
+        Ok(value) if !value.is_empty() => return CString::new(value).ok(),
+        _ => {}
+    }
+    let resources = main_bundle_string(|bundle| unsafe { msg_send![bundle, resourcePath] })?;
+    let seed = std::path::Path::new(&resources).join("app/sdk/platform/native/skia/programs.bin");
+    CString::new(seed.to_str()?).ok()
+}
+
+/// Starts compiling the programs the first frames need (`WarmJob`,
+/// bindings.cc), once per process.
+fn warm_programs(device: *const c_void) {
+    let Some(cache) = program_cache_path() else {
+        return;
+    };
+    let seed = program_seed_path();
+    unsafe {
+        yore_skia_mtl_programs_warm(
+            device,
+            cache.as_ptr(),
+            seed.as_ref().map_or(ptr::null(), |path| path.as_ptr()),
+        );
+    }
+}
+
+/// The iOS executable's entry calls this before UIKit starts (entry.c), so
+/// the compiles run beside the whole launch, not from the first Metal
+/// context on, which a frame follows at once.
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn yore_ios_warm_programs() {
+    std::thread::spawn(|| {
+        let device = unsafe { MTLCreateSystemDefaultDevice() };
+        if let Some(device) = unsafe { Retained::from_raw(device) } {
+            warm_programs((&*device as *const AnyObject).cast());
+        }
+    });
+}
+
 /// The main bundle's identifier; None for a bare executable.
 fn bundle_identifier() -> Option<String> {
+    main_bundle_string(|bundle| unsafe { msg_send![bundle, bundleIdentifier] })
+}
+
+/// A string `read` asks the main bundle for; None when it has none.
+fn main_bundle_string(read: impl Fn(*mut AnyObject) -> *mut AnyObject) -> Option<String> {
     autoreleasepool(|_| unsafe {
         let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
         if bundle.is_null() {
             return None;
         }
-        let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
-        if id.is_null() {
+        let text = read(bundle);
+        if text.is_null() {
             return None;
         }
-        let utf8: *const c_char = msg_send![id, UTF8String];
+        let utf8: *const c_char = msg_send![text, UTF8String];
         if utf8.is_null() {
             return None;
         }
-        let id = CStr::from_ptr(utf8).to_string_lossy().into_owned();
-        (!id.is_empty()).then_some(id)
+        let text = CStr::from_ptr(utf8).to_string_lossy().into_owned();
+        (!text.is_empty()).then_some(text)
     })
 }
 
@@ -2471,6 +2522,7 @@ fn make_app(
         Some(sq) => (&**sq as *const AnyObject).cast(),
         None => (&*queue as *const AnyObject).cast(),
     };
+    warm_programs((&*device as *const AnyObject).cast());
     let program_cache = program_cache_path();
     let ctx = unsafe {
         yore_skia_mtl_context_create(

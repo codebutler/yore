@@ -140,8 +140,9 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
-import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { confirmDialog, messageDialog } from "../../../sdk/system/dialog.ts";
 import { stat } from "../../../sdk/system/files.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { observeInput } from "../../../shell/platforms/observed-input.ts";
@@ -845,6 +846,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             gate,
             remote: visitor,
             pixels,
+            tray,
+            // Not over what the user does, and never answered by a key.
+            ask: ({ title, message, buttons }, signal) =>
+              messageDialog(message, { title, buttons, modal: false, signal }),
+            notify(text) {
+              notify(text, { title: "Remote Desktop" });
+            },
             area: primaryScreen,
             onFrame: (listener) => surface.onFrame(listener),
           });

@@ -11,7 +11,10 @@ import {
   readVisits,
   sendVisit,
   type VisitNews,
+  type VisitAnswer,
   type VisitOrder,
+  type VisitQuestion,
+  type Visitor,
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
 
 /** A picture of a very large desktop. */
@@ -20,8 +23,11 @@ const MOST_BYTES = 256 * 1024 * 1024;
 export interface DesktopLine {
   readonly capture: DesktopCaptureSource;
   readonly input: DesktopRemoteInput;
-  /** The visitor uses the desktop from now on, or no more. */
-  control(on: boolean): void;
+  /** Everyone who is here now, for the user to see: nobody else gets a
+   *  picture, and only one with control uses the desktop. */
+  visitors(visitors: readonly Visitor[]): void;
+  /** Asks the user; null when nobody was asked or nobody answered. */
+  ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
   close(): void;
 }
 
@@ -35,6 +41,8 @@ export function openDesktopLine(options: {
     height: number;
     data: Uint8ClampedArray;
   }): Promise<Uint8Array>;
+  /** The user ended a visit, or takes only the control. */
+  stop(visitor: string, what: "control" | "visit"): void;
   /** The desktop was taken back by whoever is at it. */
   ended(): void;
   /** The desktop is gone. */
@@ -43,6 +51,8 @@ export function openDesktopLine(options: {
   const socket = createConnection(options.path);
   const listeners = new Set<() => void>();
   const waiting: ((frame: DesktopCaptureFrame | null) => void)[] = [];
+  const questions = new Map<string, (answer: VisitAnswer | null) => void>();
+  let lastQuestion = 0;
   let visiting: "yes" | "waits" | "no" = "no";
   let open = false;
 
@@ -75,9 +85,8 @@ export function openDesktopLine(options: {
         }),
       onChanged(listener) {
         listeners.add(listener);
-        if (listeners.size === 1) order({ type: "watch", on: true });
         return () => {
-          if (listeners.delete(listener) && !listeners.size) order({ type: "watch", on: false });
+          listeners.delete(listener);
         };
       },
     },
@@ -106,8 +115,26 @@ export function openDesktopLine(options: {
         order({ type: "cancel" });
       },
     },
-    control(on) {
-      order({ type: "control", on });
+    visitors(visitors) {
+      order({ type: "visitors", visitors });
+    },
+    ask(question, signal) {
+      if (!open || signal?.aborted) return Promise.resolve(null);
+      const id = String(++lastQuestion);
+      return new Promise((resolve) => {
+        const withdraw = () => {
+          order({ type: "withdraw", id });
+          done(null);
+        };
+        const done = (answer: VisitAnswer | null) => {
+          questions.delete(id);
+          signal?.removeEventListener("abort", withdraw);
+          resolve(answer);
+        };
+        questions.set(id, done);
+        signal?.addEventListener("abort", withdraw, { once: true });
+        order({ type: "ask", id, question });
+      });
     },
     close() {
       socket.destroy();
@@ -160,6 +187,12 @@ export function openDesktopLine(options: {
         case "no-picture":
           answer(null);
           return;
+        case "answer":
+          questions.get(news.id)?.(news.answer);
+          return;
+        case "stop":
+          options.stop(news.visitor, news.what);
+          return;
         case "ended":
           options.ended();
       }
@@ -182,6 +215,7 @@ export function openDesktopLine(options: {
       open = false;
       visiting = "no";
       answer(null);
+      for (const done of Array.from(questions.values())) done(null);
       changed();
       refuse("The desktop closed the line");
       if (was) options.closed();

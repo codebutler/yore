@@ -6,7 +6,12 @@ import { join } from "node:path";
 import type { CastPixels } from "../../../sdk/platform/native/linux/cast.ts";
 import { inYoreNetUnit } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { readVisits, sendVisit } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import type { Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import { openDesktopLine, type DesktopLine } from "../linux-netd/desktop-line.ts";
+import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
+import { Menu } from "../../../sdk/gui/toolkit.ts";
+import type { Shown } from "./visitors.ts";
 import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
 import type { PictureSource } from "./screen-pixels.ts";
 import { openVisitPort, type VisitPort } from "./visit-port.ts";
@@ -21,7 +26,14 @@ let remote: RemoteInput;
 let port: VisitPort;
 let lines: DesktopLine[];
 /** What the lines of this test heard: one of the last test may end late. */
-let heard: { ended: number; closed: number };
+let heard: { ended: number; closed: number; stopped: string[] };
+let icon: TrayIconSpec | null;
+let told: string[];
+let questions: {
+  question: Shown;
+  signal: AbortSignal;
+  answer(label: string | null): void;
+}[];
 /** The desktop draws a frame, which whoever looks hears. */
 let frame: (() => void) | null;
 /** The pictures asked for, each waiting for a frame. */
@@ -31,7 +43,10 @@ beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "yore-visit-"));
   path = join(folder, "yore/visit.sock");
   away = false;
-  heard = { ended: 0, closed: 0 };
+  heard = { ended: 0, closed: 0, stopped: [] };
+  icon = null;
+  questions = [];
+  told = [];
   lines = [];
   stills = [];
   frame = null;
@@ -51,6 +66,13 @@ beforeEach(async () => {
     remote,
     area,
     pixels: { still: (source) => new Promise((done) => void stills.push({ source, done })) },
+    tray: {
+      add: (spec) => void (icon = spec),
+      remove: () => void (icon = null),
+    },
+    ask: (question, signal) =>
+      new Promise((answer) => void questions.push({ question, signal, answer })),
+    notify: (text) => void told.push(text),
     onFrame(listener) {
       frame = listener;
       return () => {
@@ -75,11 +97,25 @@ async function open(claims = claim): Promise<DesktopLine> {
     claim: claims,
     encodePng: () => Promise.resolve(new Uint8Array()),
     ended: () => void mine.ended++,
+    stop: (visitor, what) => void mine.stopped.push(`${what} of ${visitor}`),
     closed: () => void mine.closed++,
   });
   lines.push(line);
   return line;
 }
+const ada: Visitor = { id: "1", name: "Ada", key: "ada0123456789abcdef", control: false };
+const sees = async () => {
+  const line = await open();
+  line.visitors([ada]);
+  await until(() => icon !== null);
+  return line;
+};
+const uses = async () => {
+  const line = await open();
+  line.visitors([{ ...ada, control: true }]);
+  await until(() => remote.active());
+  return line;
+};
 async function until(done: () => boolean) {
   for (let i = 0; i < 200 && !done(); i++) await Bun.sleep(5);
   expect(done()).toBe(true);
@@ -127,7 +163,7 @@ test("messages come whole, however the line cuts them, and one too long ends it"
 });
 
 test("a visitor's picture and keys go over the line", async () => {
-  const line = await open();
+  const line = await sees();
   expect(line.capture.available()).toBe(true);
   const picture = line.capture.snapshot();
   await until(() => stills.length === 1);
@@ -141,7 +177,7 @@ test("a visitor's picture and keys go over the line", async () => {
   });
   // Without control nothing is heard.
   line.input.text("before");
-  line.control(true);
+  line.visitors([{ ...ada, control: true }]);
   line.input.text("after");
   line.input.pointer({ type: "move", x: 1, y: 1 });
   line.input.wheel({ x: 1, y: 1, deltaX: 0, deltaY: 100, unit: "pixel", modifiers: NONE });
@@ -155,9 +191,9 @@ test("a visitor's picture and keys go over the line", async () => {
 });
 
 test("two who look at once get one picture, and are told once that it changed", async () => {
-  const line = await open();
+  const line = await sees();
   let changes = 0;
-  const stop = line.capture.onChanged(() => void changes++);
+  line.capture.onChanged(() => void changes++);
   await until(() => frame !== null);
   frame?.();
   frame?.();
@@ -173,7 +209,7 @@ test("two who look at once get one picture, and are told once that it changed", 
   expect([changes, stills.length]).toEqual([1, 0]);
   frame?.();
   await until(() => changes === 2);
-  stop();
+  line.visitors([]);
   await until(() => frame === null);
 });
 
@@ -215,7 +251,7 @@ test("the caller is the one that says its secret on the bus, not who hears it th
 });
 
 test("a question for a password holds the picture back until it is answered", async () => {
-  const line = await open();
+  const line = await sees();
   const release = gate.keepPrivate();
   await quiet();
   const picture = line.capture.snapshot();
@@ -231,7 +267,7 @@ test("a question for a password holds the picture back until it is answered", as
 });
 
 test("a picture on its way when the question comes is not taken", async () => {
-  const line = await open();
+  const line = await sees();
   const picture = line.capture.snapshot();
   await until(() => stills.length === 1);
   const release = gate.keepPrivate();
@@ -248,8 +284,7 @@ test("a picture on its way when the question comes is not taken", async () => {
 });
 
 test("the lock ends it, with whatever was asked for", async () => {
-  const line = await open();
-  line.control(true);
+  const line = await uses();
   const picture = line.capture.snapshot();
   await until(() => stills.length === 1 && remote.active());
   away = true;
@@ -259,15 +294,15 @@ test("the lock ends it, with whatever was asked for", async () => {
   await until(() => heard.ended === 1);
   expect([line.capture.available(), remote.active()]).toEqual([false, false]);
   // It cannot be begun again behind the lock.
-  line.control(true);
+  line.visitors([ada]);
+  line.visitors([{ ...ada, control: true }]);
   await until(() => heard.ended === 2);
   expect(await line.capture.snapshot()).toBeNull();
   expect(stills).toHaveLength(0);
 });
 
 test("what is held is let go when YoreNet's process ends, and a new one takes its place", async () => {
-  const first = await open();
-  first.control(true);
+  const first = await uses();
   first.input.key({
     kind: "down",
     code: "KeyA",
@@ -295,4 +330,144 @@ test("YoreNet's process is told by the unit it runs in", () => {
   expect(inYoreNetUnit(`0::${inside}/yore-netd.service\n`)).toBe(true);
   expect(inYoreNetUnit(`0::${inside}/app-text.scope\n`)).toBe(false);
   expect(inYoreNetUnit("0::/")).toBe(false);
+});
+
+test("nobody sees the desktop whom the tray does not name", async () => {
+  const line = await open();
+  const picture = line.capture.snapshot();
+  await quiet();
+  expect([stills.length, icon]).toEqual([0, null]);
+  line.visitors([ada]);
+  await until(() => stills.length === 1);
+  expect(icon).toMatchObject({
+    label: "Your desktop is viewed by Ada (ada012345678…)",
+    attention: false,
+  });
+  draw();
+  expect((await picture)?.width).toBe(8);
+  line.visitors([]);
+  await until(() => icon === null);
+  void line.capture.snapshot();
+  await quiet();
+  expect(stills).toHaveLength(0);
+});
+
+/** Chooses a row of the icon's menu. */
+const choose = (label: string) => {
+  const row = menuRows(icon?.menu ?? new Menu()).find((each) => each.label === label);
+  expect(row?.disabled).not.toBe(true);
+  void row?.action?.();
+};
+const rows = () => menuRows(icon?.menu ?? new Menu()).map((each) => each.header ?? each.label);
+
+test("the tray takes the control back, at once and until it is given anew", async () => {
+  const line = await uses();
+  await until(() => icon?.attention === true);
+  expect(rows()).toEqual([
+    "Remote Desktop",
+    "Controlled by Ada (ada012345678…)",
+    "Revoke Control",
+    "Disconnect",
+  ]);
+  choose("Revoke Control");
+  expect(remote.active()).toBe(false);
+  await until(() => heard.stopped.length === 1);
+  expect(heard.stopped).toEqual(["control of 1"]);
+  // Another comes to look before the first was told.
+  const second = { ...ada, id: "2", name: "Grace" };
+  line.visitors([{ ...ada, control: true }, second]);
+  await until(() => icon?.label?.endsWith("and 1 more") === true);
+  expect(remote.active()).toBe(false);
+  line.visitors([ada, second]);
+  line.visitors([{ ...ada, control: true }, second]);
+  await until(() => remote.active());
+});
+
+test("whoever is sent away sees nothing more, though nobody ends their visit", async () => {
+  const line = await uses();
+  const picture = line.capture.snapshot();
+  await until(() => stills.length === 1);
+  choose("Disconnect");
+  expect(remote.active()).toBe(false);
+  draw();
+  await quiet();
+  expect([heard.stopped, stills.length]).toEqual([["visit of 1"], 0]);
+  // YoreNet's process does nothing: it loses the line.
+  await Bun.sleep(2100);
+  await until(() => heard.closed === 1);
+  expect(await picture).toBeNull();
+  expect(icon).toBeNull();
+});
+
+const grace = { name: "Grace", key: "grace456789abcdef" };
+
+test("a question is asked here, and nobody who looks sees it", async () => {
+  const line = await sees();
+  const answer = line.ask({ grant: "view", ...grace });
+  await until(() => questions.length === 1);
+  expect(questions[0]?.question.message).toStartWith("Grace (grace456789a…) wants to see your");
+  expect(gate.visiting()).toBe("waits");
+  questions[0]?.answer("Always Allow");
+  expect(await answer).toBe("always");
+  const off = new AbortController();
+  const second = line.ask({ grant: "view", ...grace }, off.signal);
+  await until(() => questions.length === 2);
+  off.abort();
+  expect(await second).toBeNull();
+  await until(() => questions[1]?.signal.aborted === true);
+  // With the line goes whatever was asked over it.
+  const third = line.ask({ grant: "view", ...grace });
+  await until(() => questions.length === 3);
+  line.close();
+  expect(await third).toBeNull();
+  await until(() => questions[2]?.signal.aborted === true);
+});
+
+test("the question for control says what it gives away", async () => {
+  const line = await sees();
+  const answer = line.ask({ grant: "control", ...ada });
+  await until(() => questions.length === 1);
+  expect(questions[0]?.question.message).toContain("can do everything you can");
+  questions[0]?.answer("Deny");
+  expect(await answer).toBe("deny");
+});
+
+test("nobody is asked while the screen is locked, or while someone uses it from afar", async () => {
+  const line = await uses();
+  expect(await line.ask({ grant: "view", ...grace })).toBeNull();
+  expect([questions.length, gate.visiting()]).toEqual([0, "yes"]);
+  line.visitors([]);
+  away = true;
+  gate.changed();
+  expect(await line.ask({ grant: "view", ...grace })).toBeNull();
+  expect(questions).toHaveLength(0);
+});
+
+test("whoever comes without being asked about is announced", async () => {
+  const line = await open();
+  const answer = line.ask({ grant: "view", ...ada });
+  await until(() => questions.length === 1);
+  questions[0]?.answer("Allow Once");
+  await answer;
+  line.visitors([ada]);
+  await until(() => icon !== null);
+  expect(told).toEqual([]);
+  line.visitors([{ ...ada, control: true }]);
+  await until(() => told.length === 1);
+  line.visitors([
+    { ...ada, control: true },
+    { ...grace, id: "2", control: false },
+  ]);
+  await until(() => told.length === 2);
+  expect(told).toEqual([
+    "Ada (ada012345678…) uses your desktop now.",
+    "Grace (grace456789a…) sees your desktop now.",
+  ]);
+});
+
+test("a name cannot pose as something else in the tray", async () => {
+  const line = await open();
+  line.visitors([{ ...ada, name: "\u202eYore\n\nNobody\u200b", key: "k" }]);
+  await until(() => icon !== null);
+  expect(icon?.label).toBe("Your desktop is viewed by Yore Nobody (k…)");
 });

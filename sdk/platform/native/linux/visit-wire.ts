@@ -8,14 +8,36 @@
 // which program it is; a program that only listens there learns nothing it
 // could use, for the line is the other's.
 
+/** Someone who sees the desktop, and uses it when `control` is set. */
+export interface Visitor {
+  readonly id: string;
+  /** The name they go by, which they chose. */
+  readonly name: string;
+  /** The key they proved to have. */
+  readonly key: string;
+  readonly control: boolean;
+}
+
+/** Asked of the user: whether someone may see the desktop, or use it. */
+export interface VisitQuestion {
+  readonly grant: "view" | "control";
+  /** As a visitor's. */
+  readonly name: string;
+  readonly key: string;
+}
+
+/** `always` and `block` are to be remembered. */
+export type VisitAnswer = "once" | "always" | "deny" | "block";
+
 /** What the desktop hears. */
 export type VisitOrder =
-  /** Someone looks, or nobody any more: it says when the desktop changed. */
-  | { readonly type: "watch"; readonly on: boolean }
+  /** Everyone who is here now. Nobody named here gets no picture, and only one
+   *  who has control uses the desktop. */
+  | { readonly type: "visitors"; readonly visitors: readonly Visitor[] }
+  | { readonly type: "ask"; readonly id: string; readonly question: VisitQuestion }
+  | { readonly type: "withdraw"; readonly id: string }
   /** A picture of the desktop as it is now. */
   | { readonly type: "picture" }
-  /** The visitor uses the desktop from now on, or no more. */
-  | { readonly type: "control"; readonly on: boolean }
   /** What the visitor did, as the protocol between the computers has it. */
   | { readonly type: "input"; readonly input: { readonly type: string; readonly sample: unknown } }
   /** What the visitor holds is let go. */
@@ -26,6 +48,10 @@ export type VisitNews =
   | { readonly type: "hello"; readonly secret: string }
   | { readonly type: "admitted" }
   | { readonly type: "visiting"; readonly visiting: "yes" | "waits" | "no" }
+  /** Null: nobody was asked, or nobody answered. */
+  | { readonly type: "answer"; readonly id: string; readonly answer: VisitAnswer | null }
+  /** The user ended a visit, or takes only the control. */
+  | { readonly type: "stop"; readonly visitor: string; readonly what: "control" | "visit" }
   /** Something else shows than in the last picture; said once. */
   | { readonly type: "changed" }
   /** RGBA in the bytes; the logical size is what a place is given in. */

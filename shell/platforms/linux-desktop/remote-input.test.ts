@@ -277,6 +277,11 @@ test("a question for a password waits for whoever is here, and the visit with it
   key("down", "KeyB", "b");
   remote.input.text("b");
   expect(heard()).toEqual(["up 30"]);
+  // Whoever answers it here does not take the desktop back.
+  const press = new Float64Array(20);
+  press[0] = 3;
+  remote.here({ values: press });
+  expect([remote.active(), ended]).toEqual([true, 0]);
   const second = gate.keepPrivate();
   done();
   done();

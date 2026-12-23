@@ -271,6 +271,8 @@ export function createRemoteInput(options: {
     end,
     active: () => started,
     here({ values }) {
+      // They answer the question the visitor cannot.
+      if (gate.visiting() === "waits") return;
       const kind = values[0];
       if (kind === PRESS || kind === WHEEL || (kind === KEY_DOWN && !values[9])) end();
       else if (kind === FINGER && values[4] === FINGER_PHASES.down) end();

@@ -10,7 +10,9 @@ import { readLocalStorage } from "../../../platform/storage.ts";
 import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
+import { downloadToPart, type DiscPartFiles } from "./disc-part.ts";
 import type { AdoptDisc, StageDisc, VerifiedStage } from "./staged-disc.ts";
+import { hasRealFiles } from "../../../platform/real-files.ts";
 import { persisted } from "../../storage.ts";
 import { CancelError } from "../cancel.ts";
 import { discPath, discsDir } from "./discs.ts";
@@ -207,6 +209,10 @@ export interface InstallerUI {
   close?(): void;
 }
 
+interface PartFiles extends DiscPartFiles {
+  patch: (path: string, record: Omit<DiscWriteRecord, "blob">) => Promise<unknown>;
+}
+
 export interface InstallDeps {
   stat: (p: string) => Promise<DiscRecord | null>;
   mkdirp: (p: string) => Promise<void>;
@@ -217,6 +223,9 @@ export interface InstallDeps {
   fetchImpl?: typeof fetch;
   stageDisc?: StageDisc;
   adoptDisc?: AdoptDisc;
+  /** Where the files are the computer's own: the download goes straight to
+   *  the disk (disc-part.ts), and `patch` then records what it is. */
+  partFiles?: PartFiles;
   unmountExisting?: (id: string) => unknown;
 }
 
@@ -279,23 +288,24 @@ async function runInstall(
         throw new Error("The installed disc changed. Reopen Setup to update it.");
       return null;
     };
+    const recordOf = (size: number): Omit<DiscWriteRecord, "blob"> => ({
+      type: "file",
+      mime: "application/x-iso9660-image",
+      size,
+      kind: "disc",
+      origName: entry.isoName,
+      icon: "px-cd",
+      pkgVersion: entry.version,
+      sha256,
+      versioning: false,
+    });
     const publish = async (blob: Blob, stage?: VerifiedStage) => {
       await mkdirp(discsDir());
       signal.throwIfAborted();
       // The VFS transaction is the commit boundary. Until it succeeds an
       // update retains the prior file, metadata and session mount.
       beginPublishing?.();
-      const record: Omit<DiscWriteRecord, "blob"> = {
-        type: "file",
-        mime: "application/x-iso9660-image",
-        size: blob.size,
-        kind: "disc",
-        origName: entry.isoName,
-        icon: "px-cd",
-        pkgVersion: entry.version,
-        sha256,
-        versioning: false,
-      };
+      const record = recordOf(blob.size);
       if (stage && deps.adoptDisc && (!existing || existing.sha256)) {
         try {
           const adopted = await deps.adoptDisc(isoPath, {
@@ -328,6 +338,34 @@ async function runInstall(
         publish,
         installed,
       );
+    }
+    const { partFiles } = deps;
+    if (!rec && partFiles) {
+      await mkdirp(discsDir());
+      const part = await downloadToPart(partFiles, {
+        url,
+        path: isoPath,
+        folder: discsDir(),
+        bytes,
+        fetchImpl,
+        signal,
+        progress,
+        now: Date.now(),
+      });
+      try {
+        trace(`downloaded ${MB(part.blob.size)}`);
+        ui.beginInstalling?.();
+        if (!(await verify(part.blob, sha256))) throw new Error("Checksum mismatch");
+        trace("verified");
+        signal.throwIfAborted();
+        beginPublishing?.();
+        await part.keep();
+      } finally {
+        await part.discard();
+      }
+      await partFiles.patch(isoPath, recordOf(part.blob.size));
+      rec = await deps.stat(isoPath);
+      if (!rec) throw new Error("The disc was removed while it was installed");
     }
     if (!rec) {
       const blob = await downloadStream(fetchImpl, url, { signal, onProgress: progress });
@@ -669,6 +707,7 @@ async function wireDeps(owner: InstallerOwner) {
   const deps: InstallDeps = {
     stageDisc: store?.stageDisc,
     adoptDisc: store?.adoptDisc,
+    ...(hasRealFiles() ? { partFiles: { ...vfs, patch: vfs.patch as PartFiles["patch"] } } : {}),
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],

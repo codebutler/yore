@@ -1,7 +1,8 @@
-// Decodes the sound of a file held in memory, with the system's FFmpeg:
-// whatever that knows (MP3, AAC, Vorbis, Opus, FLAC, WAV, …) becomes floats,
-// interleaved, at the file's own rate. libyore-media.so, called from
-// TypeScript (audio/decoder-linux.ts), on one thread at a time.
+// Decodes the sound of a file with the system's FFmpeg: whatever that knows
+// (MP3, AAC, Vorbis, Opus, FLAC, WAV, …) becomes floats, interleaved, at the
+// file's own rate. libyore-media.so, called from TypeScript
+// (audio/decoder-linux.ts), on one thread at a time. A film's pictures are
+// film.c's.
 #include <errno.h>
 #include <math.h>
 #include <stdint.h>
@@ -15,17 +16,14 @@
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 
+#include "input.h"
+
 #define EXPORT __attribute__((visibility("default")))
-#define IO_BYTES (64 * 1024)
 #define MAX_CHANNELS 8
 
 struct yore_media {
-  uint8_t *data;
-  int64_t bytes;
-  int64_t at;
-
+  struct yore_input input;
   AVFormatContext *file;
-  AVIOContext *io;
   AVCodecContext *codec;
   SwrContext *convert;
   AVPacket *packet;
@@ -54,27 +52,6 @@ static int failed(const char *what, int code) {
   return -1;
 }
 
-static int read_bytes(void *of, uint8_t *into, int room) {
-  struct yore_media *media = of;
-  int64_t left = media->bytes - media->at;
-  if (left <= 0) return AVERROR_EOF;
-  int count = left < room ? (int)left : room;
-  memcpy(into, media->data + media->at, (size_t)count);
-  media->at += count;
-  return count;
-}
-
-static int64_t seek_bytes(void *of, int64_t to, int whence) {
-  struct yore_media *media = of;
-  if (whence == AVSEEK_SIZE) return media->bytes;
-  whence &= ~AVSEEK_FORCE;
-  if (whence == SEEK_CUR) to += media->at;
-  else if (whence == SEEK_END) to += media->bytes;
-  else if (whence != SEEK_SET) return AVERROR(EINVAL);
-  if (to < 0 || to > media->bytes) return AVERROR(EINVAL);
-  return media->at = to;
-}
-
 EXPORT const char *yore_media_error(void) { return last_error; }
 
 EXPORT void yore_media_close(struct yore_media *media) {
@@ -84,28 +61,20 @@ EXPORT void yore_media_close(struct yore_media *media) {
   av_packet_free(&media->packet);
   av_frame_free(&media->frame);
   avformat_close_input(&media->file);
-  if (media->io) av_freep(&media->io->buffer);
-  avio_context_free(&media->io);
+  yore_input_close(&media->input);
   free(media->samples);
-  free(media->data);
   free(media);
 }
 
 static int open_file(struct yore_media *media) {
-  uint8_t *buffer = av_malloc(IO_BYTES);
-  media->io = buffer ? avio_alloc_context(buffer, IO_BYTES, 0, media, read_bytes, NULL, seek_bytes)
-                     : NULL;
   media->file = avformat_alloc_context();
   media->packet = av_packet_alloc();
   media->frame = av_frame_alloc();
-  if (!media->io) av_free(buffer);
-  if (!media->io || !media->file || !media->packet || !media->frame)
+  if (!media->file || !media->packet || !media->frame)
     return failed("Open the sound", AVERROR(ENOMEM));
-  media->file->pb = media->io;
-  // Only these bytes: a playlist in them must not open files or addresses.
-  media->file->flags |= AVFMT_FLAG_CUSTOM_IO;
-  media->file->protocol_whitelist = av_strdup("none");
-  int code = avformat_open_input(&media->file, NULL, NULL, NULL);
+  int code = yore_input_give(&media->input, media->file);
+  if (code < 0) return failed("Open the sound", code);
+  code = avformat_open_input(&media->file, NULL, NULL, NULL);
   if (code < 0) return failed("Not a sound file", code);
   code = avformat_find_stream_info(media->file, NULL);
   if (code < 0) return failed("Read the sound's format", code);
@@ -132,22 +101,26 @@ static int open_file(struct yore_media *media) {
   return 0;
 }
 
-/// Opens a copy of `data`; NULL when it is no sound (`yore_media_error`).
-EXPORT struct yore_media *yore_media_open(const uint8_t *data, size_t bytes) {
+static struct yore_media *open_media(const uint8_t *data, size_t bytes, const char *path) {
   av_log_set_level(AV_LOG_QUIET);
   struct yore_media *media = calloc(1, sizeof *media);
   if (!media) return NULL;
   media->wanted = -1;
-  media->bytes = (int64_t)bytes;
-  media->data = malloc(bytes ? bytes : 1);
-  if (!media->data) {
-    failed("Open the sound", AVERROR(ENOMEM));
-  } else {
-    memcpy(media->data, data, bytes);
-    if (open_file(media) == 0) return media;
-  }
+  int code = yore_input_open(&media->input, data, bytes, path);
+  if (code < 0) failed("Open the sound", code);
+  else if (open_file(media) == 0) return media;
   yore_media_close(media);
   return NULL;
+}
+
+/// Opens a copy of `data`; NULL when it is no sound (`yore_media_error`).
+EXPORT struct yore_media *yore_media_open(const uint8_t *data, size_t bytes) {
+  return open_media(data, bytes, NULL);
+}
+
+/// The same of the file at `path`, which is read as it plays.
+EXPORT struct yore_media *yore_media_open_file(const char *path) {
+  return open_media(NULL, 0, path);
 }
 
 /// Its rate, its channels and how many seconds it lasts (0: nobody knows).

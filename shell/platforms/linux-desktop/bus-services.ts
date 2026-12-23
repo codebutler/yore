@@ -54,6 +54,8 @@ import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 import { showUpdates } from "./updates-tray.ts";
+import { showSyncIcon } from "../../tray/sync-icon.ts";
+import { followSync } from "../linux-app/sync-service.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -324,6 +326,14 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       hide();
       unbind();
       updates.dispose();
+    };
+  });
+  start("sync", session, (bus) => {
+    const release = followSync(() => Promise.resolve(bus));
+    const hide = showSyncIcon({ open: () => void openApp("settings-sync") });
+    return () => {
+      hide();
+      release();
     };
   });
   start("bluetooth", system, (bus) => {

@@ -186,6 +186,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: `${SERVICES}/letter-cards.ts`,
     bunOnly: true,
   },
+  // The synced folders, which `yore-netd` keeps in step.
+  {
+    service: "sdk/system/sync/internal/status.ts",
+    binding: "shell/platforms/linux-app/services/sync.ts",
+    linuxOnly: true,
+  },
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {
     service: "shell/taskbar/quick-launch.ts",

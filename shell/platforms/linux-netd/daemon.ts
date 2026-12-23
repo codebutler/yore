@@ -13,6 +13,11 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
+import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
+import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts";
+import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
+import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -50,6 +55,7 @@ import { linuxNetwork } from "../linux-app/network.ts";
 import { busNotices } from "../linux-app/notices.ts";
 import { openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
+import { startSyncService } from "./sync.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -135,6 +141,17 @@ function stayConnected() {
       quiet();
       return disconnect();
     },
+    /** What it was connected to has given it up meanwhile. */
+    again() {
+      if (!wanted) return;
+      wait = RETRY_FIRST_MS;
+      disconnect()
+        .then(() => {
+          quiet();
+          return wanted ? attempt() : undefined;
+        })
+        .catch(() => {});
+    },
     stop() {
       wanted = false;
       quiet();
@@ -168,6 +185,7 @@ export async function runYoreNetDaemon(options: {
     const ops = bunRealFileOperations(linuxInodePath, {
       renameNew: bunRenameNew(),
       openBlob: createFileBlobs().open,
+      watchPath: watchFolder,
     });
     push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(ops)));
     const real = createRealFileSystem({
@@ -176,6 +194,21 @@ export async function runYoreNetDaemon(options: {
       folders: linuxNamedFolders(folders),
     });
     push(bindSeam("bindFileSystem", () => bindFileSystem(real)));
+    // What was deleted on another computer goes to the Trash here.
+    const trash = createXdgTrash({
+      home: join(folders.data, "Trash"),
+      uid: process.getuid?.() ?? -1,
+      volumes: mountedVolumes,
+    });
+    push(
+      bindSeam("bindFilePanelHost", () =>
+        bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.reject(new Error("yore-netd has no windows")),
+          trash: (path) => trash.trash(path),
+        }),
+      ),
+    );
     let peers: typeof RTCPeerConnection | null = null;
     const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
@@ -222,6 +255,13 @@ export async function runYoreNetDaemon(options: {
     push(() => {
       for (const stop of quiet) stop();
     });
+
+    push(startSyncService(bus));
+    push(
+      onAwake(await system, () => {
+        connection.again();
+      }),
+    );
 
     const folder = neighborsFolder(folders);
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");

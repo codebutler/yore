@@ -10,11 +10,7 @@ import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
-import {
-  installPeerProof,
-  UNPROVEN,
-  type PeerProof,
-} from "../../yorenet/internal/peer-proof.ts";
+import { installPeerProof, UNPROVEN, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import {
   ACT_DEV_HELLO,
   ACT_PAIR_PUT,

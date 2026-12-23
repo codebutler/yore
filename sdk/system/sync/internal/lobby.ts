@@ -7,11 +7,7 @@ import { wirePayload } from "./wire-payload.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
-import {
-  installPeerProof,
-  UNPROVEN,
-  type PeerProof,
-} from "../../yorenet/internal/peer-proof.ts";
+import { installPeerProof, UNPROVEN, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import {
   APP_ID,

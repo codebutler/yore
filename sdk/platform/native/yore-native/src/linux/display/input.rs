@@ -29,6 +29,9 @@ use super::scancodes::scancode;
 
 /// `struct xkb_keycode` counts from 8.
 const XKB_OFFSET: u32 = 8;
+/// The width and height libinput is asked for places in.
+const WHOLE: u32 = 1;
+
 /// libinput's distance for one line of a touchpad's scroll.
 const LINE: f64 = 10.0;
 
@@ -356,25 +359,31 @@ impl Input {
         out
     }
 
-    /// One device event. A tablet's or a touch screen's own area is the first
-    /// screen's.
+    /// One device event. A tablet's or a touch screen's own area is the screen
+    /// `touched`.
     pub fn take(
         &mut self,
         device: Device,
         places: &[Place],
+        touched: Option<&Place>,
         time: f64,
         out: &mut Vec<Event>,
     ) -> Option<Asked> {
-        let (wide, high) = match places.first() {
-            Some(first) => (first.width as u32, first.height as u32),
-            // With no screen the pointer is nowhere; keys, what is let go and
-            // a device that is added are heard all the same.
-            None if says_where(&device) => return None,
-            None => (0, 0),
-        };
-        let on_first = |x: f64, y: f64| {
-            let (left, top) = places.first().map_or((0, 0), |first| (first.x, first.y));
-            (f64::from(left) + x, f64::from(top) + y)
+        // With no screen the pointer is nowhere; keys, what is let go and a
+        // device that is added are heard all the same.
+        if places.is_empty() && says_where(&device) {
+            return None;
+        }
+        // The device lies on the panel, whichever way the picture is turned.
+        let on_screen = |x: f64, y: f64| {
+            touched.map_or((0.0, 0.0), |screen| {
+                let part = |value: f64| value / f64::from(WHOLE);
+                let (x, y) = screen.turn.upright((part(x), part(y)));
+                (
+                    f64::from(screen.x) + x * f64::from(screen.width),
+                    f64::from(screen.y) + y * f64::from(screen.height),
+                )
+            })
         };
         match device {
             Device::Device(DeviceEvent::Added(added)) => {
@@ -394,9 +403,9 @@ impl Input {
                 return Some(Asked::Pointer);
             }
             Device::Pointer(PointerEvent::MotionAbsolute(motion)) => {
-                let to = on_first(
-                    motion.absolute_x_transformed(wide),
-                    motion.absolute_y_transformed(high),
+                let to = on_screen(
+                    motion.absolute_x_transformed(WHOLE),
+                    motion.absolute_y_transformed(WHOLE),
                 );
                 let last = self.tablet.replace(to).unwrap_or(to);
                 let by = (to.0 - last.0, to.1 - last.1);
@@ -463,12 +472,13 @@ impl Input {
             },
             Device::Touch(touch) => match touch {
                 TouchEvent::Down(down) => {
-                    (self.x, self.y) = on_first(down.x_transformed(wide), down.y_transformed(high));
+                    (self.x, self.y) =
+                        on_screen(down.x_transformed(WHOLE), down.y_transformed(WHOLE));
                     out.push(self.finger(1.0, down.seat_slot(), time));
                 }
                 TouchEvent::Motion(motion) => {
                     (self.x, self.y) =
-                        on_first(motion.x_transformed(wide), motion.y_transformed(high));
+                        on_screen(motion.x_transformed(WHOLE), motion.y_transformed(WHOLE));
                     out.push(self.finger(2.0, motion.seat_slot(), time));
                 }
                 TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),

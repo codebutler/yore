@@ -48,12 +48,14 @@ export interface LinuxScreen {
   readonly modes: readonly ScreenMode[];
   /** Width, height and rate now (null: off). */
   readonly mode: readonly [number, number, number] | null;
-  /** Its place in the desktop, in logical pixels. */
+  /** Its place in the desktop, in logical pixels, as it is turned. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
   readonly scale: number;
+  /** How far its picture is turned on it, clockwise, in degrees. */
+  readonly rotation: number;
   readonly vrr: boolean;
 }
 
@@ -66,6 +68,9 @@ export interface ScreenChoice {
   readonly x?: number;
   readonly y?: number;
   readonly scale?: number;
+  readonly rotation?: number;
+  /** The first of the screens. */
+  readonly main?: boolean;
   readonly vrr?: boolean;
 }
 

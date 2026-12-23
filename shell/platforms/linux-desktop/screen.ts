@@ -34,6 +34,8 @@ const WOKEN_MS = 2000;
 const FALLING_ASLEEP_MS = 30_000;
 /** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
 const FINGER = 39;
+/** What a screen reader does: an edit (17 to 19), a press or a focus. */
+const isOfReader = (kind: number) => kind >= 17 && kind <= 21;
 
 export interface ScreenOptions {
   readonly lock: Pick<ScreenLock, "locked" | "lock" | "take">;
@@ -168,6 +170,10 @@ export function createScreen(options: ScreenOptions): Screen {
   const isTaken: Screen["take"] = (event) => {
     const { values } = event;
     const kind = values[0] ?? 0;
+    // Nobody asks for what is under a saver, or on a dark screen: not to light
+    // it either.
+    if (isOfReader(kind) && (screensaverActive.get() || options.rest?.isLit() === false))
+      return true;
     const touched = touches(values);
     if (touched && now() - toldAt > TELL_MS) {
       toldAt = now();

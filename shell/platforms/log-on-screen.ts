@@ -140,6 +140,8 @@ export const logOnButton = (label: string): Button => new Button(label).minW(0).
 export const logOnOk = (): Button => new Button("OK").dialog({ primary: true }).flexNone();
 
 export interface LogOnScreen {
+  /** The number of what is on the screens. */
+  readonly root: number;
   /** Takes the dialog away and leaves the curtain. */
   hideDialog(): void;
   close(): void;
@@ -212,6 +214,7 @@ export function openLogOnScreen(
     .children([curtainBackdrop(), place]);
   screen.open(environment);
   return {
+    root: screen.id,
     hideDialog() {
       place.hidden(true);
     },

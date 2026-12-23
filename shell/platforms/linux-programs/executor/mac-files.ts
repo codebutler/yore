@@ -13,9 +13,10 @@ import {
   type MacFork,
 } from "../../../../sdk/system/files/classic-mac.ts";
 import { parseMacBinary } from "../../../../sdk/system/files/internal/plugins/classic-mac/macbinary.ts";
+import { runApart } from "../shelf/apart.ts";
 import { singleFolder } from "../shelf/folders.ts";
 import { holdFile, moveInto, readHeld, type Staged } from "../shelf/held.ts";
-import { inComing, makeFolder, runApart } from "./held-files.ts";
+import { inComing, makeFolder } from "./held-files.ts";
 
 /** What The Unarchiver unpacks, by what the files are called. */
 const ARCHIVE = /\.(?:sit|sitx|sea|hqx|cpt|dd|pit|now|bin|zip|7z|lha|lzh)$/i;

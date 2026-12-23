@@ -3,39 +3,11 @@
 // anywhere. Reading through one tells the Mac nothing, but what is copied,
 // written or thrown away has to be what the path says: no part of it is a link.
 // What comes is made whole in a folder no Mac sees, and moved.
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import {
-  openSandbox,
-  type SandboxFolder,
-} from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { within } from "../../linux-share/within.ts";
+import { runApart } from "../shelf/apart.ts";
 import { holdFolder, isItself, led } from "../shelf/held.ts";
-
-/** Runs a tool that sees nothing but `folders`. */
-export async function runApart(
-  folders: readonly SandboxFolder[],
-  command: readonly string[],
-): Promise<void> {
-  const sandbox = openSandbox({ folder: "/", folders, environment: {} }, command);
-  let said = "";
-  try {
-    const [program = "", ...args] = sandbox.command;
-    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe", ...sandbox.files] });
-    for (const stream of [child.stdout, child.stderr])
-      stream?.on("data", (bytes: Uint8Array) => {
-        said = (said + new TextDecoder().decode(bytes)).slice(-4096);
-      });
-    const code = await new Promise<number | null>((resolve, reject) => {
-      child.once("error", reject);
-      child.once("close", resolve);
-    });
-    if (code !== 0) throw new Error(said.trim().split("\n").at(-1) || "It did not work.");
-  } finally {
-    sandbox.close();
-  }
-}
 
 /** Does `work` in a new folder in `coming`, which goes afterwards. */
 export async function inComing<T>(

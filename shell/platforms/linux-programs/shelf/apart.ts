@@ -1,5 +1,6 @@
 // A game or a program of the shelf that runs apart: in a sandbox with a window,
 // sound and the folders it is given, and nothing else (bubblewrap.ts).
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -7,6 +8,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
   openSandbox,
+  type SandboxFolder,
   type SandboxOptions,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { heard, soundIntoPipe } from "../../../../sdk/platform/native/linux/programs/heard.ts";
@@ -76,4 +78,28 @@ export function startApart(options: ApartOptions): ShelfStart {
       await options.over?.(started);
     },
   };
+}
+
+/** Runs a tool that sees nothing but `folders`. */
+export async function runApart(
+  folders: readonly SandboxFolder[],
+  command: readonly string[],
+): Promise<void> {
+  const sandbox = openSandbox({ folder: "/", folders, environment: {} }, command);
+  let said = "";
+  try {
+    const [program = "", ...args] = sandbox.command;
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe", ...sandbox.files] });
+    for (const stream of [child.stdout, child.stderr])
+      stream?.on("data", (bytes: Uint8Array) => {
+        said = (said + new TextDecoder().decode(bytes)).slice(-4096);
+      });
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    if (code !== 0) throw new Error(said.trim().split("\n").at(-1) || "It did not work.");
+  } finally {
+    sandbox.close();
+  }
 }

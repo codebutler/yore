@@ -4,11 +4,11 @@
 // through the open folder it is in (linux-share/within.ts), and a sandbox gets
 // a folder that was opened and looked at, not its name.
 import { closeSync, constants, openSync, readlinkSync } from "node:fs";
-import { lstat, realpath, rename, type FileHandle } from "node:fs/promises";
+import { lstat, open, realpath, rename, rm, type FileHandle } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import { openWithin, within } from "../../linux-share/within.ts";
 
-const { O_RDONLY, O_DIRECTORY, O_NOFOLLOW } = constants;
+const { O_RDONLY, O_WRONLY, O_CREAT, O_EXCL, O_DIRECTORY, O_NOFOLLOW } = constants;
 
 export const led = (path: string) => () =>
   new Error(`${path} is not where it says: a part of it is a link.`);
@@ -46,6 +46,21 @@ export const isItself = (path: string) =>
     (real) => real === path,
     () => false,
   );
+
+/** Makes the file `path`, right in the guest's folder `root`, hold `text`. */
+export const replaceHeld = (root: string, path: string, text: string): Promise<void> =>
+  within(root, path, led(path), async (by) => {
+    const next = `${by}.new`;
+    await rm(next, { force: true });
+    // One the guest puts there meanwhile is not written to.
+    const file = await open(next, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+    try {
+      await file.writeFile(text);
+    } finally {
+      await file.close();
+    }
+    await rename(next, by);
+  });
 
 const isFree = (path: string) =>
   lstat(path).then(

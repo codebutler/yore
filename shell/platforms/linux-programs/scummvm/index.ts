@@ -1,16 +1,17 @@
 // ScummVM on Linux: the games it keeps, each started in the system's ScummVM.
 // Which games there are is written in ScummVM's own settings file, the one the
 // browser's version kept, and so are the saved games beside it.
-import { execFile } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { openFileDialog, openFolderDialog } from "../../../../sdk/system/dialog.ts";
+import { libraryFolders } from "../../../../sdk/system/emulated.ts";
 import { appDataFolder, folder as userFolder } from "../../../../sdk/system/files.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
+import { runApart, startApart } from "../shelf/apart.ts";
 import { unpack } from "../shelf/folders.ts";
+import { readHeld, replaceHeld } from "../shelf/held.ts";
 import { openShelf } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import {
@@ -22,6 +23,7 @@ import {
   SETTINGS,
   withoutGame,
 } from "./configuration.ts";
+import { besides, shownOf } from "./room.ts";
 
 const APP = "scummvm";
 const LAUNCHER = "launcher";
@@ -35,41 +37,64 @@ const SHIPPED = [
 export function create(context: AppFactoryContext) {
   const games = () => userFolder("games");
   const shipped = join(dirname(process.execPath), "assets/vendor/scummvm/games");
-  const kept = appDataFolder(APP);
+  // ScummVM writes in there: from here nothing in it is reached by a path.
+  mkdirSync(appDataFolder(APP), { recursive: true });
+  const kept = realpathSync(appDataFolder(APP));
   const file = join(kept, "scummvm.ini");
   const own = [`--config=${file}`, `--savepath=${kept}`];
 
   const shelf = openShelf({
     app: APP,
     icon: "px-castle",
-    packages: ["scummvm"],
+    packages: ["scummvm", "bubblewrap"],
     purpose: "The games run in it.",
     fixed: [{ id: LAUNCHER, name: "ScummVM’s Own Window", place: "", menu: false, values: {} }],
-    start: (item) => ({
-      command: [
-        "scummvm",
-        ...own,
-        ...(item.id === LAUNCHER ? [] : [...optionsOf(item.values), item.id]),
-      ],
-      folder: kept,
-    }),
+    async start(item, names) {
+      const home = userFolder("home");
+      const shown = await shownOf(home, libraryFolders());
+      const elsewhere = async (place: string) => (await besides(place, shown)) ?? [];
+      const others = [shipped, ...shelf.items.get().flatMap(({ place }) => place || [])];
+      if (item.place && !(await besides(item.place, shown)))
+        throw new Error(
+          `ScummVM is not shown ${item.place}. Move the game to a folder of yours and add it again.`,
+        );
+      return startApart({
+        app: APP,
+        item,
+        names,
+        sandbox: {
+          folder: kept,
+          folders: [
+            ...shown,
+            ...(await Promise.all([...new Set(others)].map(elsewhere))).flat(),
+            { from: kept, to: kept, writable: true },
+          ],
+          environment: {
+            HOME: home,
+            // What it keeps besides is for this once.
+            ...{ XDG_CONFIG_HOME: "/tmp", XDG_DATA_HOME: "/tmp", XDG_CACHE_HOME: "/tmp" },
+          },
+          controllers: true,
+        },
+        command: [
+          "scummvm",
+          ...own,
+          ...(item.id === LAUNCHER ? [] : [...optionsOf(item.values), item.id]),
+        ],
+      });
+    },
   });
 
-  const write = async (text: string) => {
-    await writeFile(`${file}.new`, text);
-    await rename(`${file}.new`, file);
-  };
+  const write = (text: string) => replaceHeld(kept, file, text);
+  const written = async () => new TextDecoder().decode(await readHeld(file));
   /** Shows the games the file has now: ScummVM's own window changes them too. */
   const read = async () => {
-    const text = await readFile(file, "utf8").catch(() => null);
+    const text = await written().catch(() => null);
     const next =
       text === null
         ? firstSettings(shipped, SHIPPED)
         : fromBrowser(text, { shipped, games: games() });
-    if (next !== text) {
-      await mkdir(kept, { recursive: true });
-      await write(next);
-    }
+    if (next !== text) await write(next);
     shelf.hold(gamesIn(next));
   };
   let reading = read().catch((error: unknown) => {
@@ -82,9 +107,13 @@ export function create(context: AppFactoryContext) {
     await reading;
     if (!(await shelf.ready(window))) return null;
     const before = new Set(shelf.items.get().map(({ id }) => id));
-    await promisify(execFile)("scummvm", [...own, "--add", "--recursive", `--path=${folder}`], {
-      maxBuffer: 1 << 24,
-    });
+    await runApart(
+      [
+        { from: folder, to: folder },
+        { from: kept, to: kept, writable: true },
+      ],
+      ["scummvm", ...own, "--add", "--recursive", `--path=${folder}`],
+    );
     await readAgain();
     const added = shelf.items.get().find(({ id }) => !before.has(id));
     if (!added) throw new Error(`ScummVM knows no game in ${folder}, or has it already.`);
@@ -145,7 +174,7 @@ export function create(context: AppFactoryContext) {
         removal: (item) =>
           `Its files stay where they are, in ${item.place}, and so do its saved games.`,
         async removed({ id }) {
-          await write(withoutGame(await readFile(file, "utf8"), id));
+          await write(withoutGame(await written(), id));
         },
       }),
     {

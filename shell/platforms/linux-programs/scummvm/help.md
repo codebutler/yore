@@ -17,6 +17,10 @@ folder. ScummVM says which game it is.
 
 Games and saved games of Yore in a browser are used as they are.
 
+A game can read what is in your folders, but not your hidden files, and it
+cannot change any of it or use the network. Its saved games are kept with
+ScummVM. A game on a disk you put in is started from there.
+
 ## Settings
 
 Pick a game to change its picture and its sound. What you do not change here

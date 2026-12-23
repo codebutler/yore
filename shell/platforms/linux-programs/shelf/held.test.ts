@@ -3,7 +3,7 @@ import { closeSync, mkdtempSync, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { holdFile, holdFolder, isItself, moveInto } from "./held.ts";
+import { holdFile, holdFolder, isItself, moveInto, replaceHeld } from "./held.ts";
 
 // An open folder is asked where it is through /proc.
 const linux = test.if(process.platform === "linux");
@@ -44,6 +44,18 @@ linux("a link in a guest's folder is not read", () =>
     const own = await holdFile(join(guest, "own"));
     expect(await own.readFile("utf8")).toBe("own");
     await own.close();
+  }),
+);
+
+linux("a file is replaced, and what a link of its name leads to is not", () =>
+  places(async ({ guest, ours }) => {
+    const file = join(guest, "settings");
+    for (const name of ["settings", "settings.new"])
+      await symlink(join(ours, "secret"), join(guest, name));
+    await replaceHeld(guest, file, "new");
+    expect(await readFile(file, "utf8")).toBe("new");
+    expect(await readFile(join(ours, "secret"), "utf8")).toBe("secret");
+    expect(await readdir(guest)).toEqual(["settings"]);
   }),
 );
 

@@ -35,7 +35,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { createGlobe } from "./globe.ts";
+import { activityText, createGlobe } from "./globe.ts";
 import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -657,8 +657,8 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
     .items("center")
     .flexNone()
     .padX(6)
-    .child(createGlobe(loading))
-    .bindTooltip(computed(() => (loading.get() ? "Loading…" : "Idle")));
+    .child(createGlobe(loading, cx.window))
+    .bindTooltip(activityText(loading));
 
   // The URL box and the globe are widgets, so they are toolbar items.
   cx.window.addToolbarItem(

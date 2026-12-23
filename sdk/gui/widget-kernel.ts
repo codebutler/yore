@@ -824,6 +824,10 @@ export interface WidgetRoot {
   queue(patch: RenderPatch): void;
   queueChildren(parent: WidgetNode): void;
   flush(): void;
+  /** How many batches the renderer has been given. A node out of the tree
+   *  while one is applied is gone from the renderer, and what the renderer
+   *  held for it (a canvas's surface) with it. */
+  readonly batches: number;
   command(command: RenderCommand): RenderResult;
   whenReady(id: WidgetId): Promise<void>;
   editing(id: WidgetId, request: EditingRequest): EditingPresentation;
@@ -3172,6 +3176,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #requestedFocus: { readonly id: WidgetId; readonly preventScroll: boolean } | null = null;
   #cancelRequestedFocus: (() => void) | null = null;
   #initialFocusDone = false;
+  #batches = 0;
   #coalesced = new Map<string, PendingRenderPatch>();
   #coalescedIds = new Set<WidgetId>();
   #ordered: RenderPatch[] = [];
@@ -4598,6 +4603,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     cancel?.();
   }
 
+  get batches(): number {
+    return this.#batches;
+  }
+
   /** Reentrant renderer and event callbacks may stop the root before the next read. */
   #isStopped(): boolean {
     return this.#stopped;
@@ -4712,6 +4721,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         );
         if (selected.length)
           flagLog(SELECT_DEBUG, "tree-select", "apply batch", selected.join(" "));
+        this.#batches++;
         this.renderer.apply(this.#tree, batch);
       }
     } finally {

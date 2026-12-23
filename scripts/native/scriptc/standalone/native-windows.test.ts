@@ -173,7 +173,12 @@ async function session(
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
     { appDataRoot: join(root, "support") },
-    options.bindings ?? (await appBindings(app)),
+    // As the Bun build gives them: with its native library.
+    (options.bindings ?? (await appBindings(app))).map(
+      (bind): SingleAppBinding =>
+        (host) =>
+          bind({ ...host, ffiLibrary: join(root, "libyore-skia.dylib") }),
+    ),
     observe,
   ).then(() => {
     returned = true;

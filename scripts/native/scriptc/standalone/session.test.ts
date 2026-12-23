@@ -23,6 +23,7 @@ import { startPackagedSession } from "../../../../shell/platforms/macos-app/sess
 import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { appBindings } from "./service-bindings.ts";
 import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
@@ -131,8 +132,12 @@ for (const id of ["glyphs"]) {
         },
         onSuspend: () => () => {},
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-        // What the build gives it.
-        bindings: await appBindings(id),
+        // What the build gives it, with its native library.
+        bindings: (await appBindings(id)).map(
+          (bind): SingleAppBinding =>
+            (host) =>
+              bind({ ...host, ffiLibrary: "/no/such/libyore-skia.dylib" }),
+        ),
         clipboard: {
           readText: () => Promise.resolve(null),
           writeText: () => Promise.resolve(false),

@@ -288,6 +288,63 @@ try {
   }, `${folder}/small.png`);
   check("a neighbor's picture opens", opened.join() === [small, 40, 30].join(), opened);
 
+  // Words kept as bytes arrive as words, and looking a file up fetches nothing.
+  await ann.evaluate(async () => {
+    const { write } = await import("/sdk/system/files.ts");
+    await write("/Home/Shared/words.txt", { type: "txt", blob: new Blob(["Milk é"]) });
+  });
+  const words = await bob.evaluate(async (path) => {
+    const { read, readText, stat } = await import("/sdk/system/files.ts");
+    const { getMessageLog } = await import("/sdk/system/yorenet.ts");
+    const reads = () =>
+      getMessageLog().filter(
+        (message) =>
+          message.direction === "tx" &&
+          /** @type {{ kind?: string }} */ (message.payload).kind === "read",
+      ).length;
+    const before = reads();
+    const size = (await stat(path))?.size;
+    const fetched = reads() - before;
+    return { size, fetched, body: (await read(path)).body, text: await readText(path) };
+  }, `${folder}/words.txt`);
+  check("looking a file up fetches nothing", words.size === 7 && words.fetched === 0, words);
+  check("a text file is its words", words.body === "Milk é" && words.text === "Milk é", words);
+
+  // A movie has a frame of it; a playlist named as one is never played.
+  let playlistAsked = 0;
+  ann.on("request", (request) => {
+    if (request.url().includes("listed-in-a-playlist")) playlistAsked++;
+  });
+  await ann.evaluate(async () => {
+    const { write } = await import("/sdk/system/files.ts");
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 200;
+    const context = canvas.getContext("2d");
+    const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: "video/webm" });
+    /** @type {Blob[]} */
+    const parts = [];
+    recorder.ondataavailable = (event) => parts.push(event.data);
+    const stopped = new Promise((resolve) => (recorder.onstop = resolve));
+    recorder.start();
+    for (let frame = 0; context && frame < 45; frame++) {
+      context.fillStyle = frame % 2 ? "#ff0000" : "#ee0000";
+      context.fillRect(0, 0, 320, 200);
+      await new Promise((resolve) => setTimeout(resolve, 33));
+    }
+    recorder.stop();
+    await stopped;
+    await write("/Home/Shared/clip.webm", { type: "movie", blob: new Blob(parts) });
+    const listed = `${location.origin}/listed-in-a-playlist.ts`;
+    const playlist = `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${listed}\n#EXT-X-ENDLIST\n`;
+    const type = "application/vnd.apple.mpegurl";
+    await write("/Home/Shared/list.mp4", { type: "movie", blob: new Blob([playlist], { type }) });
+  });
+  const clip = await thumbnail("/Shared/clip.webm", "movie");
+  check("a movie shows a frame of it", clip === "a picture", clip);
+  const list = await thumbnail("/Shared/list.mp4", "movie");
+  check("a playlist is not played", list === "none" && !playlistAsked, { list, playlistAsked });
+
   // A PDF that never finishes drawing, while Ann reads another one.
   /** @param {string} name @param {string} url */
   const share = (name, url) =>

@@ -14,8 +14,8 @@
 //
 //   --key <fingerprint>        which subkey signs, when both are here
 //   --first-release            nothing is served yet
-//   --accept-served <sha256>   the yore.db that is served is right, though it is
-//                              not the last one that was signed on this computer
+//   --accept-served <sha256>   goes on although the yore.db that is served is not
+//                              the last one that was signed on this computer
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -39,6 +39,8 @@ const SITE = "https://yore.computer/packages/arch/aarch64";
 const BUCKET = "yore-pacman/arch/aarch64";
 const KEYCHAIN = "yore-packages";
 const KEYS = "yore-repository";
+/** What the volume, images and containers of a build are called, with its commit. */
+const NAME = "yore-release-";
 const KEYRING = "usr/share/pacman/keyrings/yore.gpg";
 
 export interface Publishing {
@@ -65,11 +67,15 @@ interface Signed {
   readonly release: number;
   readonly sha256: string;
 }
+interface Begun extends Signed {
+  /** The database that was served when it was begun: its sha256, or null for none. */
+  readonly over: string | null;
+}
 interface State {
   /** The last that was seen to be served. */
   readonly published: Signed | null;
   /** The one that was signed after it, until it is. */
-  readonly begun: Signed | null;
+  readonly begun: Begun | null;
 }
 
 /** Runs `command`; what it said. */
@@ -180,12 +186,12 @@ function readState(folder: string): State {
   const file = stateFile(folder);
   if (!existsSync(file)) return { published: null, begun: null };
   const value = JSON.parse(readFileSync(file, "utf8")) as Readonly<Record<string, unknown>>;
-  const signed = (each: unknown): Signed | null => {
+  const signed = (each: unknown): Begun | null => {
     if (each === null) return null;
-    const { release, sha256: digest } = each as Readonly<Record<string, unknown>>;
+    const { release, sha256: digest, over = null } = each as Readonly<Record<string, unknown>>;
     if (typeof release !== "number" || typeof digest !== "string")
       throw new Error(`${file} cannot be read`);
-    return { release, sha256: digest };
+    return { release, sha256: digest, over: typeof over === "string" ? over : null };
   };
   return { published: signed(value["published"]), begun: signed(value["begun"]) };
 }
@@ -257,6 +263,46 @@ export function entriesOf(db: string): Entry[] {
     });
 }
 
+interface Served extends Signed {
+  readonly entries: readonly Entry[];
+  /** Why it may be a stranger's, though it was accepted: then it is only compared
+   *  with, and nothing of it is taken over. */
+  readonly doubt: string | null;
+}
+
+const isOurs = (name: string) => name === "yore-desktop" || name === KEYS;
+
+/** Why the database in `folder` may not be ours; null when it is. */
+async function doubtOf(
+  site: string,
+  folder: string,
+  keyring: string,
+  known: readonly Key[],
+  ours: boolean,
+): Promise<string | null> {
+  for (const name of ["yore.db", "yore.files"]) {
+    const file = join(folder, `${name}.tar.gz`);
+    const signature = join(folder, `${name}.sig`);
+    const signed = await fetched(site, `${name}.sig`);
+    if (!signed || !existsSync(file))
+      return `${name}, as it is served, is not there with a signature`;
+    writeFileSync(signature, signed);
+    const signer = signerOf(file, signature, keyring);
+    rmSync(signature);
+    const key = known.find(({ fingerprint }) => fingerprint === signer);
+    if (!key) return `${name}, as it is served, is not signed with a key of ours`;
+    // One that is no good any more did sign the last release, before that.
+    if (!key.signs && !ours)
+      return `${name}, as it is served, is signed with ${key.fingerprint}, which has been revoked`;
+  }
+  const [db, files] = ["yore.db", "yore.files"].map((name) =>
+    releaseOf(readFileSync(join(folder, `${name}.tar.gz`))),
+  );
+  if (db !== files) return "yore.db and yore.files, as they are served, are not of one release";
+  const others = entriesOf(join(folder, "yore.db.tar.gz")).filter(({ name }) => !isOurs(name));
+  return others.length ? "yore.db, as it is served, has packages that are not ours" : null;
+}
+
 /** Fetches the database that is served into `folder`, if it is the one that ought
  *  to be. */
 async function fetchServed(
@@ -265,7 +311,7 @@ async function fetchServed(
   folder: string,
   keyring: string,
   known: readonly Key[],
-): Promise<Signed | null> {
+): Promise<Served | null> {
   const { site, state, firstRelease = false, acceptServed } = publishing;
   const db = await fetched(site, "yore.db");
   if (!db) {
@@ -279,27 +325,21 @@ async function fetchServed(
   }
   if (firstRelease) throw new Error("There is a repository already: this is no first release");
   const digest = sha256(db);
-  const ours = [published, begun].find((each) => each?.sha256 === digest);
-  const files = await needed(site, "yore.files");
-  for (const [name, content] of [
-    ["yore.db", db],
-    ["yore.files", files],
-  ] as const) {
-    const file = join(folder, `${name}.tar.gz`);
-    const signature = join(folder, `${name}.sig`);
-    writeFileSync(file, content);
-    writeFileSync(signature, await needed(site, `${name}.sig`));
-    const signer = signerOf(file, signature, keyring);
-    // One that is no good any more did sign the last release, before that.
-    if (!known.some((key) => key.fingerprint === signer && (key.signs || ours)))
+  const ours = [published, begun].some((each) => each?.sha256 === digest);
+  const file = join(folder, "yore.db.tar.gz");
+  writeFileSync(file, db);
+  const files = await fetched(site, "yore.files");
+  if (files) writeFileSync(join(folder, "yore.files.tar.gz"), files);
+  const doubt = await doubtOf(site, folder, keyring, known, ours);
+  if (doubt !== null) {
+    if (acceptServed !== digest)
       throw new Error(
-        `${name}, as it is served, is not signed with a key of ours.${begun ? " An upload from here broke off: --finish goes on with it." : ""}`,
+        `${doubt}.${begun ? " An upload from here broke off: --finish goes on with it." : ""} To publish over it, say --accept-served ${digest}: nothing of it is taken over ("Another key" in docs/linux-packages.md)`,
       );
-    rmSync(signature);
+    for (const name of readdirSync(folder)) rmSync(join(folder, name));
+    return { sha256: digest, doubt, ...strangers(db, folder) };
   }
   const release = releaseOf(db);
-  if (releaseOf(files) !== release)
-    throw new Error("yore.db and yore.files, as they are served, are not of one release");
   if (!ours && acceptServed !== digest) {
     const last = published
       ? `Release ${String(published.release)} was the last that was published from this computer`
@@ -308,7 +348,36 @@ async function fetchServed(
       `${last}, and release ${String(release)} is served${published && release <= published.release ? ", which is no later one" : ""}. If you know why, and that it is right, say --accept-served ${digest}`,
     );
   }
-  return { release, sha256: digest };
+  return { release, sha256: digest, entries: entriesOf(file), doubt };
+}
+
+/** What can be read of a database that anybody may have made: 0 and nothing where
+ *  it cannot be. */
+function strangers(db: Buffer, folder: string): Pick<Served, "release" | "entries"> {
+  const file = join(folder, "served");
+  writeFileSync(file, db);
+  let release = 0;
+  let entries: readonly Entry[] = [];
+  try {
+    entries = entriesOf(file).filter(
+      ({ name, version }) => isOurs(name) && /^[a-z0-9.]+-[0-9]+$/.test(version),
+    );
+    release = releaseOf(db);
+  } catch {
+    // It is said how much was read.
+  }
+  rmSync(file);
+  return { release, entries };
+}
+
+/** Compares versions of a package of ours, which count up: below 0 when `a` is the
+ *  older one. */
+export function compareVersions(a: string, b: string): number {
+  const numbers = (version: string) =>
+    [...version.replace(/\.g[0-9a-f]+/, "").matchAll(/\d+/g)].map(Number);
+  const [left, right] = [numbers(a), numbers(b)];
+  const at = left.findIndex((each, index) => each !== right[index]);
+  return at < 0 ? 0 : (left[at] ?? 0) - (right[at] ?? 0);
 }
 
 // ---- A release ----
@@ -340,8 +409,14 @@ const listOf = (keys: readonly Key[]) =>
     .sort()
     .join();
 
-/** The key that is to sign, and what is served now, in the folder `work`. */
-async function look(publishing: Omit<Publishing, "packages" | "add">, work: string) {
+/** The key that is to sign, and what is served now, in the folder `work`. Refuses
+ *  what cannot be published: `versions` are those of the packages to come. */
+async function look(
+  publishing: Omit<Publishing, "packages" | "add">,
+  versions: Readonly<Record<string, string>>,
+  work: string,
+) {
+  const { site, say } = publishing;
   const state = readState(publishing.state);
   const keyring = join(work, "yore.gpg");
   run("gpg", ["--batch", "--output", keyring, "--dearmor", publishing.publicKey]);
@@ -351,24 +426,73 @@ async function look(publishing: Omit<Publishing, "packages" | "add">, work: stri
   const db = join(work, "db");
   mkdirSync(db);
   const served = await fetchServed(publishing, state, db, keyring, known);
-  const before = served ? entriesOf(join(db, "yore.db.tar.gz")) : [];
-  return { state, keyring, known, signer, db, served, before };
+  const found = { state, keyring, known, signer, db, served };
+  if (!served) return found;
+
+  say(`Served now: release ${String(served.release)} (yore.db ${served.sha256})`);
+  for (const { name, version } of served.entries) say(`  ${name} ${version}`);
+  const compared = Object.entries(versions).map(([name, version]) => {
+    const old = served.entries.find((each) => each.name === name);
+    const order = old ? compareVersions(version, old.version) : 1;
+    if (order < 0) throw new Error(`${name} ${version} is older than what is served`);
+    return order;
+  });
+  if (served.doubt !== null) {
+    if (!served.entries.length) say("  No version can be read in it, so there is none to compare.");
+    say(`ACCEPTED, THOUGH ${served.doubt}.`);
+    say("Nothing of it is taken over. The new database has only what is built here.");
+    say(`Whether computers know ${signer.fingerprint} cannot be told from it.`);
+    // A name is never used twice, and those that are served may be a stranger's.
+    if (compared.includes(0))
+      throw new Error(`Each package needs a higher version than the one served, ${KEYS} a pkgrel`);
+    return found;
+  }
+  if (compared.every((order) => order === 0)) throw new Error("No package is new");
+  const entry = served.entries.find(({ name }) => name === KEYS);
+  if (!entry) throw new Error(`No ${KEYS} is served, so no computer knows any key`);
+  const file = join(work, entry.file);
+  writeFileSync(file, await needed(site, entry.file));
+  if (sha256(readFileSync(file)) !== entry.sha256)
+    throw new Error(`${entry.file}, as it is served, is not the one that was signed`);
+  const theirs = keysOf(file, work);
+  if (!theirs.some(({ fingerprint, signs }) => signs && fingerprint === signer.fingerprint))
+    throw new Error(
+      `Computers do not know ${signer.fingerprint} yet. Publish a ${KEYS} that has it first, signed with a key they know`,
+    );
+  if (versions[KEYS] === entry.version && listOf(theirs) !== listOf(known))
+    throw new Error(`The keys have changed: ${KEYS} needs a higher pkgrel`);
+  return found;
 }
 
-/** Says before hours of building what would be refused after them. `version` is
- *  that of the yore-desktop to come, without its pkgrel. */
+/** Says before hours of building what would be refused after them. */
 export async function lookAhead(
   publishing: Omit<Publishing, "packages" | "add">,
-  version: string,
+  versions: Readonly<Record<string, string>>,
 ): Promise<void> {
   const work = mkdtempSync(join(tmpdir(), "yore-publish-"));
   try {
-    const { before } = await look(publishing, work);
-    if (before.some((each) => each.version.startsWith(`${version}-`)))
-      throw new Error(`No package is new: ${version} is served`);
+    await look(publishing, versions, work);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** Whether the packages in the folder `out` are those that its database names. */
+function compare(out: string, entries: readonly Entry[]): void {
+  for (const file of readdirSync(out).filter((name) => /\.pkg\.tar\.(zst|gz)$/.test(name)))
+    if (
+      entries.find((each) => each.file === file)?.sha256 !== sha256(readFileSync(join(out, file)))
+    )
+      throw new Error(`${file} is not the one that was shown`);
+}
+
+/** Refuses to take back a release that was published since this one was begun. */
+async function isStill(site: string, digests: readonly (string | null)[]): Promise<void> {
+  const db = await fetched(site, "yore.db");
+  if (!digests.includes(db && sha256(db)))
+    throw new Error(
+      "What is served has changed meanwhile: another release may have been published",
+    );
 }
 
 /** Signs what is new and publishes it, once `ask` has agreed. */
@@ -376,34 +500,17 @@ export async function publish(publishing: Publishing): Promise<void> {
   const { packages, publicKey, state: folder, site, say, ask } = publishing;
   const work = mkdtempSync(join(tmpdir(), "yore-publish-"));
   try {
-    const found = await look(publishing, work);
-    const { state, keyring, known, signer, db, served, before } = found;
     const made = packagesIn(packages);
-
-    // The keys that computers get, and those they have by now.
+    const versions = Object.fromEntries(made.map(({ name, version }) => [name, version]));
+    const found = await look(publishing, versions, work);
+    const { state, keyring, known, signer, db, served } = found;
     const brought = made.find(({ name }) => name === KEYS);
     if (!brought || listOf(keysOf(join(packages, brought.file), work)) !== listOf(known))
       throw new Error(`The keys in the new ${KEYS} are not those of ${publicKey}`);
-    if (served) {
-      const entry = before.find(({ name }) => name === KEYS);
-      if (!entry) throw new Error(`No ${KEYS} is served, so no computer knows any key`);
-      const file = join(work, entry.file);
-      writeFileSync(file, await needed(site, entry.file));
-      if (sha256(readFileSync(file)) !== entry.sha256)
-        throw new Error(`${entry.file}, as it is served, is not the one that was signed`);
-      const theirs = keysOf(file, work);
-      if (!theirs.some(({ fingerprint, signs }) => signs && fingerprint === signer.fingerprint))
-        throw new Error(
-          `Computers do not know ${signer.fingerprint} yet. Publish a ${KEYS} that has it first, signed with a key they know`,
-        );
-      if (brought.version === entry.version && listOf(theirs) !== listOf(known))
-        throw new Error(`The keys have changed: ${KEYS} needs a higher pkgrel`);
-    }
 
     // What is served already stays as it is.
-    const servedOf = (name: string) => before.find((each) => each.name === name);
+    const servedOf = (name: string) => served?.entries.find((each) => each.name === name);
     const added = made.filter(({ name, version }) => servedOf(name)?.version !== version);
-    if (!added.length) throw new Error("No package is new");
     publishing.add(
       added.map(({ file }) => file),
       db,
@@ -412,18 +519,14 @@ export async function publish(publishing: Publishing): Promise<void> {
     const release =
       Math.max(served?.release ?? 0, state.published?.release ?? 0, state.begun?.release ?? 0) + 1;
     say(`\nRelease ${String(release)}, for ${site}`);
-    say(
-      served
-        ? `Served now: release ${String(served.release)} (yore.db ${served.sha256})`
-        : "Nothing is served now.",
-    );
+    if (!served) say("Nothing is served now.");
     for (const { name, version } of added) {
       const old = servedOf(name);
       const now = after.find((each) => each.name === name);
       if (now?.version !== version)
-        throw new Error(`${name} ${version} is older than what is served`);
+        throw new Error(`${name} ${version} did not get into the database`);
       say(`\n${name} ${old ? `${old.version} -> ` : ""}${version}`);
-      say(`  ${old ? `${sizeOf(old.size)} -> ` : ""}${sizeOf(now.size)}`);
+      say(`  ${old ? `${sizeOf(old.size)} -> ` : ""}${sizeOf(now.size)}, sha256 ${now.sha256}`);
     }
     say(`\nSigned with ${signer.fingerprint}`);
     if (signer.expires !== null)
@@ -441,6 +544,7 @@ export async function publish(publishing: Publishing): Promise<void> {
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true, mode: 0o700 });
     for (const { file } of added) copyFileSync(join(packages, file), join(out, file));
+    compare(out, after);
     for (const name of ["yore.db", "yore.files"])
       writeFileSync(join(out, name), numbered(readFileSync(join(db, `${name}.tar.gz`)), release));
     for (const name of readdirSync(out)) {
@@ -452,9 +556,15 @@ export async function publish(publishing: Publishing): Promise<void> {
       if (signerOf(file, `${file}.sig`, keyring) !== signer.fingerprint)
         throw new Error(`The signature of ${name} is wrong`);
     }
-    // What is served was the last until now, however it was found to be right.
-    const begun = { release, sha256: sha256(readFileSync(join(out, "yore.db"))) };
-    writeState(folder, { published: served, begun });
+    // Its agent would know the passphrase for some minutes more.
+    run("gpgconf", ["--reload", "gpg-agent"]);
+    const over = served?.sha256 ?? null;
+    await isStill(site, [over]);
+    // What is served was the last until now, unless nobody knows whose it is.
+    const published = served?.doubt === null ? served : state.published;
+    const last = published && { release: published.release, sha256: published.sha256 };
+    const begun = { release, sha256: sha256(readFileSync(join(out, "yore.db"))), over };
+    writeState(folder, { published: last, begun });
     await finish(publishing);
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -483,6 +593,8 @@ export async function finish({
     throw new Error("No upload from this computer has broken off");
   if (sha256(readFileSync(join(out, "yore.db"))) !== begun.sha256)
     throw new Error(`${out} is not release ${String(begun.release)} as it was signed`);
+  compare(out, entriesOf(join(out, "yore.db")));
+  await isStill(site, [begun.over, begun.sha256]);
   // pacman reads yore.db and its signature one right after the other: they
   // change together.
   const last = ["yore.files", "yore.files.sig", "yore.db.sig", "yore.db"];
@@ -496,7 +608,10 @@ export async function finish({
     if (!(await needed(site, name)).equals(readFileSync(join(out, name))))
       throw new Error(`${site}/${name} is not what was uploaded. --finish tries it again`);
   }
-  writeState(folder, { published: begun, begun: null });
+  writeState(folder, {
+    published: { release: begun.release, sha256: begun.sha256 },
+    begun: null,
+  });
   for (const name of readdirSync(folder))
     if (name === "release" || name.startsWith("packages-"))
       rmSync(join(folder, name), { recursive: true, force: true });
@@ -504,6 +619,26 @@ export async function finish({
 }
 
 // ---- The command ----
+
+/** Does `work` while no other run does: they would take away each other's files. */
+export async function alone(folder: string, work: () => Promise<void>): Promise<void> {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const lock = join(folder, "lock");
+  if (existsSync(lock)) {
+    const pid = readFileSync(lock, "utf8").trim();
+    if (spawnSync("ps", ["-p", pid]).status === 0)
+      throw new Error(
+        `Process ${pid} is publishing already. If it is another program, remove ${lock}`,
+      );
+    rmSync(lock);
+  }
+  writeFileSync(lock, String(process.pid), { flag: "wx" });
+  try {
+    await work();
+  } finally {
+    rmSync(lock);
+  }
+}
 
 const HERE = resolve(import.meta.dirname, "../../../..");
 
@@ -547,6 +682,21 @@ const git = (...args: string[]) =>
     .trim();
 const inherit = { stdio: "inherit" } as const;
 
+/** Refuses to go on when this file is not as it is in `main`. It is all of the
+ *  program: it imports nothing of the repository. */
+function isOf(main: string): void {
+  const path = "scripts/native/linux/repository/publish.ts";
+  if (!run("git", ["-C", HERE, "show", `${main}:${path}`]).equals(readFileSync(join(HERE, path))))
+    throw new Error(`${join(HERE, path)} is not the one of main (${main}). Start that one`);
+}
+
+/** Ends what a build that was broken off may have left running. */
+function endBuilds(): void {
+  const list = run("docker", ["ps", "--all", "--quiet", "--filter", `name=${NAME}`]).toString();
+  for (const container of list.split("\n").filter(Boolean))
+    run("docker", ["rm", "--force", container]);
+}
+
 /** A checkout of `commit` at `folder` that nobody has worked in. */
 function checkOut(commit: string, folder: string): void {
   run("git", ["clone", "--quiet", "--shared", "--no-checkout", HERE, folder]);
@@ -557,10 +707,11 @@ function checkOut(commit: string, folder: string): void {
  *  another build has left: the volume and the images are this commit's own. They
  *  stay when it fails, so that the next try goes on from there. */
 function build(source: string, commit: string, packages: string): void {
-  const own = `yore-release-${commit.slice(0, 12)}`;
+  const own = `${NAME}${commit.slice(0, 12)}`;
   const env = {
     ...process.env,
     YORE_LINUX_VOLUME: own,
+    YORE_LINUX_CONTAINER: own,
     YORE_LINUX_IMAGE: `${own}:build`,
     YORE_LINUX_BASE: `${own}:base`,
     JIT: "0",
@@ -578,12 +729,20 @@ function build(source: string, commit: string, packages: string): void {
 
 /** Has repo-add write the database, in a container without a network. */
 function adder(source: string, commit: string, packages: string): Publishing["add"] {
-  const base = `yore-release-${commit.slice(0, 12)}:base`;
+  const own = `${NAME}${commit.slice(0, 12)}`;
+  const base = `${own}:base`;
   return (files, folder) => {
     const env = { ...process.env, YORE_LINUX_BASE: base };
     run(join(source, "scripts/native/linux/base-image.sh"), [], { env, ...inherit });
     const mounts = [`${source}:/src:ro`, `${packages}:/packages:ro`, `${folder}:/db`];
-    const options = ["--rm", "--network", "none", ...mounts.flatMap((each) => ["-v", each])];
+    const options = [
+      "--rm",
+      "--name",
+      own,
+      "--network",
+      "none",
+      ...mounts.flatMap((each) => ["-v", each]),
+    ];
     const script = "/src/scripts/native/linux/repository/add-packages.sh";
     run("docker", ["run", ...options, base, "bash", script, ...files], inherit);
     run("docker", ["image", "rm", base]);
@@ -591,6 +750,14 @@ function adder(source: string, commit: string, packages: string): Publishing["ad
 }
 
 async function main(): Promise<void> {
+  const state = join(
+    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
+    "yore-packages",
+  );
+  await alone(state, () => release(state));
+}
+
+async function release(state: string): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -602,10 +769,9 @@ async function main(): Promise<void> {
   });
   if (positionals.length > (values.finish ? 0 : 1))
     throw new Error("Say one commit of main or none, or --finish");
-  const state = join(
-    process.env["XDG_STATE_HOME"] ?? join(homedir(), ".local/state"),
-    "yore-packages",
-  );
+  git("fetch", "--quiet", "origin", "main");
+  const main = git("rev-parse", "FETCH_HEAD");
+  isOf(main);
   const say = (line: string) => {
     console.log(line);
   };
@@ -613,16 +779,15 @@ async function main(): Promise<void> {
   const common = { state, site: SITE, say, put: uploader() };
   if (values.finish) return finish(common);
 
-  git("fetch", "--quiet", "origin", "main");
-  const main = git("rev-parse", "FETCH_HEAD");
   const commit = git("rev-parse", "--verify", `${positionals[0] ?? main}^{commit}`);
   if (git("merge-base", commit, main) !== commit) throw new Error(`${commit} is not on main`);
+  say(`This program is as in main, ${main}. It publishes:`);
   say(git("log", "-1", "--format=%H, %ci%n%s", commit));
 
   const source = join(state, "source");
   const packages = join(state, `packages-${commit}`);
+  endBuilds();
   rmSync(source, { recursive: true, force: true });
-  mkdirSync(state, { recursive: true, mode: 0o700 });
   try {
     checkOut(commit, source);
     const publicKey = join(source, "packaging/arch/repository/yore.asc");
@@ -643,9 +808,13 @@ async function main(): Promise<void> {
       firstRelease: values["first-release"],
       acceptServed: values["accept-served"],
     };
-    // As make-package.sh names it.
-    const version = `0.1.0.r${git("rev-list", "--count", commit)}.g${git("rev-parse", "--short", commit)}`;
-    await lookAhead(publishing, version);
+    // As make-package.sh and the PKGBUILDs name them.
+    const count = git("rev-list", "--count", commit);
+    const desktop = `0.1.0.r${count}.g${git("rev-parse", "--short", commit)}-1`;
+    const keys = readFileSync(join(source, "packaging/arch/repository/PKGBUILD"), "utf8");
+    const field = (name: string) => new RegExp(`^${name}=(\\d+)$`, "m").exec(keys)?.[1] ?? "";
+    const versions = { [KEYS]: `${field("pkgver")}-${field("pkgrel")}`, "yore-desktop": desktop };
+    await lookAhead(publishing, versions);
     if (existsSync(packages)) say(`Its packages are built already: ${packages}`);
     else build(source, commit, packages);
     await publish({ ...publishing, packages, add: adder(source, commit, packages) });

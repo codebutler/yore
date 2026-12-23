@@ -66,7 +66,8 @@ bun scripts/native/linux/repository/publish.ts    # the first time: --first-rele
 ```
 
 It takes the newest commit of `main` (or the one that is named, if it is on `main`), in a
-checkout of its own: what is changed in this folder does not come into it. It builds the
+checkout of its own: what is changed in this folder does not come into it. The program
+itself runs from this folder, and refuses to when it is not as in `main`. It builds the
 packages in containers, shows commit, versions and sizes, and signs nothing before the
 number of the release is typed. GnuPG runs outside of the containers, which see neither
 the key nor the keys of the bucket.
@@ -81,6 +82,10 @@ the key nor the keys of the bucket.
   upload). All but the root filesystem (`~/.cache/yore-linux/rootfs`) is removed
   afterwards; Docker may keep the layers of the container until it needs the place
   (`docker builder prune`).
+- **Meanwhile:** a container can reach what listens on this Mac, on `localhost` too, and
+  the build runs code of others. Close what takes orders there without asking for a
+  password, such as a browser with a debugging port or a development server.
+- One release at a time: a second run says so. Ctrl+C ends the build and its container.
 - If the build fails, or no number is typed, the command goes on from there when it is
   given that commit again. If the upload breaks off, it does with `--finish`. What a
   release that is given up leaves is the volume and the images `yore-release-<commit>`, and
@@ -92,10 +97,11 @@ What it checks:
 - What is served is signed by us, and is the last release signed on this Mac
   (`~/.local/state/yore-packages/signed.json`). An older one, or another, is refused:
   somebody with the bucket may have put it back. After a move to another Mac, or if you
-  know why, the message says what to add.
+  know why, the message says what to add. It is looked at once more before the upload.
 - There is one `yore-desktop` and one `yore-repository`, newer than what is served. What
   root runs of them is the script in the sources: no hook, nothing in `/etc/pacman.d`, and
   no file with setuid or setgid or of another owner than root.
+- What is signed is what was shown: each package has the sha256 that the database names.
 - The keys in `yore-repository` are those of `yore.asc`, and the one that signs is known to
   the computers by now.
 
@@ -119,8 +125,17 @@ with one that it knows.
   `GNUPGHOME`), revoke the first (`gpg --edit-key "$KEY"`: `key 1`, `revkey`, `save`),
   add a third, export `yore.asc`, and import the second as above with
   `--export-secret-subkeys`. Raise `pkgrel` in `packaging/arch/repository/PKGBUILD`,
-  commit both to `main`, and publish at once with `--key <the second>`. A computer refuses the first
-  from when it has that update.
+  commit both to `main`, and publish at once with `--key <the second>`.
+
+  It refuses the first time, as what is served is signed with a key that is revoked now,
+  or by a stranger, and says what to add: `--accept-served <sha256>`. Nothing of that
+  database is taken over, not even a package that it has beside ours. The new one has the
+  two packages that are built here, both of a higher version than those it names. If it names
+  a version that none of ours can be higher than, somebody made it so: take `yore.db` out
+  of the bucket in Cloudflare, move `signed.json` away, and say `--first-release`.
+
+  A computer refuses the first subkey from when it has that update. It also refuses to go
+  back to a Yore that was signed with it.
 - **A change without haste.** Publish the `yore-repository` with the new subkey first,
   signed with the old one. Some weeks later sign with the new one: a computer that saw
   no update in between has to install `yore-repository` by hand again, and its window

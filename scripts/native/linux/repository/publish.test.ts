@@ -16,6 +16,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  alone,
+  compareVersions,
   entriesOf,
   finish,
   lookAhead,
@@ -56,6 +58,14 @@ test("the number of a release is in the comment of the gzip file", () => {
   expect(releaseOf(packed)).toBe(12);
   expect(releaseOf(numbered(packed, 13))).toBe(13);
   expect(() => releaseOf(gzipSync("content"))).toThrow("no release number");
+});
+
+test("versions count up", () => {
+  const of = (count: number, hash: string) => `0.1.0.r${String(count)}.g${hash}-1`;
+  expect(compareVersions(of(999, "9999999"), of(1000, "0a"))).toBeLessThan(0);
+  expect(compareVersions(of(1000, "1e"), of(999, "f"))).toBeGreaterThan(0);
+  expect(compareVersions(of(5, "a1b"), of(5, "a1b"))).toBe(0);
+  expect(compareVersions("1-2", "1-10")).toBeLessThan(0);
 });
 
 test("a build has one package of each name, and nothing else", () => {
@@ -319,15 +329,204 @@ signing("an upload that broke off goes on", async () => {
   expect(servedRelease()).toBe(3);
 });
 
+/** What docs/linux-packages.md has one do when the first subkey is to be used no
+ *  more: revokes it, adds a third, and brings the second alone to a new GnuPG. */
+function withoutFirst(): { publicKey: string; mac: string } {
+  const drawer = join(work, "d");
+  const mac = join(work, "m");
+  const publicKey = join(work, "without.asc");
+  if (existsSync(mac)) return { publicKey, mac };
+  const at = (folder: string, args: readonly string[], input = "") => {
+    const options = ["--homedir", folder, "--yes", "--pinentry-mode", "loopback", "--passphrase"];
+    const ran = spawnSync("gpg", [...options, "", ...args], { input });
+    if (ran.status !== 0) throw new Error(ran.stderr.toString());
+  };
+  for (const args of [
+    [home, drawer],
+    [mac, ""],
+  ])
+    if (args[1]) spawnSync("cp", ["-R", ...args]);
+    else mkdirSync(args[0] ?? "", { mode: 0o700 });
+  const answers = "key 1\nrevkey\ny\n1\n\ny\nsave\n";
+  at(drawer, ["--no-tty", "--command-fd", "0", "--edit-key", "Test Key"], answers);
+  const [primary] = readKeys(gpg("--list-keys", "--with-colons"));
+  const more = ["--quick-add-key", primary?.fingerprint ?? "", "ed25519", "sign", "never"];
+  at(drawer, ["--batch", ...more]);
+  at(drawer, ["--batch", "--output", publicKey, "--armor", "--export"]);
+  at(drawer, ["--batch", "--output", join(work, "without.gpg"), "--export"]);
+  const secret = join(work, "second.key");
+  at(drawer, ["--batch", "--output", secret, "--armor", "--export-secret-subkeys", `${second}!`]);
+  at(mac, ["--batch", "--import", secret]);
+  for (const each of [drawer, mac]) spawnSync("gpgconf", ["--homedir", each, "--kill", "all"]);
+  return { publicKey, mac };
+}
+/** Does `then` with the GnuPG in `folder`. */
+async function on(folder: string, then: () => Promise<void>): Promise<void> {
+  process.env["GNUPGHOME"] = folder;
+  try {
+    await then();
+  } finally {
+    process.env["GNUPGHOME"] = home;
+    spawnSync("gpgconf", ["--homedir", folder, "--kill", "all"]);
+  }
+}
+const digestIn = (said: string) => /--accept-served (\w+)/.exec(said)?.[1] ?? "";
+
+signing("a lost Mac: another one goes on over what a revoked key signed", async () => {
+  await publishing(built("1-1"), { firstRelease: true }).run();
+  const { publicKey, mac } = withoutFirst();
+  await on(mac, async () => {
+    const options = { state: join(folder, "new"), publicKey, key: second };
+    const next = built("2-1", "1-2", "without.gpg");
+    const said = await refusal(publishing(next, options).run());
+    expect(said).toContain(`signed with ${first}, which has been revoked`);
+    expect(digestIn(said)).toBe(digestOf(join(www, "yore.db")));
+    const other = { ...options, acceptServed: "00" };
+    expect(await refusal(publishing(next, other).run())).toContain("has been revoked");
+    // Only forwards, and no name twice.
+    const accepting = { ...options, acceptServed: digestIn(said) };
+    const old = built("0-1", "1-2", "without.gpg");
+    expect(await refusal(publishing(old, accepting).run())).toContain("older than what is served");
+    const same = built("2-1", "1-1", "without.gpg");
+    expect(await refusal(publishing(same, accepting).run())).toContain("needs a higher version");
+    const one = publishing(next, accepting);
+    await one.run();
+    expect(one.said.join("\n")).toContain("ACCEPTED, THOUGH yore.db, as it is served, is signed");
+    expect(servedRelease()).toBe(2);
+    // From then on without a word.
+    await publishing(built("3-1", "1-2", "without.gpg"), options).run();
+    expect(servedRelease()).toBe(3);
+  });
+});
+
+signing("a leaked key: nothing that its thief served is taken over", async () => {
+  await publishing(built("1-1"), { firstRelease: true }).run();
+  const { publicKey, mac } = withoutFirst();
+  // The thief has the first key, and adds a package of another name.
+  const thief = mkdtempSync(join(folder, "t-"));
+  writeFileSync(join(thief, "glibc-9-1-aarch64.pkg.tar.zst"), "evil");
+  for (const name of ["yore.db", "yore.files"])
+    copyFileSync(join(www, name), join(thief, `${name}.tar.gz`));
+  adding(thief)(["glibc-9-1-aarch64.pkg.tar.zst"], thief);
+  const serve = (content: Buffer, key: string) => {
+    for (const name of ["yore.db", "yore.files"]) {
+      const file = join(www, name);
+      writeFileSync(file, content);
+      gpg("--yes", "--local-user", `${key}!`, "--output", `${file}.sig`, "--detach-sign", file);
+    }
+  };
+  const theirs = numbered(readFileSync(join(thief, "yore.db.tar.gz")), 7);
+  serve(theirs, first);
+  // Also before it is revoked.
+  expect(await refusal(publishing(built("2-1")).run())).toContain("has packages that are not ours");
+
+  await on(mac, async () => {
+    const options = { publicKey, key: second };
+    const next = built("2-1", "1-2", "without.gpg");
+    const said = await refusal(publishing(next, options).run());
+    expect(said).toContain("has been revoked");
+    const broken = publishing(next, {
+      ...options,
+      acceptServed: digestIn(said),
+      put() {
+        throw new Error("the line is dead");
+      },
+    });
+    expect(await refusal(broken.run())).toContain("the line is dead");
+    // It is not taken for ours because it was accepted once.
+    expect(await refusal(publishing(next, options).run())).toContain("has been revoked");
+    await finish(publishing("", options).all);
+    expect(servedRelease()).toBe(8);
+    expect(
+      entriesOf(join(www, "yore.db"))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["yore-desktop", "yore-repository"]);
+
+    // Neither signed nor a database.
+    writeFileSync(join(www, "yore.db"), "junk");
+    const junk = built("3-1", "1-3", "without.gpg");
+    const unsigned = await refusal(publishing(junk, options).run());
+    expect(unsigned).toContain("is not signed with a key of ours");
+    const last = publishing(junk, { ...options, acceptServed: digestIn(unsigned) });
+    await last.run();
+    expect(last.said.join("\n")).toContain("No version can be read in it");
+    expect(servedRelease()).toBe(9);
+  });
+});
+
+signing("what changes while the question stands there is not published", async () => {
+  await publishing(built("1-1"), { firstRelease: true }).run();
+  const yes = (question: string) => /\((\d+)\)/.exec(question)?.[1] ?? "";
+  const next = built("2-1");
+  const changed = publishing(next, {
+    ask(question) {
+      writeFileSync(join(next, "yore-desktop-2-1-aarch64.pkg.tar.zst"), "other");
+      return Promise.resolve(yes(question));
+    },
+  });
+  expect(await refusal(changed.run())).toContain("not the one that was shown");
+  expect(changed.uploaded).toEqual([]);
+  const slow = publishing(built("3-1"), {
+    state: join(folder, "elsewhere"),
+    acceptServed: digestOf(join(www, "yore.db")),
+    async ask(question) {
+      await publishing(built("4-1")).run();
+      return yes(question);
+    },
+  });
+  expect(await refusal(slow.run())).toContain("has changed meanwhile");
+  expect(slow.uploaded).toEqual([]);
+
+  // The same for an upload that goes on days later.
+  const dead = {
+    put() {
+      throw new Error("the line is dead");
+    },
+  };
+  const broken = publishing(built("5-1"), dead);
+  expect(await refusal(broken.run())).toContain("the line is dead");
+  const { all } = publishing("");
+  const signed = join(folder, "state/release/yore-desktop-5-1-aarch64.pkg.tar.zst");
+  const right = readFileSync(signed);
+  writeFileSync(signed, "other");
+  expect(await refusal(finish(all))).toContain("not the one that was shown");
+  writeFileSync(signed, right);
+  const newer = { state: join(folder, "new"), acceptServed: digestOf(join(www, "yore.db")) };
+  await publishing(built("6-1"), newer).run();
+  expect(await refusal(finish(all))).toContain("has changed meanwhile");
+  expect(entriesOf(join(www, "yore.db"))[0]?.version).toBe("6-1");
+});
+
+test("one run at a time", async () => {
+  const state = join(folder, "state");
+  let runs = 0;
+  await alone(state, async () => {
+    runs++;
+    expect(await refusal(alone(state, () => Promise.resolve()))).toContain("publishing already");
+  });
+  // One that was broken off leaves its lock.
+  writeFileSync(join(state, "lock"), String(spawnSync("true").pid));
+  await alone(state, () => {
+    runs++;
+    return Promise.resolve();
+  });
+  expect(runs).toBe(2);
+  expect(readdirSync(state)).toEqual([]);
+});
+
 signing("an older version, the same one, or other keys are not published", async () => {
   await publishing(built("2-1"), { firstRelease: true }).run();
   expect(await refusal(publishing(built("1-1")).run())).toContain("older than what is served");
   expect(await refusal(publishing(built("2-1")).run())).toContain("No package is new");
   // The same, and a key that is not here, before anything is built.
   const { all } = publishing("");
-  expect(await refusal(lookAhead(all, "2"))).toContain("No package is new");
-  expect(await refusal(lookAhead({ ...all, key: "00" }, "3"))).toContain("no secret key 00");
-  expect(await refusal(lookAhead(all, "3"))).toBe("");
+  const look = (version: string, more = {}) =>
+    refusal(lookAhead({ ...all, ...more }, { "yore-desktop": version, "yore-repository": "1-1" }));
+  expect(await look("2-1")).toContain("No package is new");
+  expect(await look("1-1")).toContain("older than what is served");
+  expect(await look("3-1", { key: "00" })).toContain("no secret key 00");
+  expect(await look("3-1")).toBe("");
   const [primary = ""] = readKeys(gpg("--list-keys", "--with-colons")).map(
     ({ fingerprint }) => fingerprint,
   );
@@ -335,7 +534,7 @@ signing("an older version, the same one, or other keys are not published", async
   writeFileSync(join(work, "three.asc"), gpg("--armor", "--export"));
   gpg("--output", join(work, "three.gpg"), "--export");
   const publicKey = join(work, "three.asc");
-  expect(await refusal(publishing(built("3-1"), { publicKey }).run())).toContain(
+  expect(await refusal(publishing(built("3-1", "1-2"), { publicKey }).run())).toContain(
     "are not those of",
   );
   expect(

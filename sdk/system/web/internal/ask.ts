@@ -4,6 +4,7 @@
 // button that agrees waits until the question could be read, there is one question
 // at a time, and a site that was refused does not ask again soon.
 
+import type { Window } from "../../../gui/window.ts";
 import { now } from "../../../std/time.ts";
 
 /** How long a site that was refused is not asked about again. */
@@ -18,6 +19,9 @@ export interface SiteQuestion {
   message: string;
   /** The button that agrees. */
   yes: string;
+  /** The window the site is shown in, and until when it is. */
+  parent?: Window | null;
+  signal?: AbortSignal;
 }
 
 /**
@@ -26,7 +30,7 @@ export interface SiteQuestion {
  */
 export async function askForSite(
   site: string,
-  { title, message, yes }: SiteQuestion,
+  { title, message, yes, parent, signal }: SiteQuestion,
 ): Promise<"yes" | "no" | "busy" | "refused"> {
   for (const [other, at] of refused) if (Math.abs(now() - at) >= QUIET_MS) refused.delete(other);
   if (refused.has(site)) return "refused";
@@ -41,6 +45,8 @@ export async function askForSite(
       icon: "question",
       buttons,
       agree: [yes],
+      parent,
+      signal,
     });
     if (answer === yes) return "yes";
     refused.set(site, now());

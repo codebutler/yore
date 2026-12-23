@@ -129,6 +129,17 @@ test("every row names a module that exists and a binding with a default", async 
   expect(bindings.every((binding) => typeof binding === "function")).toBe(true);
 });
 
+test("only an app that shows web pages brings the web engine, and only on Linux", async () => {
+  const engine = async (id: string) =>
+    (await reachedBindings(`apps/${id}/manifest.ts`, SERVICE_BINDINGS)).filter((row) =>
+      row.binding.endsWith("/web-engine.ts"),
+    );
+  const text = await engine("text");
+  expect(text).not.toHaveLength(0);
+  expect(text.every((row) => row.linuxOnly)).toBe(true);
+  expect(await engine("glyphs")).toHaveLength(0);
+});
+
 test("the emitted main.ts imports just the bindings the app reaches", async () => {
   const services = "shell/platforms/macos-app/services/";
   const imports = (source: string) =>

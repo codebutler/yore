@@ -31,6 +31,7 @@ import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts
 import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { readWebAsset } from "../../../sdk/platform/native/web-asset.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
@@ -579,6 +580,9 @@ export interface StandaloneAppSpec {
   /** The native library wakes an idle loop when input arrives, on any
    *  runtime (Linux); the loop then does not poll for it. */
   readonly inputWakes?: boolean;
+  /** Canvases that show pictures made elsewhere in this process (a web
+   *  engine's), beside those a worker draws. */
+  readonly pictures?: MadePictures;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
    *  `preferences` is the appearance the windows paint with, `text` the text
@@ -633,7 +637,9 @@ export async function runStandaloneApp(
   const preferences = createAppearancePreferences(spec.storage, app.status());
   let environment: UiEnvironment | undefined;
   // An engine's worker draws in software and its pixels come here.
-  const workerSurfaces = createNativePixelWorkerSurfaces(native.kit);
+  const pixels = createNativePixelWorkerSurfaces(native.kit);
+  const workerSurfaces =
+    spec.pictures?.over(pixels, (handle) => native.adoptImage(handle)) ?? pixels;
   const render = createSkiaWindowRenderer({
     kit: native.kit,
     workerSurfaces,
@@ -1083,7 +1089,7 @@ export async function runStandaloneApp(
         stopTicker();
         stopRepaint();
         preferences.dispose();
-        workerSurfaces.dispose();
+        pixels.dispose();
         host.dispose(session?.quit() ?? false);
         app.dispose();
         scheduler.dispose();

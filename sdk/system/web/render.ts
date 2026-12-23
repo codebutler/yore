@@ -249,7 +249,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
   if (!vmFactory) {
-    throw new Error("Web page Wren VM factory is not registered");
+    throw new Error("Page scripts do not run in this program");
   }
   const vm = await vmFactory({
     write: (t) => {

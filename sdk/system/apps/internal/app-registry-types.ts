@@ -235,6 +235,9 @@ export interface AppManifest {
   trayIds?: string[];
   help?: string;
   packages?: (string | AppPackageSpec)[];
+  /** What differs where the app is a Linux program of its own: there it can
+   *  use other components, and need no disc for them. */
+  onLinux?: Pick<AppManifest, "credits" | "packages">;
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;

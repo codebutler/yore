@@ -31,6 +31,7 @@ import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderWebDocument } from "../document.ts";
+import { isPage, pageText } from "../pages.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
@@ -64,6 +65,7 @@ interface FileEntry {
   name: string;
   path: string;
   body?: unknown;
+  size?: number;
 }
 
 export function start() {
@@ -222,12 +224,10 @@ async function listPages(dir: string): Promise<WebPageEntry[]> {
   } catch {
     return [];
   }
-  return entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .map((e) => ({
-      name: e.name,
-      path: e.path.slice(publicRoot().length),
-    }));
+  return entries.filter(isPage).map((e) => ({
+    name: e.name,
+    path: e.path.slice(publicRoot().length),
+  }));
 }
 
 // Recognized index filenames, in priority order — html before md is a
@@ -248,9 +248,7 @@ async function folderIndex(fullDir: string): Promise<string | null> {
   } catch {
     return null;
   }
-  const pages = entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const pages = entries.filter(isPage).sort((a, b) => a.name.localeCompare(b.name));
   for (const name of INDEX_NAMES) {
     const hit = pages.find((e) => e.name.toLowerCase() === name);
     if (hit) return hit.path;
@@ -308,15 +306,15 @@ async function servePage(
       return { ok: false, error: "ENOENT" };
     }
   }
-  if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
-    return { ok: false, error: "ENOENT" };
+  if (!rec || !isPage(rec)) return { ok: false, error: "ENOENT" };
 
   const rel = full.slice(publicRoot().length) || "/";
   if (reqCtx.method === "HEAD") {
     const { hostname } = await getWebIdentity();
     return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: "", hostname } };
   }
-  const body = typeof rec.body === "string" ? rec.body : "";
+  if ((rec.size ?? 0) > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
+  const body = await pageText(rec);
   let rendered: string;
   try {
     rendered = await renderPage(body, { path: rel, ...reqCtx });

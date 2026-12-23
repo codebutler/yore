@@ -33,7 +33,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openApp } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../sdk/system/files.ts";
@@ -182,7 +182,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function visitSite(): void {
     void getWebIdentity()
-      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
+      .then((id: { pubkey: string }) => Surf.openWindow({ url: "yore://" + id.pubkey + "/" }))
       .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
   }
 

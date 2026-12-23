@@ -9,6 +9,7 @@ import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { runStandaloneApp, type AssetReader, type StandaloneAppSpec } from "./window.ts";
 import {
   createRealFileSystem,
@@ -76,6 +77,8 @@ export interface StandaloneRoot {
   readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
+  /** `StandaloneAppSpec.pictures`. */
+  readonly pictures?: MadePictures;
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
@@ -232,6 +235,7 @@ export async function presentPackage(
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
+        ...(root.pictures ? { pictures: root.pictures } : {}),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
         // A clicked link goes where the app's link opener sends it (its

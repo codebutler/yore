@@ -5,11 +5,20 @@
 //
 // TypeScript only: a script does not join networks or see their names.
 
-import { systemNetworkHost, type SystemNetworkState } from "../platform/system-network.ts";
+import {
+  systemNetworkHost,
+  type SystemNetworkState,
+  type WifiJoin,
+} from "../platform/system-network.ts";
 import { signal, type ReadSignal } from "../std/signal.ts";
 
 export { WifiPasswordError } from "../platform/system-network.ts";
-export type { NetworkDevice, SystemNetworkState, WifiNetwork } from "../platform/system-network.ts";
+export type {
+  NetworkDevice,
+  SystemNetworkState,
+  WifiJoin,
+  WifiNetwork,
+} from "../platform/system-network.ts";
 
 /** Whether this computer's network can be set up here. */
 export function hasConnections(): boolean {
@@ -43,14 +52,9 @@ export function setWifi(on: boolean): Promise<void> {
 }
 
 /** Joins a Wi-Fi network; resolves once on it, rejects with why not
- *  (a `WifiPasswordError` when the password was refused). `calledOff` stops
- *  it. */
-export function joinWifi(
-  network: string,
-  password?: string,
-  calledOff?: AbortSignal,
-): Promise<void> {
-  return host().join(network, password, calledOff);
+ *  (a `WifiPasswordError` when the password was refused). */
+export function joinWifi(network: string, how?: WifiJoin): Promise<void> {
+  return host().join(network, how);
 }
 
 export function forgetWifi(network: string): Promise<void> {

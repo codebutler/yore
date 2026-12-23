@@ -45,6 +45,15 @@ export class WifiPasswordError extends Error {
   override readonly name = "WifiPasswordError";
 }
 
+export interface WifiJoin {
+  readonly password?: string | undefined;
+  /** Whether the computer joins it by itself from now on (it does, unless this
+   *  is false). For one that is new, or given another password. */
+  readonly byItself?: boolean | undefined;
+  /** Stops it. */
+  readonly calledOff?: AbortSignal | undefined;
+}
+
 export interface SystemNetworkHost {
   /** Null until it is first read, and while nothing manages the network. */
   read(): SystemNetworkState | null;
@@ -52,9 +61,8 @@ export interface SystemNetworkHost {
   /** Looks for Wi-Fi networks again. */
   scan(): void;
   setWifi(on: boolean): Promise<void>;
-  /** Joins a Wi-Fi network; resolves once on it, and rejects with why not.
-   *  `calledOff` stops it. */
-  join(network: string, password?: string, calledOff?: AbortSignal): Promise<void>;
+  /** Joins a Wi-Fi network; resolves once on it, and rejects with why not. */
+  join(network: string, how?: WifiJoin): Promise<void>;
   /** Connects a device, or disconnects it. */
   setConnected(device: string, connected: boolean): Promise<void>;
   /** Forgets a Wi-Fi network and its password. */

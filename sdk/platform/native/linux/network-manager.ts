@@ -303,7 +303,7 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
       call(radio(), `${NM}.Device.Wireless`, "RequestScan", "a{sv}", [new Map()]).catch(() => {});
     },
     setWifi: (on) => writeProperty(bus, NM, ROOT, NM, "WirelessEnabled", new Variant("b", on)),
-    async join(network, password, calledOff) {
+    async join(network, { password, byItself, calledOff } = {}) {
       calledOff?.throwIfAborted();
       const device = radio();
       const point =
@@ -327,13 +327,25 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
         const [kept] = known ? await call(known.path, SETTING, "GetSettings").catch(() => []) : [];
         const add = (settings: Settings) =>
           call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [settings, device, point]);
-        const plain = password === undefined ? new Map() : withPassword(undefined, password);
+        const own = (saved: DBusValue | undefined) => {
+          const settings: Settings =
+            password === undefined ? new Map() : withPassword(saved, password);
+          if (byItself === undefined) return settings;
+          const about = settings.get("connection");
+          return settings.set(
+            "connection",
+            new Map<DBusValue, DBusValue>(about instanceof Map ? about : []).set(
+              "autoconnect",
+              new Variant("b", byItself),
+            ),
+          );
+        };
         const [made, active] =
           kept instanceof Map && password !== undefined
             ? // Settings it does not take back are not worth a network that
               // cannot be joined.
-              await add(withPassword(kept, password)).catch(() => add(plain))
-            : await add(plain);
+              await add(own(kept)).catch(() => add(own(undefined)))
+            : await add(own(undefined));
         try {
           await started.of(active);
         } catch (error) {

@@ -114,7 +114,7 @@ test("a password that is refused leaves the saved network as it was", async () =
   const { network, saved } = await opened("right");
   const before = saved.get("/saved/1");
   // It fails while it is waited for.
-  const tried = network.join("Home", "wrong").catch((error: unknown) => error);
+  const tried = network.join("Home", { password: "wrong" }).catch((error: unknown) => error);
   expect(await tried).toBeInstanceOf(WifiPasswordError);
   expect([...saved]).toEqual([["/saved/1", before as Groups]]);
   network.dispose();
@@ -122,14 +122,16 @@ test("a password that is refused leaves the saved network as it was", async () =
 
 test("one that cannot be added leaves it too", async () => {
   const { network, saved } = await opened("right", false);
-  expect(await network.join("Home", "right").catch(String)).toContain("not authorized");
+  expect(await network.join("Home", { password: "right" }).catch(String)).toContain(
+    "not authorized",
+  );
   expect([...saved.keys()]).toEqual(["/saved/1"]);
   network.dispose();
 });
 
 test("a password that is right takes the old one's place, with the user's settings", async () => {
   const { network, saved } = await opened("right");
-  await network.join("Home", "right");
+  await network.join("Home", { password: "right" });
   expect([...saved.keys()]).toEqual(["/saved/2"]);
   const now = saved.get("/saved/2");
   expect(now?.get("ipv4")?.get("method")?.value).toBe("manual");
@@ -138,9 +140,17 @@ test("a password that is right takes the old one's place, with the user's settin
   network.dispose();
 });
 
+test("one the user does not want joined by itself is saved so", async () => {
+  const { network, saved } = await opened("right");
+  await network.join("Home", { password: "right", byItself: false });
+  const about = saved.get("/saved/2")?.get("connection");
+  expect([about?.get("id")?.value, about?.get("autoconnect")?.value]).toEqual(["Home", false]);
+  network.dispose();
+});
+
 test("settings that are not taken back do not keep the user off the network", async () => {
   const { network, saved } = await opened("right", "plain");
-  await network.join("Home", "right");
+  await network.join("Home", { password: "right" });
   expect([...saved.keys()]).toEqual(["/saved/2"]);
   expect([...(saved.get("/saved/2")?.keys() ?? [])]).toEqual(["802-11-wireless-security"]);
   network.dispose();
@@ -150,7 +160,7 @@ test("one that is called off is taken down, and the saved network stays", async 
   const { network, saved, down } = await opened("right");
   const calledOff = new AbortController();
   const tried = network
-    .join("Home", "waits", calledOff.signal)
+    .join("Home", { password: "waits", calledOff: calledOff.signal })
     .catch((error: unknown) => (error as Error).name);
   await Bun.sleep(5);
   calledOff.abort();
@@ -164,7 +174,7 @@ test("one that is called off is taken down, and the saved network stays", async 
 test("another connection started meanwhile does not answer for this one", async () => {
   for (const other of ["right", "wrong"]) {
     const { network, saved, start } = await opened("right");
-    const tried = network.join("Home", "waits").catch(String);
+    const tried = network.join("Home", { password: "waits" }).catch(String);
     await Bun.sleep(5);
     // Another program's.
     start(other);

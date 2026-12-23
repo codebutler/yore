@@ -99,7 +99,7 @@ function computer(has: {
       ...network,
       scan: () => said.push("scan"),
       setWifi: (on) => done(`wifi ${String(on)}`),
-      join: (_name, password, calledOff) => does.join(password, calledOff),
+      join: (_name, how) => does.join(how?.password, how?.calledOff),
       setConnected: (device, on) => done(`${device} ${String(on)}`),
       forget: (name) => done(`forget ${name}`),
     }),

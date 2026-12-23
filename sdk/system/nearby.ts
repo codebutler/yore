@@ -18,6 +18,7 @@ import {
   systemNetworkHost,
   WifiPasswordError,
   type SystemNetworkState,
+  type WifiJoin,
 } from "../platform/system-network.ts";
 import { systemSoundHost, type SoundDevice } from "../platform/system-sound.ts";
 import { signal, type ReadSignal } from "../std/signal.ts";
@@ -85,8 +86,15 @@ export interface Nearby {
   /** Connects a thing. It asks what it needs with its `question`. */
   connect(kind: NearbyKindId, id: string): void;
   /** Answers a thing's `question`; where it is yes or no, any text is yes. An
-   *  answer to one that is no longer asked is dropped. */
-  answer(kind: NearbyKindId, id: string, question: NearbyQuestion, text: string): void;
+   *  answer to one that is no longer asked is dropped. A password also says
+   *  whether the network is joined by itself from now on. */
+  answer(
+    kind: NearbyKindId,
+    id: string,
+    question: NearbyQuestion,
+    text: string,
+    options?: { readonly byItself?: boolean },
+  ): void;
   /** Calls off what a thing is doing, or takes away why it failed. */
   cancel(kind: NearbyKindId, id: string): void;
   disconnect(kind: NearbyKindId, id: string): void;
@@ -431,7 +439,7 @@ export function openNearby(
     if (output && !output.chosen) await sound.chooseOutput(output.id);
   };
 
-  const joinNetwork = (name: string, password?: string) => {
+  const joinNetwork = (name: string, how: WifiJoin = {}) => {
     // The radio can join one at a time.
     for (const [key, tried] of tries)
       if (key.startsWith("wifi ") && tried.running) {
@@ -439,7 +447,7 @@ export function openNearby(
         tried.running.abort();
       }
     attempt(keyOf("wifi", name), async (_tried, calledOff) => {
-      await network?.join(name, password, calledOff);
+      await network?.join(name, { ...how, calledOff });
     });
   };
   const connectDevice = (kind: NearbyKindId, id: string) => {
@@ -540,11 +548,11 @@ export function openNearby(
       if (kind === "sound" && output && sound) attempt(key, () => sound.chooseOutput(id));
       else connectDevice(kind, id);
     },
-    answer(kind, id, question, text) {
+    answer(kind, id, question, text, { byItself } = {}) {
       const tried = tries.get(keyOf(kind, id));
       if (tried?.question !== question) return;
       if (question.kind === "password") {
-        joinNetwork(id, text);
+        joinNetwork(id, { password: text, byItself });
         return;
       }
       const { reply } = tried;

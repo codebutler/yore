@@ -36,6 +36,7 @@ const MOST = 20;
 /** From everywhere together: an address is soon changed. */
 const MOST_OF_ALL = 300;
 const WAIT_MS = 1000;
+const KNOWN_MS = 7 * 24 * 60 * 60_000;
 
 /** Slows down who guesses passwords, and then turns them away for a while. */
 export function refusals(now: () => number = () => performance.now()) {
@@ -44,9 +45,16 @@ export function refusals(now: () => number = () => performance.now()) {
     const held = wrong.get(address);
     return held && now() - held.last < FORGET_MS ? held.count : 0;
   };
+  /** Who came in lately. Somebody else who guesses, from as many addresses as he
+   *  likes, does not keep them out. */
+  const known = new Map<string, number>();
+  const isKnown = (address: string) => now() - (known.get(address) ?? -Infinity) < KNOWN_MS;
   const all = () => Array.from(wrong.keys()).reduce((sum, address) => sum + of(address), 0);
   return {
-    isTurnedAway: (address: string) => of(address) >= MOST || all() >= MOST_OF_ALL,
+    isKnown,
+    cameIn: (address: string) => void known.set(address, now()),
+    isTurnedAway: (address: string) =>
+      of(address) >= MOST || (!isKnown(address) && all() >= MOST_OF_ALL),
     /** Resolves when the answer may go out. */
     async refused(address: string): Promise<void> {
       for (const [each, { last }] of wrong) if (now() - last >= FORGET_MS) wrong.delete(each);

@@ -20,6 +20,10 @@ test("who guesses is turned away for a while, and nobody else", () => {
   for (let i = 0; i < 20; i++) void wrong.refused("192.168.1.9");
   expect(wrong.isTurnedAway("192.168.1.9")).toBe(true);
   expect(wrong.isTurnedAway("192.168.1.8")).toBe(false);
+  wrong.cameIn("192.168.1.7");
+  for (let i = 0; i < 300; i++) void wrong.refused(`fd00::${i.toString(16)}`);
+  expect(wrong.isTurnedAway("192.168.1.8")).toBe(true);
+  expect(wrong.isTurnedAway("192.168.1.7")).toBe(false);
   now = 11 * 60_000;
   expect(wrong.isTurnedAway("192.168.1.9")).toBe(false);
 });

@@ -1,8 +1,8 @@
 // The file server over real files, asked by the SMB client: who gets in, what
 // they may do, and what they cannot reach.
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test as anywhere } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { symlinkSync, writeFileSync } from "node:fs";
+import { renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   ntPasswordHash,
 } from "../../../sdk/system/smb/internal/ntlm.ts";
 import { SmbConnectionMux } from "../../../sdk/system/smb/internal/server-dispatch.ts";
+import { ACCESS_MASK, CREATE_DISP } from "../../../sdk/system/smb/internal/shares.ts";
 import {
   connectSmbClient,
   type SmbByteStream,
@@ -25,6 +26,9 @@ import {
 } from "../../../sdk/system/smb/internal/smb2.ts";
 import { NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 import { realShares, type RealShare } from "./real-shares.ts";
+
+// (Files are reached through /proc.)
+const test = anywhere.skipIf(process.platform !== "linux");
 
 let root = "";
 let shares: RealShare[] = [];
@@ -142,6 +146,42 @@ test("a folder to look at only stays as it is, and one no longer shared is gone"
   expect(readFileSync(join(root, "Papers/note.txt"), "utf8")).toBe("what the owner wrote");
   shares = [];
   await expect(papers.readAll("note.txt")).rejects.toThrow();
+});
+
+const openToDelete = (server: ReturnType<typeof backend>, name: string) =>
+  server.open({
+    ownerSession: "1",
+    shareName: "Papers",
+    relativePath: name,
+    desiredAccess: ACCESS_MASK.DELETE,
+    createDisposition: CREATE_DISP.OPEN,
+    createOptions: 0,
+  });
+
+test("only the file that was to be deleted is, and only while it may be", async () => {
+  const [note, old] = [join(root, "Papers/note.txt"), join(root, "Papers/old.txt")];
+  const server = backend();
+  const { handleId: replaced } = await openToDelete(server, "note.txt");
+  await server.setDeleteOnClose(replaced, true);
+  // A program here saves over it.
+  renameSync(note, old);
+  writeFileSync(note, "newer");
+  await server.closeHandle(replaced, false);
+  expect(readFileSync(note, "utf8")).toBe("newer");
+
+  const { handleId: kept } = await openToDelete(server, "note.txt");
+  await server.setDeleteOnClose(kept, true);
+  shares = shares.map((share) => ({ ...share, change: false }));
+  await server.closeHandle(kept, false);
+  expect(readFileSync(note, "utf8")).toBe("newer");
+});
+
+test("a folder a link took the place of is not listed", async () => {
+  const server = backend();
+  const { handleId } = await openToDelete(server, "Old");
+  renameSync(join(root, "Papers/Old"), join(root, "Papers/Older"));
+  symlinkSync(root, join(root, "Papers/Old"));
+  await expect(server.queryDirectory(handleId, "*")).rejects.toThrow();
 });
 
 /** Two or more messages as one. */

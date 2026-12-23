@@ -60,7 +60,7 @@ function readDer(bytes: Uint8Array, offset: number): DerNode | null {
     const count = firstLen & 0x7f;
     if (count === 0 || count > 4 || pos + count > bytes.length) return null;
     len = 0;
-    for (let i = 0; i < count; i++) len = (len << 8) | (bytes[pos++] ?? 0);
+    for (let i = 0; i < count; i++) len = len * 256 + (bytes[pos++] ?? 0);
   }
   if (pos + len > bytes.length) return null;
   return { tag, content: bytes.subarray(pos, pos + len), next: pos + len };

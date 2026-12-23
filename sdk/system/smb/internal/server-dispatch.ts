@@ -56,6 +56,10 @@ export interface BrowserAnnouncementEvent {
  * NetBIOS Session Service (:139) framing, automatic SMB1 -> SMB2 upgrade,
  * and serialized in-order message processing per connection.
  */
+/** The longest message: of a stranger, who has only a password to say, and of
+ *  one who came in by the door, who writes a megabyte at a time. */
+const [BEFORE_LOGIN, ONCE_IN] = [68 * 1024, 1088 * 1024];
+
 export class SmbConnectionMux {
   readonly #directTcp: boolean;
   readonly #backend: SmbServerBackend;
@@ -92,8 +96,7 @@ export class SmbConnectionMux {
     this.#serversForBrowser = opts.serversForBrowser;
     this.#framer = new SmbStreamFramer({
       directTcp: opts.directTcp,
-      // As much as one message writes, and what is said about it.
-      maxBytes: (opts.door ? 1024 + 64 : 1024) * 1024,
+      maxBytes: opts.door ? BEFORE_LOGIN : 1024 * 1024,
     });
   }
 
@@ -216,6 +219,7 @@ export class SmbConnectionMux {
       );
     }
     if (this.#smb2?.isOver) this.#end();
+    else if (this.isIn && this.#door) this.#framer.maxBytes = ONCE_IN;
   }
 
   #end(): void {

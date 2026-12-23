@@ -163,7 +163,7 @@ export async function serveShares(options: {
     if (
       !isOn ||
       same.length >= MOST_FROM_ONE ||
-      connections.size >= MOST_CONNECTIONS ||
+      connections.size >= MOST_CONNECTIONS + (wrong.isKnown(from.address) ? MOST_FROM_ONE : 0) ||
       (isMachines
         ? to.address !== bridge
         : to.address === bridge ||
@@ -185,6 +185,7 @@ export async function serveShares(options: {
         socket.write(bytes);
         if (mux.isIn && !inside.has(socket)) {
           inside.set(socket, from.address);
+          wrong.cameIn(from.address);
           tell();
         }
         if (socket.writableLength > FULL) socket.pause();

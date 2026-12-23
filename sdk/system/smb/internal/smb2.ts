@@ -1460,6 +1460,13 @@ const SUPPORTED_DIALECTS = [
   SMB2_DIALECT.V202,
 ] as const;
 
+/** The newest of `offered` that is spoken here; 0 for none. */
+const bestDialect = (offered: ReadonlySet<number>): number =>
+  SUPPORTED_DIALECTS.find((dialect) => offered.has(dialect)) ?? 0;
+
+/** How many messages come as one. */
+const MOST_TOGETHER = 32;
+
 export class Smb2ServerConnection {
   readonly #backend: SmbServerBackend;
   readonly #connId: string;
@@ -1478,6 +1485,8 @@ export class Smb2ServerConnection {
   readonly #door: SmbDoor | null;
   /** 3.1.1: the hash over how the connection began. */
   #preauth: Uint8Array | null = null;
+  /** What the client said of itself then: capabilities, GUID, how it signs. */
+  #said: Uint8Array | null = null;
   /** Sealing was agreed on: every session is sealed. */
   #sealing = false;
   #refusals = 0;
@@ -1645,6 +1654,10 @@ export class Smb2ServerConnection {
       offset = end;
     }
     if (requests.length === 0) return null;
+    if (requests.length > MOST_TOGETHER) {
+      this.isOver = true;
+      return null;
+    }
 
     const responses: { packet: Uint8Array; signing: Uint8Array | null }[] = [];
     // [MS-SMB2] §3.3.5.2.7.2:
@@ -1989,18 +2002,13 @@ export class Smb2ServerConnection {
       offered.add(dv.getUint16(36 + i * 2, true));
     }
 
-    let chosen = 0;
-    for (const d of SUPPORTED_DIALECTS) {
-      if (offered.has(d)) {
-        chosen = d;
-        break;
-      }
-    }
+    const chosen = bestDialect(offered);
     if (chosen === 0) {
       throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no common SMB2 dialect");
     }
 
     this.#dialect = chosen;
+    this.#said = concatBytes(body.subarray(8, 28), body.subarray(4, 6));
     this.#capabilities = chosen >= SMB2_DIALECT.V210 ? SMB2_GLOBAL_CAP.LARGE_MTU : 0;
 
     this.#sealing =
@@ -2684,6 +2692,22 @@ export class Smb2ServerConnection {
     if (ctlCode === FSCTL.VALIDATE_NEGOTIATE_INFO) {
       // [MS-SMB2] §2.2.32.6 VALIDATE_NEGOTIATE_INFO Response (24 bytes):
       // Capabilities (4), Guid (16), SecurityMode (2), Dialect (2).
+      // §3.3.5.15.12: the client says again, signed, what it offered at first. If
+      // that is not what came here, somebody in between changed it.
+      const again = new DataView(input.buffer, input.byteOffset, input.length);
+      const count = input.length >= 24 ? again.getUint16(22, true) : 0;
+      const offered = new Set<number>();
+      for (let i = 0; i < count && 26 + i * 2 <= input.length; i++)
+        offered.add(again.getUint16(24 + i * 2, true));
+      const said = this.#said;
+      if (
+        !said ||
+        bestDialect(offered) !== this.#dialect ||
+        !said.every((byte, i) => byte === input[i])
+      ) {
+        this.isOver = true;
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "not how it began");
+      }
       const out = new Uint8Array(24);
       const odv = new DataView(out.buffer);
       odv.setUint32(0, this.#capabilities, true);

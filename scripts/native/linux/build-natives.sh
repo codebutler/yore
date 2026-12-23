@@ -12,6 +12,9 @@
 #                           screen or window is (pipewire/cast.c)
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
 #                           system's FFmpeg (ffmpeg/media.c)
+#   build-natives.sh web    libyore-web.so: web pages, by the system's WPE
+#                           WebKit (webkit/web.c), and the module its processes
+#                           load (webkit/console.c), in web/
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -130,7 +133,21 @@ media() {
   mv "$native/lib/libyore-media.so.tmp" "$native/lib/libyore-media.so"
 }
 
+web() {
+  local source="$here/sdk/platform/native/linux/webkit"
+  local flags=(-std=gnu17 -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared -Wl,--no-undefined)
+  mkdir -p "$native/lib/web"
+  # shellcheck disable=SC2046 # pkg-config's words are arguments
+  cc "${flags[@]}" -Wl,-soname,libyore-web.so -o "$native/lib/libyore-web.so.tmp" "$source/web.c" \
+    $(pkg-config --cflags --libs wpe-webkit-2.0 wpe-platform-2.0)
+  mv "$native/lib/libyore-web.so.tmp" "$native/lib/libyore-web.so"
+  # shellcheck disable=SC2046 # pkg-config's words are arguments
+  cc "${flags[@]}" -Wl,-soname,libyore-web-console.so -o "$native/lib/web/libyore-web-console.so.tmp" \
+    "$source/console.c" $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
+  mv "$native/lib/web/libyore-web-console.so.tmp" "$native/lib/web/libyore-web-console.so"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc | cast | media) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast | media | web) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

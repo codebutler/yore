@@ -16,7 +16,7 @@ docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e JOBS="${JOB
   export YORE_LINUX_BUN=/b/bun/bun
   [ -x "$YORE_LINUX_BUN" ] || { mkdir -p /b/bun; pacman -Sy --noconfirm bun >/dev/null; install -m 755 /usr/bin/bun "$YORE_LINUX_BUN"; }
   [ -f /b/skia-cache/skia/out/NativeLinux/libskia.a ] || scripts/native/linux/build-skia.sh
-  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media web
   options=(--jobs "$JOBS")
   if [ "$JIT" = 1 ]; then options+=(--jit); else YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"; fi
   # A tree of its own first: an app that is no longer made leaves nothing behind.

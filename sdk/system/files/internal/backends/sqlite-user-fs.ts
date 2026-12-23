@@ -362,6 +362,18 @@ export function createSqliteUserFsStorage({
   const databasePath = `${root === "/" ? "" : root}/${NATIVE_SQLITE_USER_FS_DATABASE_FILE}`;
   const owner = createSqliteOwner(databasePath, host);
   const blobProvenance = new WeakMap<Blob, BlobProvenance>();
+  // The content of a stored blob never changes, so one that is still in memory
+  // is not read again. It is always a copy of our own: a caller's Blob may be of
+  // a file, and change with it.
+  const inMemory = new Map<string, WeakRef<Blob>>();
+  const forgotten = new FinalizationRegistry<string>((id) => {
+    if (!inMemory.get(id)?.deref()) inMemory.delete(id);
+  });
+  const remember = (blob: Blob, provenance: BlobProvenance) => {
+    blobProvenance.set(blob, provenance);
+    inMemory.set(provenance.id, new WeakRef(blob));
+    forgotten.register(blob, provenance.id);
+  };
   let database: SqliteDatabase | null = null;
   let rootValidationPromise: Promise<void> | null = null;
   const queue: StorageQueue = { disposed: false, tail: Promise.resolve() };
@@ -483,7 +495,7 @@ export function createSqliteUserFsStorage({
       const existing = blobProvenance.get(value);
       if (existing) {
         const clone = new Blob([value], { type: existing.mime });
-        blobProvenance.set(clone, existing);
+        remember(clone, existing);
         preparedBlobs.set(value, clone);
         return clone;
       }
@@ -496,7 +508,7 @@ export function createSqliteUserFsStorage({
         bytes,
         persisted: false,
       };
-      blobProvenance.set(clone, provenance);
+      remember(clone, provenance);
       preparedBlobs.set(value, clone);
       return clone;
     }
@@ -590,7 +602,7 @@ export function createSqliteUserFsStorage({
       if (typeof payload === "number" && Number.isFinite(payload)) return payload;
     }
     if (tag === "blob" && encoded.length === 2 && typeof payload === "string") {
-      const prior = loadedBlobs.get(payload);
+      const prior = loadedBlobs.get(payload) ?? inMemory.get(payload)?.deref();
       if (prior) return prior;
       const row = sql.query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?").get(payload);
       const bytes = row?.bytes;
@@ -610,7 +622,7 @@ export function createSqliteUserFsStorage({
       const fallbackBytes = new Uint8Array(copied);
       fallbackBytes.set(bytes);
       const blob = new Blob([copied], { type: row.mime });
-      blobProvenance.set(blob, {
+      remember(blob, {
         id: payload,
         mime: row.mime,
         size: row.size,
@@ -1212,5 +1224,5 @@ export function createSqliteUserFsStorage({
 }
 
 export function createSqliteUserFs(options: { rootDirectory: string; host: SqliteFileHost }) {
-  return createUserFs({ storage: createSqliteUserFsStorage(options) });
+  return { ...createUserFs({ storage: createSqliteUserFsStorage(options) }), keepsParts: true };
 }

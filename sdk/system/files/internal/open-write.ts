@@ -155,7 +155,12 @@ export function liveWriteSizes(): Array<{ path: string; size: number }> {
 /** Persist / load surface used by createWriter — vfs/index wires real I/O. */
 export interface OpenWriteStore {
   load(): Promise<{ parts: Blob[]; mime?: string } | null>;
-  save(parts: Blob[], meta: { mime?: string; size: number; versioning: boolean }): Promise<void>;
+  /** Returns the parts as they are kept there, when a later `save` that names
+   *  those stores them no second time. */
+  save(
+    parts: Blob[],
+    meta: { mime?: string; size: number; versioning: boolean },
+  ): Promise<readonly Blob[] | undefined>;
 }
 
 export async function createWriter(
@@ -186,11 +191,17 @@ export async function createWriter(
     const savingParts = parts.slice();
     const savingRevision = revision;
     const size = length;
-    await store.save(savingParts, {
+    const stored = await store.save(savingParts, {
       mime,
       size,
       versioning,
     });
+    // Those it has go on in place of what was given. Parts may have come, or been
+    // cut, while they were stored.
+    if (stored?.length === savingParts.length)
+      stored.forEach((part, at) => {
+        if (parts[at] === savingParts[at] && part.size === savingParts[at]?.size) parts[at] = part;
+      });
     if (revision === savingRevision) dirty = false;
   };
 

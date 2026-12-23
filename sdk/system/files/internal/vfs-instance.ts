@@ -658,7 +658,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
    */
   async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
     path = normalize(path);
-    writableBackend("openWrite", path); // EROFS check up front
+    const { keepsParts } = writableBackend("openWrite", path).fs; // EROFS check up front
     const mime = opts.mime;
     return createWriter(
       path,
@@ -682,7 +682,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
             origName: basename(path),
             versioning: meta.versioning,
           };
-          await write(path, rec);
+          const entry = await write(path, rec);
+          return keepsParts ? recordParts(entry) : undefined;
         },
       },
       opts,

@@ -2,14 +2,21 @@
 // however short it is, and leaves the field on the screen however long.
 import { expect, test } from "bun:test";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { Box, Input, Select } from "../../sdk/gui/toolkit.ts";
 import { RetainedScene } from "../../sdk/platform/renderer/retained-scene.ts";
 import {
   SceneLayout,
   type SceneLayoutEnvironment,
 } from "../../sdk/platform/renderer/scene-layout.ts";
 import { signal } from "../../sdk/std/signal.ts";
-import { logOnName, logOnNote, logOnQuestion, logOnRow } from "./log-on-screen.ts";
+import {
+  logOnField,
+  logOnFrame,
+  logOnName,
+  logOnNote,
+  logOnQuestion,
+  logOnRow,
+} from "./log-on-screen.ts";
 
 const environment: SceneLayoutEnvironment = {
   metrics: {
@@ -29,13 +36,15 @@ const environment: SceneLayoutEnvironment = {
   measureText: (text, style, width) => {
     const all = text.length * 8;
     const room = style.nowrap ? all : (width ?? all);
-    return { width: Math.min(room, all), height: 20 * Math.max(1, Math.ceil(all / room)) };
+    const { lineHeight } = style;
+    const line = typeof lineHeight === "object" && lineHeight.unit === "px" ? lineHeight.value : 20;
+    return { width: Math.min(room, all), height: line * Math.max(1, Math.ceil(all / room)) };
   },
 };
 
 function heights(said: string, asked: string, user: string) {
-  const field = new Box().h(24).grow().minW(0);
-  const name = logOnName().text(user);
+  const field = logOnFrame();
+  const name = logOnName(user);
   const rows = [
     logOnRow("User name:", name),
     ...logOnQuestion(signal({ text: asked }), field),
@@ -62,10 +71,33 @@ test("a line has its height, and pages of them have an end", () => {
   const few = "Enter the code of the key in your hand, then touch it: ";
   expect(heights("That password is not right.", few, "ada")).toMatchObject({
     question: 40,
-    field: 24,
+    field: 26,
     note: 26,
   });
   const most = heights(long, long, "a".repeat(56));
-  expect(most).toMatchObject({ question: 160, field: 24, note: 160 });
+  expect(most).toMatchObject({ question: 160, field: 26, note: 160 });
   expect(most.nameRight).toBeLessThanOrEqual(390);
+});
+
+test("every box of the dialog has one height and one left edge", () => {
+  const boxes = [
+    logOnName("ada"),
+    logOnField(new Input({ bare: true }).flat()),
+    logOnFrame(),
+    logOnField(new Select([{ value: "ada", label: "ada" }]).value("ada")),
+  ];
+  const root = new Box()
+    .flexCol()
+    .w(390)
+    .children(boxes.map((box) => logOnRow("Box:", box)));
+  const layout = new SceneLayout();
+  try {
+    layout.flush(new RetainedScene(widgetKernel(root).snapshot()), environment);
+    const rects = boxes.map((box) => layout.get(box.id).rect);
+    expect(rects.map(({ height }) => height)).toEqual([26, 26, 26, 26]);
+    expect(new Set(rects.map(({ left }) => left)).size).toBe(1);
+    expect(new Set(rects.map(({ right }) => right)).size).toBe(1);
+  } finally {
+    layout.dispose();
+  }
 });

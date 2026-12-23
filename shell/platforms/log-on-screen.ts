@@ -14,6 +14,7 @@ import {
   dangerColor as danger,
   foregroundColor as fg,
   Icon,
+  inputColor,
   px,
   rgbColor as rgb,
   signal,
@@ -94,8 +95,24 @@ export function logOnRow(label: ReadSignal<string> | string, field: Widget): Wid
   return new Box().flexRow().items("center").gap(8).minH(26).children([caption, field]);
 }
 
-/** Whose login it is, where nobody is chosen. */
-export const logOnName = (): Text => new Text().size(16).grow().minW(0).ellipsis();
+/** The dialog's boxes are all as high as a text field, whatever they hold. */
+export const logOnField = <T extends Widget>(field: T): T =>
+  field.grow().minW(0).h(26).padY(3).lineHeight(px(18));
+
+/** The frame of a field that is only drawn: one nobody types in here. */
+export const logOnFrame = (): Box =>
+  logOnField(new Box().flexRow().items("center").padX(6).clip())
+    .border(accent(0.4))
+    .background(inputColor())
+    .size(14)
+    .letterSpacing(0.03);
+
+/** Whose login it is, where that cannot change. */
+export const logOnName = (user: string): Box =>
+  logOnFrame()
+    .role("group")
+    .ariaLabel("User name")
+    .child(new Text().text(user).grow().minW(0).ellipsis());
 
 /** Text of the system's own, which may be long: the field and OK stay on the
  *  screen. */

@@ -204,6 +204,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/updates.ts",
     linuxOnly: true,
   },
+  // Software of the system's that an app stands on, installed when it is wanted.
+  {
+    service: "sdk/platform/optional-packages.ts",
+    binding: "shell/platforms/linux-app/services/optional-packages.ts",
+    linuxOnly: true,
+  },
   {
     service: "sdk/platform/battery.ts",
     binding: "shell/platforms/linux-app/services/battery.ts",

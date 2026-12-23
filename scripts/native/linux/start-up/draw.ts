@@ -5,9 +5,9 @@
 // that changes. It needs a dev server, agent-browser and ImageMagick.
 //
 //   python3 dev-server.py 8741 &
-//   bun scripts/native/linux/start-up/draw.ts [--page http://localhost:8741] [--dark --out <folder>]
+//   bun scripts/native/linux/start-up/draw.ts [--page http://localhost:8741] [--dark]
 //
-// The login is always light, so the theme is; --dark is for looking at.
+// The dark ones (yore-dark/) are for whoever has a dark desktop.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,15 +15,17 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { BOOT_LOOK } from "../../../../sdk/platform/renderer/boot-look.js";
 import { THEME_PALETTES } from "../../../../sdk/platform/theme-palette.ts";
+import { LOG_ON_HEIGHT } from "../../../../shell/platforms/log-on-screen.ts";
 
 const { values } = parseArgs({
   options: {
     page: { type: "string", default: "http://localhost:8741" },
-    out: { type: "string", default: join(import.meta.dir, "yore") },
+    out: { type: "string" },
     dark: { type: "boolean", default: false },
   },
 });
-const { out, dark } = values;
+const { dark } = values;
+const out = values.out ?? join(import.meta.dir, dark ? "yore-dark" : "yore");
 /** The scales a login screen has by itself (`default_scale`, layout.rs). */
 const SCALES = [1, 1.5, 2];
 const VIEW = { width: 1280, height: 720 };
@@ -39,7 +41,10 @@ function run(command: string, args: readonly string[]): string {
 }
 const browser = (...args: string[]) =>
   run("bunx", ["agent-browser", "--session", "yore-start-up", ...args]);
-const magick = (...args: string[]) => run("magick", args);
+/** The last is the file; it holds no date, so that drawing again changes
+ *  nothing where nothing changed. */
+const magick = (...args: string[]) =>
+  run("magick", args.toSpliced(-1, 0, "-strip", "-define", "png:exclude-chunks=date,time"));
 
 /** In the page: puts the window up with other rows, and says where things are. */
 const HELPER = `(async () => {
@@ -139,13 +144,20 @@ try {
     };
     // The window is 432 wide, and its upper edge is the login's.
     const left = (VIEW.width - 432) / 2;
-    const top = 206;
+    const top = Math.floor((VIEW.height - LOG_ON_HEIGHT) / 2);
     const head = 99;
     let start = "";
     let field: Place = { left: 0, top: 0, width: 0, height: 0 };
     for (const [name, title] of Object.entries(TITLES)) {
       field = put(title, [" "]) as Place;
-      const path = shot(name);
+      let path = shot(name);
+      const [x, y] = [px(field.left + 7), px(field.top + 4)];
+      const caret = `${String(px(7))}x${String(px(18))}+${String(x)}+${String(y)}`;
+      // It blinks: one that is off leaves a single colour.
+      while (run("magick", [path, "-crop", caret, "-format", "%k", "info:"]) === "1") {
+        Bun.sleepSync(200);
+        path = shot(name);
+      }
       if (name === "start") start = path;
       cut(path, { left, top, width: 432, height: head }, `head-${name}`);
     }

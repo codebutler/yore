@@ -366,9 +366,17 @@ impl Input {
         time: f64,
         out: &mut Vec<Event>,
     ) -> Option<Asked> {
-        let first = places.first()?;
-        let on_first = |x: f64, y: f64| (f64::from(first.x) + x, f64::from(first.y) + y);
-        let (wide, high) = (first.width as u32, first.height as u32);
+        let (wide, high) = match places.first() {
+            Some(first) => (first.width as u32, first.height as u32),
+            // With no screen the pointer is nowhere; keys, what is let go and
+            // a device that is added are heard all the same.
+            None if says_where(&device) => return None,
+            None => (0, 0),
+        };
+        let on_first = |x: f64, y: f64| {
+            let (left, top) = places.first().map_or((0, 0), |first| (first.x, first.y));
+            (f64::from(left) + x, f64::from(top) + y)
+        };
         match device {
             Device::Device(DeviceEvent::Added(added)) => {
                 let mut device = added.device();
@@ -477,6 +485,15 @@ impl Input {
         }
         None
     }
+}
+
+/// Whether an event is about a place on a screen.
+fn says_where(device: &Device) -> bool {
+    matches!(
+        device,
+        Device::Pointer(PointerEvent::Motion(_) | PointerEvent::MotionAbsolute(_))
+            | Device::Touch(TouchEvent::Down(_) | TouchEvent::Motion(_))
+    )
 }
 
 #[cfg(test)]

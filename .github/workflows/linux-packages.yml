@@ -54,7 +54,8 @@ jobs:
           { echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-packages
+          # Only a clean one of main is ever published, and by this name.
+          name: ${{ inputs.clean && github.ref == 'refs/heads/main' && 'linux-packages-clean' || 'linux-packages-to-try' }}
           path: ${{ runner.temp }}/packages/*
           if-no-files-found: error
           compression-level: 0

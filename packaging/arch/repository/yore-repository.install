@@ -13,7 +13,8 @@ _trust() {
 
 # Makes pacman.conf what "$@" prints: whole, or not at all. The new one is
 # written beside it, has to be one pacman can read, with every repository but
-# this one, and then takes its place, with its owner and mode. The one before stays as pacman.conf.yore-old.
+# this one, and then takes its place, with its owner and mode. The one before
+# stays as pacman.conf.yore-old.
 _replace() {
   local conf new
   # Where it is a link, the file it leads to.

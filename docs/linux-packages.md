@@ -68,26 +68,22 @@ The last fetches the packages, shows what would change on the computers, and sig
 nothing before the number of the release is typed. If the upload breaks off, the same
 with `--finish` goes on.
 
-The runner that builds is shared with jobs that run what pull requests bring. To rely on
-nothing but this Mac, build here instead, with Docker, from a clean checkout of `main`:
-
-```sh
-export YORE_LINUX_VOLUME=yore-release YORE_LINUX_IMAGE=yore-release YORE_LINUX_BASE=yore-release-base
-scripts/native/linux/build.sh && scripts/native/linux/make-package.sh ~/yore-packages
-bun scripts/native/linux/repository/publish.ts --packages ~/yore-packages
-```
-
 What it checks before it asks:
 
-- The packages are ours, for this architecture, newer than what is served, and built
-  from a commit on `main`. The scripts they run as root are those of that commit.
+- The run is a clean one of `main` (it used nothing that an earlier build left), and its
+  commit is on `main`.
+- The packages are ours, newer than what is served, and as `makepkg` writes them, byte
+  for byte. The script of a package that root runs is the one of that commit.
 - What is served is signed by us, and is the last release signed on this Mac
   (`~/.local/state/yore-packages/signed.json`). An older one, or another, is refused:
   somebody with the bucket may have put it back. After a move to another Mac, or if you
   know why, the message says what to add.
 - The key that signs is one the computers have by now.
 
-It cannot see whether the programs in a package are what the sources say.
+It shows, besides what changed, every file with more rights than usual and the text of
+every new script and hook that root runs. It cannot see whether the programs in a package
+are what the sources say: the runner that builds them is shared with jobs that run what
+pull requests bring, and whoever has that runner while it builds has the packages.
 
 ## Another key
 

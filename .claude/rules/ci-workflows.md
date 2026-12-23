@@ -255,7 +255,8 @@ No pin needed (no ambient-node step):
 - `linux-packages.yml` (bun + Docker: builds the Linux desktop's pacman
   packages and leaves them as an artifact with their sha256 sums). Manual only,
   on the heavy pool; `clean` (default true) uses nothing an earlier build left
-  behind and takes hours. It has no secret and must never get one: the
+  behind and takes hours, and only a clean run of `main` can be published
+  (its artifact is `linux-packages-clean`). It has no secret and must never get one: the
   runner's Docker daemon is shared with jobs that run pull request code. The
   packages are signed and published on the computer of whoever has the key
   (docs/linux-packages.md). It has not run yet.

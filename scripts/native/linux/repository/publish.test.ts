@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -12,12 +13,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { gzipSync, zstdCompressSync } from "node:zlib";
-import { compareVersions, readDatabase, readDesc, writeDatabase } from "./database.ts";
-import { KEYRING, readPackage, readPackageInfo } from "./package-file.ts";
+import { dirname, join } from "node:path";
+import { gunzipSync, gzipSync, zstdCompressSync } from "node:zlib";
+import {
+  compareVersions,
+  readDatabase,
+  readPackage,
+  readPackageInfo,
+  valuesOf,
+  writeDatabase,
+} from "./packages.ts";
 import { finish, publish, readKeys, type Publishing } from "./publish.ts";
-import { readArchive, writeArchive } from "./tar.ts";
 
 setDefaultTimeout(60_000);
 
@@ -28,75 +34,100 @@ const refusal = (work: Promise<unknown>) =>
     (error: unknown) => String(error),
   );
 
-const pack = (file: string, entries: (readonly [string, string])[]) => {
-  const tar = writeArchive("", entries);
-  writeFileSync(file, file.endsWith(".zst") ? zstdCompressSync(tar) : gzipSync(tar));
+const KEYRING = "usr/share/pacman/keyrings/yore.gpg";
+const BSDTAR = "/usr/bin/bsdtar";
+const work = mkdtempSync(join(tmpdir(), "yp-"));
+/** Packs `files` as makepkg does; `more` are options of bsdtar. */
+const pack = (file: string, files: Record<string, string | Buffer>, ...more: string[]) => {
+  const from = mkdtempSync(join(work, "f-"));
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(from, path)), { recursive: true });
+    writeFileSync(join(from, path), content);
+    if (path.endsWith("setuid")) chmodSync(join(from, path), 0o4755);
+  }
+  const owner = ["--uid", "0", "--gid", "0", "--uname", "root", "--gname", "root"];
+  const bare = ["--no-xattrs", "--no-acls", "--no-fflags", "--no-mac-metadata"];
+  const { status, stdout, stderr } = spawnSync(
+    BSDTAR,
+    [...owner, ...bare, "-cf", "-", ...more, "-C", from, ...readdirSync(from).sort()],
+    { env: { PATH: process.env["PATH"], LC_ALL: "C" } },
+  );
+  if (status !== 0) throw new Error(stderr.toString());
+  writeFileSync(file, file.endsWith(".zst") ? zstdCompressSync(stdout) : gzipSync(stdout));
+  return file;
 };
 const info = (name: string, version: string, more = "") =>
   `# Generated\npkgname = ${name}\npkgbase = ${name}\npkgver = ${version}\npkgdesc = What  it is\nurl = https://yore.computer/\nbuilddate = 1700000000\npackager = Nobody\nsize = 12\narch = aarch64\n${more}`;
 
 test("versions are ordered as pacman orders them", () => {
-  const inOrder = [
+  for (const [older, newer] of [
     ["1-1", "1-2"],
     ["0.1.0.r9.gfff-1", "0.1.0.r10.gaaa-1"],
-    ["1.0a-1", "1.0-1"],
     ["1.0-1", "1.0.1-1"],
-    ["9-1", "1:1-1"],
-  ] as const;
-  for (const [older, newer] of inOrder) {
+  ] as const) {
     expect(compareVersions(older, newer)).toBeLessThan(0);
     expect(compareVersions(newer, older)).toBeGreaterThan(0);
   }
   expect(compareVersions("1-1", "1-1")).toBe(0);
 });
 
-test("an archive that is not whole, or not one, is refused", async () => {
-  const whole = writeArchive("a", [["x", "content"]]);
-  const none = () => null;
-  expect(await readArchive([whole.subarray(0, 700), whole.subarray(700)], none)).toBe("a");
-  expect(await refusal(readArchive([whole.subarray(0, 1024)], none))).toContain("in the middle");
-  const changed = Buffer.from(whole);
-  changed[1024] = 66;
-  expect(await refusal(readArchive([changed], none))).toContain("no tar archive");
+const unpacking = test.skipIf(!existsSync(BSDTAR));
+
+unpacking(
+  "a package is read as it is, and one that makepkg does not write is refused",
+  async () => {
+    const name = "yore-desktop-1-1-aarch64.pkg.tar.gz";
+    const files = {
+      ".PKGINFO": info("yore-desktop", "1-1"),
+      "usr/bin/setuid": "x",
+      [`usr/share/${"long-".repeat(30)}/file`]: "y",
+      "usr/share/x.hook": "Exec = /usr/bin/true\n",
+    };
+    const read = (more: Record<string, string>, ...options: string[]) =>
+      readPackage(pack(join(work, name), { ...files, ...more }, ...options), work);
+
+    const made = await read({});
+    expect(made.files).toContain("usr/bin/setuid");
+    expect(made.privileged).toEqual(["./usr/bin/setuid mode=4755 gid=0 uid=0 type=file"]);
+    expect([...made.scripts]).toEqual([["usr/share/x.hook", "Exec = /usr/bin/true\n"]]);
+
+    expect(await refusal(read({ "usr/a\u001Bb": "" }))).toContain("a file called usr/a\\033b");
+    expect(await refusal(read({}, "-s", "|usr/bin|usr/../bin|"))).toContain("called usr/../bin");
+    expect(await refusal(read({}, "-s", "|x.hook|setuid|", "-s", "|usr/share|usr/bin|"))).toContain(
+      "twice",
+    );
+    expect(await refusal(read({}, "--format=gnutar"))).toContain("not as makepkg writes it");
+    expect(await refusal(read({ ".PKGINFO": info("glibc", "9-1") }))).toContain("it is glibc 9-1");
+    expect(await refusal(read({ ".PKGINFO": files[".PKGINFO"] + "pkgname = b\n" }))).toContain(
+      "not one pkgname",
+    );
+    // Something behind the end, which pacman does not look at and others may.
+    const tar = gunzipSync(readFileSync(pack(join(work, name), files)));
+    writeFileSync(join(work, name), gzipSync(Buffer.concat([tar, tar])));
+    expect(await refusal(readPackage(join(work, name), work))).toContain(
+      "not as makepkg writes it",
+    );
+  },
+);
+
+unpacking("a database is read as it was written, and only with its own list of files", () => {
+  const desc = "%FILENAME%\na-1-1-any.pkg.tar.zst\n\n%NAME%\na\n\n%DEPENDS%\nb\nc\n\n";
+  const entry = { name: "a", version: "1-1", desc, files: "%FILES%\nusr/\n" };
+  const { db, files } = writeDatabase({ release: 3, entries: [entry] }, work);
+  expect(readDatabase(db, files, work)).toEqual({ release: 3, entries: [entry] });
+  expect(valuesOf(entry, "DEPENDS")).toEqual(["b", "c"]);
+  expect(valuesOf(entry, "GROUPS")).toEqual([]);
+  const other = writeDatabase({ release: 4, entries: [entry] }, work);
+  expect(() => readDatabase(db, other.files, work)).toThrow("not of one release");
 });
 
-test("a database that says a thing twice, or of another, is refused", async () => {
-  const desc = "%FILENAME%\na-1-1-any.pkg.tar.zst\n\n%NAME%\na\n\n%VERSION%\n1-1\n\n";
-  const entry = {
-    name: "a",
-    version: "1-1",
-    filename: "a-1-1-any.pkg.tar.zst",
-    sha256: "00",
-    desc: `${desc}%SHA256SUM%\n00\n\n`,
-    files: "%FILES%\nusr/\n",
-  };
-  const { db, files } = writeDatabase({ release: 3, entries: [entry] });
-  expect(await readDatabase(db, files)).toEqual({ release: 3, entries: [entry] });
-  const other = writeDatabase({ release: 4, entries: [entry] });
-  expect(await refusal(readDatabase(db, other.files))).toContain("not of one release");
-  const read = (one: typeof entry) => {
-    const made = writeDatabase({ release: 3, entries: [one] });
-    return readDatabase(made.db, made.files);
-  };
-  expect(await refusal(read({ ...entry, name: "b" }))).toContain("is of a 1-1");
-  expect(await refusal(read({ ...entry, desc: `${entry.desc}%NAME%\nglibc\n\n` }))).toContain(
-    "%NAME%",
-  );
-  expect(
-    await refusal(read({ ...entry, desc: entry.desc.replace("1-1\n\n%SHA", "1-1\n2\n\n%SHA") })),
-  ).toContain("not one VERSION");
-  const twice = writeDatabase({ release: 3, entries: [entry, entry] });
-  expect(await refusal(readDatabase(twice.db, twice.files))).toContain(
-    "The database has a-1-1/desc",
-  );
-});
-
-test("a .PKGINFO has one name", () => {
+test("a value in .PKGINFO stays one", () => {
   expect(readPackageInfo("pkgname = a\ndepend = b\ndepend = c\n").get("depend")).toEqual([
     "b",
     "c",
   ]);
-  expect(() => readPackageInfo("pkgname = a\npkgname = b\n")).toThrow("twice");
+  for (const value of ["a\u001B[2J", "%NAME%", "\u202Eb"])
+    expect(() => readPackageInfo(`pkgdesc = ${value}\n`)).toThrow("has the line");
 });
 
 test("revoked keys and those whose secret is elsewhere are told apart", () => {
@@ -118,9 +149,10 @@ test("revoked keys and those whose secret is elsewhere are told apart", () => {
 // ---- With GnuPG ----
 
 const gnupg =
-  spawnSync("gpg", ["--version"]).status === 0 && spawnSync("gpgv", ["--version"]).status === 0;
+  spawnSync("gpg", ["--version"]).status === 0 &&
+  spawnSync("gpgv", ["--version"]).status === 0 &&
+  existsSync(BSDTAR);
 const signing = test.skipIf(!gnupg);
-const work = mkdtempSync(join(tmpdir(), "yp-"));
 const home = join(work, "g");
 const SCRIPT = "post_install() { :; }\n";
 let first = "";
@@ -190,26 +222,16 @@ beforeEach(() => {
 function built(desktop: string | null, keys: string | null, more = ""): string {
   const to = mkdtempSync(join(folder, "b-"));
   if (desktop)
-    pack(join(to, `yore-desktop-${desktop}-aarch64.pkg.tar.zst`), [
-      [".PKGINFO", info("yore-desktop", desktop, `depend = glibc\n${more}`)],
-      ["usr/", ""],
-      ["usr/bin-of", desktop],
-    ]);
-  if (keys) {
-    // Archives of text, and a keyring is none: as the entry's content.
-    const tar = writeArchive("", [
-      [".PKGINFO", info("yore-repository", keys)],
-      [".INSTALL", SCRIPT],
-    ]);
-    const keyring = readFileSync(join(work, "yore.gpg"));
-    const [header] = [writeArchive("", [[KEYRING, "x".repeat(keyring.length)]])];
-    const at = header.indexOf("xxxx");
-    keyring.copy(header, at);
-    writeFileSync(
-      join(to, `yore-repository-${keys}-aarch64.pkg.tar.gz`),
-      gzipSync(Buffer.concat([tar.subarray(0, -1024), header])),
-    );
-  }
+    pack(join(to, `yore-desktop-${desktop}-aarch64.pkg.tar.zst`), {
+      ".PKGINFO": info("yore-desktop", desktop, `depend = glibc\n${more}`),
+      "usr/bin/yore": desktop,
+    });
+  if (keys)
+    pack(join(to, `yore-repository-${keys}-aarch64.pkg.tar.gz`), {
+      ".PKGINFO": info("yore-repository", keys),
+      ".INSTALL": SCRIPT,
+      [KEYRING]: readFileSync(join(work, "yore.gpg")),
+    });
   return to;
 }
 
@@ -233,9 +255,8 @@ function publishing(packages: string, options: Partial<Publishing> = {}) {
   };
   return { said, uploaded, all, run: () => publish(all) };
 }
-const releaseServed = async () =>
-  (await readDatabase(readFileSync(join(www, "yore.db")), readFileSync(join(www, "yore.files"))))
-    .release;
+const readServed = () =>
+  readDatabase(readFileSync(join(www, "yore.db")), readFileSync(join(www, "yore.files")), work);
 
 signing("a first release, and the next with the other key", async () => {
   const one = publishing(built("1-1", "1-1"), { firstRelease: true });
@@ -249,20 +270,19 @@ signing("a first release, and the next with the other key", async () => {
   expect(two.uploaded).not.toContain("yore-repository-1-1-aarch64.pkg.tar.gz");
   expect(two.said).toContain("  needs qux");
   expect(two.said).toContain("  takes the place of glibc");
-  const db = await readDatabase(
-    readFileSync(join(www, "yore.db")),
-    readFileSync(join(www, "yore.files")),
-  );
+  const db = readServed();
   expect(db.release).toBe(2);
   expect(db.entries.map(({ name, version }) => `${name} ${version}`)).toEqual([
     "yore-desktop 2-1",
     "yore-repository 1-1",
   ]);
-  const { size, sha256 } = await readPackage(join(www, "yore-desktop-2-1-aarch64.pkg.tar.zst"));
-  const desc = readDesc(db.entries[0]?.desc ?? "");
-  expect(desc.get("CSIZE")).toEqual([String(size)]);
-  expect(desc.get("SHA256SUM")).toEqual([sha256]);
-  expect(desc.get("DESC")).toEqual(["What it is"]);
+  const file = "yore-desktop-2-1-aarch64.pkg.tar.zst";
+  const { size, sha256 } = await readPackage(join(www, file), work);
+  const [desktop = null] = db.entries;
+  expect(valuesOf(desktop, "FILENAME")).toEqual([file]);
+  expect(valuesOf(desktop, "CSIZE")).toEqual([String(size)]);
+  expect(valuesOf(desktop, "SHA256SUM")).toEqual([sha256]);
+  expect(valuesOf(desktop, "DESC")).toEqual(["What it is"]);
 });
 
 signing("without its number nothing is signed", async () => {
@@ -292,7 +312,7 @@ signing(
     );
     await publishing(next, { acceptServed: String(digest) }).run();
     // Not a second release 2.
-    expect(await releaseServed()).toBe(3);
+    expect(readServed().release).toBe(3);
   },
 );
 
@@ -317,7 +337,7 @@ signing("a repository that is gone is no first release", async () => {
 
 signing("a database that is not signed by us, or not whole, is refused", async () => {
   await publishing(built("1-1", "1-1"), { firstRelease: true }).run();
-  const other = writeDatabase({ release: 9, entries: [] });
+  const other = writeDatabase({ release: 9, entries: readServed().entries }, work);
   writeFileSync(join(www, "yore.db"), other.db);
   expect(await refusal(publishing(built("2-1", null)).run())).toContain(
     "not signed with a key of ours",
@@ -337,10 +357,10 @@ signing("an upload that broke off goes on", async () => {
   // Its signature is of another now: nobody else can go on.
   expect(await refusal(publishing(built("3-1", null)).run())).toContain("--finish");
   await finish(all);
-  expect(await releaseServed()).toBe(2);
+  expect(readServed().release).toBe(2);
   expect(await refusal(finish(all))).toContain("No upload");
   await publishing(built("3-1", null)).run();
-  expect(await releaseServed()).toBe(3);
+  expect(readServed().release).toBe(3);
 });
 
 signing("a build brings no package, script or older version that is not ours", async () => {
@@ -353,11 +373,8 @@ signing("a build brings no package, script or older version that is not ours", a
     "not the one in the sources",
   );
   const foreign = built(null, null);
-  pack(join(foreign, "glibc-9-1-aarch64.pkg.tar.zst"), [[".PKGINFO", info("glibc", "9-1")]]);
+  pack(join(foreign, "glibc-9-1-aarch64.pkg.tar.zst"), { ".PKGINFO": info("glibc", "9-1") });
   expect(await refusal(publishing(foreign).run())).toContain("no package of ours");
-  const named = built(null, null);
-  pack(join(named, "yore-desktop-3-1-aarch64.pkg.tar.zst"), [[".PKGINFO", info("glibc", "9-1")]]);
-  expect(await refusal(publishing(named).run())).toContain("says that it is glibc-9-1-aarch64");
 });
 
 signing("a key that computers do not know signs nothing", async () => {

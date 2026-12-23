@@ -10,7 +10,7 @@ import { isInternetAddress } from "./internet-address.ts";
 import { readNetwork } from "./network-manager.ts";
 import { readBattery } from "./power.ts";
 import { parseMemory, parseStat } from "./processes.ts";
-import { parseVolume } from "./volume.ts";
+import { openLinuxVolume, parseVolume } from "./volume.ts";
 
 test("a process's name may hold spaces and parentheses", () => {
   const line = `42 (tmux: (server) x) S 1 42 42 0 -1 4194304 900 0 0 0 250 50 0 0 20 0 1 0 77 1 2 3`;
@@ -27,6 +27,36 @@ test("the volume is read as wpctl says it", () => {
   expect(parseVolume("Volume: 0.40\n")).toEqual({ volume: 0.4, muted: false });
   expect(parseVolume("Volume: 1.30 [MUTED]\n")).toEqual({ volume: 1, muted: true });
   expect(parseVolume("")).toBeNull();
+});
+
+test("the volume is asked for until there is one, and a late answer is not silence", async () => {
+  const answers = ["", null, "Volume: 0.40\n", null, "Volume: 0.60\n"];
+  let asked = 0;
+  const heard: unknown[] = [];
+  const volume = openLinuxVolume({
+    follow: false,
+    retryMs: 1,
+    run: () => Promise.resolve(answers[asked++] ?? null),
+  });
+  volume.subscribe(() => heard.push(volume.read()));
+  expect(volume.read()).toBeNull();
+  await Bun.sleep(40);
+  expect(heard).toEqual([{ volume: 0.4, muted: false }]);
+  expect(asked).toBe(3);
+  volume.dispose();
+});
+
+test("a computer without sound is not asked for ever", async () => {
+  let asked = 0;
+  const volume = openLinuxVolume({
+    follow: false,
+    retryMs: 0,
+    run: () => Promise.resolve(String(asked++)),
+  });
+  volume.read();
+  await Bun.sleep(60);
+  expect(asked).toBe(9);
+  volume.dispose();
 });
 
 test("a battery is read as UPower tells it", () => {

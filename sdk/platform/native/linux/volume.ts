@@ -14,26 +14,46 @@ export function parseVolume(answer: string): SystemVolume | null {
   return { volume: Math.min(1, volume), muted: answer.includes("[MUTED]") };
 }
 
-const run = (args: readonly string[]) =>
-  new Promise<string>((resolve) => {
-    execFile("wpctl", args, { timeout: 5000 }, (_error, answer) => {
-      resolve(answer);
+/** What `wpctl` answers; null when it did not in time. */
+const wpctl = (args: readonly string[]) =>
+  new Promise<string | null>((resolve) => {
+    execFile("wpctl", args, { timeout: 5000 }, (error, answer) => {
+      resolve(error?.killed ? null : answer);
     });
   });
 
+/** How often it is asked again while it says no volume, each wait twice the
+ *  last: over two minutes in all. */
+const ASKS = 8;
+
 /** Asks for the volume the first time it is read: until the answer comes
- *  there is none, and then the listeners hear it. `follow` keeps `pactl
+ *  there is none, and then the listeners hear it. An app that starts with the
+ *  session is there before the sound is, so it asks again. `follow` keeps `pactl
  *  subscribe` running, for the desktop; an app hears what it sets itself. */
 export function openLinuxVolume(options: {
   readonly follow: boolean;
+  readonly run?: typeof wpctl;
+  /** The first wait before asking again. */
+  readonly retryMs?: number;
 }): SystemVolumeHost & { dispose(): void } {
+  const { run = wpctl, retryMs = 500 } = options;
   const listeners = new Set<() => void>();
+  let again: ReturnType<typeof setTimeout> | null = null;
+  let asks = 0;
   let disposed = false;
   let now: SystemVolume | null = null;
   let asked = false;
   const refresh = async () => {
-    const next = parseVolume(await run(["get-volume", SINK]));
+    const answer = await run(["get-volume", SINK]);
     if (disposed) return;
+    const next = answer === null ? now : parseVolume(answer);
+    if (again) clearTimeout(again);
+    again = null;
+    if (next && answer !== null) asks = 0;
+    else if (asks < ASKS) {
+      again = setTimeout(() => void refresh(), retryMs * 2 ** asks++);
+      again.unref();
+    }
     if (next?.volume === now?.volume && next?.muted === now?.muted) return;
     now = next;
     for (const listener of listeners) listener();
@@ -82,6 +102,7 @@ export function openLinuxVolume(options: {
     },
     dispose() {
       disposed = true;
+      if (again) clearTimeout(again);
       listeners.clear();
       child?.kill();
     },

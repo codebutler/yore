@@ -72,6 +72,16 @@ test("a save through a symlink writes its target and keeps the link", async () =
   expect((await readdir(root)).sort()).toEqual(["link.txt", "target.txt"]);
 });
 
+test("the real path follows links and says when nothing is there", async () => {
+  const real = (path: string) => ops().realPath?.(join(root, path));
+  await writeFile(join(root, "real.txt"), "one");
+  await symlink(join(root, "real.txt"), join(root, "link.txt"));
+  await symlink(join(root, "gone"), join(root, "nowhere"));
+  expect(await real("link.txt")).toBe(join(root, "real.txt"));
+  expect(await real("nothing")).toBeNull();
+  expect((await Promise.allSettled([real("nowhere")]))[0].status).toBe("rejected");
+});
+
 test("a save of a hard-linked file writes in place: every name sees it", async () => {
   const a = join(root, "a.txt");
   const b = join(root, "b.txt");

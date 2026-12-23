@@ -433,6 +433,11 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       },
       (LEASE_S / 2) * 1000,
     );
+    // The program CUPS tells its news with can fail: what prints is not shown
+    // for ever because the last word was lost.
+    const look = setInterval(() => {
+      if (jobs.length) void readAgain();
+    }, AGAIN_MS);
     bus()
       .then(async (made) => {
         if (isOver) return;
@@ -455,6 +460,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       isOver = true;
       hasEnded = ended;
       clearInterval(renew);
+      clearInterval(look);
       if (timer) clearTimeout(timer);
       stopSignals();
       if (!ended) cancel();

@@ -90,6 +90,20 @@ test("text written is UTF-8 on disk and reads back", async () => {
   expect([...(await readFile(path))]).toEqual([0x68, 0xc3, 0xa9]);
 });
 
+test("a reader of parts of a file never reads the whole", async () => {
+  const path = `${home}/Documents/long.bin`;
+  writeFileSync(path, "0123456789");
+  const ops = testOps(root, home);
+  const whole = spyOn(ops, "read");
+  const source = await createRealFileSystem({ ops, appDataRoot: appData }).openReadSource(path);
+  if (source instanceof Blob) throw new Error("the whole file was read");
+  expect(source.size).toBe(10);
+  expect(new TextDecoder().decode(await source.read(3, 4))).toBe("3456");
+  await source.close();
+  expect(whole).not.toHaveBeenCalled();
+  expect((await failure(() => fs.openReadSource(`${home}/none`)))?.code).toBe("ENOENT");
+});
+
 test("a note record becomes a plain file", async () => {
   const path = `${home}/Documents/n.txt`;
   await fs.write(path, { type: "note", body: "x" });

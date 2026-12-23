@@ -13,7 +13,6 @@
 
 import {
   list as vfsList,
-  readBlob,
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
@@ -44,8 +43,11 @@ import {
 } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
+import { mimeForName } from "../../files/internal/mime.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
+import { RequestLines } from "./request-lines.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
 
 // The peer-visible root, asked at call time (the filesystem binds later).
 function home(): string {
@@ -66,6 +68,7 @@ interface ReqPayload {
 }
 
 type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
+const busy: HostResp = { ok: false, error: "EBUSY" };
 
 // A userFS record as returned by vfs stat/list (see sdk/system/files/internal/user-fs.js's
 // "Record shape" comment) — only the fields this module reads/forwards.
@@ -76,6 +79,7 @@ interface FileEntry {
   modifiedAt: number;
   icon?: string;
   creator?: string;
+  mime?: unknown;
   body?: unknown;
   file?: unknown;
   target?: unknown;
@@ -92,6 +96,7 @@ interface SanitizedEntry {
 
 let started = false;
 const thumbnails = new ThumbnailHost();
+const reads = new RequestLines();
 const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   // Fabric's wrappedSend catches native send rejection; coalescing stays synchronous.
@@ -178,10 +183,12 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
+    // Coming back by another connection, it is still them.
+    const who = getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId);
     if (payload.kind === KIND_THUMBNAIL) {
       thumbnails.ask({
         peer: peerKey(peerId),
-        who: getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId),
+        who,
         payload: payload.payload,
         file: () => readableFile(remotePath),
         respond,
@@ -205,11 +212,13 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
         return;
       }
       case KIND_READ: {
-        respond(await doRead(remotePath, shared));
+        respond((await reads.take(who, () => doRead(remotePath, shared))) ?? busy);
         return;
       }
       case KIND_BYTES: {
-        respond(await doBytes(remotePath, payload.payload, shared));
+        respond(
+          (await reads.take(who, () => doBytes(remotePath, payload.payload, shared))) ?? busy,
+        );
         return;
       }
       case KIND_WRITE: {
@@ -382,10 +391,10 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
   let body = s.body;
   // A file that is no text has its bytes elsewhere: they go as a data URL.
   if (body == null && s.type !== "folder" && !s.file && !s.target) {
-    const blob = await readBlob(s.path);
-    if ((blob.size * 4) / 3 > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
-    if (blob.size > 0)
-      body = `data:${blob.type || "application/octet-stream"};base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
+    const stored = await readPart(s.path, 0, MAX_BYTES, (size) => (size * 4) / 3 <= MAX_BYTES);
+    if (!stored.bytes) return { ok: false, error: "ETOOBIG" };
+    const mime = (typeof s.mime === "string" && s.mime) || stored.type || mimeForName(s.name);
+    if (stored.size > 0) body = `data:${mime};base64,${bytesToBase64(stored.bytes)}`;
   }
   if (typeof body === "string" && body.length > MAX_BYTES) {
     return { ok: false, error: "ETOOBIG" };
@@ -423,10 +432,44 @@ async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths):
   const entry = (await vfsStat(toLocal(remotePath)).catch(() => null)) as FileEntry | null;
   if (!entry) return { ok: false, error: "ENOENT" };
   if (entry.type === "folder") return { ok: false, error: "EISDIR" };
-  // Not every file here says how long it is; its bytes do.
-  const whole = await readBlob(entry.path);
-  const bytes = new Uint8Array(await whole.slice(at, at + count).arrayBuffer());
-  return { ok: true, data: { bytes: bytesToBase64(bytes), size: whole.size } };
+  const { bytes, size } = await readPart(entry.path, at, count);
+  return { ok: true, data: { bytes: bytesToBase64(bytes ?? new Uint8Array()), size } };
+}
+
+/** Up to `count` bytes of a file from `at`, and what it says of itself: it is
+ *  not read whole for them. No bytes when `fits` refuses its size. */
+async function readPart(
+  path: string,
+  at: number,
+  count: number,
+  fits: (size: number) => boolean = () => true,
+): Promise<{ bytes: Uint8Array | null; size: number; type: string }> {
+  const source = await openReadSource(path);
+  const { size } = source;
+  if (source instanceof Blob) {
+    const part = source.slice(at, at + count);
+    const bytes = fits(size) ? new Uint8Array(await part.arrayBuffer()) : null;
+    return { bytes, size, type: source.type };
+  }
+  try {
+    if (!fits(size)) return { bytes: null, size, type: "" };
+    // A reader may give less than it is asked for.
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    for (const most = Math.min(count, size - at); got < most; ) {
+      const part = await source.read(at + got, most - got);
+      if (!part.length) break;
+      parts.push(part);
+      got += part.length;
+    }
+    return {
+      bytes: new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()),
+      size,
+      type: "",
+    };
+  } finally {
+    await source.close();
+  }
 }
 
 async function doWrite(

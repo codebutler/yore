@@ -150,6 +150,8 @@ export function treeProblems(root) {
     "usr/lib/yore/engines/doom",
     "usr/lib/yore/engines/wasm4",
     "usr/lib/yore/engines/flash",
+    "usr/lib/yore/engines/milkdrop",
+    "usr/lib/yore/engines/presets/cream-of-the-crop.pack",
     "usr/lib/yore/engines/doom1.wad",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",

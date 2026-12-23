@@ -4,7 +4,7 @@
 // none reaches a file or another program. Doom starts a game, keeps its
 // settings, and plays a match with another. WASM-4 draws what the browser's
 // draws, and a cartridge that would do more than play is stopped. A Flash movie
-// draws, sounds, hears a key and finds what it kept.
+// draws, sounds, hears a key and finds what it kept. MilkDrop draws its presets.
 //   bun scripts/e2e/linux-engines.ts <folder of the engines> [<folder for the pictures>]
 import {
   copyFileSync,
@@ -15,6 +15,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -23,6 +24,7 @@ import type {
   EngineProcess,
 } from "../../sdk/platform/native/linux/engine/contract.ts";
 import { startEngine } from "../../sdk/platform/native/linux/engine/process.ts";
+import { decodePackIndex } from "../../sdk/lib/milkdrop/preset-pack.ts";
 import { Wasm4Runtime } from "../../sdk/platform/vendors/wasm4-runtime.ts";
 
 const [engines = "", out = ""] = process.argv.slice(2);
@@ -603,11 +605,71 @@ async function flash(): Promise<void> {
   await none.engine.end();
 }
 
+async function milkdrop(): Promise<void> {
+  const folder = mkdtempSync(join(tmpdir(), "milkdrop-"));
+  spawnSync(process.execPath, ["scripts/native/linux/stage-presets.ts", folder], {
+    stdio: "inherit",
+  });
+  const began = performance.now();
+  const seen = run("milkdrop", [folder], "MilkDrop");
+  seen.engine.size(960, 600);
+  while (!seen.ready && seen.trouble === undefined && performance.now() - began < 20_000)
+    await sleep(20);
+  const started = Math.round(performance.now() - began);
+  const index = seen.own.find(([kind]) => kind === 0)?.[1];
+  const presets = index ? decodePackIndex(index).filter(({ kind }) => kind === "preset") : [];
+  hold(
+    "MilkDrop starts",
+    seen.ready && presets.length > 9000,
+    `${String(started)} ms, ${String(presets.length)} presets, ${String(seen.trouble)}`,
+  );
+  const load = (at: number, offset: number, length: number, smooth: number) => {
+    seen.engine.say(0, new Uint8Array(Uint32Array.of(at, offset, length, smooth).buffer));
+  };
+  const listen = async (ms: number) => {
+    for (let turn = 0; turn * 16 < ms; turn++) {
+      const sound = Uint8Array.from({ length: 735 }, (_, at) =>
+        Math.round(128 + 100 * Math.sin((turn * 735 + at) / 20) * Math.cos(turn / 5)),
+      );
+      seen.engine.say(1, sound);
+      await sleep(16);
+    }
+  };
+  for (const at of [0, 1500, 4000, 7000, 9000]) {
+    const preset = presets[at];
+    if (!preset) continue;
+    const before = seen.last?.hash;
+    load(at, preset.offset, preset.length, at === 1500 ? 1 : 0);
+    const { pictures } = seen;
+    await listen(at === 1500 ? 4500 : 2500);
+    seen.keep = `milkdrop-${String(at)}`;
+    await listen(200);
+    const answers = seen.own.filter(([kind]) => kind !== 0);
+    hold(
+      `it draws ${preset.path}`,
+      answers.at(-1)?.[0] === 1 && seen.pictures - pictures > 10 && seen.last?.hash !== before,
+      `${String(seen.pictures - pictures)} pictures of ${JSON.stringify(seen.last)}, ${String(seen.colours)} colours`,
+    );
+  }
+  load(1, 0xffffff00, 1000, 0);
+  await sleep(500);
+  hold("a preset that is not there is said", seen.own.at(-1)?.[0] === 2);
+  seen.engine.pause();
+  await sleep(300);
+  const { pictures } = seen;
+  await sleep(300);
+  hold("MilkDrop stands still when paused", seen.pictures === pictures);
+  await seen.engine.end();
+  hold("MilkDrop ends", seen.trouble === null, String(seen.trouble));
+  rmSync(folder, { recursive: true });
+}
+
 if (existsSync("/usr/lib/libretro")) await consoles();
 else console.log("no consoles: the libretro packages are not installed");
 await doom();
 await wasm4();
 await flash();
+await milkdrop();
 const failed = results.filter((ok) => !ok).length;
 console.log(failed ? `${String(failed)} failed` : `all ${String(results.length)} held`);
 process.exit(failed ? 1 : 0);

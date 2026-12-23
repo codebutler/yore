@@ -6,7 +6,7 @@ import type { Canvas } from "../../../gui/toolkit.ts";
 import type { StartEngine } from "../../../platform/native/linux/engine/contract.ts";
 import type { OptionalPackageName } from "../../../platform/optional-packages.ts";
 import * as vfs from "../../../system/files.ts";
-import { showEngine } from "../../internal/engine-view.ts";
+import { bindEnginePads, showEngine } from "../../internal/engine-view.ts";
 import { ensureVfsDir } from "../../wasm-fs.ts";
 import type { RetroEngine, RetroLaunch, RetroSession } from "./engine.ts";
 import { bindRetroKeys } from "./keys.ts";
@@ -120,10 +120,12 @@ async function start(
     },
     launch.onFailure,
   );
+  const pads = bindEnginePads(view.engine);
   let disposal: Promise<void> | null = null;
   const dispose = () =>
     (disposal ??= (async () => {
       signal.removeEventListener("abort", abort);
+      pads.close();
       await view.dispose();
       await writes;
     })());
@@ -134,7 +136,7 @@ async function start(
   bindRetroKeys(canvas, (index, value) => {
     const bit = 1 << (PAD_BUTTONS[index] ?? 31);
     held = value ? held | bit : held & ~bit;
-    view.hold(held);
+    pads.hold(held);
   });
   const { engine } = view;
   memories.forEach((bytes, which) => {

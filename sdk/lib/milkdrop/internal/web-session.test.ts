@@ -1,10 +1,13 @@
-import { itemAt } from "../std/array.ts";
+import { itemAt } from "../../../std/array.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { RecordingRenderer } from "../gui/widget-kernel.ts";
-import { Canvas } from "../gui/toolkit.ts";
-import { registerCanvasWorkerBinding } from "../platform/canvas-worker-bridge.ts";
-import { MilkdropUnavailableError, startMilkdrop } from "./milkdrop.ts";
-import { freshSampleCount } from "./milkdrop/protocol.ts";
+import { RecordingRenderer } from "../../../gui/widget-kernel.ts";
+import { Canvas } from "../../../gui/toolkit.ts";
+import { registerCanvasWorkerBinding } from "../../../platform/canvas-worker-bridge.ts";
+import { freshSampleCount } from "../protocol.ts";
+import { MilkdropUnavailableError } from "./engine.ts";
+import { webMilkdrop } from "./web-session.ts";
+
+const { start: startMilkdrop } = webMilkdrop;
 
 interface Posted {
   readonly data: { readonly type: string } & Record<string, unknown>;

@@ -15,8 +15,8 @@
 #                           system's FFmpeg (ffmpeg/media.c)
 #   build-natives.sh engines  the engines' programs, into engines/: a game
 #                           console (engine/libretro.c), Doom (engine/doom),
-#                           WASM-4 on Wasmtime (engine/wasm4.c) and Ruffle
-#                           (engine/flash)
+#                           WASM-4 on Wasmtime (engine/wasm4.c), Ruffle
+#                           (engine/flash) and projectM (engine/milkdrop.c)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -145,6 +145,7 @@ engines() {
   mv "$out/libretro.tmp" "$out/libretro"
   doom "$source" "$out"
   wasm4 "$source" "$out"
+  milkdrop "$source" "$out"
   flash "$source" "$out"
 }
 
@@ -221,6 +222,33 @@ FILES
     -pie -Wl,-z,relro,-z,now -Wl,--gc-sections -o "$2/wasm4.tmp" "$1/engine.c" "$1/wasm4.c" "$objects"/*.o \
     "$native/src/$arch/lib/libwasmtime.a" -lm
   mv "$2/wasm4.tmp" "$2/wasm4"
+}
+
+# MilkDrop: projectM, at the commit its WebAssembly is built from
+# (vendor/projectm/SOURCE.md), as it is, for OpenGL ES 3 as there.
+milkdrop() {
+  local revision=4967dc003e5206d7df3ff447287f7609c47d2343 eval=e8c311e86f4d8c082e96e02b6a33525034eee6d4
+  local source="$native/src/projectm-$revision" build="$native/projectm-build" libraries
+  fetched "https://codeload.github.com/projectM-visualizer/projectm/tar.gz/$revision" \
+    c9df02438e379191773bd1f019ce2391a1d645d00bfb559c183a801fb3f46e63 "$cache/dl/projectm-$revision.tar.gz"
+  fetched "https://codeload.github.com/projectM-visualizer/projectm-eval/tar.gz/$eval" \
+    9e22b6d5bbbf2af9383d3f19bb6ef4956289cfa1608fefcadf149eb3180e4918 "$cache/dl/projectm-eval-$eval.tar.gz"
+  mkdir -p "$native/src"
+  rm -rf "$source"
+  tar -xzf "$cache/dl/projectm-$revision.tar.gz" -C "$native/src" --exclude '*.milk'
+  mkdir -p "$source/vendor/projectm-eval"
+  tar -xzf "$cache/dl/projectm-eval-$eval.tar.gz" -C "$source/vendor/projectm-eval" --strip-components 1
+  cmake -S "$source" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DENABLE_GLES=ON \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DENABLE_SYSTEM_PROJECTM_EVAL=OFF -DENABLE_SYSTEM_GLM=OFF \
+    -DENABLE_PLAYLIST=OFF -DENABLE_SDL_UI=OFF -DBUILD_TESTING=OFF -DBUILD_DOCS=OFF -DENABLE_DEBUG_POSTFIX=OFF -DENABLE_INSTALL=OFF
+  cmake --build "$build" --parallel "$jobs"
+  mapfile -t libraries < <(find "$build" -name '*.a' | sort)
+  cc -std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -DPROJECTM_STATIC_DEFINE -fPIE -pie -Wl,-z,relro,-z,now \
+    -isystem "$source/src/api/include" \
+    -isystem "$(dirname "$(dirname "$(find "$build" -name projectM_export.h -path '*projectM-4*' | head -1)")")" \
+    -o "$2/milkdrop.tmp" "$1/engine.c" "$1/milkdrop.c" -Wl,--start-group "${libraries[@]}" -Wl,--end-group \
+    -lEGL -lGLESv2 -lz -lstdc++ -lm
+  mv "$2/milkdrop.tmp" "$2/milkdrop"
 }
 
 # Flash: Ruffle, from its source as it is, in a program of our own beside it.

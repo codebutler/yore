@@ -1,6 +1,7 @@
 // An engine in a process of its own, on a Canvas: its pictures as large as
-// they fit, its sound, the controllers, and the size it has. What the keyboard
-// and the mouse are to it differs, and is its session's.
+// they fit, its sound, and the size it has; and the controllers, for one that
+// has a use for them. What the keyboard and the mouse are to it differs, and is
+// its session's.
 import type { Canvas } from "../../gui/toolkit.ts";
 import { canvasBlitTarget } from "../../gui/canvas-surface.ts";
 import { environmentOf } from "../../gui/environment.ts";
@@ -28,8 +29,6 @@ export interface EngineView {
   readonly engine: EngineProcess;
   /** Resolves once the engine runs; rejects with why it does not. */
   readonly ready: Promise<void>;
-  /** Buttons held on player one's controller by other means, as bits. */
-  hold(buttons: number): void;
   setMuted(muted: boolean): void;
   /** Where a point of the canvas is in the picture, from 0 to 1. */
   place(x: number, y: number): { x: number; y: number };
@@ -67,6 +66,33 @@ export function enginePads(held: number): EnginePad[] {
   if (first) first.buttons |= held;
   else pads.push({ index: 0, buttons: held, axes: [] });
   return pads;
+}
+
+/** Tells an engine of the controllers here, until it is closed. */
+export function bindEnginePads(engine: Pick<EngineProcess, "pads">): {
+  /** Buttons held on player one's controller by other means, as bits. */
+  hold(buttons: number): void;
+  close(): void;
+} {
+  let held = 0;
+  let told = "[]";
+  const look = () => {
+    const pads = enginePads(held);
+    const now = JSON.stringify(pads);
+    if (now === told) return;
+    told = now;
+    engine.pads(pads);
+  };
+  const looking = setInterval(look, PADS_EVERY);
+  return {
+    hold(buttons) {
+      held = buttons;
+      look();
+    },
+    close() {
+      clearInterval(looking);
+    },
+  };
 }
 
 /** What an engine plays, as it says it. */
@@ -122,7 +148,6 @@ export function showEngine(
   let shown: EnginePicture | null = null;
   let size = { width: 0, height: 0 };
   let place = { left: 0, top: 0, width: 1, height: 1 };
-  let held = 0;
   let running = false;
   let disposed: Promise<void> | null = null;
 
@@ -185,23 +210,9 @@ export function showEngine(
     if (!disposed) resize();
   });
 
-  let told = "[]";
-  const look = () => {
-    const pads = enginePads(held);
-    const now = JSON.stringify(pads);
-    if (now === told) return;
-    told = now;
-    engine.pads(pads);
-  };
-  const looking = setInterval(look, PADS_EVERY);
-
   return {
     engine,
     ready,
-    hold(buttons) {
-      held = buttons;
-      look();
-    },
     setMuted(value) {
       sound.mute(value);
     },
@@ -215,7 +226,6 @@ export function showEngine(
     },
     dispose: () =>
       (disposed ??= (async () => {
-        clearInterval(looking);
         sound.close();
         await engine.end();
         shown = null;

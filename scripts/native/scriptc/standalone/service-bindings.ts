@@ -294,6 +294,7 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   ...engine("doom"),
   ...engine("wasm4"),
   ...engine("flash"),
+  ...engine("milkdrop"),
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

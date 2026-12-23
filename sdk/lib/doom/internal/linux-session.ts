@@ -5,7 +5,7 @@
 import type { Canvas } from "../../../gui/toolkit.ts";
 import type { StartEngine } from "../../../platform/native/linux/engine/contract.ts";
 import { bindEngineInput } from "../../internal/engine-input.ts";
-import { showEngine } from "../../internal/engine-view.ts";
+import { bindEnginePads, showEngine } from "../../internal/engine-view.ts";
 import type { WorkerSocket } from "../../worker-websocket.ts";
 import type { DoomEngine, DoomLaunch, DoomSession } from "./engine.ts";
 import { selectWads } from "./wads.ts";
@@ -74,11 +74,13 @@ async function start(places: DoomPlaces, canvas: Canvas, launch: DoomLaunch): Pr
   );
   const { engine } = view;
   const release = bindEngineInput(canvas, view);
+  const pads = bindEnginePads(engine);
   let disposal: Promise<void> | null = null;
   const dispose = () =>
     (disposal ??= (async () => {
       signal.removeEventListener("abort", abort);
       release();
+      pads.close();
       // It says goodbye to its match as it ends.
       await view.dispose();
       socket?.close();

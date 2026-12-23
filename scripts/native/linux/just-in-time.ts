@@ -17,7 +17,6 @@ export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   machines: "QEMU and v86 translate the guest's code to WebAssembly as they run",
   surf: "Gecko is WebAssembly from a disc installed later, and can compile a page's scripts",
 
-  amp: "an engine not measured compiled: projectM, its visualizer",
   berrrywine: "an engine not measured compiled: an x86 interpreter",
   dosbox: "an engine not measured compiled, whose script is read from the disk",
   executor: "an engine not measured compiled: a 68k interpreter",
@@ -34,7 +33,6 @@ const ENGINES = [
   "dosbox",
   "executor",
   "minivmac",
-  "projectm",
   "pumpkin",
   "qemu",
   "scummvm",

@@ -24,7 +24,8 @@ export type Opener =
   | "desktop"
   /** A page in Surf's Gecko engine. */
   | "browser"
-  /** A program an emulator without a machine of its own runs: Wine, Executor. */
+  /** A program Wine or Executor runs, when it came with Yore or the user lets it
+   *  use the network (sdk/system/emulated.ts). Any other has no network. */
   | "emulated"
   /** A Wren program that came with Yore (its Program's `shipped` mark). */
   | "shipped"
@@ -50,7 +51,9 @@ const ANSWERS = {
   ctl: ["guest"],
   // Connects on for whoever asks, as a guest.
   socks5: ["guest"],
-  // Telnet and SSH, while the user shares the shell. Telnet has it as a favorite.
+  // Telnet and SSH, while the user shares the shell: on a Mac or Linux the real
+  // one. Telnet has it as a favorite. No emulated program gets it, the PuTTY of
+  // Berrrywine's catalog included.
   shell: ["guest", "terminal", "shipped"],
   // A port a program listens on itself (net/socket).
   program: ["guest", "terminal", "desktop", "browser", "emulated", "shipped", "program"],

@@ -45,9 +45,10 @@ with the two addresses it answers on:
 
 These services are for the Linux and Machines guests on this computer's LAN.
 Terminal reaches the site, chat and the shell; Surf's Gecko engine reaches the
-site; Wine and Executor programs reach chat. Other programs do not reach them:
-only the ports programs listen on themselves are open to everything on this
-computer. Other computers on YoreNet reach only the web addresses (ports 80 and
+site; Wine and Executor programs reach chat, unless you run them without your
+files, and never the shell.
+Other programs do not reach them: only the ports programs listen on themselves
+are open to everything on this computer. Other computers on YoreNet reach only the web addresses (ports 80 and
 443), where they get your published site and nothing else.
 
 A dash in the YoreNet column means that service is gateway-only — 9P and /Ctl

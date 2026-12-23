@@ -509,10 +509,7 @@ impl State {
                     Panel {
                         pixels,
                         scale,
-                        turn: choice
-                            .rotation
-                            .and_then(Turn::of)
-                            .unwrap_or(monitor.mounted),
+                        turn: Turn::wanted(choice.rotation, monitor.mounted, !self.painter_failed),
                         at: choice.x.zip(choice.y),
                     }
                 })
@@ -662,6 +659,13 @@ impl State {
             Some(Err(error)) if !self.painter_failed => {
                 eprintln!("[display] neither a pointer nor a turned picture is drawn: {error}");
                 self.painter_failed = true;
+                if screens.iter().any(|screen| screen.is_turned()) {
+                    // Laid out anew they show it upright, and say so.
+                    self.gpu.egl.make_current(None)?;
+                    self.found = None;
+                    self.scan(false);
+                    return Ok(false);
+                }
                 None
             }
             Some(made) => made.as_ref().ok(),
@@ -941,10 +945,12 @@ struct ScreenJson<'a> {
     scale: f64,
     /// Clockwise, in degrees.
     rotation: u32,
+    /// Whether it can be: false once it was tried in vain.
+    turns: bool,
     vrr: bool,
 }
 
-fn screen_json<'a>(monitor: &'a Monitor, lit: Option<&'a Screen>) -> ScreenJson<'a> {
+fn screen_json<'a>(monitor: &'a Monitor, lit: Option<&'a Screen>, turns: bool) -> ScreenJson<'a> {
     use smithay::reexports::drm::control::ModeTypeFlags;
     let place = lit.map(|screen| &screen.place);
     ScreenJson {
@@ -973,6 +979,7 @@ fn screen_json<'a>(monitor: &'a Monitor, lit: Option<&'a Screen>) -> ScreenJson<
         height: place.map_or(0, |place| place.height),
         scale: place.map_or(1.0, |place| place.scale),
         rotation: place.map_or(monitor.mounted, |place| place.turn).degrees(),
+        turns,
         vrr: lit.is_some_and(Screen::vrr),
     }
 }
@@ -1010,9 +1017,15 @@ pub unsafe extern "C" fn ys_display_screens(out: *mut u8, bytes: usize) -> c_int
         let json = required(|display| {
             let state = &display.state;
             let lit = state.gpu.screens.iter();
+            let turns = !state.painter_failed;
             let screens: Vec<_> = lit
-                .map(|screen| screen_json(&screen.monitor, Some(screen)))
-                .chain(state.dark.iter().map(|monitor| screen_json(monitor, None)))
+                .map(|screen| screen_json(&screen.monitor, Some(screen), turns))
+                .chain(
+                    state
+                        .dark
+                        .iter()
+                        .map(|monitor| screen_json(monitor, None, turns)),
+                )
                 .collect();
             serde_json::to_vec(&screens).map_err(text)
         })?;

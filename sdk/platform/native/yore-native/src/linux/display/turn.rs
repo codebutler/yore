@@ -14,6 +14,17 @@ impl Turn {
             .then_some(Self((degrees / 90 % 4) as u8))
     }
 
+    /// How a screen's picture is turned: as chosen, else as its panel is
+    /// mounted; not at all where nothing can turn one (`able`), for a picture
+    /// that lies on its side is better than none.
+    pub fn wanted(chosen: Option<u32>, mounted: Self, able: bool) -> Self {
+        if able {
+            chosen.and_then(Self::of).unwrap_or(mounted)
+        } else {
+            Self::default()
+        }
+    }
+
     /// What a panel needs of which the kernel says so (`panel orientation`):
     /// the side of it that is up.
     pub fn mounted(up: &str) -> Self {
@@ -88,6 +99,15 @@ mod tests {
         assert_eq!(Turn::of(45), None);
         assert_eq!(Turn::mounted("Right Side Up").degrees(), 90);
         assert_eq!(Turn::mounted("Normal").degrees(), 0);
+    }
+
+    #[test]
+    fn it_is_turned_as_chosen_or_mounted_and_only_where_it_can_be() {
+        let mounted = Turn::mounted("Right Side Up");
+        assert_eq!(Turn::wanted(None, mounted, true).degrees(), 90);
+        assert_eq!(Turn::wanted(Some(0), mounted, true).degrees(), 0);
+        assert_eq!(Turn::wanted(Some(45), mounted, true).degrees(), 90);
+        assert_eq!(Turn::wanted(Some(180), mounted, false).degrees(), 0);
     }
 
     #[test]

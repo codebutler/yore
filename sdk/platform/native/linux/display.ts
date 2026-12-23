@@ -62,6 +62,8 @@ export interface LinuxScreen {
   readonly scale: number;
   /** How far its picture is turned on it, clockwise, in degrees. */
   readonly rotation: number;
+  /** Whether the picture can be turned: false once it was tried in vain. */
+  readonly turns: boolean;
   readonly vrr: boolean;
 }
 

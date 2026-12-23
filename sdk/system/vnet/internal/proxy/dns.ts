@@ -14,12 +14,14 @@ import {
 import { bindingForDnsZone, listProxyDnsZones } from "./registry.ts";
 
 /** Well-known service host labels under a proxy zone → gateway (not yore6).
- *  `local` is the Surf/Gecko file:// gateway (#875) — http://local.<zone>/…. */
+ *  `local` and `site` are the Surf/Gecko file:// gateway (#875):
+ *  http://local.<zone>/…, and http://site.<zone>/… for the user's own site. */
 const ZONE_SERVICE_LABELS = new Set([
   "irc",
   "aim",
   "oscar",
   "local",
+  "site",
   "files",
   "neighbors",
   "smtp",

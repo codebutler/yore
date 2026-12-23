@@ -8,13 +8,15 @@ import { requiredValue as checkedInvariant } from "../required-value.ts";
 //
 // Engine URLs (what Necko fetches over Module.tcpTransport → hostConnect):
 //   http://<name>-<32hex>.<32hex>.<zone>/<path>   yore, via the net-web gateway
-//   http://local.<zone>/<vfs-path>                file, via the file:// gateway
+//   http://local.<zone>/<vfs-path>                file, via the file:// gateway,
+//   http://site.<zone>/<vfs-path>                 which sends the user's own site here
 //   http(s)://…                                   identity
 //
 // Leaf module — no vnet registry, no roster, no DOM. Callers pass `zone` and
 // (for yore) the already-resolved pubkey. Bun-tested.
 
 const LOCAL_FILE_LABEL = "local";
+const OWN_SITE_LABEL = "site";
 
 function normalizePubkeyHex(pubkeyHex: string, len: 64): string {
   const hex = (pubkeyHex || "").trim().toLowerCase();
@@ -193,7 +195,7 @@ export function fromEngineUrl(engineUrl: string, zones: string[]): ReverseUrl {
   const zoneList = zones.map(normalizeZone).filter(Boolean);
 
   for (const zone of zoneList) {
-    if (host === `${LOCAL_FILE_HOST}.${zone}`) {
+    if (host === `${LOCAL_FILE_HOST}.${zone}` || host === `${OWN_SITE_LABEL}.${zone}`) {
       return { kind: "file", url: "file://" + (path.startsWith("/") ? path : "/" + path), path };
     }
   }

@@ -28,12 +28,20 @@ disallows objects and base URL changes. Wren runs only on the publisher.
 
 ## Files opened as pages
 
-`file://` addresses are served by the gateway at `local.<zone>`. A page in the
-user's own site (the folder Spin edits and its published copy) has that address
-as its origin. Every other file has an origin of its own: it is answered with
+The gateway serves `file://` addresses at two hosts. The user's own site (the
+folder Spin edits and its published copy) is alone at `site.<zone>`: its pages
+share that origin, and a script in one reads the site and no other file. Every
+other file is at `local.<zone>` and has an origin of its own. It is answered with
 `LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
 downloads but not `allow-same-origin`. A PDF is the exception: an engine shows
 it in its own viewer or, as this build does, offers to save it.
+
+Surf asks for every file at `local.`. Each host sends a request for what belongs to
+the other there, so links, pictures, styles and scripts lead from one to the
+other. A page of the site shows a file outside of it and cannot read it, and
+`site.` does not look whether that file exists.
+
+For a page at `local.`:
 
 - Its pictures, styles and scripts load, and its links open other local pages.
   A page it opens in a new window has its own rights, not this one's.

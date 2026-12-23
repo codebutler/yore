@@ -278,13 +278,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
 
   const effectiveHost = req.headers.host || conn.tlsSni;
 
-  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
-  // Checked before peer-key / directory routing so the reserved label never
-  // falls through as an unknown Host.
-  if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875), and
+  // http://site.<zone>/… for the user's own site. Checked before peer-key /
+  // directory routing so the reserved labels never fall through as an unknown
+  // Host.
+  if (effectiveHost && matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
       neighbor ||
-      !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
+      !answersLocalRequest(effectiveHost, {
         method: req.method,
         path: req.path,
         origin: req.headers.origin,
@@ -295,7 +296,11 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       return;
     }
     if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
-    const local = await answerLocalFile({ ...req, origin: req.headers.origin });
+    const local = await answerLocalFile({
+      ...req,
+      host: effectiveHost,
+      origin: req.headers.origin,
+    });
     if (
       req.method !== "HEAD" &&
       typeof local.body === "string" &&

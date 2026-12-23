@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,21 +17,26 @@ import { registerPageVmFactory } from "../render.ts";
 import { getLog } from "../request-log.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import * as files from "../../files.ts";
 import { handleConnection } from "./proxy.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
+const LOCAL = "local.yore.internal";
+const SITE = "site.yore.internal";
 
 describe("matchLocalFileHost", () => {
-  test("matches local.<zone>", () => {
+  test("matches local.<zone> and site.<zone>", () => {
     expect(matchLocalFileHost("local.yore.internal", ZONES)).toBe("yore.internal");
     expect(matchLocalFileHost("local.yore.internal:80", ZONES)).toBe("yore.internal");
     expect(matchLocalFileHost("LOCAL.YORE.INTERNAL", ZONES)).toBe("yore.internal");
+    expect(matchLocalFileHost("site.buzz.internal", ZONES)).toBe("buzz.internal");
   });
 
   test("rejects peer hosts and unknown zones", () => {
     expect(matchLocalFileHost("alice-abcd.efgh.yore.internal", ZONES)).toBeNull();
     expect(matchLocalFileHost("local.other.internal", ZONES)).toBeNull();
+    expect(matchLocalFileHost("site.example.com", ZONES)).toBeNull();
     expect(matchLocalFileHost(undefined, ZONES)).toBeNull();
   });
 
@@ -93,6 +98,24 @@ describe("answersLocalRequest", () => {
     expect(asks("GET", undefined, "/home/cat.png", `${SELF}/home/page.html`)).toBe(true);
   });
 
+  test("a link or a picture may lead from one of the two hosts to the other", () => {
+    const from = (host: string, method: string, page: string, origin?: string) =>
+      answersLocalRequest(host, { method, path: "/home/x", origin, referer: `http://${page}/` });
+    const site = "site.yore.internal";
+    for (const [to, page] of [
+      [HOST, site],
+      [site, HOST],
+    ] as const) {
+      expect(from(to, "GET", page)).toBe(true);
+      // What a script reads, and a form.
+      expect(from(to, "GET", page, `http://${page}`)).toBe(false);
+      expect(from(to, "POST", page)).toBe(false);
+      expect(from(to, "POST", page, `http://${page}`)).toBe(false);
+    }
+    expect(from(site, "GET", "site.buzz.internal")).toBe(false);
+    expect(from(site, "GET", "example.com")).toBe(false);
+  });
+
   test("a form is answered only from the gateway's own origin", () => {
     expect(asks("POST", SELF)).toBe(true);
     expect(asks("POST")).toBe(false);
@@ -133,6 +156,7 @@ describe("serveLocalFileRequest", () => {
       const response = await serveLocalFileRequest({
         path: encodeURI(WELCOME_TO_YORENET_PATH),
         method: "GET",
+        host: LOCAL,
       });
       expect(response.status).toBe(200);
       expect(response.headers?.["content-type"]).toContain("text/html");
@@ -142,6 +166,7 @@ describe("serveLocalFileRequest", () => {
       const head = await serveLocalFileRequest({
         path: encodeURI(WELCOME_TO_YORENET_PATH),
         method: "HEAD",
+        host: LOCAL,
       });
       expect(head.status).toBe(200);
       expect(head.body).toBe("");
@@ -180,7 +205,13 @@ function bindDisk(disk: Record<string, Uint8Array>, type = "file") {
   return bindFileSystem(fake as unknown as Parameters<typeof bindFileSystem>[0]);
 }
 const bytes = (text: string) => new TextEncoder().encode(text);
-const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
+const get = (path: string, host = LOCAL) => serveLocalFileRequest({ path, method: "GET", host });
+/** Where a request for `path` at `host` is sent. */
+const sentTo = async (path: string, host = LOCAL) => {
+  const answer = await get(path, host);
+  expect([path, answer.status, answer.body]).toEqual([path, 307, ""]);
+  return answer.headers?.["location"];
+};
 
 test("a real disk's files are pages: a folder's index, Markdown, a document as it is", async () => {
   const LATIN = Uint8Array.from("<!doctype html><meta charset=latin1>\xe9", (c) => c.charCodeAt(0));
@@ -191,12 +222,12 @@ test("a real disk's files are pages: a folder's index, Markdown, a document as i
   });
   registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
   try {
-    expect((await get("/home/Site")).body).toEqual(LATIN);
-    expect((await get("/home/Site/")).body).toEqual(LATIN);
+    expect((await get("/home/Site", SITE)).body).toEqual(LATIN);
+    expect((await get("/home/Site/", SITE)).body).toEqual(LATIN);
     // Which is no folder, and asks as one.
-    expect((await get("/home/Site/notes.md/")).status).toBe(404);
-    expect((await get("/home/Site/notes.md")).body).toContain("<h1");
-    const failed = await get("/home/Site/counter.md");
+    expect((await get("/home/Site/notes.md/", SITE)).status).toBe(404);
+    expect((await get("/home/Site/notes.md", SITE)).body).toContain("<h1");
+    const failed = await get("/home/Site/counter.md", SITE);
     expect(failed.status).toBe(500);
     expect(failed.body).toBe("The script in this page did not run. no Wren here.");
     expect(getLog().at(-1)).toMatchObject({ path: "/home/Site/counter.md", ok: false });
@@ -235,8 +266,8 @@ test("a script runs in a page of the user's own site, and in no other file", asy
       expect(readme.status).toBe(200);
       expect(readme.body).toContain("&lt;?= $name ?&gt;");
       expect(ran).toBe(0);
-      expect((await get("/home/Site/page.html")).status).toBe(500);
-      expect((await get("/home/data/web/Public/page.md")).status).toBe(500);
+      expect((await get("/home/Site/page.html", SITE)).status).toBe(500);
+      expect((await get("/home/data/web/Public/page.md", SITE)).status).toBe(500);
       expect(ran).toBe(2);
     } finally {
       release();
@@ -244,9 +275,9 @@ test("a script runs in a page of the user's own site, and in no other file", asy
   }
 });
 
-/** The rights a page has, null for a page of the gateway's own origin. */
-async function sandboxOf(path: string, method = "GET"): Promise<string[] | null> {
-  const answer = await serveLocalFileRequest({ path, method });
+/** The rights a page has, null for a page of the host's own origin. */
+async function sandboxOf(path: string, method = "GET", host = LOCAL): Promise<string[] | null> {
+  const answer = await serveLocalFileRequest({ path, method, host });
   expect([path, answer.status]).toEqual([path, 200]);
   const policy = answer.headers?.["content-security-policy"];
   if (policy === undefined) return null;
@@ -271,8 +302,6 @@ test("a page outside the user's own site has an origin of its own", async () => 
         "/home/Downloads/README.md",
         "/home/Site/../Downloads/page.html",
         "/home/Site2",
-        // An alias in the site is still to a page that is not in it.
-        "/home/Site/alias.md",
       ])
         for (const method of ["GET", "HEAD"]) {
           const rights = await sandboxOf(path, method);
@@ -283,10 +312,59 @@ test("a page outside the user's own site has an origin of its own", async () => 
           expect(rights).not.toContain("allow-same-origin");
         }
       for (const path of ["/home/Site", "/home/Site/index.html", "/home/data/web/Public/page.md"])
-        expect(await sandboxOf(path)).toBeNull();
+        expect(await sandboxOf(path, "GET", SITE)).toBeNull();
     } finally {
       release();
     }
+  }
+});
+
+test("each host has its own files and sends the rest to the other", async () => {
+  const release = bindDisk({
+    "/home/Site/index.html": bytes("<!doctype html>home"),
+    "/home/Site/a & b.html": bytes("<!doctype html>"),
+    "/home/data/web/Public/index.html": bytes("<!doctype html>"),
+    "/home/Site2/index.html": bytes("<!doctype html>"),
+    "/home/diary.txt": bytes("my diary"),
+  });
+  const stat = spyOn(files, "stat");
+  try {
+    // An address leads to its page, a folder of the site to its home page.
+    expect(await sentTo("/home/Site")).toBe(`//${SITE}/home/Site/index.html`);
+    expect(await sentTo("/home/data/web/Public/index.html")).toBe(
+      `//${SITE}/home/data/web/Public/index.html`,
+    );
+    const asked = await serveLocalFileRequest({
+      path: "/home/Site/a%20%26%20b.html",
+      query: { q: "1 & 2" },
+      method: "HEAD",
+      host: `${LOCAL}:80`,
+    });
+    expect(asked.headers?.["location"]).toBe(`//${SITE}:80/home/Site/a%20%26%20b.html?q=1+%26+2`);
+    expect((await get("/home/Site", SITE)).body).toEqual(bytes("<!doctype html>home"));
+
+    // The site's host has no other file, says nothing of one, and does not look.
+    stat.mockClear();
+    for (const path of ["/home/diary.txt", "/home/none.txt", "/home/Site2", "/home", "/"])
+      expect(await sentTo(path, SITE)).toBe(`//${LOCAL}${path}`);
+    expect(await sentTo("/home/Site/../diary.txt", SITE)).toBe(`//${LOCAL}/home/diary.txt`);
+    expect(await sentTo("/home/Site/%2e%2e/diary.txt", SITE)).toBe(`//${LOCAL}/home/diary.txt`);
+    expect(stat).not.toHaveBeenCalled();
+    expect((await get("/home/Site/none.html", SITE)).status).toBe(404);
+  } finally {
+    stat.mockRestore();
+    release();
+  }
+});
+
+test("a site with no home page says so, and is sent back and forth no more", async () => {
+  const release = bindDisk({ "/home/Site/cat.png": bytes("png") });
+  try {
+    expect(await sentTo("/home/Site", SITE)).toBe(`//${LOCAL}/home/Site`);
+    const page = await get("/home/Site");
+    expect([page.status, page.body]).toEqual([404, renderNoFolderPage("/home/Site")]);
+  } finally {
+    release();
   }
 });
 
@@ -306,7 +384,7 @@ test("so has any other file that can be opened as a page", async () => {
       expect(await sandboxOf(`/home/Downloads/${name}`)).not.toContain("allow-same-origin");
     // An engine shows it in its own viewer, or offers to save it.
     expect(await sandboxOf("/home/Downloads/paper.pdf")).toBeNull();
-    expect(await sandboxOf("/home/Site/drawing.svg")).toBeNull();
+    expect(await sandboxOf("/home/Site/drawing.svg", "GET", SITE)).toBeNull();
 
     // A page's scripts beside it run; a file that is none does not.
     const script = await get("/home/Downloads/page.js");
@@ -314,7 +392,7 @@ test("so has any other file that can be opened as a page", async () => {
       "content-type": "text/javascript",
       "x-content-type-options": "nosniff",
     });
-    expect((await get("/home/Site/drawing.svg")).headers).toMatchObject({
+    expect((await get("/home/Site/drawing.svg", SITE)).headers).toMatchObject({
       "x-content-type-options": "nosniff",
     });
   } finally {
@@ -334,7 +412,7 @@ test("Yore's own fonts are for a page of any local origin", async () => {
       serveLocalFileRequest({
         path: "/.yore/fonts/VT323.woff2",
         method: "GET",
-        host: "local.yore.internal",
+        host: LOCAL,
         origin,
       });
     expect((await ask("null")).headers).toEqual({
@@ -358,6 +436,7 @@ test("the gateway holds a page to its own origin", async () => {
     {
       "/home/Downloads/page.html": bytes('<!doctype html><a href="yore://a">a</a>'),
       "/home/diary.txt": bytes("<!doctype html>my diary"),
+      "/home/Site/index.html": bytes("<!doctype html>my site"),
     },
     "webpage",
   );
@@ -371,15 +450,17 @@ test("the gateway holds a page to its own origin", async () => {
     dnsZone: "yore.internal",
     thunk: () => Promise.reject(new Error("unused in this test")),
   });
+  let host = LOCAL;
+  let ownSide = true;
   const ask = async (line: string, ...headers: string[]) => {
     let out = "";
-    const request = [`${line} HTTP/1.1`, "Host: local.yore.internal", ...headers, "", ""];
+    const request = [`${line} HTTP/1.1`, `Host: ${host}`, ...headers, "", ""];
     await handleConnection({
       peerKey: "",
       port: 80,
       protocol: "http",
       destAddr: "10.0.2.1",
-      ownSide: true,
+      ownSide,
       socket: {
         readable: new Response(request.join("\r\n")).body as ReadableStream<Uint8Array>,
         writable: new WritableStream<Uint8Array>({
@@ -414,6 +495,37 @@ test("the gateway holds a page to its own origin", async () => {
     const font = await ask("GET /.yore/fonts/VT323.woff2", "Origin: null");
     expect(font).toContain("access-control-allow-origin: null");
     expect(await ask("GET /home/diary.txt")).toContain("my diary");
+    const toSite = await ask("GET /home/Site/index.html", `Referer: http://${LOCAL}/`);
+    expect(toSite).toStartWith("HTTP/1.1 307 ");
+    expect(toSite).toContain(`location: //${SITE}/home/Site/index.html\r\n`);
+
+    // A page of the user's own site reads the site, and no other file.
+    host = SITE;
+    const own = [`Origin: http://${SITE}`, `Referer: http://${SITE}/home/Site/index.html`];
+    const mine = await ask("GET /home/Site/index.html", ...own);
+    expect(mine).toContain("my site");
+    expect(mine).not.toContain("content-security-policy");
+    const away = await ask("GET /home/diary.txt", ...own);
+    expect(away).toStartWith("HTTP/1.1 307 ");
+    expect(away).toContain(`location: //${LOCAL}/home/diary.txt\r\n`);
+    host = LOCAL;
+    // The engine follows, and says who asks.
+    for (const origin of [`http://${SITE}`, "null"]) {
+      const answer = await ask(
+        "GET /home/diary.txt",
+        `Origin: ${origin}`,
+        `Referer: http://${SITE}/`,
+      );
+      expect(answer).toStartWith("HTTP/1.1 403 ");
+      expect(answer).not.toContain("diary");
+    }
+    // Its links do lead there.
+    expect(await ask("GET /home/diary.txt", `Referer: http://${SITE}/`)).toContain("my diary");
+
+    // Neither host is there for another computer.
+    ownSide = false;
+    for (host of [LOCAL, SITE])
+      expect(await ask("GET /home/Site/index.html")).toStartWith("HTTP/1.1 403 ");
   } finally {
     if (previous) table.set(80, previous);
     else table.delete(80);

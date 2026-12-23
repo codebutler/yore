@@ -69,18 +69,23 @@ export async function answerPeerPage(
   }
 }
 
-/** A file of this computer. The caller has checked who asks for it. */
+/** A file of this computer, asked for at one of the gateway's two hosts
+ *  (local-gateway.ts). The caller has checked who asks for it. */
 export async function answerLocalFile({
   path,
   method,
   query,
   body,
+  host,
   origin,
-}: PageRequest & { readonly origin?: string | undefined }): Promise<WebAssetResponse> {
+}: PageRequest & {
+  readonly host: string;
+  readonly origin?: string | undefined;
+}): Promise<WebAssetResponse> {
   const { serveLocalFileRequest } = await import("./local-gateway.ts");
-  if (method !== "POST") return serveLocalFileRequest({ path, method, query, origin });
+  if (method !== "POST") return serveLocalFileRequest({ path, method, query, host, origin });
   const post = postFields(body);
   const { getWebIdentity } = await import("../config.ts");
   const auth = await signPost((await getWebIdentity()).pubkey, path, query, post);
-  return serveLocalFileRequest({ path, method, query, post, auth });
+  return serveLocalFileRequest({ path, method, query, post, auth, host, origin });
 }

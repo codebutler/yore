@@ -20,7 +20,14 @@ import {
   type Widget,
   type Window,
 } from "../../../../sdk/gui/toolkit.ts";
-import { parsePages, type PrintChoice, type Printer } from "../../../../sdk/platform/printing.ts";
+import { COMMON_PAPERS, papersOf } from "../../../../sdk/platform/papers.ts";
+import {
+  parsePages,
+  startPaper,
+  type PrintChoice,
+  type Printer,
+  type PrintingHost,
+} from "../../../../sdk/platform/printing.ts";
 import type { ReadSignal } from "../../../../sdk/std/signal.ts";
 import { customDialog } from "../../../../sdk/system/dialog.ts";
 import { dispatchUrl } from "../../../../sdk/system/urls.ts";
@@ -35,9 +42,10 @@ export interface PrintedDocument {
 }
 
 export interface PrintDialogOptions {
+  readonly host: Pick<PrintingHost, "lastChoice" | "regionPaper">;
   readonly printers: ReadSignal<readonly Printer[]>;
-  /** What was chosen the last time, and what the program asks for. */
-  readonly start?: Partial<PrintChoice>;
+  /** Which way the program's pages lie. */
+  readonly orientation?: PrintChoice["orientation"];
   /** Lays the document out for a paper; null when there is none to show yet
    *  (a program that draws its pages only once it knows the paper). */
   readonly document:
@@ -49,34 +57,35 @@ export interface PrintDialogOptions {
 const PDF = " pdf";
 const ADD = " add";
 const VIEW = { width: 210, height: 272 };
-/** Papers a PDF is made on. */
-const PDF_PAPERS = [
-  { id: "iso_a4_210x297mm", label: "A4" },
-  { id: "na_letter_8.5x11in", label: "US Letter" },
-];
+const PDF_PAPERS = papersOf(COMMON_PAPERS);
 
 /** Asks how to print; null when the user calls it off. */
 export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintChoice | null> {
-  const { printers, start = {}, document: layOut } = options;
-  const first =
-    printers.get().find((each) => each.id === start.printer) ??
-    printers.get().find((each) => each.isDefault) ??
-    printers.get()[0];
-  const picked = signal(start.printer === null || !first ? PDF : first.id);
+  const { host, printers, document: layOut } = options;
+  const first = printers.get().find((each) => each.isDefault) ?? printers.get()[0];
+  const picked = signal(first?.id ?? PDF);
   const printer = computed(() => printers.get().find((each) => each.id === picked.get()) ?? null);
-  const copies = signal(start.copies ?? 1);
+  const copies = signal(1);
   /** Empty: all of them. */
   const ranges = signal("");
-  const wantedPaper = signal(start.paper ?? "");
+  /** What was chosen the last time with this printer, then what is now. */
+  const last = computed(() => host.lastChoice(picked.get() === PDF ? null : picked.get()));
+  const wantedPaper = signal<string | null>(null);
   const papers = computed(() => printer.get()?.papers ?? PDF_PAPERS);
-  const paper = computed(() => {
-    const has = (id: string) => papers.get().some((each) => each.id === id);
-    if (has(wantedPaper.get())) return wantedPaper.get();
-    return printer.get()?.paper ?? papers.get()[0]?.id ?? "";
-  });
-  const orientation = signal<PrintChoice["orientation"]>(start.orientation ?? "portrait");
-  const bothSides = signal<PrintChoice["bothSides"]>(start.bothSides ?? "off");
-  const color = signal(start.color ?? true);
+  const paper = computed(() =>
+    startPaper(
+      papers.get(),
+      wantedPaper.get(),
+      last.get().paper,
+      printer.get()?.loaded,
+      host.regionPaper,
+    ),
+  );
+  const orientation = signal<PrintChoice["orientation"]>(options.orientation ?? "portrait");
+  const wantedSides = signal<PrintChoice["twoSided"] | null>(null);
+  const twoSided = computed(() => wantedSides.get() ?? last.get().twoSided ?? "off");
+  const wantedColor = signal<boolean | null>(null);
+  const color = computed(() => wantedColor.get() ?? last.get().color ?? true);
 
   // The document, laid out again for another paper.
   const pages = signal<PrintedDocument | null>(null);
@@ -201,12 +210,16 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     )
     .bindValue(picked)
     .onChange((id) => {
-      if (id !== ADD) {
-        picked.set(id);
+      if (id === ADD) {
+        which.value(picked.get());
+        void dispatchUrl("chooser:printer");
         return;
       }
-      which.value(picked.get());
-      void dispatchUrl("chooser:printers");
+      // Another printer has choices of its own.
+      wantedPaper.set(null);
+      wantedSides.set(null);
+      wantedColor.set(null);
+      picked.set(id);
     });
   const says = computed(() => {
     if (picked.get() === PDF) return "A file, with the text kept as text.";
@@ -272,14 +285,14 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     )
     .child(
       row(
-        "Direction",
+        "Orientation",
         new Select()
           .grow()
           .minW(0)
-          .ariaLabel("Direction")
+          .ariaLabel("Orientation")
           .entries([
-            { value: "portrait", label: "Upright" },
-            { value: "landscape", label: "Sideways" },
+            { value: "portrait", label: "Portrait" },
+            { value: "landscape", label: "Landscape" },
           ])
           .bindValue(orientation)
           .onChange((value) => {
@@ -289,19 +302,19 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     )
     .child(
       row(
-        "Both sides",
+        "Two-sided",
         new Select()
           .grow()
           .minW(0)
-          .ariaLabel("Both sides")
+          .ariaLabel("Two-sided")
           .entries([
             { value: "off", label: "No" },
-            { value: "book", label: "Turned like a book" },
-            { value: "calendar", label: "Turned like a calendar" },
+            { value: "long-edge", label: "Long edge" },
+            { value: "short-edge", label: "Short edge" },
           ])
-          .bindValue(bothSides)
+          .bindValue(twoSided)
           .onChange((value) => {
-            bothSides.set(value === "book" || value === "calendar" ? value : "off");
+            wantedSides.set(value === "long-edge" || value === "short-edge" ? value : "off");
           }),
       ).bindVisible(computed(() => printer.get()?.printsBothSides === true)),
     )
@@ -310,7 +323,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
         .mL(94)
         .bindChecked(color)
         .onChange((on) => {
-          color.set(on);
+          wantedColor.set(on);
         })
         .bindVisible(computed(() => printer.get()?.printsColor === true)),
     );
@@ -326,7 +339,8 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
   });
   body.own(
     effect(() => {
-      const isThere = picked.get() === PDF || printer.get() !== null;
+      // One that wants paper prints what waits once it has some.
+      const isThere = picked.get() === PDF || (printer.get()?.state ?? "away") !== "away";
       dialog.setPrimaryEnabled(
         isThere &&
           (!ranges.get().trim() || chosen.get() !== null) &&
@@ -342,7 +356,7 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     pages: chosen.get(),
     paper: paper.get(),
     orientation: orientation.get(),
-    bothSides: now?.printsBothSides ? bothSides.get() : "off",
+    twoSided: now?.printsBothSides ? twoSided.get() : "off",
     color: !now || (now.printsColor && color.get()),
   };
 }

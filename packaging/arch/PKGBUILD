@@ -16,11 +16,14 @@ arch=(aarch64 x86_64)
 url="https://yore.computer/"
 license=(custom)
 depends=(
+  avahi
+  cups
   dbus
   ffmpeg
   fontconfig
   fuse3
   glibc
+  ipp-usb
   libgcc
   libglvnd
   libinput
@@ -29,6 +32,7 @@ depends=(
   libstdc++
   libxkbcommon
   mesa
+  nss-mdns
   pam
   pipewire-pulse
   polkit

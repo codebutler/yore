@@ -256,7 +256,7 @@ const form = `# A form of my site
 <form method="post"><input name="note" value="Hello café"><button id="send">Send</button></form>`;
 const elsewhere = `# A form to another address
 
-<form method="post" action="yore://HOST/local-pages/form.md"><input name="note" value="Hello café"><button id="send">Send</button></form>
+<form method="post" action="ORIGIN/local-pages/form.md"><input name="note" value="Hello café"><button id="send">Send</button></form>
 
 <a id="app" href="buzz:hello">Open Buzz</a>`;
 /** A one-page PDF, its cross-reference table included. */
@@ -365,9 +365,7 @@ try {
         await f.writeBlob(folder + '/paper.pdf', bytes(${JSON.stringify(onePagePdf())}));
       }
       await f.write(site + '/form.md', { type: 'webpage', name: 'form.md', body: ${JSON.stringify(form)} });
-      const host = (await web.getWebIdentity()).hostname;
-      await f.write(site + '/elsewhere.md', { type: 'webpage', name: 'elsewhere.md', body: ${JSON.stringify(elsewhere)}.replace('HOST', host) });
-      return { site, host };
+      return { site, host: (await web.getWebIdentity()).hostname };
     })()`),
   );
   evaluate(
@@ -397,6 +395,21 @@ try {
 
   await step("the attempts work in the user's own site", async () => {
     const { origin, got } = await attemptsOf(`${site}/attempts.html`);
+    if (!got.includes("font"))
+      writeFileSync(
+        join(out, "no-font.json"),
+        JSON.stringify(
+          {
+            fonts: guest(
+              "Array.from(document.fonts, (f) => [f.family, f.status]).filter(([, status]) => status !== 'unloaded')",
+            ),
+            sheets: guest("Array.from(document.styleSheets, (s) => s.href)"),
+            sockets: evaluate("geckoProbeSockets.slice(-120)"),
+          },
+          null,
+          1,
+        ) + "\n",
+      );
     check(
       "the attempts work in the user's own site",
       origin.startsWith("http://local.") && [...SHOWN, ...REQUIRED].every((n) => got.includes(n)),
@@ -469,6 +482,20 @@ try {
       open(`file://${site}/elsewhere.md`);
       await until("the page", () => guest("!!document.querySelector('#app')"));
     };
+    open(`yore://${host}/local-pages/form.md`);
+    const address = z
+      .string()
+      .parse(
+        await until("the site's address", () =>
+          guest(
+            "!!document.querySelector('#send') && !location.host.startsWith('local.') && location.origin",
+          ),
+        ),
+      );
+    const body = elsewhere.replace("ORIGIN", address);
+    evaluate(
+      `import('/sdk/system/files.ts').then((f) => f.write(${JSON.stringify(`${site}/elsewhere.md`)}, { type: 'webpage', name: 'elsewhere.md', body: ${JSON.stringify(body)} })).then(() => true)`,
+    );
     await show();
     press("#send");
     await question("wants to send a form to your own site");
@@ -539,6 +566,18 @@ try {
 } finally {
   try {
     writeFileSync(join(out, "console.txt"), command(["console"]));
+  } catch {}
+  try {
+    writeFileSync(
+      join(out, "connections.json"),
+      JSON.stringify(
+        evaluate(
+          "geckoProbeSockets.filter((s) => s.op !== 'in-data' || s.head.startsWith('HTTP/'))",
+        ),
+        null,
+        1,
+      ) + "\n",
+    );
   } catch {}
   writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n");
   try {

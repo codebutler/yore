@@ -51,6 +51,19 @@ function fixture(commands: readonly Command[], title: readonly string[] = []) {
   return { host, open };
 }
 
+function click(host: ReturnType<typeof recordingEnvironment>, id: number) {
+  host.renderer.emit({
+    type: "press",
+    id,
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+}
+
 const labels = (palette: CommandPalette) => palette.entries().map((entry) => entry.label);
 
 const ran: string[] = [];
@@ -492,6 +505,26 @@ test("→ moves the caret inside typed text; at its end it opens the row", () =>
   }
 });
 
+test("a click runs the row the keys are on already, as it does any other", () => {
+  const { host, open } = fixture([cmd("save", "Save"), cmd("print", "Print")]);
+  try {
+    for (const [query, id] of [
+      ["save", "save"],
+      ["pri", "print"],
+    ] as const) {
+      ran.length = 0;
+      const palette = open({ query });
+      expect(palette.entries().findIndex((entry) => entry.chosen)).toBe(0);
+      // The frame holds the field, a rule and the list's clipping box.
+      const list = palette.childNodes[0].childNodes[0].childNodes[2].childNodes[0];
+      click(host, list.childNodes[0].id);
+      expect(ran).toEqual([id]);
+    }
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 test("clicking a header or a rule leaves the choice where it was", () => {
   const { host, open } = fixture(
     [cmd("save", "Save"), cmd("print", "Print"), cmd("window.close", "Close", "Window")],
@@ -507,16 +540,7 @@ test("clicking a header or a rule leaves the choice where it was", () => {
     // The frame holds the field, a rule and the list's clipping box.
     const list = palette.childNodes[0].childNodes[0].childNodes[2].childNodes[0];
     const rule = list.childNodes[1];
-    host.renderer.emit({
-      type: "press",
-      id: rule.id,
-      button: 0,
-      clientX: 10,
-      clientY: 10,
-      clickCount: 1,
-      bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
-      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-    });
+    click(host, rule.id);
     expect(palette.entries().findIndex((e) => e.chosen)).toBe(2);
     // The list shows the choice on Print's row, not on the rule.
     expect(String((list as ListView<string>).getValue()).split("\u0001")[0]).toBe("2");

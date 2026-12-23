@@ -2,6 +2,7 @@ import { requiredValue as checkedInvariant } from "../../required-value.ts";
 import { PcmProducer } from "./producer.ts";
 import type { AudioMediaFactory } from "../../media-contract.ts";
 import type { createAudioOutput } from "./output.ts";
+import { blobFile, fileBlobAt } from "../../blob-files.ts";
 import { createAudioDecoder } from "./decoder-client.ts";
 
 function isAbortFailure(error: unknown): boolean {
@@ -43,9 +44,12 @@ export function nativeAudioMedia(
     const isDisposed = () => disposed;
     const currentPlayer = () => (playing ? player : null);
     const ready = (async () => {
-      let bytes: ArrayBuffer;
+      let bytes: ArrayBuffer | string;
+      const blob = fileBlobAt(source);
+      const file = blob && blobFile(blob);
       const protocol = /^[a-z][a-z0-9+.-]*:/i.test(source) ? new URL(source).protocol : null;
-      if (protocol === null || protocol === "http:" || protocol === "https:") {
+      if (file) bytes = file;
+      else if (protocol === null || protocol === "http:" || protocol === "https:") {
         const data = await assets.read(source, abort.signal);
         bytes = data.slice().buffer;
       } else {

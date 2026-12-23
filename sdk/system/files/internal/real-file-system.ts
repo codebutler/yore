@@ -34,6 +34,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createBlobAddress } from "../../../platform/blob-files.ts";
 import type {
   CheckpointOptions,
   FileBase,
@@ -1576,6 +1577,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (!info) throw notFound(path);
     return {
       size: info.size,
+      blobReadsLater: ops.openBlob !== undefined && info.size >= LARGE_FILE,
       read: (offset: number, length: number) => ops.readAt(path, offset, length),
       close: () => Promise.resolve(),
     };
@@ -1599,13 +1601,16 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The addresses given out, by file. An address does not keep its Blob,
    *  and a large file's is a held file (real-file-blobs.ts). */
-  const urls = new Map<string, { readonly url: string; readonly blob: Blob }>();
+  const urls = new Map<
+    string,
+    { readonly blob: Blob; readonly made: ReturnType<typeof createBlobAddress> }
+  >();
   function dropUrl(id: string | undefined): void {
     if (!id) return;
     const held = urls.get(id);
     if (!held) return;
     urls.delete(id);
-    URL.revokeObjectURL(held.url);
+    held.made.release();
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -2245,11 +2250,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
-      if (held) return held.url;
+      if (held) return held.made.address;
       const blob = await readBlob(path);
-      const url = URL.createObjectURL(blob);
-      urls.set(id, { url, blob });
-      return url;
+      const made = createBlobAddress(blob);
+      urls.set(id, { blob, made });
+      return made.address;
     },
     readFork: () => Promise.resolve(null),
     // Permissions are the host's: a write that is refused rejects with its error.

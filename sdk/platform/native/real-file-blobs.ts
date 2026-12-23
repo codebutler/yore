@@ -17,6 +17,7 @@ import { fstatSync, mkdtempSync, openAsBlob, rmSync, symlinkSync, unlinkSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
+import { noteBlobFile } from "../blob-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import type { HeldDescriptor } from "./real-files.ts";
 
@@ -180,7 +181,9 @@ export function createFileBlobs(
       held.opening++;
       try {
         // As long as it is now: one that grows is another Blob.
-        return reading((await openAsBlob(held.link)).slice(0, size, type), held);
+        const blob = reading((await openAsBlob(held.link)).slice(0, size, type), held);
+        noteBlobFile(blob, held.link);
+        return blob;
       } finally {
         held.opening--;
         settle(held);

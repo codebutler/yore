@@ -22,7 +22,7 @@ import {
   type DemosViewHandle,
   type ListedProgram,
 } from "./catalog-view.ts";
-import { exePath, installDemo, isInstalled, removeDemo } from "./demos-store.ts";
+import { demoDir, exePath, installDemo, isInstalled, removeDemo } from "./demos-store.ts";
 import type { WineEntry } from "./may-start.ts";
 
 /** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
@@ -48,6 +48,9 @@ export interface CatalogOptions<P extends ListedProgram = never> {
   open(entry: WineEntry): Promise<void>;
   /** Starts one of the catalog's; false when the user would rather not. */
   start(demo: WineDemo, entry: WineEntry, say: (doing: string) => void): Promise<boolean>;
+  /** Throws where files are not to be put in a program's folder: it has run
+   *  there, and may have left a link that leads elsewhere. */
+  mayFill?(folder: string): Promise<void>;
   /** After one of the catalog's was removed. */
   removed?(demo: WineDemo): Promise<void>;
   /** What “Open…” shows, besides programs and screen savers. */
@@ -116,6 +119,7 @@ export function createCatalog<P extends ListedProgram = never>(options: CatalogO
       if (!(await isInstalled(program))) {
         view.handle.setStatus(`Downloading ${program.label}…`);
         view.handle.setProgress(0);
+        await options.mayFill?.(demoDir(program));
         await installDemo(program, ({ done, total, label }) => {
           view.handle.setProgress(Math.round((done / total) * 100));
           view.handle.setStatus(
@@ -130,7 +134,9 @@ export function createCatalog<P extends ListedProgram = never>(options: CatalogO
         // the exe is there, so top up the rest: installDemo skips every file
         // already present, making this a no-op for an up-to-date install.
         // Best-effort — a straggler must not block launching what IS installed.
-        await installDemo(program).catch(() => {});
+        await (options.mayFill?.(demoDir(program)) ?? Promise.resolve())
+          .then(() => installDemo(program))
+          .catch(() => {});
       }
       const say = (doing: string) => {
         view.handle.setStatus(doing);

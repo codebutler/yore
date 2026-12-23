@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -19,13 +28,18 @@ let shared: readonly number[];
 const video = (name = "video0") => join(root, "dev", name);
 
 /** A process that has `file` open; one that hides cannot be looked into. */
-function runs(pid: number, name: string, file: string | null) {
+function runs(pid: number, name: string, file: string | null, flags = 0o2) {
   const folder = join(root, "proc", String(pid));
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "status"), `Name:\t${name}\nPPid:\t1\n`);
   if (file === null) return;
   mkdirSync(join(folder, "fd"));
   symlinkSync(file, join(folder, "fd", "3"));
+  mkdirSync(join(folder, "fdinfo"));
+  writeFileSync(
+    join(folder, "fdinfo", "3"),
+    `pos:\t0\nflags:\t0${flags.toString(8)}\nino:\t${String(statSync(file).ino)}\n`,
+  );
 }
 const ends = (pid: number) => {
   rmSync(join(root, "proc", String(pid)), { recursive: true });
@@ -49,6 +63,11 @@ function follow(shownMs: number) {
       lookMs: 5,
       shownMs,
       againMs: 20,
+      // Here a device is a file of its own.
+      nodeOf: async (path) => {
+        const { ino } = await stat(path);
+        return { ino, rdev: ino };
+      },
       same: (one, other) => shared.includes(one.pid) && shared.includes(other.pid),
       roots: {
         dev: join(root, "dev"),
@@ -124,6 +143,7 @@ function held(count: number) {
 
 test("the driver says whether somebody was not found, whatever was heard", async () => {
   held(1);
+  writeFileSync(video("media0"), "");
   runs(5, "wireplumber", video("media0"));
   follow(0);
   await says();
@@ -141,6 +161,30 @@ test("the driver says whether somebody was not found, whatever was heard", async
   held(2);
   events.push({ kind: "lost" });
   await says("A program");
+});
+
+test("nobody covers for one that hides", async () => {
+  writeFileSync(video("media0"), "");
+  held(2);
+  runs(5, "wireplumber", video("media0"));
+  // It names the node and has not opened it.
+  runs(6, "helper", video("media0"), 0o10000000);
+  // A file of that name in a /dev of its own.
+  mkdirSync(video("own"));
+  writeFileSync(video("own/media0"), "");
+  runs(8, "other", video("own/media0"));
+  follow(0);
+  await says("A program");
+});
+
+test("a camera has its user under any name", async () => {
+  symlinkSync(video(), join(root, "elsewhere"));
+  runs(7, "helper", realpathSync(join(root, "elsewhere")));
+  const link = join(root, "proc/7/fd/3");
+  rmSync(link);
+  symlinkSync(join(root, "elsewhere"), link);
+  follow(0);
+  await says("Meeting");
 });
 
 test("a program that starts another has opened the camera once", async () => {

@@ -77,7 +77,7 @@ export function servePlayer(
       name: ROOT,
       properties: {
         Identity: always("s", app.label),
-        DesktopEntry: always("s", `yore-${app.id}`),
+        DesktopEntry: always("s", `computer.yore.${app.id}`),
         CanRaise: always("b", true),
         CanQuit: always("b", true),
         HasTrackList: always("b", false),

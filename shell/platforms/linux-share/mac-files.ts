@@ -320,6 +320,9 @@ export function macFiles(options: {
   async function moveById(id: string, to: string): Promise<FileEntry> {
     const from = await on(id, async (by, path) => {
       if (changing(path) !== changing(to)) throw failure("EACCES", "not in the same folder");
+      // Moved along, it would no longer be what its owner lets only be looked at.
+      if (options.shares().some((it) => !it.change && it.path.startsWith(`${path}/`)))
+        throw failure("EACCES", "a folder in it is shared to look at only");
       await at(to, async (there) => {
         const problem = options.renameNew?.(by, there);
         if (problem === "EEXIST") throw failure("EEXIST", to);
@@ -328,6 +331,8 @@ export function macFiles(options: {
           if (await ifThere(lstat(there))) throw failure("EEXIST", to);
           await rename(by, there);
         }
+        // What an earlier file of this name left beside it is not this one's.
+        if (await besideOf(there)) await unlink(besides(there));
         await ifThere(rename(besides(by), besides(there)));
       });
       return path;

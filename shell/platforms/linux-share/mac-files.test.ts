@@ -184,3 +184,35 @@ test("a folder that became a link meanwhile leads nowhere", async () => {
   expect(made.status).not.toBe(0);
   expect(existsSync(join(root, "planted"))).toBe(false);
 });
+
+test("a file that is moved does not get what another left beside its new name", async () => {
+  const files = macFiles({
+    shares: () => [{ name: "Papers", path: papers, change: true }],
+    renameNew: null,
+  });
+  const type = async (name: string) =>
+    ((await files.stat(join(papers, name))) as { macType?: string } | null)?.macType;
+  const old = await files.write(join(papers, "old"), { macType: "PICT", macCreator: "ttxt" });
+  expect(await type("old")).toBe("PICT");
+  rmSync(join(papers, "old"));
+  const note = await files.stat(join(papers, "note.txt"));
+  await files.whole?.moveById(note?.id ?? "", old.path ?? "");
+  expect(await type("old")).toBeUndefined();
+  expect(existsSync(join(papers, "._old"))).toBe(false);
+});
+
+test("a folder is not moved with one in it that is shared to look at only", async () => {
+  const inner = join(papers, "Old", "Kept");
+  mkdirSync(inner);
+  const files = macFiles({
+    shares: () => [
+      { name: "Papers", path: papers, change: true },
+      { name: "Kept", path: inner, change: false },
+    ],
+    renameNew: null,
+  });
+  const folder = await files.stat(join(papers, "Old"));
+  const moved = files.whole?.moveById(folder?.id ?? "", join(papers, "New"));
+  expect(await moved?.then(() => "moved", String)).toContain("EACCES");
+  expect(existsSync(inner)).toBe(true);
+});

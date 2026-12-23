@@ -27,7 +27,7 @@ import type {
   SystemUpdatesState,
   UpdateRun,
 } from "../../system-updates.ts";
-import type { DBusConnection } from "./dbus/connection.ts";
+import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { askDesktop, desktopPid } from "./desktop-bus.ts";
 import {
   installedVersion,
@@ -37,7 +37,7 @@ import {
   YORE_PACKAGE,
 } from "./kept-packages.ts";
 import { PACMAN_ENVIRONMENT, PRINT_FORMAT, PROCEED, readChanges, wasShown } from "./pacman.ts";
-import { openUpdatesService } from "./updates-bus.ts";
+import { openUpdatesService, UPDATES_ERROR } from "./updates-bus.ts";
 
 const DATABASE = "/var/lib/pacman";
 const DAY_MS = 24 * 60 * 60_000;
@@ -102,6 +102,16 @@ export function programReplaced(pid: number, processes = "/proc"): boolean {
   } catch {
     return false;
   }
+}
+
+/** Why the service did not do what it was asked, in words for the user: its
+ *  own, or for what the bus itself says, that it could not be reached. */
+export function serviceError(error: unknown): Error {
+  if (!(error instanceof DBusError))
+    return error instanceof Error ? error : new Error(String(error));
+  if (error.code.startsWith(UPDATES_ERROR)) return error;
+  console.warn("[updates] the update service:", error.code, error.message);
+  return new Error("Yore's update service could not be reached. Nothing was changed.");
 }
 
 interface Ran {
@@ -277,6 +287,8 @@ export function linuxUpdates(options: {
         checking = false;
         readKept();
         changed();
+        // What was installed meanwhile was not counted.
+        settle();
       }
     })());
 
@@ -335,11 +347,28 @@ export function linuxUpdates(options: {
               console.warn("[updates] the update was not answered:", String(error));
             });
         }
-        if (over) readKept();
+        if (over) {
+          readKept();
+          // Nothing it brought waits any more. What still does is counted next.
+          if (found && now.kind === "update" && now.outcome === "done")
+            found = { ...found, waiting: [] };
+        }
         changed();
         if (over) settle();
       }),
-    ));
+    )).catch((error: unknown) => {
+      // The next one who asks tries again.
+      service = null;
+      throw error;
+    });
+  /** Asks the service for something. */
+  const ask = async <T>(work: (made: Awaited<ReturnType<typeof open>>) => Promise<T>) => {
+    try {
+      return await work(await open());
+    } catch (error) {
+      throw serviceError(error);
+    }
+  };
 
   mkdirSync(folder, { recursive: true });
   readKept();
@@ -376,16 +405,16 @@ export function linuxUpdates(options: {
     check,
     async update() {
       agreed = state.waiting;
-      await (await open()).start("update");
+      await ask((made) => made.start("update"));
     },
     async goBack() {
       if (!previous) throw new Error("No earlier version of Yore is kept on this computer.");
       agreed = [{ name: YORE_PACKAGE, version: previous, from: installed, size: 0 }];
-      await (await open()).start("go-back");
+      await ask((made) => made.start("go-back"));
     },
-    answer: async (question, answer) => (await open()).answer(question, answer),
-    cancel: async () => (await open()).cancel(),
-    output: async () => (await open()).output(),
+    answer: (question, answer) => ask((made) => made.answer(question, answer)),
+    cancel: () => ask((made) => made.cancel()),
+    output: () => ask((made) => made.output()),
     async restartDesktop() {
       await askDesktop(await options.session(), "Restart");
     },

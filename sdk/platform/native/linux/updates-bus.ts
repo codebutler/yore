@@ -7,6 +7,8 @@ import { list, number, properties, text, type Properties } from "./dbus/objects.
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 
 export const UPDATES_BUS_NAME = "computer.yore.Updates";
+/** What the names of the service's own errors begin with. */
+export const UPDATES_ERROR = `${UPDATES_BUS_NAME}.Error.`;
 export const UPDATES_PATH = "/computer/yore/Updates";
 const PROPERTIES = "org.freedesktop.DBus.Properties";
 const BUS = "org.freedesktop.DBus";
@@ -109,7 +111,7 @@ export async function serveUpdates(
     in: signature,
     out: "",
     async call(args: readonly DBusValue[], { sender }: { readonly sender?: string }) {
-      if (!sender) throw new DBusError(`${BUS}.Error.AccessDenied`, "Nobody asked");
+      if (!sender) throw new DBusError(`${UPDATES_ERROR}AccessDenied`, "Nobody asked");
       await work(args, sender);
       return undefined;
     },

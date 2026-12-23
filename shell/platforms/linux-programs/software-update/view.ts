@@ -33,10 +33,10 @@ export interface UpdateView {
   dispose(): void;
 }
 
-export function buildUpdateView(window: Window): UpdateView {
+export function buildUpdateView(frame: Window): UpdateView {
   const host = systemUpdatesHost();
   if (!host) {
-    const { dispose } = mountView(window, ({ window: root }: ViewCx) => {
+    const { dispose } = mountView(frame, ({ window: root }: ViewCx) => {
       root
         .fill()
         .child(
@@ -48,7 +48,7 @@ export function buildUpdateView(window: Window): UpdateView {
     });
     return { shown() {}, dispose };
   }
-  const { handle, dispose } = mountView(window, (cx: ViewCx) => updateView(cx, host));
+  const { handle, dispose } = mountView(frame, (cx: ViewCx) => updateView(cx, host));
   return { shown: handle.shown, dispose };
 }
 
@@ -118,7 +118,9 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
     )
     .child(
       new Button("Check Now")
-        .bindEnabled(computed(() => idle.get() && !state.get().checking))
+        // Also while it looks, or the keyboard would lose its place. Another press
+        // then waits for the same look.
+        .bindEnabled(idle)
         .bindVisible(computed(() => !running.get()))
         .onClick(check),
     )
@@ -164,6 +166,10 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
     const asked = question.get();
     if (asked) void attempt(() => host.answer(asked.id, answer));
   };
+  const replyChoice = () => {
+    reply(choice.getValue().trim());
+  };
+  choice.onEnter(replyChoice);
   const isChoice = computed(() => question.get()?.kind === "number");
   const unshown = computed(() => notShown(run.get()?.packages ?? [], waiting.get()));
   const asks = new Notice()
@@ -194,11 +200,7 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
         .justify("end")
         .gap(6)
         .child(choice.bindVisible(isChoice))
-        .child(
-          new Button("Answer").bindVisible(isChoice).onClick(() => {
-            reply(choice.getValue().trim());
-          }),
-        )
+        .child(new Button("Answer").bindVisible(isChoice).onClick(replyChoice))
         .child(
           new Button("No").bindVisible(computed(() => !isChoice.get())).onClick(() => {
             reply("n");

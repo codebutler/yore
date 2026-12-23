@@ -48,7 +48,7 @@ export function showUpdates(host: SystemUpdatesHost, open: () => void): () => vo
     told = state.restart;
     if (told === "desktop")
       notify(
-        "Yore was updated, and still runs as it was.",
+        "The version of Yore that runs was replaced.",
         { title: "Software Update", actions: [RESTART], timeout: 0 },
         (action) => {
           if (action === RESTART)

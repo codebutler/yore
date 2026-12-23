@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { kernelReplaced, programReplaced, readFound } from "./updates.ts";
+import { DBusError } from "./dbus/connection.ts";
+import { kernelReplaced, programReplaced, readFound, serviceError } from "./updates.ts";
 
 let root = "";
 beforeEach(() => {
@@ -51,4 +52,16 @@ test("what another program found is read as far as it is that", () => {
     error: "",
     waiting: [{ name: "a", version: "2", from: "1", size: 3 }],
   });
+});
+
+test("the service's own words reach the user, and the bus's do not", () => {
+  const own = new DBusError("computer.yore.Updates.Error.Failed", "Another update runs.");
+  expect(serviceError(own).message).toBe("Another update runs.");
+  const bus = new DBusError(
+    "org.freedesktop.DBus.Error.AccessDenied",
+    'Rejected send message, 1 matched rules; type="method_call"',
+  );
+  expect(serviceError(bus).message).toBe(
+    "Yore's update service could not be reached. Nothing was changed.",
+  );
 });

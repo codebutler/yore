@@ -30,7 +30,11 @@ import {
   YORE_PACKAGE,
 } from "../../../sdk/platform/native/linux/kept-packages.ts";
 import { PACMAN_ENVIRONMENT } from "../../../sdk/platform/native/linux/pacman.ts";
-import { serveUpdates, UPDATE_ACTIONS } from "../../../sdk/platform/native/linux/updates-bus.ts";
+import {
+  serveUpdates,
+  UPDATE_ACTIONS,
+  UPDATES_ERROR,
+} from "../../../sdk/platform/native/linux/updates-bus.ts";
 import type { UpdateRun } from "../../../sdk/platform/system-updates.ts";
 import { startTransaction, type Transaction } from "./transaction.ts";
 
@@ -41,9 +45,8 @@ const IDLE_MS = 2 * 60_000;
  *  does, and whoever could answer may be gone. */
 const ANSWER_MS = 30 * 60_000;
 
-const refused = (message: string) =>
-  new DBusError("org.freedesktop.DBus.Error.AccessDenied", message);
-const failed = (message: string) => new DBusError("computer.yore.Updates.Error.Failed", message);
+const refused = (message: string) => new DBusError(`${UPDATES_ERROR}AccessDenied`, message);
+const failed = (message: string) => new DBusError(`${UPDATES_ERROR}Failed`, message);
 
 /** What pacman is set up with (`pacman-conf`). */
 function pacmanSetting(name: string): string[] {
@@ -182,7 +185,9 @@ export async function runUpdatesDaemon(options: {
   /** Runs pacman to its end; its status and what it reported. */
   const pacman = async (...args: string[]) => {
     const made = startTransaction({
-      command: ["pacman", ...args, "--color", "never"],
+      // pacman asks on stderr, at once, and writes what there is to choose from
+      // on stdout, which into a file would come when it has been answered.
+      command: ["stdbuf", "-oL", "pacman", ...args, "--color", "never"],
       output: join(runtime, "output"),
       caches,
       changed: look,
@@ -251,7 +256,7 @@ export async function runUpdatesDaemon(options: {
       try {
         const uid = await userOf(bus, sender);
         if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind])))
-          throw refused("It was not allowed.");
+          throw refused("It was not allowed. Nothing was changed.");
         const locked = lockedBy(database.replace(/\/+$/, ""));
         if (locked) throw failed(locked);
         if (kind === "go-back" && !previousPackage(installedVersion(database), kept))

@@ -107,6 +107,6 @@ export function restartText(restart: SystemUpdatesState["restart"]): string {
   return restart === "computer"
     ? "The system's kernel was updated. Restart the computer soon: until then, some devices may not work when you plug them in."
     : restart === "desktop"
-      ? "Yore was updated, and still runs as it was."
+      ? "The version of Yore that runs was replaced."
       : "";
 }

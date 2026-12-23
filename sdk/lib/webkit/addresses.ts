@@ -105,7 +105,7 @@ function fileAt(address: string): string | null {
 /** Whether the page at `address` is of the user's own site. */
 function isPageOfOwnSite(address: string): boolean {
   const page = fileAt(address);
-  return page !== null && isOfOwnSite(vfsPathFromRequestPath(page));
+  return page !== null && isOfOwnSite(`${vfsPathFromRequestPath(page)}/`);
 }
 
 /** A host as it is written; whoever makes an address may write it wrong. */

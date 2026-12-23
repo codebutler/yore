@@ -5,7 +5,9 @@
 export interface HostSocket {
   send(bytes: Uint8Array): void;
   close(): void;
+  /** What came before this was set is handed over then. */
   onData: ((bytes: Uint8Array) => void) | null;
+  /** The other side closed; heard at once when it already has. */
   onClose: ((error: boolean) => void) | null;
 }
 
@@ -24,10 +26,30 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
   const reader = duplex.readable.getReader();
   let closed = false;
   let sent: Promise<void> = Promise.resolve();
+  let onData: HostSocket["onData"] = null;
+  let onClose: HostSocket["onClose"] = null;
+  const early: Uint8Array[] = [];
+  let ended: { error: boolean } | null = null;
+  const end = (error: boolean): void => {
+    ended = { error };
+    onClose?.(error);
+  };
 
   const sock: HostSocket = {
-    onData: null,
-    onClose: null,
+    get onData() {
+      return onData;
+    },
+    set onData(handler) {
+      onData = handler;
+      if (handler) for (const bytes of early.splice(0)) handler(bytes);
+    },
+    get onClose() {
+      return onClose;
+    },
+    set onClose(handler) {
+      onClose = handler;
+      if (ended) handler?.(ended.error);
+    },
     send(bytes) {
       sent = writer.write(bytes).catch(() => {});
     },
@@ -57,7 +79,8 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          sock.onData?.(value);
+          if (onData) onData(value);
+          else early.push(value);
         }
       } catch {
         error = true;
@@ -67,7 +90,7 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
       // this end is closed too, and has room for 128. The send on its way goes
       // first, unless the other end does not read it.
       try {
-        sock.onClose?.(error);
+        end(error);
       } finally {
         if (!error) {
           const limit = setTimeout(() => {

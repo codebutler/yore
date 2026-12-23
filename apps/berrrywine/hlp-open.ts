@@ -48,6 +48,7 @@ export function hlpBootInput(
     siblings: [...companions, { relPath: base, bytes: hlpBytes }],
     // WinMain lpCmdLine — bare basename (sibling lands at C:\).
     args: base,
+    access: "own",
   };
 }
 

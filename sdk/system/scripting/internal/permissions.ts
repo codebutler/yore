@@ -318,10 +318,31 @@ export function scriptRunKey(digest: string, name: string): string {
   return `run:${digest}/${name}`;
 }
 
+/** What an emulated program that did not come with Yore may have
+ *  (sdk/system/emulated.ts): its own folder, or what the user has. */
+export type EmulatedAccess = "own" | "files";
+
+/** What a saved decision about one lets it do, as Settings words it. */
+export const EMULATED_DOING: Readonly<Record<EmulatedAccess, string>> = {
+  own: "run in its own folder",
+  files: "run with your files, the clipboard and the network, and chat as you",
+};
+
+/** The saved-decision key for running one: what it is, and its name then. */
+export function emulatedKey(access: EmulatedAccess, digest: string, name: string): string {
+  return `${access === "own" ? "program" : "program-files"}:${digest}/${name}`;
+}
+
 /** Who a saved decision is about: an app scripts control, a program acting as
- *  the user, or a script that may run. */
+ *  the user, a script that may run, or an emulated program that may. */
 export type SavedDecisionSubject =
   | { readonly kind: "script"; readonly digest: string; readonly name: string }
+  | {
+      readonly kind: "emulated";
+      readonly access: EmulatedAccess;
+      readonly digest: string;
+      readonly name: string;
+    }
   | { readonly kind: "app"; readonly appId: string }
   | {
       readonly kind: "program";
@@ -336,6 +357,14 @@ export type SavedDecisionSubject =
 export function decisionSubject(key: string): SavedDecisionSubject {
   const script = /^run:([0-9a-f]{64})\/([^]*)$/.exec(key);
   if (script) return { kind: "script", digest: script[1] ?? "", name: script[2] ?? "" };
+  const emulated = /^program(-files)?:([0-9a-f]{64})\/([^]*)$/.exec(key);
+  if (emulated)
+    return {
+      kind: "emulated",
+      access: emulated[1] ? "files" : "own",
+      digest: emulated[2] ?? "",
+      name: emulated[3] ?? "",
+    };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };

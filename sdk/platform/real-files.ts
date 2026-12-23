@@ -95,6 +95,9 @@ export interface RealFileOperations {
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
   isWritable(path: string): Promise<boolean>;
+  /** Where `path` leads with every symbolic link followed, or null when it
+   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
+  realPath?(path: string): Promise<string | null>;
   /** The user's home folder. */
   homeDirectory(): string;
   /** Reports every changed path under `path` — recursively, or with

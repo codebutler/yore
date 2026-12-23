@@ -1466,6 +1466,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const noSessions = () => Promise.reject(unsupported("File sessions"));
 
   return {
+    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     isUserReadOnly: () => false,
     exists: async (path: string) => (await ops.stat(normalize(path))) !== null,
     readText,

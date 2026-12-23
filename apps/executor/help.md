@@ -42,9 +42,9 @@ the next Mac launch):
 
 **Running your own programs:** drop classic Mac files into the
 **/Home/Library/executor/Mac** folder (created on first launch; older installs'
-/Home/Mac moves there automatically). They appear inside Executor under
-`vol:/mac` — and it's a **live two-way mirror**: files the Mac saves under
-`vol:/mac` show up in /Home/Library/executor/Mac (with version history), and files
+/Home/Mac moves there automatically). This is the **Mac disk**, which the Browser
+shows as `vol:/yore` — and it's a **live two-way mirror**: files the Mac saves
+there show up in /Home/Library/executor/Mac (with version history), and files
 you add or change in Filer appear inside the running Mac. Double-clicking
 classic Mac software anywhere else in your files offers to move it into
 the Mac for you. MacBinary `.bin` downloads unpack on import — the file
@@ -55,20 +55,45 @@ file named `%MyApp` next to `MyApp` is treated as MyApp's resource fork —
 plus BasiliskII-style `.rsrc`/`.finf` folders, so archives unpacked by
 those emulators exchange files cleanly.
 
+**The Browser sees the Mac disk and nothing else**, and so does every program and
+disk image you open in it. It has no network. Paste with ⌘V: the Paste of a menu
+gives only what was last copied or pasted there. To run a Mac program with your
+files and the network, start it from Filer or from the list in the Executor
+window; when it quits, its Mac is off.
+
+**Started that way, a program of your own is asked about first.** **Run** lets it
+see only the folder it is in, or, when it lies among other things (on the Desktop,
+in Downloads, on the Mac disk), a new folder with a copy of it under
+`/Home/Library/executor/Kept`, and no network. **Run with My Files** gives it your
+home folder (`vol:/yore/Home`), the clipboard and the network. The answer is
+remembered for that program and the libraries beside it, and you can change it in
+**Settings ▸ Security**. The programs that come with Executor always have your
+files. While a program runs it has its folder as it was at the start, with what it
+writes itself: what you put there meanwhile it sees the next time.
+
+**Your home folder is shown without its Library folder**, where the apps keep their
+data, and without hidden files, whose names start with a dot. So what lies on the Mac disk is only seen by the Browser and the programs in
+it. A program that lies on the Mac disk, or among other things, is run from a copy
+of its own under `/Home/Library/executor/Programs`. It finds that folder as
+`vol:/program` and first offers to save there: go to `vol:/yore/Home` for your own.
+To open a document from the Mac disk, start the program in the Browser, or move the
+document to your home folder in Filer.
+
 **Disk images — the best way to install software:** drop a raw HFS disk
 image (`.dsk`, `.img`, `.hfv` — the kind Macintosh Garden serves and
 Basilisk/Mini vMac use) into **/Home/Library/executor/Mac/Disks** (double-clicking
-an image elsewhere offers to move it there). Images there mount as real
-Mac volumes with resource forks intact: at launch automatically, or while
-the Mac is running via **File ▸ Check For Disk** in the Browser. Anything
+an image elsewhere offers to move it there). Images there mount in the Browser as
+real Mac volumes with resource forks intact: at launch automatically, or while
+it is running via **File ▸ Check For Disk** in the Browser. Anything
 the Mac writes to a mounted image syncs back to the `.dsk` in your files.
 (DiskCopy 4.2 images with a header, and `.sit`/`.hqx` archives, need
 unpacking first — StuffIt Expander installed from a disk image handles
 those in-guest.)
 
 Preferences and anything saved into the System Folder persist across
-launches (stored in your browser). Files written elsewhere on `vol:`
-(outside `vol:/mac`) are session-only.
+launches (stored in your browser). Every program started by itself has a
+System Folder of its own, and a new one when the program itself changes. Files written elsewhere on `vol:`
+(outside `vol:/yore`) are session-only.
 
 ## What runs (and what doesn't)
 

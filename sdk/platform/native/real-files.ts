@@ -4,7 +4,6 @@
 import {
   closeSync,
   fstatSync,
-  openAsBlob,
   openSync,
   read as readDescriptor,
   watch as watchPath,
@@ -159,29 +158,13 @@ export interface BunRealFileOptions {
   readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
+  /** Large files as Blobs that read them. A Bun host on Linux passes
+   *  `createFileBlobs()`'s (real-file-blobs.ts); without it they are read
+   *  whole. */
+  readonly openBlob?: RealFileOperations["openBlob"];
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
-}
-
-/** `openBlob` on Linux, where `/proc/self/fd` leads to an open descriptor's
- *  own file, whatever has its name since. The descriptors stay open: a Blob
- *  does not say when it is done with (a worker may have it too), so each file
- *  is held, once, for as long as the program runs. */
-function blobOpener(openHold: (path: string) => Promise<HeldDescriptor | null>) {
-  const open = new Map<string, HeldDescriptor>();
-  return async (path: string, type: string): Promise<Blob> => {
-    const file = await openHold(path);
-    if (!file) throw new YoreError(`${path} is not a file that can be read`, "ENOTSUP");
-    const info = fstatSync(file.fd);
-    const key = `${String(info.dev)}:${String(info.ino)}`;
-    const held = open.get(key);
-    if (held) file.close();
-    else open.set(key, file);
-    // As long as it is now: one that grows is another Blob.
-    const blob = await openAsBlob(`/proc/self/fd/${String((held ?? file).fd)}`);
-    return blob.slice(0, info.size, type);
-  };
 }
 
 /** The bytes a volume still has for this user, from its `statfs`. */
@@ -292,7 +275,7 @@ export function bunRealFileOperations(
         }
       }
     },
-    ...(process.platform === "linux" ? { openBlob: blobOpener(openHold) } : {}),
+    ...(options.openBlob ? { openBlob: options.openBlob } : {}),
     async realPath(path) {
       try {
         return await realpath(path);

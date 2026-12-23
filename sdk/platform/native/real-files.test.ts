@@ -355,21 +355,3 @@ test("a file is cut to a length in place, and a volume says what is free", async
   // A folder that is not made yet is on its parent's volume.
   expect(await ops().freeBytes?.(join(root, "not", "yet"))).toBeGreaterThan(0);
 });
-
-test.skipIf(process.platform !== "linux")(
-  "a file opened as a Blob is read later, and is the same file once another has its name",
-  async () => {
-    const path = join(root, "disc.iso");
-    await ops().write(path, bytes("the first disc"));
-    const files = ops();
-    const blob = await files.openBlob?.(path, "application/x-iso9660-image");
-    expect(blob?.type).toBe("application/x-iso9660-image");
-    await ops().write(path, bytes("another disc altogether"));
-    expect(blob?.size).toBe(14);
-    expect(await blob?.slice(4, 9).text()).toBe("first");
-    const again = await files.openBlob?.(path, "");
-    expect(await again?.text()).toBe("another disc altogether");
-    const refused = await files.openBlob?.("/dev/zero", "").catch((error: unknown) => error);
-    expect(refused).toMatchObject({ code: "ENOTSUP" });
-  },
-);

@@ -95,7 +95,9 @@ export interface RealFileOperations {
   readRange?(path: string, at: number, count: number): Promise<Uint8Array>;
   /** The file at `path` as a Blob that reads its bytes when they are asked
    *  for, and still can when another file has taken its name: a large file
-   *  need not be in memory to be read here and there. */
+   *  need not be in memory to be read here and there. The file is held while
+   *  this realm has the Blob or a part of it; whoever hands a copy to a worker
+   *  keeps its own for as long as the worker reads. */
   openBlob?(path: string, type: string): Promise<Blob>;
   /** The bytes this user may still write on the volume `path` is on, or will
    *  be on. */

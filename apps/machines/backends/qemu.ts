@@ -648,10 +648,16 @@ export const qemuBackend: Backend = {
       // Atomics fetch bridge in the hot path. Not installed → the url streams
       // part-by-part exactly as before.
       let media = config.media ?? null;
+      // The worker has a copy; the file is there for it as long as this side
+      // has its own (readBlob), which the machine keeps until it goes.
+      const images: Blob[] = [];
       if (media?.lazy && media.url) {
         try {
           const blob = await getInstalledImage(media.url);
-          if (blob) media = { ...media, blob };
+          if (blob) {
+            media = { ...media, blob };
+            images.push(blob);
+          }
         } catch (e) {
           console.warn("[machines] image store read failed — streaming:", e);
         }
@@ -995,6 +1001,7 @@ export const qemuBackend: Backend = {
             }
           : {}),
         destroy() {
+          images.length = 0;
           return lifetime.close(teardown);
         },
       };

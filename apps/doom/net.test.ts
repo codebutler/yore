@@ -16,7 +16,7 @@ if (!isolated) {
       new Response(child.stderr).text(),
     ]);
     expect(exitCode, `${stdout}\n${stderr}`).toBe(0);
-    expect(`${stdout}\n${stderr}`).toContain("8 pass");
+    expect(`${stdout}\n${stderr}`).toContain("9 pass");
   });
 } else {
   const { serveWorkerWebSockets } = await import("../../sdk/lib/worker-websocket.ts");
@@ -218,6 +218,23 @@ if (!isolated) {
       active.deliverQueuedLeave("router-peer");
       expect(state.routerPeerId).toBeNull();
     } finally {
+      await net.leaveMatch();
+    }
+  });
+
+  test("a host in its own match with a second computer is not taken for that one", async () => {
+    try {
+      nextPeers = ["second", "host"];
+      await net.joinMatch("two-computers", "host-key", "host");
+      const state = required(net.getMatch(), "client match is active");
+      proves("second", "host-key");
+      proves("host", "host-key");
+      expect(state.routerPeerId).toBe("host");
+      // Said again of the other one, it changes nothing.
+      proves("second", "host-key");
+      expect(state.routerPeerId).toBe("host");
+    } finally {
+      proven.clear();
       await net.leaveMatch();
     }
   });

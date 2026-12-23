@@ -6,7 +6,7 @@ import { sealRoomPayload } from "./room-records.ts";
 import * as roster from "../../../system/presence/internal/roster.ts";
 import type { RoomProof } from "../../../system/yorenet/internal/peer-proof.ts";
 import { decidedProof } from "../../../system/yorenet/internal/testing/fake-connections.ts";
-import { handlePresence, unprovenMember } from "./rooms.ts";
+import { handlePresence, membersToShow, unprovenMember } from "./rooms.ts";
 
 test("room handler rejects a replay delivered by another peer without adding a member", async () => {
   const local: KeyValueStorage = {
@@ -83,4 +83,40 @@ test("a member is marked whose computer has proven to be neither theirs nor thei
   } finally {
     hosts.mockRestore();
   }
+});
+
+test("of two who go by one key the proven one is shown, or one while neither is", () => {
+  const keys = new Map<string, string>();
+  const decided = decidedProof(keys);
+  const failed = new Set<string>();
+  const proof = {
+    ...decided,
+    standing: (peerId: string) =>
+      keys.has(peerId) ? "proven" : failed.has(peerId) ? "failed" : "waiting",
+  } as RoomProof;
+  const state = {
+    entry: { proof },
+    members: new Map(
+      ["first", "second"].map((peerId) => [peerId, { pubkey: "ann", screenName: peerId, ts: 1 }]),
+    ),
+  } as unknown as Parameters<typeof membersToShow>[0];
+  const shown = () => membersToShow(state).map((m) => [m.screenName, m.unproven]);
+
+  expect(shown()).toEqual([["first", ""]]);
+  keys.set("second", "ann");
+  expect(shown()).toEqual([["second", ""]]);
+  failed.add("first");
+  expect(shown()).toEqual([["second", ""]]);
+  // Two computers of one person are both theirs.
+  keys.set("first", "ann");
+  expect(shown()).toHaveLength(2);
+  keys.clear();
+  failed.clear();
+  failed.add("first");
+  expect(shown()).toEqual([["second", ""]]);
+  failed.add("second");
+  expect(shown()).toEqual([
+    ["first", "Unverified"],
+    ["second", "Unverified"],
+  ]);
 });

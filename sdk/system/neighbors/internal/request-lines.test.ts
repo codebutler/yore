@@ -66,3 +66,29 @@ test("what waits goes with the neighbor that left, or with everybody", async () 
   open.at(-1)?.();
   expect(await later).toBe("5");
 });
+
+test("one dropped in the moment its turn comes leaves its place to the next", async () => {
+  const lines = new RequestLines();
+  const open: (() => void)[] = [];
+  const held = () =>
+    new Promise<string>((resolve) =>
+      open.push(() => {
+        resolve("held");
+      }),
+    );
+  void lines.take("a", "old", held);
+  void lines.take("a", "old", held);
+  const third = lines.take("a", "old", held);
+  const fourth = lines.take("a", "old", held);
+  await Promise.resolve();
+  // Every moment between the end of the first two and the turn of the others.
+  for (const one of open) one();
+  for (let turn = 0; turn < 3; turn++) {
+    await Promise.resolve();
+    lines.forget("old");
+  }
+  expect(await third).toBe("left");
+  expect(await fourth).toBe("left");
+  expect(await lines.take("a", "new", () => Promise.resolve("served"))).toBe("served");
+  expect(await lines.take("a", "new", () => Promise.resolve("served"))).toBe("served");
+});

@@ -33,6 +33,7 @@ export class RequestLines {
     if (!line) this.#lines.set(who, (line = { running: new Set(), waiting: [] }));
     const { running } = line;
     const request: Request = { peer, why: null, go: () => {} };
+    const dropped = () => request.why;
     if (running.size < AT_ONCE) running.add(request);
     else if (line.waiting.length >= WAITING) return "busy";
     else {
@@ -41,11 +42,14 @@ export class RequestLines {
         request.go = go;
         waiting.push(request);
       });
-      if (request.why !== null) return request.why;
+      // Dropped while it waited: it never had a place.
+      if (!running.has(request)) return dropped() ?? "ended";
     }
     try {
+      const early = dropped(); // in the moment its turn came
+      if (early) return early;
       const answer = await work();
-      return request.why ?? answer;
+      return dropped() ?? answer;
     } finally {
       running.delete(request);
       const next = line.waiting.shift();

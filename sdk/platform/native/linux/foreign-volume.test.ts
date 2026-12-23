@@ -8,6 +8,7 @@ import {
   mountAt,
   mountsOf,
   type BlockDevices,
+  type FolderKeys,
 } from "./foreign-volume.ts";
 
 const MOUNTS = `/dev/nvme0n1p2 / btrfs rw 0 0
@@ -42,7 +43,8 @@ const FOLDERS: Record<string, string> = {
   "dm-5": "/sys/devices/virtual/block/dm-5",
   mmcblk0p1: "/sys/devices/pci/card/mmcblk0/mmcblk0p1",
 };
-const plain = () => false;
+const plain: FolderKeys = { encrypted: () => false, keyOf: () => null };
+const STORE = "/home/ann/.local/share/yore/History";
 const devices: BlockDevices = {
   folder: (name) => FOLDERS[name] ?? null,
   read: (file) => FILES[file] ?? null,
@@ -57,7 +59,7 @@ test("the mount of a path is the innermost, and a name's spaces are read", () =>
 });
 
 test("the home's volume and a fixed disk are Yore's to keep versions of; others are not", () => {
-  const foreign = createForeignVolumes("/home/ann", devices, () => MOUNTS, plain);
+  const foreign = createForeignVolumes("/home/ann", STORE, devices, () => MOUNTS, plain);
   expect(foreign("/home/ann/a.txt")).toBe(false);
   expect(foreign("/etc/hosts")).toBe(false);
   expect(foreign("/mnt/data/a.txt")).toBe(false);
@@ -86,19 +88,45 @@ test("a home that is reached by a link is on its own volume", async () => {
     await mkdir(join(root, "var/ann"), { recursive: true });
     await symlink("var", join(root, "home"));
     const mounts = `/dev/nvme0n1p2 / btrfs rw 0 0\n/dev/mapper/secret ${root}/var btrfs rw 0 0\n`;
-    const foreign = createForeignVolumes(join(root, "home/ann"), devices, () => mounts, plain);
+    const foreign = createForeignVolumes(
+      join(root, "home/ann"),
+      root,
+      devices,
+      () => mounts,
+      plain,
+    );
     expect(foreign(join(root, "var/ann/a.txt"))).toBe(false);
   } finally {
     await rm(root, { recursive: true });
   }
 });
 
-test("a folder with a key of its own is not the home's, unless the home has it too", () => {
-  const under = (folder: string) => (path: string) => path.startsWith(folder);
-  const of = (folder: string) =>
-    createForeignVolumes("/home/ann", devices, () => MOUNTS, under(folder));
-  expect(of("/home/ann/Vault")("/home/ann/Vault/a.txt")).toBe(true);
-  expect(of("/home/ann/Safe")("/home/ann/Safe/a.txt")).toBe(true);
-  expect(of("/home/ann/Safe")("/home/ann/a.txt")).toBe(false);
-  expect(of("/home/ann")("/home/ann/a.txt")).toBe(false);
+test("a folder with another key than the versions have, or one nobody can tell, is not Yore's", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-keys-")));
+  try {
+    const mounts = "/dev/nvme0n1p2 / ext4 rw 0 0\n";
+    /** By folder: its key, or null for one that cannot be read. */
+    const foreign = (keys: Record<string, string | null>) => {
+      const folderOf = (path: string) =>
+        Object.keys(keys)
+          .sort((a, b) => b.length - a.length)
+          .find((folder) => `${path}/`.startsWith(`${root}${folder}/`));
+      // (The store's own folder is not made before its first version.)
+      return createForeignVolumes(root, `${root}/data/History`, devices, () => mounts, {
+        encrypted: (path) => folderOf(path) !== undefined,
+        keyOf: (path) => keys[folderOf(path) ?? ""] ?? null,
+      });
+    };
+    await mkdir(join(root, "data"));
+    const [note, vault] = [`${root}/note.txt`, `${root}/Vault/a.txt`];
+    expect(foreign({ "/Vault": "2:aa" })(vault)).toBe(true);
+    expect(foreign({ "/Vault": "2:aa" })(note)).toBe(false);
+    expect(foreign({ "": "2:bb" })(note)).toBe(false);
+    expect(foreign({ "": "2:bb", "/Vault": "2:aa" })(note)).toBe(false);
+    expect(foreign({ "": "2:bb", "/Vault": "2:aa" })(vault)).toBe(true);
+    expect(foreign({ "": "2:bb", "/Vault": null })(vault)).toBe(true);
+    expect(foreign({ "": null })(note)).toBe(true);
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });

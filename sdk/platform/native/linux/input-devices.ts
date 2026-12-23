@@ -1,6 +1,7 @@
 // The keyboards and pointers the kernel has (`/proc/bus/input/devices`).
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import type { InputDevice, InputDevicesHost } from "../../input-devices.ts";
+import { listLayouts } from "./keyboard-layouts.ts";
 
 const BLUETOOTH = "0005";
 /** The PS/2 ports, I2C and SPI: what is soldered to the board. */
@@ -78,6 +79,7 @@ export function openInputDevices(
         return [];
       }
     },
+    layouts: () => listLayouts(),
     subscribe(listener) {
       listeners.add(listener);
       const leave = () => {

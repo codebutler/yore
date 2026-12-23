@@ -35,6 +35,10 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
+import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
+import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
+import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -240,6 +244,24 @@ function followMonitorChoices(display: LinuxDisplay): () => void {
   };
 }
 
+/** Has the mice and touchpads behave as the user chose. */
+function followPointerSettings(display: LinuxDisplay): () => void {
+  let applied = "";
+  const apply = () => {
+    const settings = pointerSettings();
+    const wanted = JSON.stringify(settings);
+    if (wanted === applied) return;
+    applied = wanted;
+    try {
+      display.setPointers(settings);
+    } catch (error) {
+      console.error("[linux-desktop] the pointers are not as chosen", error);
+    }
+  };
+  apply();
+  return onPointerSettingsChange(apply);
+}
+
 /** A little more than the display settings give the user to say that they see
  *  the monitors. */
 const TRIAL_LIMIT_MS = 18_000;
@@ -301,7 +323,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(useComputerCalendar());
     push(bindStorageHost(stored.storage));
     push(bindStoragePersistence(nativeStoragePersistence));
-    if (options.display) push(followMonitorChoices(options.display));
+    if (options.display) {
+      push(followMonitorChoices(options.display));
+      push(followPointerSettings(options.display));
+    }
     push(bindIdentityPersistence(stored.identity));
     push(bindWorkerHost(nativeWorkerHost));
     push(bindDesktopWorkerFactories(options.workers));
@@ -559,6 +584,19 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               running().output(geometry, geometry.scale);
               clients?.displayChanged();
             }),
+          );
+          const keyboards = followKeyboard({
+            keyboard: openLinuxKeyboard(options.library),
+            own: ownKeyboard(process.env),
+            names: listLayouts(),
+          });
+          releases.push(
+            () => {
+              keyboards.dispose();
+            },
+            surface.environment.services.keyboard.push("keyboard-layout", (key) =>
+              keyboards.key(key),
+            ),
           );
           const typing = () => surface.desktop.renderer.editingTarget() !== null;
           const observed = observeInput({
@@ -1016,6 +1054,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               const picture = down && !repeat ? printKeys.key(evdev) : printKeys.release(evdev);
               if (picture) capture.print(picture);
               else made.key(evdev, down, repeat, route);
+              keyboards.look();
             },
             press: (route) => {
               made.press(route);

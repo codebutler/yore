@@ -10,8 +10,18 @@ export interface InputDevice {
   readonly builtIn: boolean;
 }
 
+/** What a keyboard can type by, in xkb's names: `de` and `nodeadkeys` (no
+ *  variant is ""). */
+export interface KeyboardLayout {
+  readonly layout: string;
+  readonly variant: string;
+  readonly name: string;
+}
+
 export interface InputDevicesHost {
   read(): readonly InputDevice[];
+  /** Every layout there is, by name. */
+  layouts(): Promise<readonly KeyboardLayout[]>;
   /** Hears one plugged in or pulled out. */
   subscribe(listener: () => void): () => void;
 }

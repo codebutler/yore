@@ -56,7 +56,7 @@ import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialo
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { spinTreeMenu } from "./context-menu.ts";
-import { openApp } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot } from "../../sdk/system/web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../sdk/lib/markdown.ts";
@@ -1000,7 +1000,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       /* no identity → no-op */
     }
     if (!pubkey) return;
-    if (isLive()) await openApp("surf", { url: "yore://" + pubkey + surfPathFor(path) });
+    if (isLive()) await Surf.openWindow({ url: "yore://" + pubkey + surfPathFor(path) });
   }
 
   function updateStatus(): void {

@@ -16,6 +16,8 @@ import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
 import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getProxyTable } from "../../vnet/internal/proxy/registry.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { PAGE_FAILED } from "../protocol.ts";
 import { bindWebDocumentHost } from "../../../platform/web-document-host.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
@@ -146,6 +148,32 @@ test("page fetching awaits an injected asynchronous network hook", async () => {
   }
   expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/index" }]);
   expect(out()).toContain("network ready");
+});
+
+test("who asks through the gateway is not told why a page failed", async () => {
+  // Another computer's connection to this one's address, for this one's page.
+  const why = "Line 3: no variable named secretPlan";
+  const fail = () =>
+    Promise.reject(new YoreError(`The script in this page did not run. ${why}.`, "ERENDER"));
+  setNetWebForTests({
+    ensureNetworkForBrowse() {},
+    fetchPage: fail,
+    fetchPost: fail,
+    fetchHead: fail,
+    getServers: () => servers,
+  });
+  for (const method of ["GET", "POST"]) {
+    const { conn, out } = connFor(`${method} / HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+    conn.socket = {
+      ...conn.socket,
+      local: { address: MY_V6, port: 80 },
+      remote: { address: toIpv6(IDENTITY_YORE, OTHER_KEY), port: 40000 },
+    };
+    await handleConnection(conn);
+    expect(out()).toContain("HTTP/1.1 500");
+    expect(out()).toContain(PAGE_FAILED);
+    expect(out()).not.toContain("secretPlan");
+  }
 });
 
 test("app-scheme links dispatch without replacing the peer page", async () => {

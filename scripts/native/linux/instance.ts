@@ -1,11 +1,12 @@
 // One process per app: the first owns `$XDG_RUNTIME_DIR/yore/apps/<id>.sock`,
 // and a later launch hands it what to open and exits (yore-launch.c, before
-// any runtime starts). SIGTERM (a session ending) is a quit, so documents ask
-// to be saved.
+// any runtime starts). SIGTERM (a session ending) is a quit that keeps drafts
+// and notes, and asks only about what could not be saved.
 import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Server } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { quitForSessionEnd } from "../../../sdk/system/windows/internal/session-end.ts";
 import type { NativeOpenRequest } from "../../../sdk/system/windows/internal/native-window-host.ts";
 
 /** What a running app does for a launch. */
@@ -79,7 +80,8 @@ export async function openAppInstance(
     server = await alone(`${path}.lock`, () => listen(path, launch));
   }
   const terminate = () => {
-    if (app) void app.quit();
+    const running = app;
+    if (running) void quitForSessionEnd(() => running.quit());
     else process.exit(0);
   };
   process.on("SIGTERM", terminate);

@@ -10,6 +10,8 @@ export {
   type WindowInstanceKey,
 } from "./internal/window-instance.ts";
 
+export { isSessionEnding } from "./internal/session-end.ts";
+
 export {
   setWindowHistory,
   setWindowRevert,

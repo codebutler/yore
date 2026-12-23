@@ -56,6 +56,7 @@ import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
 import { folderPolicyForPath } from "./files/policy.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
+import { isSessionEnding } from "./windows/internal/session-end.ts";
 import {
   buildExportMenuItem,
   exportFormatLabel,
@@ -1161,7 +1162,7 @@ export function installDocumentClose(
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(win, vfs);
     return authorizeDocumentClose({
-      draft: isDraftPath(documentCfg, path),
+      draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
       edited: isWindowDocumentEdited(win),
       unsaved: saveFailures.has(win),
       confirmDiscard: async () =>

@@ -19,7 +19,13 @@ import {
 } from "./documents.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
 import { vfsAppDataFolder, vfsFolder } from "./files/internal/vfs-folders.ts";
-import { getWindowCloseAction, setWindowRevert } from "./windows/internal/window-policy-state.ts";
+import {
+  getWindowCloseAction,
+  getWindowClosePrompt,
+  setWindowDocumentEdited,
+  setWindowRevert,
+} from "./windows/internal/window-policy-state.ts";
+import { quitForSessionEnd } from "./windows/internal/session-end.ts";
 
 const titleBox = { left: 100, top: 10, right: 200, bottom: 30, width: 100, height: 20 };
 const iconBox = { left: 110, top: 12, right: 126, bottom: 28, width: 16, height: 16 };
@@ -192,6 +198,29 @@ test("dropping a draft into Documents promotes it", async () => {
       "documents-proxy.test.ts:178: expected getWindowCloseAction(win)",
     )();
     expect(files.removed).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("the end of the session keeps a draft with something in it, and does not ask", async () => {
+  const draft = "/Home/Library/text/Drafts/Draft";
+  const { host, win, cfg, files } = fixture(draft);
+  const close = async () => {
+    if (!(await getWindowClosePrompt(win)?.(win))) return false;
+    await getWindowCloseAction(win)?.(win);
+    return true;
+  };
+  try {
+    installDocumentClose(win, cfg);
+    setWindowDocumentEdited(win, true);
+    // The recording environment shows no question: one asked would not end.
+    expect(await quitForSessionEnd(close)).toBe(true);
+    expect(files.removed).toEqual([]);
+    // One nobody wrote in goes, as ever.
+    setWindowDocumentEdited(win, false);
+    expect(await quitForSessionEnd(close)).toBe(true);
+    expect(files.removed).toEqual([draft]);
   } finally {
     host.environment.dispose();
   }

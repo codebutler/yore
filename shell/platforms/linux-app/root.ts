@@ -40,6 +40,8 @@ import { createNativeServiceStorage } from "../../../scripts/native/profile-reco
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
+import { linuxPrivateContent } from "./private-content.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
@@ -388,6 +390,9 @@ export function bindLinuxAppSeams(options: {
             });
         },
       }),
+    ),
+    bindSeam("bindPrivateContentHost", () =>
+      bindPrivateContentHost(linuxPrivateContent(sessionBus)),
     ),
     bindSeam("bindPtyHost", () => bindPtyHost(linuxPtyHost)),
     bindSeam("bindDesktopEffectsHost", () =>

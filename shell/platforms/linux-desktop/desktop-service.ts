@@ -87,8 +87,9 @@ export interface DesktopParts {
   readonly visits: DesktopVisits;
   /** Starts the desktop again, once the user's programs have closed. */
   restart(): void;
-  /** Keeps what shows now from whoever looks from another computer. */
-  keepPrivate(): () => void;
+  /** Keeps what shows now from whoever looks from another computer. `cancel`
+   *  takes it away as the user would. */
+  keepPrivate(cancel?: () => void): () => void;
 }
 
 export async function serveDesktop(
@@ -99,9 +100,9 @@ export async function serveDesktop(
 ): Promise<() => void> {
   const { notices, visits } = parts;
   /** The programs that show a password, or ask for one. */
-  const keeping = new Map<string, () => void>();
+  const keeping = new Map<string, { readonly cancels: boolean; release(): void }>();
   const letGo = (name: string) => {
-    keeping.get(name)?.();
+    keeping.get(name)?.release();
     keeping.delete(name);
   };
   const unfollow = bus.subscribe(
@@ -116,7 +117,14 @@ export async function serveDesktop(
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
       // where another window draws the edge ("": it draws every one).
-      signals: { EdgeCovered: "uss", NoticesChanged: "", ScreenHoldersChanged: "" },
+      // PrivateCancelled: the program with that name on the bus is to take away
+      // what it keeps private.
+      signals: {
+        EdgeCovered: "uss",
+        NoticesChanged: "",
+        PrivateCancelled: "s",
+        ScreenHoldersChanged: "",
+      },
       methods: {
         ActivationToken: {
           in: "",
@@ -175,14 +183,29 @@ export async function serveDesktop(
             return [mine];
           },
         },
-        // While a program of the user's shows a secret, or asks for one.
+        // While a program of the user's shows a secret, or asks for one; and
+        // whether it takes that away when it is told to.
         KeepPrivate: {
-          in: "b",
+          in: "bb",
           out: "",
-          call([on], { sender }) {
+          call([on, cancels], { sender }) {
             if (!sender) return undefined;
+            const before = keeping.get(sender);
+            const mayCancel = cancels === true;
             if (on !== true) letGo(sender);
-            else if (!keeping.has(sender)) keeping.set(sender, parts.keepPrivate());
+            else if (before?.cancels !== mayCancel) {
+              const cancel = () => {
+                bus.emit(DESKTOP_PATH, DESKTOP_BUS, "PrivateCancelled", {
+                  signature: "s",
+                  body: [sender],
+                });
+              };
+              keeping.set(sender, {
+                cancels: mayCancel,
+                release: parts.keepPrivate(mayCancel ? cancel : undefined),
+              });
+              before?.release();
+            }
             return undefined;
           },
         },

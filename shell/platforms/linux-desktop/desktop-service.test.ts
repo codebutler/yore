@@ -145,14 +145,14 @@ test("only YoreNet's own process may say it is the one at the visit's line", asy
 
 test("a program keeps visitors from its secret until it says so, or is gone", async () => {
   const it = await desktop(7);
-  await it.call("KeepPrivate", 7, true);
-  await it.call("KeepPrivate", 7, true);
+  await it.call("KeepPrivate", 7, true, false);
+  await it.call("KeepPrivate", 7, true, false);
   it.gone(":1.8");
   expect(it.kept).toEqual(["kept"]);
-  await it.call("KeepPrivate", 7, false);
-  await it.call("KeepPrivate", 7, false);
+  await it.call("KeepPrivate", 7, false, false);
+  await it.call("KeepPrivate", 7, false, false);
   expect(it.kept).toEqual(["kept", "let go"]);
-  await it.call("KeepPrivate", 7, true);
+  await it.call("KeepPrivate", 7, true, false);
   it.gone(":1.7");
   expect(it.kept).toEqual(["kept", "let go", "kept", "let go"]);
 });

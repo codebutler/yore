@@ -66,6 +66,7 @@ function start(own = ownKeyboard({ XKB_DEFAULT_LAYOUT: "de" })) {
       choose(index) {
         layout = index;
       },
+      giveReader() {},
     },
     own,
     names: Promise.resolve([{ ...de, name: "German" }]),

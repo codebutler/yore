@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
 import { createScreen, type Screen } from "./screen.ts";
 
 let screen: Screen;
@@ -8,6 +9,8 @@ let locked: boolean;
 let asked: { who: string; why: string } | null;
 let calls: string[];
 let dark: boolean;
+/** Whether the keys are a screen reader's. */
+let read: boolean;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -22,7 +25,10 @@ beforeEach(() => {
   asked = null;
   calls = [];
   dark = false;
+  read = false;
+  setScreenReader(false);
   screen = createScreen({
+    readerKeys: { take: () => read },
     rest: {
       darken(on) {
         dark = on;
@@ -316,4 +322,47 @@ test("a movie keeps the screen lit", () => {
   asked = { who: "Films", why: "" };
   jest.advanceTimersByTime(3_000_000);
   expect(calls).not.toContain("dark");
+});
+
+test("a screen reader's keys are not the desktop's, nor the password's", () => {
+  const key = (kind: number, itsOwn = false) => {
+    const { values, text } = event(kind);
+    values[5] = itsOwn ? 1 : 0;
+    values[13] = 58;
+    return screen.take({ values, text });
+  };
+  const unheard = () => calls.splice(0).filter((call) => /unheard|heard|password/.test(call));
+  read = true;
+  for (const lockedNow of [false, true]) {
+    locked = lockedNow;
+    calls.length = 0;
+    expect(key(6)).toBe(true);
+    expect(key(8)).toBe(true);
+    expect(key(7)).toBe(true);
+    // Num Lock with the reader's key held is still Num Lock for the programs.
+    expect(unheard()).toEqual(["58 down, unheard", "58 up, unheard"]);
+    // Caps Lock as the reader's own key locks nothing anywhere.
+    expect(key(6, true)).toBe(true);
+    expect(key(7, true)).toBe(true);
+    expect(unheard()).toEqual([]);
+  }
+});
+
+test("Super+Alt+S switches the screen reader, at the lock too", () => {
+  const press = (kind: number) => {
+    const { values, text } = event(kind);
+    values[6] = "s".charCodeAt(0);
+    values[7] = 22;
+    // SDL's left Alt and left Super.
+    values[8] = 0x100 | 0x400;
+    values[13] = 31;
+    return screen.take({ values, text });
+  };
+  expect(press(6)).toBe(true);
+  expect(press(7)).toBe(true);
+  expect(screenReaderOn()).toBe(true);
+  locked = true;
+  expect(press(6)).toBe(true);
+  expect(screenReaderOn()).toBe(false);
+  expect(calls.some((call) => call.startsWith("password"))).toBe(false);
 });

@@ -11,6 +11,7 @@ import type * as VfsModule from "../../files.ts";
 import type { PackageEntry } from "./registry.ts";
 
 import { downloadToPart, type DiscPartFiles } from "./disc-part.ts";
+import type { PieceSource } from "./verify.ts";
 import type { AdoptDisc, StageDisc, VerifiedStage } from "./staged-disc.ts";
 import { hasRealFiles } from "../../../platform/real-files.ts";
 import { persisted } from "../../storage.ts";
@@ -218,7 +219,7 @@ export interface InstallDeps {
   mkdirp: (p: string) => Promise<void>;
   write: (p: string, rec: DiscWriteRecord) => Promise<DiscRecord>;
   mountIso: (rec: DiscRecord, opts: { base: string }) => Promise<string>;
-  verify: (blob: Blob, sha: string) => Promise<boolean>;
+  verify: (content: Blob | PieceSource, sha: string) => Promise<boolean>;
   ui: InstallerUI;
   fetchImpl?: typeof fetch;
   stageDisc?: StageDisc;
@@ -353,9 +354,9 @@ async function runInstall(
         now: Date.now(),
       });
       try {
-        trace(`downloaded ${MB(part.blob.size)}`);
+        trace(`downloaded ${MB(part.content.size)}`);
         ui.beginInstalling?.();
-        if (!(await verify(part.blob, sha256))) throw new Error("Checksum mismatch");
+        if (!(await verify(part.content, sha256))) throw new Error("Checksum mismatch");
         trace("verified");
         signal.throwIfAborted();
         beginPublishing?.();
@@ -363,7 +364,7 @@ async function runInstall(
       } finally {
         await part.discard();
       }
-      await partFiles.patch(isoPath, recordOf(part.blob.size));
+      await partFiles.patch(isoPath, recordOf(part.content.size));
       rec = await deps.stat(isoPath);
       if (!rec) throw new Error("The disc was removed while it was installed");
     }
@@ -699,6 +700,7 @@ export function ensurePackage(pkgId: string): Promise<string | undefined> {
 async function wireDeps(owner: InstallerOwner) {
   const { verifyBlob } = await import("./verify.ts");
   const vfs = await import("../../files.ts");
+  const { openReadSource } = await import("../../files/internal/open-read-source.ts");
   const { mountIso, ejectBySourceId } = await import("../../files/internal/iso-mount.ts");
   const { loadAppModule } = await import("../../apps.ts");
   const installer = await loadAppModule("installer");
@@ -707,7 +709,9 @@ async function wireDeps(owner: InstallerOwner) {
   const deps: InstallDeps = {
     stageDisc: store?.stageDisc,
     adoptDisc: store?.adoptDisc,
-    ...(hasRealFiles() ? { partFiles: { ...vfs, patch: vfs.patch as PartFiles["patch"] } } : {}),
+    ...(hasRealFiles()
+      ? { partFiles: { ...vfs, openReadSource, patch: vfs.patch as PartFiles["patch"] } }
+      : {}),
     // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],

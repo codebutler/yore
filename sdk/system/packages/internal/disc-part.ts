@@ -3,12 +3,13 @@
 // once it is right, so a disc of any size is never held in memory.
 
 import type { FileEntry, FileWriter } from "../../files.ts";
+import type { PieceSource } from "./verify.ts";
 
 /** What of the file system it uses. */
 export interface DiscPartFiles {
   storageQuotaShortfall(bytes: number): Promise<string | null>;
   openWrite(path: string): Promise<FileWriter>;
-  readBlob(path: string): Promise<Blob>;
+  openReadSource(path: string): Promise<Blob | PieceSource>;
   move(from: string, to: string, opts: { overwrite: true }): Promise<unknown>;
   remove(path: string): Promise<unknown>;
   list(folder: string): Promise<readonly FileEntry[]>;
@@ -50,8 +51,8 @@ export async function downloadToPart(
     readonly now: number;
   },
 ): Promise<{
-  /** The file's content, read from the disk. */
-  readonly blob: Blob;
+  /** The file's content, read from the disk a piece at a time. */
+  readonly content: Blob | PieceSource;
   /** Gives it its name, over the disc that had it. */
   keep(): Promise<void>;
   /** Removes it, unless it was kept. */
@@ -99,7 +100,7 @@ export async function downloadToPart(
       await writer.close();
     }
     return {
-      blob: await files.readBlob(part),
+      content: await files.openReadSource(part),
       keep: async () => {
         await files.move(part, path, { overwrite: true });
         there = false;

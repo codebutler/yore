@@ -2,7 +2,16 @@
 // file on the disk from its first bytes, and the installed disc is not
 // touched until the new one is right.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
@@ -14,20 +23,29 @@ import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { discPath, discsDir } from "./discs.ts";
 import { installCore, type InstallDeps, type InstallerUI } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
-import { sha256Hex } from "./verify.ts";
+import { sha256Hex, verifyBlob } from "./verify.ts";
+import { openReadSource } from "../../files/internal/open-read-source.ts";
+import { bindWorkerHost } from "../../../platform/worker-host.ts";
+import { nativeWorkerHost } from "../../../platform/native/worker-host.ts";
 
 let root = "";
 let free = Number.MAX_SAFE_INTEGER;
-const cleanups: Array<() => void> = [];
+const cleanups: Array<() => unknown> = [];
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "yore-disc-")));
   free = 1e12;
   cleanups.push(
+    bindWorkerHost(nativeWorkerHost),
     bindTestStorage(new Map()),
     bindFileSystem(
       createRealFileSystem({
         ops: {
           ...bunRealFileOperations(() => Promise.resolve(null)),
+          // A disc is not read whole, to check it either.
+          read: async (path) => {
+            if ((await stat(path)).size > CHUNK) throw new Error(`${path} was read whole`);
+            return new Uint8Array(await readFile(path));
+          },
           homeDirectory: () => root,
           freeBytes: () => Promise.resolve(free),
         },
@@ -38,7 +56,7 @@ beforeEach(async () => {
   );
 });
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -107,9 +125,9 @@ const deps = (over: Partial<InstallDeps>): InstallDeps => ({
   },
   write: () => Promise.reject(new Error("a disc is not written whole")),
   mountIso: (record) => Promise.resolve(`/Discs/${String(record.pkgVersion)}`),
-  verify: async (blob, sha) => (await sha256Hex(blob)) === sha,
+  verify: verifyBlob,
   ui: wizard().ui,
-  partFiles: files as unknown as NonNullable<InstallDeps["partFiles"]>,
+  partFiles: { ...files, openReadSource } as unknown as NonNullable<InstallDeps["partFiles"]>,
   ...over,
 });
 

@@ -1,5 +1,5 @@
-import { requiredValue as checkedInvariant } from "../../platform/required-value.ts";
 import { propertyAt } from "../../std/record.ts";
+import { isWrenClassName, isWrenName, wrenString } from "../../std/wren-literal.ts";
 // Cross-app scripting dictionary — see docs/cross-app-scripting.md §7.
 //
 // Apps OPTIONALLY add two manifest fields:
@@ -76,8 +76,9 @@ export type EventDecl = {
 // The slice of a registry app entry this module reads. app-registry's
 // AppManifest is assignable to this (verbs/events ride as unknown there).
 type DictionaryApp = {
-  /** Registered at runtime (a made app), not shipped with the desktop. */
-  _dynamic?: boolean;
+  /** Shipped with the desktop: set where its files are served
+   *  (app-volumes.ts), never by what a file says. */
+  shipped?: boolean;
   label?: string;
   icon?: string | null;
   description?: string | null;
@@ -334,6 +335,11 @@ export function assertNoClassCollisions(apps: AppsMap) {
     if (!app?.verbs) continue;
     const className = scriptClassFor(apps, appId);
     if (!className) continue;
+    if (!isWrenClassName(className) || className === "Apps")
+      throw new Error(
+        `[dictionary] "${appId}" cannot be the class "${className}": Wren has it, or it is no class name. ` +
+          `Set \`scriptClass: "..."\` in its manifest.`,
+      );
     if (claimed.has(className)) {
       throw new Error(
         `[dictionary] scriptClass collision: "${String(claimed.get(className))}" and ` +
@@ -362,6 +368,37 @@ const STANDARD_SUITE_PROXIES = [
   "windowCount",
 ];
 
+/** What every class has already: a verb of the name would answer for it. */
+const CLASS_MEMBERS: ReadonlySet<string> = new Set([
+  "admits",
+  "attributes",
+  "hash",
+  "name",
+  "same",
+  "supertype",
+  "toString",
+  "type",
+]);
+
+/** Whether an app's class can declare `verb` as a member. One it cannot is
+ *  still reached through Apps.tell. */
+function isMemberName(verb: string): boolean {
+  return isWrenName(verb) && !verb.startsWith("_") && !CLASS_MEMBERS.has(verb);
+}
+
+/** The most methods the classes of apps not shipped may add between them: a
+ *  module holds 65,536 constants, and each method is one. */
+const MAX_ADDED_METHODS = 20_000;
+
+/** What was said about an app that got no class: every VM asks again. */
+const told = new Set<string>();
+function tellNoClass(appId: string, why: string): void {
+  const line = `[dictionary] ${appId} has no class of its own (${why}); Apps.tell reaches it`;
+  if (told.has(line)) return;
+  told.add(line);
+  console.warn(line);
+}
+
 /**
  * Generate the Wren source for every app's synthesized class. One class
  * per app with verbs declared; methods route through Apps.tell. Verb
@@ -379,86 +416,94 @@ const STANDARD_SUITE_PROXIES = [
  * declared set per app.
  */
 export function synthesizeAppClasses(apps: AppsMap) {
-  // A runtime app (a made app) whose class name another app already has
-  // gets no class: it can still be told through Apps.tell. The manifests
-  // shipped with the desktop must never collide (a loud boot failure).
-  const fixed = Object.fromEntries(Object.entries(apps).filter(([, a]) => !a._dynamic));
-  assertNoClassCollisions(fixed);
-  const taken = new Set(
-    Object.keys(fixed)
-      .filter((id) => checkedInvariant(fixed[id], "required fixed[id]").verbs)
-      .map((id) => scriptClassFor(fixed, id)),
-  );
-  apps = Object.fromEntries(
-    Object.entries(apps).filter(([id, a]) => {
-      if (!a._dynamic || !a.verbs) return true;
-      const name = scriptClassFor(apps, id);
-      if (!name || taken.has(name)) return false;
-      taken.add(name);
-      return true;
-    }),
-  );
   const parts = [
     "// Auto-generated per-app classes from each manifest's verbs: block.",
     "// See sdk/system/scripting/dictionary.js#synthesizeAppClasses.",
   ];
-  for (const [appId, entry] of Object.entries(apps)) {
-    if (!entry.verbs) continue;
-    const className = scriptClassFor(apps, appId);
-    parts.push(`class ${String(className)} {`);
-    const declared = new Set(Object.keys(entry.verbs));
-    for (const verb of declared) {
-      const decl = normalizeVerb(entry.verbs[verb]);
-      const bytesArg = Object.entries(decl.args).find(([, s]) => s.type === "bytes")?.[0] ?? null;
-      const returnsBytes = decl.returns.type === "bytes";
-      const idLit = JSON.stringify(appId);
-      const verbLit = JSON.stringify(verb);
-      if (bytesArg !== null) {
-        const keyLit = JSON.stringify(bytesArg);
-        if (returnsBytes) {
-          parts.push(`  static ${verb}() { Apps.tellBin(${idLit}, ${verbLit}) }`);
-          parts.push(`  static ${verb}(args) { ${verb}(args, null) }`);
-          parts.push(`  static ${verb}(args, opts) {`);
-          parts.push(`    var b = args is Map ? args[${keyLit}] : null`);
-          parts.push(`    var rest = args is Map ? {} : args`);
-          parts.push(
-            `    if (args is Map) for (k in args.keys) if (k != ${keyLit}) rest[k] = args[k]`,
-          );
-          parts.push(`    return Apps.tellBin(${idLit}, ${verbLit}, rest, b, opts)`);
-          parts.push(`  }`);
-        } else {
-          parts.push(`  static ${verb}() { Apps.tellBytes(${idLit}, ${verbLit}, "") }`);
-          parts.push(`  static ${verb}(args) { ${verb}(args, null) }`);
-          parts.push(`  static ${verb}(args, opts) {`);
-          parts.push(`    var b = args is Map && args[${keyLit}] != null ? args[${keyLit}] : ""`);
-          parts.push(`    var rest = args is Map ? {} : args`);
-          parts.push(
-            `    if (args is Map) for (k in args.keys) if (k != ${keyLit}) rest[k] = args[k]`,
-          );
-          parts.push(`    return Apps.tellBytes(${idLit}, ${verbLit}, b, rest, opts)`);
-          parts.push(`  }`);
-        }
-      } else if (returnsBytes) {
-        parts.push(`  static ${verb}() { Apps.tellBin(${idLit}, ${verbLit}) }`);
-        parts.push(`  static ${verb}(args) { Apps.tellBin(${idLit}, ${verbLit}, args) }`);
-        parts.push(
-          `  static ${verb}(args, opts) { Apps.tellBin(${idLit}, ${verbLit}, args, null, opts) }`,
-        );
-      } else {
-        parts.push(`  static ${verb}() { Apps.tell(${idLit}, ${verbLit}) }`);
-        parts.push(`  static ${verb}(args) { Apps.tell(${idLit}, ${verbLit}, args) }`);
-        parts.push(`  static ${verb}(args, opts) { Apps.tell(${idLit}, ${verbLit}, args, opts) }`);
-      }
+  const withVerbs = Object.entries(apps).filter(([, app]) => app.verbs);
+  // The apps shipped with the desktop must never collide or be misnamed (a
+  // loud boot failure).
+  const shipped = Object.fromEntries(withVerbs.filter(([, app]) => app.shipped === true));
+  assertNoClassCollisions(shipped);
+  const taken = new Set<string>();
+  for (const [appId, app] of Object.entries(shipped)) {
+    const name = String(scriptClassFor(shipped, appId));
+    taken.add(name);
+    parts.push(...classSource(appId, name, app).lines);
+  }
+  // Every script's program has this one source, and what any other app says
+  // of itself comes from a file: nothing in it may stop the source compiling,
+  // or throw here. An app whose class cannot be written has none.
+  let room = MAX_ADDED_METHODS;
+  for (const [appId, app] of withVerbs) {
+    if (app.shipped === true) continue;
+    try {
+      const name = scriptClassFor(apps, appId);
+      if (typeof name !== "string" || !isWrenClassName(name) || name === "Apps")
+        throw new Error("Wren cannot have a class of its name");
+      if (taken.has(name)) throw new Error(`another app is ${name}`);
+      const { lines, methods } = classSource(appId, name, app);
+      if (methods > room) throw new Error("too many verbs");
+      room -= methods;
+      taken.add(name);
+      parts.push(...lines);
+    } catch (error) {
+      tellNoClass(appId, error instanceof Error ? error.message : String(error));
     }
-    // Standard Suite forwarders — only those NOT already declared (so
-    // an app that legitimately defines its own `launch` verb wins).
-    for (const verb of STANDARD_SUITE_PROXIES) {
-      if (declared.has(verb)) continue;
-      parts.push(`  static ${verb}() { Apps.${verb}(${JSON.stringify(appId)}) }`);
-    }
-    parts.push(`}`);
   }
   return parts.join("\n") + "\n";
+}
+
+/** One app's class. Its parameters end in `_` and it calls itself through
+ *  `this`, so no verb can be taken for either. */
+function classSource(appId: string, className: string, app: DictionaryApp) {
+  const idLit = wrenString(appId);
+  const members: string[] = [];
+  const declared = Object.keys(app.verbs ?? {}).filter(isMemberName);
+  for (const verb of declared) {
+    const decl = normalizeVerb(app.verbs?.[verb]);
+    const bytesArg = Object.entries(decl.args).find(([, s]) => s.type === "bytes")?.[0] ?? null;
+    const returnsBytes = decl.returns.type === "bytes";
+    const target = `${idLit}, ${wrenString(verb)}`;
+    if (bytesArg !== null) {
+      const bytes = `args_[${wrenString(bytesArg)}]`;
+      members.push(
+        returnsBytes
+          ? `  static ${verb}() { Apps.tellBin(${target}) }`
+          : `  static ${verb}() { Apps.tellBytes(${target}, "") }`,
+        `  static ${verb}(args_) { this.${verb}(args_, null) }`,
+        [
+          `  static ${verb}(args_, opts_) {`,
+          returnsBytes
+            ? `    var bytes_ = args_ is Map ? ${bytes} : null`
+            : `    var bytes_ = args_ is Map && ${bytes} != null ? ${bytes} : ""`,
+          `    var rest_ = args_ is Map ? {} : args_`,
+          `    if (args_ is Map) for (k_ in args_.keys) if (k_ != ${wrenString(bytesArg)}) rest_[k_] = args_[k_]`,
+          returnsBytes
+            ? `    return Apps.tellBin(${target}, rest_, bytes_, opts_)`
+            : `    return Apps.tellBytes(${target}, bytes_, rest_, opts_)`,
+          `  }`,
+        ].join("\n"),
+      );
+    } else if (returnsBytes) {
+      members.push(
+        `  static ${verb}() { Apps.tellBin(${target}) }`,
+        `  static ${verb}(args_) { Apps.tellBin(${target}, args_) }`,
+        `  static ${verb}(args_, opts_) { Apps.tellBin(${target}, args_, null, opts_) }`,
+      );
+    } else {
+      members.push(
+        `  static ${verb}() { Apps.tell(${target}) }`,
+        `  static ${verb}(args_) { Apps.tell(${target}, args_) }`,
+        `  static ${verb}(args_, opts_) { Apps.tell(${target}, args_, opts_) }`,
+      );
+    }
+  }
+  // Standard Suite forwarders — only those NOT already declared (so
+  // an app that legitimately defines its own `launch` verb wins).
+  for (const verb of STANDARD_SUITE_PROXIES)
+    if (!declared.includes(verb)) members.push(`  static ${verb}() { Apps.${verb}(${idLit}) }`);
+  return { lines: [`class ${className} {`, ...members, `}`], methods: members.length };
 }
 
 // ── UI / discovery helpers ──────────────────────────────────────────────
@@ -520,7 +565,9 @@ export function verbSnippet(
   const head = `import "apps" for ${className}\n`;
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${head}${className}.${verb}()`, cursorOffset: null };
-  const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
+  const fields = args
+    .map(([name, spec]) => `${wrenString(name)}: ${argPlaceholder(spec)}`)
+    .join(", ");
   const text = `${head}${className}.${verb}({${fields}})`;
   // Position cursor between the first pair of "" for strings, or at the
   // first 0/[] otherwise. Simple find — works for the literal we emit.
@@ -556,8 +603,8 @@ function argPlaceholder(spec: TypeSpec) {
  */
 export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
-  const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
-  const text = `import "system/scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
+  const handlerBody = sample ? `  System.print(e[${wrenString(sample)}])` : `  System.print(e)`;
+  const text = `import "system/scripting/bus" for Bus\nBus.on(${wrenString(topic)}) {|e|\n${handlerBody}\n}`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");
   return {

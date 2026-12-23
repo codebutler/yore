@@ -1,6 +1,6 @@
 // Project file reading and validation; live serialization remains in the model.
 import { Color, normalizeHex } from "../../std/color.ts";
-import { WREN_KEYWORDS } from "./code-model.ts";
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import { checkShortcut } from "./command-shortcut.ts";
 import { commandParents } from "./command-tree.ts";
 import { parentMap, slotNames } from "./control-tree.ts";

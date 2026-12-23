@@ -35,7 +35,7 @@ export function appEntry(row: RegistryRow) {
     icon: row.icon ? { base: row.icon } : null,
     kind: row.kind,
     category: cat,
-    ...(row.manifest ? { appManifest: row.manifest } : {}),
+    ...(row.manifest ? { appManifest: row.manifest, shipped: true } : {}),
   };
 }
 
@@ -99,7 +99,7 @@ export function wpEntry(row: RegistryRow) {
     label: row.label,
     icon: row.icon ? { base: row.icon } : null,
     kind: "wallpaper",
-    ...(row.manifest ? { appManifest: row.manifest } : {}),
+    ...(row.manifest ? { appManifest: row.manifest, shipped: true } : {}),
   };
 }
 
@@ -112,6 +112,6 @@ export function saverEntry(row: RegistryRow) {
     label: row.label,
     icon: row.icon ? { base: row.icon } : null,
     kind: "saver",
-    ...(row.manifest ? { appManifest: row.manifest } : {}),
+    ...(row.manifest ? { appManifest: row.manifest, shipped: true } : {}),
   };
 }

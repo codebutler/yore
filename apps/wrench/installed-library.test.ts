@@ -50,6 +50,9 @@ test("an installed card game keeps the library its @libraries/ import names", as
       "Hearts",
       "/Apps",
       "hearts-example",
+      undefined,
+      false,
+      () => Promise.resolve(),
     )();
     expect(Object.keys(program.libraries ?? {})).toEqual([library]);
   } finally {

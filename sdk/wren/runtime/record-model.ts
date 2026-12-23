@@ -9,6 +9,7 @@ import { defined as checkedInvariant } from "../invariants.ts";
 
 import type { LangClass, LangMember, Type } from "../language/types.ts";
 import { parseType } from "../typing/parse.ts";
+import { wrenString } from "./wren-literal.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
 import type { YamlRecord } from "./project-yaml.ts";
 
@@ -129,10 +130,6 @@ export function recordNameShape(name: string): string | null {
   if (name.endsWith("Data"))
     return `${name} ends in Data, which is how a Record's plain shape is named (${name.slice(0, -4)}Data); pick another name.`;
   return null;
-}
-
-function wrenString(text: string): string {
-  return JSON.stringify(text);
 }
 
 /** The Wren the prelude compiles for one Record: its T9 record, then its

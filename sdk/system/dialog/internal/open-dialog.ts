@@ -67,6 +67,7 @@ export function openDialog({
   initialFocus = null,
   signal = null,
   modal = true,
+  defaultButton = true,
 }: {
   title?: string;
   message?: string;
@@ -85,6 +86,9 @@ export function openDialog({
   initialFocus?: WidgetNode | null;
   signal?: AbortSignal | null;
   modal?: boolean;
+  /** False: no button answers Enter, has the focus or looks chosen when the
+   *  dialog opens, for a question whose OK gives something away. */
+  defaultButton?: boolean;
 }) {
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
@@ -189,8 +193,8 @@ export function openDialog({
         }
 
         const okBtn = new Button(okLabel || "OK")
-          .dialog({ primary: true, mobile })
-          .defaultButton(!floating);
+          .dialog({ primary: defaultButton, mobile })
+          .defaultButton(defaultButton && !floating);
         okBtn.onClick(() => {
           closeWith(okValue);
         });

@@ -89,3 +89,34 @@ test("a visitor, who proves nothing here, is noted under nobody's name or key", 
   expect(recent.every(({ key }) => key === "")).toBe(true);
   setServingEnabled(false);
 });
+
+test("a page whose script machine ends gives an error, not half a page", async () => {
+  registerPageVmFactory(() =>
+    Promise.resolve({
+      interpret: () => Promise.reject(new Error("It took too long")),
+      dispose: () => Promise.resolve(),
+    }),
+  );
+  setServingEnabled(true);
+  expect(await ask("/script.md", SELF)).toMatchObject({
+    error: "ERENDER",
+    why: "It took too long",
+  });
+  setServingEnabled(false);
+});
+
+test("a visitor who asks for much at once is told to come back, others are not", async () => {
+  let go = () => {};
+  const gone = new Promise<void>((resolve) => (go = resolve));
+  registerPageVmFactory(() =>
+    Promise.resolve({ interpret: () => gone, dispose: () => Promise.resolve() }),
+  );
+  setServingEnabled(true);
+  const waiting = [1, 2, 3, 4].map(() => ask("/script.md", "greedy"));
+  expect((await ask("/index.md", "greedy")).error).toBe("EBUSY");
+  expect((await ask("/index.md", "patient")).ok).toBe(true);
+  go();
+  await Promise.all(waiting);
+  expect((await ask("/index.md", "greedy")).ok).toBe(true);
+  setServingEnabled(false);
+});

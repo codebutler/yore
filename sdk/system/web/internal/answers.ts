@@ -46,6 +46,7 @@ const PAGE_ERRORS: Record<string, { status: number; body: string }> = {
   EOLD: { status: 503, body: SITE_OLD },
   EUNPROVEN: { status: 503, body: SITE_UNPROVEN },
   EDISABLED: { status: 503, body: "This site is switched off." },
+  EBUSY: { status: 503, body: "This site is busy. Try again in a moment." },
   EAUTH: { status: 403, body: "This site did not accept the form's signature." },
 };
 

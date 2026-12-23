@@ -37,6 +37,13 @@ import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { postDebug, verifyPost, type PostSignature } from "../post-signature.ts";
 import { kvGet } from "../storage.ts";
+import { throughLink } from "../../files/links.ts";
+import { webSiteTransport } from "./transport.ts";
+
+/** How many requests of one visitor, and of all, are answered at a time. The
+ *  others are told to come back: pages with scripts are made one by one. */
+const VISITOR_REQUESTS = 4;
+const ALL_REQUESTS = 32;
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -92,9 +99,28 @@ export function stop() {
   stopHostRendezvous();
 }
 
-/** Run a local request directly without going through the lobby room. */
+/** Run a local request directly without going through the lobby room: here, or
+ *  in the process that serves the site. */
 export function serveLocal(payload: WebReqPayload | null | undefined): Promise<WebResp> {
-  return serve(payload);
+  return webSiteTransport()?.serve(payload) ?? serve(payload);
+}
+
+/** The visitors who wait for an answer, once for each request. */
+const waiting: string[] = [];
+
+/** `serve` for a visitor, unless they or all of them ask for too much at once. */
+async function serveVisitor(payload: WebReqPayload, peer: string): Promise<WebResp> {
+  if (
+    waiting.length >= ALL_REQUESTS ||
+    waiting.filter((each) => each === peer).length >= VISITOR_REQUESTS
+  )
+    return { ok: false, error: "EBUSY" };
+  waiting.push(peer);
+  try {
+    return await serve(payload);
+  } finally {
+    waiting.splice(waiting.indexOf(peer), 1);
+  }
 }
 
 // Core request logic — returns a response object. Shared by the wire
@@ -173,7 +199,7 @@ export async function handleRequestOn(
   const t0 = performance.now();
   let resp: WebResp;
   try {
-    resp = await serve(payload);
+    resp = await (typeof peerId === "string" ? serveVisitor(payload, peerId) : serve(payload));
   } catch (e) {
     console.warn("[net-web/host] handler threw:", e);
     resp = { ok: false, error: "EINTERNAL" };
@@ -307,6 +333,8 @@ async function servePage(
     }
   }
   if (!rec || !isPage(rec)) return { ok: false, error: "ENOENT" };
+  // What a link leads to was not published.
+  if (await throughLink(full, publicRoot())) return { ok: false, error: "ENOENT" };
 
   const rel = full.slice(publicRoot().length) || "/";
   if (reqCtx.method === "HEAD") {

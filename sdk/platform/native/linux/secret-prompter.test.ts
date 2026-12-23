@@ -3,7 +3,12 @@ import type { DBusCall, DBusConnection, DBusInterface, DBusMatch } from "./dbus/
 import type { DBusMessage } from "./dbus/wire.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 import { beginAgreement, readExchange, unseal, writeExchange } from "./secret-exchange.ts";
-import { serveSecretPrompter, type SecretAnswer, type SecretQuestion } from "./secret-prompter.ts";
+import {
+  serveSecretPrompter,
+  type SecretAnswer,
+  type SecretAsker,
+  type SecretQuestion,
+} from "./secret-prompter.ts";
 import { createTurns } from "./turns.ts";
 
 const settle = () => Bun.sleep(1);
@@ -15,9 +20,6 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
   const heard = new Map<string, (member: string, body: readonly DBusValue[]) => void>();
   const bus = {
     call({ destination = "", path, member, body = [] }: DBusCall) {
-      if (member === "GetNameOwner") return Promise.resolve([":1.7"]);
-      if (member === "GetConnectionUnixProcessID")
-        return Promise.resolve([body[0] === ":1.7" ? 7 : 9]);
       const callback = heard.get(`${destination} ${path}`);
       if (!callback) return Promise.reject(new Error("nobody there"));
       callback(member, body);
@@ -39,6 +41,9 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
   const questions: SecretQuestion[] = [];
   const signals: AbortSignal[] = [];
   const answers: ((answer: SecretAnswer | null) => void)[] = [];
+  const askers = new Map<string, SecretAsker>([
+    [":1.7", { keyring: true, program: "/usr/lib/keeper", process: "7@1" }],
+  ]);
   const turns = createTurns();
   const stop = await serveSecretPrompter(bus, {
     turns,
@@ -47,7 +52,10 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
       signals.push(signal);
       return new Promise((resolve) => answers.push(resolve));
     },
-    programOf: (pid) => Promise.resolve(pid === 7 ? "keeper" : "other"),
+    identify: (sender) =>
+      Promise.resolve(
+        askers.get(sender) ?? { keyring: false, program: "/usr/bin/other", process: "9@1" },
+      ),
     ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
   });
 
@@ -113,7 +121,7 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
     answers.shift()?.(typeof given === "string" ? { password: given, chosen: false } : given);
     await settle();
   };
-  return { program, answer, questions, signals, turns, stop };
+  return { program, answer, askers, questions, signals, turns, stop };
 }
 
 test("a wrong password is asked for again, with what the program says of it", async () => {
@@ -150,7 +158,7 @@ test("a wrong password is asked for again, with what the program says of it", as
       chosen: false,
       continueLabel: "Unlock",
       cancelLabel: "Cancel",
-      asker: { keyring: true, program: "keeper" },
+      asker: { keyring: true, program: "/usr/lib/keeper", process: "7@1" },
     },
     expect.objectContaining({ title: "Unlock Keyring", warning: "It was not right" }),
   ]);
@@ -211,7 +219,7 @@ test("the second waits until the first is done with, and so does everyone's turn
   expect(second.said).toEqual(["ready "]);
   second.ask("password");
   await settle();
-  expect(it.questions[1]?.asker).toEqual({ keyring: false, program: "other" });
+  expect(it.questions[1]?.asker).toMatchObject({ keyring: false, program: "/usr/bin/other" });
   expect(polkit).toBe(false);
   second.stop();
   await settle();
@@ -304,4 +312,46 @@ test("the desktop ending ends its questions", async () => {
   it.stop();
   expect(it.signals[0]?.aborted).toBe(true);
   expect(keyring.said.at(-1)).toBe("PromptDone");
+});
+
+test("a password for the keyring goes to nobody who is not it any more", async () => {
+  for (const now of [
+    { keyring: false, program: "/usr/lib/keeper", process: "7@1" },
+    { keyring: true, program: "/usr/lib/keeper", process: "7@2" },
+  ]) {
+    const it = await prompter();
+    const keyring = it.program();
+    keyring.begin();
+    await settle();
+    keyring.ask("password");
+    await settle();
+    it.askers.set(":1.7", now);
+    await it.answer("secret");
+    expect(keyring.said).toEqual(["ready ", "PromptDone"]);
+  }
+});
+
+test("a caller's words are short lines that hide nothing around them", async () => {
+  const it = await prompter();
+  const other = it.program(":1.9");
+  other.begin();
+  await settle();
+  other.ask("password", {
+    title: "Unlock\nKeyring\u202e",
+    message: `${"\n".repeat(5000)}now`,
+    description: "\n \n".repeat(5000) + "x".repeat(5000),
+    warning: "a\u0007b\u2066c",
+    "choice-label": "y".repeat(500),
+    "continue-label": "_".repeat(3) + "z".repeat(100),
+  });
+  await settle();
+  const [question] = it.questions;
+  if (!question) throw new Error("not asked");
+  const { title, message, description, warning, choice, continueLabel } = question;
+  expect([title, warning]).toEqual(["Unlock Keyring", "a bc"]);
+  // What comes after more blanks than any text has is left out with them.
+  expect(message).toBe("");
+  expect(description).toBe("");
+  expect(choice.length).toBe(81);
+  expect(continueLabel.length).toBeLessThan(26);
 });

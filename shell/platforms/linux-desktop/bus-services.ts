@@ -35,7 +35,7 @@ import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sd
 import { bindSeam } from "../seams.ts";
 import {
   asksForFirstPassword,
-  KEYRING_PROGRAM,
+  identifyAsker,
   startKeyring,
 } from "../../../sdk/platform/native/linux/keyring.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
@@ -69,14 +69,13 @@ async function serveKeyring(
   turns: ReturnType<typeof createTurns>,
 ): Promise<() => void> {
   const isFirst = async ({ asker, kind, choosing }: SecretQuestion) =>
-    asker.keyring &&
-    asker.program === KEYRING_PROGRAM &&
     kind === "password" &&
     !choosing &&
-    (await asksForFirstPassword(bus, data).catch(() => false));
+    (await asksForFirstPassword(bus, data, asker).catch(() => false));
   // Before the keyring starts, which may have to ask at once.
   const stop = await serveSecretPrompter(bus, {
     turns,
+    identify: (sender) => identifyAsker(bus, sender),
     ask: async (question, signal) =>
       askSecret((await isFirst(question)) ? firstPassword(question) : question, signal),
   }).catch((error: unknown) => {

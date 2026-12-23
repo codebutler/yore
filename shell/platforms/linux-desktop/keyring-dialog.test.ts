@@ -9,9 +9,11 @@ test("a new password is the same twice, and none is said to be none", () => {
 });
 
 test("who asks is said as far as it is known", () => {
-  expect(askedBy({ keyring: true, program: "oo7-daemon" })).toBe(
-    "The password keyring asks (oo7-daemon)",
+  const process = "7@1";
+  expect(askedBy({ keyring: true, program: "/usr/lib/oo7-daemon", process })).toBe(
+    "The password keyring asks.",
   );
-  for (const program of ["pinentry-gnome3", ""])
-    expect(askedBy({ keyring: false, program })).toContain("not the password keyring");
+  const other = askedBy({ keyring: false, program: "/home/ada/oo7-daemon\n\n\u202egnp", process });
+  expect(other).toBe("/home/ada/oo7-daemon gnp asks. It is not known to be the password keyring.");
+  expect(askedBy({ keyring: false, program: "", process: "" })).toContain("not known");
 });

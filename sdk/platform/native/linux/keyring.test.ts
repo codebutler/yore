@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DBusCall, DBusConnection } from "./dbus/connection.ts";
 import { Variant } from "./dbus/wire.ts";
-import { asksForFirstPassword, startKeyring } from "./keyring.ts";
+import { asksForFirstPassword, identifyAsker, startKeyring } from "./keyring.ts";
 import { SECRETS } from "./secret-service.ts";
+
+const OO7 = { keyring: true, program: "/usr/lib/oo7-daemon", process: "7@1" };
 
 let data = "";
 beforeEach(() => {
@@ -80,11 +82,32 @@ test("what another keyring kept is not copied unasked", async () => {
 test("the first password of all is told from one that is known", async () => {
   const path = "/org/freedesktop/secrets/collection";
   const fresh = session({ collections: { [`${path}/login`]: true, [`${path}/session`]: false } });
-  expect(await asksForFirstPassword(fresh.bus, data)).toBe(true);
+  expect(await asksForFirstPassword(fresh.bus, data, OO7)).toBe(true);
   const two = session({ collections: { [`${path}/login`]: true, [`${path}/work`]: true } });
-  expect(await asksForFirstPassword(two.bus, data)).toBe(false);
+  expect(await asksForFirstPassword(two.bus, data, OO7)).toBe(false);
   const open = session({ collections: { [`${path}/login`]: false, [`${path}/work`]: true } });
-  expect(await asksForFirstPassword(open.bus, data)).toBe(false);
+  expect(await asksForFirstPassword(open.bus, data, OO7)).toBe(false);
+  for (const other of [
+    { ...OO7, keyring: false },
+    { ...OO7, program: "/usr/bin/gnome-keyring-daemon" },
+  ])
+    expect(await asksForFirstPassword(fresh.bus, data, other)).toBe(false);
   put("keyrings/v1/login.keyring");
-  expect(await asksForFirstPassword(fresh.bus, data)).toBe(false);
+  expect(await asksForFirstPassword(fresh.bus, data, OO7)).toBe(false);
+});
+
+test("a program that has the keyring's names is not the keyring", async () => {
+  const bus = {
+    call: ({ member }: DBusCall) => Promise.resolve([member === "GetNameOwner" ? ":1.7" : 7]),
+  } as unknown as DBusConnection;
+  // A file of the user's own, by the name of the real one.
+  put("oo7-daemon");
+  put("proc/7/stat");
+  writeFileSync(join(data, "proc/7/stat"), `7 (oo7) S${" 0".repeat(18)} 42 0`);
+  symlinkSync(join(data, "oo7-daemon"), join(data, "proc/7/exe"));
+  expect(await identifyAsker(bus, ":1.7", join(data, "proc"))).toEqual({
+    keyring: false,
+    program: join(data, "oo7-daemon"),
+    process: "7@42",
+  });
 });

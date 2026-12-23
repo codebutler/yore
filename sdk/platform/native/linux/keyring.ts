@@ -9,12 +9,17 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DBusConnection } from "./dbus/connection.ts";
+import { busPeer } from "./bus-peer.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
+import type { SecretAsker } from "./secret-prompter.ts";
 import { SECRETS, SECRETS_PATH } from "./secret-service.ts";
 
 const BUS = "org.freedesktop.DBus";
 const UNIT = "oo7-daemon.service";
-export const KEYRING_PROGRAM = "oo7-daemon";
+const OO7 = "/usr/lib/oo7-daemon";
+/** The keyrings that ask through a prompter, by their whole paths: a program
+ *  can have any name, and only root puts one there. */
+const KEEPERS: ReadonlySet<string> = new Set([OO7, "/usr/bin/gnome-keyring-daemon"]);
 const LOGIN = `${SECRETS_PATH}/collection/login`;
 
 const named = (folder: string, ending: string) => {
@@ -36,26 +41,49 @@ export function othersKeyrings(data: string): string[] {
   ].filter((file) => !existsSync(`${file}.migrated`));
 }
 
+/** Who asks for a password: the keyring is the one that answers for the
+ *  session's passwords on the bus and is the file a package installed. */
+export async function identifyAsker(
+  bus: DBusConnection,
+  sender: string,
+  proc?: string,
+): Promise<SecretAsker> {
+  const peer = await busPeer(bus, sender, proc);
+  // After the process, which has to have been there to have the name.
+  const owner = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
+  return {
+    keyring: peer !== null && peer.installed && KEEPERS.has(peer.program) && owner === sender,
+    program: peer?.program ?? "",
+    process: peer?.process ?? "",
+  };
+}
+
+const askBus = async (
+  bus: DBusConnection,
+  member: string,
+  signature = "",
+  body: readonly string[] = [],
+) =>
+  (
+    await bus.call({
+      destination: BUS,
+      path: "/org/freedesktop/DBus",
+      interface: BUS,
+      member,
+      signature,
+      body,
+    })
+  )[0];
+
 /** Has oo7 started, unless passwords are kept here some other way. Says what
  *  became of it. */
 export async function startKeyring(
   bus: DBusConnection,
   data: string,
 ): Promise<"started" | "running" | "another" | { readonly others: readonly string[] }> {
-  const ask = async (member: string, signature = "", body: readonly string[] = []) =>
-    (
-      await bus.call({
-        destination: BUS,
-        path: "/org/freedesktop/DBus",
-        interface: BUS,
-        member,
-        signature,
-        body,
-      })
-    )[0];
-  if ((await ask("NameHasOwner", "s", [SECRETS])) === true) return "running";
+  if ((await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true) return "running";
   // The bus starts it for the first program that asks.
-  if (list(await ask("ListActivatableNames")).includes(SECRETS)) return "another";
+  if (list(await askBus(bus, "ListActivatableNames")).includes(SECRETS)) return "another";
   const others = othersKeyrings(data);
   if (others.length) return { others };
   await bus.call({
@@ -69,9 +97,15 @@ export async function startKeyring(
   return "started";
 }
 
-/** Whether oo7 asks for the password of a login keyring that never had one:
- *  it says "unlock", takes whatever comes, and keeps it from then on. */
-export async function asksForFirstPassword(bus: DBusConnection, data: string): Promise<boolean> {
+/** Whether `asker` is oo7 asking for the password of a login keyring that
+ *  never had one: it says "unlock", takes whatever comes, and keeps it from
+ *  then on. */
+export async function asksForFirstPassword(
+  bus: DBusConnection,
+  data: string,
+  asker: SecretAsker,
+): Promise<boolean> {
+  if (!asker.keyring || asker.program !== OO7) return false;
   if (existsSync(join(data, "keyrings/v1/login.keyring"))) return false;
   const service = await readProperties(
     bus,

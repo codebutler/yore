@@ -7,34 +7,33 @@
 // (that password was wrong) until it stops. The answer goes to the program
 // that asked alone, and the password in it is sealed (secret-exchange.ts).
 // What GNOME's own does is in gcr's gcr-system-prompter.c.
-import { readlink } from "node:fs/promises";
-import { basename } from "node:path";
 import { DBusError, type DBusConnection, type DBusInterface } from "./dbus/connection.ts";
 import { text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
-import { senderPid } from "./desktop-bus.ts";
+import { plainText } from "./plain-text.ts";
 import { beginAgreement, readExchange, seal, writeExchange } from "./secret-exchange.ts";
 import type { Turns } from "./turns.ts";
 
 const PROMPTER = "org.gnome.keyring.SystemPrompter";
 const PATH = "/org/gnome/keyring/Prompter";
 const INTERFACE = "org.gnome.keyring.internal.Prompter";
-const SECRETS = "org.freedesktop.secrets";
 const BUS = "org.freedesktop.DBus";
 /** How long a caller whose turn it is may ask nothing: the others wait. */
 const IDLE_MS = 30_000;
 
-/** Who asks, as the bus and the kernel know it. */
+/** Who asks, by what it cannot say of itself (keyring.ts). */
 export interface SecretAsker {
-  /** It is the one that keeps the passwords of this session. */
+  /** It is known to be the one that keeps the passwords of this session. */
   readonly keyring: boolean;
-  /** Its program's file name; "" when that cannot be read. */
+  /** The whole path of its program; "" when that cannot be read. */
   readonly program: string;
+  /** The process: another one is another asker. */
+  readonly process: string;
 }
 
 export interface SecretQuestion {
   readonly kind: "password" | "confirm";
-  /** In the caller's words, all of it. */
+  /** The caller's words, each one short line (plain-text.ts). */
   readonly title: string;
   readonly message: string;
   readonly description: string;
@@ -59,9 +58,9 @@ export interface SecretPrompterOptions {
   readonly turns: Turns;
   /** Asks the user; null when they say no. */
   ask(question: SecretQuestion, signal: AbortSignal): Promise<SecretAnswer | null>;
+  /** Who the bus name `sender` is. */
+  identify(sender: string): Promise<SecretAsker>;
   readonly idleMs?: number;
-  /** The program of a process. */
-  readonly programOf?: (pid: number) => Promise<string>;
 }
 
 interface Caller {
@@ -83,21 +82,9 @@ function bare(value: DBusValue): DBusValue {
   return held;
 }
 
-/** At most `most` characters: what a dialog can show. */
-const short = (value: DBusValue | undefined, most: number) => {
-  const all = Array.from(text(value).trim());
-  return all.length > most ? `${all.slice(0, most).join("")}…` : all.join("");
-};
+const plain = (value: DBusValue | undefined, most: number) => plainText(text(value), most);
 /** A button's name without the mark of its key ("_Unlock"). */
-const label = (value: DBusValue | undefined) => short(value, 40).replace(/_(.)/g, "$1");
-
-const programOfProcess = async (pid: number) => {
-  try {
-    return basename(await readlink(`/proc/${String(pid)}/exe`)).replace(/ \(deleted\)$/, "");
-  } catch {
-    return "";
-  }
-};
+const label = (value: DBusValue | undefined) => plain(value, 24).replace(/_(.)/g, "$1");
 
 /** Answers for the keyring until the returned function runs. Throws when
  *  another prompter does already. */
@@ -106,7 +93,7 @@ export async function serveSecretPrompter(
   options: SecretPrompterOptions,
 ): Promise<() => void> {
   const callers = new Map<string, Caller>();
-  const { idleMs = IDLE_MS, programOf = programOfProcess } = options;
+  const { idleMs = IDLE_MS } = options;
 
   const tell = (
     { sender, path }: Caller,
@@ -150,47 +137,36 @@ export async function serveSecretPrompter(
     if (say) tell(caller, "PromptDone").catch(() => {});
   };
 
-  const askerOf = async (sender: string): Promise<SecretAsker> => {
-    const [owner, program] = await Promise.all([
-      bus
-        .call({
-          destination: BUS,
-          path: "/org/freedesktop/DBus",
-          interface: BUS,
-          member: "GetNameOwner",
-          signature: "s",
-          body: [SECRETS],
-        })
-        .then(
-          ([name]) => text(name),
-          () => "",
-        ),
-      senderPid(bus, sender).then(programOf, () => ""),
-    ]);
-    return { keyring: owner === sender, program };
-  };
-
   /** One question, to its answer. */
   const perform = async (caller: Caller, kind: SecretQuestion["kind"], theirs: Uint8Array) => {
     const at = (name: string) => caller.properties.get(name);
-    const choice = short(at("choice-label"), 200);
+    const choice = plain(at("choice-label"), 80);
+    const asker = await options.identify(caller.sender);
     const answer = await options.ask(
       {
         kind,
-        title: short(at("title"), 80),
-        message: short(at("message"), 300),
-        description: short(at("description"), 1000),
-        warning: short(at("warning"), 300),
+        title: plain(at("title"), 60),
+        message: plain(at("message"), 300),
+        description: plain(at("description"), 1000),
+        warning: plain(at("warning"), 300),
         choosing: kind === "password" && at("password-new") === true,
         choice,
         chosen: at("choice-chosen") === true,
         continueLabel: label(at("continue-label")),
         cancelLabel: label(at("cancel-label")),
-        asker: await askerOf(caller.sender),
+        asker,
       },
       caller.ended.signal,
     );
     if (caller.ended.signal.aborted) return;
+    // The user answered whom the dialog named. A process number can pass from
+    // one program to another, so the answer goes to nobody who is not it now.
+    if (answer && asker.keyring) {
+      const now = await options.identify(caller.sender);
+      if (!now.keyring || now.process !== asker.process)
+        throw new Error("it was not the keyring any more that asked");
+      if (caller.ended.signal.aborted) return;
+    }
     const changed = new Map<DBusValue, DBusValue>();
     if (answer && choice) {
       caller.properties.set("choice-chosen", answer.chosen);
@@ -199,10 +175,10 @@ export async function serveSecretPrompter(
     }
     let exchange = writeExchange(caller.agreement.publicKey);
     if (answer && kind === "password") {
-      const plain = new TextEncoder().encode(answer.password);
+      const password = new TextEncoder().encode(answer.password);
       const key = caller.agreement.agree(theirs);
-      exchange = writeExchange(caller.agreement.publicKey, seal(key, plain));
-      plain.fill(0);
+      exchange = writeExchange(caller.agreement.publicKey, seal(key, password));
+      password.fill(0);
       key.fill(0);
     }
     ready(caller, answer ? "yes" : "no", changed, exchange);
@@ -268,7 +244,7 @@ export async function serveSecretPrompter(
         clearTimeout(caller.idle);
         perform(caller, kind, theirs.publicKey).catch((error: unknown) => {
           if (caller.ended.signal.aborted) return;
-          console.error("[keyring] the question could not be asked:", error);
+          console.error("[keyring] the question got no answer:", String(error));
           stop(caller, true);
         });
         return undefined;

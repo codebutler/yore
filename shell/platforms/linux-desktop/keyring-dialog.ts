@@ -1,29 +1,24 @@
 // The keyring's questions (secret-prompter.ts) as Yore's dialogs: a password
 // to unlock it, a new one, and a yes or no. What they say is the caller's;
-// who the caller is, is not, and stands below.
-import {
-  Box,
-  Checkbox,
-  dangerColor,
-  foregroundColor,
-  Input,
-  Text,
-} from "../../../sdk/gui/toolkit.ts";
+// who the caller is, is not, and stands above.
+import { Box, Checkbox, dangerColor, Input, Text } from "../../../sdk/gui/toolkit.ts";
 import type {
   SecretAnswer,
   SecretAsker,
   SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
+import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
+
+/** Of the caller's words, in pixels; more of them scrolls. */
+const WORDS_HEIGHT = 150;
 
 /** What is known of who asks. The program that made the keyring ask is not:
  *  the bus does not say, and it could say anything itself. */
 export function askedBy({ keyring, program }: SecretAsker): string {
-  if (keyring)
-    return program ? `The password keyring asks (${program})` : "The password keyring asks";
-  return program
-    ? `The program “${program}” asks, not the password keyring`
-    : "A program that is not known asks, not the password keyring";
+  if (keyring) return "The password keyring asks.";
+  const who = plainText(program, 120) || "A program that is not known";
+  return `${who} asks. It is not known to be the password keyring.`;
 }
 
 /** What is wrong with a new password, or worth saying once; "" goes on. */
@@ -62,13 +57,17 @@ export async function askSecret(
             input: new Input().type("password").ariaLabel(name).wFull(),
           }));
     const body = new Box().flexCol().gap(8).w(340);
-    const say = (text: string, style: "bold" | "body" = "body") => {
-      const said = new Text(text).style(style);
-      if (text) body.child(said);
-      return said;
-    };
-    say(question.message, "bold");
-    say(question.description);
+    // The desktop's own words come first. The caller's, however long, are in a
+    // box of their own: they push neither these nor the buttons away.
+    body.child(new Text(askedBy(question.asker)));
+    const words = new Box().flexCol().gap(8).maxH(WORDS_HEIGHT).scrollY();
+    for (const [text, style] of [
+      [question.message, "bold"],
+      [question.description, "body"],
+    ] as const)
+      if (text) words.child(new Text(text).style(style));
+    if (question.warning) words.child(new Text(question.warning).foreground(dangerColor()));
+    body.child(words);
     for (const { name, input } of fields) {
       if (fields.length > 1) body.child(new Text(name).style("caption"));
       body.child(input);
@@ -87,10 +86,12 @@ export async function askSecret(
           chosen = on;
         }),
       );
-    say(problem || question.warning).foreground(dangerColor());
-    body.child(new Text(askedBy(question.asker)).size(12).foreground(foregroundColor(0.5)));
+    if (problem) body.child(new Text(problem).foreground(dangerColor()));
     const dialog = customDialog({
-      title: question.title || "Password Keyring",
+      // Another program's own title could be the keyring's.
+      title: question.asker.keyring
+        ? question.title || "Password Keyring"
+        : `A Program ${question.kind === "confirm" ? "Has a Question" : "Asks for a Password"}`,
       body,
       okLabel: question.continueLabel || "OK",
       cancelLabel: question.cancelLabel || "Cancel",

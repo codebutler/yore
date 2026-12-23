@@ -2,8 +2,9 @@
 
 `createVM({ thread: "worker", stdlib, methods, binMethods, write, onError })`
 returns the same `{ id, interpret(source), dispose() }` handle as the default
-`thread: "main"` backend. Scribe, droplets and the pages of a web site
-(`sdk/wren/page-vm.ts`) explicitly select workers. Slide and Buzz remain on main.
+`thread: "main"` backend. Scribe, droplets, Slide's button scripts and the pages
+of a web site (`sdk/wren/page-vm.ts`) explicitly select workers. Buzz remains on
+main.
 
 ## Why ASYNCIFY + messages
 
@@ -246,7 +247,7 @@ to unchanged assets because a full reference worktree exceeded available disk.
 
 Follow-ups/limits:
 
-- Slide and Buzz retain main-thread execution, shared scheduling and its
+- Buzz retains main-thread execution, shared scheduling and its
   freeze risk. Droplets moved to workers with the watchdog (W3).
 - A page of a web site has a worker VM per request, made and ended with it. Any
   visitor can have its scripts run and nobody sits in front of them, so it has a

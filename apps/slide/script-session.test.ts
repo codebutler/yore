@@ -1,5 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { required } from "../../sdk/std/testing/required.ts";
+import * as dialogs from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { createVM } from "../../sdk/wren/index.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 import { createScriptSession, type ScriptSessionVm, type ScriptVmFactory } from "./script.ts";
 
@@ -163,3 +166,62 @@ test("failed prelude setup disposes its VM and retains both setup and cleanup er
   expect(failures.at(1)).toBe(cleanup);
   expect(disposed).toBe(1);
 });
+
+/** The real VM in its worker, asked about after `budgetMs`. */
+const quick =
+  (budgetMs: number): ScriptVmFactory =>
+  (options) =>
+    createVM({
+      ...options,
+      ...(options?.watchdog ? { watchdog: { ...options.watchdog, budgetMs } } : {}),
+    });
+
+test("a looping script is asked about on its own stack and ended there, and another stack goes on", async () => {
+  const stack = { name: "the stack" } as unknown as Window;
+  const asked = Promise.withResolvers<dialogs.MessageDialogOptions | undefined>();
+  const answer = Promise.withResolvers<boolean>();
+  const question = spyOn(dialogs, "confirmDialog").mockImplementation((_message, options) => {
+    asked.resolve(options);
+    return answer.promise;
+  });
+  const moves: string[] = [];
+  const goTo = (name: string) => (index: number) => moves.push(`${name} ${String(index)}`);
+  const one = createScriptSession(
+    { go: goTo("one"), count: 9, current: () => 0, parent: () => stack },
+    quick(150),
+  );
+  const other = createScriptSession({ go: goTo("other"), count: 9, current: () => 0 }, quick(9e6));
+  try {
+    await one.run('G["kept"] = 5');
+    const looping = one.run("while (true) {}");
+    const waiting = one.run("Slide.go(9)");
+    expect((await asked.promise)?.parent).toBe(stack);
+    await other.run("Slide.go(2)");
+    expect(moves).toEqual(["other 1"]);
+    answer.resolve(true);
+    // The click that waited behind it goes with it.
+    await Promise.all([looping, waiting]);
+    expect(moves).toEqual(["other 1"]);
+    await one.run('Slide.go(G["kept"])');
+    expect(moves).toEqual(["other 1", "one 4"]);
+    expect(question).toHaveBeenCalledTimes(1);
+  } finally {
+    question.mockRestore();
+    await Promise.all([one.dispose(), other.dispose()]);
+  }
+}, 20_000);
+
+test("a script that loops when its stack stops playing is ended without a question", async () => {
+  const question = spyOn(dialogs, "confirmDialog");
+  const session = createScriptSession(api(), quick(1000));
+  try {
+    await session.run('G["ready"] = true');
+    const looping = session.run("while (true) {}");
+    await Bun.sleep(50);
+    await required(session.dispose(), "a session with a script to end");
+    await looping;
+    expect(question).not.toHaveBeenCalled();
+  } finally {
+    question.mockRestore();
+  }
+}, 20_000);

@@ -45,6 +45,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.fetch(a.url, {
         ...((r) => ({ ...compact(r) }))(a.options),
         signal: c.signal,
+        program: c.program,
       });
       return wrapHttpResponse.wrap(r);
     },
@@ -52,6 +53,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.upload(a.url, new Uint8Array(a.body), {
         ...((r) => ({ ...compact(r) }))(a.options),
         signal: c.signal,
+        program: c.program,
       });
       return wrapHttpResponse.wrap(r);
     },

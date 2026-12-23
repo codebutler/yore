@@ -120,7 +120,7 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => [rwShare, roShare]),
       getHostname: () => fixturePromise(() => "Studio Mac"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
       proof,
     });
 
@@ -135,14 +135,16 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => laptopShares),
       getHostname: () => fixturePromise(() => "Travel Laptop"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
       proof,
     });
 
     try {
       bus[0]?.onJoin?.("peer-laptop");
       bus[1]?.onJoin?.("peer-studio");
-      await Bun.sleep(25);
+      // Each hello is signed and checked first, however long a busy machine takes.
+      const deadline = performance.now() + 4000;
+      while (laptop.listDevices().length === 0 && performance.now() < deadline) await Bun.sleep(5);
 
       const discoveredOnLaptop = laptop.listDevices();
       expect(discoveredOnLaptop).toHaveLength(1);

@@ -86,7 +86,12 @@ import {
 } from "../../sdk/system/apps/installed-paths.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
-import { noteAppMade, noteScriptEdited, type AppsRegistry } from "../../sdk/system/scripting.ts";
+import {
+  noteAppMade,
+  noteScriptEdited,
+  wasWrittenHere,
+  type AppsRegistry,
+} from "../../sdk/system/scripting.ts";
 import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../sdk/wren/language/desktop.ts";
 import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
@@ -2215,6 +2220,12 @@ export function create() {
     entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
+    // What was written here so far is noted with the save (script-run.ts).
+    void flushSave(entry);
+    // A peer's window runs the host's project: that text is asked about, and
+    // not a name that anybody can give it.
+    const running = { text: entry.store.serialize(), libraries: entry.libraries };
+    const source = { ...running, own: wasWrittenHere(running), edited: !entry.isPeer };
     const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
     const title = projectTitle(snapshot, entry.path);
     // The run's marks are lines of this snapshot's files.
@@ -2280,6 +2291,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        source,
         file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,

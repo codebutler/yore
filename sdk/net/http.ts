@@ -9,7 +9,9 @@
  *
  * A request reaches what a TypeScript app's `fetch` reaches: the desktop's
  * own files by relative path (`img/icons/manifest.json`), and another origin
- * when that server allows cross-origin reads (CORS). A request a server
+ * when that server allows cross-origin reads (CORS). For another site the user
+ * is asked once whether the program may use the network; when they said no, the
+ * call fails with an error. A request a server
  * refuses, or a network failure, is an error; a reply with an error status
  * (404, 500) is a response whose `ok` is false. A request still running when
  * the program ends is cancelled.
@@ -26,6 +28,9 @@
  */
 
 import type { JsonValue } from "../std/json-value.ts";
+import { isWebAddress } from "../platform/web-address.ts";
+import type { Program } from "../system/program/internal/program.ts";
+import { checkMayUseNetwork } from "../system/scripting/internal/program-network.ts";
 
 /** How to make a request: its method and headers. */
 export interface RequestOptions {
@@ -35,6 +40,9 @@ export interface RequestOptions {
   readonly headers?: Readonly<Record<string, string>>;
   /** Cancels the request when aborted (its owner ended). */
   readonly signal?: AbortSignal;
+  /** The program asking (the caller supplies it): the user is asked once
+   *  whether it may use the network. */
+  readonly program?: Program;
 }
 
 /** How `fetch` makes a request: its method, headers and a text body. */
@@ -151,20 +159,27 @@ function resolveUrl(url: string): string {
   return url;
 }
 
-function request(
+async function request(
   url: string,
   body: BodyInit | undefined,
   method: string,
   options: RequestOptions,
 ): Promise<HttpResponse> {
-  return globalThis
-    .fetch(resolveUrl(url), {
-      method: options.method ?? method,
-      ...(options.headers ? { headers: { ...options.headers } } : {}),
-      ...(body !== undefined ? { body } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-    })
-    .then(response);
+  const address = resolveUrl(url);
+  const init: RequestInit = {
+    method: options.method ?? method,
+    ...(options.headers ? { headers: { ...options.headers } } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  };
+  if (!isWebAddress(address)) {
+    // Yore's own address may still send the request on to another.
+    const reply = await globalThis.fetch(address, { ...init, redirect: "manual" });
+    const sentOn = reply.type === "opaqueredirect" || (reply.status >= 301 && reply.status <= 308);
+    if (!sentOn || reply.status === 304) return response(reply);
+  }
+  await checkMayUseNetwork(options.program);
+  return response(await globalThis.fetch(address, init));
 }
 
 /**

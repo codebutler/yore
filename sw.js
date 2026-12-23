@@ -57,6 +57,10 @@ function withIsolationHeaders(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+// The one path that fetches what is elsewhere. What decides whether an address
+// is on the web knows it (sdk/platform/web-address.ts), so no other does.
+const MEDIA_PROXY = new URL("./media-proxy", self.location.href).pathname;
+
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
 // What media may be loaded as: read with fetch(), shown or played. Never a
 // page, a frame, a script, a style or anything else.
@@ -149,7 +153,7 @@ self.addEventListener("fetch", (event) => {
   if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
 
   const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
-  const proxied = url.pathname.endsWith("media-proxy");
+  const proxied = url.pathname === MEDIA_PROXY;
   if ((mediaMatch || proxied) && !MEDIA_USES.has(req.destination)) {
     event.respondWith(new Response("not media", { status: 403 }));
     return;

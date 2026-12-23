@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Notice } from "../status/Notice.ts";
 import { WebViewFormEvent } from "./WebViewFormEvent.ts";
 import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
 import { WebViewMessageEvent } from "./WebViewMessageEvent.ts";
@@ -41,6 +42,24 @@ export const WebView = defineClass("WebView", {
     ),
   },
   methods: {
+    pictureBar: method(
+      {},
+      t.handle(Notice),
+      "For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Column.new(page.pictureBar(), page)\npage.document("<img src=\'https://example.com/map.png\'>")\n```',
+      },
+    ),
+    documentFrom: method(
+      { key: t.string, name: t.string },
+      t.void,
+      "Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Column.new(page.pictureBar(), page)\npage.documentFrom("ada", "Ada").document("<img src=\'https://example.com/map.png\'>")\n```',
+      },
+    ),
     source: method(
       { value: t.optional(t.string) },
       t.void,

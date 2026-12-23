@@ -230,3 +230,121 @@ fn menus_open_from_menus_but_not_without_end() {
     program.wire.talk(&mut server);
     assert_eq!(program.wire.refused(), Some((popup, INVALID_POPUP_PARENT)));
 }
+
+impl Program {
+    /// The user types in its window, which a menu may be opened in answer to:
+    /// the menu of `xdg_surface` `parent`, which holds the keyboard. Gives its
+    /// `xdg_surface`, its `xdg_popup` and the server's number of it.
+    fn menu(&mut self, server: &mut Server, parent: u32) -> (u32, u32, u32) {
+        server.state.key(30, true, true);
+        server.state.key(30, false, true);
+        let serial: u32 = server.state.input.back().unwrap().0.into();
+        let (_, xdg) = self.xdg_surface();
+        let popup = self.popup(xdg, parent);
+        self.wire
+            .say(popup, 1, &[Object(self.seat), Number(serial as i32)]);
+        self.wire.talk(server);
+        (xdg, popup, server.state.next_id - 1)
+    }
+
+    fn was_ended(&self, popup: u32) -> bool {
+        self.wire.count(popup, 1) == 1
+    }
+}
+
+/// The number of the surface that hears the keys.
+fn typed_in(server: &Server) -> Option<u32> {
+    let focus = server.state.keyboard.current_focus()?;
+    server.state.id_of(&focus)
+}
+
+#[test]
+fn a_dismissed_menu_does_not_keep_the_keyboard() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, xdg, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    let (menu_xdg, menu, first) = program.menu(&mut server, xdg);
+    assert_eq!(typed_in(&server), Some(first));
+    let (_, submenu, second) = program.menu(&mut server, menu_xdg);
+    assert_eq!(typed_in(&server), Some(second));
+    // A press inside its own program is the program's to answer.
+    server.state.dismiss_popups(window);
+    assert_eq!(typed_in(&server), Some(second));
+    // One elsewhere ends both, whether the program answers or not.
+    server.state.dismiss_popups(0);
+    assert_eq!(typed_in(&server), Some(window));
+    assert!(server.state.grabs.is_empty());
+    program.wire.talk(&mut server);
+    let ended: Vec<u32> = program
+        .wire
+        .heard
+        .iter()
+        .filter(|heard| heard.opcode == 1 && [menu, submenu].contains(&heard.object))
+        .map(|heard| heard.object)
+        .collect();
+    assert_eq!(ended, [submenu, menu]);
+    // It takes them down, and the window is typed in all the same.
+    program.wire.say(submenu, 0, &[]);
+    program.wire.say(menu, 0, &[]);
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(typed_in(&server), Some(window));
+}
+
+#[test]
+fn a_menu_ends_when_another_window_becomes_active() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let mut other = Program::connect(&mut server);
+    let (_, xdg, window) = program.window(&mut server);
+    let (_, _, second) = program.window(&mut server);
+    let (_, _, others) = other.window(&mut server);
+    for next in [Some(others), Some(second), None] {
+        server.state.activate(Some(window));
+        let (_, menu, number) = program.menu(&mut server, xdg);
+        assert_eq!(typed_in(&server), Some(number));
+        // Its own window, said to be active once more, changes nothing.
+        server.state.activate(Some(window));
+        assert_eq!(typed_in(&server), Some(number));
+        server.state.activate(next);
+        assert_eq!(typed_in(&server), next);
+        assert!(server.state.grabs.is_empty());
+        program.wire.talk(&mut server);
+        assert!(program.was_ended(menu));
+    }
+}
+
+#[test]
+fn a_panels_menu_stays_whatever_window_is_active() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, _, window) = program.window(&mut server);
+    let mut panel = Program::connect(&mut server);
+    let shell = panel.wire.bind("zwlr_layer_shell_v1");
+    let (surface, layer) = (panel.surface(), panel.wire.id());
+    panel.wire.say(
+        shell,
+        0,
+        &[
+            Object(layer),
+            Object(surface),
+            Object(0),
+            Number(2),
+            Text("panel"),
+        ],
+    );
+    panel.wire.talk(&mut server);
+    let number = server.state.next_id - 1;
+    server.state.activate(Some(number));
+    // A panel's popup has no parent among windows, and is given one after.
+    let (_, menu, popup) = panel.menu(&mut server, 0);
+    panel.wire.say(layer, 5, &[Object(menu)]);
+    assert!(panel.wire.is_answered(&mut server));
+    server.state.activate(Some(window));
+    assert_eq!(typed_in(&server), Some(popup));
+    // A press on a window ends it like any other.
+    server.state.dismiss_popups(window);
+    assert_eq!(typed_in(&server), Some(window));
+    panel.wire.talk(&mut server);
+    assert!(panel.was_ended(menu));
+}

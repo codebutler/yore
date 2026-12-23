@@ -627,7 +627,42 @@ impl State {
         }
     }
 
+    /// Tells the popups holding the keyboard that `ends` picks that they are
+    /// over, the innermost first. The keyboard leaves them at once: their
+    /// programs may be slow to take them down, or never do.
+    fn end_grabs(&mut self, ends: impl Fn(&Self, u32) -> bool) {
+        let (ended, kept): (Vec<u32>, Vec<u32>) = std::mem::take(&mut self.grabs)
+            .into_iter()
+            .partition(|&id| ends(self, id));
+        self.grabs = kept;
+        for id in ended.into_iter().rev() {
+            if let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role) {
+                popup.send_popup_done();
+            }
+        }
+        self.focus_keyboard();
+    }
+
+    /// The window or panel that popup `id` is opened from, through others or
+    /// not.
+    fn opened_from(&self, mut id: u32) -> u32 {
+        while let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role)
+            && let Some(parent) = popup.get_parent_surface().and_then(|it| self.id_of(&it))
+        {
+            id = parent;
+        }
+        id
+    }
+
+    /// Whether `client` shows a panel: its menus are of no window.
+    fn has_panel(&self, client: u32) -> bool {
+        self.shown
+            .values()
+            .any(|shown| shown.client == client && matches!(shown.role, Role::Layer(_)))
+    }
+
     fn activate(&mut self, id: Option<u32>) {
+        let same = self.active == id;
         self.active = id;
         for (&other, shown) in &self.shown {
             let Role::Toplevel(toplevel) = &shown.role else {
@@ -644,7 +679,13 @@ impl State {
                 toplevel.send_pending_configure();
             }
         }
-        self.focus_keyboard();
+        // A menu of another window would hear what is typed in this one.
+        self.end_grabs(|state, menu| {
+            let client = state.shown.get(&menu).map(|shown| shown.client);
+            !same
+                && Some(state.opened_from(menu)) != id
+                && !client.is_some_and(|client| state.has_panel(client))
+        });
     }
 
     fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
@@ -848,6 +889,9 @@ impl State {
     fn close(&mut self, id: u32) {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
+            Some(Role::Popup(_)) if self.grabs.contains(&id) => {
+                self.end_grabs(|_, menu| menu == id);
+            }
             Some(Role::Popup(popup)) => popup.send_popup_done(),
             Some(Role::Layer(layer)) => layer.send_close(),
             Some(Role::Candidates(_) | Role::Icon) | None => {}
@@ -898,17 +942,7 @@ impl State {
     /// surface `inside` was pressed: it takes down its own.
     fn dismiss_popups(&mut self, inside: u32) {
         let client = self.shown.get(&inside).map(|shown| shown.client);
-        for id in self.grabs.clone().into_iter().rev() {
-            let Some(shown) = self.shown.get(&id) else {
-                continue;
-            };
-            if Some(shown.client) == client {
-                continue;
-            }
-            if let Role::Popup(popup) = &shown.role {
-                popup.send_popup_done();
-            }
-        }
+        self.end_grabs(|state, menu| state.shown.get(&menu).map(|shown| shown.client) != client);
     }
 
     fn set_output(&mut self, width: i32, height: i32, scale: f64) {

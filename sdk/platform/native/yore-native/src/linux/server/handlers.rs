@@ -439,12 +439,8 @@ impl XdgShellHandler for State {
     fn grab(&mut self, surface: PopupSurface, _seat: WlSeat, serial: Serial) {
         if let Some(id) = self.id_of(surface.wl_surface()) {
             let client = self.client_of(surface.wl_surface());
-            let panel = self
-                .shown
-                .values()
-                .any(|shown| shown.client == client && matches!(shown.role, Role::Layer(_)));
             if !self.answers_input(serial, surface.wl_surface())
-                || !(panel || self.is_active_client(client))
+                || !(self.has_panel(client) || self.is_active_client(client))
             {
                 surface.send_popup_done();
                 return;

@@ -37,7 +37,9 @@ The answer is remembered, also for the programs and libraries beside it.
 again, and keeps its drive `C:`.
 
 The programs of the catalog are not asked about as long as they are as they
-came.
+came. A terminal never asks: `wine program.exe` there, or the name of the file
+where Wine is known to the system, runs the program with all your files and a
+drive `C:` that Berrrywine does not know.
 
 ## Installed programs
 

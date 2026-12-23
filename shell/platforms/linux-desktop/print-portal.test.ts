@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryBus } from "../../../sdk/platform/native/linux/dbus/memory-bus.ts";
@@ -11,7 +11,7 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { PrintChoice } from "../../../sdk/platform/printing.ts";
 import type { PrintAnswer, PrintRequest } from "../linux-programs/print-dialog/index.ts";
-import { paperOf, printPortal, readDocument } from "./print-portal.ts";
+import { givenDocument, paperOf, printPortal } from "./print-portal.ts";
 
 const CHOICE: PrintChoice = {
   printer: "laser",
@@ -29,14 +29,19 @@ const words = (held: Record<string, string>) =>
   new Map(Object.entries(held).map(([key, value]) => [key, new Variant("s", value)]));
 
 /** A portal, and the program "org.x.Editor" that prints; `answer` is the user. */
-function setUp(answer: PrintAnswer | null) {
+function setUp(
+  answer: PrintAnswer | null,
+  user: (closed: AbortSignal) => Promise<PrintAnswer | null> = () => Promise.resolve(answer),
+) {
   const asked: PrintRequest[] = [];
   const log: unknown[] = [];
+  /** Files that are there. */
+  const there = new Set<string>();
   const bus = createMemoryBus().connect();
   const { interfaces } = printPortal(bus, {
-    ask(request) {
+    ask(request, _asker, closed) {
       asked.push(request);
-      return Promise.resolve(answer);
+      return user(closed);
     },
     nameOf: (app) => (app === "org.x.Editor" ? "Editor" : "Another program"),
     printing: () => ({
@@ -45,6 +50,7 @@ function setUp(answer: PrintAnswer | null) {
         return Promise.resolve();
       },
     }),
+    exists: (path) => Promise.resolve(there.has(path)),
     save(path, pdf) {
       log.push(["save", path, new TextDecoder().decode(pdf)]);
       return Promise.resolve();
@@ -67,18 +73,20 @@ function setUp(answer: PrintAnswer | null) {
     writeFileSync(join(folder, "a"), text);
     const file = openSync(join(folder, "a"), "r");
     const options = new Map(token === undefined ? [] : [["token", new Variant("u", token)]]);
+    const files = [file];
     try {
       const [code] =
         (await methods["Print"]?.call(["/r/2", app, "", "Print", 0, options], {
-          files: [file],
+          files,
         } as unknown as DBusMessage)) ?? [];
       return code;
     } finally {
-      closeSync(file);
+      // As the connection does with what is left.
+      for (const each of files) closeSync(each);
       rmSync(folder, { recursive: true });
     }
   };
-  return { asked, log, prepare, print };
+  return { asked, log, there, prepare, print };
 }
 
 test("a program makes its pages for what the user chose, and they are printed so", async () => {
@@ -181,22 +189,75 @@ test("what cannot be printed is told to the user", async () => {
   ]);
 });
 
-test("a document is read from where it stands, up to a size, and only from a file", async () => {
+test("a file that came after the question is not replaced", async () => {
+  const pdf = { ...CHOICE, printer: null, pages: null };
+  const { log, there, prepare, print } = setUp({ choice: pdf, path: "/home/ada/a.pdf" });
+  const { results } = await prepare();
+  there.add("/home/ada/a.pdf");
+  expect(await print("%PDF-1", results["token"])).toBe(2);
+  expect(log).toEqual([
+    [
+      "failed",
+      "Document from Editor",
+      "Another file is at /home/ada/a.pdf by now. Print it again to choose.",
+    ],
+  ]);
+  // One that was there then was asked about.
+  const again = await prepare();
+  expect(await print("%PDF-2", again.results["token"])).toBe(0);
+});
+
+test("only some dialogs are open at once", async () => {
+  const answers: ((answer: null) => void)[] = [];
+  const { asked, log, print } = setUp(null, () => new Promise((resolve) => answers.push(resolve)));
+  const many = Array.from({ length: 10 }, () => print("%PDF-1"));
+  for (let tries = 0; tries < 300 && log.length < 2; tries++) await Bun.sleep(5);
+  for (let tries = 0; tries < 300 && answers.length < 8; tries++) await Bun.sleep(5);
+  expect([asked.length, log.length]).toEqual([8, 2]);
+  for (const answer of answers) answer(null);
+  expect((await Promise.all(many)).toSorted()).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 2, 2]);
+  await Bun.sleep(20);
+  const next = print("%PDF-1");
+  for (let tries = 0; tries < 300 && answers.length < 9; tries++) await Bun.sleep(5);
+  expect(answers).toHaveLength(9);
+  answers.at(-1)?.(null);
+  await next;
+});
+
+const isOpen = (file: number) => {
+  try {
+    fstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test("a document is read up to a size, only from a file, and is closed after what reads it", async () => {
   const folder = mkdtempSync(join(tmpdir(), "print-"));
   const path = join(folder, "a");
   writeFileSync(path, `%PDF-${"x".repeat(3_000_000)}`);
+  const document = givenDocument(openSync(path, "r"));
+  await document.start();
+  expect((await document.read()).length).toBe(3_000_005);
+  document.close();
+  await expect(givenDocument(openSync(path, "r"), 2_000_000).start()).rejects.toThrow("too large");
+  await expect(givenDocument(openSync("/dev/null", "r")).start()).rejects.toThrow("no file");
+  // Taken back while it is read.
   const file = openSync(path, "r");
-  try {
-    expect((await readDocument(file)).length).toBe(3_000_005);
-  } finally {
-    closeSync(file);
-  }
-  const again = openSync(path, "r");
-  expect(await readDocument(again, 2_000_000).catch(String)).toContain("too large");
-  const nothing = openSync("/dev/null", "r");
-  expect(await readDocument(nothing).catch(String)).toContain("no file");
-  closeSync(again);
-  closeSync(nothing);
+  const taken = givenDocument(file);
+  const reading = taken.read().then(
+    () => "read",
+    () => (isOpen(file) ? "stopped, and open still" : "closed too early"),
+  );
+  let isOver = false;
+  taken.close(() => {
+    isOver = true;
+  });
+  expect(isOpen(file)).toBeTrue();
+  expect(await reading).toBe("stopped, and open still");
+  for (let tries = 0; tries < 300 && !isOver; tries++) await Bun.sleep(5);
+  expect(isOpen(file)).toBeFalse();
   rmSync(folder, { recursive: true });
 });
 

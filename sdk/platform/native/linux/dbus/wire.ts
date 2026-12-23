@@ -45,8 +45,9 @@ export interface DBusMessage {
   readonly body?: readonly DBusValue[];
   /** How many open files came with it. An `h` is the place of one among them. */
   readonly fileCount?: number;
-  /** Those files, where the connection takes them; closed once it is answered. */
-  readonly files?: readonly number[];
+  /** Those files, where the connection takes them; closed once it is answered.
+   *  A method that reads one for longer takes it out of here, and closes it. */
+  readonly files?: number[];
 }
 
 const ALIGN: Readonly<Record<string, number>> = {

@@ -234,6 +234,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
             ask: options.askPrint,
             nameOf: (app) => options.nameOf(app),
             printing: () => printers,
+            exists: async (path) => (await stat(path)) !== null,
             save: (path, pdf) => writeBlob(path, pdf),
             failed: tellFailedPrint,
           }),

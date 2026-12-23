@@ -1808,10 +1808,7 @@ export class SkiaRichText {
 
   /** `picture`'s pages (`document-pages.ts`), waiting for late geometry. */
   #pdfOf(
-    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>> & {
-      /** Spans a page must not end inside (a print's lines). */
-      readonly unbreakable?: readonly { readonly top: number; readonly bottom: number }[];
-    },
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
     root: RichTextTreeNode,
     page?: PdfPageSetup,
   ): Promise<Uint8Array> {
@@ -1825,7 +1822,7 @@ export class SkiaRichText {
         },
         ready: picture.ready,
         links: documentLinks(root, picture.rangeRects),
-        ...(picture.unbreakable ? { unbreakable: picture.unbreakable } : {}),
+        unbreakable: picture.unbreakable,
       },
       {
         page,

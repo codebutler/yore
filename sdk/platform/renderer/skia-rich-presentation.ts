@@ -19,7 +19,9 @@ type Layout = Partial<Pick<SkiaRichDocument, "treeCaretCell">> &
     | "objects"
     | "dispose"
   > &
-  Partial<Pick<SkiaRichDocument, "paintReady" | "assertExportable" | "prepareRanges">>;
+  Partial<
+    Pick<SkiaRichDocument, "paintReady" | "assertExportable" | "prepareRanges" | "unbreakable">
+  >;
 
 export interface SkiaRichView {
   readonly revision: number;

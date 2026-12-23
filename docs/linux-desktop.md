@@ -156,7 +156,10 @@ letter again; `wl_keyboard` 10, where the desktop repeats, would end that
 (Smithay 0.7 has 9).
 
 **The lock screen** takes every key and press before anything else hears them
-(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`lock.ts`), and what lights a dark screen or ends a saver is not typed into it.
+It asks what PAM asks: a finger may do in place of the password, and a second
+question comes after the first. Its window is the login screen's
+(`log-on-screen.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
@@ -197,15 +200,24 @@ keyboards and mice are one model: kinds, the things found of each, and what can 
 done with one (connect, answer, cancel, disconnect, forget). It stands on
 NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
 computer cannot have is not listed. Pairing questions come to an agent of our own
-(`org.bluez.Agent1`), which answers only for a device the user is connecting.
+(`org.bluez.Agent1`), which answers only for a device the user is connecting. A
+device that offers to type and calls itself something else (headphones) is
+trusted only once the user has said so. The **Chooser**
+(`linux-programs/chooser/`) shows the model and does none of the work;
+`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+tray's menus do.
 
 **The login screen** (`yore-greeter`, a shell script) must never be what keeps
-someone out, so it trusts nothing the compositor says but files that change. One
-that crashes, shows no first picture in 30 seconds or stops for 15 is ended, and a
-second fault with no login between gives the screen to tuigreet, or to greetd's
-own `agreety`. Ctrl+Alt+Backspace does so at once. PAM's questions are asked one
-after another, as greetd passes them on. It is installed and not switched on, and
-today it has a plain view for tests.
+someone out, so it trusts nothing the compositor says but files that change. The
+compositor changes its file (`beat`) only while somebody could log in: a new
+frame reached the screens, and there is something to type or point with
+(`login-health.ts`). One that crashes, shows no first picture in 30 seconds or
+does not beat for 15 is ended, and what greetd had begun with it is called off
+(`yore-compositor --cancel-login`). A second fault with no login between gives
+the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
+login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+text at once. PAM's questions are asked one after another, as greetd passes them
+on. Only who was let in is remembered. It is installed and not switched on.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -313,8 +325,9 @@ user = "greeter"
 ```
 
 `systemctl restart greetd` ends the session that is on it. Its log is
-`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text
-until the computer restarts or `/run/yore-greeter/faults` is deleted.
+`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
+ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
+deleted.
 
 ## Build
 
@@ -390,6 +403,8 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
   addresses. The choice of microphone. The choice of printer, copies and
   orientation.
+- Printers and shared folders in the Chooser. A device that offers to type only
+  after it was trusted is not asked about.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off, offers no X11 session, and

@@ -51,26 +51,51 @@ export const askToLeave = (
     purpose,
     new Box()
       .child(new Text("These programs are still open. Some may be asking you to save your work:"))
-      .child(new Text().preWrap().bindText(computed(() => programs.get().join("\n"))))
+      .child(new Text().preWrap().bindText(computed(() => sayEach(programs.get()))))
       .child(new Text("What is not saved in them is lost if you go on.")),
     calledOff,
   );
 
-/** Whether to go on in spite of the programs that stand against it. */
+const MOST_LINES = 8;
+const LONGEST_LINE = 100;
+
+/** What programs say of themselves, each on a line of its own that is not too
+ *  long, and not too many: none can push the buttons off the screen. */
+export function sayEach(lines: readonly string[]): string {
+  const each = lines.map((line) => {
+    const flat = Array.from(line.replace(/\s+/g, " ").trim());
+    return flat.length > LONGEST_LINE ? `${flat.slice(0, LONGEST_LINE).join("")}…` : flat.join("");
+  });
+  const more = each.length - MOST_LINES;
+  return more > 0
+    ? [...each.slice(0, MOST_LINES), `and ${String(more)} more`].join("\n")
+    : each.join("\n");
+}
+
+/** Whether to go on in spite of the programs that stand against it, if any,
+ *  and of the password the system asks for once all others have closed. */
 export const askDespite = (
   purpose: ComputerAction,
   blockers: readonly Blocker[],
-): Promise<boolean> =>
-  ask(
-    purpose,
-    new Box()
+  calledOff?: AbortSignal,
+): Promise<boolean> => {
+  const body = new Box();
+  if (blockers.length)
+    body
       .child(
         new Text(`${blockers.length > 1 ? "These programs ask" : "A program asks"} you to wait:`),
       )
       .child(
-        new Text(
-          blockers.map(({ who, why }) => (why ? `${who}: ${why}` : who)).join("\n"),
-        ).preWrap(),
+        new Text(sayEach(blockers.map(({ who, why }) => (why ? `${who}: ${why}` : who)))).preWrap(),
       )
-      .child(new Text("What is being done there may be damaged if you go on.")),
+      .child(new Text("What is being done there may be damaged if you go on."));
+  body.child(
+    new Text(
+      purpose === "sleep"
+        ? "An administrator's password may be asked for."
+        : "An administrator's password may be asked for once your programs have closed. " +
+            "Without it the computer stays on.",
+    ),
   );
+  return ask(purpose, body, calledOff);
+};

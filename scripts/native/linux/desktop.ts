@@ -456,7 +456,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           stopPrograms: () => programs?.stopAll(options.display !== null) ?? Promise.resolve(),
           ask: askToLeave,
           computer: {
-            cleared: (purpose) => computer.cleared(purpose),
+            cleared: (purpose, calledOff) => computer.cleared(purpose, calledOff),
             turnOff: (purpose, despite) => computer.act(purpose, despite),
           },
           end(how) {

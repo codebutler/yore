@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReadSignal } from "../../../sdk/std/signal.ts";
+import { sayEach } from "./session-end-view.ts";
 import { createSessionEnd, type OpenWindow } from "./session-end.ts";
 
 const window = (id: number, label: string, more: Partial<OpenWindow> = {}): OpenWindow => ({
@@ -174,4 +175,24 @@ test("the session goes on when the system refuses", async () => {
   expect(await end.ask("shutdown").catch(String)).toContain("Not authorized");
   expect(log).toEqual(["clear shutdown", "shutdown"]);
   expect(end.ending()).toBe(false);
+});
+
+test("the user is asked again when they turn to something else, and that is what happens", async () => {
+  const { end, asked, log } = setUp([window(1, "Gimp")]);
+  const first = end.ask("logoff");
+  await until(() => asked.length === 1);
+  const second = end.ask("shutdown");
+  await until(() => asked.length === 2);
+  expect(asked[0]?.gone.aborted).toBe(true);
+  asked[1]?.answer(true);
+  await Promise.all([first, second]);
+  expect(log.slice(-4)).toEqual(["ask shutdown", "shutdown", "stop", "end logoff"]);
+});
+
+test("what programs say of themselves stays short", () => {
+  expect(sayEach(["Backup:\n\n copies  files", "b"])).toBe("Backup: copies files\nb");
+  const long = sayEach(Array.from({ length: 300 }, () => "x".repeat(5000)));
+  expect(long.split("\n")).toHaveLength(9);
+  expect(long).toEndWith("and 292 more");
+  expect(long.length).toBeLessThan(1000);
 });

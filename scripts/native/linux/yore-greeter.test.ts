@@ -235,6 +235,18 @@ esac`,
     const text = computer({});
     expect(text.login({ YORE_HAND_OVER_RUN: picture })).toEqual(["text", 0]);
     expect(existsSync(join(text.run, "text"))).toBe(true);
+    // A display that was given away is not enough for text: the picture would
+    // wipe it as it goes.
+    const gone = join(pc.home, "gone");
+    mkdirSync(gone);
+    for (const file of ["waiting", "free"]) writeFileSync(join(gone, file), "");
+    const waits = computer({});
+    const said = join(waits.home, "said");
+    writeFileSync(
+      join(waits.home, "sleep"),
+      `#!/bin/sh\necho wait >> "${said}"\n[ "$(grep -c wait "${said}")" -lt 3 ] || rm -f "${gone}/waiting"\n`,
+    );
+    expect(waits.login({ YORE_HAND_OVER_RUN: gone })).toEqual(["wait", "wait", "wait", "text", 0]);
   }, 30_000);
 
   test("greetd being stopped stops it, with the login screen", async () => {

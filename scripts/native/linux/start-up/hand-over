@@ -61,9 +61,14 @@ case $1 in
     exit 0
     ;;
   end)
-    # The display is plymouth's until it was given away.
-    if [ -e "$run/free" ]; then ply quit --retain-splash; else ply quit; fi
-    over
+    # The picture stays only under a login screen that is shown. Whatever else
+    # came, a login in text or nothing at all, needs a plymouth that is gone
+    # altogether, also when the display was given away already.
+    if [ -e "$run/free" ] && [ -e "$greeter/beat" ] && [ ! -e "$greeter/text" ]; then
+      ply quit --retain-splash
+    else
+      ply quit
+    fi
     # One that does not go is made to; it may not even answer.
     left=20
     while [ "$left" -gt 0 ] && pgrep -x plymouthd >/dev/null; do
@@ -71,6 +76,8 @@ case $1 in
       sleep 0.1
     done
     [ "$left" -gt 0 ] || pkill -KILL -x plymouthd
+    # Only now, for a login in text waits for this.
+    over
     exit 0
     ;;
   *) exit 2 ;;

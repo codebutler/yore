@@ -42,13 +42,15 @@ if [ -n "$run" ]; then
 fi
 
 # Waits for the start-up picture to give the display away, if there is one; a
-# little only, for it gives up by itself.
+# little only, for it gives up by itself. A login in text waits until it is gone
+# altogether: it would wipe the text as it goes.
 take_display() {
   picture=${YORE_HAND_OVER_RUN:-/run/yore-start-up}
   [ -e "$picture/waiting" ] || return
   (: >"$run/$1") 2>/dev/null
   tenths=0
-  while [ -e "$picture/waiting" ] && [ ! -e "$picture/free" ] && [ "$tenths" -lt 100 ]; do
+  while [ -e "$picture/waiting" ] && [ "$tenths" -lt 100 ]; do
+    [ "$1" = text ] || [ ! -e "$picture/free" ] || return 0
     tenths=$((tenths + 1))
     sleep 0.1
   done

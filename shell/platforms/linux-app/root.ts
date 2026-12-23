@@ -13,7 +13,7 @@ import {
 import { windowGroupPlace } from "../../../sdk/system/windows/cluster.ts";
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
-import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
+import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -78,7 +78,7 @@ import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-ho
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
-import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
+import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
@@ -276,7 +276,7 @@ export function bindLinuxAppSeams(options: {
   /** Told of the system's programs once they are read, and of null after. */
   readonly programs: (programs: LinuxPrograms | null) => void;
 }): () => void {
-  const volume = openLinuxVolume({ follow: false });
+  const sound = openLinuxSound({ follow: false });
   // Opened by the first that needs it: most apps never do.
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
@@ -350,10 +350,10 @@ export function bindLinuxAppSeams(options: {
     ),
     bindSeam("bindSocketHost", () => bindSocketHost(linuxSocketHost)),
     bindSeam("bindProcessHost", () => bindProcessHost(linuxProcessHost(process.getuid?.() ?? 0))),
-    bindSeam("bindSystemVolumeHost", () => bindSystemVolumeHost(volume)),
-    volume.subscribe(restoreAudioPreferences),
+    bindSeam("bindSystemSoundHost", () => bindSystemSoundHost(sound)),
+    sound.subscribe(restoreAudioPreferences),
     () => {
-      volume.dispose();
+      sound.dispose();
     },
   ];
   return () => {

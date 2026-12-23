@@ -253,8 +253,8 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
-    seam: "bindSystemVolumeHost",
-    module: "sdk/platform/system-volume.ts",
+    seam: "bindSystemSoundHost",
+    module: "sdk/platform/system-sound.ts",
     // The Linux desktop's and its apps'. Elsewhere Yore keeps a volume of its own.
     owner: {
       yoreos: "platform",

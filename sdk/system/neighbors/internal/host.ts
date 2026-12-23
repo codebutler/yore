@@ -31,7 +31,7 @@ import {
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
-import { getActions, getRoster, onPeerLeave } from "./lobby.ts";
+import { findByPeerId, getActions, onPeerLeave } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
   getSharedPaths,
@@ -152,7 +152,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
     }
     if (typeof peerId === "string" && payload.kind !== KIND_UNWATCH) {
-      const known = getRoster().find((peer) => peer.peerId === peerId);
+      const known = findByPeerId(peerId);
       noteSharingRequest("files", peerId, known?.hostname ?? "", known?.pubkey ?? "");
     }
     const remotePath = normalizeRemote(payload.path);
@@ -162,7 +162,8 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     }
 
     // Coming back by another connection, it is still them.
-    const who = getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId);
+    const who =
+      (typeof peerId === "string" ? findByPeerId(peerId)?.pubkey : null) ?? peerKey(peerId);
     if (payload.kind === KIND_THUMBNAIL) {
       thumbnails.ask({
         peer: peerKey(peerId),

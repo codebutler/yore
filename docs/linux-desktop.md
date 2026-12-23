@@ -759,6 +759,50 @@ folder: one store for all programs, which only the user can read
 - **Restoring** first keeps what the file holds now, safely on the disk, or says
   why it cannot and asks.
 
+### Bringing a browser's profile
+
+Settings ▸ Security ▸ Profile Transfer opens a `.yoreprofile` that Yore exported in
+a browser (`shell/platforms/linux-app/profile-import/`). It is read twice: once to see
+that it is whole, once to bring what the user chose. Documents go into the user's own
+folders with their dates and versions, what apps keep into the apps' data folders,
+settings into the shared ones or `Profiles/@brought`, where an app finds what it has
+not set itself (`macos-app/brought-settings.ts`). At the end it says what was brought,
+what there were two of, and what stays in the archive and why.
+
+- **Nothing here is written over.** A file is written under a name of its own and
+  given its real one in a step that fails when something has it; then it gets a
+  number. Where an app's file differs, the user chose whose it goes on with, and the
+  other goes to `Documents/Yore Profile <date>`. Brought twice, it brings nothing.
+- **The rule.** An archive brings the user's own content and taste. Whatever gives
+  somebody rights, runs by itself, lowers a protection or speaks for another person
+  does not come in unasked, since an archive may be anybody's. So everything is
+  named that is taken: the folders of apps that hold data alone (`DATA` in
+  `places.ts`), the settings and the rows of the services (`settings.ts`). Scripts,
+  droplets, installed apps, the site's pages, emulators' software, letters waiting to
+  be sent and anything hidden, at any depth, are put in `Set Aside`, where nothing
+  starts them, and named in the report. A place is judged by where it really is, links
+  followed (`settled.ts`). A new app's folder or setting is set aside or left until it
+  is judged by the rule and named there.
+- **Letters, contacts, calendars, chats and posts** are put in place only when the
+  archive is proven to be the user's: its passphrase opens keys that are this
+  computer's, or that the user takes on with it. Of posts only that key's own come;
+  others' are fetched again. Buddies of an unproven one are asked about, by name.
+  So do files for `Shared`, and folders and files of the home folder itself, where
+  other programs read some names (`~/node_modules`). What was in Sync is set aside
+  in any case: it comes by itself once the folder is joined. The passphrase shows
+  whose the keys are, not that nobody changed the rest: the export signs nothing yet.
+- **Older versions** fill the store to its half at most, and none that was kept here
+  goes for them, whatever time or name they say they have.
+- **Who the user is** changes only after a question of its own, with the passphrase
+  of the export. What programs were allowed stays this computer's. The identity
+  before is kept in `identity.sqlite3` (`earlier:<key>`), to be again. Programs that run keep the old one until Yore is restarted.
+- **One person on two computers.** Both may be on YoreNet. A neighbor asks one of them
+  for the files of that key and goes on asking the same one for as long as it is heard
+  (`one-of-a-key.ts`); before, it was the one heard last, so an open folder became the
+  other computer's with every heartbeat. Mail and Buzz still reach the one that was
+  heard last. The archive's name for its device in Sync is never taken: two devices of
+  one name would take each other's changes for their own.
+
 ## Keys
 
 A turn of the desktop's loop also draws and runs JavaScript, and on a busy
@@ -1193,7 +1237,8 @@ they saved with what was typed.
   what is printed is refused, by name.
 
 **Desktop and files**
-- Talking Alerts. Profile Transfer.
+- Talking Alerts. Bringing a synced folder's settings, or a guest system's disk, out
+  of a browser's profile.
 
 **YoreNet**
 - Small pictures of files between neighbors: `yore-netd` shares the files and

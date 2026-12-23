@@ -262,6 +262,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/machines.ts",
     linuxOnly: true,
   },
+  // Brings what a browser's profile archive holds.
+  {
+    service: "sdk/system/profile-migration.ts",
+    binding: "shell/platforms/linux-app/services/profile-migration.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",

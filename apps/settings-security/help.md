@@ -27,6 +27,17 @@ The first time you run a script or a Wrench app that was not written on this com
 
 ## Profile Transfer
 
+On Linux, **Choose a Profile…** opens an archive that Yore exported in a web browser and brings what is in it to this computer. It is read through first, so a damaged or incomplete one brings nothing. Then you choose:
+
+- **Documents** go into your own folders: Documents, Pictures, Music and so on, with their dates and older versions. Nothing of yours is replaced: another file of the same name keeps it, and the one that comes gets a number. Whatever may be a program or a script (apps you installed, Buzz’s scripts, droplets, the pages of your site, the emulators’ software) and hidden files go into a folder _Yore Profile_ in your documents, under _Set Aside_. Nothing there starts by itself; open or move only what you know.
+- **What apps keep**: their files, and how they look. Where an app or a setting is something else on this computer, this computer’s stays, unless you choose the profile’s. The app’s other files go into the _Yore Profile_ folder; a setting that is replaced is not kept. A setting that says what an app loads or runs is not brought, nor one of the lock, the network, sharing or permissions. Quit the apps first.
+- **Letters, contacts, calendars, chats, posts and buddies** speak for other people, so they come only when the profile is shown to be yours: enter the passphrase it was exported with. If its user is not who you are here, choose to **be its user on this computer** too. Without that the files are set aside, and you are asked about the buddies by name.
+- **Who you are** changes only when you say so, and once Yore was restarted. Who you were is kept, and **Be Again…** makes you that one again.
+
+It then says what was brought, and what was not: packages and the disks of Linux and Mac systems are installed again, synced folders are joined again in Settings ▸ Sync, and what was in the Trash stays behind. An archive that is brought twice brings nothing the second time.
+
+One person on two computers at once: mail and messages go to the one that came online last, and only one of them shows its shared folders to neighbors. To have your files on several, use Settings ▸ Sync.
+
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 
 Choose a unique passphrase of 16 to 1024 characters to encrypt your identity keys inside the archive. Keep other apps idle while exporting — if any store changes mid-export, the export cancels cleanly rather than writing an inconsistent snapshot.

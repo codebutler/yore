@@ -720,9 +720,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
-          releases.push(
-            bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }),
-          );
+          releases.push(bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }));
           const unfollowSaver = screensaverActive.on(() => {
             gate.changed();
           });
@@ -1058,7 +1056,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               tray,
               ask: askAboutVisit,
               notify(text) {
-                notify(text, { title: "Remote Desktop" });
+                notify(text, { title: "YoreNet" });
               },
               area: primaryScreen,
             });

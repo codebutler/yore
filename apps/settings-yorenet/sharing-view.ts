@@ -466,10 +466,16 @@ export function buildSharingTabs(): SharingTabsHandle {
     notify(on ? "File sharing on." : "File sharing off.");
   }
 
+  // Only the virtual network of the desktop's machines has telnet and SSH.
+  const onLan = canOffer("virtual-lan");
   function toggleShell(on: boolean): void {
     setShellServing(on);
     // `shellOn` updates via the shellServingEnabledProp subscription above.
-    notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
+    notify(
+      on
+        ? `Remote shell on${onLan ? " (telnet :23, ssh :22, YoreNet)" : ""}.`
+        : "Remote shell off.",
+    );
   }
 
   function toggleRemote(on: boolean): void {
@@ -772,7 +778,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .child(fileSharingHeader)
     .child(foldersBlock);
   // Only where the desktop itself keeps the virtual network its machines are on.
-  if (canOffer("virtual-lan")) fileSharingWidget.child(appleTalkRow).child(smbRow);
+  if (onLan) fileSharingWidget.child(appleTalkRow).child(smbRow);
   else for (const row of [appleTalkRow, smbRow]) row.dispose();
 
   // ── Remote Shell tab ──
@@ -780,13 +786,31 @@ export function buildSharingTabs(): SharingTabsHandle {
   const remoteShellHeader = serviceHeader({
     icon: "terminal",
     name: "Remote Shell",
-    desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
+    desc: onLan
+      ? "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required)."
+      : "Someone at another computer opens one in its Terminal, once you let them.",
     on: shellOn,
     tooltip: "Allow remote shell",
     onToggle: (on) => {
       toggleShell(on);
     },
   });
+
+  const shellHints = (
+    onLan
+      ? [
+          "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
+            "ssh where possible. A YoreNet request asks you first, naming the " +
+            "requester, unless you trusted or blocked them below.",
+          "Off by default. SSH uses a persisted host key; with no password set, " +
+            "auth is open on the LAN (encrypted, host-keyed).",
+        ]
+      : [
+          "You are asked each time, unless you trusted or blocked them below. Whoever " +
+            "has a shell can do everything you can.",
+          "A shell ends when the screen locks or the screen saver starts.",
+        ]
+  ).map((text) => hint(text));
 
   const shellAccessPanel = new Box()
     .flexCol()
@@ -798,19 +822,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
     .bindPointerEnabled(shellOn)
-    .child(
-      hint(
-        "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
-          "ssh where possible. A YoreNet request asks you first, naming the " +
-          "requester, unless you trusted or blocked them below.",
-      ),
-    )
-    .child(
-      hint(
-        "Off by default. SSH uses a persisted host key; with no password set, " +
-          "auth is open on the LAN (encrypted, host-keyed).",
-      ),
-    )
+    .children(shellHints)
     .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()

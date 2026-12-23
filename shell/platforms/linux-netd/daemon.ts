@@ -57,7 +57,6 @@ import { busNotices } from "../linux-app/notices.ts";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
-import { startSharingService } from "./sharing.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
@@ -263,9 +262,11 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
-    if (runtime) push(await startRemoteDesktop({ runtime, bus }));
-
-    push(await startSharingService(bus));
+    const desktop = runtime ? await startRemoteDesktop({ runtime, bus }) : null;
+    if (desktop) push(() => desktop.stop());
+    // It reads what was set as it is loaded.
+    const { startSharingService } = await import("./sharing.ts");
+    push(await startSharingService(bus, desktop?.user ?? null));
     push(startSyncService(bus));
     push(
       onAwake(await system, () => {

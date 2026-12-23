@@ -197,3 +197,7 @@ Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
+
+On Linux it is a shell of this computer, over YoreNet only: you are asked who
+may have one, the tray shows who has, and it ends when the screen locks or the
+screen saver starts. Whoever has a shell can do everything you can.

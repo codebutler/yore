@@ -13,7 +13,12 @@ import {
   serveRemoteDesktop,
   type RemoteDesktopServiceState,
 } from "../../../sdk/platform/native/linux/remote-desktop-bus.ts";
-import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import {
+  visitSocket,
+  type VisitAnswer,
+  type VisitQuestion,
+  type Visitor,
+} from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { compressedPngBytesFromRgba } from "../../../sdk/platform/pixels-png.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
 import type { PeerPolicy } from "../../../sdk/system/yorenet/internal/peer-policy.ts";
@@ -28,22 +33,24 @@ const LOOK_MS = 3000;
 /** Who is let in without a question, and who is asked about again although
  *  the user trusts them: they were sent away here. Only this process knows it,
  *  so it lasts until the next login. */
-export function createAdmission(
+export function createAdmission<Grant extends VisitQuestion["grant"]>(
   access: Pick<PeerPolicy, "decide" | "trust" | "block">,
   ask: (
-    question: { grant: "view" | "control"; name: string; key: string },
+    question: { grant: Grant; name: string; key: string },
     signal?: AbortSignal,
-  ) => Promise<"once" | "always" | "deny" | "block" | null>,
+  ) => Promise<VisitAnswer | null>,
+  grants: readonly Grant[],
 ) {
+  const isGrant = (grant: string): grant is Grant => (grants as readonly string[]).includes(grant);
   const again = new Set<string>();
   return {
     /** The user took `grants` from them. */
-    sentAway(pubkey: string, grants: readonly ("view" | "control")[]) {
+    sentAway(pubkey: string, grants: readonly Grant[]) {
       for (const grant of grants) again.add(`${grant} ${pubkey}`);
     },
     async ask(request: PeerRequest): Promise<PeerAnswer> {
       const { pubkey, name, grant, signal } = request;
-      if (grant !== "view" && grant !== "control") return "deny";
+      if (!isGrant(grant)) return "deny";
       const decision = access.decide(pubkey, grant);
       if (decision === "blocked") return "block";
       if (decision === "trusted" && !again.has(`${grant} ${pubkey}`)) return "allow";
@@ -65,13 +72,29 @@ export function createAdmission(
   };
 }
 
+/** The desktop's user, for another service that lets visitors in by the same
+ *  rules: whoever is at the desktop is asked, sees who is here, and can send
+ *  them away; and nobody is while it is locked. */
+export interface DesktopUser {
+  /** Whether visitors may be here now. */
+  open(): boolean;
+  onChanged(listener: () => void): () => void;
+  ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
+  /** The service's own visitors, for the user to see; those the user sends away
+   *  are told to `sendAway`. `wanted`: it is on, and may have some. */
+  serve(guests: { wanted(): boolean; here(): readonly Visitor[]; sendAway(id: string): void }): {
+    changed(): void;
+    stop(): void;
+  };
+}
+
 /** Serves the desktop of this session until released. The storage and the
  *  identity are bound before. */
 export async function startRemoteDesktop(options: {
   /** `XDG_RUNTIME_DIR`. */
   readonly runtime: string;
   readonly bus: DBusConnection;
-}): Promise<() => Promise<void>> {
+}): Promise<{ readonly user: DesktopUser; stop(): Promise<void> }> {
   const { bus } = options;
   const releases: (() => void | Promise<void>)[] = [];
   const push = (release: () => void | Promise<void>) => releases.push(release);
@@ -135,18 +158,35 @@ export async function startRemoteDesktop(options: {
   const admission = createAdmission(
     access,
     (question, signal) => line?.ask(question, signal) ?? Promise.resolve(null),
+    ["view", "control"],
   );
+  /** Another service's visitors. */
+  let guests: Parameters<DesktopUser["serve"]>[0] | null = null;
+  const wanted = () => enabled.get() || (guests?.wanted() ?? false);
   const sessions = () => server.activeRemoteDesktopSessions();
   const controlled = () => sessions().some(({ control }) => control);
   const sayWho = () => {
-    line?.visitors(
-      sessions().map(({ sid, name, pubkey, control }) => ({
+    line?.visitors([
+      ...sessions().map(({ sid, name, pubkey, control }) => ({
         id: sid,
         name,
         key: pubkey,
         control,
       })),
-    );
+      ...(guests?.here() ?? []),
+    ]);
+  };
+
+  /** It is there while a service needs it. (One that is switched off has ended
+   *  its visits first; then nobody has the desktop.) */
+  const keepLine = () => {
+    if (wanted()) {
+      look();
+      return;
+    }
+    const last = line;
+    line = null;
+    last?.close();
   };
 
   /** Ends the visit of session `sid`, or every one. Whoever is always let in
@@ -164,7 +204,7 @@ export async function startRemoteDesktop(options: {
   const look = () => {
     clearTimeout(looking);
     looking = undefined;
-    if (over || opening || line || !enabled.get()) return;
+    if (over || opening || line || !wanted()) return;
     opening = true;
     let made: DesktopLine | null = null;
     openDesktopLine({
@@ -175,6 +215,10 @@ export async function startRemoteDesktop(options: {
         for (const listener of Array.from(waiting)) listener();
       },
       stop(sid, what) {
+        if (guests?.here().some(({ id }) => id === sid)) {
+          guests.sendAway(sid);
+          return;
+        }
         if (what === "visit") {
           sendAway(sid);
           return;
@@ -199,7 +243,7 @@ export async function startRemoteDesktop(options: {
       .then(
         (next) => {
           made = next;
-          if (over || !enabled.get()) {
+          if (over || !wanted()) {
             next.close();
             return;
           }
@@ -213,7 +257,7 @@ export async function startRemoteDesktop(options: {
       )
       .finally(() => {
         opening = false;
-        if (!line && !over && enabled.get()) looking = setTimeout(look, LOOK_MS);
+        if (!line && !over && wanted()) looking = setTimeout(look, LOOK_MS);
       });
   };
 
@@ -221,8 +265,7 @@ export async function startRemoteDesktop(options: {
     const availability = remoteDesktopAvailability();
     return {
       enabled: enabled.get(),
-      availability:
-        availability === "capture-unavailable" ? "desktop-unavailable" : availability,
+      availability: availability === "capture-unavailable" ? "desktop-unavailable" : availability,
       maxViewers: maxViewers.get(),
       ...access.state.get(),
       sessions: sessions(),
@@ -287,13 +330,7 @@ export async function startRemoteDesktop(options: {
     access.state.on(news),
     networkState.on(news),
     enabled.on(() => {
-      if (enabled.get()) look();
-      else {
-        // The sessions end first; then nobody here has the desktop.
-        const last = line;
-        line = null;
-        last?.close();
-      }
+      keepLine();
       news();
     }),
   ])
@@ -301,11 +338,33 @@ export async function startRemoteDesktop(options: {
       each();
     });
 
-  return async () => {
-    over = true;
-    clearTimeout(looking);
-    for (const release of releases.reverse()) await release();
-    line?.close();
-    line = null;
+  return {
+    user: {
+      open: () => line?.capture.available() ?? false,
+      onChanged: listen,
+      ask: (question, signal) => line?.ask(question, signal) ?? Promise.resolve(null),
+      serve(others) {
+        guests = others;
+        keepLine();
+        return {
+          changed() {
+            sayWho();
+            keepLine();
+          },
+          stop() {
+            guests = null;
+            sayWho();
+            keepLine();
+          },
+        };
+      },
+    },
+    async stop() {
+      over = true;
+      clearTimeout(looking);
+      for (const release of releases.reverse()) await release();
+      line?.close();
+      line = null;
+    },
   };
 }

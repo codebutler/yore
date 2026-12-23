@@ -509,12 +509,13 @@ function createWorkerDesktopServices(): DesktopBootService {
               await import("../sdk/system/scripting/internal/script-run.ts");
             return wasWrittenHere(source as ProgramSource);
           },
-          "droplets.noteAppMade": async (id, project, libraries) => {
+          "droplets.noteAppMade": async (id, project, libraries, from) => {
             const { noteAppMade } = await import("../sdk/system/scripting.ts");
             return noteAppMade(
               id as string,
               project as string,
               libraries as Readonly<Record<string, string>>,
+              from as ProgramSource,
             );
           },
           "audio.beep": async (opts) => {

@@ -77,6 +77,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, untrack, type Signal } from "../../sdk/std/signal.ts";
+import { environmentOf } from "../../sdk/gui/environment.ts";
 import { Text } from "../../sdk/gui/toolkit.ts";
 import { APPS, appFolder, getProc, loadAppModule } from "../../sdk/system/apps.ts";
 import {
@@ -178,6 +179,7 @@ import {
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import { TEMPLATES } from "./sample-catalog.ts";
+import { isShippedLibrary } from "./sample-files.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
@@ -440,7 +442,12 @@ export function create() {
     fileAccept: ".wrench,.wap",
     templates: TEMPLATES.map((template) => ({
       ...template,
-      draftBody: async () => ({ ...WRENCH_RECORD, body: await templateBody(template.id) }),
+      draftBody: async () => {
+        const body = await templateBody(template.id);
+        // Nobody else's text: what the user makes of it is the user's.
+        await noteScriptEdited(`template:${template.id}`, "", body);
+        return { ...WRENCH_RECORD, body };
+      },
     })),
     sources: [{ id: "installed", label: "Installed Apps", list: () => installedApps() }],
     help: () => void openHelp(),
@@ -593,6 +600,9 @@ export function create() {
           creator: "wrench",
           body,
         });
+        // Yore's own app: what the user makes of the copy is the user's.
+        const copied = installed.shipped === true ? (await vfsStat(copyPath))?.id : undefined;
+        if (copied) await noteScriptEdited(copied, "", body);
         return openFileAt(copyPath);
       }
       return openFileAt(path);
@@ -1453,7 +1463,14 @@ export function create() {
       await vfs.patchById(entry.id, { body });
       await ensureParentFolders(backingPath);
       const made = serializeProject(withoutTests(packaged));
-      await noteAppMade(id, made, libraries.texts);
+      const { assets } = environmentOf(entry.win).services;
+      const imported: string[] = [];
+      for (const [at, text] of Object.entries(libraries.texts))
+        // Those the project's own file keeps are known with it.
+        if (entry.libraries[at] !== text && !(await isShippedLibrary(assets, at, text)))
+          imported.push(text);
+      const from = { text: entry.saved, libraries: entry.libraries, imported };
+      await noteAppMade(id, made, libraries.texts, from);
       await vfsWrite(backingPath, {
         type: "wap",
         launchable: true,

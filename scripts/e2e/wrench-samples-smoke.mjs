@@ -1499,6 +1499,8 @@ await check("notes verbs", async () => {
         const pm = await import("/sdk/wren/runtime/project-model.ts");
         const dr = await import("/sdk/wren/droplets.ts");
         const project = pm.parseProject(text);
+        const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+        await noteScriptEdited("smoke-notes", "", text);
         const result = await dr.makeApp({
           sourceId: "smoke-notes",
           name: "Notes",

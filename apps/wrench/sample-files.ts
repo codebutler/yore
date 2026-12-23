@@ -28,14 +28,30 @@ export function wrenchLibraryFiles(): Map<string, string> {
   return files;
 }
 
-export async function seedWrenchLibraries(
-  assets: UiEnvironment["services"]["assets"],
-): Promise<void> {
+type Assets = UiEnvironment["services"]["assets"];
+
+async function shippedText(assets: Assets, source: string): Promise<string> {
+  return new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`));
+}
+
+/** Whether the library at `path` is still the one Yore put there: an app made
+ *  with it has no more of anybody else's text in it than Yore's own. */
+export async function isShippedLibrary(
+  assets: Assets,
+  path: string,
+  text: string,
+): Promise<boolean> {
+  const source = wrenchLibraryFiles().get(path);
+  if (!source) return false;
+  return text === (await shippedText(assets, source).catch(() => null));
+}
+
+export async function seedWrenchLibraries(assets: Assets): Promise<void> {
   await mkdir(appDataFolder("wrench"));
   for (const [path, source] of wrenchLibraryFiles()) {
     await mkdir(path.slice(0, path.lastIndexOf("/")));
     if (await stat(path)) continue;
-    const body = new TextDecoder().decode(await assets.read(`apps/wrench/samples/${source}`));
+    const body = await shippedText(assets, source);
     await write(path, { type: "wrench", creator: "wrench", body });
   }
 }

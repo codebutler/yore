@@ -774,7 +774,10 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${dropletsDir()}/${fileName}`;
-  await noteAppMade(req.sourceId, req.body, req.libraries ?? {});
+  await noteAppMade(req.sourceId, req.body, req.libraries ?? {}, {
+    text: req.body,
+    imported: Object.values(req.libraries ?? {}),
+  });
   let inode: string;
   if (existing) {
     inode = existing.id as string;

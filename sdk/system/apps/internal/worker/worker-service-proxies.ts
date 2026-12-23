@@ -329,8 +329,8 @@ export function installWorkerServiceProxies(options: {
       noteScriptEdited: async (fileId, from, to, libraries) => {
         await call("droplets", "noteScriptEdited", [fileId, from, to, libraries]);
       },
-      noteAppMade: async (id, project, libraries) => {
-        await call("droplets", "noteAppMade", [id, project, libraries]);
+      noteAppMade: async (id, project, libraries, from) => {
+        await call("droplets", "noteAppMade", [id, project, libraries, from]);
       },
       wasWrittenHere: (source) => call<boolean>("droplets", "wasWrittenHere", [source]),
     }),

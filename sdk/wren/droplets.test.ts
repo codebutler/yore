@@ -15,7 +15,12 @@ import {
   isDropletEntry,
 } from "../system/scripting/internal/droplet-manifest.ts";
 import { openEntry } from "../system/files/internal/file-opener.ts";
-import { noteAppMade, noteScriptEdited } from "../system/scripting/internal/script-run.ts";
+import {
+  noteAppMade,
+  noteScriptEdited,
+  programDigest,
+  wasWrittenHere,
+} from "../system/scripting/internal/script-run.ts";
 import { bindTestStorage } from "../platform/storage-test-fixture.ts";
 import { required } from "../std/testing/required.ts";
 import { Console, Window, type ConsoleEntry } from "../gui/toolkit.ts";
@@ -401,6 +406,48 @@ test("editing a stranger's script here does not make it yours", async () => {
   expect(questions).toHaveLength(1);
 });
 
+test("a stranger's script stays theirs when it is emptied and put back", async () => {
+  const script = put("/Home/Downloads/Theirs.wren", OPENER);
+  await noteScriptEdited(script.id, OPENER, "");
+  await noteScriptEdited(script.id, "", OPENER);
+  await runWrenEntry(script);
+  expect(questions).toHaveLength(1);
+  // The user's own is emptied and written again as before.
+  const mine = put("/Home/Documents/Mine.wren", `${OPENER}\n// mine`);
+  await noteScriptEdited(mine.id, "", mine.body ?? "");
+  await noteScriptEdited(mine.id, mine.body ?? "", "");
+  await noteScriptEdited(mine.id, "", `${OPENER}\n// again`);
+  mine.body = `${OPENER}\n// again`;
+  await runWrenEntry(mine);
+  expect(questions).toHaveLength(1);
+});
+
+test("a Never stands above having written it here", async () => {
+  answer = "never";
+  const script = put("/Home/Downloads/Theirs.wren", OPENER);
+  const run = () =>
+    runWrenEntry(script).then(
+      () => "ran",
+      (error: unknown) => String(error),
+    );
+  await run();
+  // Typed or pasted into a file made here.
+  await noteScriptEdited("new", "", OPENER);
+  expect(await run()).toContain("Settings ▸ Security");
+  expect(await wasWrittenHere({ text: OPENER })).toBe(false);
+  // Nor is what comes of it the user's.
+  const next = `${OPENER}\n// two`;
+  await noteScriptEdited("new", OPENER, next);
+  expect(await wasWrittenHere({ text: next })).toBe(false);
+  // And one written here that got its Never later.
+  await noteScriptEdited("other", "", next);
+  await runWrenEntry(put("/Home/Documents/Two.wren", next));
+  saved[permissions.scriptRunKey(await programDigest(next), "Two")] = "never";
+  script.body = next;
+  expect(await run()).toContain("Settings ▸ Security");
+  expect(questions).toHaveLength(1);
+});
+
 test("editing a script that is always allowed keeps it running", async () => {
   answer = "always";
   await runWrenEntry(put("/Home/Downloads/Theirs.wren", OPENER));
@@ -580,6 +627,8 @@ test("Run starts Wren scripts and nothing else", async () => {
 
 test("an app made here runs without a question until something else writes it", async () => {
   const libraries = { "/Home/Library/L.wrench": "library" };
+  await noteScriptEdited("s", "", PROJECT);
+  await noteScriptEdited("l", "", "library");
   stop = await restoreDroplets();
   await makeApp({ sourceId: "s", name: "Made", body: PROJECT, libraries } as never);
   const rec = required(
@@ -597,10 +646,15 @@ test("an app made here runs without a question until something else writes it", 
   rec.libraries = { "/Home/Library/L.wrench": "another" };
   await launch();
   expect(questions).toHaveLength(1);
-  // Making it again is making it here.
-  await noteAppMade("s", PROJECT, rec.libraries);
+  // Making it again is making it here, once that library is the user's too.
+  const from = { text: PROJECT, imported: ["another"] };
+  await noteAppMade("s", PROJECT, rec.libraries, from);
   await launch();
-  expect(questions).toHaveLength(1);
+  expect(questions).toHaveLength(2);
+  await noteScriptEdited("l", "library", "another");
+  await noteAppMade("s", PROJECT, rec.libraries, from);
+  await launch();
+  expect(questions).toHaveLength(2);
   // And so is an edit of its own file in Wrench.
   const next = serializeProject({
     ...blankProject(),
@@ -609,16 +663,44 @@ test("an app made here runs without a question until something else writes it", 
   await noteScriptEdited(rec.id, PROJECT, next, rec.libraries);
   rec.body = next;
   await launch();
+  expect(questions).toHaveLength(2);
+});
+
+test("an app made from somebody else's project is asked about, until the user allows it", async () => {
+  stop = await restoreDroplets();
+  const make = () => makeApp({ sourceId: "s", name: "Made", body: PROJECT } as never);
+  const launch = async () => {
+    modules.clear();
+    await apps.openApp("droplet:Made");
+  };
+  await make();
+  await launch();
   expect(questions).toHaveLength(1);
+  // Always, and an app made of it again is the user's.
+  answer = "always";
+  await launch();
+  const next = serializeProject({
+    ...blankProject(),
+    project: { ...blankProject().project, name: "Two" },
+  });
+  await noteAppMade("s", next, {}, { text: PROJECT });
+  required(
+    disk.find((r) => r.name === "Made.wrench"),
+    "made",
+  ).body = next;
+  await launch();
+  expect(questions).toHaveLength(2);
 });
 
 test("a library somebody else wrote is not trusted for being used in an app made here", async () => {
   const theirs = OPENER;
   const libraries = { "/Home/Library/L.wrench": theirs };
+  await noteScriptEdited("s", "", PROJECT);
   stop = await restoreDroplets();
   await makeApp({ sourceId: "s", name: "Made", body: PROJECT, libraries } as never);
   await apps.openApp("droplet:Made");
-  expect(questions).toEqual([]);
+  expect(questions).toHaveLength(1);
+  questions.length = 0;
   // The library, started as a program.
   await runWrenEntry(put("/Home/Downloads/L.wren", theirs));
   expect(questions).toHaveLength(1);

@@ -49,7 +49,7 @@ import { askForSite, shownAddress } from "./ask.ts";
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";
 import { signPost } from "../post-signature.ts";
-import { PAGE_FAILED, SITE_UNREACHABLE } from "../protocol.ts";
+import { PAGE_FAILED, SITE_OLD, SITE_UNPROVEN, SITE_UNREACHABLE } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** The Host without its port and the dot that may end a full name. */
@@ -333,6 +333,8 @@ const PAGE_ERRORS: Record<string, { status: number; body: string }> = {
   ENOENT: { status: 404, body: "This site has no such page." },
   ETIMEDOUT: { status: 504, body: "The computer this site is on did not answer in time." },
   EOFFLINE: { status: 503, body: SITE_UNREACHABLE },
+  EOLD: { status: 503, body: SITE_OLD },
+  EUNPROVEN: { status: 503, body: SITE_UNPROVEN },
   EDISABLED: { status: 503, body: "This site is switched off." },
   EAUTH: { status: 403, body: "This site did not accept the form's signature." },
 };

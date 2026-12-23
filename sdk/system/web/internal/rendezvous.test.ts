@@ -18,6 +18,8 @@ import {
 import { ACT_HELLO, PROTOCOL_VERSION, type WebReqPayload } from "../protocol.ts";
 import type { PeerTarget } from "./lobby.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { PROOF_ACTION } from "../../yorenet/internal/peer-proof.ts";
+import { connectedPair } from "../../yorenet/internal/testing/fake-connections.ts";
 
 const KEY_ALICE = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 const KEY_BOB = "b2c3d4e5f6789012345678abcdef0123fedcba9876543210abcdef0123456789";
@@ -47,6 +49,7 @@ class FakeTrysteroBus {
       string,
       {
         peerId: string;
+        connections: Record<string, unknown>;
         joinCbs: Set<(peerId: string) => void>;
         leaveCbs: Set<(peerId: string) => void>;
         actionCbs: Map<string, Set<(payload: unknown, from: string | typeof SELF) => unknown>>;
@@ -66,6 +69,7 @@ class FakeTrysteroBus {
         }
         const entry = {
           peerId,
+          connections: {} as Record<string, unknown>,
           joinCbs: new Set<(pid: string) => void>(),
           leaveCbs: new Set<(pid: string) => void>(),
           actionCbs: new Map<
@@ -81,6 +85,9 @@ class FakeTrysteroBus {
           if (!members.has(peerId)) return;
           for (const other of existingPeers) {
             if (!members.has(other.peerId)) continue;
+            const [mine, theirs] = connectedPair();
+            entry.connections[other.peerId] = mine;
+            other.connections[peerId] = theirs;
             for (const cb of other.joinCbs) cb(peerId);
             for (const cb of entry.joinCbs) cb(other.peerId);
           }
@@ -133,11 +140,13 @@ class FakeTrysteroBus {
           onPeerLeave(fn) {
             entry.leaveCbs.add(fn);
           },
+          getPeers: () => ({ ...entry.connections }),
           leave() {
             const roomMembers = topics.get(topic);
             if (!roomMembers || roomMembers.get(peerId) !== entry) return;
             roomMembers.delete(peerId);
             for (const other of roomMembers.values()) {
+              Reflect.deleteProperty(other.connections, peerId);
               for (const cb of other.leaveCbs) cb(peerId);
             }
           },
@@ -312,6 +321,41 @@ describe("net-web pubkey rendezvous (M8.3)", () => {
       expect(clientMgr.getVerifiedPeer(KEY_ALICE)).toBeNull();
     } finally {
       evilRoom.leave();
+      clientMgr.stopAll();
+    }
+  });
+
+  test("a host that signs its hello and proves nothing is not asked", async () => {
+    const bus = new FakeTrysteroBus();
+    const cryptoImpl = makeFakeCrypto();
+    const topic = await rendezvousTopic(KEY_ALICE);
+    /** Alice's own hello, also when somebody else sends it from her peer id. */
+    const hello = async () =>
+      signRendezvousHello(
+        { v: PROTOCOL_VERSION, pubkey: KEY_ALICE, peerId: "peer-alice", ts: Date.now() },
+        cryptoImpl,
+      );
+    const room = bus.transportFor("peer-alice").joinRoom({ appId: "yore-netweb" }, topic);
+    const [sendHello] = room.makeAction<unknown>(ACT_HELLO);
+    room.onPeerJoin((peerId) => {
+      void hello().then((signed) => sendHello(signed, peerId));
+    });
+    const clientMgr = createRendezvousManager({
+      getTransport: () => bus.transportFor("peer-client"),
+      crypto: cryptoImpl,
+    });
+    try {
+      expect(await clientMgr.dial(KEY_ALICE, { timeoutMs: 80 })).toBeNull();
+      expect(clientMgr.getVerifiedPeer(KEY_ALICE)).toBeNull();
+      // It never spoke of proofs: an older Yore.
+      expect(clientMgr.whyNotProven(KEY_ALICE)).toBe("old");
+      const [sendProof] = room.makeAction<unknown>(PROOF_ACTION);
+      sendProof({ v: 1, t: "is", c: "0".repeat(64), key: KEY_ALICE, sig: "0".repeat(128) });
+      await Bun.sleep(10);
+      expect(clientMgr.whyNotProven(KEY_ALICE)).toBe("failed");
+      expect(clientMgr.whyNotProven(KEY_BOB)).toBeNull();
+    } finally {
+      room.leave();
       clientMgr.stopAll();
     }
   });

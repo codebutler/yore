@@ -13,6 +13,7 @@ import {
   dialRendezvous,
   getVerifiedRendezvousPeer,
   onRendezvousResponse,
+  whyNotProven,
   stopRendezvousClients,
   type VerifiedRendezvousTarget,
 } from "./rendezvous.ts";
@@ -106,7 +107,10 @@ export function start() {
   if (started) return;
   const actions = getActions();
   if (actions) {
-    actions.recvResp(handleIncomingResp);
+    // Only this computer's own requests go this way.
+    actions.recvResp((payload, peerId) => {
+      if (peerId === SELF) handleIncomingResp(payload);
+    });
   }
   offRendezvousResp = rendezvousOverride?.onResponse
     ? rendezvousOverride.onResponse(handleIncomingResp)
@@ -133,7 +137,7 @@ export function evictForPubkey(pubkey: string) {
 
 /**
  * Map an app pubkey to a Trystero send target (synchronous fast path).
- * Returns SELF for our own key, the peer that signed for the key in the key's
+ * Returns SELF for our own key, the peer that has proven the key in the key's
  * own room (M8.3), or null if not yet connected. The discovery lobby only lists
  * sites: nothing is sent to a peer because of what it announced there.
  */
@@ -200,7 +204,10 @@ async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   }
 
   const channel = await resolvePeerChannel(pubkey);
-  if (!channel) return { ok: false, error: "EOFFLINE" };
+  if (!channel) {
+    const why = rendezvousOverride ? null : whyNotProven(pubkey);
+    return { ok: false, error: why ? { old: "EOLD", failed: "EUNPROVEN" }[why] : "EOFFLINE" };
+  }
 
   return new Promise((resolve) => {
     const timer = setTimeout(() => {

@@ -3,8 +3,11 @@ import type { FileWriter, LiveWriterRegistry } from "./open-write.ts";
 import { PIECE_BYTES, pour, writeThrough, writeWhole, type PieceWriter } from "./piece-writer.ts";
 
 /** A computer with one file, and what happened there. */
-function far(there: string | null = null, limits: { room?: number; cuts?: boolean } = {}) {
-  const { room = Infinity, cuts = true } = limits;
+function far(
+  there: string | null = null,
+  limits: { room?: number; cuts?: boolean; reads?: boolean } = {},
+) {
+  const { room = Infinity, cuts = true, reads = true } = limits;
   const done: string[] = [];
   const state = { file: there };
   const open = (append: boolean): Promise<PieceWriter> => {
@@ -54,7 +57,8 @@ function far(there: string | null = null, limits: { room?: number; cuts?: boolea
     writeThrough("/f", {
       from,
       open: opener,
-      read: () => Promise.resolve(new Blob([state.file ?? ""])),
+      read: () =>
+        reads ? Promise.resolve(new Blob([state.file ?? ""])) : Promise.reject(new Error("gone")),
       registry,
       changed: (record) => sizes.push((record as { size: number }).size),
     });
@@ -160,6 +164,18 @@ test("one that is cut and fails then is as it was: no part of it, and no zeros",
       await kept.close();
       expect(state.file).toBe("precious few");
     }
+});
+
+test("a cut that fails itself takes nothing away, whatever is called then", async () => {
+  for (const limits of [{ reads: false }, { room: 5 }]) {
+    const { done, state, writer } = far("precious words", limits);
+    const file = await writer(14);
+    expect(await code(file.truncate(8))).not.toBe("");
+    expect(await code(file.write(bytes("x")))).not.toBe("");
+    expect(await code(file.close())).not.toBe("");
+    expect(state.file).toBe("precious words");
+    expect(done.at(-1)).toBe("drop");
+  }
 });
 
 test("abort leaves what was there; no writer there means none here", async () => {

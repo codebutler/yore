@@ -50,7 +50,9 @@ const roster = [
 let proven: string | null = ME;
 /** The host's Buddy List. */
 const buddies = new Map<string, { blocked: boolean }>([[ME, { blocked: false }]]);
+const database = { ...(await import("../../database.ts")) };
 await mock.module("../../database.ts", () => ({
+  ...database,
   programDatabase: () => ({
     get: (_: string, key: string) => Promise.resolve(buddies.get(key) ?? null),
   }),
@@ -299,7 +301,11 @@ describe("to a neighbor who does not know this computer", () => {
     proven = null;
     const send = (n: number) => mine.copy("/Home/one.bin", `${AT}/s${String(n)}.bin`);
     let sent = 100;
-    while (sent < 200) await send(sent++);
+    // Most of them in one request each, which is quicker; the last one in pieces.
+    const body = "x".repeat(MB);
+    while (sent < 199) await mine.write(`${AT}/s${String(sent++)}.txt`, { type: "note", body });
+    expect(kinds().has("put")).toBe(false);
+    await send(sent);
     const me = roster[1];
     if (!me) throw new Error("nobody");
     for (const key of [ME, "d".repeat(64)]) {

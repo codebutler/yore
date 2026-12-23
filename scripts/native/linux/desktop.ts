@@ -133,7 +133,7 @@ import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { observeInput } from "../../../shell/platforms/linux-desktop/observed-input.ts";
+import { observeInput } from "../../../shell/platforms/observed-input.ts";
 import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
 import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
 import type { Taken } from "../../../shell/platforms/linux-programs/wallpaper/feed.ts";

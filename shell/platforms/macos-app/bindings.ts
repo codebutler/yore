@@ -5,6 +5,7 @@
 // YoreOS root for a Wrench package) binds the shared seams and the app's
 // files, which are built over the real file operations bound here.
 
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
@@ -115,8 +116,9 @@ export function bindStandaloneAppPlatform(
     releases.push(
       bindSeam("bindDisplayHost", () =>
         bindDisplayHost({
-          onWindowResize: () => missing("Display observation"),
-          controlBounds: () => missing("Display observation"),
+          onWindowResize: (changed) => desktopEnvironment().services.geometry.subscribe(changed),
+          // The controls asked for are the taskbar's, which an app has none of.
+          controlBounds: () => null,
         }),
       ),
     );

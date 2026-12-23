@@ -1,3 +1,5 @@
+import { observeInput } from "../observed-input.ts";
+import { programPointerActionService } from "../../../sdk/platform/input.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
@@ -709,6 +711,13 @@ export async function runStandaloneApp(
       return all;
     };
   }
+  // Of its own windows: none of it is the bare desktop's.
+  const observed = observeInput({ background: () => false, inText: () => false });
+  const input = render.input.bind(render);
+  render.input = (win, event) => {
+    observed.event(event);
+    input(win, event);
+  };
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
     menuCommand: (id) => {
@@ -727,6 +736,7 @@ export async function runStandaloneApp(
         floatingArea: (root) => host.floatingArea(root),
         scaleOf: (root) => host.scaleOf(root),
       },
+      pointerAction: programPointerActionService((heard) => observed.observers.onInput(heard)),
       assets,
       fonts: { ready: fontsReady },
       preferences: {

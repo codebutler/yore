@@ -329,9 +329,9 @@ export const SEAMS = [
     module: "sdk/platform/display.ts",
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [
       BROWSER_SKIA_UI,

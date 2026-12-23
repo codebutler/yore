@@ -50,9 +50,9 @@ export interface ShelfStart {
   /** Open files it finds as 3, 4, … */
   readonly files?: readonly number[];
   /** Called once it was started, or if it is not. */
-  close?(): void;
+  readonly close?: () => void;
   /** Called once it has ended: whether it ever really ran. */
-  over?(started: boolean): Promise<void>;
+  readonly over?: (started: boolean) => Promise<void>;
 }
 
 export interface ShelfOptions {
@@ -60,6 +60,9 @@ export interface ShelfOptions {
   readonly app: string;
   /** The app's icon, and its games'. */
   readonly icon: string;
+  /** Where the menus of other desktops have them, as in a manifest; "game"
+   *  if not given. */
+  readonly category?: string;
   /** What it stands on, and what for, in a sentence. */
   readonly packages: readonly OptionalPackageName[];
   readonly purpose: string;
@@ -67,7 +70,14 @@ export interface ShelfOptions {
   readonly fixed?: readonly ShelfItem[];
   /** `names`: what a sandbox has to hand on of the environment, for its
    *  windows to be known as this one's. */
-  start(item: ShelfItem, names: Readonly<Record<string, string>>): ShelfStart | Promise<ShelfStart>;
+  start(
+    item: ShelfItem,
+    names: Readonly<Record<string, string>>,
+    file?: string,
+  ): ShelfStart | Promise<ShelfStart>;
+  /** What else has to be there first, once the packages are: false when the
+   *  user would rather not. */
+  prepare?(parent?: DialogParent): Promise<boolean>;
 }
 
 /** A program that ends sooner than this, and not well, never started. */
@@ -103,8 +113,9 @@ export function openShelf(options: ShelfOptions) {
       name: item.name,
       exec: [`yore-${app}`, `${app}:play/${item.id}`],
       icon,
+      ...(item.picture ? { picture: item.picture } : {}),
       menu: item.menu,
-      categories: menuCategories("game"),
+      categories: menuCategories(options.category ?? "game"),
       titled: true,
     }));
     writing = writing
@@ -152,7 +163,7 @@ export function openShelf(options: ShelfOptions) {
       ...(parent ? { parent } : {}),
     });
 
-  async function start(item: ShelfItem, parent?: DialogParent): Promise<void> {
+  async function start(item: ShelfItem, parent?: DialogParent, file?: string): Promise<void> {
     const name = windowId(item);
     const bus = await connectDBus(sessionBusAddress()).catch(() => null);
     const token = bus ? await requestActivationToken(bus) : "";
@@ -168,6 +179,7 @@ export function openShelf(options: ShelfOptions) {
     const { command, folder, environment, apart, files, close, over } = await options.start(
       item,
       names,
+      file,
     );
     const around = apart
       ? { ...sessionEnvironment(), ...soundEnvironment() }
@@ -243,15 +255,17 @@ export function openShelf(options: ShelfOptions) {
     remove(id: string) {
       void save(items.get().filter((item) => item.id !== id || isFixed(id)));
     },
-    /** Starts one, once what it needs is there. One that runs is left alone:
-     *  its window is there. */
-    async play(id: string, parent?: DialogParent): Promise<void> {
+    /** Starts one, once what it needs is there, with a file to open. One that
+     *  runs is left alone: its window is there. */
+    async play(id: string, parent?: DialogParent, file?: string): Promise<void> {
       const item = find(id);
       if (!item || running.get().has(id) || starting.has(id)) return;
       starting.add(id);
       const release = getProc(app).keepAlive();
       try {
-        if (await ready(parent)) await start(item, parent);
+        if (!(await ready(parent))) return;
+        if (options.prepare && !(await options.prepare(parent))) return;
+        await start(item, parent, file);
       } catch (error) {
         await alertDialog(errorText(error), {
           title: `${item.name} did not start`,

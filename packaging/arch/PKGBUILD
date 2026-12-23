@@ -114,6 +114,7 @@ optdepends=(
   'yore-executor: programs of the classic Mac OS'
   'unarchiver: what old Macs packed, in Executor'
   'yore-pumpkin: programs of Palm OS'
+  'yore-champagne: programs of Mac OS X 10.6'
   'wine: Windows programs, on Intel and AMD'
   'yore-wine: Windows programs, on ARM'
   'yore-wine-fex: Windows programs for Intel processors, on ARM'

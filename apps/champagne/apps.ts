@@ -2,7 +2,7 @@
 // 10.6.7 system, launched by path inside the guest. Only programs verified to
 // reach their windows and take input are listed.
 
-import { TEXTEDIT_DOCUMENTS } from "./manifest.ts";
+import { TEXTEDIT_DOCUMENTS } from "./documents.ts";
 
 export interface GuestApp {
   readonly id: string;

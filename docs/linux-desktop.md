@@ -1457,12 +1457,13 @@ the app in Yore keeps the library, the settings and the icons
 | ScummVM | `scummvm` | Arch |
 | Executor | `yore-executor`, codebutler/executor with a front end whose windows are the desktop's | `packaging/arch/executor` |
 | Pumpkin | `yore-pumpkin`, PumpkinOS from its public sources | `packaging/arch/pumpkin` |
+| Champagne | `yore-champagne`, codebutler/Champagne | `packaging/arch/champagne` |
 
 None is installed with the desktop. The app asks once it needs one, and pacman
 installs it (`sdk/platform/optional-packages.ts`). Each game or program runs in a
 systemd scope of its own (`guest-program.ts`), so it goes on when the app is
 closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
-DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
+DOSBox, ScummVM, Pumpkin and Champagne share one library window (`shelf/`). Our engines
 are built by `scripts/native/linux/build-emulators.sh`.
 
 All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
@@ -1475,6 +1476,13 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
   "own", its folder and nothing else; or "with my files", asked once: the
   home folder too, but no hidden files and nothing of Yore's.
+
+- A Mac OS X program has a Mac disk of its own and, as a second one, the home
+  folder without what is hidden. It is not asked about: it is one of the few of
+  Apple's system that the app offers.
+
+Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
+the pieces the browser reads one by one, put together to one image of 4.8 GB.
 
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:
@@ -1524,6 +1532,11 @@ they saved with what was typed.
   close that, but it could then save, rename and delete nothing right in the home
   folder.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
+- Champagne: no sound, no network, and nothing copied from or to other programs.
+  Input methods do not reach a Mac program, and the pointer stays an arrow. A
+  document given to a program that runs is refused. Mac OS X, once downloaded, is
+  not looked after: no newer one is fetched. Each program has its own Mac disk, so
+  what one saves on it another does not see.
 - Windows programs: Windows draws their title bars, not Yore. One that was told
   "Run" has no sound and no network. The 16-bit colours, the code page and the
   pictures some programs of the catalog get in the browser are not set.

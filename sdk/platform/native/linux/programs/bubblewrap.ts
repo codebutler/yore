@@ -35,11 +35,23 @@ export interface SandboxLayers {
   readonly to: string;
 }
 
+export interface SandboxCover {
+  readonly at: string;
+  readonly isFolder: boolean;
+}
+
+/** The arguments that put nothing in the place of what is there. */
+export const covered = ({ at, isFolder }: SandboxCover): string[] =>
+  isFolder ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at];
+
 export interface SandboxOptions {
   /** Where the program starts, as it sees it. */
   readonly folder: string;
   readonly folders: readonly SandboxFolder[];
   readonly layers?: readonly SandboxLayers[];
+  /** What is in one of the folders and not for the program, by the paths it
+   *  would find it at: there is nothing there. */
+  readonly covers?: readonly SandboxCover[];
   /** Short files made for it, by the path it finds them at. */
   readonly texts?: Readonly<Record<string, string>>;
   /** All it knows of the environment, but for where its own folders are. */
@@ -68,13 +80,28 @@ const WAYLAND = "wayland-0";
 
 /** What of the system's settings a program looks at to draw and to run. */
 const SETTINGS = [
-  ...["fonts", "ld.so.cache", "ld.so.conf", "ld.so.conf.d", "localtime", "locale.conf"],
-  ...["glvnd", "vulkan", "drirc", "egl", "alternatives"],
+  "fonts",
+  "ld.so.cache",
+  "ld.so.conf",
+  "ld.so.conf.d",
+  "localtime",
+  "locale.conf",
+  "glvnd",
+  "vulkan",
+  "drirc",
+  "egl",
+  "alternatives",
 ];
 /** The graphics card, and the kernel's help for Wine. */
 const DEVICES = [
-  ...["dri", "nvidia0", "nvidiactl", "nvidia-modeset", "nvidia-uvm", "nvidia-uvm-tools"],
-  ...["mali0", "ntsync"],
+  "dri",
+  "nvidia0",
+  "nvidiactl",
+  "nvidia-modeset",
+  "nvidia-uvm",
+  "nvidia-uvm-tools",
+  "mali0",
+  "ntsync",
 ];
 
 /** What the system knows of its devices: which of them are controllers. */
@@ -136,14 +163,34 @@ export function openSandbox(
     });
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
-      ...["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
-      ...["--unshare-uts", "--hostname", "computer", "--unshare-cgroup-try", "--new-session"],
-      ...["--ro-bind", "/usr", "/usr"],
+      "--unshare-user",
+      "--disable-userns",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-net",
+      "--unshare-uts",
+      "--hostname",
+      "computer",
+      "--unshare-cgroup-try",
+      "--new-session",
+      "--ro-bind",
+      "/usr",
+      "/usr",
       ...["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
       ...SETTINGS.flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
-      ...["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"],
-      ...["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/dev/shm"],
-      ...["--perms", "1777", "--tmpfs", "/tmp"],
+      "--ro-bind-try",
+      "/var/cache/fontconfig",
+      "/var/cache/fontconfig",
+      "--proc",
+      "/proc",
+      "--dev",
+      "/dev",
+      "--tmpfs",
+      "/dev/shm",
+      "--perms",
+      "1777",
+      "--tmpfs",
+      "/tmp",
       ...DEVICES.flatMap((name) => ["--dev-bind-try", `/dev/${name}`, `/dev/${name}`]),
       // The driver finds the card in these.
       ...["/sys/dev", "/sys/devices", "/sys/class", "/sys/bus"].flatMap((path) => [
@@ -151,13 +198,21 @@ export function openSandbox(
         path,
         path,
       ]),
-      ...["--perms", "0700", "--tmpfs", HOME, "--perms", "0700", "--tmpfs", RUNTIME],
+      "--perms",
+      "0700",
+      "--tmpfs",
+      HOME,
+      "--perms",
+      "0700",
+      "--tmpfs",
+      RUNTIME,
     ];
     for (const { base, changes, work, to } of options.layers ?? [])
       args.push("--overlay-src", base, "--overlay", changes, work, to);
     if (options.controllers)
       args.push("--dev-bind-try", "/dev/input", "/dev/input", "--ro-bind-try", UDEV, UDEV);
     for (const each of folders) args.push(...each);
+    for (const each of options.covers ?? []) args.push(...covered(each));
     for (const [path, text] of Object.entries(options.texts ?? {}))
       args.push("--ro-bind-data", give(handed(new TextEncoder().encode(text))), path);
     if (wayland) args.push("--ro-bind", wayland.path, `${RUNTIME}/${WAYLAND}`);

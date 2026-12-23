@@ -13,6 +13,7 @@ import { basename, isAbsolute, join } from "node:path";
 import { emptyApplication } from "../../../../apps/executor/empty-application.ts";
 import type { MacStart } from "../../../../apps/executor/may-start.ts";
 import {
+  covered,
   openSandbox,
   type SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
@@ -101,12 +102,19 @@ export async function privatePlaces(
   return [...new Set([...own, ...hidden.flat()])];
 }
 
-/** What puts nothing in the place of what is at `path`. */
-const cover = async (path: string): Promise<((at: string) => string[])[]> => {
-  const info = await stat(path).catch(() => null);
-  if (!info) return [];
-  return [(at) => (info.isDirectory() ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at])];
-};
+/** Those of `hidden` that are there, each once: what is in a folder of them goes
+ *  with it. */
+export async function coveredPlaces(hidden: readonly string[]) {
+  const all = await Promise.all(
+    hidden
+      .filter((it) => !hidden.some((other) => it !== other && isIn(other, it)))
+      .map(async (path) => {
+        const info = await stat(path).catch(() => null);
+        return info ? [{ path, isFolder: info.isDirectory() }] : [];
+      }),
+  );
+  return all.flat();
+}
 
 /** What the engine is told of where its things are, by the names it reads. */
 export function engineFolders(disk: string, settings: string, images: string) {
@@ -176,11 +184,18 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     at: { disk: string; sound: string; looks: string; empty: string },
     program: string | null,
   ) => [
-    ...["bash", "-c", FURNISH, "furnish"],
-    ...[`${at.disk}/${SYSTEM}`, at.looks, browser ? "" : at.empty],
+    "bash",
+    "-c",
+    FURNISH,
+    "furnish",
+    `${at.disk}/${SYSTEM}`,
+    at.looks,
+    browser ? "" : at.empty,
     ENGINE,
     ...options.args,
-    ...["--nodrivesearch", `--name=${name}`, `--app-id=${id}`],
+    "--nodrivesearch",
+    `--name=${name}`,
+    `--app-id=${id}`,
     ...(options.sound ? ["--sound-output", at.sound] : ["--nosound"]),
     ...(program === null ? [] : [`${at.disk}/${program}`]),
   ];
@@ -262,27 +277,41 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const known = inHome(folder, home, hidden);
   const on = known ?? folderOnDisk(folder, true);
   const held = holdFolder(folder);
-  const covers = await Promise.all(
-    hidden
-      // What is in a folder that is covered is with it.
-      .filter((it) => !hidden.some((other) => it !== other && isIn(other, it)))
-      .map(async (it) => ({ it, empty: await cover(it) })),
-  );
+  const covers = await coveredPlaces(hidden);
   return {
     command: played([
-      ...["bwrap", "--dev-bind", "/", "/", "--tmpfs", ROOM],
-      ...["--bind", home, `${room.disk}/Home`],
+      "bwrap",
+      "--dev-bind",
+      "/",
+      "/",
+      "--tmpfs",
+      ROOM,
+      "--bind",
+      home,
+      `${room.disk}/Home`,
       // Links in the home folder lead to where they are, not to the disk.
-      ...covers.flatMap(({ it, empty }) => {
-        const there = inHome(it, home, []);
-        const places = [it, ...(there ? [`${room.disk}/${there}`] : [])];
-        return empty.flatMap((covered) => places.flatMap(covered));
+      ...covers.flatMap(({ path, isFolder }) => {
+        const there = inHome(path, home, []);
+        const places = [path, ...(there ? [`${room.disk}/${there}`] : [])];
+        return places.flatMap((at) => covered({ at, isFolder }));
       }),
-      ...["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
-      ...["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
+      "--bind",
+      system,
+      `${room.disk}/${SYSTEM}`,
+      "--bind",
+      settings,
+      `${ROOM}/settings`,
+      "--ro-bind",
+      options.looks,
+      room.looks,
+      "--ro-bind",
+      empty,
+      room.empty,
       ...(known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : []),
       ...(options.sound ? ["--bind", sound, room.sound] : []),
-      ...["--chdir", "/", "--"],
+      "--chdir",
+      "/",
+      "--",
       ...engine(room, `${on}/${program ?? ""}`),
     ]),
     environment: {

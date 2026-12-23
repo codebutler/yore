@@ -36,6 +36,7 @@ export function create(context: AppFactoryContext) {
   const shelf = openShelf({
     app: APP,
     icon: "px-pumpkin",
+    category: "legacy",
     packages: ["yore-pumpkin", "bubblewrap"],
     purpose: "Palm programs run in it.",
     fixed: [
@@ -85,6 +86,7 @@ export function create(context: AppFactoryContext) {
         shelf,
         app: APP,
         icon: "px-pumpkin",
+        programs: true,
         adding: [
           {
             id: "install",

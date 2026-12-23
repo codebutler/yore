@@ -43,7 +43,13 @@ const DESKTOP = "yore-desktop";
 /** The engines of some apps, which no other repository has for ARM. Each is
  *  packaging/arch/<name without yore->, changes with its own version and not
  *  with the desktop, and is on a computer whose user has asked for it. */
-export const ENGINES = ["yore-executor", "yore-pumpkin", "yore-wine", "yore-wine-fex"] as const;
+export const ENGINES = [
+  "yore-champagne",
+  "yore-executor",
+  "yore-pumpkin",
+  "yore-wine",
+  "yore-wine-fex",
+] as const;
 /** What the volume, images and containers of a build are called, with its commit. */
 const NAME = "yore-release-";
 const KEYRING = "usr/share/pacman/keyrings/yore.gpg";
@@ -747,12 +753,7 @@ function checkOut(commit: string, folder: string): void {
  *  them, with nothing that another build has left: the volumes and the images are
  *  this commit's own. They stay when it fails, so that the next try goes on from
  *  there. */
-function build(
-  source: string,
-  commit: string,
-  packages: string,
-  engines: readonly string[],
-): void {
+function build(source: string, commit: string, packages: string, engines: readonly string[]): void {
   const own = `${NAME}${commit.slice(0, 12)}`;
   const theirs = `${own}-engines`;
   const env = {

@@ -13,7 +13,8 @@ pkgname=yore-desktop
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Personal computing that turned out another way: a Wayland desktop and its apps"
-arch=(aarch64 x86_64)
+# Nothing of it was ever built for x86_64.
+arch=(aarch64)
 url="https://yore.computer/"
 license=(custom)
 # A library is named by its file: makepkg writes down the version of it that Yore
@@ -78,6 +79,7 @@ makedepends=(
   unzip
   wayland-protocols
 )
+# What an app offers to install (sdk/platform/optional-packages.ts) is here too.
 optdepends=(
   'gst-libav: more kinds of video in web pages'
   'gst-plugins-good: sound and video in web pages'
@@ -87,6 +89,7 @@ optdepends=(
   'bluez: Bluetooth in the taskbar'
   'upower: the battery in the taskbar'
   'fcitx5: input methods'
+  'openssh: file servers over SSH'
   'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
   'qemu-system-x86: PCs in Machines, with the next six'
   'qemu-img: the disks of Machines'
@@ -106,6 +109,16 @@ optdepends=(
   'libretro-gambatte: Game Boy games in Retro'
   'libretro-mgba: Game Boy Advance games in Retro'
   'libretro-genesis-plus-gx: Genesis, Master System and Game Gear games in Retro'
+  'dosbox: programs of DOS'
+  'scummvm: adventure games in ScummVM'
+  'yore-executor: programs of the classic Mac OS'
+  'unarchiver: what old Macs packed, in Executor'
+  'yore-pumpkin: programs of Palm OS'
+  'wine: Windows programs, on Intel and AMD'
+  'yore-wine: Windows programs, on ARM'
+  'yore-wine-fex: Windows programs for Intel processors, on ARM'
+  'wine-gecko: web pages in Windows programs'
+  'wine-mono: Windows programs that need .NET'
   'greetd-tuigreet: the login in text that takes over when the login screen fails'
   'plymouth: a picture while the computer starts and ends'
 )

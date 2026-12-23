@@ -58,6 +58,21 @@ function withIsolationHeaders(res) {
 }
 
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
+// What media is never loaded as: a page would run it, or be styled by it, as
+// its own.
+const NOT_MEDIA = new Set([
+  "script",
+  "worker",
+  "sharedworker",
+  "serviceworker",
+  "audioworklet",
+  "paintworklet",
+  "style",
+  "object",
+  "embed",
+  "xslt",
+  "manifest",
+]);
 // Bound concurrent upstream fetches so cold/cached loads stay within HTTP/3
 // QUIC stream windows and retry transient connection drops (e.g. Cloudflare
 // HTTP/3 APPLICATION_CLOSE / NSURLErrorDomain -1005) before poisoning ESM.
@@ -145,12 +160,17 @@ self.addEventListener("fetch", (event) => {
   // allowed under require-corp. Keep stamping documents and worker scripts.
   if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
 
-  if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
+  const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
+  const proxied = url.pathname.endsWith("media-proxy");
+  if ((mediaMatch || proxied) && NOT_MEDIA.has(req.destination)) {
+    event.respondWith(new Response("not media", { status: 403 }));
+    return;
+  }
+  if (proxied) {
     event.respondWith(mediaProxy(url).then(asMedia));
     return;
   }
   // Serve locally uploaded blobs (content-addressed).
-  const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
   if (mediaMatch) {
     event.respondWith(mediaServe(mediaMatch[1]).then(asMedia));
     return;

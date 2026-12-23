@@ -308,7 +308,7 @@ const sha = "a".repeat(64);
 globalThis.caches = {
   open: async () => ({
     keys: async () => [new Request("https://yore.computer/media/" + sha)],
-    match: async () => stored,
+    match: async () => stored.clone(),
   }),
 };
 for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + sha]) {
@@ -317,6 +317,25 @@ for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + 
   assert.equal(res.headers.get("Content-Security-Policy"), "sandbox");
   assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(await res.text(), "<p>page</p>");
+  let fetched = 0;
+  const upstream = fetchImpl;
+  fetchImpl = async () => {
+    fetched++;
+    return upstream();
+  };
+  for (const destination of ["script", "worker", "sharedworker", "serviceworker", "audioworklet",
+    "paintworklet", "style", "object", "embed", "xslt", "manifest"]) {
+    const request = new Request("https://yore.computer/" + path);
+    Object.defineProperty(request, "destination", { value: destination });
+    assert.equal((await dispatchFetch(request).promise).status, 403, destination);
+  }
+  assert.equal(fetched, 0);
+  fetchImpl = upstream;
+  for (const destination of ["", "image", "audio", "video", "document"]) {
+    const request = new Request("https://yore.computer/" + path);
+    Object.defineProperty(request, "destination", { value: destination });
+    assert.equal((await dispatchFetch(request).promise).status, 200, destination || "fetch");
+  }
 }
 `);
 });

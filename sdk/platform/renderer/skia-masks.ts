@@ -167,7 +167,6 @@ class MaskAtlas implements PictureOwner {
   surface: SkiaSurface | null = null;
   image: SkiaImage | null = null;
   dirty = false;
-  lastAddAt = 0;
   constructor(
     readonly kit: SkiaApi,
     readonly width: number,
@@ -237,7 +236,6 @@ class MaskAtlas implements PictureOwner {
     this.slots.set(entry.source, slot);
     this.nextSlot++;
     this.dirty = true;
-    this.lastAddAt = performance.now();
     this.onChange();
     return true;
   }
@@ -255,25 +253,13 @@ class MaskAtlas implements PictureOwner {
     this.onSnapshot(added);
     return added;
   }
-  sprite(
-    source: string,
-    forceSnapshot = false,
-    freezeSnapshot = false,
-  ): { image: SkiaImage; sourceRect: number[] } | null {
+  /** The icon's place in the last snapshot; null while it is in none yet and
+   *  is drawn from its mask. A draw takes no snapshot: one taken between two
+   *  icons of a frame left the first as it was and gave the second the
+   *  atlas's edges, so the frame was no picture of one moment. */
+  sprite(source: string): { image: SkiaImage; sourceRect: number[] } | null {
     const slot = this.slots.get(source);
-    if (slot === undefined || !this.surface) return null;
-    // An immutable snapshot after every incoming icon would upload the whole
-    // atlas repeatedly during cold open. Keep using the per-source image until
-    // the additions have been idle for one short interval.
-    if (freezeSnapshot) {
-      if (!this.image || slot >= this.snapshotSlots) return null;
-    } else if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) {
-      if (!this.image || slot >= this.snapshotSlots) return null;
-    } else if (!this.image || this.dirty) {
-      this.snapshot();
-    }
-    // A failed snapshot retains the old image, which contains only old slots.
-    if (!this.image || slot >= this.snapshotSlots) return null;
+    if (slot === undefined || !this.image || slot >= this.snapshotSlots) return null;
     iconAtlasPictures.touch(this);
     const left = (slot % this.columns) * this.strideX + 1;
     const top = Math.floor(slot / this.columns) * this.strideY + 1;
@@ -1362,11 +1348,9 @@ export class SkiaMasks<TKey = WidgetId> {
         if (!atlas && cache.drawMisses.length < 5)
           cache.drawMisses.push({ source, width: pixelWidth, height: pixelHeight, dpr });
         if (atlas) {
-          const imageBefore = atlas.image;
-          const sprite = atlas.sprite(source, false, cache.atlasSnapshotsFrozen);
+          const sprite = atlas.sprite(source);
           if (sprite) {
             cache.noteAtlasPage(atlas);
-            if (atlas.image !== imageBefore) cache.stats.atlasSnapshots++;
             if (canvas.drawAtlas)
               canvas.drawAtlas(
                 sprite.image,

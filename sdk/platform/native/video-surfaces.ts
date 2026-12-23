@@ -129,9 +129,17 @@ class NativeVideo implements SkiaVideoSurface {
     return this.#image;
   }
 
+  /** Called while the window is drawn: what goes wrong here is the film's end,
+   *  not the renderer's. */
   presented(width: number, height: number): void {
     const film = this.#film;
     if (!film || this.#failure !== null) return;
+    this.#guard(() => {
+      this.#seen(film, width, height);
+    });
+  }
+
+  #seen(film: Film, width: number, height: number): void {
     if (width >= 1 && height >= 1) this.#size(film, width, height);
     if (this.#owed === null) return;
     const parked = this.#now() - this.#owed > PARKED_MS;
@@ -355,7 +363,11 @@ class NativeVideo implements SkiaVideoSurface {
     this.#at = to;
     this.#since = this.#now();
     this.#ended = false;
-    if (this.#film && this.#format) this.#move(this.#film, to);
+    const film = this.#film;
+    if (film && this.#format)
+      this.#guard(() => {
+        this.#move(film, to);
+      });
     this.#say();
   }
 

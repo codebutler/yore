@@ -267,8 +267,13 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
       tell();
     },
   );
-  const live = () => {
+  const unclosed = () => {
     if (closed) throw new Error("The film is closed");
+  };
+  // What only asks for something does not say that the helper is gone: it is
+  // called where a picture is drawn. Whoever wants an answer is told.
+  const live = () => {
+    unclosed();
     if (failure) throw failure;
   };
   const isOver = () => ended === jumps && ahead.length === 0;
@@ -309,13 +314,13 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
       return isOver();
     },
     seek(seconds) {
-      live();
+      unclosed();
       jumps++;
       apart.ask(SEEK, seconds);
       sweep(seconds);
     },
     fit(width, height, cover) {
-      live();
+      unclosed();
       apart.ask(FIT, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), cover ? 1 : 0);
     },
     async made(ms) {

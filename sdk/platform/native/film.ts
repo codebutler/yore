@@ -31,7 +31,8 @@ export interface Film {
   next(): number | null;
   /** Its last picture was taken. */
   over(): boolean;
-  /** Goes to `seconds`, whose picture is due at once. */
+  /** Goes to `seconds`, whose picture is due at once. Neither this nor `fit`
+   *  says that it cannot be played any more. */
   seek(seconds: number): void;
   /** How large it is shown, in pixels of the screen; `cover` where it fills
    *  that and is cut off. Its pictures are made no larger. */

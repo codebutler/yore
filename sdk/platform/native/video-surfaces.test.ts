@@ -266,6 +266,35 @@ test("a film that cannot be read says why when it is played", async () => {
   expect(p.playing()).toBe(false);
 });
 
+test("a film that fails while it is drawn, or moved along, ends alone", async () => {
+  for (const end of ["shown", "moved"] as const) {
+    const { film, open } = fakeFilm({ ...HD, duration: 100, sound: false });
+    open();
+    const p = player(film);
+    p.surface.sync({ mediaSource: "blob:film" });
+    await p.seen();
+    await p.play(1);
+    p.clock.now = 200;
+    const before = p.commits();
+    await p.until(() => p.commits() > before);
+    const fail = () => {
+      throw new Error("The decoder stopped");
+    };
+    film.seek = fail;
+    film.fit = fail;
+    p.clock.now = 30_200;
+    if (end === "shown") p.surface.presented(80, 40);
+    else p.surface.command({ type: "seek", seconds: 3 });
+    expect(p.playing()).toBe(false);
+    // Its last picture stays, and is shown as often as the window is drawn.
+    expect(p.surface.image()).not.toBeNull();
+    p.surface.presented(90, 45);
+    p.surface.command({ type: "seek", seconds: 4 });
+    await p.play(2);
+    expect(p.result(2)).toMatchObject({ error: "The decoder stopped" });
+  }
+});
+
 test("another film takes the place of the first, with nothing left of that", async () => {
   const { film, open, calls } = fakeFilm({ ...HD, duration: 1, sound: true });
   open();

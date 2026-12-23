@@ -6,9 +6,8 @@ import { filmLoader } from "../film-source.ts";
 import type { Film, FilmSource } from "../film.ts";
 import { nativeVideoSurfaces } from "../video-surfaces.ts";
 
-/** `read`: an asset of the program's own, by its path. `open`: an app's films
- *  are decoded in its own process (film.ts), the desktop's in others
- *  (apart.ts). */
+/** `read`: an asset of the program's own, by its path. `open`: apart.ts's, so
+ *  that a film cannot bring down who shows it. */
 export function linuxVideoMedia(
   read: (path: string) => Promise<Uint8Array>,
   open: (source: FilmSource) => Film,

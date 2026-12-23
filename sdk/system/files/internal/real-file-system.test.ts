@@ -308,7 +308,7 @@ test("a move, a rename and a patched name never replace another file unasked", a
   expect(await fs.pathFor(other)).toBe(`${docs}/b.txt`);
   // Its own name in capitals is no other file's.
   await fs.renameById(id, { name: "A.txt" });
-  expect((await readdir(docs)).toSorted()).toEqual(["A.txt", "b.txt"]);
+  expect((await readdir(docs)).sort()).toEqual(["A.txt", "b.txt"]);
   expect(await fs.pathFor(id)).toBe(`${docs}/A.txt`);
   await fs.move(`${docs}/A.txt`, `${docs}/b.txt`, { overwrite: true });
   expect(await readdir(docs)).toEqual(["b.txt"]);

@@ -103,6 +103,7 @@ test("a save is on the disk before it replaces the document, and private until t
   const temporary = async () => (await readdir(root)).find((name) => name !== "private.txt") ?? "";
   const seen: string[] = [];
   const before = process.umask(0);
+  // oxlint-disable-next-line typescript/unbound-method -- called with each handle as `this`
   const { writeFile: writeHandle, sync } = handles;
   const spies = [
     spyOn(handles, "writeFile").mockImplementation(async function (this: FileHandle, data) {
@@ -148,7 +149,7 @@ test("a hard-linked file that cannot be written whole keeps what it held", async
     expect(
       await ops()
         .write(a, bytes("new"))
-        .catch((e: { code?: string }) => e.code),
+        .catch((error: unknown) => (error as { code?: unknown }).code),
     ).toBe("ENOSPC");
   } finally {
     full.mockRestore();
@@ -156,7 +157,7 @@ test("a hard-linked file that cannot be written whole keeps what it held", async
   // Meanwhile it was beside them, had the computer stopped.
   expect(kept).toEqual([3]);
   expect(await readFile(b, "utf8")).toBe("what it held");
-  expect((await readdir(root)).toSorted()).toEqual(["a.txt", "b.txt"]);
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
 });
 
 test("an item that cannot be looked at does not take the folder with it", async () => {
@@ -168,7 +169,7 @@ test("an item that cannot be looked at does not take the folder with it", async 
   await chmod(closed, 0o000);
   try {
     const items = await ops().list(root);
-    expect(items.map((item) => item.name).toSorted()).toEqual(["a.txt", "closed", "link"]);
+    expect(items.map((item) => item.name).sort()).toEqual(["a.txt", "closed", "link"]);
     // The link is there, whatever it leads to, and can be removed.
     expect(items.find((item) => item.name === "link")?.stat.link?.target).toBe(join(closed, "in"));
     await ops().remove(join(root, "link"));

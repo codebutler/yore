@@ -1184,13 +1184,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function list(path: string): Promise<FileEntry[]> {
     path = normalize(path);
-    const inTrash = options.trash !== undefined && path === folder("trash");
+    const inTrash = options.trash && path === folder("trash");
     const items = await ops.list(path).catch((error: unknown) => {
       // Nothing was trashed yet.
       if (inTrash && (error as { code?: unknown } | null)?.code === "ENOENT") return [];
       throw error;
     });
-    const elsewhere = (inTrash && (await options.trash?.elsewhere?.())) || [];
+    const elsewhere = (inTrash && (await options.trash.elsewhere?.())) || [];
     // A listing holds no file (see holdId).
     const entries = await Promise.all(
       items.map((i) =>
@@ -1500,7 +1500,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }[]
   > {
     const found = [];
-    for (const [id, { path }] of [...seen]) {
+    for (const [id, { path }] of Array.from(seen)) {
       if (path !== from && !path.startsWith(`${from}/`)) continue;
       const stat = await ops.stat(path).catch(() => null);
       if (!stat || stat.link || idFor(stat, path) !== id) continue;

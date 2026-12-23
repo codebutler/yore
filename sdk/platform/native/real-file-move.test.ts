@@ -54,7 +54,7 @@ const code = (call: Promise<unknown>) =>
     () => "done",
     (error: unknown) => (error as { code?: unknown }).code,
   );
-const names = async (path = root) => (await readdir(path)).toSorted();
+const names = async (path = root) => (await readdir(path)).sort();
 
 /** Whether the test's volume tells capitals apart. */
 async function tellsCase(): Promise<boolean> {
@@ -281,7 +281,7 @@ describe("whoever else can change the folder", () => {
     await mkdir(at("f"));
     await writeFile(at("f", "program"), "p");
     for (const path of [at("program"), at("f", "program"), at("f")]) {
-      await chown(path, process.getuid!(), group);
+      await chown(path, (await stat(root)).uid, group);
       await chmod(path, 0o6755);
     }
     await ops.copy(at("program"), at("copy"));
@@ -308,7 +308,7 @@ describe("whoever else can change the folder", () => {
       from === at("shared") ? "EXDEV" : real ? real(from, to) : "ENOSYS",
     );
     await writeFile(at("shared"), "s");
-    await chown(at("shared"), process.getuid!(), group);
+    await chown(at("shared"), (await stat(root)).uid, group);
     await chmod(at("shared"), 0o640);
     await ops.move(at("shared"), at("moved"), { acrossVolumes: true });
     const now = await stat(at("moved"));

@@ -206,7 +206,7 @@ test("what is trashed on another volume is found, by a program that did not tras
     volumes: () => Promise.resolve([root, join(root, "usb"), join(root, "gone")]),
   });
   const own = join(root, `usb/.Trash-${String(uid)}`);
-  expect((await next.elsewhere()).toSorted()).toEqual([
+  expect((await next.elsewhere()).sort()).toEqual([
     join(own, "files/p.png"),
     join(own, "files/q.png"),
   ]);

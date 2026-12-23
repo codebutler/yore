@@ -456,6 +456,7 @@ async function moveAcross(
       attributes: tools.attributes ?? null,
     });
     const copy = await lstat(place);
+    const top = copied[0]?.was;
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -464,8 +465,7 @@ async function moveAcross(
       try {
         // What is in a folder goes before the folder, and only what was
         // copied: anything new in it stays, and so does it.
-        for (let i = copied.length - 1; i >= 0; i--) {
-          const { path, was } = copied[i]!;
+        for (const { path, was } of copied.reverse()) {
           if (was.isDirectory()) await rmdir(path);
           else {
             if (!unchanged(was, await lstat(path)))
@@ -484,7 +484,6 @@ async function moveAcross(
       }
       return null;
     };
-    const top = copied[0]?.was;
     if (!top?.isDirectory()) return give();
     return withFolder(place, async (folder) => {
       try {

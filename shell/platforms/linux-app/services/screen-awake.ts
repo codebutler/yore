@@ -1,4 +1,4 @@
-// A film this app plays keeps the screen on, asked for as any program does
+// A movie this app plays keeps the screen on, asked for as any program does
 // (`org.freedesktop.ScreenSaver`), on Yore's desktop or another.
 import { errorText } from "../../../../sdk/std/errors.ts";
 import {

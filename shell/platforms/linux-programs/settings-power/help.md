@@ -8,7 +8,7 @@ Power chooses what the computer does while nobody is using it.
 goes off. Ten minutes is usual. A key, a press or a move of the pointer lights
 it again, and does nothing else.
 
-The screen stays on while a program asks for it, as a film player does. Such
+The screen stays on while a program asks for it, as a movie player does. Such
 programs are named here while they do.
 
 A screen that has been off for a minute is locked, and asks for your password.

@@ -1,4 +1,4 @@
-// Keeping the screen on: a program that plays a film asks over D-Bus, by the
+// Keeping the screen on: a program that plays a movie asks over D-Bus, by the
 // old name most know (`org.freedesktop.ScreenSaver`) or through the portal.
 // What it holds ends when it says so, or with it.
 import type {

@@ -142,7 +142,7 @@ test("a table that is knocked does not wake it", () => {
   expect(calls).toContain("touched");
 });
 
-test("a program that shows a film keeps the screen on while it asks", () => {
+test("a program that shows a movie keeps the screen on while it asks", () => {
   asked = { who: "Films", why: "" };
   jest.advanceTimersByTime(1000);
   const changes: number[] = [];
@@ -264,7 +264,7 @@ test("so with a press, and with a locked screen's password", () => {
   expect(calls).toContain("password 8");
 });
 
-test("a film keeps the screen lit", () => {
+test("a movie keeps the screen lit", () => {
   asked = { who: "Films", why: "" };
   jest.advanceTimersByTime(3_000_000);
   expect(calls).not.toContain("dark");

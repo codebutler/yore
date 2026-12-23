@@ -6,12 +6,12 @@ panel has them to read later, and says which programs may show theirs.
 ## Quiet
 
 **Do Not Disturb** keeps notifications off the screen until you switch it off.
-They are still listed below. What cannot wait, such as a battery that is almost
+They are still listed in **History**. What cannot wait, such as a battery that is almost
 empty, is shown all the same.
 
-## Since you logged in
+## History
 
-The last fifty, the newest first. **Not shown** marks one that came while Do Not
+The last fifty since you logged in, the newest first. **Not shown** marks one that came while Do Not
 Disturb was on, or from a program you switched off. The list is kept in memory
 only: it is gone when you log out, or press **Clear**.
 

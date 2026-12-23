@@ -150,7 +150,7 @@ function soundView(cx: ViewCx): { root: Window } {
         .gap(8)
         .child(
           new Text()
-            .size(16)
+            .size(14)
             .w(150)
             .flexNone()
             .nowrap()
@@ -182,11 +182,11 @@ function soundView(cx: ViewCx): { root: Window } {
       .gap(12)
       .p(12)
       .child(
-        new Frame().section("speaker", "Plays").child(
+        new Frame().section("speaker", "Speakers").child(
           rows(
             row(
-              "Through",
-              chooser("Plays through", outputs, output, (id) => host?.chooseOutput(id)),
+              "Device",
+              chooser("Speakers", outputs, output, (id) => host?.chooseOutput(id)),
             ),
             row("Volume", loudness("the output", PLAYS, levelOf(output), outputPart)),
             range({
@@ -222,12 +222,12 @@ function soundView(cx: ViewCx): { root: Window } {
       )
       .child(
         new Frame()
-          .section("mic", "Listens")
+          .section("mic", "Microphone")
           .child(
             rows(
               row(
-                "Through",
-                chooser("Listens through", inputs, input, (id) => host?.chooseInput(id)),
+                "Device",
+                chooser("Microphone", inputs, input, (id) => host?.chooseInput(id)),
               ),
               row(
                 "Volume",

@@ -60,7 +60,7 @@ test("the screen goes off after ten minutes, and what lights it does nothing els
   expect(done).toEqual(["off", "on"]);
 });
 
-test("a film keeps it on, and the wait begins when that ends", () => {
+test("a movie keeps it on, and the wait begins when that ends", () => {
   held = true;
   pass(3000);
   held = false;

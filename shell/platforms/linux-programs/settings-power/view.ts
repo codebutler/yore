@@ -119,8 +119,8 @@ function powerView(cx: ViewCx): { root: Window } {
           .child(choice("Turn the screen off after", "screenOffSec").p(8).padB(0))
           .child(
             note(
-              "Not while a film plays. A screen that has been off for a minute is locked, unless " +
-                "Screen Saver says not to ask for the password.",
+              "Not while a movie plays. The screen also locks a minute later, unless Screen Saver " +
+                "is set not to ask for the password.",
             ).p(8),
           )
           .child(

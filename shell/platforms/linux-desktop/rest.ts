@@ -14,7 +14,7 @@ export interface RestOptions {
   darken(dark: boolean): void;
   /** Whether what the desktop draws is on the screens. */
   isLit(): boolean;
-  /** Whether a program keeps the screen on: a film plays. */
+  /** Whether a program keeps the screen on: a movie plays. */
   isHeld(): boolean;
   isOnBattery(): boolean;
   lock(): void;

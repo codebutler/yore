@@ -10,6 +10,8 @@ import {
   Frame,
   foregroundColor as fg,
   signal,
+  Spacer,
+  TabbedPane,
   Text,
   type Window,
 } from "../../../../sdk/gui/toolkit.ts";
@@ -21,9 +23,12 @@ import {
   setNoticeSettings,
   type NoticeSettings,
 } from "../../../../sdk/system/notices.ts";
-import { note, PANEL_WIDTH, rows } from "../panel-parts.ts";
+import { note, rows } from "../panel-parts.ts";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Both tabs are this high, so the window stays as it is. */
+const TAB_HEIGHT = 300;
 
 /** The programs that told something, and those that may not, by name. */
 export function programsOf(
@@ -97,6 +102,61 @@ function notificationsView(cx: ViewCx): { root: Window } {
       .child(new Text(notice.title).size(16))
       .children(notice.text ? [new Text(notice.text).size(14).preWrap().lineHeight(1.3)] : []);
 
+  const history = new Box()
+    .flexCol()
+    .gap(8)
+    .h(TAB_HEIGHT)
+    .child(
+      each(
+        notices,
+        entry,
+        new Box().flexCol().grow().minH(0).scrollY().border(fg(0.2)),
+      ).bindVisible(computed(() => !none.get())),
+    )
+    .child(note("Nothing since you logged in.").bindVisible(none))
+    .child(new Spacer().bindVisible(none))
+    .child(
+      new Box().flexRow().child(
+        new Button("Clear").bindEnabled(computed(() => !none.get())).onClick(() => {
+          void host?.clear();
+        }),
+      ),
+    );
+  const mayShow = new Box()
+    .flexCol()
+    .gap(8)
+    .h(TAB_HEIGHT)
+    .child(note("Those with a tick may show you something. A program is listed once it has."))
+    .child(
+      each(
+        programs,
+        ({ program, name }) =>
+          new Checkbox(name)
+            .flexNone()
+            .bindChecked(computed(() => !Object.hasOwn(settings.get().muted, program)))
+            .onChange((may) => {
+              const { [program]: _was, ...others } = settings.get().muted;
+              change({ muted: may ? others : { ...others, [program]: name } });
+            }),
+        new Box().flexCol().gap(4).grow().minH(0).p(8).scrollY().border(fg(0.2)),
+      ),
+    );
+  const tab = signal<"history" | "programs">("history");
+  const tabs = new TabbedPane(
+    [
+      { value: "history", label: "History" },
+      { value: "programs", label: "Programs" },
+    ],
+    { variant: "connected" },
+  )
+    .bindValue(tab)
+    .onChange((value) => {
+      if (value === "history" || value === "programs") tab.set(value);
+    })
+    .pane("history", history)
+    .pane("programs", mayShow);
+  tabs.panes.p(8);
+
   return {
     root: cx.window
       .title("Notifications")
@@ -115,38 +175,6 @@ function notificationsView(cx: ViewCx): { root: Window } {
           ),
         ),
       )
-      .child(
-        new Frame().section("bell", "Since you logged in").child(
-          rows(
-            each(notices, entry, new Box().flexCol().h(190).scrollY().border(fg(0.2))).bindVisible(
-              computed(() => !none.get()),
-            ),
-            note("Nothing yet.").bindVisible(none),
-            new Box().flexRow().child(
-              new Button("Clear").bindEnabled(computed(() => !none.get())).onClick(() => {
-                void host?.clear();
-              }),
-            ),
-          ),
-        ),
-      )
-      .child(
-        new Frame().section("app", "Programs").child(
-          rows(
-            each(
-              programs,
-              ({ program, name }) =>
-                new Checkbox(name)
-                  .bindChecked(computed(() => !Object.hasOwn(settings.get().muted, program)))
-                  .onChange((may) => {
-                    const { [program]: _was, ...others } = settings.get().muted;
-                    change({ muted: may ? others : { ...others, [program]: name } });
-                  }),
-              new Box().flexCol().gap(4).maxH(96).scrollY().w(PANEL_WIDTH),
-            ).bindVisible(computed(() => programs.get().length > 0)),
-            note("A program is listed here once it has told you something."),
-          ),
-        ),
-      ),
+      .child(tabs),
   };
 }

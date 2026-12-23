@@ -28,12 +28,14 @@ export interface AskedBy {
   readonly address: string;
 }
 
-/** A name a file can have, out of what a server suggested. */
+/** A name a file can have, out of what a server suggested: not a hidden one's,
+ *  nor one that reads as another (with its letters turned around, "exe.txt"). */
 export function savedName(suggested: string): string {
-  const name = Array.from(suggested.replace(/^.*[\\/]/, ""))
-    .filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127)
-    .join("");
-  return name && name !== "." && name !== ".." ? name : "download";
+  const name = suggested
+    .replace(/^.*[\\/]/s, "")
+    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "")
+    .replace(/^[.\s]+/, "");
+  return name || "download";
 }
 
 async function chooseFrom(
@@ -150,7 +152,7 @@ async function save(
     }))
   )
     return [false];
-  return [true, path];
+  return there ? [true, path, "replace"] : [true, path];
 }
 
 /** How a page's site is named to the user. */

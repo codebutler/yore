@@ -671,7 +671,8 @@ static void answer(const Message *m, const char **fields) {
     case ASK_SAVE: {
       WebKitDownload *download = WEBKIT_DOWNLOAD(q->object);
       if (yes > 0) {
-        webkit_download_set_allow_overwrite(download, TRUE);
+        // A file that came to be there since the user chose the name stays.
+        webkit_download_set_allow_overwrite(download, fields[1] && *fields[1]);
         webkit_download_set_destination(download, fields[0]);
       } else {
         webkit_download_cancel(download);

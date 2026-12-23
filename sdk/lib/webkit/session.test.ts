@@ -19,7 +19,8 @@ test("a page's addresses: sent there, a link, one put in its place, and back", (
 
 test("what a server names a download is a name in the folder, never a path", () => {
   expect(savedName("report.pdf")).toBe("report.pdf");
-  expect(savedName("../../.bashrc")).toBe(".bashrc");
+  expect(savedName("../../.bashrc")).toBe("bashrc");
+  expect(savedName("report\u202Efdp.exe")).toBe("reportfdp.exe");
   expect(savedName("C:\\files\\a.txt")).toBe("a.txt");
   expect(savedName("a\u0000b\n.txt")).toBe("ab.txt");
   expect(savedName("..")).toBe("download");

@@ -48,6 +48,8 @@ describe("the name a computer is shown under", () => {
       ["LocalHost", "LocalHost·abcd"],
       ["local", "local·abcd"],
       ["local\u200b", "local·abcd"],
+      ["lo\u034fcal\ufe0f", "local·abcd"],
+      ["\u3164", "Computer·abcd"],
       ["gateway", "gateway·abcd"],
       [" \u202e ", "Computer·abcd"],
     ] as const)
@@ -133,17 +135,16 @@ describe("the name a computer is shown under", () => {
     expect(names.label("NAME-99", "cccc", { now: 100 })).toBe("NAME-99·cccc");
   });
 
-  test("many connections cannot fill the list for good", () => {
+  test("a full list keeps who has a name, and shows a newcomer with its key", () => {
     const names = new ComputerNames();
-    names.label("OLD-PC", "bbbb", { now: 0 });
-    for (let i = 0; i < 5000; i++) {
-      names.label(`NAME-${String(i)}`, `${String(i)}aaaa`, { now: i });
-      // A computer that is here says so.
-      if (i % 100 === 0) names.label("OLD-PC", "bbbb", { now: i });
-    }
-    expect(names.label("NEW-PC", "cccc", { now: 5000 })).toBe("NEW-PC");
-    expect(names.label("NEW-PC", "dddd", { now: 5001 })).toBe("NEW-PC·dddd");
-    expect(names.label("OLD-PC", "dddd", { now: 5001 })).toBe("OLD-PC·dddd");
+    const key = (i: number) => i.toString(16).padStart(8, "0").repeat(8);
+    for (let i = 0; i < 2000; i++) names.label(`PC-${String(i)}`, key(i), { now: i });
+    expect(names.label("NEW-PC", "c".repeat(64), { now: 2000 })).toBe(`NEW-PC·${"c".repeat(32)}`);
+    for (const i of [0, 1, 1999])
+      expect(names.label(`PC-${String(i)}`, key(i), { now: 2000 })).toBe(`PC-${String(i)}`);
+    // Those that are long gone make room.
+    const later = 2000 + 25 * 60 * 60_000;
+    expect(names.label("NEW-PC", "c".repeat(64), { now: later })).toBe("NEW-PC");
   });
 
   test("a computer that is long gone lets go of its name", () => {
@@ -152,15 +153,6 @@ describe("the name a computer is shown under", () => {
     names.label("OLD-PC", "bbbb", { now: 0 });
     expect(names.label("OLD-PC", "aaaa", { now: 23 * hour })).toBe("OLD-PC·aaaa");
     expect(names.label("OLD-PC", "aaaa", { now: 25 * hour })).toBe("OLD-PC");
-  });
-
-  test("a name whose holder showed its key comes before one that was only said", () => {
-    const proven = new ComputerNames();
-    const said = new ComputerNames(proven);
-    expect(said.label("OLD-PC", "aaaa")).toBe("OLD-PC");
-    proven.label("OLD-PC", "bbbb");
-    expect(said.label("OLD-PC", "aaaa")).toBe("OLD-PC·aaaa");
-    expect(said.label("OLD-PC", "bbbb")).toBe("OLD-PC");
   });
 });
 

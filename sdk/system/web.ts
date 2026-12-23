@@ -15,11 +15,12 @@ import * as client from "./web/internal/client.ts";
 import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./web/internal/lobby.ts";
 import { on as busOn } from "./bus.ts";
 import { getIdentitySync } from "./neighbors/identity.ts";
+import { isNamed } from "./neighbors/internal/peer-names.ts";
 import { getServingEnabledSync } from "./web/config.ts";
 import { listProxyBindings } from "./vnet/internal/proxy/registry.ts";
-import type { AdvertisedPort } from "./web/protocol.ts";
+import { siteLabel, type AdvertisedPort } from "./web/protocol.ts";
 
-export type { AdvertisedPort };
+export { siteLabel, type AdvertisedPort };
 
 export { TOPIC_ROSTER_CHANGED };
 
@@ -61,10 +62,16 @@ function selfServer() {
   return { hostname: id.hostname, pubkey: id.pubkey, isSelf: true, ports };
 }
 
-// Discovered servers — self first, then peers. Callers sort.
+// Discovered servers — self first, then peers. Callers sort, and list each under
+// its siteLabel: a site nothing proves yet has no hostname.
 export function getServers() {
   const me = selfServer();
-  const peers = getRoster().map((p) => ({
+  // One row a key: a named site before one that only says it has the key.
+  const byKey = new Map<string, ReturnType<typeof getRoster>[number]>();
+  for (const peer of getRoster())
+    if (peer.pubkey !== me?.pubkey && (peer.hostname || !byKey.has(peer.pubkey)))
+      byKey.set(peer.pubkey, peer);
+  const peers = [...byKey.values()].map((p) => ({
     hostname: p.hostname,
     pubkey: p.pubkey,
     isSelf: false,
@@ -86,9 +93,8 @@ export function resolveHost(addr: string) {
   if (me && a === me.pubkey) return me.pubkey;
   const byKey = getRoster().find((p) => p.pubkey === a);
   if (byKey) return byKey.pubkey;
-  const want = a.toUpperCase();
-  if (me && me.hostname.toUpperCase() === want) return me.pubkey;
-  const peer = getRoster().find((p) => p.hostname.toUpperCase() === want);
+  if (me && isNamed(me.hostname, a)) return me.pubkey;
+  const peer = getRoster().find((p) => isNamed(p.hostname, a));
   return peer ? peer.pubkey : null;
 }
 
@@ -97,8 +103,8 @@ export function resolveHost(addr: string) {
 export function hostnameFor(pubkey: string) {
   const id = getIdentitySync();
   if (id && id.pubkey === pubkey) return id.hostname;
-  const peer = getRoster().find((p) => p.pubkey === pubkey);
-  return peer ? peer.hostname : null;
+  const peer = getRoster().find((p) => p.pubkey === pubkey && p.hostname);
+  return peer?.hostname || null;
 }
 
 export async function fetchInfo(pubkey: string) {

@@ -10,6 +10,8 @@ import {
   DEFAULT_CONFIG,
 } from "../../vnet/internal/config.ts";
 
+import { siteLabel } from "../protocol.ts";
+
 export interface DirectoryServer {
   hostname: string;
   pubkey: string;
@@ -71,11 +73,11 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
   const rows = servers
     .filter((s) => s.pubkey)
     .map((s) => {
-      const hostname = (s.hostname || "unnamed").trim() || "unnamed";
+      const name = siteLabel(s);
       let url: string;
       let v6: string;
       try {
-        url = formatProxyNodeUrl({ hostname, pubkey: s.pubkey, zone });
+        url = formatProxyNodeUrl({ hostname: s.hostname, pubkey: s.pubkey, zone });
         v6 = toIpv6(IDENTITY_YORE, s.pubkey);
       } catch {
         return "";
@@ -83,7 +85,7 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
       const hostLabel = new URL(url).hostname;
       const you = s.isSelf ? ` <span class="you">you</span>` : "";
       return `<article class="site">
-  <h2><a href="${escapeHtml(url)}">${escapeHtml(hostname)}</a>${you}</h2>
+  <h2><a href="${escapeHtml(url)}">${escapeHtml(name)}</a>${you}</h2>
   <p class="try"><a href="${escapeHtml(url)}">${escapeHtml(hostLabel)}</a></p>
   <dl>
     <div><dt>IPv4</dt><dd><code>${escapeHtml(gatewayIp)}</code></dd></div>

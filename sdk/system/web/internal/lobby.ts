@@ -8,6 +8,11 @@
 // `serving` flag so peers only list machines that actually have a site,
 // and drop us promptly when we toggle serving off.
 //
+// These announcements are not signed. One is believed when the same page's signed
+// announcement in the file-sharing lobby has the same key (a page has one peer id
+// in every room). Then the computer goes by its name there. Until then its site
+// is listed with no name, and nothing is sent to it from here.
+//
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
@@ -16,10 +21,11 @@ import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getWebIdentity, getServingEnabledSync } from "../config.ts";
-import { emit as busEmit } from "../../bus.ts";
-import { getIdentitySync } from "../../neighbors/identity.ts";
-import { getRoster as getNeighbors, provenNames } from "../../neighbors/internal/lobby.ts";
-import { ComputerNames } from "../../neighbors/internal/peer-names.ts";
+import { emit as busEmit, on as busOn } from "../../bus.ts";
+import {
+  findByPeerId,
+  TOPIC_ROSTER_CHANGED as TOPIC_NEIGHBORS_CHANGED,
+} from "../../neighbors/internal/lobby.ts";
 import { listProxyBindings } from "../../vnet/internal/proxy/registry.ts";
 import {
   ROOM,
@@ -66,11 +72,8 @@ export interface NetWebActions {
   recvResp: RecvFn<WebRespPayload>;
 }
 
-interface RosterRec {
+interface Heard {
   peerId: string;
-  /** The name as it came; `hostname` is the one it is shown under. */
-  announced: string;
-  hostname: string;
   pubkey: string;
   ports: AdvertisedPort[];
   ts: number;
@@ -103,31 +106,31 @@ let actions: NetWebActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
-// These announcements are not signed, so the names of signed ones come first.
-const names = new ComputerNames(provenNames);
+let offNeighbors: (() => void) | null = null;
+// peerId → what it last announced
+const roster = new Map<string, Heard>();
 
-/** The name a site's computer goes by now. */
-function shownName({ announced, pubkey, peerId }: Omit<RosterRec, "hostname">): string {
-  const neighbor = getNeighbors().find((other) => other.pubkey === pubkey);
-  if (neighbor) return neighbor.hostname;
-  return names.label(announced, pubkey, { peerId, own: getIdentitySync()?.hostname });
+/** The name of the computer a site says it is on, or null while only it says so. */
+function provenName({ peerId, pubkey }: Heard): string | null {
+  const neighbor = findByPeerId(peerId);
+  return neighbor?.pubkey === pubkey ? neighbor.hostname : null;
 }
-
-// peerId → { peerId, hostname, pubkey, ts }
-const roster = new Map<string, RosterRec>();
-// pubkey → peerId (most-recent connection wins on multi-tab)
-const byPubkey = new Map<string, string>();
 
 function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
 }
 
-export function getRoster(): RosterRec[] {
-  return [...roster.values()].map((rec) => ({ ...rec, hostname: shownName(rec) }));
+/** The sites here now; `hostname` is empty while a site is not proven. */
+export function getRoster(): (Heard & { hostname: string })[] {
+  return [...roster.values()].map((rec) => ({ ...rec, hostname: provenName(rec) ?? "" }));
 }
 
 export function findPeerByPubkey(pubkey: string): string | null {
-  return byPubkey.get(pubkey) || null;
+  let newest: Heard | null = null;
+  for (const rec of roster.values())
+    if (rec.pubkey === pubkey && (!newest || rec.ts >= newest.ts) && provenName(rec) !== null)
+      newest = rec;
+  return newest?.peerId ?? null;
 }
 
 export function getActions(): NetWebActions | null {
@@ -179,8 +182,11 @@ export function start() {
     room.onPeerLeave((peerId: string) => {
       const rec = roster.get(peerId);
       roster.delete(peerId);
-      if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
       if (rec) notify();
+    });
+
+    offNeighbors = busOn(TOPIC_NEIGHBORS_CHANGED, () => {
+      if (roster.size) notify();
     });
 
     staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
@@ -203,6 +209,8 @@ export function stop() {
     clearInterval(staleSweepTimer);
     staleSweepTimer = null;
   }
+  offNeighbors?.();
+  offNeighbors = null;
   if (room) {
     try {
       room.leave();
@@ -211,13 +219,11 @@ export function stop() {
   room = null;
   actions = null;
   roster.clear();
-  byPubkey.clear();
   notify();
 }
 
 function isRosterHello(value: unknown): value is {
   v: number;
-  hostname: string;
   pubkey: string;
   serving?: unknown;
   ports?: unknown;
@@ -227,8 +233,6 @@ function isRosterHello(value: unknown): value is {
     value !== null &&
     "v" in value &&
     value.v === PROTOCOL_VERSION &&
-    "hostname" in value &&
-    typeof value.hostname === "string" &&
     "pubkey" in value &&
     typeof value.pubkey === "string" &&
     /^[0-9a-f]{64}$/.test(value.pubkey)
@@ -240,33 +244,20 @@ function handleHello(payload: unknown, peerId: string) {
 
   // Stopped (or never) serving → ensure they're not listed.
   if (payload.serving === false) {
-    const rec = roster.get(peerId);
-    if (rec) {
-      roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
-      notify();
-    }
+    if (roster.delete(peerId)) notify();
     return;
   }
 
   const prev = roster.get(peerId);
   const ports = sanitizeAdvertisedPorts(payload.ports);
-  const heard = {
+  const rec: Heard = {
     peerId,
-    announced: payload.hostname,
     pubkey: payload.pubkey,
     ports,
     ts: Date.now(),
   };
-  const rec: RosterRec = { ...heard, hostname: shownName(heard) };
   roster.set(peerId, rec);
-  byPubkey.set(payload.pubkey, peerId);
-  if (
-    !prev ||
-    prev.hostname !== rec.hostname ||
-    prev.pubkey !== rec.pubkey ||
-    !samePorts(prev.ports, rec.ports)
-  ) {
+  if (!prev || prev.pubkey !== rec.pubkey || !samePorts(prev.ports, rec.ports)) {
     notify();
   }
 }
@@ -277,7 +268,6 @@ function sweepStale() {
   for (const [peerId, rec] of roster.entries()) {
     if (now - rec.ts > STALE_MS) {
       roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
       changed = true;
     }
   }

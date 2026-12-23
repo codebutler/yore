@@ -17,7 +17,8 @@ export interface Peer {
 const MAX_NAME = 64;
 /** Stands between a name and the start of its computer's key, and nowhere else. */
 const MARK = "·";
-const KEY_DIGITS = [4, 8, 16, 64];
+const FULL_DIGITS = 32;
+const KEY_DIGITS = [4, 8, 16, FULL_DIGITS];
 /** The mark, and the characters that look like it. */
 const MARKS =
   /[·\u0387\u05c5\u0701\u119e\u1427\u16eb\u2022\u2024\u2027\u2219\u22c5\u25cf\u2981\u2e30\u2e31\u2e33\u30fb\ua78f\u{10101}\u{1091f}]/gu;
@@ -73,28 +74,27 @@ export function safeComputerName(announced: string, pubkey: string): string {
   return name;
 }
 
+/** Whether `asked` names the computer shown as `label`: as shown, or as it calls
+ *  itself (`my.mac` for `my-mac`, in an older link). */
+export function isNamed(label: string, asked: string): boolean {
+  const name = label.toLowerCase();
+  if (!name) return false;
+  return name === asked.toLowerCase() || name === safeComputerName(asked, "").toLowerCase();
+}
+
 const MAX_HELD = 2000;
 const MAX_HELD_BY_PEER = 8;
 const LONG_GONE_MS = 24 * 60 * 60_000;
 
 /**
- * Who has which name. The first computer to announce a name keeps it, also while
- * it goes by another name or is away for less than a day; whoever announces it
- * meanwhile is shown with the start of its key behind it.
- *
- * Names come from the network, so what is remembered has an end: a connection
- * holds a few names, its latest, and a full list lets go of the one not heard
- * of for longest.
+ * Who has which name, by signed announcements. The first computer to announce a
+ * name keeps it, also while it goes by another name or is away for less than a
+ * day; whoever announces it meanwhile is shown with the start of its key behind
+ * it. What is remembered has an end: a connection holds its latest few names, and
+ * a computer that comes when the list is full is shown with its key, unlisted.
  */
 export class ComputerNames {
   readonly #holders = new Map<string, { pubkey: string; peerId: string; seen: number }>();
-  readonly #proven: ComputerNames | undefined;
-
-  /** `proven` are names whose holders showed that the key is theirs: they come
-   *  before the ones kept here. */
-  constructor(proven?: ComputerNames) {
-    this.#proven = proven;
-  }
 
   /** The one name `pubkey` goes by when it announces `announced` over the
    *  connection `peerId`. `own` is this desktop's name, which no neighbor gets. */
@@ -110,40 +110,36 @@ export class ComputerNames {
     const first = safeComputerName(announced, pubkey);
     const name = nameInLabel(first, pubkey) ?? first;
     const mine = own === undefined ? undefined : safeComputerName(own, "").toLowerCase();
-    for (const label of [first, ...KEY_DIGITS.map((digits) => withKey(name, pubkey, digits))]) {
+    const labels = [first, ...KEY_DIGITS.map((digits) => withKey(name, pubkey, digits))];
+    for (const label of labels) {
       const key = label.toLowerCase();
       if (key === mine) continue;
-      const proven = this.#proven?.holder(key, now);
-      const holder = proven ?? this.holder(key, now);
-      if (holder !== undefined && holder !== pubkey) continue;
-      this.#hold(key, pubkey, peerId, now);
+      const held = this.#holders.get(key);
+      if (held?.pubkey === pubkey) held.seen = now;
+      else if (held && now - held.seen <= LONG_GONE_MS) continue;
+      else if (!this.#hold(key, pubkey, peerId, now)) break;
       return label;
     }
-    return withKey(name, pubkey, 64);
+    return withKey(name, pubkey, FULL_DIGITS);
   }
 
-  /** The key of the computer that has a name (in lowercase) now. */
-  holder(key: string, now = Date.now()): string | undefined {
-    const held = this.#holders.get(key);
-    return held && now - held.seen <= LONG_GONE_MS ? held.pubkey : undefined;
-  }
-
-  #hold(key: string, pubkey: string, peerId: string, now: number): void {
-    const held = this.#holders.get(key);
-    if (held?.pubkey === pubkey) {
-      held.seen = now;
-      return;
+  #hold(key: string, pubkey: string, peerId: string, now: number): boolean {
+    this.#holders.delete(key);
+    let oldest: string | undefined;
+    let byPeer = 0;
+    // In the order they were first held.
+    for (const [other, held] of this.#holders) {
+      if (held.peerId !== peerId) continue;
+      byPeer++;
+      oldest ??= other;
     }
-    const byPeer = [...this.#holders].filter(([, other]) => other.peerId === peerId);
-    if (byPeer.length >= MAX_HELD_BY_PEER) this.#letGoOfOldest(byPeer);
-    else if (this.#holders.size >= MAX_HELD) this.#letGoOfOldest([...this.#holders]);
+    if (oldest !== undefined && byPeer >= MAX_HELD_BY_PEER) this.#holders.delete(oldest);
+    if (this.#holders.size >= MAX_HELD)
+      for (const [other, held] of this.#holders)
+        if (now - held.seen > LONG_GONE_MS) this.#holders.delete(other);
+    if (this.#holders.size >= MAX_HELD) return false;
     this.#holders.set(key, { pubkey, peerId, seen: now });
-  }
-
-  #letGoOfOldest(held: [string, { seen: number }][]): void {
-    let oldest = held[0];
-    for (const entry of held) if (oldest && entry[1].seen < oldest[1].seen) oldest = entry;
-    if (oldest) this.#holders.delete(oldest[0]);
+    return true;
   }
 }
 

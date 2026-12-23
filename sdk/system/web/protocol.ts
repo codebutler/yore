@@ -160,3 +160,9 @@ export function newReqId() {
   crypto.getRandomValues(buf);
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** What a site is listed as: its computer's name, or the start of its key while
+ *  nothing proves that the computer has it. */
+export function siteLabel({ hostname, pubkey }: { hostname: string; pubkey: string }): string {
+  return hostname || `Unverified (${pubkey.slice(0, 8)})`;
+}

@@ -42,6 +42,7 @@ import {
 // circular export (subscribe not yet bound).
 import { answersLocalRequest, matchLocalFileHost } from "./local-gateway-host.ts";
 import { isPageNavigation } from "./navigation.ts";
+import { isNamed } from "../../neighbors/internal/peer-names.ts";
 import { signPost } from "../post-signature.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
@@ -107,7 +108,7 @@ async function routablePeerKey(
   // Keep unknown names on the directory path, and reject an ambiguous name
   // on the IPv4 gateway rather than arbitrarily choosing a publisher.
   const host = hostName(hostHeader);
-  if (host.includes(".")) return null;
+  if (!host || host.includes(".")) return null;
   try {
     const nw = await loadNetWeb();
     const keys = new Set(
@@ -441,9 +442,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       await nw.ensureNetworkForBrowse();
       const authority = decodeURIComponent(target.hostname);
       const servers = nw.getServers();
-      const peer = servers.find(
-        (s) => s.pubkey === authority || s.hostname.toLowerCase() === authority.toLowerCase(),
-      );
+      const peer = servers.find((s) => s.pubkey === authority || isNamed(s.hostname, authority));
       const pubkey = peer?.pubkey || (/^[a-f0-9]{64}$/i.test(authority) ? authority : null);
       if (!pubkey) {
         await writeHttpResponse(conn.socket.writable, {

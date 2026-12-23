@@ -1,9 +1,0 @@
-[Trigger]
-Operation = Remove
-Type = Path
-Target = usr/lib/yore/yore-keyring-pam
-
-[Action]
-Description = Taking the password keyring out of the login...
-When = PreTransaction
-Exec = /usr/lib/yore/yore-keyring-pam remove

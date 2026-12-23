@@ -9,7 +9,6 @@
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
 //   usr/bin/yore-session               the login session around it
 //   usr/share/wayland-sessions/        what a login manager offers
-//   usr/share/libalpm/hooks/           the login password unlocking the keyring
 //
 // Its graph holds no app: they are other programs' (check below).
 import {
@@ -197,9 +196,6 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
-      ["yore-keyring-pam", "lib/yore/yore-keyring-pam"],
-      ["yore-keyring.hook", "share/libalpm/hooks/90-yore-keyring.hook"],
-      ["yore-keyring-remove.hook", "share/libalpm/hooks/90-yore-keyring-remove.hook"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));

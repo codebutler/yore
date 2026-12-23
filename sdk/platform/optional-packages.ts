@@ -26,6 +26,7 @@ export const OPTIONAL_PACKAGES = {
   "wine-gecko": { label: "Wine’s web pages", files: ["/usr/share/wine/gecko"] },
   "wine-mono": { label: "Wine’s .NET", files: ["/usr/share/wine/mono"] },
   "yore-executor": { label: "Executor", files: ["/usr/lib/yore/executor/executor"] },
+  "yore-pumpkin": { label: "PumpkinOS", files: ["/usr/lib/yore/pumpkin/pumpkin"] },
   "yore-wine": { label: "Wine", files: ["/usr/bin/wine"] },
   "yore-wine-fex": {
     label: "Wine’s Intel translator",

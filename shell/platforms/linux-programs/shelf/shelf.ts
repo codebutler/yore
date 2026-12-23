@@ -42,6 +42,12 @@ export interface ShelfStart {
   /** Where it starts. */
   readonly folder: string;
   readonly environment?: Readonly<Record<string, string>>;
+  /** Open files it finds as 3, 4, … */
+  readonly files?: readonly number[];
+  /** Called once it was started, or if it is not. */
+  close?(): void;
+  /** Called once it has ended, or if it never started. */
+  over?(): Promise<void>;
 }
 
 export interface ShelfOptions {
@@ -54,7 +60,9 @@ export interface ShelfOptions {
   readonly purpose: string;
   /** Those that are always there, and cannot be removed. */
   readonly fixed?: readonly ShelfItem[];
-  start(item: ShelfItem): ShelfStart | Promise<ShelfStart>;
+  /** `names`: what a sandbox has to hand on of the environment, for its
+   *  windows to be known as this one's. */
+  start(item: ShelfItem, names: Readonly<Record<string, string>>): ShelfStart | Promise<ShelfStart>;
 }
 
 /** A program that ends sooner than this, and not well, never started. */
@@ -76,6 +84,7 @@ export function openShelf(options: ShelfOptions) {
   ]);
   const running = signal<ReadonlySet<string>>(new Set());
   const starting = new Set<string>();
+  const followed = new Map<string, Promise<unknown>>();
   const ended = new AbortController();
   /** Windows' `app_id` of an item. */
   const windowId = (item: Pick<ShelfItem, "id">) => entryId(app, item.id);
@@ -113,12 +122,13 @@ export function openShelf(options: ShelfOptions) {
     running.set(new Set([...running.get(), id]));
     // The app has no window when a game is started from the Start menu.
     const release = getProc(app).keepAlive();
-    void over.finally(() => {
+    const gone = over.finally(() => {
       const left = new Set(running.get());
       left.delete(id);
       running.set(left);
       release();
     });
+    followed.set(id, gone);
   }
   // Those an earlier run of the app started.
   for (const item of items.get()) {
@@ -138,33 +148,43 @@ export function openShelf(options: ShelfOptions) {
     });
 
   async function start(item: ShelfItem, parent?: DialogParent): Promise<void> {
-    const { command, folder, environment } = await options.start(item);
     const name = windowId(item);
     const bus = await connectDBus(sessionBusAddress()).catch(() => null);
     const token = bus ? await requestActivationToken(bus) : "";
     bus?.close();
-    // The desktop has its name before its window comes.
-    await writing;
-    const guest = await startGuest({
-      unit: guestUnit(name),
-      description: item.name,
-      command,
-      folder,
-      environment: {
-        ...childEnvironment(process.env),
-        // What SDL, of any age and on any display, says its windows are.
-        SDL_APP_ID: name,
-        SDL_APP_NAME: item.name,
-        SDL_VIDEO_WAYLAND_WMCLASS: name,
-        SDL_VIDEO_X11_WMCLASS: name,
-        ...(token ? { XDG_ACTIVATION_TOKEN: token } : {}),
-        ...environment,
-      },
-    });
+    const names: Record<string, string> = {
+      // What SDL, of any age and on any display, says its windows are.
+      SDL_APP_ID: name,
+      SDL_APP_NAME: item.name,
+      SDL_VIDEO_WAYLAND_WMCLASS: name,
+      SDL_VIDEO_X11_WMCLASS: name,
+      ...(token ? { XDG_ACTIVATION_TOKEN: token } : {}),
+    };
+    const { command, folder, environment, files, close, over } = await options.start(item, names);
+    const guest = await (async () => {
+      try {
+        // The desktop has its name before its window comes.
+        await writing;
+        return await startGuest({
+          unit: guestUnit(name),
+          description: item.name,
+          command,
+          folder,
+          environment: { ...childEnvironment(process.env), ...names, ...environment },
+          ...(files ? { files } : {}),
+        });
+      } catch (error) {
+        await over?.();
+        throw error;
+      } finally {
+        close?.();
+      }
+    })();
     const began = performance.now();
     follow(
       item.id,
       guest.ended.then(async ({ code, said }) => {
+        await over?.();
         if (!code || performance.now() - began > STARTED_MS || ended.signal.aborted) return;
         await alertDialog(said || `It ended at once (${String(code)}).`, {
           title: `${item.name} did not start`,
@@ -230,8 +250,10 @@ export function openShelf(options: ShelfOptions) {
         release();
       }
     },
+    /** Resolves once it has ended. */
     async stop(id: string): Promise<void> {
       for (const unit of runningGuests(guestPrefix(entryId(app, id)))) await stopGuest(unit);
+      if (running.get().has(id)) await followed.get(id);
     },
     /** What was asked to be written is written. */
     settled: () => writing,

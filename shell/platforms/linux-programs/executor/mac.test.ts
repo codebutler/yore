@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { engineFolders, folderOnDisk, heard, inHome } from "./mac.ts";
+import { engineFolders, folderOnDisk, inHome } from "./mac.ts";
 
 test("the home folder is on the disk, but for what is hidden", () => {
   const hidden = ["/home/ann/.local/share/yore"];
@@ -24,12 +24,4 @@ test("the engine's own files are apart from the disk", () => {
   expect(folders.SystemFolder).toBe("/Macintosh HD/System Folder");
   const others = Object.entries(folders).filter(([key]) => !/^(Local|System|MacV)/.test(key));
   expect(others.every(([, path]) => path.startsWith("/settings/"))).toBe(true);
-});
-
-test("a name is a word of the command, and none of its script", () => {
-  const name = '$(id) "; rm';
-  const command = heard("/tmp/sound", name, ["engine", "--one"]);
-  expect(command.slice(0, 2)).toEqual(["bash", "-c"]);
-  expect(command[2]).not.toContain("$(id)");
-  expect(command.slice(3)).toEqual(["executor", "/tmp/sound", name, "engine", "--one"]);
 });

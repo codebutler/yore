@@ -17,6 +17,7 @@ import {
   type SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { sessionEnvironment } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
+import { heard, type PipedSound } from "../../../../sdk/platform/native/linux/programs/heard.ts";
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
 import { childEnvironment } from "../../../../sdk/platform/native/linux/pty.ts";
 import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
@@ -31,6 +32,8 @@ const SYSTEM = "System Folder";
 const ROOM = "/mnt";
 /** The names a disk may not give a program's folder. */
 const TAKEN = new Set([SYSTEM, "Home"]);
+/** What a Mac plays. */
+const MAC_SOUND: PipedSound = { format: "u8", rate: 22255, channels: 1 };
 
 export interface MacOptions {
   readonly start: MacStart;
@@ -100,23 +103,6 @@ export function inHome(path: string, home: string, hidden: readonly string[]): s
   return `Home${path.slice(home.length)}`;
 }
 
-/** Runs `command` and plays what comes out of the pipe `sound` while it does. */
-export function heard(sound: string, name: string, command: readonly string[]): string[] {
-  const script = [
-    "sound=$1 name=$2; shift 2",
-    // Open at both ends, it waits for nobody.
-    'exec {pipe}<>"$sound"',
-    "pacat --raw --format=u8 --rate=22255 --channels=1 --latency-msec=60 \\",
-    '  --client-name="$name" --stream-name="$name" "$sound" >/dev/null 2>&1 &',
-    "player=$!",
-    '"$@" {pipe}>&-',
-    "ended=$?",
-    'kill "$player" 2>/dev/null',
-    'exit "$ended"',
-  ].join("\n");
-  return ["bash", "-c", script, "executor", sound, name, ...command];
-}
-
 /** Makes the System Folder what this Mac starts with. */
 async function furnish(system: string, options: MacOptions): Promise<void> {
   await mkdir(system, { recursive: true });
@@ -153,7 +139,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     ...(program === null ? [] : [`${at.disk}/${program}`]),
   ];
   const played = (command: readonly string[]) =>
-    options.sound ? heard(sound, name, command) : [...command];
+    options.sound ? heard(sound, name, command, MAC_SOUND) : [...command];
   const program = browser ? null : basename(start.path);
   const activation: Record<string, string> = token ? { XDG_ACTIVATION_TOKEN: token } : {};
 

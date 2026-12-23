@@ -31,6 +31,8 @@ const dec = new TextDecoder();
 function makeGuestServer(): {
   dial: (port: number) => SmbByteStream;
   files: Map<string, FileEntry & { _bytes?: Uint8Array }>;
+  /** Somebody there saves a file. */
+  save: (path: string, body: string) => void;
   /** It keeps nothing more, and says so when it is written to, as Windows does,
    *  or when the file is closed. */
   full: boolean;
@@ -169,6 +171,9 @@ function makeGuestServer(): {
 
   return Object.assign(guest, {
     files: byPath,
+    save: (path: string, body: string) => {
+      seed(path, "file", body);
+    },
     dial: (port) => {
       let stream: SmbByteStream | null = null;
       const mux = new SmbConnectionMux({
@@ -538,6 +543,28 @@ describe("Yore's files and a share, through the VFS", () => {
       await end();
     }
   });
+
+  test.each(DIALECTS)(
+    "%s: a new file that is given up takes nobody else's of that name with it",
+    async (_name, port) => {
+      const { guest, vfs, share, there, end } = await world(port);
+      try {
+        for (const ends of ["abort", "close"] as const) {
+          const mine = await vfs.openWrite(`${share}/two`, { mime: "text/plain" });
+          await mine.write(new Blob(["half"]));
+          guest.save("/Home/Public/two", "theirs, whole");
+          if (ends === "abort") await mine.abort();
+          else
+            expect(await mine.close().catch((e: unknown) => e)).toMatchObject({ code: "EEXIST" });
+          expect(there("two")).toBe("theirs, whole");
+          expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
+          guest.files.delete("/Home/Public/two");
+        }
+      } finally {
+        await end();
+      }
+    },
+  );
 
   test.each(DIALECTS)(
     "%s: a large file goes there and back, and takes another's place whole",

@@ -1,7 +1,7 @@
 // How a file is written on a computer that has no whole-file write (a Windows
-// share, a classic Mac): a new one at its place, and one that takes the place
-// of another beside it, until it is there whole. The file that was there is
-// not touched before that, so whatever fails on the way leaves it as it was.
+// share, a classic Mac): beside its place, under a name of our own, until it is
+// there whole. What has its name is not touched before that, whether it was
+// there or came meanwhile, so whatever fails on the way leaves it as it was.
 
 import { YoreError } from "../../../std/errors.ts";
 import {
@@ -199,35 +199,34 @@ async function freeName(files: FilesThere, names: NamesBeside): Promise<string> 
   throw new YoreError(`There are too many old copies at ${names.old(1)}`, "EEXIST");
 }
 
-/** Writes the file at `path`. One that takes another's place is at `names.made`
- *  until it is whole; `at` tells which. `place` is where `path` is, for a later
- *  `restoreThere`. */
+/** Writes the file at `path`, or adds to it. `place` is where `path` is, for a
+ *  later `restoreThere`. */
 export async function writeThere(
   files: FilesThere,
   path: string,
   append: boolean,
   names: NamesBeside,
   place: { readonly volume: string; readonly folder: string },
-): Promise<PieceWriter & { readonly at: string }> {
+): Promise<PieceWriter> {
   const there = await files.size(path);
-  // An empty file has nothing to lose, and one that is added to stays itself.
-  const replaces = there !== null && there !== 0 && !append;
+  // One that is added to stays itself. Any other is made beside its place, a new
+  // one too: somebody else may save one of that name in the meantime.
+  const inPlace = append && there !== null;
   const { made } = names;
-  const at = replaces ? made : path;
-  const isNew = replaces || there === null;
+  const at = inPlace ? path : made;
   const note: Note = { ...place, path, made, aside: null, size: there ?? 0 };
-  const settle = (keep: boolean) => {
-    if (!replaces) return;
-    underWay.delete(made);
-    keepNote(note, keep);
-  };
-  if (replaces) {
+  if (!inPlace) {
     underWay.add(made);
     keepNote(note, true);
   }
+  const settle = (keep: boolean) => {
+    if (inPlace) return;
+    underWay.delete(made);
+    keepNote(note, keep);
+  };
   /** Takes what was made away again; when that fails, the next visit does. */
   const clear = async () => {
-    const gone = await files.remove(at).then(
+    const gone = await files.remove(made).then(
       () => true,
       () => false,
     );
@@ -235,13 +234,13 @@ export async function writeThere(
   };
   let file: OpenedFile;
   try {
-    file = await files.open(at, isNew ? "new" : "there");
+    file = await files.open(at, inPlace ? "there" : "new");
   } catch (error) {
     // Nobody else has this name: it may be there though the answer got lost.
-    if (replaces) await clear();
+    if (!inPlace) await clear();
     throw error;
   }
-  const from = append ? (there ?? 0) : 0;
+  const from = inPlace ? there : 0;
   let size = from;
   let open = true;
   let done = false;
@@ -251,7 +250,6 @@ export async function writeThere(
     await file.close();
   };
   return {
-    at,
     get size() {
       return size;
     },
@@ -269,15 +267,18 @@ export async function writeThere(
       : {}),
     async finish() {
       await close();
-      if (isNew || !append) await files.dress?.(at);
+      if (!inPlace) await files.dress?.(made);
       const now = await files.size(at);
       if (now !== size)
         throw new YoreError(
           `Only ${String(now ?? 0)} of ${String(size)} bytes of ${path} arrived`,
           "EIO",
         );
-      if (replaces && files.replace) await files.replace(made, path);
-      else if (replaces) await swapFiles(files, names, note);
+      if (!inPlace) {
+        if (there === null) await files.rename(made, path);
+        else if (files.replace) await files.replace(made, path);
+        else await swapFiles(files, names, note);
+      }
       done = true;
       settle(false);
       return {};
@@ -286,9 +287,9 @@ export async function writeThere(
       if (done) return;
       done = true;
       // What was added to a file goes again, where that can be done.
-      if (!isNew && open) await file.setLength?.(from).catch(() => {});
+      if (inPlace && open) await file.setLength?.(from).catch(() => {});
       await close().catch(() => {});
-      if (isNew) await clear();
+      if (!inPlace) await clear();
     },
   };
 }

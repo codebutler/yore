@@ -103,6 +103,32 @@ test("a new file, one that is replaced, one that is added to, an empty one", asy
   expect(world.left()).toEqual({ a: "" });
   await put(world, "once more");
   expect(world.left()).toEqual({ a: "once more" });
+  const empty = folder({});
+  await put(empty, "added to none", true);
+  expect(empty.left()).toEqual({ a: "added to none" });
+});
+
+test("a writer that gives up takes only what it made: another's file of that name stays", async () => {
+  for (const start of [{}, { a: "" }, { a: "old" }] as Record<string, string>[])
+    for (const ends of ["drop", "short", "finish"]) {
+      const world = folder(start);
+      const own = { made: "mine", old: names.old };
+      const writer = await writeThere(world.there, "a", false, own, place);
+      await writer.write(enc.encode("half"));
+      // Somebody else saves it whole in the meantime.
+      await put(world, "theirs, whole");
+      if (ends === "short") world.files.set("mine", "ha");
+      const error = ends === "drop" ? "" : await failure(writer.finish());
+      await writer.drop();
+      const isNew = start.a === undefined;
+      // The later one to finish has it, unless it was to be a new file.
+      if (ends === "finish" && !isNew) expect(world.left()).toEqual({ a: "half" });
+      else {
+        expect([start, ends, error !== ""]).toEqual([start, ends, ends !== "drop"]);
+        expect(world.left()).toEqual({ a: "theirs, whole" });
+      }
+      expect(local.size).toBe(0);
+    }
 });
 
 test("until the new file is whole, the old one is there", async () => {
@@ -112,6 +138,19 @@ test("until the new file is whole, the old one is there", async () => {
   expect(world.left()).toEqual({ a: "old", new: "newer" });
   await writer.drop();
   expect(world.left()).toEqual({ a: "old" });
+});
+
+test("whatever fails, a new file is there whole or not at all", async () => {
+  for (const fails of [/open new/, /write new/, /close new/, /size new/, /rename new/])
+    for (const lost of [false, true]) {
+      const world = Object.assign(folder({}), { fails, lost });
+      expect([fails, lost, await failure(put(world, "newer"))]).not.toEqual([fails, lost, ""]);
+      expect([fails, lost, world.left()]).toEqual([
+        fails,
+        lost,
+        lost && fails.test("rename new") ? { a: "newer" } : {},
+      ]);
+    }
 });
 
 test("whatever fails, the old file stays and nothing is left beside it", async () => {

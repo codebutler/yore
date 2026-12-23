@@ -422,6 +422,18 @@ describe("a guest session", () => {
     await more.write(new TextEncoder().encode(" more"));
     await more.finish();
     expect(text("Log.txt")).toBe("one two more");
+
+    // One that is given up takes nobody else's file of that name with it.
+    for (const ends of ["drop", "finish"] as const) {
+      const mine = required(await fs.openWriter?.(`${at}/Two`, { ...ask, append: false }), "it");
+      await mine.write(new TextEncoder().encode("half"));
+      await fs.write(`${at}/Two`, { type: "file", blob: new Blob(["theirs, whole"]) });
+      if (ends === "finish") expect(await code(mine.finish())).toBe("EEXIST");
+      await mine.drop();
+      expect(text("Two")).toBe("theirs, whole");
+      expect(names()).toEqual([]);
+      await fs.remove(`${at}/Two`);
+    }
     await fs.remove(`${at}/Letter`);
     await fs.remove(`${at}/Log.txt`);
   }, 60_000);

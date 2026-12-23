@@ -1315,7 +1315,8 @@ export class AppleTalkNeighbors implements ClientRole {
     const open = (item: string, resource: boolean) =>
       this.#forkWriter(session, mount, dir, item, resource);
 
-    /** The resource fork of `to`: the one that is sent, or the old file's. */
+    /** The resource fork of `to`, a new file: the one that is sent, or the old
+     *  file's. */
     const giveFork = async (to: string, old: AfpEntry | null): Promise<void> => {
       const from = !rsrc && old && old.rsrcLength > 0 ? old : null;
       const length = rsrc?.size ?? from?.rsrcLength ?? 0;
@@ -1323,7 +1324,6 @@ export class AppleTalkNeighbors implements ClientRole {
       const fork = await open(to, true);
       try {
         if (rsrc) {
-          if (to === name) await fork.setLength?.(0);
           await pour(rsrc, (bytes, at) => fork.write(at, bytes));
         } else {
           const { fork: had } = await session.forkOpen(volume, dir, name, true, ACCESS.read);
@@ -1360,8 +1360,7 @@ export class AppleTalkNeighbors implements ClientRole {
         }
       },
       async dress(item) {
-        const old = item === name ? null : had;
-        if (rsrc || old) await giveFork(item, old);
+        if (rsrc || had) await giveFork(item, had);
         // Type and creator: the record's own (a Mac file coming back), else what
         // the Mac had, else the extension's (a text file opens in SimpleText).
         const { macType, macCreator, finderFlags, type } = record;
@@ -1372,14 +1371,14 @@ export class AppleTalkNeighbors implements ClientRole {
               ? null
               : typeCreatorFor(leafOf(rel), null, typeof type === "string" ? type : "");
         const flags = typeof finderFlags === "number" ? finderFlags & ~0x0100 : undefined;
-        if (!codes && flags === undefined && !old) return;
+        if (!codes && flags === undefined && !had) return;
         const finderInfo = withFinderFields(had?.finderInfo ?? new Uint8Array(32), {
           ...codes,
           ...(flags !== undefined ? { finderFlags: flags } : {}),
         });
         await session.setInfo(volume, dir, item, {
           finderInfo,
-          ...(old ? { created: old.created } : {}),
+          ...(had ? { created: had.created } : {}),
         });
       },
     };

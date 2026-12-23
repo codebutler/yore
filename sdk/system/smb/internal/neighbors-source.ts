@@ -571,7 +571,8 @@ export class SmbNeighbors implements NeighborSource {
     const names = namesBeside(relPath, "\\");
     let there: SmbFileStat | null = null;
     const files = filesOf(share, mtimeMs, (path, stat) => {
-      if (path === relPath || path === names.made) there = stat;
+      // What is written: the file itself is only what was there before.
+      if (path === names.made || (append && path === relPath)) there = stat;
     });
     const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
     const writer = await coded(writeThere(files, relPath, append, names, place));

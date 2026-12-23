@@ -57,7 +57,9 @@ import {
   formatTime,
   libraryFromEntries,
   isAudioEntry,
+  isListName,
   isMidiEntry,
+  isStreamList,
   nowPlayingTitle,
   pickAdjacentIndex,
   secondsToMs,
@@ -1204,7 +1206,10 @@ export function create() {
     store.timeTot.set("…");
     driver.seekSetMax(0);
     try {
-      const { readURL } = await import("../../sdk/system/files.ts");
+      const { readBlob, readURL } = await import("../../sdk/system/files.ts");
+      const head = await (await readBlob(path)).slice(0, 64).text();
+      if (isStreamList(head) && !isListName(path))
+        throw new Error("this file is a list of addresses, not a sound");
       const url = await readURL(path);
       if (isClosed() || generation !== sourceRevision || audioEl !== media) return;
       media.source(url);

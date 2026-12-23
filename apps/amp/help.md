@@ -20,6 +20,9 @@ A music player with a library, playlists, and a built-in visualizer.
 - Drag the **progress bar** to seek within the current track.
 - The **volume** slider sets the level; the speaker button mutes.
 
+- A list of web addresses (`.m3u`, `.m3u8`, `.pls`) plays what is at them. A
+  file with another name that turns out to be such a list is not played.
+
 ## Shuffle and repeat
 
 - **Shuffle** plays the playlist in random order.

@@ -60,7 +60,7 @@ const isState = (word: string): word is FileServer["state"] =>
 /** A refusal with its code, over the bus and back. */
 const asBusError = (error: unknown) =>
   new DBusError(
-    ERROR + (error instanceof YoreError ? error.code : "EIO"),
+    ERROR + (error instanceof YoreError ? String(error.code) : "EIO"),
     error instanceof Error ? error.message : String(error),
   );
 const fromBusError = (error: unknown): unknown =>

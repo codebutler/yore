@@ -247,11 +247,9 @@ export function createServers(options: ServersOptions): FileServersService & {
       plugged = options.devices.list();
       options.changed();
       await Promise.all(
-        Array.from(held, ([id, each]) =>
-          each.what === "device" && !plugged.some((other) => other.id === id)
-            ? drop(id, each, true)
-            : undefined,
-        ),
+        Array.from(held)
+          .filter(([id, { what }]) => what === "device" && !plugged.some((one) => one.id === id))
+          .map(([id, each]) => drop(id, each, true)),
       );
     },
     async connect(typed, login) {

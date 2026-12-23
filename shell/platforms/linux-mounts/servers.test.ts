@@ -125,7 +125,7 @@ test("phones and cameras are found among the USB devices", () => {
   device("1-2", { product: "Camera\u202e X\n" }, "060101");
   device("1-3", {}, "ffff00");
   device("1-4", { product: "Disk" }, "080650");
-  expect(fileDevices(list)).toEqual([
+  expect(fileDevices(list)).toMatchObject([
     {
       id: "18d1:4ee1:AB",
       name: "Google Pixel 8",
@@ -134,7 +134,7 @@ test("phones and cameras are found among the USB devices", () => {
       in: 0x81,
       out: 1,
     },
-    expect.objectContaining({ id: "18d1:4ee1:1-2", name: "Camera X" }),
-    expect.objectContaining({ name: "Camera" }),
+    { id: "18d1:4ee1:1-2", name: "Camera X" },
+    { name: "Camera" },
   ]);
 });

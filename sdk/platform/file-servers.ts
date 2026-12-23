@@ -50,7 +50,12 @@ export function parseServerAddress(typed: string): ServerAddress | null {
   const parts = path.split("/").filter(Boolean);
   try {
     const folder = parts.map(decodeURIComponent);
-    if (folder.some((each) => each === "." || each === ".." || /[/\0]/.test(each))) return null;
+    if (
+      folder.some(
+        (each) => each === "." || each === ".." || each.includes("/") || each.includes("\0"),
+      )
+    )
+      return null;
     return {
       kind,
       host: host.toLowerCase(),

@@ -14,8 +14,20 @@ const HOLD = 4_000_000;
 const GO_ON = 500_000;
 const TOO_MANY = 64_000_000;
 
-/** What would show on this computer's own screen. */
-const SCREEN = ["DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_ACTIVATION_TOKEN"];
+/** What is not a visitor's: it would show on this computer's own screen, or is
+ *  what systemd tells this very service. */
+const NOT_THEIRS = [
+  "DISPLAY",
+  "WAYLAND_DISPLAY",
+  "XAUTHORITY",
+  "XDG_ACTIVATION_TOKEN",
+  "INVOCATION_ID",
+  "JOURNAL_STREAM",
+  "MANAGERPID",
+  "MEMORY_PRESSURE_WATCH",
+  "MEMORY_PRESSURE_WRITE",
+  "SYSTEMD_EXEC_PID",
+];
 
 /** The folder of the control group of `unit`, a scope of the user's; `own` is
  *  this process's `/proc/self/cgroup`. */
@@ -76,7 +88,7 @@ export const shellFactory =
         "--description=A shell for someone at another computer",
         "--",
         "env",
-        ...SCREEN.flatMap((name) => ["-u", name]),
+        ...NOT_THEIRS.flatMap((name) => ["-u", name]),
         userShell(),
         "-l",
       ],

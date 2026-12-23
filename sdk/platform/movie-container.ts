@@ -5,6 +5,10 @@
 
 const ascii = (bytes: Uint8Array, at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
 
+/** What the first box of an MP4 or QuickTime file may be. Older QuickTime
+ *  files have no `ftyp`, and start with the movie, its data or padding. */
+const FIRST_BOXES = new Set(["ftyp", "moov", "mdat", "wide", "free", "skip"]);
+
 /** The bytes `movieContainer` needs. */
 export const MOVIE_HEAD_BYTES = 12;
 
@@ -13,7 +17,7 @@ export const MOVIE_HEAD_BYTES = 12;
  *  WebM (and Matroska), Ogg. */
 export function movieContainer(head: Uint8Array): "video/mp4" | "video/webm" | "video/ogg" | null {
   if (head.length < MOVIE_HEAD_BYTES) return null;
-  if (ascii(head, 4) === "ftyp") return "video/mp4";
+  if (FIRST_BOXES.has(ascii(head, 4))) return "video/mp4";
   if (ascii(head, 0) === "\x1a\x45\xdf\xa3") return "video/webm";
   if (ascii(head, 0) === "OggS") return "video/ogg";
   return null;

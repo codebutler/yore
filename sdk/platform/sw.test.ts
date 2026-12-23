@@ -298,7 +298,7 @@ assert.equal(noContentRes.headers.get("Cross-Origin-Resource-Policy"), "cross-or
 `);
 });
 
-test("sw serves media in an origin of its own, with no scripts", async () => {
+test("sw serves media only to be read, shown or played, and never as a page", async () => {
   await runSwScript(`
 ${harnessPreamble()}
 fetchImpl = async () =>
@@ -323,15 +323,16 @@ for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + 
     fetched++;
     return upstream();
   };
-  for (const destination of ["script", "worker", "sharedworker", "serviceworker", "audioworklet",
-    "paintworklet", "style", "object", "embed", "xslt", "manifest"]) {
+  for (const destination of ["document", "iframe", "frame", "fencedframe", "script", "worker",
+    "sharedworker", "serviceworker", "audioworklet", "paintworklet", "style", "font", "json",
+    "object", "embed", "xslt", "manifest", "report", "something-new"]) {
     const request = new Request("https://yore.computer/" + path);
     Object.defineProperty(request, "destination", { value: destination });
     assert.equal((await dispatchFetch(request).promise).status, 403, destination);
   }
   assert.equal(fetched, 0);
   fetchImpl = upstream;
-  for (const destination of ["", "image", "audio", "video", "document"]) {
+  for (const destination of ["", "image", "audio", "video", "track"]) {
     const request = new Request("https://yore.computer/" + path);
     Object.defineProperty(request, "destination", { value: destination });
     assert.equal((await dispatchFetch(request).promise).status, 200, destination || "fetch");

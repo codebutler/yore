@@ -58,21 +58,9 @@ function withIsolationHeaders(res) {
 }
 
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
-// What media is never loaded as: a page would run it, or be styled by it, as
-// its own.
-const NOT_MEDIA = new Set([
-  "script",
-  "worker",
-  "sharedworker",
-  "serviceworker",
-  "audioworklet",
-  "paintworklet",
-  "style",
-  "object",
-  "embed",
-  "xslt",
-  "manifest",
-]);
+// What media may be loaded as: read with fetch(), shown or played. Never a
+// page, a frame, a script, a style or anything else.
+const MEDIA_USES = new Set(["", "image", "audio", "video", "track"]);
 // Bound concurrent upstream fetches so cold/cached loads stay within HTTP/3
 // QUIC stream windows and retry transient connection drops (e.g. Cloudflare
 // HTTP/3 APPLICATION_CLOSE / NSURLErrorDomain -1005) before poisoning ESM.
@@ -162,7 +150,7 @@ self.addEventListener("fetch", (event) => {
 
   const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
   const proxied = url.pathname.endsWith("media-proxy");
-  if ((mediaMatch || proxied) && NOT_MEDIA.has(req.destination)) {
+  if ((mediaMatch || proxied) && !MEDIA_USES.has(req.destination)) {
     event.respondWith(new Response("not media", { status: 403 }));
     return;
   }
@@ -263,8 +251,8 @@ async function mediaServe(sha) {
 }
 
 // Media is somebody else's bytes at an address of ours, of whatever type they
-// were given. Opened as a page it runs no scripts and has an origin of its own;
-// a picture or a player is not affected.
+// were given. Were it ever opened as a page, it would run no scripts and have
+// an origin of its own; a picture or a player is not affected.
 function asMedia(res) {
   const headers = new Headers(res.headers);
   headers.set("Content-Security-Policy", "sandbox");

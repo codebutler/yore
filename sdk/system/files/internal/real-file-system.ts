@@ -1530,28 +1530,24 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entryFor(to, moved);
   }
 
-  async function copyInto(from: string, to: string): Promise<void> {
-    const info = await ops.stat(from);
-    if (!info) throw notFound(from);
-    // A link is copied as one: what it leads to may be anything, itself included.
-    if (info.link && ops.link) await ops.link(to, info.link.target);
-    else if (info.kind === "directory") {
-      await ops.mkdir(to, false);
-      for (const item of await ops.list(from))
-        await copyInto(join(from, item.name), join(to, item.name));
-    } else await ops.copy(from, to);
-    const copied = await ops.stat(to);
-    if (!copied) throw notFound(to);
-    // A copy is a new file, with the original's Yore-only fields.
+  /** Gives a copy, and all that is in it, the originals' Yore-only fields. */
+  async function copyFields(from: string, to: string): Promise<void> {
+    const [info, copied] = [await ops.stat(from), await ops.stat(to)];
+    if (!info || !copied) return;
     const fields = await storedFields(from, info);
     if (Object.keys(fields).length) await storeFields(to, copied, fields as FileRecord);
+    if (info.kind === "directory" && !info.link)
+      for (const { name } of await ops.list(from))
+        await copyFields(join(from, name), join(to, name));
   }
 
   async function copy(from: string, to: string): Promise<FileEntry> {
     from = normalize(from);
     to = normalize(to);
     if (await ops.stat(to)) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
-    await copyInto(from, to);
+    if (!(await ops.stat(from))) throw notFound(from);
+    await ops.copy(from, to);
+    await copyFields(from, to);
     const copied = await ops.stat(to);
     if (!copied) throw notFound(to);
     track(idFor(copied, to), to, copied);

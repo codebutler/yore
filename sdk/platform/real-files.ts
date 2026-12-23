@@ -108,6 +108,9 @@ export interface RealFileOperations {
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
    *  new spelling of the item's own name is no other item. */
   move(from: string, to: string, options?: RealMoveOptions): Promise<void>;
+  /** Copies the item at `from`, a folder with all that is in it, to a new item
+   *  at `to`: all of it, or nothing. A link is copied as a link: one that
+   *  leads somewhere in the folder leads there in the copy. */
   copy(from: string, to: string): Promise<void>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */

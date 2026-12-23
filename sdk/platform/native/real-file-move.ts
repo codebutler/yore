@@ -258,6 +258,18 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
   }
 }
 
+/** Copies the item at `from`, a folder with all that is in it, to a new item
+ *  at `to`: all of it, or nothing. */
+export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<void> {
+  if (await itemAt(to)) throw taken(to);
+  await requireOutside(from, to);
+  await staged(to, async (place) => {
+    const [top] = await copyItem(from, place, { whole: false, attributes: null });
+    await renameToNew(place, to, tools.renameNew);
+    if (top?.was.isDirectory()) await openUp(to, top.was, false);
+  });
+}
+
 /** Moves the item at `from` to another volume: a whole copy is given the name
  *  `to` before anything is removed. */
 async function moveAcross(

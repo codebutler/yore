@@ -4,9 +4,11 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  readlink,
   realpath,
   rm,
   stat,
+  symlink,
 } from "node:fs/promises";
 import { renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -313,6 +315,24 @@ test("a move, a rename and a patched name never replace another file unasked", a
   expect(await fs.readText(`${docs}/b.txt`)).toBe("a");
   expect(await fs.pathFor(id)).toBe(`${docs}/b.txt`);
   expect(await fs.pathFor(other)).toBeNull();
+});
+
+test("a copied folder's links lead where they led, in the copy", async () => {
+  const docs = `${home}/Documents`;
+  await fs.mkdir(`${docs}/F/sub`);
+  await fs.writeText(`${docs}/F/sub/file`, "original");
+  await symlink("sub/file", `${docs}/F/link`);
+  await symlink("not there", `${docs}/F/dangling`);
+  await symlink("../../outside", `${docs}/F/out`);
+  await fs.writeText(`${home}/outside`, "outside");
+  await fs.patch(`${docs}/F/sub`, { x: 4, y: 5 });
+  await fs.copy(`${docs}/F`, `${home}/G`);
+  expect(await readlink(`${home}/G/link`)).toBe("sub/file");
+  expect(await readlink(`${home}/G/dangling`)).toBe("not there");
+  expect(await fs.readText(`${home}/G/out`)).toBe("outside");
+  expect(await fs.stat(`${home}/G/sub`)).toMatchObject({ x: 4, y: 5 });
+  await fs.writeText(`${home}/G/link`, "changed");
+  expect(await fs.readText(`${docs}/F/sub/file`)).toBe("original");
 });
 
 test("a document moved to another volume is the same document there", async () => {

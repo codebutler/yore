@@ -7,7 +7,6 @@ import {
   appendFile,
   chmod,
   chown,
-  copyFile,
   lstat,
   open,
   mkdir,
@@ -36,7 +35,7 @@ import {
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
-import { moveRealItem, type MoveTools, type RenameNew } from "./real-file-move.ts";
+import { copyRealItem, moveRealItem, type MoveTools, type RenameNew } from "./real-file-move.ts";
 
 // macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
 // with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
@@ -297,9 +296,7 @@ export function bunRealFileOperations(
       else await mkdir(path);
     },
     move: (from, to, how = {}) => moveRealItem(from, to, how, tools),
-    async copy(from, to) {
-      await copyFile(from, to);
-    },
+    copy: (from, to) => copyRealItem(from, to, tools),
     async link(path, target) {
       await symlink(target, path);
     },

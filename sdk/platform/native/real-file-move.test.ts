@@ -215,3 +215,42 @@ describe("move to another volume", () => {
     expect(await names(at("there"))).toEqual([]);
   });
 });
+
+describe("copy", () => {
+  test("copies a folder's links as links, which lead where they led in the copy", async () => {
+    const ops = operations(bunRenameNew());
+    await writeFile(at("outside"), "outside");
+    await mkdir(at("f", "sub"), { recursive: true });
+    await writeFile(at("f", "sub", "file"), "original");
+    await symlink("sub/file", at("f", "inside"));
+    await symlink("../../f/sub", at("f", "sub", "round"));
+    await symlink("sub/later", at("f", "dangling"));
+    await symlink("../outside", at("f", "out"));
+    await symlink(at("f", "sub"), at("f", "absolute"));
+    await mkdir(at("deep"));
+    await ops.copy(at("f"), at("deep", "copy"));
+    const copy = at("deep", "copy");
+    expect(await names(copy)).toEqual(["absolute", "dangling", "inside", "out", "sub"]);
+    expect(await readlink(join(copy, "inside"))).toBe("sub/file");
+    expect(await readlink(join(copy, "dangling"))).toBe("sub/later");
+    expect(await readlink(join(copy, "absolute"))).toBe(at("f", "sub"));
+    expect(await text(join(copy, "out"))).toBe("outside");
+    expect(await realpath(join(copy, "sub", "round"))).toBe(join(copy, "sub"));
+    // What the copy's own link leads to is the copy's.
+    await writeFile(join(copy, "inside"), "changed");
+    expect(await text(at("f", "sub", "file"))).toBe("original");
+  });
+
+  test("is all of it or nothing, and never over another item", async () => {
+    const ops = operations(bunRenameNew());
+    await mkdir(at("f"));
+    await writeFile(at("f", "a"), "a");
+    execFileSync("mkfifo", [at("f", "pipe")]);
+    expect(await code(ops.copy(at("f"), at("copy")))).toBe("ENOTSUP");
+    expect(await names()).toEqual(["f"]);
+    await writeFile(at("other"), "other");
+    expect(await code(ops.copy(at("f", "a"), at("other")))).toBe("EEXIST");
+    expect(await text(at("other"))).toBe("other");
+    expect(await code(ops.copy(at("f"), at("f", "in")))).toBe("EINVAL");
+  });
+});

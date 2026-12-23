@@ -421,7 +421,8 @@ The portal is part of the desktop's process, so what programs hand over is bound
 eight dialogs and files are open at once, a document is read only after the user
 has said yes, and one after the other, so that one of them at most is in memory. A
 file belongs to what reads it until the read has ended, also when the program has
-taken the request back.
+taken the request back. What the user has said yes to is printed even then. CUPS has
+a minute, and a second for each megabyte, to take a document.
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice, and printers are one model: kinds, the things found of each, and what can be

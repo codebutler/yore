@@ -37,7 +37,9 @@ function setUp(
   const log: unknown[] = [];
   /** Files that are there. */
   const there = new Set<string>();
-  const bus = createMemoryBus().connect();
+  const memory = createMemoryBus();
+  const bus = memory.connect();
+  void bus.own("org.example.Portal");
   const { interfaces } = printPortal(bus, {
     ask(request, _asker, closed) {
       asked.push(request);
@@ -86,7 +88,15 @@ function setUp(
       rmSync(folder, { recursive: true });
     }
   };
-  return { asked, log, there, prepare, print };
+  /** Takes the document's request back. */
+  const close = () =>
+    memory.connect().call({
+      destination: "org.example.Portal",
+      path: "/r/2",
+      interface: "org.freedesktop.impl.portal.Request",
+      member: "Close",
+    });
+  return { asked, log, there, prepare, print, close };
 }
 
 test("a program makes its pages for what the user chose, and they are printed so", async () => {
@@ -205,6 +215,21 @@ test("a file that came after the question is not replaced", async () => {
   // One that was there then was asked about.
   const again = await prepare();
   expect(await print("%PDF-2", again.results["token"])).toBe(0);
+});
+
+test("a document the user agreed to is printed though its program is gone", async () => {
+  let answer = (_said: PrintAnswer) => {};
+  const said = new Promise<PrintAnswer>((resolve) => {
+    answer = resolve;
+  });
+  const { asked, log, print, close } = setUp(null, () => said);
+  const over = print("%PDF-1");
+  for (let tries = 0; tries < 300 && !asked.length; tries++) await Bun.sleep(5);
+  answer({ choice: CHOICE, path: null });
+  await close();
+  await over;
+  for (let tries = 0; tries < 300 && !log.length; tries++) await Bun.sleep(5);
+  expect(log).toHaveLength(1);
 });
 
 test("only some dialogs are open at once", async () => {

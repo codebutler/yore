@@ -58,6 +58,9 @@ const AGAIN_MS = 5000;
 /** One that is not heard of by then does not answer. */
 const HEARD_MS = 4000;
 const SETTLE_MS = 150;
+/** How long CUPS may take to keep a document, and for each megabyte more. */
+const TAKES_MS = 60_000;
+const TAKES_MB_MS = 1000;
 /** How long CUPS may take to learn what a printer can do. */
 const QUEUE_MS = 30_000;
 
@@ -94,7 +97,7 @@ async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {
 async function ask(
   where: { readonly socket: string } | { readonly uri: string },
   request: IppRequest,
-  { user = "", timeout = ANSWER_MS }: { user?: string; timeout?: number | null } = {},
+  { user = "", timeout = ANSWER_MS }: { user?: string; timeout?: number } = {},
 ): Promise<IppAnswer> {
   const url = "uri" in where ? where.uri.replace(/^ipp/, "http") : "http://localhost/";
   // Bun's fetch also takes a socket's path, and how a server is trusted.
@@ -111,7 +114,7 @@ async function ask(
     ...("socket" in where ? { unix: where.socket } : { redirect: "error" }),
     // A printer vouches for itself: nobody else does. CUPS takes it so, too.
     tls: { rejectUnauthorized: false },
-    ...(timeout !== null && { signal: AbortSignal.timeout(timeout) }),
+    signal: AbortSignal.timeout(timeout),
   };
   const answer = await fetch(url, options);
   const bytes = await bytesOf(answer, "uri" in where ? MOST_ANSWER : Infinity);
@@ -171,7 +174,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   const kept = openKept(keptFile);
   const user = userInfo().username;
   const me: IppAttribute = ["name", "requesting-user-name", user];
-  const cups = (request: IppRequest, timeout?: number | null) =>
+  const cups = (request: IppRequest, timeout?: number) =>
     ask({ socket }, request, { user, ...(timeout !== undefined && { timeout }) });
 
   const listeners = new Set<() => void>();
@@ -787,9 +790,12 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
           ],
           document,
         },
-        // A long document takes as long as it takes.
-        null,
-      );
+        TAKES_MS + (document.length / 1e6) * TAKES_MB_MS,
+      ).catch((error: unknown) => {
+        if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
+        const label = own?.label ?? queues?.find((each) => each.id === id)?.label ?? id;
+        throw new Error(`CUPS did not take the document for ${label} in time.`, { cause: error });
+      });
       remember();
       if (stopAll) await readAgain();
     },

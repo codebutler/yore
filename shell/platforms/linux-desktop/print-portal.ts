@@ -56,8 +56,8 @@ const part = (file: number, into: Uint8Array): Promise<number> =>
 export interface GivenDocument {
   /** Fails when it is nothing that can be printed. */
   start(): Promise<void>;
-  /** All of it, while nothing says `closed`. */
-  read(closed?: AbortSignal): Promise<Uint8Array>;
+  /** All of it. */
+  read(): Promise<Uint8Array>;
   /** Closes the file once nothing reads it, and then does `over`. */
   close(over?: () => void): void;
 }
@@ -73,10 +73,10 @@ export function givenDocument(file: number, most = MOST_BYTES): GivenDocument {
     under = made.catch(() => {});
     return made;
   };
-  const fill = async (into: Uint8Array, closed?: AbortSignal) => {
+  const fill = async (into: Uint8Array) => {
     let at = 0;
     while (at < into.length) {
-      if (isClosed || closed?.aborted) throw new Error("The document was taken back.");
+      if (isClosed) throw new Error("The document was taken back.");
       const length = await part(file, into.subarray(at, at + PART));
       if (!length) break;
       at += length;
@@ -100,12 +100,12 @@ export function givenDocument(file: number, most = MOST_BYTES): GivenDocument {
     start: async () => {
       await start;
     },
-    read: (closed) =>
+    read: () =>
       using(async () => {
         const { head, size } = await start;
         const whole = new Uint8Array(size);
         whole.set(head);
-        const rest = await fill(whole.subarray(head.length), closed);
+        const rest = await fill(whole.subarray(head.length));
         return whole.subarray(0, head.length + rest.length);
       }),
     close(over) {
@@ -221,8 +221,8 @@ export function printPortal(
   /** Documents are read and handed on one after the other: only one of them
    *  is in memory. */
   let line: Promise<unknown> = Promise.resolve();
-  const inTurn = (closed: AbortSignal, work: () => Promise<void>): Promise<void> => {
-    const mine = line.then(() => (closed.aborted ? undefined : work()));
+  const inTurn = (work: () => Promise<void>): Promise<void> => {
+    const mine = line.then(work);
     line = mine.catch(() => {});
     return mine;
   };
@@ -318,6 +318,9 @@ export function printPortal(
               const name = said?.name ?? nameOf(app);
               const document = file === undefined ? null : givenDocument(file);
               let over = () => {};
+              // Once the user has said yes it is printed, also when its program
+              // takes the request back, or ends.
+              let isAgreed = said !== null;
               try {
                 if (!document) throw new Error("The program gave no file to print.");
                 over = opened();
@@ -330,16 +333,17 @@ export function printPortal(
                     closed,
                   ));
                 if (!answer) return [CANCELLED, NOTHING];
-                await inTurn(closed, async () => {
-                  const pdf = await within(document.read(closed));
+                isAgreed = true;
+                await inTurn(async () => {
+                  const pdf = await within(document.read());
                   await carryOut(pdf, name, answer, {
                     made: said !== null,
                     isNew: said?.isNew ?? false,
                   });
                 });
-                return closed.aborted ? [CANCELLED, NOTHING] : [DONE, NOTHING];
+                return [DONE, NOTHING];
               } catch (error) {
-                if (closed.aborted) return [CANCELLED, NOTHING];
+                if (closed.aborted && !isAgreed) return [CANCELLED, NOTHING];
                 console.warn("[portal] printing:", String(error));
                 options.failed(name, error instanceof Error ? error.message : String(error));
                 return [FAILED, NOTHING];

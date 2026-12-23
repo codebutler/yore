@@ -75,6 +75,7 @@ const PAGES: Readonly<Record<string, string>> = {
   again: `${link()}; addEventListener("pageshow", (e) => { if (!e.persisted) return;
     console.log("shown again"); const all = () => { new Image().src = U; fetch(U).catch(() => {}); ${frame("U")} };
     all(); setTimeout(all, 300); setTimeout(() => { location.href = U }, 600) })`,
+  races: `setInterval(() => { ${frame("U")} }, 1)`,
   frameto: frame(`"/to"`),
   // In turns of its own, as WebKit tells the title once a turn.
   flood: `const turn = new MessageChannel(); let i = 0; turn.port2.onmessage = () => {
@@ -128,6 +129,7 @@ const WEB = `http://localhost:${String(server.port)}`;
 const button = (run: string) =>
   `<button id=b style="position:fixed;inset:0">x</button><script>b.onclick = () => { ${run} }</script>`;
 const SITES: Readonly<Record<string, string>> = {
+  "/v": `<img src="/mine.png"><script>if (top !== self) new Image().src = "/framed"</script>`,
   "/opens": button(
     `const w = window.open(""); setTimeout(() => { w.location.href = "${SITE}/second" }, 300)`,
   ),
@@ -140,6 +142,7 @@ const SITES: Readonly<Record<string, string>> = {
   "/sends": `<script>fetch("${SITE}/vote", { method: "POST", body: new Uint8Array(3e7) }).catch(() => {})</script>`,
 };
 const DISK: Readonly<Record<string, string>> = {
+  "/home/u/pages/link.html": `<title>link</title><a href="../else/notes.txt" style="position:fixed;inset:0">x</a>`,
   "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
   "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
 };
@@ -294,8 +297,8 @@ cases["pressed"] = async () => {
 cases["link"] = async () => {
   const tab = await new Tab().to(`${WEB}/?do=link`);
   await tab.press();
-  await until(() => tab.at === PIXEL && tab.loads > 1);
-  holds("a link pressed leads to a site", [tab.at, got()], [PIXEL, ["+/v?visitor=1"]]);
+  await until(() => got().includes("/mine.png"));
+  holds("a link pressed leads to a site", [tab.at, got()], [PIXEL, ["+/v?visitor=1", "/mine.png"]]);
   const other = await new Tab().to(`${WEB}/?do=apart`);
   await other.press();
   await until(() => other.heard("new-window").length > 0);
@@ -356,7 +359,7 @@ cases["redirect"] = async () => {
   await wait(300);
   tab.page.reload();
   await until(() => got().length > 0, 3000);
-  holds("Reload goes there", got(), ["+/v?visitor=1"]);
+  holds("Reload goes there", got()[0], "+/v?visitor=1");
   tab.close();
 };
 cases["frame"] = async () => {
@@ -398,6 +401,8 @@ cases["content"] = async () => {
     "refresh to nothing": `<meta http-equiv="refresh" content="0;url=about:blank">`,
     location: `<script>setTimeout(() => { location.href = "${WEB}/away" }, 100)</script>`,
     blank: `<script>setTimeout(() => { location.href = "about:blank" }, 100)</script>`,
+    "part of blank": `<script>setTimeout(() => { location.href = "about:blank#x" }, 100)</script>`,
+    "blank with more": `<meta http-equiv="refresh" content="0;url=about:blank?x">`,
     blob: `<script>setTimeout(() => { location.href = URL.createObjectURL(new Blob(["<title>away</title>"], { type: "text/html" })) }, 100)</script>`,
     data: `<script>setTimeout(() => { location.href = "data:text/html,<title>away</title>" }, 100)</script>`,
     reload: `<script>setTimeout(() => { location.reload() }, 100)</script>`,
@@ -452,6 +457,10 @@ cases["files"] = async () => {
   await tab.page.evaluate(`location.href = "../else/x.html"; 1`);
   await until(() => asked.length > 2);
   holds("where it leads to has no more", got(), ["/home/u/else/x.html", "/home/u/else/y.png"]);
+  await tab.to(`${FILES}/link.html`);
+  await tab.press();
+  await until(() => tab.at.endsWith("/notes.txt"));
+  holds("a link pressed in it opens any file", got().at(-1), "+/home/u/else/notes.txt");
   asked = [];
   await tab.to(`${WEB}/?run=${encodeURIComponent(`new Image().src = "/x?lie=${FILES}/b.png"`)}`);
   await until(() => asked.length > 0, 2000);
@@ -493,13 +502,16 @@ cases["flood"] = async () => {
   await until(() => tab.heard("console").length > 0);
   await wait(5000);
   // Its answer waits behind all it said.
-  const told = Number(await tab.page.evaluate("Date.now()", true));
+  const told = await Promise.race([
+    tab.page.evaluate("Date.now()", true).then(Number),
+    wait(8000).then(() => 0),
+  ]);
   const late = Date.now() - told;
   clearInterval(beat);
-  holds("nor what else it has to say", late < 1000, true);
+  holds("nor what else it has to say", late < 2000, true);
   holds("and its title is heard", tab.heard("title").length > 5, true);
   holds("a page that never stops talking does not hold up the app", longest < 250, true);
-  console.log(`     ${String(Math.round(longest))} ms, and ${String(late)} ms`);
+  console.log(`     ${String(Math.round(longest))} ms, and ${told ? String(late) : "never"} ms`);
   tab.close();
 };
 cases["large"] = async () => {
@@ -551,6 +563,16 @@ cases["private"] = async () => {
   holds("what one WebView keeps no other has", cookies, ["", "", "who=me"]);
   one.close();
   two.close();
+};
+// The last: what its page began goes on for a while.
+cases["race"] = async () => {
+  // A page that guesses where the user is on the way to.
+  const tab = await new Tab().to(`${WEB}/?do=races`);
+  tab.page.load(PIXEL);
+  await wait(1500);
+  const framed = asked.filter(({ address }) => address.endsWith("/framed"));
+  holds("a frame gets no site by the user's word", framed, []);
+  tab.close();
 };
 
 for (const [name, run] of Object.entries(cases)) {

@@ -76,7 +76,7 @@ import {
 } from "../../../sdk/system/apps.ts";
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
-import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
+import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
@@ -543,16 +543,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const firstOfLogin = !existsSync(begun);
           mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
           writeFileSync(begun, "");
-          const checkLogin = (password: string, given: AbortSignal) =>
-            checkPassword(
-              join(dirname(process.execPath), "yore-pam-helper"),
-              password,
-              AbortSignal.any([end.signal, given]),
-            );
+          const helper = join(dirname(process.execPath), "yore-pam-helper");
+          const checker =
+            (asked: Parameters<typeof checkPassword>[0]) =>
+            (password: string, given: AbortSignal) =>
+              checkPassword(asked, password, AbortSignal.any([end.signal, given]));
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName()),
-            check: checkLogin,
+            check: checker(helper),
             changed: (locked) => {
               dumpsHeld?.();
               dumpsHeld = locked ? keepOutOfDumps() : null;
@@ -886,7 +885,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             lock,
             screen: watched,
             dataFolder: folders.data,
-            keyring: { runtime, atLogin: firstOfLogin, checkLogin },
+            keyring: {
+              runtime,
+              atLogin: firstOfLogin,
+              // An old keyring's password is no failed login.
+              checkLogin: checker(uncounted(helper)),
+            },
             shown: () => surface.shown(),
           });
           tellLogin = (locked) => {

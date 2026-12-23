@@ -84,14 +84,19 @@ export function converse(
   });
 }
 
+/** `yore-pam-helper` for a question that is no login: a wrong answer does not
+ *  count as a failed one, of which three lock an account (pam_faillock). */
+export const uncounted = (helper: string): readonly [string, string] => [helper, "check"];
+
 /** Whether `password` is that of the user this runs as. `message` is what the
  *  system says about it (an account locked after too many tries). */
 export async function checkPassword(
-  helper: string,
+  helper: string | readonly [path: string, argument: string],
   password: string,
   signal: AbortSignal,
 ): Promise<{ right: boolean; message?: string }> {
-  const child = spawn(helper, [], { stdio: ["pipe", "pipe", "ignore"] });
+  const [path, ...args] = typeof helper === "string" ? [helper] : helper;
+  const child = spawn(path, args, { stdio: ["pipe", "pipe", "ignore"] });
   const missing = new Promise<never>((_, reject) => {
     child.on("error", reject);
   });

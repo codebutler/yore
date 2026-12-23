@@ -147,6 +147,7 @@ export function treeProblems(root) {
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",
     "etc/pam.d/yore",
+    "etc/pam.d/yore-check",
   ])
     if (!existsSync(join(root, part))) problems.push(`${part} is missing`);
   return problems;

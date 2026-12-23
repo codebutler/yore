@@ -11,7 +11,7 @@ import {
   knownKeyring,
   renewedKeyring,
 } from "../../../../sdk/platform/native/linux/keyring.ts";
-import { checkPassword } from "../../../../sdk/platform/native/linux/pam.ts";
+import { checkPassword, uncounted } from "../../../../sdk/platform/native/linux/pam.ts";
 import { openSecretService } from "../../../../sdk/platform/native/linux/secret-service.ts";
 import { bindSecretsHost } from "../../../../sdk/platform/secrets.ts";
 import type { SingleAppBinding } from "../../macos-app/runtime.ts";
@@ -55,7 +55,11 @@ const bindSecrets: SingleAppBinding = () =>
             return problem;
           },
           checkLogin: (password, signal) =>
-            checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, signal),
+            checkPassword(
+              uncounted(join(dirname(process.execPath), "yore-pam-helper")),
+              password,
+              signal,
+            ),
           forgetCopied: (seconds) =>
             askDesktop(bus, "ForgetCopied", "u", [seconds]).catch(() => false),
           dispose() {

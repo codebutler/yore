@@ -344,7 +344,8 @@ programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by
 the letter the first of the user's layouts that has one gives it, as in GTK and
 Qt (`latin-keys.ts`; the desktop works the letters out, and its programs read
-them from the settings they share).
+them from the settings they share). Super+L locks the screen, unless a panel or
+launcher has the keyboard to itself.
 libinput does the rest (`display/pointing.rs`), for each device as it comes.
 
 **The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:

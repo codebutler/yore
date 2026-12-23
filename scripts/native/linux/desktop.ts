@@ -86,7 +86,11 @@ import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
-import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import {
+  createScreenLock,
+  isLockKey,
+  wasLocked,
+} from "../../../shell/platforms/linux-desktop/lock.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
@@ -703,7 +707,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             lock.dispose();
           });
-          releases.push(bindScreenLockHost(lock));
+          releases.push(
+            bindScreenLockHost(lock),
+            surface.environment.services.keyboard.push("lock-screen", (key) => {
+              if (!isLockKey(key)) return false;
+              lock.lock();
+              return true;
+            }),
+          );
           /** Another session has the screens. */
           let elsewhere = false;
           const gate = createVisitorGate({

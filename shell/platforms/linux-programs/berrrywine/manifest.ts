@@ -14,6 +14,15 @@ export const manifest = {
     ...["windows", "win98", "exe", "msi", "installer", "hlp", "winhelp", "wine", "program"],
     ...["screensaver", "demos", "games", "solitaire", "skifree", "pinball"],
   ],
+  linux: {
+    // Wine's own entry starts a program with all of the user's files, unasked.
+    insteadOf: {
+      wine: [
+        ...["application/x-ms-dos-executable", "application/x-msdownload", "application/x-msi"],
+        ...["application/x-ms-shortcut", "application/x-bat", "application/x-mswinurl"],
+      ],
+    },
+  },
   openExts: ["exe", "scr", "hlp", "msi"],
   help: "shell/platforms/linux-programs/berrrywine/help.md",
   module: () => import("./index.ts"),

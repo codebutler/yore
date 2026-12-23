@@ -49,8 +49,6 @@ export function wineEnvironment(prefix: string): Record<string, string> {
     ]
       .map((name) => `${name}=d`)
       .join(";"),
-    // Which translator an ARM computer runs 32-bit programs with.
-    ...(process.arch === "arm64" ? { HODLL: "libwow64fex.dll" } : {}),
   };
 }
 

@@ -19,6 +19,8 @@ export type LinuxManifest = PlistManifest &
     readonly project?: string;
     /** Where its {@link appDeclarations} are, once installed. */
     readonly dictionary?: string;
+    /** `AppManifest.linux.insteadOf`. */
+    readonly insteadOf?: Readonly<Record<string, readonly string[]>>;
   };
 
 /** The reverse-DNS name of app `id`: its `.desktop` file's, its icon's, its
@@ -135,7 +137,7 @@ export function alsoOpenedTypes(manifest: LinuxManifest, system: SystemTypes): s
  *  session of Yore's, as long as the user has said nothing; the system would
  *  take the first by name. As on the desktop (file-opener.ts), a content type
  *  outranks an extension, and both a record kind; of two apps, the one listed
- *  first has it. */
+ *  first has it. A program that an app stands in for is offered no more. */
 export function defaultApps(manifests: readonly LinuxManifest[], system: SystemTypes): string {
   const apps = new Map<string, string>();
   const named: readonly ((manifest: LinuxManifest) => readonly string[])[] = [
@@ -147,8 +149,25 @@ export function defaultApps(manifests: readonly LinuxManifest[], system: SystemT
     for (const manifest of manifests)
       for (const type of types(manifest))
         if (!apps.has(type)) apps.set(type, applicationName(manifest.id));
-  const lines = [...apps].sort(([a], [b]) => (a < b ? -1 : 1));
-  return `[Default Applications]\n${lines.map(([type, name]) => `${type}=${name}.desktop\n`).join("")}`;
+  const hidden = new Map<string, string[]>();
+  for (const { insteadOf } of manifests)
+    for (const [name, types] of Object.entries(insteadOf ?? {}))
+      for (const type of types) hidden.set(type, [...(hidden.get(type) ?? []), name]);
+  const group = (title: string, entries: Iterable<readonly [string, string]>) =>
+    `[${title}]\n${[...entries]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([type, names]) => `${type}=${names}\n`)
+      .join("")}`;
+  return (
+    group(
+      "Default Applications",
+      [...apps].map(([type, name]) => [type, `${name}.desktop`]),
+    ) +
+    group(
+      "Removed Associations",
+      [...hidden].map(([type, names]) => [type, names.map((name) => `${name}.desktop;`).join("")]),
+    )
+  );
 }
 
 /** The `.desktop` file of a wallpaper or a screen saver, which is

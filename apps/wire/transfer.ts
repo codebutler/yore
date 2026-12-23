@@ -62,6 +62,13 @@ export interface DownloadState {
   peerScreenName: string;
   hash: string | null;
   expectedSize: number;
+  /** The length the sender says the whole file has. */
+  size: number | null;
+  /** What the finished file was held against: the hash it was found under, or
+   *  only its length. */
+  checkedBy: "hash" | "size" | null;
+  /** Whether it has been asked for: another request gets a number of its own. */
+  asked: boolean;
   total: number;
   received: number;
   bytesSent: number;
@@ -384,6 +391,7 @@ async function streamUpload(
           seq,
           total,
           done,
+          size: bytes.byteLength,
         },
         peerId,
       );
@@ -443,6 +451,9 @@ export function download({
     peerScreenName: peerScreenName || peerState.nameFor(peerPubkey),
     hash: hash || null,
     expectedSize: size || 0,
+    size: null,
+    checkedBy: null,
+    asked: false,
     total: 0,
     received: 0,
     bytesSent: 0, // for the speed sampler (we treat dl bytes the same way)
@@ -498,18 +509,18 @@ function requestFile(dl: DownloadState, run: TransferRun): void {
   );
 }
 
-/** The bytes there are go on only from where they came from: the computers
- *  proven to be the person's, or the one unproven computer on the same
- *  connection. From anybody else the file begins anew, under a request of its
- *  own, so that nothing of the old one can come into it. */
+/** Asks `peerId` for what is missing. Every request has a number of its own, so
+ *  that chunks an earlier one brings late are nobody's. The bytes there are go
+ *  on only from where they came from: the computers proven to be the person's,
+ *  or the one unproven computer on the same connection. From anybody else the
+ *  file begins anew. */
 function sendRequest(known: DownloadState, run: TransferRun, peerId: string): void {
   const link = peerState.linkOf(peerId);
   const proven = peerState.isProven(peerId, known.peerPubkey);
   const goesOn = proven ? known.proven : !known.proven && link !== null && known.link === link;
-  const dl = goesOn || !known.accumulatedBytes ? known : begunAnew(known, run);
+  const dl = known.asked ? askedAgain(known, run, goesOn) : known;
   const offset = dl.accumulatedBytes || undefined;
-  if (offset) dl.chunks = new Map([[BEFORE, joined(dl)]]);
-  dl.received = 0;
+  dl.asked = true;
   dl.peerId = peerId;
   dl.link = link;
   dl.proven = proven;
@@ -552,21 +563,27 @@ function joined(dl: DownloadState): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function begunAnew(old: DownloadState, run: TransferRun): DownloadState {
+/** The same download under a new number, with the bytes there are or without. */
+function askedAgain(old: DownloadState, run: TransferRun, goesOn: boolean): DownloadState {
+  const kept = goesOn && old.accumulatedBytes ? joined(old) : null;
   const dl: DownloadState = {
     ...old,
     reqId: newReqId(),
+    size: null,
     total: 0,
     received: 0,
-    bytesSent: 0,
-    chunks: new Map(),
-    accumulatedBytes: 0,
+    bytesSent: kept?.byteLength ?? 0,
+    chunks: new Map(kept ? [[BEFORE, kept]] : []),
+    accumulatedBytes: kept?.byteLength ?? 0,
     timer: null,
     samples: [],
   };
+  clearTimeout(old.timer ?? undefined);
+  if (old.peerId && isSource(old, old.peerId)) sendErr(old.reqId, old.peerId, "ECANCELLED");
   downloads.delete(old.reqId);
-  run.retirement.own(removePartial(old));
   claimDownload(dl, run);
+  const moved = kept ? persistPartial(dl, run) : Promise.resolve();
+  run.retirement.own(moved.then(() => removePartial(old)));
   return dl;
 }
 
@@ -585,6 +602,7 @@ interface XfChunkFraming {
   seq?: unknown;
   total?: unknown;
   done?: unknown;
+  size?: unknown;
 }
 
 function asFraming(x: unknown): XfChunkFraming {
@@ -622,6 +640,11 @@ export function handleIncomingChunk(payload: unknown, peerId: string, meta: unkn
   if (!data) return;
 
   dl.total = total;
+  const size = framing.size;
+  if (typeof size === "number" && Number.isSafeInteger(size) && size >= 0) {
+    dl.size = size;
+    dl.bytesTotal = size;
+  }
   if (!dl.chunks.has(seq)) {
     dl.chunks.set(seq, data);
     dl.accumulatedBytes += data.byteLength;
@@ -689,6 +712,12 @@ export function handleIncomingError(
     up.errorCode = payload.error;
     notify();
   }
+  const queue = pendingUploads.get(peerId);
+  if (queue)
+    pendingUploads.set(
+      peerId,
+      queue.filter((waiting) => waiting.reqId !== payload.reqId),
+    );
 }
 
 export function handleIncomingQueued(
@@ -718,19 +747,22 @@ async function finishDownload(dl: DownloadState, run: TransferRun) {
   const merged = joined(dl);
   // Keep crypto's existing best-effort fallback, but a refused hash never
   // becomes an accepted file merely because deleting its partial fails.
-  let hashMismatch = false;
-  if (dl.hash) {
+  const size = dl.size ?? (dl.expectedSize || null);
+  let refused = size === null || merged.byteLength === size ? "" : "ESIZE";
+  dl.checkedBy = size === null ? null : "size";
+  if (dl.hash && !refused) {
     try {
       const buf = await crypto.subtle.digest("SHA-256", merged);
       if (!isCurrentDownload(dl, run)) return;
-      hashMismatch = bytesToHex(new Uint8Array(buf)) !== dl.hash;
+      if (bytesToHex(new Uint8Array(buf)) === dl.hash) dl.checkedBy = "hash";
+      else refused = "EHASH";
     } catch (error) {
       if (!isCurrentDownload(dl, run)) throw error;
     }
   }
-  if (hashMismatch) {
+  if (refused) {
     dl.status = "failed";
-    dl.errorCode = "EHASH";
+    dl.errorCode = refused;
     await removePartial(dl);
     if (isCurrentDownload(dl, run)) notify();
     return;
@@ -1003,6 +1035,9 @@ async function restorePartials(run: TransferRun, signal?: AbortSignal) {
       peerScreenName: row.peerScreenName,
       hash: row.hash,
       expectedSize: row.expectedSize,
+      size: null,
+      checkedBy: null,
+      asked: true,
       total: 0,
       received: 0,
       bytesSent: row.receivedBytes,

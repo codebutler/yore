@@ -31,6 +31,10 @@ their shared folders, and transfer files directly between machines.
   with resume and a queue. A file from somebody unverified waits until their
   computer has proven to be theirs, and Wire asks whether to download it anyway;
   **Resume** asks again. **Clear Completed** tidies the list.
+- **Complete** means that the file's content is what its listing said.
+  **Size checked** means that the listing had no fingerprint of the content yet,
+  so only the length was checked; **Not checked** means that there was no length
+  either.
 
 ## Hot List
 

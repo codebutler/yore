@@ -81,6 +81,8 @@ export interface TransferRow {
   status: string;
   queuePos?: number;
   errorCode?: string;
+  /** What a finished download was held against. */
+  checkedBy?: "hash" | "size" | null;
   savePath: string | null;
   fraction: number;
   speedBps: number;
@@ -478,6 +480,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
       status: r.status,
       queuePos: "queuePos" in r ? r.queuePos : undefined,
       errorCode: r.errorCode,
+      checkedBy: "checkedBy" in r ? r.checkedBy : undefined,
       savePath: "savePath" in r ? r.savePath : null,
       fraction: r.bytesTotal ? Math.min(1, r.bytesSent / r.bytesTotal) : 0,
       speedBps: transfer.speedBps(r),

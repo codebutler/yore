@@ -614,6 +614,63 @@ test("Wire hash refusal remains refused when removing its partial fails", async 
   }
 });
 
+test("Wire checks a file without a hash by its length, and says so", async () => {
+  const f = await fixture();
+  /** A finished download: of `size` bytes, says its listing, `sent` its sender. */
+  const finished = async (size: number, sent: number | undefined, hash?: string) => {
+    const reqId = required(
+      transfer.download({ peerPubkey: "pubkey", path: "/Shared/file", name: "a", size, hash }),
+      "download",
+    );
+    const bytes = new TextEncoder().encode("abc");
+    transfer.handleIncomingChunk(bytes, "peer", {
+      reqId,
+      seq: 0,
+      total: 1,
+      done: true,
+      size: sent,
+    });
+    const done = required(
+      transfer.snapshot().downloads.find((row) => row.reqId === reqId),
+      "row",
+    );
+    for (let n = 0; n < 200 && done.status === "transferring"; n++) await Bun.sleep(1);
+    return [done.status, done.errorCode ?? done.checkedBy];
+  };
+  const hash = new Bun.CryptoHasher("sha256").update("abc").digest("hex");
+  try {
+    expect(await finished(3, 3, hash)).toEqual(["complete", "hash"]);
+    expect(await finished(3, undefined)).toEqual(["complete", "size"]);
+    // A link says no length: the sender does.
+    expect(await finished(0, 3)).toEqual(["complete", "size"]);
+    expect(await finished(0, undefined)).toEqual(["complete", null]);
+    f.write.mockClear();
+    expect(await finished(4, undefined)).toEqual(["failed", "ESIZE"]);
+    expect(await finished(0, 2)).toEqual(["failed", "ESIZE"]);
+    expect(f.write).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("Wire says a file's whole length with every part of it, and drops what is taken back", async () => {
+  const f = await fixture();
+  try {
+    await transfer.handleIncomingRequest({ ...request("part"), offset: 1 }, "peer");
+    expect(f.chunks.map(({ bytes, meta }) => [bytes.byteLength, meta.size])).toEqual([[2, 3]]);
+    f.chunks.length = 0;
+    const running = ["a", "b"].map((id) => transfer.handleIncomingRequest(request(id), "peer"));
+    await transfer.handleIncomingRequest(request("c"), "peer");
+    expect(f.queued.map(({ reqId }) => reqId)).toEqual(["c"]);
+    transfer.handleIncomingError({ reqId: "c", error: "ECANCELLED" }, "peer");
+    await Promise.all(running);
+    await drain();
+    expect(f.chunks.map(({ meta }) => meta.reqId)).toEqual(["a", "b"]);
+  } finally {
+    await f.dispose();
+  }
+});
+
 test("Wire legacy chunk lookup preserves its two getter reads and native unknown-key lookup", async () => {
   const f = await fixture();
   try {

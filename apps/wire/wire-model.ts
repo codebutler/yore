@@ -36,7 +36,12 @@ export function fmtSpeed(bps: number): string {
 }
 
 /** The human status label for a transfer record's status. */
-export function statusLabel(status: string, queuePos?: number, errorCode?: string): string {
+export function statusLabel(
+  status: string,
+  queuePos?: number,
+  errorCode?: string,
+  checkedBy: "hash" | "size" | null = "hash",
+): string {
   switch (status) {
     case "queued":
       return queuePos ? `Queued #${String(queuePos)}` : "Queued";
@@ -47,7 +52,9 @@ export function statusLabel(status: string, queuePos?: number, errorCode?: strin
     case "paused":
       return errorCode === "EUNPROVEN" ? "Unverified" : "Paused";
     case "complete":
-      return "Complete";
+      // Without a hash nothing says that the content is what was offered.
+      if (checkedBy === "hash") return "Complete";
+      return checkedBy === "size" ? "Size checked" : "Not checked";
     case "cancelled":
       return "Cancelled";
     case "failed":

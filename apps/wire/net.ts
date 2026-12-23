@@ -134,6 +134,8 @@ interface XfChunkMeta {
   seq: number;
   total: number;
   done: boolean;
+  /** The length of the whole file, whatever part of it was asked for. */
+  size: number;
 }
 
 interface XfErrPayload {

@@ -639,7 +639,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
           .h(8)
           .value(r.fraction * 100),
         fmtSpeed(r.speedBps),
-        statusLabel(r.status, r.queuePos, r.errorCode),
+        statusLabel(r.status, r.queuePos, r.errorCode, r.checkedBy),
         transferActions(r, direction),
       ],
       sortKeys: [r.name, r.peerScreenName, r.fraction],

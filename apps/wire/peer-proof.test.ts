@@ -69,6 +69,7 @@ beforeEach(async () => {
     spyOn(identity, "currentIdentity").mockReturnValue(me),
     spyOn(partials, "put").mockResolvedValue(undefined),
     spyOn(partials, "remove").mockResolvedValue(undefined),
+    spyOn(net, "ping").mockResolvedValue(null),
     spyOn(settings, "getHotList").mockReturnValue([{ pubkey: BOB, screenName: "Bob" }]),
   ];
   await net.start();
@@ -237,11 +238,48 @@ test("a file goes on at the person's other computer, after its proof", () => {
   proves("laptop", BOB);
   const { reqId } = row();
   store.resumeDownload(reqId);
-  expect(lastRequest()).toMatchObject({ to: "laptop", reqId, offset: 2 });
+  expect(lastRequest()).toMatchObject({ to: "laptop", offset: 2 });
   // Each request numbers its chunks from 0.
   sends("laptop", 0, 2, 3);
   expect(held()).toEqual([new Uint8Array([1, 2]), new Uint8Array([3])]);
   expect(partials.put).not.toHaveBeenCalledWith(expect.objectContaining({ proven: false }));
+});
+
+test("chunks that an earlier request brings late are not part of the file", async () => {
+  hello("bob", BOB);
+  proves("bob", BOB);
+  store.downloadFrom(BOB, "song.mp3");
+  sends("bob", 0, 3, 1, 2);
+  const { reqId } = lastRequest();
+  pause();
+  store.resumeDownload(reqId);
+  const again = lastRequest();
+  expect(again).toMatchObject({ to: "bob", offset: 2 });
+  // The first request is taken back; what of it is still on its way is dropped.
+  expect(native.sent).toContainEqual({
+    action: ACT_XF_ERR,
+    data: { v: 1, reqId, error: "ECANCELLED" },
+    to: "bob",
+  });
+  for (const [seq, byte] of [
+    [1, 3],
+    [2, 4],
+  ] as const)
+    transfer.handleIncomingChunk(new Uint8Array([byte]), "bob", {
+      reqId,
+      seq,
+      total: 3,
+      done: seq === 2,
+    });
+  expect(held()).toEqual([new Uint8Array([1, 2])]);
+  sends("bob", 0, 2, 3);
+  expect(held()).toEqual([new Uint8Array([1, 2]), new Uint8Array([3])]);
+  // The part on disk goes along to the new number.
+  await drain();
+  expect(partials.put).toHaveBeenCalledWith(
+    expect.objectContaining({ reqId: again.reqId, receivedBytes: 2 }),
+  );
+  expect(partials.remove).toHaveBeenCalledWith(reqId);
 });
 
 test("a file begins anew when it goes from an unproven computer to a proven one", async () => {
@@ -254,17 +292,20 @@ test("a file begins anew when it goes from an unproven computer to a proven one"
   pause();
   // The same computer goes on, while it is on the same connection.
   store.resumeDownload(first);
-  expect(lastRequest()).toMatchObject({ to: "other", reqId: first, offset: 2 });
+  expect(lastRequest()).toMatchObject({ to: "other", offset: 2 });
+  const second = row().reqId;
   pause();
   hello("bob", BOB);
   proves("bob", BOB);
-  store.resumeDownload(first);
+  store.resumeDownload(second);
   const again = lastRequest();
   expect(again).toMatchObject({ to: "bob" });
   expect(again.offset).toBeUndefined();
-  expect(again.reqId).not.toBe(first);
+  expect(new Set([first, second, again.reqId]).size).toBe(3);
   expect([store.transfers().downloads.length, held()]).toEqual([1, []]);
+  await drain();
   expect(partials.remove).toHaveBeenCalledWith(first);
+  expect(partials.remove).toHaveBeenCalledWith(second);
 });
 
 test("a kept part whose computer had proven nothing is not gone on with", async () => {
@@ -286,7 +327,7 @@ test("a kept part whose computer had proven nothing is not gone on with", async 
   hello("bob", BOB);
   proves("bob", BOB);
   store.resumeDownload("sure");
-  expect(lastRequest()).toMatchObject({ reqId: "sure", offset: 2 });
+  expect(lastRequest()).toMatchObject({ to: "bob", offset: 2 });
   store.resumeDownload("not");
   expect(lastRequest().offset).toBeUndefined();
   expect(lastRequest().reqId).not.toBe("not");

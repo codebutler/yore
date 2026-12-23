@@ -37,6 +37,7 @@ import { onWindowPresentationResumed, windowPresentationHeld } from "../../platf
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
+import { CodeEditor } from "./widgets/code-editor.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
@@ -49,6 +50,7 @@ import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
 import { Text } from "./widgets/text.ts";
+import type { Widget } from "./widgets/widget.ts";
 import { Window, windowSystem, type WorkerChromeIntent } from "./widgets/window.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { onWindowKeymap, windowKeymap } from "./window-keymap.ts";
@@ -2874,4 +2876,266 @@ test("KeyHold bridges deferKeyDefault across ShadowTree and RemoteRoot (prevent 
   } finally {
     h.dispose();
   }
+});
+
+/** An editor of a worker program, and typing into it on main. */
+async function typedEditor(name: string) {
+  const h = harness({ name });
+  const editor = new CodeEditor();
+  h.remote.child(editor);
+  await h.settle();
+  const shadow = h.shadowOf(editor.id);
+  const type = (text: string): void => {
+    shadow._root?.editing(shadow.id, { input: { type: "text", text } });
+  };
+  const live = () => widgetKernel(shadow).state.content.codeEditor;
+  return { h, editor, type, live };
+}
+
+test("editor state a worker sends with older text keeps what the user typed since", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-text");
+  type("c");
+  await h.settle();
+  // The program answers "c" while "o" is on its way to it.
+  type("o");
+  editor.separators([1]);
+  await h.settle();
+  type("u");
+  await h.settle();
+  expect(live()?.document).toBe("cou");
+  expect(live()?.separators).toEqual([1]);
+  expect(editor.getValue()).toBe("cou");
+  h.dispose();
+});
+
+test("an editor moved in a worker's tree keeps what the user typed since", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-snapshot");
+  const pane = new Box();
+  h.remote.child(pane);
+  type("c");
+  await h.settle();
+  const heard: string[] = [];
+  editor.onChange((document) => void heard.push(document));
+  type("o");
+  pane.child(editor.separators([1]));
+  await h.settle();
+  expect(live()?.document).toBe("co");
+  expect(live()?.separators).toEqual([1]);
+  // The program has what the user sees, and was told, so that it saves it.
+  expect(editor.getValue()).toBe("co");
+  expect(heard).toEqual(["co"]);
+  h.dispose();
+});
+
+test("editor state a worker sends with older breakpoints keeps the lines an edit moved", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-breakpoints");
+  const shadow = h.shadowOf(editor.id);
+  const marked = (): number[] => {
+    const now = shadow._root?.editing(shadow.id, { input: { type: "read" } });
+    return (now?.lineMarkers ?? [])
+      .filter((mark) => mark.kind === "breakpoint")
+      .map((mark) => now?.document.slice(0, mark.from).split("\n").length ?? 0);
+  };
+  editor.setValue("one\ntwo\nthree").breakpoints([2]);
+  // A program stores the list and sets it, as Scribe does.
+  editor.onBreakpointsMoved((lines) => void editor.breakpoints([...lines]));
+  await h.settle();
+  shadow._root?.editing(shadow.id, { input: { type: "select", anchor: 0, focus: 0 } });
+  type("x\n");
+  editor.separators([1]);
+  await h.settle();
+  expect(live()?.breakpoints).toEqual([3]);
+  expect(marked()).toEqual([3]);
+  expect(editor.getBreakpoints()).toEqual([3]);
+  // Lines the program sets while an edit moves the old ones are its own.
+  type("y\n");
+  editor.breakpoints([1, 3]);
+  await h.settle();
+  expect(live()?.breakpoints).toEqual([1, 3]);
+  expect(marked()).toEqual([1, 3]);
+  expect(editor.getBreakpoints()).toEqual([1, 3]);
+  h.dispose();
+});
+
+test("a document the program writes replaces text typed before main heard of it", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-program-write");
+  const heard: string[] = [];
+  type("old");
+  await h.settle();
+  editor.onChange((document) => {
+    heard.push(document);
+  });
+  type("er");
+  editor.setValue("new");
+  await h.settle();
+  expect(live()?.document).toBe("new");
+  expect(editor.getValue()).toBe("new");
+  expect(heard).toEqual([]);
+  type("er");
+  await h.settle();
+  expect(live()?.document).toBe("newer");
+  expect(heard).toEqual(["newer"]);
+  h.dispose();
+});
+
+/** A key pressed in main's text. */
+function pressedKey(key: string, over: Partial<KeyInput> = {}): KeyInput {
+  return {
+    kind: "down",
+    key,
+    code: `Key${key.toUpperCase()}`,
+    keyCode: 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    meta: false,
+    inText: true,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+    ...over,
+  };
+}
+
+test("an Edit chord in a worker's page acts once: by its command, not the page as well", async () => {
+  const unbindClip = bindClipboardHost({
+    readText: () => Promise.resolve("text"),
+    readRich: () => Promise.resolve(null),
+    writeText: () => Promise.resolve(true),
+    writeImage: () => Promise.resolve(true),
+    readImage: () => Promise.resolve(null),
+  });
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    // A real page has the focus with no widget owning it on main; either way.
+    for (const owned of [false, true])
+      for (const [key, operation] of [
+        ["a", "select-all"],
+        ["c", "copy"],
+        ["x", "cut"],
+        ["v", "paste"],
+      ] as const) {
+        const h = harness({ name: "page-chords" }, true, undefined, undefined, true);
+        h.renderer.focusOutcome = "confirmed";
+        h.remote.addCommand(new Command("app.find", "Find").shortcut("mod+f").onRun(() => {}));
+        const editor = new RichTextEditor("word-processor");
+        // The recording renderer has no page to read.
+        const selection = { from: 0, to: 4, direction: "forward" } as const;
+        jest.spyOn(editor, "selection").mockReturnValue(selection);
+        jest.spyOn(editor, "plainText").mockReturnValue("text");
+        jest.spyOn(editor, "length").mockReturnValue(4);
+        h.remote.child(editor);
+        await h.settle();
+        const shadow = h.shadowOf(editor.id);
+        if (owned) {
+          shadow.focus();
+          requiredFixtureValue(h.renderer.mounts[0], "main mount").inputs.observeFocus({
+            id: shadow.id,
+            focused: true,
+          });
+          await h.settle();
+        }
+        editor.focus();
+        h.emit({
+          type: "rich-text-selection",
+          id: shadow.id,
+          selection,
+        });
+        await h.settle();
+        const ran: string[] = [];
+        const command = requiredFixtureValue(h.remote.command(`edit.${operation}`), operation);
+        expect(command.isEnabled()).toBe(true);
+        command.onRun(() => void ran.push(operation));
+        const pressed = requiredFixtureValue(h.renderer.mounts[0], "main mount").inputs.key(
+          pressedKey(key, { ctrl: true, inMultilineText: true }),
+        );
+        await h.settle();
+        expect({ owned, key, ran, native: pressed.nativeDefault }).toEqual({
+          owned,
+          key,
+          ran: [operation],
+          native: "suppress",
+        });
+        h.dispose();
+      }
+  } finally {
+    warn.mockRestore();
+    unbindClip();
+  }
+});
+
+test("a character a code editor's key handler let through is typed on main", async () => {
+  const { h, editor, live } = await typedEditor("editor-replayed-key");
+  const shadow = h.shadowOf(editor.id);
+  // AltGr's "{" waits for the program's handlers, then is typed as text.
+  const sample = pressedKey("{", { code: "KeyB", ctrl: true, alt: true });
+  expect(shadow._keyDefault(sample)).toBe("replay");
+  shadow._replayKey(sample);
+  await h.settle();
+  expect(h.renderer.commands.at(-1)).toEqual({
+    type: "code-editor",
+    id: shadow.id,
+    action: { type: "type-text", text: "{" },
+  });
+  expect(live()).toBeDefined();
+  h.dispose();
+});
+
+test("an editor's own keys are not held for the worker: nothing can apply them later", async () => {
+  const h = harness({ name: "editor-native-keys" });
+  const code = new CodeEditor().onKeyStroke(() => undefined);
+  const page = new RichTextEditor("word-processor").onKeyStroke(() => undefined);
+  h.remote.children([code, page]);
+  await h.settle();
+  const held = (editor: Widget, key: string, ctrl = false): boolean => {
+    const shadow = h.shadowOf(editor.id);
+    const sample: KeyInput = {
+      kind: "down",
+      key,
+      code: key,
+      keyCode: 0,
+      location: 0,
+      repeat: false,
+      shift: false,
+      ctrl,
+      alt: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    };
+    const hold = beginKeyHold({
+      scope: {},
+      sample,
+      control: () => shadow._keyDefault(sample),
+      replay: () => undefined,
+    });
+    withKeyHold(hold, () => {
+      h.renderer.emit({
+        type: "key",
+        id: shadow.id,
+        kind: "down",
+        key,
+        code: key,
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl, meta: false },
+      });
+    });
+    return hold.commit().held;
+  };
+  for (const editor of [code, page]) {
+    expect(held(editor, "Enter")).toBe(false);
+    // A page's Edit commands answer its editing chords in the worker: left to
+    // the page as well, one Undo would take back two steps.
+    for (const key of ["a", "c", "x", "v", "z"])
+      expect(held(editor, key, true)).toBe(editor === page);
+    // A chord the editor has no use for still waits for the program's answer.
+    expect(held(editor, "s", true)).toBe(true);
+  }
+  await h.settle();
+  h.dispose();
 });

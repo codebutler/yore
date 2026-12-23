@@ -46,7 +46,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
       throw new Error(`Changed native archive: ${entry.path}`);
   const native = join(repository, "sdk/platform/native/skia");
   const rustCrate = join(repository, "sdk/platform/native/yore-native");
-  const inputs = ["abi.h", "macos-peers.h", "bindings.cc", "svg.cc"].map((name) =>
+  const inputs = ["abi.h", "macos-peers.h", "bindings.cc", "svg.cc", "programs.bin"].map((name) =>
     join(native, name),
   );
   const rustInputs = [

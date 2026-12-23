@@ -89,6 +89,9 @@ export function createScreenLock(options: {
   let hanging: ReturnType<typeof setTimeout> | undefined;
   /** Hands the check the answer it waits for. */
   let reply: ((answer: string | null) => void) | null = null;
+  /** The check has no password yet: what is typed meanwhile is for its
+   *  question, as when a finger was asked for and a password is typed. */
+  let early = false;
 
   const show = (next: Partial<LockState>) => {
     state = {
@@ -106,6 +109,7 @@ export function createScreenLock(options: {
   };
   const checked = () => {
     checking = null;
+    early = false;
     hung = false;
     clearTimeout(hanging);
     const waiting = reply;
@@ -157,6 +161,7 @@ export function createScreenLock(options: {
     startOver({ mode: "checking", focus: "answer" });
     const mine = new AbortController();
     checking = mine;
+    early = !given;
     beginWait();
     const help: LockHelp = {
       signal: mine.signal,
@@ -165,6 +170,9 @@ export function createScreenLock(options: {
         clearTimeout(hanging);
         return new Promise((resolve) => {
           reply = resolve;
+          early = false;
+          // What was meant for a secret is not shown.
+          if (!secret) password = "";
           show({ mode: "waiting", question: { text, secret } });
         });
       },
@@ -190,9 +198,9 @@ export function createScreenLock(options: {
     );
   };
   const type = (text: string) => {
-    if (state.mode === "checking") return;
+    if (state.mode === "checking" && !early) return;
     password = (password + text).slice(0, LONGEST);
-    show({ mode: "waiting", message: "", focus: "answer" });
+    show(early ? { focus: "answer" } : { mode: "waiting", message: "", focus: "answer" });
   };
   const press = (control: LockControl | null) => {
     if (control === "ok") submit();
@@ -294,9 +302,9 @@ export function createScreenLock(options: {
         else if (ENTER.has(code) || (code === SPACE && onButton)) {
           // One that is held does it once.
           if (!values[9]) press(onButton ? state.focus : "ok");
-        } else if (code === BACKSPACE && state.mode !== "checking") {
+        } else if (code === BACKSPACE && (state.mode !== "checking" || early)) {
           password = Array.from(password).slice(0, -1).join("");
-          show({ mode: "waiting", message: "" });
+          show(early ? {} : { mode: "waiting", message: "" });
         } else if (code === ESCAPE && (state.mode !== "checking" || hung)) {
           // A check can wait on a server that is not there.
           giveUp();

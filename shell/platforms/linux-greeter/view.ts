@@ -7,7 +7,6 @@ import {
   Input,
   Select,
   signal,
-  Text,
   untrack,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -17,6 +16,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
+  logOnName,
   logOnNote,
   logOnOk,
   logOnQuestion,
@@ -61,7 +61,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       .minW(0)
       .bindVisible(nobody);
     const names: readonly Widget[] = [
-      logOnRow("User name:", new Text().size(16).bindText(computed(() => only.get() ?? ""))),
+      logOnRow("User name:", logOnName().bindText(computed(() => only.get() ?? ""))),
       logOnRow(
         "User name:",
         chooser("User name")
@@ -86,7 +86,8 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
     const submit = () => {
       failed.set("");
       const { stage, user: chosen } = state.get();
-      const name = nobody.get() ? typedName.getValue().trim() : chosen;
+      // After a refusal nobody is chosen, and one user is in no list.
+      const name = nobody.get() ? typedName.getValue().trim() : (chosen ?? only.get());
       if (name && (name !== chosen || stage === "nobody")) login.choose(name);
       else if (stage === "question") {
         const text = answer.getValue();
@@ -201,7 +202,7 @@ export function openLoginView(environment: UiEnvironment, greeter: Greeter): () 
       if (!question || question === asked) return;
       asked = question;
       // What was typed was for another question.
-      answer.type(question.secret ? "password" : "text").value("");
+      answer.value("").type(question.secret ? "password" : "text");
       answer.ariaLabel(question.text.trim() || "Password").focus();
     });
     return () => {

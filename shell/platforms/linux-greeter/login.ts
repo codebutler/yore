@@ -126,18 +126,16 @@ export function createLogin(options: {
     const { user } = state.get();
     // greetd's own words are PAM's name for the error, or may even hold what
     // was typed.
-    const messages = say(
-      error.refused
-        ? "You could not be logged in."
-        : "The login service could not do that. Ctrl+Alt+Backspace gives a login in text.",
-      true,
-    );
+    const why = error.refused
+      ? "You could not be logged in."
+      : "The login service could not do that.";
     // Asked again at once; one that failed with nothing asked would only fail
     // again, for ever.
-    if (user !== null && answered && error.refused) begin(user, messages);
+    if (user !== null && answered && error.refused) begin(user, say(why, true));
     else {
       turn++;
-      state.set({ ...NOBODY, messages });
+      const others = "OK tries again. Ctrl+Alt+Backspace gives a login in text.";
+      state.set({ ...NOBODY, messages: say(`${why} ${others}`, true) });
       end().catch(fail);
     }
   };

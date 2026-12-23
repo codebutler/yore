@@ -22,6 +22,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
+  logOnName,
   logOnNote,
   logOnOk,
   logOnQuestion,
@@ -107,7 +108,7 @@ export function openLockScreen(environment: UiEnvironment, user: string): LockSc
     title: "Yore Is Locked",
     z: Z_LAYERS.lock,
     rows: [
-      logOnRow("User name:", new Text(user).size(16)),
+      logOnRow("User name:", logOnName().text(user)),
       ...logOnQuestion(
         computed(() => state.get().question),
         field,

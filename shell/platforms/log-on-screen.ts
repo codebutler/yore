@@ -94,6 +94,13 @@ export function logOnRow(label: ReadSignal<string> | string, field: Widget): Wid
   return new Box().flexRow().items("center").gap(8).minH(26).children([caption, field]);
 }
 
+/** Whose login it is, where nobody is chosen. */
+export const logOnName = (): Text => new Text().size(16).grow().minW(0).ellipsis();
+
+/** Text of the system's own, which may be long: the field and OK stay on the
+ *  screen. */
+const tall = (text: Text): Box => new Box().grow().minW(0).maxH(160).scrollY().child(text);
+
 /** More than fits beside a field stands over it. */
 const LONG_QUESTION = 26;
 
@@ -106,7 +113,7 @@ export function logOnQuestion(
   const text = computed(() => question.get()?.text.trim() || "Password:");
   const isLong = computed(() => text.get().length > LONG_QUESTION);
   return [
-    new Text().size(16).preWrap().bindText(text).bindVisible(isLong),
+    tall(new Text().size(16).preWrap().bindText(text)).growAuto().bindVisible(isLong),
     logOnRow(
       computed(() => (isLong.get() ? "Answer:" : text.get())),
       field,
@@ -121,13 +128,11 @@ export function logOnNote(
   const text = computed(() => note.get().text);
   const said = new Text()
     .size(15)
-    .grow()
-    .minW(0)
     .preWrap()
     .bindText(text)
     .bindForeground(computed(() => (note.get().error ? danger() : fg(0.75))));
   widgetKernel(said).semantics({ role: "status", live: "polite" });
-  return logOnRow("", said).bindVisible(computed(() => text.get() !== ""));
+  return logOnRow("", tall(said)).bindVisible(computed(() => text.get() !== ""));
 }
 
 export const logOnButton = (label: string): Button => new Button(label).minW(0).flexNone();

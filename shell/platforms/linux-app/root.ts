@@ -23,6 +23,10 @@ import {
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost } from "../../../sdk/platform/drives.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
+import { openBluez } from "../../../sdk/platform/native/linux/bluez.ts";
+import { openInputDevices } from "../../../sdk/platform/native/linux/input-devices.ts";
+import { bindBluetoothHost, type BluetoothHost } from "../../../sdk/platform/bluetooth.ts";
+import { bindInputDevicesHost } from "../../../sdk/platform/input-devices.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import {
   bindSystemNetworkHost,
@@ -126,6 +130,57 @@ function lazyNetwork(
     join: async (...asked) => (await open()).join(...asked),
     setConnected: async (device, connected) => (await open()).setConnected(device, connected),
     forget: async (network) => (await open()).forget(network),
+    dispose() {
+      listeners.clear();
+      manager?.dispose();
+    },
+  };
+}
+
+/** Bluetooth, asked of BlueZ by the first that reads it. */
+function lazyBluetooth(system: () => Promise<DBusConnection>): BluetoothHost & { dispose(): void } {
+  type Manager = ReturnType<typeof openBluez>;
+  const listeners = new Set<() => void>();
+  let opened: Promise<Manager> | null = null;
+  let manager: Manager | null = null;
+  const open = () =>
+    (opened ??= system().then((made) => {
+      manager = openBluez(made);
+      manager.subscribe(() => {
+        for (const listener of listeners) listener();
+      });
+      return manager;
+    }));
+  const unreachable = (error: unknown) => {
+    console.warn("[bluetooth] BlueZ cannot be reached:", String(error));
+  };
+  return {
+    read() {
+      open().catch(unreachable);
+      return manager?.read() ?? null;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    look() {
+      let stopped = false;
+      let stop = () => {
+        stopped = true;
+      };
+      open().then((made) => {
+        if (!stopped) stop = made.look();
+      }, unreachable);
+      return () => {
+        stop();
+      };
+    },
+    setOn: async (on) => (await open()).setOn(on),
+    connect: async (...asked) => (await open()).connect(...asked),
+    disconnect: async (device) => (await open()).disconnect(device),
+    forget: async (device) => (await open()).forget(device),
     dispose() {
       listeners.clear();
       manager?.dispose();
@@ -281,6 +336,8 @@ export function bindLinuxAppSeams(options: {
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
   const network = lazyNetwork(system);
+  const bluetooth = lazyBluetooth(system);
+  const inputDevices = openInputDevices();
   const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
@@ -313,6 +370,14 @@ export function bindLinuxAppSeams(options: {
     bindSeam("bindSystemNetworkHost", () => bindSystemNetworkHost(network)),
     () => {
       network.dispose();
+    },
+    bindSeam("bindBluetoothHost", () => bindBluetoothHost(bluetooth)),
+    () => {
+      bluetooth.dispose();
+    },
+    bindSeam("bindInputDevicesHost", () => bindInputDevicesHost(inputDevices)),
+    () => {
+      inputDevices.dispose();
     },
     bindSeam("bindYoreNetServiceHost", () => bindYoreNetServiceHost(yoreNet)),
     () => {

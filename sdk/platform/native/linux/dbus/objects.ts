@@ -79,6 +79,8 @@ export function followObjects(
   service: string,
   root: string,
   changed: (objects: ManagedObjects | null) => void,
+  /** How long what changes is gathered before all of it is read again. */
+  settleMs = 150,
 ): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -112,11 +114,16 @@ export function followObjects(
     timer ??= setTimeout(() => {
       timer = null;
       void read();
-    }, 150);
+    }, settleMs);
   };
   const stops = [
     bus.subscribe(
-      { sender: service, pathNamespace: root, interface: "org.freedesktop.DBus.Properties" },
+      {
+        sender: service,
+        // Every path is under "/".
+        ...(root === "/" ? {} : { pathNamespace: root }),
+        interface: "org.freedesktop.DBus.Properties",
+      },
       soon,
     ),
     bus.subscribe({ sender: service, interface: "org.freedesktop.DBus.ObjectManager" }, soon),

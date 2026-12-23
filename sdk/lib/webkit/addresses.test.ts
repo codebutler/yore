@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { bindFileSystem } from "../../system/files/internal/files-binding.ts";
 import type { WebDocumentHost } from "../../platform/web-document-host.ts";
 import {
   answerAddress,
@@ -69,6 +70,30 @@ test("the system's own page comes with the app", async () => {
     status: 200,
     body: new TextEncoder().encode("file web/welcome-to-yorenet.html"),
   });
+});
+
+test("a file is answered without the policy that would keep it from what is beside it", async () => {
+  const release = bindFileSystem({
+    folder: () => "/home/u/Site",
+    appDataFolder: (id: string) => `/home/u/data/${id}`,
+    resolveAlias: () => Promise.resolve(null),
+    stat: (path: string) => Promise.resolve({ type: "file", path, name: path.slice(8) }),
+    readBlob: () => Promise.resolve(new Blob(["<!doctype html>"])),
+  } as never);
+  try {
+    for (const [name, type] of [
+      ["page.html", "text/html"],
+      ["drawing.svg", "image/svg+xml"],
+      ["near.js", "text/javascript"],
+    ] as const) {
+      const at = `yore-file://local/home/u/${name}`;
+      const { status, headers } = await ask(at, "GET", {}, { next: true });
+      expect([name, status, headers?.["content-type"]]).toEqual([name, 200, type]);
+      expect(headers).not.toHaveProperty("content-security-policy");
+    }
+  } finally {
+    release();
+  }
 });
 
 test("only a site's own page posts to it", async () => {

@@ -108,6 +108,12 @@ const server = Bun.serve({
         { headers: { "content-disposition": "attachment", "content-length": "1000000" } },
       );
     }
+    if (pathname.startsWith("/beside/")) {
+      const name = pathname.slice("/beside/".length);
+      return new Response(NEAR[name] ?? (name === "reads.html" ? READS : "beside"), {
+        headers: { "content-type": TYPES[name.replace(/^.*\./, "")] ?? "text/html" },
+      });
+    }
     if (pathname === "/small")
       return new Response("small", { headers: { "content-disposition": "attachment" } });
     if (pathname === "/slow") {
@@ -167,12 +173,54 @@ const SITES: Readonly<Record<string, string>> = {
   "/posts": `<script>fetch("${SITE}/vote", { method: "POST", body: "x".repeat(20) }).catch(() => {})</script>`,
   "/sends": `<script>fetch("${SITE}/vote", { method: "POST", body: new Uint8Array(3e7) }).catch(() => {})</script>`,
 };
+/** Says in its title what it has of what is beside it, and what it reads. */
+const READS = `<!doctype html><title>?</title><link rel=stylesheet href="near.css">
+  <script src="near.js"></script><iframe src="beside.html"></iframe><img src="b.png">
+  <script>
+    const tries = {
+      fetch: async () => (await fetch("beside.html")).text(),
+      xhr: () => new Promise((done, fail) => {
+        const ask = new XMLHttpRequest();
+        ask.onload = () => done(ask.responseText); ask.onerror = fail;
+        ask.open("GET", "beside.html"); ask.send();
+      }),
+      frame: async () => document.querySelector("iframe").contentDocument.title,
+      worker: () => new Promise((done, fail) => {
+        const worker = new Worker("near.js");
+        worker.onmessage = (e) => done(e.data); worker.onerror = fail;
+      }),
+      blob: () => new Promise((done, fail) => {
+        const says = 'fetch("' + new URL("beside.html", location.href) + '").then((a) => a.text()).then(postMessage, () => postMessage(""))';
+        const worker = new Worker(URL.createObjectURL(new Blob([says])));
+        worker.onmessage = (e) => e.data ? done(e.data) : fail(); worker.onerror = fail;
+      }),
+      storage: async () => { localStorage.setItem("a", "1"); return "kept"; },
+    };
+    onload = async () => {
+      const has = [];
+      if (globalThis.near) has.push("script");
+      if (getComputedStyle(document.documentElement).getPropertyValue("--near")) has.push("style");
+      for (const [name, read] of Object.entries(tries)) {
+        const got = await Promise.race([read().catch(() => ""), new Promise((r) => setTimeout(r, 1500, ""))]);
+        if (got) has.push(name);
+      }
+      document.title = has.join(" ");
+    };
+  </script>`;
 const DISK: Readonly<Record<string, string>> = {
   "/home/u/pages/link.html": `<title>link</title><a href="../else/notes.txt" style="position:fixed;inset:0">x</a>`,
   "/home/u/pages/goes.html": `<title>goes</title><script>setTimeout(() => { location.href = "../secret.txt" }, 500)</script>`,
   "/home/u/pages/apart.html": `<title>apart</title><a target=_blank href="../else/paper.txt" style="position:fixed;inset:0">x</a>`,
+  "/home/u/pages/reads.html": READS,
   "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
   "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
+};
+
+const TYPES: Readonly<Record<string, string>> = { js: "text/javascript", css: "text/css" };
+const NEAR: Readonly<Record<string, string>> = {
+  "near.js": `if (globalThis.document) globalThis.near = true; else postMessage("runs")`,
+  "near.css": `:root { --near: 1 }`,
+  "beside.html": `<!doctype html><title>beside</title>beside`,
 };
 
 interface Asked {
@@ -187,11 +235,14 @@ function answer(request: WebRequest): WebAnswer {
   const { pathname } = new URL(request.address);
   asked.push({ address: request.address, next: request.next, status: status ?? 200 });
   if (status) return { status, body: "" };
+  const type = /\.(png|txt)$/.test(pathname) ? "image/png" : TYPES[pathname.replace(/^.*\./, "")];
   return {
     status: 200,
-    headers: { "content-type": /\.(png|txt)$/.test(pathname) ? "image/png" : "text/html" },
+    headers: { "content-type": type ?? "text/html", "x-content-type-options": "nosniff" },
     body:
-      DISK[pathname] ?? `<!doctype html><title>${pathname}</title><body>${SITES[pathname] ?? ""}`,
+      NEAR[pathname.replace(/^.*\//, "")] ??
+      DISK[pathname] ??
+      `<!doctype html><title>${pathname}</title><body>${SITES[pathname] ?? ""}`,
   };
 }
 
@@ -528,6 +579,20 @@ cases["files"] = async () => {
   await tab.to(`${WEB}/?run=${encodeURIComponent(`new Image().src = "/x?lie=${FILES}/b.png"`)}`);
   await until(() => asked.length > 0, 2000);
   holds("a web page that has taken over its process gets no file", [asked.length, got()], [1, []]);
+  tab.close();
+};
+cases["reads"] = async () => {
+  const tab = new Tab();
+  const says = async () => {
+    for (let i = 0; i < 100 && (await tab.title()) === "?"; i++) await wait(100);
+    return tab.title();
+  };
+  await tab.to(`${WEB}/beside/reads.html`);
+  const all = "script style fetch xhr frame worker blob storage";
+  holds("a page of the web reads what is beside it", await says(), all);
+  await tab.to(`${FILES}/reads.html`);
+  holds("one of this computer's only shows it", await says(), "script style storage");
+  holds("its pictures too", got().includes("/home/u/pages/b.png"), true);
   tab.close();
 };
 cases["claims"] = async () => {

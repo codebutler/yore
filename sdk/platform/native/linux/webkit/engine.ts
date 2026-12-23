@@ -548,9 +548,9 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
   const n = (at: number) => values[2 + at] ?? 0;
 
   function respond(number: number, answer: WebAnswer): void {
-    const headers = { ...answer.headers };
+    // WebKit takes a page's type from one and what nosniff goes by from the other.
+    const headers = answer.headers ?? {};
     const type = headers["content-type"] ?? "";
-    delete headers["content-type"];
     const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}`);
     const head = fieldBytes([type, lines.join("\n")]);
     const body = typeof answer.body === "string" ? encoder.encode(answer.body) : answer.body;

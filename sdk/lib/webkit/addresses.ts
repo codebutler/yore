@@ -184,7 +184,13 @@ export async function answerAddress(
     // The system's own pages, which are no files of the disk's.
     const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
     const file = own?.file;
-    if (!file) return answerLocalFile(asked);
+    if (!file) {
+      // The policy is for engines to which all files are one site. To WebKit
+      // each is apart as it is, and one with that policy has nothing beside it.
+      const { headers, ...answer } = await answerLocalFile(asked);
+      const { "content-security-policy": _, ...rest } = headers ?? {};
+      return { ...answer, headers: rest };
+    }
     if (method === "POST") return text(405, "Method Not Allowed");
     return {
       status: 200,

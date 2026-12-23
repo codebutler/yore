@@ -1,0 +1,552 @@
+// The rules web.c and process.c keep, held against the real WebKit: where a
+// page may go, what of a YoreNet site or of this computer's files it gets, and
+// that no page holds up the app. A web page here acts by itself (?do=…) or is
+// pressed; one with "lie" or "claim" is a page process that has been taken over
+// (linux-web-liar.c). Fails, naming the rule, when one is gone.
+//   bun scripts/e2e/linux-web.ts <folder of libyore-web.so and web/> <libyore-skia.so> [<cases>]
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { refused } from "../../sdk/lib/webkit/addresses.ts";
+import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
+import {
+  startWebEngine,
+  type WebAnswer,
+  type WebPage,
+  type WebPageEvent,
+  type WebPageOptions,
+  type WebRequest,
+} from "../../sdk/platform/native/linux/webkit/engine.ts";
+
+const [library = "", graphics = "", only = ""] = process.argv.slice(2);
+const SITE = `yore://${"aa".repeat(32)}`;
+const OTHER = `yore://${"bb".repeat(32)}`;
+const PIXEL = `${SITE}/v?visitor=1`;
+const FILES = "yore-file://local/home/u/pages";
+const NONE = { ctrl: false, shift: false, alt: false, meta: false };
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits until `done`, or a while longer than anything here takes. */
+async function until(done: () => boolean, ms = 8000): Promise<void> {
+  for (const end = Date.now() + ms; !done() && Date.now() < end; ) await wait(30);
+}
+
+// --- The web ----------------------------------------------------------------
+
+const later = (what: string) => `setTimeout(() => { ${what} }, 300)`;
+const frame = (address: string) =>
+  `const f = document.createElement("iframe"); f.src = ${address}; document.body.append(f)`;
+const link = (attributes = "") =>
+  `b.outerHTML = '<a ${attributes} href="' + U + '" style="position:fixed;inset:0">x</a>'`;
+
+/** What a web page tries by itself, to reach a site. */
+const TRIES: Readonly<Record<string, string>> = {
+  image: `new Image().src = U`,
+  script: `const s = document.createElement("script"); s.src = U; document.head.append(s)`,
+  style: `const s = document.createElement("link"); s.rel = "stylesheet"; s.href = U; document.head.append(s)`,
+  font: `new FontFace("x", "url(" + U + ")").load().catch(() => {})`,
+  fetch: `fetch(U).catch(() => {}); fetch(U, { mode: "no-cors" }).catch(() => {})`,
+  media: `new Audio(U).play().catch(() => {})`,
+  frame: frame("U"),
+  location: later(`location.href = U`),
+  replace: later(`location.replace(U)`),
+  click: later(
+    `const a = document.createElement("a"); a.href = U; document.body.append(a); a.click()`,
+  ),
+  form: later(
+    `const f = document.createElement("form"); f.action = U; document.body.append(f); f.submit()`,
+  ),
+  window: later(`window.open(U)`),
+  both: later(`new Image().src = U; location.href = U; new Image().src = U`),
+};
+/** What it tries when it is pressed, which is no link to the site. */
+const PRESSED: Readonly<Record<string, string>> = {
+  window: `b.onclick = () => window.open(U)`,
+  location: `b.onclick = () => { location.href = U }`,
+  frame: `b.onclick = () => { ${frame("U")} }`,
+  form: `b.onclick = () => { const f = document.createElement("form"); f.action = U; f.method = "post"; document.body.append(f); f.submit() }`,
+  later: `b.onclick = () => { const w = window.open("about:blank"); setTimeout(() => { w.location.href = U }, 1000) }`,
+  advert: `b.outerHTML = '<iframe style="position:fixed;inset:0;width:400px;height:300px" src="http://127.0.0.1:' + location.port + '/?do=link"></iframe>'`,
+  cancelled: link(`onclick="event.preventDefault()"`),
+};
+const PAGES: Readonly<Record<string, string>> = {
+  link: link(),
+  apart: link("target=_blank"),
+  again: `${link()}; addEventListener("pageshow", (e) => { if (!e.persisted) return;
+    console.log("shown again"); const all = () => { new Image().src = U; fetch(U).catch(() => {}); ${frame("U")} };
+    all(); setTimeout(all, 300); setTimeout(() => { location.href = U }, 600) })`,
+  frameto: frame(`"/to"`),
+  flood: `setTimeout(() => { for (let i = 0; i < 4e5; i++) { console.log("x".repeat(200)); document.title = i } }, 100)`,
+  save: later(`location.href = "/file"`),
+};
+const seen: { path: string; cookie: string }[] = [];
+let given = 0;
+let dropped = 0;
+const server = Bun.serve({
+  port: 0,
+  idleTimeout: 60,
+  fetch(request) {
+    const { pathname, searchParams } = new URL(request.url);
+    seen.push({ path: pathname, cookie: request.headers.get("cookie") ?? "" });
+    if (pathname === "/to") return new Response("", { status: 302, headers: { location: PIXEL } });
+    if (pathname === "/on")
+      return new Response("", { status: 302, headers: { location: "/?do=on" } });
+    if (pathname === "/small")
+      return new Response("small", { headers: { "content-disposition": "attachment" } });
+    if (pathname === "/file") {
+      given++;
+      return new Response(
+        new ReadableStream({
+          async pull(stream) {
+            await wait(20);
+            stream.enqueue(new Uint8Array(4096));
+          },
+          cancel() {
+            dropped++;
+          },
+        }),
+        { headers: { "content-disposition": "attachment; filename=big.bin" } },
+      );
+    }
+    const name = searchParams.get("do") ?? "";
+    const pressed = name.startsWith("press-") ? PRESSED[name.slice(6)] : undefined;
+    const script = pressed ?? TRIES[name] ?? PAGES[name] ?? searchParams.get("run") ?? "";
+    return new Response(
+      `<!doctype html><title>web</title><body><button id=b style="position:fixed;inset:0;width:400px;height:300px">web</button>
+       <script>const U = ${JSON.stringify(PIXEL)}; ${script}</script>`,
+      { headers: { "content-type": "text/html", "set-cookie": "who=me; Path=/" } },
+    );
+  },
+});
+const WEB = `http://localhost:${String(server.port)}`;
+
+// --- The app ----------------------------------------------------------------
+
+const button = (run: string) =>
+  `<button id=b style="position:fixed;inset:0">x</button><script>b.onclick = () => { ${run} }</script>`;
+const SITES: Readonly<Record<string, string>> = {
+  "/opens": button(
+    `const w = window.open(""); setTimeout(() => { w.location.href = "${SITE}/second" }, 300)`,
+  ),
+  "/fills": button(
+    `const w = window.open(""); const i = w.document.createElement("img"); i.src = "${SITE}/filled"; w.document.body.append(i)`,
+  ),
+  "/again": `<script>addEventListener("pageshow", (e) => { if (e.persisted) new Image().src = "/mine.png" })</script>`,
+  "/shows": `<img src="${OTHER}/picture">`,
+  "/posts": `<script>fetch("${SITE}/vote", { method: "POST", body: "x".repeat(20) }).catch(() => {})</script>`,
+  "/sends": `<script>fetch("${SITE}/vote", { method: "POST", body: new Uint8Array(3e7) }).catch(() => {})</script>`,
+};
+const DISK: Readonly<Record<string, string>> = {
+  "/home/u/else/x.html": `<title>x</title><img src="y.png"><img src="notes.txt">`,
+  "/home/u/pages/a.html": `<title>a</title><img src="b.png"><img src="../c.png"><img src="../secret.txt"><img src=".key"><img src="%2e%2e%2fsecret.txt">`,
+};
+
+interface Asked {
+  readonly address: string;
+  readonly next: boolean;
+  readonly status: number;
+}
+let asked: Asked[] = [];
+/** The app's own word on who is refused, and content made up here for the rest. */
+function answer(request: WebRequest): WebAnswer {
+  const status = refused(request);
+  const { pathname } = new URL(request.address);
+  asked.push({ address: request.address, next: request.next, status: status ?? 200 });
+  if (status) return { status, body: "" };
+  return {
+    status: 200,
+    headers: { "content-type": /\.(png|txt)$/.test(pathname) ? "image/png" : "text/html" },
+    body:
+      DISK[pathname] ?? `<!doctype html><title>${pathname}</title><body>${SITES[pathname] ?? ""}`,
+  };
+}
+
+const { error } = console;
+// Nothing is drawn here.
+console.error = (...values: unknown[]) => {
+  if (!String(values[0]).includes("picture cannot be shown")) error(...values);
+};
+const kept = mkdtempSync(join(tmpdir(), "yore-web-"));
+const engine = startWebEngine({
+  library: join(library, "libyore-web.so"),
+  graphics,
+  modules: join(library, "web"),
+  folders: { data: join(kept, "data"), cache: join(kept, "cache") },
+  schemes: [{ name: "yore" }, { name: "yore-file", local: true }],
+  languages: ["en-US"],
+  request: (request) => Promise.resolve(answer(request)),
+  copied() {},
+});
+
+class Tab {
+  readonly page: WebPage;
+  at = "";
+  loads = 0;
+  readonly events: WebPageEvent[] = [];
+  opened: Tab | null = null;
+  listens: (() => void) | null = null;
+
+  constructor(options: Partial<WebPageOptions> | WebPage = {}) {
+    this.page =
+      "listen" in options
+        ? options
+        : engine.open({ width: 400, height: 300, scale: 1, ...options });
+    this.page.listen((event) => {
+      this.hear(event);
+    });
+    this.page.show(true);
+  }
+  private hear(event: WebPageEvent): void {
+    if (event.type === "picture") {
+      this.page.picture();
+      this.page.pictureShown();
+      return;
+    }
+    if (event.type !== "progress") this.events.push(event);
+    this.listens?.();
+    if (event.type === "location") this.at = event.address;
+    if (event.type === "load" && event.phase === "finished") this.loads++;
+    if (event.type === "new-window" && event.opened !== null) {
+      const opened = engine.adopt(event.opened);
+      if (opened) this.opened = new Tab(opened);
+    }
+  }
+  async to(address: string): Promise<this> {
+    const { loads } = this;
+    this.page.load(address);
+    await until(() => this.loads > loads);
+    return this;
+  }
+  async shows(html: string, base = ""): Promise<this> {
+    const { loads } = this;
+    this.page.html(html, base);
+    await until(() => this.loads > loads);
+    return this;
+  }
+  async press(): Promise<void> {
+    this.page.focus(true);
+    this.page.pointer("move", 100, 100, 0, [], NONE);
+    this.page.pointer("down", 100, 100, 1, [1], NONE);
+    await wait(60);
+    this.page.pointer("up", 100, 100, 1, [], NONE);
+  }
+  heard(type: WebPageEvent["type"]): WebPageEvent[] {
+    return this.events.filter((event) => event.type === type);
+  }
+  /** What it shows, by its title. */
+  title(): Promise<string> {
+    return this.page.evaluate("document.title", true).catch(String);
+  }
+  close(): void {
+    this.opened?.close();
+    this.page.close();
+  }
+}
+
+/** What of the site was answered, by path: "+" for the page itself. */
+const got = () =>
+  asked
+    .filter(({ status }) => status === 200)
+    .map(({ address, next }) => `${next ? "+" : ""}${address.replace(/^.*?:\/\/[^/]*/, "")}`);
+
+// --- The rules --------------------------------------------------------------
+
+let failures = 0;
+function holds(rule: string, found: unknown, wanted: unknown): void {
+  const is = JSON.stringify(found);
+  const want = JSON.stringify(wanted);
+  if (is !== want) failures++;
+  console.log(is === want ? `ok   ${rule}` : `FAIL ${rule}: ${is}, not ${want}`);
+}
+const cases: Record<string, () => Promise<void>> = {};
+
+cases["tries"] = async () => {
+  const tabs = await Promise.all(
+    Object.keys(TRIES).map(async (name) => ({
+      name,
+      tab: await new Tab().to(`${WEB}/?do=${name}`),
+    })),
+  );
+  await wait(2500);
+  holds("a web page gets nothing of a site by itself", got(), []);
+  for (const { name, tab } of tabs) {
+    holds(`and stays (${name})`, tab.at, `${WEB}/?do=${name}`);
+    holds(`and opens nothing (${name})`, tab.heard("new-window").length, 0);
+    tab.close();
+  }
+};
+cases["pressed"] = async () => {
+  for (const name of Object.keys(PRESSED)) {
+    asked = [];
+    const tab = await new Tab().to(`${WEB}/?do=press-${name}`);
+    await wait(400);
+    await tab.press();
+    await wait(name === "later" ? 2000 : 1000);
+    holds(`nor by a press that is no link to it (${name})`, got(), []);
+    tab.close();
+  }
+};
+cases["link"] = async () => {
+  const tab = await new Tab().to(`${WEB}/?do=link`);
+  await tab.press();
+  await until(() => tab.at === PIXEL && tab.loads > 1);
+  holds("a link pressed leads to a site", [tab.at, got()], [PIXEL, ["+/v?visitor=1"]]);
+  const other = await new Tab().to(`${WEB}/?do=apart`);
+  await other.press();
+  await until(() => other.heard("new-window").length > 0);
+  holds("and one for a new page asks for that", other.heard("new-window"), [
+    { type: "new-window", address: PIXEL, opened: null },
+  ]);
+  tab.close();
+  other.close();
+};
+cases["back"] = async () => {
+  const tab = await new Tab().to(`${WEB}/?do=again`);
+  await tab.press();
+  await until(() => tab.at === PIXEL && tab.loads > 1);
+  asked = [];
+  tab.page.back();
+  await wait(2500);
+  holds(
+    "a web page that Back brings again was brought again",
+    tab.heard("console").length > 0,
+    true,
+  );
+  holds("and gets nothing of a site", [tab.at, got()], [`${WEB}/?do=again`, []]);
+  const { loads } = tab;
+  tab.page.forward();
+  await until(() => tab.loads > loads);
+  holds("Forward leads to it", tab.at, PIXEL);
+  tab.page.reload();
+  await until(() => tab.loads > loads + 1);
+  holds("and Reload", tab.at, PIXEL);
+  tab.close();
+};
+cases["redirect"] = async () => {
+  const tab = await new Tab().to(`${WEB}/`);
+  tab.page.load(`${WEB}/to`);
+  await until(() => tab.heard("failed").length > 0);
+  await wait(300);
+  holds("a redirect to a site is refused, and said", [tab.heard("failed").length, got()], [1, []]);
+  // What Surf shows then, whose Reload is the user's word.
+  await tab.shows("<title>failed</title>");
+  tab.page.html(
+    "<title>failed</title><script>setTimeout(() => location.reload(), 200)</script>",
+    "",
+    PIXEL,
+  );
+  await wait(1200);
+  holds("the page that says so does not go there by itself", got(), []);
+  await tab.shows(failurePage("It did not load", "why", PIXEL));
+  await tab.page.evaluate(`document.querySelector("button").click(); 1`);
+  await until(() => tab.heard("outside").length > 0, 2000);
+  holds("its button asks the app", tab.heard("outside"), [{ type: "outside", address: RELOAD }]);
+  tab.page.html("<title>failed</title>", "", PIXEL);
+  await wait(300);
+  tab.page.reload();
+  await until(() => got().length > 0, 3000);
+  holds("Reload goes there", got(), ["+/v?visitor=1"]);
+  tab.close();
+};
+cases["frame"] = async () => {
+  const tab = await new Tab().to(`${WEB}/?do=frameto`);
+  await wait(1200);
+  holds("a frame's redirect to a site is refused", got(), []);
+  holds(
+    "and does not take the page away",
+    [tab.heard("failed").length, tab.at],
+    [0, `${WEB}/?do=frameto`],
+  );
+  tab.close();
+};
+cases["windows"] = async () => {
+  const opens = await new Tab().to(`${SITE}/opens`);
+  await opens.press();
+  await until(() => opens.opened?.at === `${SITE}/second`);
+  holds("a site's window goes where the site sends it", opens.opened?.at, `${SITE}/second`);
+  asked = [];
+  const fills = await new Tab().to(`${SITE}/fills`);
+  await fills.press();
+  await until(() => got().includes("/filled"));
+  holds("and what it writes there is the site's", got().includes("/filled"), true);
+  const shows = await new Tab().to(`${SITE}/shows`);
+  await until(() => got().includes("/picture"));
+  holds("a site may show another's picture", got().includes("/picture"), true);
+  asked = [];
+  const again = await new Tab().to(`${SITE}/again`);
+  await again.to(`${WEB}/`);
+  again.page.back();
+  await until(() => got().includes("/mine.png"));
+  holds("and is itself when Back brings it again", got().includes("/mine.png"), true);
+  for (const tab of [opens, fills, shows, again]) tab.close();
+};
+cases["content"] = async () => {
+  const KEEP = "http://document.invalid/";
+  const tries: Record<string, string> = {
+    refresh: `<meta http-equiv="refresh" content="0;url=${WEB}/away">`,
+    "refresh to nothing": `<meta http-equiv="refresh" content="0;url=about:blank">`,
+    location: `<script>setTimeout(() => { location.href = "${WEB}/away" }, 100)</script>`,
+    blank: `<script>setTimeout(() => { location.href = "about:blank" }, 100)</script>`,
+    blob: `<script>setTimeout(() => { location.href = URL.createObjectURL(new Blob(["<title>away</title>"], { type: "text/html" })) }, 100)</script>`,
+    data: `<script>setTimeout(() => { location.href = "data:text/html,<title>away</title>" }, 100)</script>`,
+    reload: `<script>setTimeout(() => { location.reload() }, 100)</script>`,
+    link: `<script>setTimeout(() => { const a = document.createElement("a"); a.href = "${WEB}/away"; document.body.append(a); a.click() }, 100)</script>`,
+    form: `<form action="${WEB}/away"></form><script>setTimeout(() => { document.forms[0].submit() }, 100)</script>`,
+    frame: `<iframe src="${WEB}/?run=${encodeURIComponent(`top.location.href = "${WEB}/away"`)}"></iframe>`,
+    back: `<script>setTimeout(() => { history.back() }, 100)</script>`,
+    site: `<script>setTimeout(() => { location.href = "${SITE}/away" }, 100)</script>`,
+  };
+  for (const [name, html] of Object.entries(tries)) {
+    const scripts = !name.startsWith("refresh");
+    const tab = new Tab({ content: true, private: true, noScripts: !scripts, bridge: "0" });
+    await tab.shows("<title>first</title>", KEEP);
+    await tab.shows(`<title>given</title><body>${html}`, KEEP);
+    await wait(900);
+    holds(
+      `a WebView stays on what it was given (${name})`,
+      [await tab.title(), got()],
+      ["given", []],
+    );
+    tab.close();
+  }
+  const tab = new Tab({ content: true, private: true, bridge: "0" });
+  await tab.shows(`<title>given</title><iframe src="${WEB}/framed"></iframe>`, KEEP);
+  await until(() => seen.some(({ path }) => path === "/framed"));
+  holds(
+    "its frames load",
+    seen.some(({ path }) => path === "/framed"),
+    true,
+  );
+  await tab.to(`${WEB}/on`);
+  holds(
+    "its app sends it on, redirects and all",
+    [tab.at, await tab.title()],
+    [`${WEB}/?do=on`, "web"],
+  );
+  await tab.shows("<title>again</title>");
+  holds("and gives it another document", await tab.title(), "again");
+  await tab.to(`${SITE}/home`);
+  holds("or a site", [tab.at, await tab.title()], [`${SITE}/home`, "/home"]);
+  tab.page.reload();
+  await until(() => got().length > 1);
+  holds("and has it again", got(), ["+/home", "+/home"]);
+  tab.close();
+};
+cases["files"] = async () => {
+  const tab = await new Tab().to(`${FILES}/a.html`);
+  await wait(500);
+  holds("a page of this computer's gets what is beside it, and what pages are made of", got(), [
+    "+/home/u/pages/a.html",
+    "/home/u/pages/b.png",
+    "/home/u/c.png",
+  ]);
+  asked = [];
+  await tab.page.evaluate(`location.href = "../else/x.html"; 1`);
+  await until(() => asked.length > 2);
+  holds("where it leads to has no more", got(), ["/home/u/else/x.html", "/home/u/else/y.png"]);
+  asked = [];
+  await tab.to(`${WEB}/?run=${encodeURIComponent(`new Image().src = "/x?lie=${FILES}/b.png"`)}`);
+  await until(() => asked.length > 0, 2000);
+  holds("a web page that has taken over its process gets no file", [asked.length, got()], [1, []]);
+  tab.close();
+};
+cases["claims"] = async () => {
+  const run = encodeURIComponent(
+    `setTimeout(() => { new Image().src = U; location.href = U }, 600)`,
+  );
+  const tab = await new Tab().to(`${WEB}/?run=${run}&claim=${SITE}`);
+  await wait(1500);
+  holds("nor is it a site because it says so", [tab.at.startsWith(WEB), got()], [true, []]);
+  const post = `fetch("/x?lie=${SITE}/vote", { method: "POST", body: "1" }).catch(() => {}); 1`;
+  await tab.to(`${OTHER}/home`);
+  asked = [];
+  await tab.page.evaluate(post).catch(() => {});
+  await until(() => asked.length > 0, 2000);
+  holds("a site does not post to another", [asked.length, got()], [1, []]);
+  asked = [];
+  await tab.to(`${SITE}/posts`);
+  await until(() => got().includes("/vote"));
+  holds("only to itself", got(), ["+/posts", "/vote"]);
+  tab.close();
+};
+cases["flood"] = async () => {
+  const tab = new Tab();
+  let longest = 0;
+  let last = performance.now();
+  // What an app does with each line.
+  tab.listens = () => {
+    for (const end = performance.now() + 0.03; performance.now() < end; );
+  };
+  const beat = setInterval(() => {
+    longest = Math.max(longest, performance.now() - last);
+    last = performance.now();
+  }, 5);
+  tab.page.load(`${WEB}/?do=flood`);
+  await until(() => tab.heard("console").length > 0);
+  await wait(4000);
+  clearInterval(beat);
+  holds("a page that never stops talking does not hold up the app", longest < 250, true);
+  console.log(`     ${String(Math.round(longest))} ms, ${String(tab.events.length)} events`);
+  tab.close();
+};
+cases["large"] = async () => {
+  const tab = await new Tab().to(`${SITE}/sends`);
+  await wait(1500);
+  holds("what a page sends has an end", got(), ["+/sends"]);
+  await tab.to(`${SITE}/home`);
+  holds("and the page is heard after it", tab.at, `${SITE}/home`);
+  tab.close();
+};
+cases["close"] = async () => {
+  const tab = await new Tab().to(`${WEB}/?do=save`);
+  await until(() => tab.heard("asked").length > 0);
+  holds("a download asks where to", [tab.heard("asked").length, given, dropped], [1, 1, 0]);
+  tab.close();
+  await until(() => dropped > 0, 4000);
+  holds("and ends with its page, unanswered", dropped, 1);
+};
+cases["save"] = async () => {
+  const tab = await new Tab().to(`${WEB}/`);
+  const save = async (path: string, ...how: string[]) => {
+    const before = tab.heard("asked").length;
+    tab.page.download(`${WEB}/small`);
+    await until(() => tab.heard("asked").length > before);
+    const question = tab.heard("asked").at(-1);
+    if (question?.type === "asked") tab.page.answer(question.question, true, path, ...how);
+    await wait(700);
+    return readFileSync(path, "utf8");
+  };
+  const path = join(kept, "small.txt");
+  holds("a download goes where the user says", await save(path), "small");
+  writeFileSync(path, "mine");
+  holds("over no file that came to be there since", await save(path), "mine");
+  holds("which is said", tab.heard("downloaded").at(-1), {
+    type: "downloaded",
+    path,
+    why: "File exists",
+  });
+  holds("but where the user says so", await save(path, "replace"), "small");
+  tab.close();
+};
+cases["private"] = async () => {
+  const one = await new Tab({ private: true, content: true }).to(`${WEB}/one`);
+  const two = await new Tab({ private: true, content: true }).to(`${WEB}/two`);
+  await two.to(`${WEB}/three`);
+  const cookies = ["/one", "/two", "/three"].map(
+    (path) => seen.find((each) => each.path === path)?.cookie,
+  );
+  holds("what one WebView keeps no other has", cookies, ["", "", "who=me"]);
+  one.close();
+  two.close();
+};
+
+for (const [name, run] of Object.entries(cases)) {
+  if (only && !only.split(",").includes(name)) continue;
+  asked = [];
+  await run().catch((reason: unknown) => {
+    failures++;
+    console.log(`FAIL ${name}:`, reason);
+  });
+}
+console.log(failures ? `${String(failures)} rules do not hold` : "every rule holds");
+process.exit(failures ? 1 : 0);

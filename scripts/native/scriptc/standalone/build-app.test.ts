@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as apps from "../../../../sdk/system/apps.ts";
+import * as madeApp from "../../../../sdk/wren/runtime/made-app.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
@@ -171,6 +173,29 @@ test("a library the build is not given is refused, naming it", async () => {
     "Hearts imports the Wrench library Card Table, which the build cannot find " +
       "(@libraries/Card Table.wrench): it carries only the libraries the app ships with",
   );
+});
+
+test("only a .wap the desktop ships is packaged as trusted, not a file of the same name", async () => {
+  const trusted = async (to: string, waps?: readonly (typeof calcWap)[]) => {
+    const out = join(folder, to);
+    await mkdir(out);
+    await writeAppPackage("calc", join(out, "package.ts"), waps ? { waps } : {});
+    const { appPackage } = (await import(pathToFileURL(join(out, "package.ts")).href)) as {
+      appPackage: AppPackage;
+    };
+    const load = spyOn(madeApp, "installedAppProgram");
+    const at = spyOn(apps, "appPath").mockReturnValue(calcWap.path);
+    try {
+      await appPackage.catalog.calc?.module();
+      expect(load).toHaveBeenCalledTimes(1);
+      return load.mock.calls[0]?.[5];
+    } finally {
+      load.mockRestore();
+      at.mockRestore();
+    }
+  };
+  expect(await trusted("calc-shipped")).toBe(true);
+  expect(await trusted("calc-copy", [{ ...calcWap }])).toBe(false);
 });
 
 test("a .wap's wallpaper and saver entries are skipped, and the build says so", async () => {

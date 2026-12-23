@@ -48,11 +48,12 @@
 // Only value imports count: a module named only in an `import type` is
 // erased, so it needs no binding.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
+import { WEB_FONT_SHEET } from "../../../../sdk/platform/renderer/dom/web-assets.ts";
 import { librarySourcePaths } from "../../../../sdk/wren/language/library.ts";
 import { repository } from "./build.ts";
 
@@ -106,6 +107,16 @@ function wrenLibraryFiles(): string[] {
     coreTypes,
     ...stdlib,
     ...[...docs.values()].filter((page) => existsSync(resolve(repository, page))),
+  ];
+}
+
+/** The fonts of a YoreNet page, which its style sheet names
+ *  (sdk/platform/native/web-document-host.ts). */
+function webDocumentFonts(): string[] {
+  const css = readFileSync(resolve(repository, WEB_FONT_SHEET), "utf8");
+  return [
+    WEB_FONT_SHEET,
+    ...new Set([...css.matchAll(/fonts\/[\w-]+\.(?:woff2|ttf)/g)].map(([file]) => file)),
   ];
 }
 
@@ -175,11 +186,13 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     service: "sdk/gui/internal/widgets/engine-surface.ts",
     binding: "shell/platforms/linux-app/services/web-engine.ts",
     linuxOnly: true,
+    assets: webDocumentFonts,
   },
   {
     service: "sdk/gui/internal/widgets/web-view.ts",
     binding: "shell/platforms/linux-app/services/web-engine.ts",
     linuxOnly: true,
+    assets: webDocumentFonts,
   },
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().

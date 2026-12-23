@@ -32,9 +32,19 @@ const documents: WebDocumentHost = {
   serveAsset: (path) => Promise.resolve({ status: 200, body: `asset ${path}` }),
 };
 const ask = (address: string, method = "GET") =>
-  answerAddress({ address, method, headers: {}, body: new Uint8Array() }, documents);
+  answerAddress({ address, method, headers: {}, body: new Uint8Array() }, documents, (path) =>
+    Promise.resolve(new TextEncoder().encode(`file ${path}`)),
+  );
 
 test("a page's fonts are answered, and other methods refused", async () => {
   expect((await ask(`yore://${KEY}/.yore/fonts.css`)).body).toBe("asset /.yore/fonts.css");
   expect((await ask(`yore://${KEY}/`, "DELETE")).status).toBe(405);
+});
+
+test("the system's own page comes with the app", async () => {
+  const page = await ask(engineAddress("file:///System/Web/Welcome%20to%20YoreNet.html"));
+  expect(page).toMatchObject({
+    status: 200,
+    body: new TextEncoder().encode("file web/welcome-to-yorenet.html"),
+  });
 });

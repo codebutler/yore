@@ -9,6 +9,7 @@ import type { WebDocumentHost } from "../../platform/web-document-host.ts";
 import type { WebAnswer, WebRequest } from "../../platform/native/linux/webkit/engine.ts";
 import { WEB_ASSET_ROOT } from "../../system/web/document.ts";
 import { answerLocalFile, answerPeerPage } from "../../system/web/internal/answers.ts";
+import { systemWebPages } from "../../system/web/internal/system-pages.ts";
 import { ensureNetworkForBrowse, hostnameFor, resolveHost } from "../../system/web.ts";
 import * as web from "../../system/web.ts";
 
@@ -75,10 +76,12 @@ function sendOn(address: string): WebAnswer {
   };
 }
 
-/** Answers what the engine asks for. `documents` gives pages their chrome. */
+/** Answers what the engine asks for. `documents` gives pages their chrome;
+ *  `read` reads a file that comes with the app. */
 export async function answerAddress(
   request: WebRequest,
   documents: WebDocumentHost,
+  read: (path: string) => Promise<Uint8Array>,
 ): Promise<WebAnswer> {
   const at = new URL(request.address);
   const { method } = request;
@@ -91,7 +94,18 @@ export async function answerAddress(
     body: request.body,
   };
   if (asked.path.startsWith(WEB_ASSET_ROOT)) return documents.serveAsset(asked.path, method);
-  if (at.protocol === `${FILE_SCHEME}:`) return answerLocalFile(asked);
+  if (at.protocol === `${FILE_SCHEME}:`) {
+    // The system's own pages, which are no files of the disk's.
+    const own = systemWebPages().find((page) => encodeURI(page.path ?? "") === asked.path);
+    const file = own?.file;
+    if (!file) return answerLocalFile(asked);
+    if (method === "POST") return text(405, "Method Not Allowed");
+    return {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: await read(file),
+    };
+  }
 
   const authority = decodeURIComponent(at.host);
   ensureNetworkForBrowse();

@@ -45,10 +45,8 @@ async function start(
       import("../../../../sdk/lib/webkit/addresses.ts"),
       import("../../../../sdk/platform/native/web-document-host.ts"),
     ]);
-  const documents = createNativeWebDocumentHost(
-    (path) => app.environment.services.assets.read(path),
-    { ownLinks: true },
-  );
+  const read = (path: string) => app.environment.services.assets.read(path);
+  const documents = createNativeWebDocumentHost(read, { ownLinks: true });
   const folders = xdgFolders(process.env, homedir());
   const data = join(linuxYoreFolders(folders).appData, app.app.id, "Web");
   const cache = join(folders.cache, "yore", app.app.id, "web");
@@ -62,7 +60,7 @@ async function start(
     languages: [(process.env["LC_ALL"] ?? process.env["LANG"] ?? "").replace(/\..*$/, "")]
       .filter((name) => /^[a-z]{2,3}(_|$)/i.test(name))
       .map((name) => name.replace("_", "-")),
-    request: (request) => answerAddress(request, documents),
+    request: (request) => answerAddress(request, documents, read),
     copied: (text) => {
       void import("../../../../sdk/system/clipboard.ts").then((clipboard) =>
         clipboard.writeSystemClipboardRaw(text),

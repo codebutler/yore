@@ -9,6 +9,8 @@ export const manifest = {
   description: "Browse YoreNet, local documents, and the web.",
   credits: [CREDITS.gecko, CREDITS.wispJs, CREDITS.zstddec],
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
+  // The page its first bookmark opens.
+  content: ["web/welcome-to-yorenet.html"],
   packages: ["gecko"],
   // There the engine is WebKit, a package of the system's.
   onLinux: { credits: [CREDITS.webkit], packages: [] },

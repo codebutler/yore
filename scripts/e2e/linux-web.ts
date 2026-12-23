@@ -359,7 +359,7 @@ cases["redirect"] = async () => {
   tab.page.html("<title>failed</title>", "", PIXEL);
   await wait(300);
   tab.page.reload();
-  await until(() => got().length > 0, 3000);
+  await until(() => got().length > 1, 3000);
   holds("Reload goes there", got()[0], "+/v?visitor=1");
   tab.close();
 };
@@ -393,7 +393,15 @@ cases["windows"] = async () => {
   again.page.back();
   await until(() => got().includes("/mine.png"));
   holds("and is itself when Back brings it again", got().includes("/mine.png"), true);
-  for (const tab of [opens, fills, shows, again]) tab.close();
+  const route = await new Tab().to(`${SITE}/home`);
+  await route.page.evaluate(`history.pushState(0, "", "/route"); 1`);
+  await until(() => route.at.endsWith("/route"));
+  await route.to(`${WEB}/`);
+  route.page.back();
+  await until(() => route.at.endsWith("/route"));
+  await wait(300);
+  holds("Back leads to where a site's script was", await route.title(), "/home");
+  for (const tab of [opens, fills, shows, again, route]) tab.close();
 };
 cases["content"] = async () => {
   const KEEP = "http://document.invalid/";
@@ -458,6 +466,19 @@ cases["files"] = async () => {
   await tab.page.evaluate(`location.href = "../else/x.html"; 1`);
   await until(() => asked.length > 2);
   holds("where it leads to has no more", got(), ["/home/u/else/x.html", "/home/u/else/y.png"]);
+  asked = [];
+  tab.page.reload();
+  await until(() => asked.length > 2);
+  await wait(200);
+  holds("nor when it is had again", got(), ["/home/u/else/x.html", "/home/u/else/y.png"]);
+  await tab.to(`${WEB}/`);
+  asked = [];
+  tab.page.back();
+  await until(() => tab.at.endsWith("/x.html"));
+  await wait(300);
+  await tab.page.evaluate(`new Image().src = "notes.txt"; 1`);
+  await until(() => asked.length > 0, 2000);
+  holds("nor by Back", [asked.length > 0, got().includes("/home/u/else/notes.txt")], [true, false]);
   await tab.to(`${FILES}/link.html`);
   await tab.press();
   await until(() => tab.at.endsWith("/notes.txt"));

@@ -169,6 +169,9 @@ export type WebPageEvent =
       readonly forward: boolean;
       /** How many pages it can go back. */
       readonly behind: number;
+      /** It is a file's that the user opened, as the engine knows and not only
+       *  WebKit says. */
+      readonly local: boolean;
     }
   | { readonly type: "load"; readonly phase: (typeof LOADS)[number]; readonly address: string }
   | { readonly type: "progress"; readonly part: number }
@@ -420,6 +423,7 @@ export function webPageEvent(
         back: n(0) !== 0,
         forward: n(1) !== 0,
         behind: n(2),
+        local: n(3) !== 0,
       };
     case 4:
       return { type: "load", phase: LOADS[n(0)] ?? "finished", address: first };

@@ -26,7 +26,7 @@
 enum Event {
   EV_FRAME = 1,     // a picture waits
   EV_TITLE,         // title
-  EV_LOCATION,      // address it has come to; n0: back is possible, n1: forward is, n2: pages behind it
+  EV_LOCATION,      // address it has come to; n0: back is possible, n1: forward is, n2: pages behind it, n3: it is a file's
   EV_LOAD,          // address; n0: started 0, redirected 1, committed 2, finished 3
   EV_PROGRESS,      // n0: 0 to 1
   EV_FAILED,        // address, why; n0: enum Failed
@@ -121,6 +121,8 @@ typedef struct {
   guint location;  // the idle call that tells a new address
   char *origin;    // whose the page that is there is, as its process says; NULL until it does
   char *place;     // where among the app's own addresses it is, as is known here; NULL: at none
+  GHashTable *been; // the app's own addresses it was at, each with the place whose rights it had there
+  char *missing;   // the address that what the app shows stands in for (DO_HTML)
   char *going;     // where the app or the user sent it, until it is asked for
   bool sent;       // the page on its way is one the app or the user sent it to
   gint64 press;    // when the app last gave it a click or an Enter of the user's; 0 once it counted
@@ -744,20 +746,39 @@ static const char *whose(const Page *page) {
   return alike(page->origin, page->place) ? page->place : NULL;
 }
 
+/// An address less the part of the page it names.
+static char *whole(const char *address) { return g_strndup(address, strcspn(address, "#")); }
+
+/// The place whose rights the page had at `address`; NULL if it never was
+/// there. To be freed.
+static char *place_at(Page *page, const char *address) {
+  char *key = address ? whole(address) : NULL;
+  char *place = key ? g_strdup(g_hash_table_lookup(page->been, key)) : NULL;
+  g_free(key);
+  return place;
+}
+
+/// The page is, or is about to be, at one of the app's own addresses. At a file
+/// that the page before led to it has the rights of that one, not more.
+static void remember(Page *page, const char *address, const char *place) {
+  g_hash_table_replace(page->been, whole(address), whole(place));
+}
+
 /// The page is at `address` now. Of the app's own it is at one the app or the
-/// user sent it to, or that one of the same kind led to. A file stays the one
-/// that was opened: what it leads to has no right to more files.
+/// user sent it to, or that one of the same kind led to.
 static void arrive(Page *page, const char *address) {
   // Empty, it is still whose it was.
   if (!address || !*address || g_str_has_prefix(address, "about:")) return;
-  if (own(address) && !page->sent) {
-    if (of_files(address) && alike(address, page->place)) return;
-    if (!alike(address, page->place)) address = NULL;
-  } else if (!own(address)) {
-    address = NULL;
+  char *place = NULL;
+  // (What stands in for a page that did not come is at none.)
+  if (own(address) && g_strcmp0(address, page->missing)) {
+    if (page->sent) place = place_at(page, address);
+    else if (alike(address, page->place)) place = g_strdup(of_files(address) ? page->place : address);
   }
+  if (place) remember(page, address, place);
+  g_clear_pointer(&page->missing, g_free);
   g_free(page->place);
-  page->place = address ? g_strndup(address, strcspn(address, "?#")) : NULL;
+  page->place = place;
 }
 
 static void send_to(Page *page, const char *address) {
@@ -765,15 +786,32 @@ static void send_to(Page *page, const char *address) {
   page->going = g_strdup(address);
 }
 
+/// The app or the user names an address of the app's own.
+static void open_at(Page *page, const char *address) {
+  if (own(address)) remember(page, address, address);
+  send_to(page, address);
+}
+
+/// The page goes where it was. That it was there is known here for the app's
+/// own addresses, which WebKit takes from the page's process.
+static void go_again(Page *page, const char *address) {
+  char *place = place_at(page, address);
+  if (place || !own(address)) send_to(page, address);
+  else g_clear_pointer(&page->going, g_free);
+  g_free(place);
+  g_clear_pointer(&page->missing, g_free);
+}
+
 static void go(Page *page, const char *address) {
+  g_clear_pointer(&page->missing, g_free);
   webkit_web_view_load_uri(page->web, address);
-  send_to(page, webkit_web_view_get_uri(page->web));
+  open_at(page, webkit_web_view_get_uri(page->web));
 }
 
 /// Back or forward, to a page that was there.
 static void walk(Page *page, WebKitBackForwardListItem *item) {
   if (!item) return;
-  send_to(page, webkit_back_forward_list_item_get_uri(item));
+  go_again(page, webkit_back_forward_list_item_get_uri(item));
   webkit_web_view_go_to_back_forward_list_item(page->web, item);
 }
 
@@ -789,13 +827,18 @@ static gboolean tell_location(gpointer data) {
   if (page->location) g_source_remove(page->location);
   page->location = 0;
   if (page->leaving) return G_SOURCE_REMOVE;
+  // A page's script may give it another address.
+  const char *address = webkit_web_view_get_uri(page->web);
+  if (own(address) && alike(address, page->place))
+    remember(page, address, of_files(address) ? page->place : address);
   GList *behind = webkit_back_forward_list_get_back_list(webkit_web_view_get_back_forward_list(page->web));
   Message *m = message_new(EV_LOCATION, page->id);
   m->n[0] = webkit_web_view_can_go_back(page->web);
   m->n[1] = webkit_web_view_can_go_forward(page->web);
   m->n[2] = g_list_length(behind);
+  m->n[3] = of_files(page->place);
   g_list_free(behind);
-  field(m, webkit_web_view_get_uri(page->web));
+  field(m, address);
   emit(m);
   return G_SOURCE_REMOVE;
 }
@@ -956,7 +999,7 @@ static gboolean on_user_message(WebKitWebView *web, WebKitUserMessage *message, 
   } else if (!strcmp(what, "pressed") && !(page->flags & FLAG_CONTENT) && own(text) && was_pressed(page)) {
     // In a page of the same kind the link does the rest itself. No other leads
     // to a file. `yes`: in a new page.
-    if (alike(text, whose(page))) send_to(page, text);
+    if (alike(text, whose(page))) open_at(page, text);
     else if (of_files(text)) return TRUE;
     else if (yes) emit_text(EV_NEW_WINDOW, page->id, text);
     else go(page, text);
@@ -1153,10 +1196,17 @@ static void on_request(WebKitURISchemeRequest *request, gpointer data) {
   if (list) soup_message_headers_foreach(list, add_header, headers);
   field(m, headers->str);
   g_string_free(headers, TRUE);
-  field(m, page ? whose(page) : NULL);
-  // Once: what else the page there asks for is not the next page.
-  m->n[2] = page && sent_to(page, webkit_uri_scheme_request_get_uri(request));
-  if (m->n[2]) g_clear_pointer(&page->going, g_free);
+  // Once: what else the page there asks for is not the next page. A file it was
+  // led to is asked for again as it was then: for the place it had.
+  const char *address = webkit_uri_scheme_request_get_uri(request);
+  bool next = page && sent_to(page, address);
+  char *place = next ? place_at(page, address) : NULL;
+  if (next) g_clear_pointer(&page->going, g_free);
+  size_t length = strcspn(address, "#");
+  bool led = place && (strlen(place) != length || strncmp(place, address, length));
+  field(m, led ? place : page ? whose(page) : NULL);
+  g_free(place);
+  m->n[2] = next && !led;
   m->n[1] = m->text->len;
   GInputStream *body = webkit_uri_scheme_request_get_http_body(request);
   guint8 part[16384];
@@ -1249,12 +1299,14 @@ static void page_free(gpointer data) {
   pthread_mutex_unlock(&lock);
   if (left) picture_done(left);
   g_object_unref(page->web);
-  g_free(page->origin), g_free(page->going), g_free(page->place);
+  g_free(page->origin), g_free(page->going), g_free(page->place), g_free(page->missing);
+  g_hash_table_unref(page->been);
   g_free(page);
 }
 
 static Page *page_new(uint32_t id, WebKitWebView *web, int flags, int width, int height, double scale) {
   Page *page = g_new0(Page, 1);
+  page->been = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   page->id = id;
   page->flags = flags;
   page->web = web;
@@ -1443,7 +1495,7 @@ static void perform(const Message *m, Page *page, const char **fields) {
     case DO_LOAD: go(page, fields[0]); break;
     case DO_RELOAD:
       // Also what a page stands in for that did not come (DO_HTML).
-      send_to(page, webkit_web_view_get_uri(page->web));
+      go_again(page, webkit_web_view_get_uri(page->web));
       if (n[0]) webkit_web_view_reload_bypass_cache(page->web);
       else webkit_web_view_reload(page->web);
       break;
@@ -1489,6 +1541,15 @@ static void perform(const Message *m, Page *page, const char **fields) {
       const char *base = *fields[1] ? fields[1] : NULL;
       g_clear_pointer(&page->going, g_free);
       if (page->flags & FLAG_CONTENT) send_to(page, base ? base : "about:blank");
+      g_clear_pointer(&page->missing, g_free);
+      // The user may ask for it from there; but nothing leads to a file that
+      // the page was not at.
+      if (own(fields[2])) {
+        page->missing = g_strdup(fields[2]);
+        char *place = place_at(page, fields[2]);
+        if (!place && !of_files(fields[2])) remember(page, fields[2], fields[2]);
+        g_free(place);
+      }
       if (*fields[2]) webkit_web_view_load_alternate_html(page->web, fields[0], fields[2], base);
       else webkit_web_view_load_html(page->web, fields[0], base);
       break;

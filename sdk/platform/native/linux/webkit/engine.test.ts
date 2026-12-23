@@ -11,7 +11,9 @@ test("what the engine tells of a page reads as an event", () => {
     back: true,
     forward: false,
     behind: 2,
+    local: false,
   });
+  expect(event(3, [0, 0, 0, 1], "yore-file://local/a.html")).toMatchObject({ local: true });
   expect(event(6, [1], "https://a.test/", "expired")).toEqual({
     type: "failed",
     address: "https://a.test/",

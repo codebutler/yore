@@ -81,10 +81,10 @@ export async function startWebSession(
     events.overlay(null);
   };
   /** The page's latest address and what it can do, for its menu. */
-  let here = { address: "", back: false, forward: false };
+  let here = { address: "", back: false, forward: false, local: false };
 
   /** A page of the web's, or of a site's, sends nobody to a file. */
-  const mayOpen = (address: string) => !leadsToFiles(address) || leadsToFiles(here.address);
+  const mayOpen = (address: string) => !leadsToFiles(address) || here.local;
 
   function heard(event: WebPageEvent): void {
     switch (event.type) {

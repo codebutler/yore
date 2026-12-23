@@ -10,7 +10,10 @@ import {
   createOllama,
   ollamaAddress,
 } from "../../../../sdk/platform/native/linux/language-models/ollama.ts";
-import { startModelServer } from "../../../../sdk/platform/native/linux/language-models/server.ts";
+import {
+  notShutIn,
+  startModelServer,
+} from "../../../../sdk/platform/native/linux/language-models/server.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import type { SingleAppBinding } from "../../macos-app/runtime.ts";
 import { bindSeam } from "../../seams.ts";
@@ -19,6 +22,8 @@ import { packageFilePath, packageFilesFolder } from "../package-folder.ts";
 const bindModels: SingleAppBinding = () =>
   bindSeam("bindLanguageModelHost", () => {
     const address = ollamaAddress(process.env["OLLAMA_HOST"]);
+    const lib = dirname(process.execPath);
+    let asked: Promise<string | null> | null = null;
     return bindLanguageModelHost(
       linuxLanguageModels({
         computer: () =>
@@ -30,8 +35,10 @@ const bindModels: SingleAppBinding = () =>
         start(options) {
           const { runtime } = xdgFolders(process.env, homedir());
           if (!runtime) throw new Error("there is no session folder to run it in");
-          return startModelServer({ ...options, runtime, lib: dirname(process.execPath) });
+          return startModelServer({ ...options, runtime, lib });
         },
+        // Of the kernel, which stays the same.
+        notShutIn: () => (asked ??= notShutIn(lib)),
         ollama: address ? createOllama(address) : null,
       }),
     );

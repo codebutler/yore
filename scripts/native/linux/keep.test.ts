@@ -1,6 +1,16 @@
 // yore-keep.c itself, built here: what it runs ends with whoever started it.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,11 +20,19 @@ afterAll(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 const keep = join(folder, "yore-keep");
-if (builds) {
-  const flags = ["-std=c17", "-D_GNU_SOURCE", "-Wall", "-Werror", "-o", keep];
-  const built = Bun.spawnSync(["cc", ...flags, join(import.meta.dir, "yore-keep.c")]);
-  if (built.exitCode !== 0) throw new Error(built.stderr.toString());
-}
+/** The same on a kernel without Landlock. */
+const without = join(folder, "yore-keep-without");
+const check = join(folder, "keep-check");
+if (builds)
+  for (const [program, source, ...more] of [
+    [keep, "yore-keep.c"],
+    [without, "yore-keep.c", "-DSHUT_IN_TEST_ABI=0"],
+    [check, "keep-check.c", "-pthread"],
+  ] as const) {
+    const flags = ["-std=c17", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", ...more];
+    const built = Bun.spawnSync(["cc", ...flags, "-o", program, join(import.meta.dir, source)]);
+    if (built.exitCode !== 0) throw new Error(built.stderr.toString());
+  }
 
 const runs = (pid: number) => {
   try {
@@ -67,40 +85,69 @@ test.skipIf(!builds)("the keeper killed, what it kept dies too", async () => {
   await until(() => !runs(pid));
 });
 
-test.skipIf(!builds)("one that is shut in reads what is named, and calls nobody", async () => {
-  const model = join(folder, "model");
-  const letter = join(folder, "letter");
-  await Bun.write(model, "of a stranger");
-  await Bun.write(letter, "mine");
-  const said = async (script: string) => {
-    const run = Bun.spawn(
-      [keep, "--read", model, "--socket", folder, "/usr/bin/bash", "-c", script],
-      {
-        stdin: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const [out, errors] = await Promise.all([
-      new Response(run.stdout).text(),
-      new Response(run.stderr).text(),
-    ]);
-    return { out: out.trim(), errors };
-  };
-  const { out, errors } = await said(`cat ${model}; grep Seccomp: /proc/self/status || echo no`);
-  expect(out).toContain("of a stranger");
-  // What other programs were started with is in /proc, which is shut too.
-  const files = !errors.includes("no Landlock");
-  if (files) {
-    expect((await said(`cat ${letter} || echo no`)).out).toBe("no");
-    expect((await said(`cat /proc/$PPID/environ || echo no`)).out).toBe("no");
-    expect((await said(`echo x > ${letter} || echo no`)).out).toBe("no");
-  }
-  // Somebody does listen there.
+/** Shut in with a stranger's file: what it could do, and what it could not. */
+async function shutIn(keeper: string) {
+  const home = mkdtempSync(join(folder, "home-"));
+  const at = (name: string) => join(home, name);
+  for (const name of ["bin", "sockets"]) mkdirSync(at(name));
+  copyFileSync(check, at("bin/check"));
+  chmodSync(at("bin/check"), 0o755);
+  writeFileSync(at("model"), "of a stranger");
+  writeFileSync(at("letter"), "mine", { mode: 0o600 });
+  // Somebody does listen: at a port, and for datagrams, as the session's
+  // service manager and its log do.
   const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
-  const call = `(exec 3<>/dev/tcp/127.0.0.1/${String(server.port)}) && echo called || echo no`;
-  expect((await said(call)).out).toBe("no");
-  expect(await Bun.$`bash -c ${call}`.text()).toBe("called\n");
+  const box = Bun.spawn(["python3", "-c", BOX, at("box")], { stdout: "pipe" });
+  await until(() => existsSync(at("box")));
+  const run = Bun.spawn(
+    [
+      ...[keeper, "--read", at("model"), "--socket", at("sockets"), at("bin/check")],
+      ...[at("model"), at("sockets"), at("letter"), String(process.pid)],
+      ...[String(server.port), at("box")],
+    ],
+    { stdin: "pipe", stderr: "pipe" },
+  );
+  const said = await new Response(run.stdout).text();
+  const errors = await new Response(run.stderr).text();
+  const code = await run.exited;
+  box.kill();
   void server.stop(true);
+  expect(readFileSync(at("letter"), "utf8")).toBe("mine");
+  expect(statSync(at("letter")).mode & 0o777).toBe(0o600);
+  const words = said.trim().split("\n");
+  return {
+    code,
+    errors,
+    could: words.filter((line) => line.endsWith(" 1")).map((line) => line.slice(0, -2)),
+    tried: words.length,
+  };
+}
+const BOX = `import socket, sys, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.bind(sys.argv[1]); time.sleep(60)`;
+const canShutIn = () => Bun.spawnSync([keep, "--can-shut-in"]).exitCode === 0;
+
+test.skipIf(!builds)("a stranger's file can only be read and answered about", async () => {
+  // A kernel without Landlock is the next test's.
+  if (!canShutIn()) return;
+  const { could, tried, code } = await shutIn(keep);
+  // Every other call keep-check.c makes would harm the user, and is refused.
+  expect(could).toEqual([
+    "read-model",
+    "answer",
+    "remove-own-socket",
+    "start-thread",
+    "take-memory",
+  ]);
+  expect(tried).toBeGreaterThan(40);
+  expect(code).toBe(0);
+});
+
+test.skipIf(!builds)("where the kernel has no Landlock nothing is started", async () => {
+  const { code, could, errors } = await shutIn(without);
+  expect(code).toBe(126);
+  expect(could).toEqual([]);
+  expect(errors).toContain("no Landlock");
+  expect(Bun.spawnSync([without, "--can-shut-in"]).exitCode).toBe(126);
 });
 
 test.skipIf(!builds)("it ends as what it ran did", async () => {

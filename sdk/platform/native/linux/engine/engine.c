@@ -1,11 +1,8 @@
 #include "engine.h"
+#include "../shut-in.h"
 
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/audit.h>
-#include <linux/filter.h>
-#include <linux/landlock.h>
-#include <linux/seccomp.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -317,87 +314,17 @@ void engine_play(uint32_t rate, uint32_t channels, const int16_t *samples, size_
 
 // ── Shut in ──────────────────────────────────────────────────────────────
 
-/// What of Landlock the kernel has: 0 is nothing of it.
-static int landlock_abi(void) {
-#ifdef ENGINE_TEST_ABI
-  return ENGINE_TEST_ABI;
-#else
-  long abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
-  return abi < 0 ? 0 : (int)abi;
-#endif
-}
-
-/// From this version on it can shut in every thread there is, not one alone.
-#define EVERY_THREAD 8
-#ifndef LANDLOCK_RESTRICT_SELF_TSYNC
-#define LANDLOCK_RESTRICT_SELF_TSYNC (1u << 3)
-#endif
-
 /// Whether this thread is the only one (a folder has a link from each in it).
 static bool one_thread(void) {
   struct stat threads;
   return stat("/proc/self/task", &threads) == 0 && threads.st_nlink == 3;
 }
 
-/// Lets files below `path` be used as `access` says.
-static bool allow(int ruleset, const char *path, uint64_t access) {
-  int folder = path ? open(path, O_PATH | O_DIRECTORY | O_CLOEXEC) : -1;
-  // One that is not there has no files.
-  if (folder < 0) return true;
-  struct landlock_path_beneath_attr below = {.allowed_access = access, .parent_fd = folder};
-  bool done = syscall(SYS_landlock_add_rule, ruleset, LANDLOCK_RULE_PATH_BENEATH, &below, 0) == 0;
-  close(folder);
-  return done;
-}
-
-/// Opens no file from here on, or only those below `readable`, to read, and
-/// below `writable`. A right that is not named here is one it would have, so
-/// all of those the kernel knows are.
-static bool few_files(int abi, const char *readable, const char *writable) {
-  const uint64_t reads = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
-  const uint64_t writes = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
-                          LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_DIR |
-                          LANDLOCK_ACCESS_FS_MAKE_REG | (abi >= 3 ? LANDLOCK_ACCESS_FS_TRUNCATE : 0);
-  struct landlock_ruleset_attr rules = {
-      .handled_access_fs = reads | writes | LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_MAKE_CHAR |
-                           LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
-                           LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM |
-                           (abi >= 2 ? LANDLOCK_ACCESS_FS_REFER : 0) |
-                           (abi >= 5 ? LANDLOCK_ACCESS_FS_IOCTL_DEV : 0),
-      .handled_access_net = abi >= 4 ? LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP : 0,
-      .scoped = abi >= 6 ? LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL : 0,
-  };
-  int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
-  if (ruleset < 0) return false;
-  bool done = allow(ruleset, readable, reads) && allow(ruleset, writable, reads | writes) &&
-              syscall(SYS_landlock_restrict_self, ruleset,
-                      abi >= EVERY_THREAD ? LANDLOCK_RESTRICT_SELF_TSYNC : 0) == 0;
-  close(ruleset);
-  return done;
-}
-
 /// Some that is refused anyway, for one that is not.
-#define UNLESS(allowed, call) ((allowed) ? SYS_openat2 : (call))
-#define REFUSE BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
-#define DENY(call) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1), REFUSE
-/// The rest of `call` goes by its argument, of which only the low word matters.
-#define BY_ARGUMENT(call, which, test, refused, passed) \
-  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 4), \
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args) + (which) * sizeof(uint64_t)), \
-      BPF_JUMP(BPF_JMP | (test) | BPF_K, refused, passed, !(passed)), REFUSE, \
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+#define IF_NOT(allowed, call) ((allowed) ? SYS_openat2 : (call))
+#define DENY(call) ON(call, 1), REFUSE
 /// Opens nothing to empty it, where `flags` are its argument `which`.
-#define NOT_EMPTIED(call, which, emptied) BY_ARGUMENT(call, which, BPF_JSET, (emptied) ? 0 : O_TRUNC, 0)
-/// Signals nobody but itself, whose number is `self`.
-#define ONLY_ITSELF(call, self) BY_ARGUMENT(call, 0, BPF_JEQ, self, 1)
-/// The same, where 0 is itself too.
-#define ONLY_ITS_OWN(call, self) \
-  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 5), \
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args)), \
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, self, 1, 0), REFUSE, \
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
-/// A call this kernel does not have: the C library goes another way.
-#define ABSENT BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS)
+#define NOT_EMPTIED(call, which, emptied) REFUSE_IF(call, which, BPF_JSET, (emptied) ? 0 : O_TRUNC)
 
 // Calls the C library's headers may not name yet, by their numbers, which are
 // the same on both machines.
@@ -408,14 +335,6 @@ static bool few_files(int abi, const char *readable, const char *writable) {
 /// The newest that was looked at. What comes after it is not there.
 #define NEWEST_CALL 468
 
-#if defined __aarch64__
-#define MACHINE AUDIT_ARCH_AARCH64
-#elif defined __x86_64__
-#define MACHINE AUDIT_ARCH_X86_64
-#else
-#error "engine_shut_in knows aarch64 and x86_64"
-#endif
-
 /// No network, no program, no other process, no shorter memory under the app's
 /// feet (which would crash it as it reads a picture), nobody else's file made
 /// open or shut (Landlock asks nothing there), and nothing the kernel has more
@@ -425,29 +344,23 @@ static bool few_files(int abi, const char *readable, const char *writable) {
 static bool few_calls(bool open, bool write, bool empty) {
   const uint32_t self = (uint32_t)getpid();
   struct sock_filter filter[] = {
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+      SHUT_IN_BEGIN
 #if defined __x86_64__
-      // The same calls by other numbers (x32).
-      BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
       DENY(SYS_chown), DENY(SYS_lchown), DENY(SYS_utime), DENY(SYS_utimes), DENY(SYS_futimesat),
-      DENY(UNLESS(open, SYS_open)), DENY(UNLESS(write, SYS_creat)), DENY(SYS_fork), DENY(SYS_vfork),
-      DENY(UNLESS(write, SYS_unlink)), DENY(UNLESS(write, SYS_rename)), DENY(UNLESS(write, SYS_mkdir)),
-      DENY(UNLESS(write, SYS_rmdir)), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mknod),
+      DENY(IF_NOT(open, SYS_open)), DENY(IF_NOT(write, SYS_creat)), DENY(SYS_fork), DENY(SYS_vfork),
+      DENY(IF_NOT(write, SYS_unlink)), DENY(IF_NOT(write, SYS_rename)), DENY(IF_NOT(write, SYS_mkdir)),
+      DENY(IF_NOT(write, SYS_rmdir)), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mknod),
       NOT_EMPTIED(SYS_open, 1, empty),
 #endif
-      BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, NEWEST_CALL, 0, 1), ABSENT,
+      IF(BPF_JGT, NEWEST_CALL, 1), ABSENT,
       // Its flags are in memory, where no filter looks: clone's are not.
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CALL_CLONE3, 0, 1), ABSENT,
+      ON(CALL_CLONE3, 1), ABSENT,
       DENY(CALL_FCHMODAT2), DENY(SYS_fchown), DENY(SYS_fchownat), DENY(SYS_utimensat),
       DENY(SYS_setxattr), DENY(SYS_lsetxattr), DENY(SYS_fsetxattr), DENY(CALL_SETXATTRAT),
       DENY(SYS_removexattr), DENY(SYS_lremovexattr), DENY(SYS_fremovexattr), DENY(CALL_REMOVEXATTRAT),
-      DENY(UNLESS(open, SYS_openat)), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
-      DENY(UNLESS(write, SYS_unlinkat)), DENY(UNLESS(write, SYS_renameat)), DENY(UNLESS(write, SYS_renameat2)),
-      DENY(UNLESS(write, SYS_mkdirat)), DENY(SYS_fchmod), DENY(SYS_fchmodat), DENY(SYS_symlinkat),
+      DENY(IF_NOT(open, SYS_openat)), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
+      DENY(IF_NOT(write, SYS_unlinkat)), DENY(IF_NOT(write, SYS_renameat)), DENY(IF_NOT(write, SYS_renameat2)),
+      DENY(IF_NOT(write, SYS_mkdirat)), DENY(SYS_fchmod), DENY(SYS_fchmodat), DENY(SYS_symlinkat),
       DENY(SYS_linkat), DENY(SYS_mknodat),
       DENY(SYS_truncate), DENY(SYS_ftruncate), DENY(SYS_fallocate),
       DENY(SYS_socket), DENY(SYS_socketpair), DENY(SYS_connect), DENY(SYS_bind), DENY(SYS_listen),
@@ -460,25 +373,25 @@ static bool few_calls(bool open, bool write, bool empty) {
       DENY(SYS_add_key), DENY(SYS_request_key), DENY(SYS_keyctl), DENY(SYS_memfd_create),
       DENY(SYS_shmget), DENY(SYS_shmat), DENY(SYS_shmctl), DENY(SYS_msgget), DENY(SYS_msgsnd), DENY(SYS_msgrcv),
       DENY(SYS_msgctl), DENY(SYS_semget), DENY(SYS_semop), DENY(SYS_semtimedop), DENY(SYS_semctl),
-      NOT_EMPTIED(SYS_openat, 2, empty), ONLY_ITSELF(SYS_tgkill, self), ONLY_ITS_OWN(SYS_prlimit64, self),
-      BY_ARGUMENT(SYS_clone, 0, BPF_JSET, CLONE_THREAD, 1),
-      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+      NOT_EMPTIED(SYS_openat, 2, empty), PASS_IF(SYS_tgkill, 0, BPF_JEQ, self), ONLY_ITS_OWN(SYS_prlimit64, self),
+      PASS_IF(SYS_clone, 0, BPF_JSET, CLONE_THREAD),
+      PASS,
   };
-  struct sock_fprog program = {.len = sizeof filter / sizeof *filter, .filter = filter};
-  return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) == 0;
+  return shut_in_calls(filter, sizeof filter / sizeof *filter);
 }
 
 void engine_shut_in(const char *readable, const char *writable) {
-  int abi = landlock_abi();
+  int abi = shut_in_abi();
   // Its own folder would be every folder: Landlock is what tells them apart,
   // and before its third version an engine could empty any file.
   if (writable && abi < 3)
     engine_fail("This computer's Linux %s Landlock, without which this could reach all of your files",
                 abi ? "has too old a" : "has no");
-  bool all = abi >= EVERY_THREAD || one_thread();
+  bool all = abi >= SHUT_IN_EVERY_THREAD || one_thread();
   if (writable && !all) engine_fail("This computer's Linux has too old a Landlock to shut this in");
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) engine_fail("It could not be shut in: %s", strerror(errno));
-  if (abi && !few_files(abi, readable, writable)) engine_fail("It could not be shut in: %s", strerror(errno));
+  const struct shut_in_path paths[] = {{readable, SHUT_IN_READS}, {writable, SHUT_IN_READS | SHUT_IN_WRITES}};
+  if (abi && !shut_in_files(abi, paths, 2)) engine_fail("It could not be shut in: %s", strerror(errno));
   if (!few_calls(abi && all && (readable || writable), writable, writable))
     engine_fail("It could not be shut in: %s", strerror(errno));
 }

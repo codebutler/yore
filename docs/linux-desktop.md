@@ -84,8 +84,10 @@ know that: it asks `sdk/system/language-models.ts`, whose host here is
 - ends with Butler, however Butler ends (`yore-keep`), and after ten minutes in
   which nobody asked it anything;
 - is shut in, since a model is a stranger's file: it opens that file and the
-  system's own programs, to read, and calls nobody, on this computer or another. A
-  kernel without Landlock shuts the calls only;
+  system's libraries, to read, and has only the calls of the kernel it needs for
+  that (`yore-keep.c`): it calls nobody, on this computer or another, and starts,
+  signals and changes nothing. On a kernel without Landlock it does not start, and
+  only Ollama's models are offered;
 - runs in a scope with a memory limit and is the first the kernel ends when the
   computer runs out. A model that would leave the computer less than 1.5 GB is
   listed as too large, and one there is no room for now is not started;
@@ -95,7 +97,8 @@ know that: it asks `sdk/system/language-models.ts`, whose host here is
 The models are the browser's in GGUF, `files` packages from their pages at
 Hugging Face, each file checked by its sha256 and kept in
 `~/.local/share/yore/apps/packages/Files`. If Ollama runs on this computer, its
-models are offered too; they are its own to install, load and limit. There are no
+models are offered too; they are its own to install, load, limit and shut in. It is
+asked directly, whatever proxy the user has set (`direct-http.ts`). There are no
 proactive tips: an app that is a program of its own does not hear what the user
 does in the others.
 

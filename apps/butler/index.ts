@@ -22,12 +22,7 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import {
-  toggleAppVisibility,
-  quitApp,
-  openApp,
-  appsByKind,
-} from "../../sdk/system/apps.ts";
+import { toggleAppVisibility, quitApp, openApp, appsByKind } from "../../sdk/system/apps.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
@@ -77,6 +72,15 @@ function proactiveDebug(...args: unknown[]): void {
   if (readLocalStorage("yore.butler.proactiveDebug") === "1") {
     console.log("[butler-proactive]", ...args);
   }
+}
+
+/** What the user and the model say to each other is the user's own, and what an
+ *  app prints may be kept in a log that is sent along with a problem: it is
+ *  printed only when `yore.butler.debug` is set. What tools read (the text of
+ *  documents and notes) is only counted, unless it is set to "tools". */
+const chatDebugLevel = (): string | null => readLocalStorage("yore.butler.debug");
+function chatDebug(...args: unknown[]): void {
+  if (chatDebugLevel()) console.log("[butler]", ...args);
 }
 
 export function create(context: AppFactoryContext) {
@@ -207,7 +211,10 @@ export function create(context: AppFactoryContext) {
 
   async function completeProactive(system: string, user: string): Promise<string> {
     if (!model) return '{"action":"silent"}';
-    return model.ask({ messages: conversation(system, [{ role: "user", content: user }]), background: true });
+    return model.ask({
+      messages: conversation(system, [{ role: "user", content: user }]),
+      background: true,
+    });
   }
 
   async function presentTip(tip: TipPresentation, mode: ProactiveMode): Promise<void> {
@@ -627,7 +634,8 @@ export function create(context: AppFactoryContext) {
     const entry = models.find((m) => m.id === chosen) ?? models.find((m) => m.id === preferred);
     if (!entry) driver?.setLoadingMessage("Can't wake up: there is no model to run.");
     else if (entry.unavailable) {
-      driver?.setLoadingMessage(`Can't wake up ${entry.label}: ${entry.unavailable}.`);
+      const other = models.some((m) => !m.unavailable) ? " Another model is in Settings." : "";
+      driver?.setLoadingMessage(`Can't wake up ${entry.label}: ${entry.unavailable}.${other}`);
       return null;
     }
     return entry ?? null;
@@ -678,9 +686,7 @@ export function create(context: AppFactoryContext) {
         const cancelled = e instanceof Error && e.name === "CancelError";
         console.warn("[butler] model install did not complete:", e);
         driver?.setLoadingMessage(
-          cancelled
-            ? "Model install cancelled."
-            : `Couldn't install model: ${reasonOf(e)}.`,
+          cancelled ? "Model install cancelled." : `Couldn't install model: ${reasonOf(e)}.`,
         );
         return false;
       }
@@ -731,9 +737,10 @@ export function create(context: AppFactoryContext) {
     // the reply is spoken (the poke path already unlocks in onCharacterClick).
     driver?.unlockVoice();
     driver?.clearReply();
+    // One that dozes is woken by what is said to it, and answers that. When it
+    // cannot be, what was typed is still there.
+    if (!model && !(await wake())) return;
     try {
-      // One that dozes is woken by what is said to it, and answers that.
-      if (!model && !(await wake())) return;
       store.pushUser(trimmed);
       await streamReply();
     } finally {
@@ -807,9 +814,8 @@ export function create(context: AppFactoryContext) {
         specs: toolSpecs(),
         appVerbs: await appVerbCatalog(),
         runningApps,
-        log: (...a: unknown[]) => {
-          console.log("[butler]", ...a);
-        },
+        log: chatDebug,
+        logResults: chatDebugLevel() === "tools",
       },
       signal,
     );
@@ -831,8 +837,8 @@ export function create(context: AppFactoryContext) {
       if (!asked) throw new Error("the model was closed before it answered");
       const persona = buildSystemContent();
       const history = store.messagesForModel();
-      console.log("[butler] → system:", persona);
-      console.log("[butler] → messages:", history);
+      chatDebug("→ system:", persona);
+      chatDebug("→ messages:", history);
       let toolResult: string | null = null;
       if (store.toolsOn()) {
         const turn = await toolTurn(asked, persona, turnAbort.signal);
@@ -841,7 +847,7 @@ export function create(context: AppFactoryContext) {
       } else {
         acc = await asked.ask({ messages: conversation(persona, history) }, turnAbort.signal);
       }
-      console.log("[butler] ← raw:", acc);
+      chatDebug("← raw:", acc);
       // Fallback confirmation when the reply phase came back empty but a tool ran.
       if (!acc && toolResult && !turnAbort.signal.aborted) {
         acc = /^\s*[[{]/.test(toolResult) ? "Done." : toolResult.trim();

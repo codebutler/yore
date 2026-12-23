@@ -25,13 +25,19 @@ export interface LinuxLanguageModels {
   /** Where the installed file of a model is. */
   readonly fileOf: (model: GgufModel) => string;
   readonly start: (
-    options: Pick<ModelServerOptions, "model" | "label" | "contextTokens" | "memoryBytes" | "onEnd">,
+    options: Pick<
+      ModelServerOptions,
+      "model" | "label" | "contextTokens" | "memoryBytes" | "onEnd"
+    >,
   ) => Promise<ModelServer>;
   readonly ollama: {
     list(): Promise<LanguageModelInfo[]>;
     missing(id: string): string | null;
     open(id: string, contextTokens: number): Promise<OpenLanguageModel>;
   } | null;
+  /** Why this computer cannot shut a model in, which is a stranger's file; null
+   *  when it can. */
+  readonly notShutIn: () => Promise<string | null>;
   readonly idleMs?: number;
 }
 
@@ -45,7 +51,7 @@ export function linuxLanguageModels(deps: LinuxLanguageModels): LanguageModelHos
   ): Promise<OpenLanguageModel> {
     const needed = memoryFor(model, contextTokens);
     const now = computer();
-    const reason = tooLarge(needed, now) ?? noRoomNow(needed, now);
+    const reason = (await deps.notShutIn()) ?? tooLarge(needed, now) ?? noRoomNow(needed, now);
     if (reason) throw new Error(reason);
     let idle: ReturnType<typeof setTimeout> | undefined;
     let asking = 0;
@@ -101,8 +107,9 @@ export function linuxLanguageModels(deps: LinuxLanguageModels): LanguageModelHos
     unavailable: () => null,
     async list() {
       const now = computer();
+      const apart = await deps.notShutIn();
       const own = GGUF_MODELS.map((model): LanguageModelInfo => {
-        const unavailable = tooLarge(memoryFor(model, LARGEST_CONTEXT_TOKENS), now);
+        const unavailable = apart ?? tooLarge(memoryFor(model, LARGEST_CONTEXT_TOKENS), now);
         return {
           id: model.id,
           label: model.label,
@@ -111,15 +118,12 @@ export function linuxLanguageModels(deps: LinuxLanguageModels): LanguageModelHos
           ...(unavailable ? { unavailable } : {}),
         };
       });
-      return {
-        models: [...own, ...((await ollama?.list()) ?? [])],
-        preferred: wantsLargerDefault(now) ? LARGER_DEFAULT : SMALL_DEFAULT,
-      };
+      const others = (await ollama?.list()) ?? [];
+      const first = wantsLargerDefault(now) ? LARGER_DEFAULT : SMALL_DEFAULT;
+      return { models: [...own, ...others], preferred: apart ? (others[0]?.id ?? first) : first };
     },
     missing: (id) =>
-      id.startsWith(OLLAMA_ID)
-        ? (ollama?.missing(id) ?? "Ollama is on another computer")
-        : null,
+      id.startsWith(OLLAMA_ID) ? (ollama?.missing(id) ?? "Ollama is on another computer") : null,
     async open(id, options = {}) {
       await open?.close();
       open = null;

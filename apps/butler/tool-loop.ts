@@ -38,10 +38,7 @@ function appendMerged(into: Turn[], role: Role, content: string) {
 }
 
 /** What a model is asked to go on from: the system prompt, then the turns. */
-export function conversation(
-  system: string,
-  history: readonly LanguageModelMessage[],
-): Turn[] {
+export function conversation(system: string, history: readonly LanguageModelMessage[]): Turn[] {
   const turns: Turn[] = [{ role: "system", content: system }];
   for (const m of history) appendMerged(turns, m.role, m.content);
   return turns;
@@ -57,7 +54,13 @@ export interface ToolTurnDeps {
   appVerbs?: string;
   runningApps?: string;
   log?: (msg: string, ...a: unknown[]) => void;
+  /** Whether the log has what the tools answered, or only how long it was. */
+  logResults?: boolean;
 }
+
+/** A tool's result may be the text of a document: the log has it only on demand. */
+const resultInLog = ({ logResults }: ToolTurnDeps, result: string): string =>
+  logResults ? result : `${String(result.length)} characters`;
 
 /**
  * One turn with tools, in two phases: (1) a decision loop whose answer follows
@@ -73,10 +76,7 @@ export async function runToolTurn(
   const { model, execToolCall, specs, appVerbs = "", runningApps = "" } = deps;
   const log = deps.log ?? (() => {});
   const schema = buildToolCallSchema(specs);
-  const decision = conversation(
-    buildToolDecisionPrompt(specs, { appVerbs, runningApps }),
-    history,
-  );
+  const decision = conversation(buildToolDecisionPrompt(specs, { appVerbs, runningApps }), history);
   const allResults: { name: string; result: string }[] = [];
   let lastToolResult = null as string | null;
   // Stop only when the model repeats the EXACT SAME whole plan two steps
@@ -96,8 +96,9 @@ export async function runToolTurn(
       decision.push({ role: "assistant", content: text });
       const results: { name: string; result: string }[] = [];
       for (const call of calls) {
+        if (signal.aborted) break;
         const r = await execToolCall(call);
-        log("tool:", call.name, call.arguments, "→", r.result);
+        log("tool:", call.name, call.arguments, "→", resultInLog(deps, r.result));
         results.push(r);
         lastToolResult = r.result;
       }

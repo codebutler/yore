@@ -70,12 +70,7 @@ describe("runToolTurn", () => {
       "The calculator is open.",
     ]);
     const { calls, execToolCall } = recorder(() => "Opened calc.");
-    const out = await runToolTurn(
-      "persona",
-      [],
-      { model, execToolCall, specs: SPECS },
-      signal(),
-    );
+    const out = await runToolTurn("persona", [], { model, execToolCall, specs: SPECS }, signal());
 
     expect(calls).toEqual([{ name: "open_app", arguments: { app: "calc" } }]);
     expect(out.text).toBe("The calculator is open.");
@@ -178,6 +173,18 @@ test("a turn that is stopped says nothing, and one that fails says how", async (
   await expect(runToolTurn("p", [], broken, signal())).rejects.toThrow("out of memory");
 });
 
+test("one that is stopped in the middle of a plan does not do the rest of it", async () => {
+  const stop = new AbortController();
+  const { calls, execToolCall } = recorder(() => {
+    stop.abort();
+    return "OK";
+  });
+  const call = { name: "open_app", arguments: { app: "calc" } };
+  const model = mockModel([JSON.stringify([call, { ...call, arguments: { app: "clock" } }])]);
+  await runToolTurn("P", [], { model, execToolCall, specs: SPECS }, stop.signal);
+  expect(calls).toHaveLength(1);
+});
+
 test("two turns of one side after each other are one", () => {
   expect(
     conversation("s", [
@@ -190,4 +197,26 @@ test("two turns of one side after each other are one", () => {
     { role: "user", content: "a\n\nb" },
     { role: "assistant", content: "c" },
   ]);
+});
+
+test("what a tool read is in the log only when it is asked for", async () => {
+  for (const logResults of [false, true]) {
+    const said: unknown[] = [];
+    const { execToolCall } = recorder(() => "a secret note");
+    const answers = [JSON.stringify([{ name: "open_app", arguments: { app: "calc" } }]), "[]"];
+    await runToolTurn(
+      "P",
+      [],
+      {
+        model: mockModel(answers),
+        execToolCall,
+        specs: SPECS,
+        log: (...words) => said.push(...words),
+        logResults,
+      },
+      signal(),
+    );
+    expect(JSON.stringify(said).includes("a secret note")).toBe(logResults);
+    expect(JSON.stringify(said)).toContain("open_app");
+  }
 });

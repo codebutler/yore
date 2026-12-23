@@ -2,7 +2,7 @@
 // answers on a socket in a folder only the user can enter. It ends with the
 // app, however that ends, and is shut in: a model is a stranger's file
 // (yore-keep). It may take only so much memory.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -12,6 +12,20 @@ import { withoutThoughts } from "../../../language-model-text.ts";
 import type { LanguageModelRequest } from "../../../language-models.ts";
 import { privateFolder } from "../../private-folder.ts";
 import { scopeArguments, scopeName, systemdRelease } from "../scopes.ts";
+
+const KEEP = "yore-keep";
+
+/** Why a model cannot be shut in on this computer; null when it can. */
+export function notShutIn(lib: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(join(lib, KEEP), ["--can-shut-in"], { timeout: 5000 }, (error) => {
+      resolve(
+        error &&
+          "this computer’s Linux cannot keep a model apart from your files (it has no Landlock)",
+      );
+    });
+  });
+}
 
 export interface ModelServerOptions {
   /** Yore's own libraries: `yore-keep`, and the server in `llama`. */
@@ -114,7 +128,7 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   const folder = join(runtime, "yore/models");
   privateFolder(folder);
   const socket = join(folder, `${randomBytes(6).toString("hex")}.sock`);
-  let program = join(lib, "yore-keep");
+  let program = join(lib, KEEP);
   let args = [
     ...["--read", model, "--socket", folder],
     join(lib, "llama/llama-server"),

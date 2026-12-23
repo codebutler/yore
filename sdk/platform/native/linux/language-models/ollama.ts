@@ -7,6 +7,7 @@ import type {
   OpenLanguageModel,
 } from "../../../language-models.ts";
 import { withoutThoughts } from "../../../language-model-text.ts";
+import { askDirectly } from "../direct-http.ts";
 
 export const OLLAMA_ID = "ollama:";
 /** How long it may take to say what it has: it is asked whether it runs. */
@@ -32,33 +33,37 @@ export function ollamaAddress(host: string | undefined): string | null {
   return `http://${name}:${url.port || (said.includes("://") ? "80" : "11434")}`;
 }
 
+const jsonIn = (bytes: Uint8Array): unknown => {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+};
 type Json = Readonly<Record<string, unknown>>;
 const isJson = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-export function createOllama(address: string, fetchImpl: typeof fetch = fetch) {
+export function createOllama(address: string) {
   // What a model can do does not change; a new one of the name has another digest.
   const talks = new Map<string, Promise<boolean>>();
   let had = new Set<string>();
   let runs = false;
 
   async function call(path: string, body?: object, signal?: AbortSignal): Promise<Json> {
-    // An answer takes as long as it takes: only who asked ends it.
-    const options: RequestInit & { timeout: false } = {
-      timeout: false,
+    const response = await askDirectly(`${address}${path}`, {
       ...(signal ? { signal } : {}),
       ...(body
         ? {
-            method: "POST",
+            method: "POST" as const,
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
           }
         : {}),
-    };
-    const response = await fetchImpl(`${address}${path}`, options);
-    const said: unknown = await response.json().catch(() => null);
+    });
+    const said = jsonIn(response.bytes);
     if (!response.ok || !isJson(said))
       throw new Error(
         (isJson(said) && text(said["error"])) || `Ollama answered ${String(response.status)}`,
@@ -85,7 +90,9 @@ export function createOllama(address: string, fetchImpl: typeof fetch = fetch) {
   async function list(): Promise<LanguageModelInfo[]> {
     let models: readonly unknown[];
     try {
-      models = listOf((await call("/api/tags", undefined, AbortSignal.timeout(ANSWER_MS)))["models"]);
+      models = listOf(
+        (await call("/api/tags", undefined, AbortSignal.timeout(ANSWER_MS)))["models"],
+      );
       runs = true;
     } catch {
       runs = false;
@@ -115,7 +122,9 @@ export function createOllama(address: string, fetchImpl: typeof fetch = fetch) {
     missing(id: string): string | null {
       if (!id.startsWith(OLLAMA_ID) || had.has(id)) return null;
       const name = id.slice(OLLAMA_ID.length);
-      return runs ? `Ollama no longer has ${name}` : `Ollama is not running, and ${name} is its model`;
+      return runs
+        ? `Ollama no longer has ${name}`
+        : `Ollama is not running, and ${name} is its model`;
     },
     async open(id: string, contextTokens: number): Promise<OpenLanguageModel> {
       const model = id.slice(OLLAMA_ID.length);

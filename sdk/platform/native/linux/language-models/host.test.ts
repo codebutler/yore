@@ -24,6 +24,7 @@ function fake(over: Partial<LinuxLanguageModels> = {}) {
       });
     },
     ollama: null,
+    notShutIn: () => Promise.resolve(null),
     idleMs: 60,
     ...over,
   });
@@ -77,5 +78,23 @@ test("nothing is started that there is no memory for", async () => {
   expect(models.find(({ id }) => id === "qwen3.5-9b")?.unavailable).toContain("too much for this");
   await expect(host.open("qwen3.5-9b")).rejects.toThrow("too much for this computer");
   await expect(host.open("qwen3-0.6b")).rejects.toThrow("0.5 GB are free");
+  expect(log).toEqual([]);
+});
+
+test("where a model cannot be shut in only Ollama's are offered", async () => {
+  const id = "ollama:llama3:latest";
+  const { host, log } = fake({
+    notShutIn: () => Promise.resolve("no Landlock"),
+    ollama: {
+      list: () => Promise.resolve([{ id, label: "llama3" }]),
+      missing: () => null,
+      open: () =>
+        Promise.resolve({ ask: () => Promise.resolve(""), close: () => Promise.resolve() }),
+    },
+  });
+  const { models, preferred } = await host.list();
+  expect(models.filter((model) => !model.unavailable).map((model) => model.id)).toEqual([id]);
+  expect(preferred).toBe(id);
+  await expect(host.open("qwen3-0.6b")).rejects.toThrow("no Landlock");
   expect(log).toEqual([]);
 });

@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
@@ -1684,10 +1689,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
-          const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2)
-            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
+          const button = pointerButtonOfSdl(eventValue(4));
+          const bit = pointerButtonBit(button);
+          if (kind === 2) buttons = pointerButtonsOfSdl(eventValue(5));
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: eventValue(2), y: eventValue(3) };

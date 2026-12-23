@@ -175,16 +175,22 @@ export function createKittyNotifications(
 }
 
 // ── Mouse reports ───────────────────────────────────────────────────────────
+/** xterm's buttons 8 and 9: 3 is no button, and a wheel has 64 and 65. */
+const BACK = 128;
+const FORWARD = 129;
+
 /** Project the shared PointerEvent-style held-button mask into VT button codes. */
-export function heldMouseButton(buttons: number): 0 | 1 | 2 | 3 {
-  return buttons & 1 ? 0 : buttons & 4 ? 1 : buttons & 2 ? 2 : 3;
+export function heldMouseButton(buttons: number): number {
+  if (buttons & 0b111) return buttons & 1 ? 0 : buttons & 4 ? 1 : 2;
+  return buttons & 8 ? BACK : buttons & 16 ? FORWARD : 3;
 }
 
 // Encode a mouse event the way xterm does, so a program that enabled mouse
 // tracking gets the same bytes it would from a real terminal. `sgr` picks the
 // modern SGR (1006) encoding (coordinate-unbounded, distinguishes press/release)
 // over the legacy X10 form. col/row are 1-based. button: 0=left 1=middle
-// 2=right; wheel up/down come in as 64/65. type: "down"|"up"|"move"|"wheel".
+// 2=right 3=back 4=forward; wheel up/down come in as 64/65; a move's is
+// heldMouseButton's. type: "down"|"up"|"move"|"wheel".
 export function encodeMouse({
   type,
   button = 0,
@@ -205,6 +211,7 @@ export function encodeMouse({
   sgr?: boolean;
 }) {
   let cb = button;
+  if (type === "down" || type === "up") cb = button === 3 ? BACK : button === 4 ? FORWARD : button;
   if (type === "move") cb += 32; // motion flag (1002 drag / 1003 any-motion)
   if (shift) cb += 4;
   if (alt) cb += 8;
@@ -215,10 +222,10 @@ export function encodeMouse({
     );
   // Legacy X10: release is button 3; coordinates are a single byte (offset 32),
   // so they saturate at 223 — SGR is preferred whenever the program enables it.
-  if (type === "up") cb |= 0b11;
+  if (type === "up") cb = (cb & 0b11100) | 0b11;
   const c = Math.min(col, 223);
   const r = Math.min(row, 223);
-  return enc.encode("\x1b[M" + String.fromCharCode(32 + cb, 32 + c, 32 + r));
+  return Uint8Array.of(0x1b, 0x5b, 0x4d, 32 + cb, 32 + c, 32 + r);
 }
 
 // DECSET mouse-tracking mode the program currently has on, or 0 if none.

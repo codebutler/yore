@@ -1,3 +1,4 @@
+import { pointerButtonBit } from "../pointer-buttons.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import {
   PROSE_TEXT_ENTRY,
@@ -12146,7 +12147,7 @@ export class SkiaWidgetRenderer
   #sendPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, bounds?: Rect) {
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ??
       (sample.type === "up" || sample.type === "cancel"
@@ -12211,7 +12212,7 @@ export class SkiaWidgetRenderer
     if (sample.type === "move") throw new Error("Button behavior does not accept pointer moves");
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ?? (sample.type === "up" || sample.type === "cancel" ? 0 : buttonMask);
     const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
@@ -12259,7 +12260,7 @@ export class SkiaWidgetRenderer
     if (sample.type === "move") throw new Error("Check behavior does not accept pointer moves");
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ?? (sample.type === "up" || sample.type === "cancel" ? 0 : buttonMask);
     const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
@@ -12711,11 +12712,7 @@ export class SkiaWidgetRenderer
       (sample.type === "up" || sample.type === "cancel"
         ? 0
         : sample.type === "down"
-          ? button === 2
-            ? 2
-            : button === 1
-              ? 4
-              : 1
+          ? pointerButtonBit(button)
           : dragging
             ? (previous?.buttons ?? 1)
             : 0);
@@ -13228,7 +13225,7 @@ export class SkiaWidgetRenderer
   #normalizedPointerSample(tree: SkiaTree, sample: SkiaPointerSample): SkiaPointerSample {
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const previousButtons = previous?.buttons ?? 0;
     const buttons =
       sample.buttons ??

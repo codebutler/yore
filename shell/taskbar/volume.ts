@@ -136,6 +136,7 @@ function makeSlider(touch: boolean) {
   let dragging = false;
   hitArea.onPointer((e) => {
     if (e.phase === "down") {
+      if (e.button !== 0) return;
       hitArea.capturePointer(e.pointerId);
       dragging = true;
       setFromY(e.clientY);

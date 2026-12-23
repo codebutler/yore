@@ -71,6 +71,27 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
   };
 }
 
+test("a mouse's other buttons keep their own numbers", () => {
+  const r = recording();
+  for (const button of [4, 5, 9]) {
+    r.send(record(3, { 2: 5, 3: 5, 4: button }));
+    r.send(record(4, { 2: 5, 3: 5, 4: button }));
+  }
+  expect(
+    r.calls.map(([, , sample]) => {
+      const { type, button, buttons } = sample as SkiaPointerSample;
+      return [type, button, buttons];
+    }),
+  ).toEqual([
+    ["down", 3, 8],
+    ["up", 3, 0],
+    ["down", 4, 16],
+    ["up", 4, 0],
+    ["down", 8, 0],
+    ["up", 8, 0],
+  ]);
+});
+
 test("motion, a press and its release: hit tree, capture, buttons and modifiers", () => {
   const r = recording((x) => x > 100);
   r.send(record(2, { 2: 150, 3: 20, 8: 0 }));

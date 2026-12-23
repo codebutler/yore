@@ -32,6 +32,20 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
   fi
 fi
 
+# The computer's language and formats (systemd-localed), or the user's own in the
+# first file. The login manager has them from when it started, which may be before
+# they were changed; one that asks at each login (GDM) said so.
+if [ -z "$GDM_LANG" ]; then
+  for file in "${XDG_CONFIG_HOME:-$HOME/.config}/locale.conf" "${YORE_LOCALE:-/etc/locale.conf}" /etc/default/locale; do
+    [ -r "$file" ] || continue
+    said=$(sed -nE "s/^[[:space:]]*(LANG|LC_[A-Z]+)=[\"']?([A-Za-z0-9_.@-]+)[\"']?[[:space:]]*\$/\1=\2/p" "$file")
+    case $said in *LANG=*) ;; *) continue ;; esac
+    unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER LC_MESSAGES LANGUAGE
+    for each in $said; do export "${each?}"; done
+    break
+  done
+fi
+
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"
 mkdir -p "$state"
 log="$state/desktop.log"
@@ -58,7 +72,8 @@ leave() {
     systemctl --user stop oo7-daemon.service gnome-keyring-daemon.service 2>/dev/null
     systemctl --user --no-block start yore-netd-away.service 2>/dev/null
   fi
-  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+    LANG LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER 2>/dev/null
 }
 trap leave EXIT
 

@@ -265,6 +265,21 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     linuxOnly: true,
   },
   {
+    service: "sdk/platform/system-clock.ts",
+    binding: "shell/platforms/linux-app/services/system-clock.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/computer-users.ts",
+    binding: "shell/platforms/linux-app/services/computer-users.ts",
+    linuxOnly: true,
+  },
+  {
+    service: "sdk/platform/system-locale.ts",
+    binding: "shell/platforms/linux-app/services/system-locale.ts",
+    linuxOnly: true,
+  },
+  {
     service: "sdk/platform/battery.ts",
     binding: "shell/platforms/linux-app/services/battery.ts",
     linuxOnly: true,

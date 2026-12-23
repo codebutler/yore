@@ -10,7 +10,7 @@ import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import { sessionStart, YORE, type LoginDesktop } from "./desktops.ts";
 import type { KeyboardLayout } from "../../../sdk/platform/input-devices.ts";
 import { createLogin, type Login } from "./login.ts";
-import type { LoginUser } from "./users.ts";
+import type { LoginUser } from "../../../sdk/platform/native/linux/passwd.ts";
 
 export type KeyboardChoice = Pick<KeyboardLayout, "layout" | "variant">;
 

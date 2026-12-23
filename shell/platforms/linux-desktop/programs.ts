@@ -35,7 +35,10 @@ import {
   setDefaultApp,
   typeLabel,
 } from "../../../sdk/platform/native/linux/mime.ts";
-import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
+import type {
+  AppContextItem,
+  AppManifest,
+} from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { FileKind } from "../../../sdk/platform/file-openers.ts";
 import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { isNear } from "../../../sdk/platform/native/linux/near-files.ts";
@@ -57,6 +60,9 @@ export const DESKTOP_NAMES: readonly string[] = ["Yore"];
 /** That name in the names of its files (`yore-mimeapps.list`). */
 const SESSION = "yore";
 const RESCAN_MS = 300;
+/** How long after its file a program's icon may come (Flatpak links one after
+ *  the other). */
+const ICONS_MS = 4000;
 
 /** The desktop's id for the program of desktop file `id`. */
 export function programId(id: string): string {
@@ -216,6 +222,8 @@ export interface LinuxProgramsOptions {
   environment(): Record<string, string>;
   /** Lets the program started next bring its window forward. */
   activationToken(): string | Promise<string>;
+  /** What a program's own menu offers besides. */
+  rows?(entry: DesktopEntry): readonly AppContextItem[];
   register(id: string, manifest: AppManifest): void;
   unregister(id: string): void;
   /** The programs changed. */
@@ -461,6 +469,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
           }),
       };
     const made = madeProgram(entry);
+    const rows = [...(made ? [openInWrench(made)] : []), ...(options.rows?.(entry) ?? [])];
     return {
       label: entry.name,
       kind: "app",
@@ -475,7 +484,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
       ...declaredBy(entry, id, options.neighbors),
-      ...(made ? { contextItems: () => [openInWrench(made)] } : {}),
+      ...(rows.length ? { contextItems: () => rows } : {}),
       ...(types.includes("inode/directory")
         ? { opens: ["folder"], fileIcon: "px-folder" }
         : { opens: [] }),
@@ -555,7 +564,11 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   const rescan = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!disposed) scan();
+      if (disposed) return;
+      scan();
+      timer = setTimeout(() => {
+        if (!disposed) options.changed?.();
+      }, ICONS_MS);
     }, RESCAN_MS);
   };
   /** The nearest folder there is to `root`: itself, or one it would be in. */

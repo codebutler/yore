@@ -736,7 +736,30 @@ unless the user went on to something else.
 **Flatpak's programs** are in the Start menu beside pacman's, with their icons and
 types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
-folder comes with it (`programs.ts`, `follow`).
+folder comes with it (`programs.ts`, `follow`). Each starts in its own sandbox, by
+the command its file names. A right-click on one in the Start menu has Uninstall…,
+which says for whom it is installed and how much it kept, and leaves that unless its
+box is ticked (`uninstall.ts`, `flatpak.ts`). There is no store: programs are
+installed with `flatpak install`.
+
+**Date & Time** (`settings-clock`) asks systemd-timedated for the zone and the clock,
+which asks polkit, so Yore's own password dialog. The desktop tells every program of a
+new zone (`formats.ts`), so an open one goes on in it. Dates, times and numbers are
+written as `LC_TIME` says (`format-locale.ts`), with 12 or 24 hours of the user's own
+choice (`sdk/system/time-format.ts`).
+
+**Language** (`settings-language`) sets the computer's language and formats with
+systemd-localed. A language the C library has not made yet is made by localed, where
+`locale-gen` is there. `yore-session` reads them at the login; until then nothing
+changes, and the panel says so. Yore itself speaks English.
+
+**Users** (`settings-users`) lists the people in `/etc/passwd`. What needs root is
+`yore-users`, one shell script that `pkexec` starts after polkit's question, the same
+on every distribution; it repeats each check of the panel, since it is what could do
+harm. Never removed are the one who asks, one who is logged in and the last
+administrator. A removed user's folder is renamed `<name>.removed` and closed to all
+but root, unless Delete was ticked; how many files there are is said before. Where
+AccountsService runs it is told of a picture, so other login screens show it.
 
 ### Windows programs
 
@@ -1608,7 +1631,9 @@ they saved with what was typed.
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
 - Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
-- Clipboard history. Users, date, language.
+- Clipboard history. Yore's own words in another language.
+- The login screen shows names, not pictures. A user's name to log in with cannot be
+  changed, nor groups other than the administrators'.
 - Yore's own secrets are not in the keyring:
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet

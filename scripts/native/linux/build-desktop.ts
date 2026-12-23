@@ -282,6 +282,9 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ],
       ["computer.yore.Updates.conf", "share/dbus-1/system.d/computer.yore.Updates.conf"],
       ["computer.yore.updates.policy", "share/polkit-1/actions/computer.yore.updates.policy"],
+      ["computer.yore.users.policy", "share/polkit-1/actions/computer.yore.users.policy"],
+      ["yore-users", "lib/yore/yore-users"],
+      ["yore-own-picture", "lib/yore/yore-own-picture"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));

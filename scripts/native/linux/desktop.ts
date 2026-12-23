@@ -44,6 +44,7 @@ import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.t
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
 import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
+import { createUninstaller } from "../../../shell/platforms/linux-desktop/uninstall.ts";
 import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
@@ -118,6 +119,8 @@ import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart
 import { bindSystemSoundHost } from "../../../sdk/platform/system-sound.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
+import { onHoursChange, usesTwelveHours } from "../../../sdk/system/time-format.ts";
+import { tellTimeZone, useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
@@ -243,6 +246,7 @@ function announceSession(display: string, x11: string | null): void {
   };
   const names = ["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
   if (x11) names.push("DISPLAY");
+  names.push(...Object.keys(process.env).filter((name) => /^(?:LANG|LC_[A-Z]+)$/.test(name)));
   const run = (command: string, args: readonly string[]) =>
     new Promise<void>((done) => {
       execFile(command, [...args], { env: environment }, (error) => {
@@ -355,6 +359,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     });
     push(useComputerCalendar());
     push(bindStorageHost(stored.storage));
+    push(useComputerFormats());
     push(bindStoragePersistence(nativeStoragePersistence));
     if (options.display) {
       push(followMonitorChoices(options.display));
@@ -531,6 +536,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         /** Says that this login's startup items have run. */
         const begun = join(runtime, "yore/begun");
         const systemBus = Promise.resolve().then(() => connectDBus(systemBusAddress()));
+        systemBus.then(
+          (bus) => {
+            if (!end.signal.aborted) end.signal.addEventListener("abort", tellTimeZone(bus));
+          },
+          () => {
+            // No system bus: nothing changes the zone.
+          },
+        );
         const computer = createComputer({ bus: () => systemBus, ask: askDespite });
         const sessionEnd = createSessionEnd({
           windows: () => clients?.windows() ?? [],
@@ -824,6 +837,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               XDG_CURRENT_DESKTOP: "Yore",
             };
           };
+          const uninstaller = createUninstaller({
+            data: folders.data,
+            environment,
+            all: () => programs?.all().values() ?? [],
+          });
           releases.push(
             provideStartMenuItems(() =>
               Promise.resolve(linuxStartMenuItems(installed(), folders.home)),
@@ -867,6 +885,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         kind,
                         launch,
                       ),
+                    rows: (entry) => uninstaller.items(entry),
                     changed: () => {
                       if (programs) programIcons.update(programs.all());
                     },
@@ -1142,9 +1161,21 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
                 const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);
-                return { dark: colorScheme === "dark", accent: swatch?.rgb ?? [0, 0, 0] };
+                return {
+                  dark: colorScheme === "dark",
+                  accent: swatch?.rgb ?? [0, 0, 0],
+                  twelveHours: usesTwelveHours(),
+                };
               },
-              onLook: (changed) => surface.preferences.subscribe(changed),
+              onLook(changed) {
+                const stop = surface.preferences.subscribe(changed);
+                const ended = new AbortController();
+                onHoursChange(changed, { signal: ended.signal });
+                return () => {
+                  stop();
+                  ended.abort();
+                };
+              },
             },
             askPrint: (request, asker, closed) => apps.askPrint(request, asker, closed),
             library: options.library,

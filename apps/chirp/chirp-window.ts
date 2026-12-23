@@ -47,6 +47,7 @@ import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
 } from "./service/net.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).
@@ -341,11 +342,7 @@ function formatBytes(n: number): string {
 function formatWhen(ts: number): string {
   try {
     const d = new Date(ts);
-    return (
-      d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-      " " +
-      d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    );
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + timeText(ts);
   } catch {
     return String(ts);
   }

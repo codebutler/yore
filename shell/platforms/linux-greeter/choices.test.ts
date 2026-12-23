@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listDesktops, sessionStart, YORE } from "./desktops.ts";
 import { parseLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
-import { parseUsers, uidRange } from "./users.ts";
+import { parseUsers, uidRange } from "../../../sdk/platform/native/linux/passwd.ts";
 
 let folder = "";
 beforeEach(() => {

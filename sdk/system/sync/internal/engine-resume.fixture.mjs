@@ -219,6 +219,7 @@ await mock.module("./manifest.ts", () => ({
       return {
         entries: new Map(),
         unavailable: new Set(),
+        links: new Set(),
         large: new Set(),
         rootAvailable: true,
       };
@@ -231,6 +232,7 @@ await mock.module("./manifest.ts", () => ({
     return {
       entries,
       unavailable: new Set(),
+      links: new Set(),
       large: new Set(),
       rootAvailable: true,
     };

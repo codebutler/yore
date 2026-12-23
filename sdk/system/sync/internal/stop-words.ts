@@ -80,6 +80,7 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
 
 const PROBLEM_WORDS: Record<ProblemReason, string> = {
   unreadable: "cannot be read",
+  link: "is a link, and what it leads to is not synced",
   large: `is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB and is not synced`,
   trash: "was deleted elsewhere, but could not go to the Trash",
   write: "could not be written",

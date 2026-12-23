@@ -2,7 +2,8 @@
 // real: documents with their versions, what apps keep and the settings, and who
 // the user is, each if they want it. The archive is read twice: to see that it
 // is whole and what is in it, and to bring it. Nothing that is here is written
-// over or deleted. If it is cut off, what was brought stays, and doing it again
+// over or deleted, and what the archive may bring is settled by the rule at the
+// top of places.ts and settings.ts. If it is cut off, what was brought stays, and doing it again
 // brings the rest.
 import type { ProfileBundleHeader } from "../../../../sdk/platform/profile-bundle.ts";
 import { validateProfileStorage } from "../../../../sdk/platform/profile-transfer.ts";
@@ -22,7 +23,13 @@ import type {
 import { readArchive } from "./archive.ts";
 import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
-import { bringRows, bringSettings } from "./settings.ts";
+import {
+  bringBuddies,
+  bringRows,
+  bringSettings,
+  buddiesIn,
+  type ArchivedBuddy,
+} from "./settings.ts";
 import { realPlaces, settling } from "./settled.ts";
 import { Tally } from "./tally.ts";
 
@@ -118,6 +125,7 @@ interface Seen {
   readonly contents: ProfileArchiveContents;
   /** The apps that kept something. */
   readonly apps: readonly string[];
+  readonly buddies: readonly ArchivedBuddy[];
 }
 
 /** Reads the archive through and brings nothing. */
@@ -169,7 +177,7 @@ async function look(
   const ids = new Set<string>();
   for (const item of items.values()) {
     if (item.type === "folder" || !isInHome(item)) continue;
-    const place = placeOf(item, items, places);
+    const place = placeOf(item, items, places, true);
     const bytes = sizes.get(item.id) ?? 0;
     if (place.kind === "document" || (place.kind === "aside" && !place.apps)) {
       documents.files++;
@@ -181,14 +189,16 @@ async function look(
       if (place.kind === "app") ids.add(place.app);
     }
   }
+  const buddies = buddiesIn(storage.databases);
   const contents = {
     exportedAt: header.exportedAt,
     origin: header.origin,
     documents,
     apps,
     settings: storage.settings.length,
+    buddies: buddies.map(({ name }) => name),
   };
-  return { header, items, storage, envelope, parts, contents, apps: [...ids] };
+  return { header, items, storage, envelope, parts, contents, apps: [...ids], buddies };
 }
 
 export async function openProfileArchive(
@@ -226,7 +236,8 @@ export async function openProfileArchive(
   };
 
   /** For what would not end up where it seems to. */
-  const elsewhere = (real: string) => `${places.beside}/Set Aside/${shown(real).replace(/^\/+/, "")}`;
+  const elsewhere = (real: string) =>
+    `${places.beside}/Set Aside/${shown(real).replace(/^\/+/, "")}`;
 
   /** Puts a file of an app where the app looks for it. Another one there stays
    *  the app's, or goes beside, as was chosen. */
@@ -259,6 +270,7 @@ export async function openProfileArchive(
 
   async function bringFiles(
     choices: ProfileImportChoices,
+    own: boolean,
     tally: Tally,
     progress: (bytes: number) => void,
   ): Promise<void> {
@@ -267,7 +279,7 @@ export async function openProfileArchive(
     const settles = await settling(files, places);
 
     const bringItem = async (item: ArchivedItem, value: Row) => {
-      const place = placeOf(item, seen.items, places);
+      const place = placeOf(item, seen.items, places, own);
       if (place.kind === "left") {
         if (item.type !== "folder") tally.left(place.why);
         return;
@@ -294,6 +306,7 @@ export async function openProfileArchive(
           else
             tally.setAside(
               place.kind === "aside" ? place.from : folderShown(place.path),
+              place.kind === "aside" && place.unproven,
             );
           return;
         }
@@ -349,7 +362,10 @@ export async function openProfileArchive(
       throw new Error("The archive was changed meanwhile. Open it again.");
     // The keys first: whoever gave a wrong passphrase has brought nothing yet.
     const theirs = choices.passphrase === null ? null : await keysOf(choices.passphrase);
-    if (theirs && !to.identity.replaceIdentity)
+    const ours = await to.identity.getIdentity();
+    const isOurs = theirs !== null && ours?.nostrPubkey === theirs.nostrPubkey;
+    const becomes = theirs !== null && !isOurs && choices.become;
+    if (becomes && !to.identity.replaceIdentity)
       throw new Error("This computer keeps nobody else’s identity.");
     if (choices.apps) {
       const running = await to.running(seen.apps);
@@ -367,15 +383,17 @@ export async function openProfileArchive(
         `There is too little space: it takes ${String(Math.ceil(needed / 1e6))} MB, and ${String(Math.floor(free / 1e6))} MB are free.`,
       );
 
+    /** The key whose archive it is, if that is who the user is or is to be. */
+    const own = theirs && (isOurs || becomes) ? theirs.nostrPubkey : null;
     const tally = new Tally();
     if (choices.documents || choices.apps)
-      await bringFiles(choices, tally, telling("Bringing the files…", tell));
+      await bringFiles(choices, own !== null, tally, telling("Bringing the files…", tell));
     if (choices.apps) {
-      const own = to.appSettings();
+      const apart = to.appSettings();
       try {
         const settings = await bringSettings(seen.storage.settings, {
           system: to.settings,
-          apps: own,
+          apps: apart,
           places,
           replace: choices.prefer === "archive",
           savers: to.savers(),
@@ -384,20 +402,21 @@ export async function openProfileArchive(
         tally.settings = settings.brought;
         tally.settingsLeft = settings.left;
       } finally {
-        own.close();
+        apart.close();
       }
-      tally.rows = await bringRows(seen.storage.databases, to.services);
+      if (own !== null) tally.rows = await bringRows(seen.storage.databases, to.services, own);
+      if (own !== null || choices.buddies)
+        tally.buddies = await bringBuddies(seen.buddies, to.services);
+      else tally.buddiesLeft = seen.contents.buddies;
     }
-    if (theirs) {
-      const before = await to.identity.getIdentity();
-      if (before?.nostrPubkey !== theirs.nostrPubkey) {
-        // Not the other's name for the computer, nor what it shares: this is
-        // another computer.
-        await to.identity.replaceIdentity?.(theirs);
-        tally.became = theirs.screenName ?? "the archive’s user";
-      }
+    if (becomes) {
+      // Not the other's name for the computer, nor what it shares: this is
+      // another computer.
+      await to.identity.replaceIdentity?.(theirs);
+      tally.became = theirs.screenName ?? "the archive’s user";
     }
     return tally.report(choices, {
+      own: own !== null,
       beside: shown(places.beside),
       folders: seen.header.hostMounts.grants.map(({ key, name }) => name ?? key),
       parts: seen.parts,

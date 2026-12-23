@@ -1,8 +1,13 @@
-// Which of a browser's settings are worth having here: those that say how the
-// user likes things to look and sound. An archive may be anybody's, so none
-// comes that says what is loaded or run, whom this computer talks to, or that
-// makes a protection weaker (the lock, permissions, the network, sharing,
-// Sync): a setting that is not named here stays in the archive.
+// Which of a browser's settings and records are brought.
+//
+// The rule for all of it: an archive brings the user's own content and taste.
+// Whatever gives somebody rights, runs by itself, lowers a protection or speaks
+// for another person does not come in unasked. An archive is a file, and a file
+// may be anybody's: whoever sent it chose every name, date and word in it.
+//
+// So settings and records are named here one by one. One that is not named
+// stays in the archive, and a new one does until somebody has judged it by the
+// rule.
 import type {
   ProfileStorageSnapshot,
   validateProfileStorage,
@@ -13,6 +18,7 @@ import type {
   ServiceStoreName,
 } from "../../../../sdk/platform/service-storage-host.ts";
 import type { KeyValueStorage } from "../../../../sdk/platform/storage-host.ts";
+import { isRecord } from "../../../../sdk/std/record.ts";
 import { withRealPaths, type RealPlaces } from "./places.ts";
 
 /** Preferences of the whole system that are the user's taste. (One that ends
@@ -141,41 +147,104 @@ export async function bringSettings(
   return { brought, left };
 }
 
-/** What services kept that is only read again. Not: the rooms' records in chat,
- *  which say who is in charge of a room; what the pages of the user's site
- *  kept, which are not brought either; and parts of downloads, the rest of
- *  which is not there. */
-const ROWS: Readonly<Partial<Record<ServiceDatabaseName, readonly ServiceStoreName[]>>> = {
-  nostr: ["uploads"],
-  beacon: ["mine", "seen", "read", "meta"],
-  chirp: ["mine", "seen", "media", "meta", "profiles"],
-  chat: ["buddies", "messages", "warnings"],
-};
+interface OwnRows {
+  readonly database: ServiceDatabaseName;
+  readonly store: ServiceStoreName;
+  /** Whether a row is `key`'s own word (absent: a row is the user's only). */
+  readonly isOf?: (row: Record<string, unknown>, key: string) => boolean;
+}
 
-/** Adds the rows services kept (posts read, chats, buddies) that are not here
- *  yet; how many were added. A row that is here stays as it is. */
-export async function bringRows(
-  databases: Awaited<ReturnType<typeof validateProfileStorage>>["databases"],
+/** What services kept of the user's own. It is brought only with an archive
+ *  that is proven to be theirs, since a chat is also what others said.
+ *
+ *  Not here: what others posted, their pictures and profiles (Beacon's and
+ *  Chirp's `seen`, `profiles`, `media`), which come again from where they came;
+ *  when something was looked at last (`meta`); who is in charge of a room
+ *  (`roomMeta`), which the room says itself; what the pages of the user's site
+ *  kept (`web`), as the pages are set aside; parts of downloads (`wire`). */
+const OWN_ROWS: readonly OwnRows[] = [
+  { database: "nostr", store: "uploads" },
+  { database: "beacon", store: "mine", isOf: (row, key) => row["author"] === key },
+  { database: "beacon", store: "read" },
+  { database: "chirp", store: "mine", isOf: (row, key) => row["author"] === key },
+  { database: "chat", store: "messages" },
+  { database: "chat", store: "warnings", isOf: (row, key) => row["signer"] === key },
+];
+
+type Databases = Awaited<ReturnType<typeof validateProfileStorage>>["databases"];
+type Rows = Databases[number]["stores"][number]["rows"];
+
+const rowsOf = (databases: Databases, database: ServiceDatabaseName, store: ServiceStoreName) =>
+  databases.find((one) => one.name === database)?.stores.find((one) => one.name === store)?.rows ??
+  [];
+
+/** Adds rows that are not here yet; how many. A row that is here stays. */
+async function add(
   host: ServiceStorageHost,
+  database: ServiceDatabaseName,
+  store: ServiceStoreName,
+  rows: Rows,
+): Promise<number> {
+  if (!rows.length) return 0;
+  let added = 0;
+  await host.transaction(database, [store], "readwrite", async (tx) => {
+    for (const [key, value] of rows) {
+      if ((await tx.get(store, key)) != null) continue;
+      await tx.put(store, key, value);
+      added++;
+    }
+  });
+  return added;
+}
+
+/** Brings what services kept of the user, whose key is `key`. */
+export async function bringRows(
+  databases: Databases,
+  host: ServiceStorageHost,
+  key: string,
 ): Promise<number> {
   let brought = 0;
-  for (const { name, stores } of databases) {
-    const wanted = ROWS[name] ?? [];
-    const filled = stores.filter((store) => store.rows.length > 0 && wanted.includes(store.name));
-    if (!filled.length) continue;
-    await host.transaction(
-      name,
-      filled.map((store) => store.name),
-      "readwrite",
-      async (tx) => {
-        for (const store of filled)
-          for (const [key, value] of store.rows) {
-            if ((await tx.get(store.name, key)) != null) continue;
-            await tx.put(store.name, key, value);
-            brought++;
-          }
-      },
+  for (const { database, store, isOf } of OWN_ROWS) {
+    const rows = rowsOf(databases, database, store).filter(
+      ([, value]) => !isOf || (isRecord(value) && isOf(value, key)),
     );
+    brought += await add(host, database, store, rows);
   }
   return brought;
 }
+
+const PUBKEY = /^[0-9a-f]{64}$/;
+/** Longer is no name. */
+const NAME_LENGTH = 40;
+
+/** A name on one line, with nothing in it that turns the text around it. */
+const shownName = (name: string) => name.replace(/[\p{C}\p{Z}]+/gu, " ").trim();
+
+export interface ArchivedBuddy {
+  readonly pubkey: string;
+  /** What the user is shown: never the whole of what the archive says. */
+  readonly name: string;
+  readonly row: unknown;
+}
+
+/** Whom the archive calls buddies. One may see when the user is free, and
+ *  more: they are the user's only if the archive is, or the user says so. */
+export function buddiesIn(databases: Databases): ArchivedBuddy[] {
+  return rowsOf(databases, "chat", "buddies").flatMap(([pubkey, row]) => {
+    if (!PUBKEY.test(pubkey) || !isRecord(row)) return [];
+    const said = typeof row["screenName"] === "string" ? shownName(row["screenName"]) : "";
+    const name = `${said.slice(0, NAME_LENGTH) || "no name"} (${pubkey.slice(0, 8)}…)`;
+    return [{ pubkey, name, row }];
+  });
+}
+
+export const bringBuddies = (
+  buddies: readonly ArchivedBuddy[],
+  host: ServiceStorageHost,
+): Promise<number> =>
+  add(
+    host,
+    "chat",
+    "buddies",
+    buddies.map(({ pubkey, row }) => [pubkey, row]),
+  );

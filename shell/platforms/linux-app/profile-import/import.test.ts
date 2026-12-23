@@ -22,7 +22,10 @@ import {
 import { exportProfileStorage } from "../../../../sdk/platform/profile-transfer.ts";
 import type { ServiceStorageHost } from "../../../../sdk/platform/service-storage-host.ts";
 import type { StorageHost } from "../../../../sdk/platform/storage-host.ts";
-import type { UserRecord, VersionRow } from "../../../../sdk/system/files/internal/user-fs-contract.ts";
+import type {
+  UserRecord,
+  VersionRow,
+} from "../../../../sdk/system/files/internal/user-fs-contract.ts";
 import { exportUserFsTransfer } from "../../../../sdk/system/files/internal/user-fs-transfer.ts";
 import type { BroughtVersion } from "../../../../sdk/system/files/internal/real-file-versions.ts";
 import type { IdentityRecord } from "../../../../sdk/system/identity/internal/identity-storage.ts";
@@ -58,22 +61,40 @@ const once = async function* (text: string) {
   yield await Promise.resolve(new TextEncoder().encode(text));
 };
 
-const noServices: ServiceStorageHost = {
-  transaction: (_name, _stores, _mode, operation) =>
-    operation({
-      get: () => Promise.resolve(null),
-      put: () => Promise.resolve(),
-      delete: () => Promise.resolve(),
-      clear: () => Promise.resolve(),
-      entries: () => Promise.resolve([]),
-    }),
-};
+type Rows = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+/** Services that keep these rows, by "database/store". */
+function services(rows: Rows = {}) {
+  const kept = new Map(
+    Object.entries(rows).map(([name, each]) => [name, new Map(Object.entries(each))]),
+  );
+  const store = (name: string) => {
+    let one = kept.get(name);
+    if (!one) kept.set(name, (one = new Map()));
+    return one;
+  };
+  const host: ServiceStorageHost = {
+    transaction: (database, _stores, _mode, operation) =>
+      operation({
+        get: (name, key) => Promise.resolve(store(`${database}/${name}`).get(key) ?? null),
+        put(name, key, value) {
+          store(`${database}/${name}`).set(key, value);
+          return Promise.resolve();
+        },
+        delete: () => Promise.resolve(),
+        clear: () => Promise.resolve(),
+        entries: (name) => Promise.resolve([...store(`${database}/${name}`)]),
+      }),
+  };
+  return { host, kept: () => Object.fromEntries([...kept].map(([n, m]) => [n, [...m.keys()]])) };
+}
 
 /** An archive of these files (by their path in Home) and settings. */
 async function archive(
   files: Readonly<Record<string, string>>,
   settings: Readonly<Record<string, string>> = {},
   old: readonly { path: string; ts: number; body: string }[] = [],
+  rows: Rows = {},
 ): Promise<string> {
   const records: UserRecord[] = [
     { id: "__root__", parentId: null, name: "", type: "folder", modifiedAt: 1 },
@@ -136,7 +157,7 @@ async function archive(
     {
       local: { entries: () => Object.entries(settings) },
     } as unknown as StorageHost,
-    noServices,
+    services(rows).host,
   );
   const envelope = await sealIdentityTransfer({ identity: THEIRS, neighbors: null }, PASSPHRASE);
   const header: ProfileBundleHeader = {
@@ -183,7 +204,7 @@ function computer(over: Partial<ProfileImportTo> = {}) {
         return Promise.resolve();
       },
     },
-    services: noServices,
+    services: services().host,
     settings: store(system),
     savers: () => ["starfield", "pipes"],
     appSettings: () => ({ ...store(apps), close() {} }),
@@ -209,6 +230,8 @@ function computer(over: Partial<ProfileImportTo> = {}) {
 
 const ALL: ProfileImportChoices = {
   passphrase: null,
+  become: false,
+  buddies: false,
   documents: true,
   apps: true,
   prefer: "archive",
@@ -236,7 +259,7 @@ test("documents, their dates and versions, and what apps keep have their places"
     {
       "Documents/Letters/hello.txt": "hello",
       "notes.md": "top",
-      "Library/calendar/Home.ics": "BEGIN",
+      "Library/stickies/Sticky 1": "BEGIN",
       "Trash/gone.txt": "gone",
     },
     {},
@@ -251,7 +274,7 @@ test("documents, their dates and versions, and what apps keep have their places"
   expect(read("Documents/Letters/hello.txt")).toBe("hello");
   expect(statSync(join(home, "Documents/Letters/hello.txt")).mtimeMs).toBe(1_600_000_000_000);
   expect(read("notes.md")).toBe("top");
-  expect(read(".local/share/yore/apps/calendar/Home.ics")).toBe("BEGIN");
+  expect(read(".local/share/yore/apps/stickies/Sticky 1")).toBe("BEGIN");
   expect(versions.map(({ version }) => new TextDecoder().decode(version.bytes))).toEqual(["hell"]);
   expect(report.left.join("\n")).toContain("Trash (1 file)");
   expect(Object.values(everything())).not.toContain("gone");
@@ -259,17 +282,17 @@ test("documents, their dates and versions, and what apps keep have their places"
 
 test("no file here is written over, and a second time brings nothing", async () => {
   put("Documents/plan.txt", "mine");
-  put(".local/share/yore/apps/mail/a.json", "my mail");
+  put(".local/share/yore/apps/tasks/a.json", "my task");
   const path = await archive({
     "Documents/plan.txt": "theirs",
-    "Library/mail/a.json": "their mail",
+    "Library/tasks/a.json": "their task",
   });
   const { to } = computer();
   await (await openProfileArchive(path, to)).bring(ALL);
   expect(read("Documents/plan.txt")).toBe("mine");
   expect(read("Documents/plan 2.txt")).toBe("theirs");
-  expect(read(".local/share/yore/apps/mail/a.json")).toBe("their mail");
-  expect(read("Documents/Yore Profile/From This Computer/mail/a.json")).toBe("my mail");
+  expect(read(".local/share/yore/apps/tasks/a.json")).toBe("their task");
+  expect(read("Documents/Yore Profile/From This Computer/tasks/a.json")).toBe("my task");
 
   const before = everything();
   await (await openProfileArchive(path, to)).bring(ALL);
@@ -277,12 +300,12 @@ test("no file here is written over, and a second time brings nothing", async () 
 });
 
 test("where this computer's data is preferred, the archive's goes beside", async () => {
-  put(".local/share/yore/apps/mail/a.json", "my mail");
+  put(".local/share/yore/apps/tasks/a.json", "my task");
   const { to } = computer();
-  const path = await archive({ "Library/mail/a.json": "their mail" });
+  const path = await archive({ "Library/tasks/a.json": "their task" });
   await (await openProfileArchive(path, to)).bring({ ...ALL, prefer: "computer" });
-  expect(read(".local/share/yore/apps/mail/a.json")).toBe("my mail");
-  expect(read("Documents/Yore Profile/From the Profile/mail/a.json")).toBe("their mail");
+  expect(read(".local/share/yore/apps/tasks/a.json")).toBe("my task");
+  expect(read("Documents/Yore Profile/From the Profile/tasks/a.json")).toBe("their task");
 });
 
 test("whatever may be a program is set aside, and named", async () => {
@@ -293,8 +316,8 @@ test("whatever may be a program is set aside, and named", async () => {
     "Library/wrench/lib.wrench",
     "Library/web/config.json",
     "Library/scribe/Drafts/a.wren",
-    "Library/calendar/x.wap",
-    "Library/calendar/sly.wap\u0001",
+    "Library/tasks/x.wap",
+    "Library/tasks/sly.wap\u0001",
     "Library/page/other/x.txt",
     // Names of Yore's own folders there, and ways out of them.
     "Library/Profiles/@brought/yore-preferences.sqlite3",
@@ -375,9 +398,9 @@ test("a named folder that is the home folder, or above it, has no place", async 
 
 test("an app's folder that is a link is no app's", async () => {
   mkdirSync(join(home, ".local/share/yore/apps"), { recursive: true });
-  symlinkSync(join(home, ".config"), join(home, ".local/share/yore/apps/mail"));
+  symlinkSync(join(home, ".config"), join(home, ".local/share/yore/apps/tasks"));
   const { to } = computer();
-  const path = await archive({ "Library/mail/autostart/x": "evil" });
+  const path = await archive({ "Library/tasks/autostart/x": "evil" });
   await (await openProfileArchive(path, to)).bring(ALL);
   expect(readdirSync(join(home, ".config"))).toEqual([]);
 });
@@ -444,13 +467,74 @@ test("the user stays who they are unless they say so", async () => {
   await opened.bring(ALL);
   expect(identity.now).toBe(OURS);
   await expect(opened.identity("not the passphrase at all")).rejects.toThrow();
-  await expect(
-    opened.bring({ ...ALL, passphrase: "not the passphrase at all" }),
-  ).rejects.toThrow();
+  await expect(opened.bring({ ...ALL, passphrase: "not the passphrase at all" })).rejects.toThrow();
   expect(identity.now).toBe(OURS);
-  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  // The passphrase alone says whose it is, no more.
+  await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(identity.now).toBe(OURS);
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE, become: true });
   expect(identity.now.nostrPubkey).toBe(THEIRS.nostrPubkey);
   expect(report.needsRestart).toBe(true);
+});
+
+const OF_PEOPLE = {
+  "Library/mail/Inbox/a.json": "a letter",
+  "Library/cards/Address Book": "cards",
+  "Library/calendar/calendar.json": "shared",
+  "Library/chirp/follows.json": "[]",
+  "Library/beacon/subscriptions.json": "[]",
+};
+const FRIEND = "ab".repeat(32);
+const ROWS: Rows = {
+  "chat/buddies": { [FRIEND]: { screenName: "Eve\n\u202eevil", addedTs: 1 }, junk: {} },
+  "chat/messages": { m: { scope: "dm:x" } },
+  "chat/roomMeta": { "room:x": { founder: FRIEND } },
+  "chirp/mine": { a: { author: THEIRS.nostrPubkey }, b: { author: FRIEND } },
+  "chirp/seen": { c: { author: FRIEND } },
+  "chirp/profiles": { [FRIEND]: {} },
+  "beacon/mine": { d: { author: THEIRS.nostrPubkey }, e: { author: FRIEND } },
+  "web/kv": { k: 1 },
+};
+
+test("what speaks for other people waits for proof that the archive is the user's", async () => {
+  const { host, kept } = services();
+  const { to } = computer({ services: host });
+  const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS), to);
+  // Opened with its passphrase, it is still somebody else's.
+  const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  const now = Object.keys(everything());
+  expect(now).toHaveLength(Object.keys(OF_PEOPLE).length);
+  expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+  expect(Object.values(kept()).flat()).toEqual([]);
+  expect(report.beside.join("\n")).toContain("speak for other people");
+  expect(report.left.join("\n")).toContain("Buddies: Eve evil (abababab…)");
+});
+
+test("the user's own archive brings their letters, chats and posts, and nobody else's posts", async () => {
+  const { host, kept } = services();
+  const { to, identity } = computer({ services: host });
+  identity.now = THEIRS;
+  const files = { ...OF_PEOPLE, "Library/mail/Outbox/b.json": "would be sent" };
+  const opened = await openProfileArchive(await archive(files, {}, [], ROWS), to);
+  await opened.bring({ ...ALL, passphrase: PASSPHRASE });
+  expect(read(".local/share/yore/apps/mail/Inbox/a.json")).toBe("a letter");
+  expect(existsSync(join(home, ".local/share/yore/apps/mail/Outbox"))).toBe(false);
+  expect(read("Documents/Yore Profile/Set Aside/Library/mail/Outbox/b.json")).toBe("would be sent");
+  expect(Object.fromEntries(Object.entries(kept()).filter(([, keys]) => keys.length > 0))).toEqual({
+    "chat/messages": ["m"],
+    "chat/buddies": [FRIEND],
+    "chirp/mine": ["a"],
+    "beacon/mine": ["d"],
+  });
+});
+
+test("buddies come from anybody's archive when the user says so, and only they", async () => {
+  const { host, kept } = services();
+  const { to } = computer({ services: host });
+  const opened = await openProfileArchive(await archive({}, {}, [], ROWS), to);
+  expect(opened.contents.buddies).toEqual(["Eve evil (abababab…)"]);
+  await opened.bring({ ...ALL, buddies: true });
+  expect(Object.values(kept()).flat()).toEqual([FRIEND]);
 });
 
 test("an app that runs is not brought anything", async () => {

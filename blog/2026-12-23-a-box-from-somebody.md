@@ -52,7 +52,20 @@ followed.
 
 Once the question was "what could the sender want", the settings looked different
 too. Most are colors and column widths. One said where a system's disk is
-downloaded from. They are a list of what to take as well.
+downloaded from. Another could switch the screen lock off. They are a list of what
+to take as well.
+
+The last kind took longest to see, because it is only data. A row in the chat
+database says somebody is a buddy, and a buddy may see when the user is free. A
+folder of letters is what other people said. None of it runs, and all of it is a
+claim. So the archive has to show whose it is: its passphrase opens its keys, and
+they are the user's here or become so. Then the letters and chats go where they
+belong. Otherwise they are set aside, and the buddies are asked about by name.
+
+That made four rounds of findings with one sentence behind them, which now stands at
+the top of the code: an archive brings the user's own content and taste; whatever
+gives somebody rights, runs by itself, lowers a protection or speaks for another
+person does not come in unasked.
 
 ## Two of the same person
 

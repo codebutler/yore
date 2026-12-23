@@ -42,8 +42,12 @@ export class Tally {
   settings = 0;
   settingsLeft = 0;
   rows = 0;
-  /** How many files were set aside, by the folder they were in. */
+  /** How many files were set aside, by the folder they were in: what may be a
+   *  program, and what is only for the user's own profile to say. */
   readonly #aside = new Map<string, number>();
+  readonly #unproven = new Map<string, number>();
+  buddies = 0;
+  buddiesLeft: readonly string[] = [];
   /** Who the user became. */
   became: string | null = null;
 
@@ -53,8 +57,9 @@ export class Tally {
   app(name: string): void {
     this.#apps.set(name, (this.#apps.get(name) ?? 0) + 1);
   }
-  setAside(from: string): void {
-    this.#aside.set(from, (this.#aside.get(from) ?? 0) + 1);
+  setAside(from: string, unproven: boolean): void {
+    const to = unproven ? this.#unproven : this.#aside;
+    to.set(from, (to.get(from) ?? 0) + 1);
   }
   left(why: Unbrought): void {
     this.#left.set(why, (this.#left.get(why) ?? 0) + 1);
@@ -66,6 +71,8 @@ export class Tally {
   report(
     choices: ProfileImportChoices,
     about: {
+      /** The archive is proven to be the user's. */
+      readonly own: boolean;
       /** Where what there were two of is, as the user reads it. */
       readonly beside: string;
       /** The folders the browser had been let into. */
@@ -78,8 +85,7 @@ export class Tally {
     const beside: string[] = [];
     const left: string[] = [];
     if (this.became !== null) brought.push(`You are ${this.became} on this computer now.`);
-    else if (choices.passphrase !== null)
-      brought.push("You are the archive’s user here, as you were.");
+    else if (about.own) brought.push("You are the archive’s user here, as you were.");
     for (const [folder, count] of this.#documents)
       brought.push(`${some(count, "file")} in ${folder}.`);
     if (this.versions) brought.push(`${some(this.versions, "older version")} of files.`);
@@ -88,14 +94,23 @@ export class Tally {
       brought.push(`What apps kept: ${names.join(", ")}.`);
     }
     if (this.settings) brought.push(`${some(this.settings, "setting")}.`);
+    if (this.buddies) brought.push(`${some(this.buddies, "buddy", "buddies")} in Buzz.`);
     if (this.rows) brought.push(`${some(this.rows, "record")} of chats and posts.`);
     if (this.same)
       brought.push(`${some(this.same, "file")} ${isOrAre(this.same, "was", "were")} here already.`);
 
+    const list = (folders: ReadonlyMap<string, number>) => ({
+      files: [...folders.values()].reduce((all, one) => all + one, 0),
+      named: [...folders.keys()].slice(0, 8).join(", ") + (folders.size > 8 ? " and others" : ""),
+    });
+    if (this.#unproven.size) {
+      const { files, named } = list(this.#unproven);
+      beside.push(
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside: letters, contacts, calendars and lists speak for other people, and nothing showed that this profile is your own. Bring it again as its user, with the passphrase, to have them in their apps.`,
+      );
+    }
     if (this.#aside.size) {
-      const files = [...this.#aside.values()].reduce((all, one) => all + one, 0);
-      const folders = [...this.#aside.keys()];
-      const named = folders.slice(0, 8).join(", ") + (folders.length > 8 ? " and others" : "");
+      const { files, named } = list(this.#aside);
       beside.push(
         `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside, because ${isOrAre(files, "it", "they")} may be programs or scripts, or hidden settings of one. Nothing there starts by itself. Open or move only what you know.`,
       );
@@ -131,7 +146,14 @@ export class Tally {
     if (has("ndk-cache")) left.push("Posts kept for reading offline. Chirp gets them again.");
     if (!choices.documents) left.push("Your documents, as you chose.");
     if (!choices.apps) left.push("What apps kept, and the settings, as you chose.");
-    if (choices.passphrase === null) left.push("Who the profile’s user is. You are who you were.");
+    if (this.buddiesLeft.length)
+      left.push(
+        `Buddies: ${this.buddiesLeft.slice(0, 20).join(", ")}${this.buddiesLeft.length > 20 ? " and others" : ""}. Add those you know in Buzz.`,
+      );
+    if (!about.own) {
+      if (choices.apps) left.push("Chats and posts: they are its user’s.");
+      left.push("Who the profile’s user is. You are who you were.");
+    }
     const [first, ...more] = this.#failed;
     if (first !== undefined) {
       console.warn("[profile-import] not written:", this.#failed);

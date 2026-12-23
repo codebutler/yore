@@ -543,14 +543,20 @@ what there were two of, and what stays in the archive and why.
   given its real one in a step that fails when something has it; then it gets a
   number. Where an app's file differs, the user chose whose it goes on with, and the
   other goes to `Documents/Yore Profile <date>`. Brought twice, it brings nothing.
-- **An archive may be anybody's.** Only the folders of apps that hold data alone are
-  taken (`DATA_ONLY` in `places.ts`); scripts, droplets, installed apps, the site's
-  pages, emulators' software and hidden files are put in `Set Aside`, where nothing
-  starts them, and named. A place is judged by where it really is, links followed
-  (`settled.ts`). Anything hidden, at any depth, is set aside too. Of the settings only looks and taste
-  come (`settings.ts`), so none that says what is loaded or run, whom the computer
-  talks to, or that weakens a protection: of the screen saver only which ones play. A new app's folder or setting is set aside
-  or left until it is named there.
+- **The rule.** An archive brings the user's own content and taste. Whatever gives
+  somebody rights, runs by itself, lowers a protection or speaks for another person
+  does not come in unasked, since an archive may be anybody's. So everything is
+  named that is taken: the folders of apps that hold data alone (`DATA` in
+  `places.ts`), the settings and the rows of the services (`settings.ts`). Scripts,
+  droplets, installed apps, the site's pages, emulators' software, letters waiting to
+  be sent and anything hidden, at any depth, are put in `Set Aside`, where nothing
+  starts them, and named in the report. A place is judged by where it really is, links
+  followed (`settled.ts`). A new app's folder or setting is set aside or left until it
+  is judged by the rule and named there.
+- **Letters, contacts, calendars, chats and posts** are put in place only when the
+  archive is proven to be the user's: its passphrase opens keys that are this
+  computer's, or that the user takes on with it. Of posts only that key's own come;
+  others' are fetched again. Buddies of an unproven one are asked about, by name.
 - **Who the user is** changes only after a question of its own, with the passphrase
   of the export. What programs were allowed stays this computer's. The identity
   before is kept in `identity.sqlite3` (`earlier:<key>`), to be again. Programs that run keep the old one until Yore is restarted.

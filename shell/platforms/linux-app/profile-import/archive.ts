@@ -82,10 +82,15 @@ export async function readArchive(
       else if (event.kind === "section-start") {
         const { section } = event;
         const chunks = contentOf(events, progress);
-        if (section === "storage" && parts.storage) await parts.storage(await textOf(chunks, parts.most.storageBytes));
-        else if (section === "identity" && parts.identity) parts.identity(await textOf(chunks, IDENTITY_BYTES));
+        if (section === "storage" && parts.storage)
+          await parts.storage(await textOf(chunks, parts.most.storageBytes));
+        else if (section === "identity" && parts.identity)
+          parts.identity(await textOf(chunks, IDENTITY_BYTES));
         else if (section === "user-fs" && parts.file)
-          for await (const item of parseUserFsTransfer(chunks, { maxBlobBytes: parts.most.fileBytes })) await parts.file(item);
+          for await (const item of parseUserFsTransfer(chunks, {
+            maxBlobBytes: parts.most.fileBytes,
+          }))
+            await parts.file(item);
         else {
           let bytes = 0;
           for await (const chunk of chunks) bytes += chunk.length;

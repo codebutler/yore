@@ -105,7 +105,11 @@ export function createProfileImport(importer: ProfileImporter) {
       (!beThem.get() || owner.get() !== null),
   );
 
-  async function bring(): Promise<void> {
+  /** Whether the archive is proven to be the user's, or theirs to be. */
+  const isOwn = computed(() => owner.get() !== null && (beThem.get() || owner.get()?.isOurs));
+
+  /** `buddies`: take its buddies though nothing shows that it is the user's. */
+  async function bring(buddies: boolean): Promise<void> {
     if (!archive || !canBring.get()) return;
     error.set(null);
     stage.set("bringing");
@@ -113,7 +117,9 @@ export function createProfileImport(importer: ProfileImporter) {
       report.set(
         await archive.bring(
           {
-            passphrase: beThem.get() ? passphrase.get() : null,
+            passphrase: owner.get() ? passphrase.get() : null,
+            become: beThem.get(),
+            buddies,
             documents: documents.get(),
             apps: apps.get(),
             prefer: keepOurs.get() ? "computer" : "archive",
@@ -168,10 +174,12 @@ export function createProfileImport(importer: ProfileImporter) {
     checking,
     owner,
     canBring,
+    isOwn,
     /** A passphrase that is typed anew has opened nothing yet. */
     setPassphrase(value: string) {
       passphrase.set(value);
       owner.set(null);
+      beThem.set(false);
     },
     refresh,
     open,

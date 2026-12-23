@@ -54,7 +54,19 @@ export function buildProfileImportPanel(
       );
       if (!sure) return;
     }
-    await profile.bring();
+    await profile.bring(await askAboutBuddies());
+  }
+
+  /** A buddy may see more of the user than others do. */
+  async function askAboutBuddies(): Promise<boolean> {
+    const names = contents.get()?.buddies ?? [];
+    if (!profile.apps.get() || profile.isOwn.get() || !names.length) return false;
+    const shown = names.slice(0, 30).join("\n");
+    const more = names.length > 30 ? `\nand ${String(names.length - 30)} others` : "";
+    return confirmDialog(
+      `The profile names these as buddies, and nothing showed that it is your own:\n\n${shown}${more}\n\nA buddy may see when you are free. Make them yours?`,
+      { title: "Buddies", okLabel: "Add Them", cancelLabel: "Leave Them Out", parent: window },
+    );
   }
 
   const check = (state: typeof profile.documents, label: () => string) => {
@@ -80,8 +92,6 @@ export function buildProfileImportPanel(
   const identity = new Box()
     .flexCol()
     .gap(4)
-    .padL(20)
-    .bindVisible(profile.beThem)
     .child(
       new Box()
         .flexRow()
@@ -99,11 +109,12 @@ export function buildProfileImportPanel(
       line().bindText(
         computed(() => {
           const who = owner.get();
-          if (!who) return "Its keys are encrypted. Enter the passphrase to see whose they are.";
+          if (!who)
+            return "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
           const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
           return who.isOurs
             ? `${name}: that is who you are here already.`
-            : `${name}. Who you are now is kept below, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
+            : `${name}, and not who you are here. To have its letters, contacts and chats, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
         }),
       ),
     );
@@ -127,23 +138,25 @@ export function buildProfileImportPanel(
           ),
         ),
     )
-    .child(check(profile.beThem, () => "Be the user it belongs to"))
     .child(identity)
+    .child(
+      check(profile.beThem, () => "Be its user on this computer").bindVisible(
+        computed(() => owner.get() !== null && !owner.get()?.isOurs),
+      ),
+    )
     .child(
       hint(
         "Nothing of yours is replaced. A document of the same name gets a number, and where an app’s files differ, the ones not used go into a folder in your documents. So does what may be a program: nothing from a profile starts by itself.",
       ),
     )
     .child(
-      new Box()
-        .flexRow()
-        .child(
-          new Button()
-            .tint()
-            .text("Bring It")
-            .bindEnabled(profile.canBring)
-            .onClick(() => void bring()),
-        ),
+      new Box().flexRow().child(
+        new Button()
+          .tint()
+          .text("Bring It")
+          .bindEnabled(profile.canBring)
+          .onClick(() => void bring()),
+      ),
     );
 
   const section = (title: string, lines: () => readonly string[]) =>
@@ -168,7 +181,7 @@ export function buildProfileImportPanel(
     .padX(10)
     .bindVisible(computed(() => stage.get() === "done"))
     .child(section("Brought", () => report.get()?.brought ?? []))
-    .child(section("Two of the Same Name", () => report.get()?.beside ?? []))
+    .child(section("Put Beside", () => report.get()?.beside ?? []))
     .child(section("Not Brought", () => report.get()?.left ?? []))
     .child(
       new Box()
@@ -233,9 +246,7 @@ export function buildProfileImportPanel(
         .child(
           new Button()
             .text("Choose a Profile…")
-            .bindEnabled(
-              computed(() => stage.get() !== "reading" && stage.get() !== "bringing"),
-            )
+            .bindEnabled(computed(() => stage.get() !== "reading" && stage.get() !== "bringing"))
             .onClick(() => void choose()),
         ),
     )

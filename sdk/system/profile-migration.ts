@@ -80,12 +80,20 @@ export interface ProfileArchiveContents {
   };
   readonly apps: { readonly files: number; readonly bytes: number };
   readonly settings: number;
+  /** Whom it calls buddies, as they are shown. */
+  readonly buddies: readonly string[];
 }
 
 export interface ProfileImportChoices {
-  /** The passphrase of the archive's keys, to be who they belong to; null to
-   *  stay who the user is. */
+  /** The passphrase of the archive's keys: it shows that the archive is the
+   *  user's own, if they are its user here or become it. Without it nothing
+   *  comes that speaks for other people (letters, contacts, chats). */
   readonly passphrase: string | null;
+  /** Be who its keys belong to, on this computer. */
+  readonly become: boolean;
+  /** Take its buddies though nothing shows that it is the user's: they were
+   *  shown the names, and said so. */
+  readonly buddies: boolean;
   readonly documents: boolean;
   /** What apps keep, and the settings. */
   readonly apps: boolean;

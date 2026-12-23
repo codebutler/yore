@@ -2,9 +2,13 @@
 // Home, the apps' data and the Trash were one tree of Yore's; here they are the
 // user's own folders, some of which other programs read.
 //
-// An archive may be anybody's: whoever sends one chose every name in it. So
-// only what is known to be read as data goes where an app reads it, and all
-// else is set aside, in a folder nothing starts anything from.
+// The rule for all of it: an archive brings the user's own content and taste.
+// Whatever gives somebody rights, runs by itself, lowers a protection or speaks
+// for another person does not come in unasked. An archive is a file, and a file
+// may be anybody's: whoever sent it chose every name, date and word in it.
+//
+// So only what is known to be the user's own data goes where an app reads it,
+// and all else is set aside, in a folder nothing starts anything from.
 
 /** One item of the archive's tree. */
 export interface ArchivedItem {
@@ -27,15 +31,29 @@ export interface RealPlaces {
 
 /** Why something stays in the archive. */
 export type Unbrought =
-  "trash" | "packages" | "machines" | "desktop" | "network" | "sync" | "browsing" | "links";
+  | "trash"
+  | "packages"
+  | "machines"
+  | "desktop"
+  | "network"
+  | "sync"
+  | "browsing"
+  | "links";
 
 export type Place =
   | { readonly kind: "document"; readonly path: string }
   /** `rest`: the path in the app's folder. */
   | { readonly kind: "app"; readonly app: string; readonly rest: string; readonly path: string }
   /** Set aside. `from`: the folder of the archive it was in; `apps`: it comes
-   *  with what apps keep, not with the documents. */
-  | { readonly kind: "aside"; readonly from: string; readonly apps: boolean; readonly path: string }
+   *  with what apps keep, not with the documents; `unproven`: it would have its
+   *  place if the archive were known to be the user's. */
+  | {
+      readonly kind: "aside";
+      readonly from: string;
+      readonly apps: boolean;
+      readonly unproven: boolean;
+      readonly path: string;
+    }
   | { readonly kind: "left"; readonly why: Unbrought };
 
 /** Data folders that say what is true of the other computer only, or that can
@@ -57,26 +75,36 @@ const LEFT: ReadonlyMap<string, Unbrought> = new Map([
   ["gecko", "browsing"],
 ]);
 
-/** The apps whose folders hold data only, and in them the folders that do
- *  (absent: all of it). An app that keeps scripts, programs or pages with
- *  programs in them (Buzz, Scribe, Slide, Wrench, the site's settings, the
+interface AppData {
+  /** The folders of it that hold data only (absent: all of it does). */
+  readonly folders?: readonly string[];
+  /** It holds what others said, or says whom the user knows and listens to: it
+   *  is put in place only from an archive that is proven to be the user's. */
+  readonly ofPeople?: true;
+}
+
+/** The apps whose folders hold data. One that keeps scripts, programs or pages
+ *  with programs in them (Buzz, Scribe, Slide, Wrench, the site's settings, the
  *  emulators) is not here, nor may one be added that starts any by itself. */
-const DATA_ONLY: ReadonlyMap<string, readonly string[] | null> = new Map([
-  ["beacon", null],
-  ["calendar", null],
-  ["cards", null],
-  ["chirp", null],
-  ["classicube", null],
-  ["doom", null],
-  ["mail", null],
-  ["stickies", null],
-  ["tasks", null],
-  ["brush", ["Drafts"]],
-  ["burst", ["Drafts"]],
-  ["groove", ["Drafts"]],
-  ["page", ["Drafts"]],
-  ["sheet", ["Drafts"]],
-  ["text", ["Drafts"]],
+const DATA: ReadonlyMap<string, AppData> = new Map<string, AppData>([
+  ["classicube", {}],
+  ["doom", {}],
+  ["stickies", {}],
+  ["tasks", {}],
+  ["brush", { folders: ["Drafts"] }],
+  ["burst", { folders: ["Drafts"] }],
+  ["groove", { folders: ["Drafts"] }],
+  ["page", { folders: ["Drafts"] }],
+  ["sheet", { folders: ["Drafts"] }],
+  ["text", { folders: ["Drafts"] }],
+  // The feeds followed, which it fetches.
+  ["beacon", { ofPeople: true }],
+  // Calendars shared with others and subscribed to, and their invitations.
+  ["calendar", { ofPeople: true }],
+  ["cards", { ofPeople: true }],
+  ["chirp", { ofPeople: true }],
+  // Not the Outbox: what is in it is sent.
+  ["mail", { folders: ["Inbox", "Sent", "Drafts"], ofPeople: true }],
 ]);
 
 /** Files that are programs, wherever they are. */
@@ -110,7 +138,9 @@ const NAME_BYTES = 240;
 /** A name a real folder can have: never a path, never none. */
 export function realName(name: string, mime = ""): string {
   let clean = [...name]
-    .map((char) => (char === "/" || char === "\0" ? "-" : char < " " || char === "\u007f" ? " " : char))
+    .map((char) =>
+      char === "/" || char === "\0" ? "-" : char < " " || char === "\u007f" ? " " : char,
+    )
     .join("")
     .trim();
   if (clean === "" || clean === "." || clean === "..") clean = "Untitled";
@@ -139,17 +169,25 @@ function trailOf(items: ReadonlyMap<string, ArchivedItem>, item: ArchivedItem): 
 }
 
 /** What is set aside of `trail`. */
-const aside = (trail: readonly string[], places: RealPlaces, apps: boolean): Place => ({
+const aside = (
+  trail: readonly string[],
+  places: RealPlaces,
+  apps: boolean,
+  unproven = false,
+): Place => ({
   kind: "aside",
+  unproven,
   from: trail.slice(0, -1).slice(0, 3).join("/") || "Home",
   apps,
   path: [places.beside, "Set Aside", ...trail].join("/"),
 });
 
+/** Where `item` goes. `own`: the archive is proven to be the user's. */
 export function placeOf(
   item: ArchivedItem,
   items: ReadonlyMap<string, ArchivedItem>,
   places: RealPlaces,
+  own: boolean,
 ): Place {
   const trail = trailOf(items, item);
   if (!trail) return { kind: "left", why: "trash" };
@@ -169,14 +207,15 @@ export function placeOf(
     if (app === undefined || inApp.length === 0) return aside(trail, places, true);
     const why = LEFT.get(app);
     if (why) return { kind: "left", why };
-    const data = DATA_ONLY.get(app);
+    const data = DATA.get(app);
     if (
+      !data ||
       isHidden ||
-      data === undefined ||
-      (data !== null && !data.includes(inApp[0] ?? "")) ||
+      (data.folders && !data.folders.includes(inApp[0] ?? "")) ||
       PROGRAMS.test(name)
     )
       return aside(trail, places, true);
+    if (data.ofPeople && !own) return aside(trail, places, true, true);
     const rest = inApp.join("/");
     return { kind: "app", app, rest, path: `${places.appData(app)}/${rest}` };
   }
@@ -198,7 +237,7 @@ export function withRealPaths(value: string, places: RealPlaces): string {
     if (path === "/Home") return places.home;
     if (!path.startsWith("/Home/")) return path;
     const [first = "", ...rest] = path.slice("/Home/".length).split("/");
-    if (first === "Library" && rest[0] && DATA_ONLY.has(rest[0]))
+    if (first === "Library" && rest[0] && DATA.has(rest[0]))
       return [places.appData(rest[0]), ...rest.slice(1)].join("/");
     return [places.folders[first] ?? `${places.home}/${first}`, ...rest].join("/");
   };

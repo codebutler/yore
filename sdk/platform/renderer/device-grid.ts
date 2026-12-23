@@ -16,6 +16,10 @@ export interface DeviceGrid {
 /** A float's error, in pixels of the screen. */
 const NEAR = 1e-3;
 
+/** `value`, `scale` screen pixels to a pixel, at the nearest pixel's edge. */
+export const nearestPixel = (value: number, scale: number): number =>
+  Number.isInteger(scale) ? value : Math.round(value * scale + NEAR) / scale;
+
 /** The grid of `scale` screen pixels to a pixel, with the canvas's corner at
  *  `x`, `y` on the screen. */
 export function deviceGrid(scale: number, x: number, y: number): DeviceGrid {

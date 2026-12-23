@@ -1743,8 +1743,19 @@ export class SkiaPainter {
                     : Math.min(scaleX, scaleY, fit === "scale-down" ? 1 : Infinity);
               scaleX = scaleY = scale;
             }
-            const left = content.left + (content.width - width * scaleX) / 2;
-            const top = content.top + (content.height - height * scaleY) / 2;
+            // A canvas drawn at the size of its box on the screen is shown pixel
+            // for pixel, beginning at the nearest one.
+            const grid = node.kind === "canvas" && fit === "fill" ? this.#grid(canvas) : null;
+            const pixel = 1 / this.rasterScale();
+            const exact =
+              grid &&
+              Math.abs(content.width - width * pixel) < pixel &&
+              Math.abs(content.height - height * pixel) < pixel
+                ? grid.rect(content)
+                : null;
+            if (exact) scaleX = scaleY = pixel;
+            const left = exact?.left ?? content.left + (content.width - width * scaleX) / 2;
+            const top = exact?.top ?? content.top + (content.height - height * scaleY) / 2;
             const destRight = left + width * scaleX;
             const destBottom = top + height * scaleY;
             const filter = rasterGlyph?.blueprint
@@ -1782,10 +1793,11 @@ export class SkiaPainter {
             const bias = nearest ? NEAREST_SAMPLE_BIAS : 0;
             const needsClip =
               shadow !== null ||
-              left < content.left ||
-              top < content.top ||
-              destRight > content.right ||
-              destBottom > content.bottom;
+              (exact === null &&
+                (left < content.left ||
+                  top < content.top ||
+                  destRight > content.right ||
+                  destBottom > content.bottom));
             if (needsClip) canvas.save();
             try {
               if (needsClip) canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);

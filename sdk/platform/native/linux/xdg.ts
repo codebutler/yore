@@ -15,8 +15,6 @@ export interface XdgFolders {
   readonly data: string;
   /** `$XDG_DATA_DIRS`, most important first. */
   readonly dataDirs: readonly string[];
-  /** `$XDG_CACHE_HOME` (`~/.cache`). */
-  readonly cache: string;
   /** `$XDG_RUNTIME_DIR`, or null outside a session. */
   readonly runtime: string | null;
   /** The user's own folders. */
@@ -74,7 +72,6 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
     cache: absolute(environment["XDG_CACHE_HOME"]) ?? join(home, ".cache"),
     data: absolute(environment["XDG_DATA_HOME"]) ?? join(home, ".local/share"),
     dataDirs: dataDirs.length ? dataDirs : ["/usr/local/share", "/usr/share"],
-    cache: absolute(environment["XDG_CACHE_HOME"]) ?? join(home, ".cache"),
     runtime: absolute(environment["XDG_RUNTIME_DIR"]),
     user: {
       desktop: named["DESKTOP"] ?? join(home, "Desktop"),

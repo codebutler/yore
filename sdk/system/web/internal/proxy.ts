@@ -45,7 +45,7 @@ import {
   isSameLocalOrigin,
   matchLocalFileHost,
 } from "./local-gateway-host.ts";
-import { answerLocalFile, answerPeerPage, postFields, type PeerPages } from "./answers.ts";
+import { answerLocalFile, answerPeerPage, type PeerPages } from "./answers.ts";
 import { askForSite, shownAddress } from "./ask.ts";
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";

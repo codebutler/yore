@@ -2,13 +2,15 @@
 //! copied, and what the desktop copied for programs to paste. Programs give
 //! theirs to each other without it.
 
+use std::ffi::c_int;
 use std::fs::File;
-use std::io::Write;
-use std::os::fd::{FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use std::io::{ErrorKind, Write};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use smithay::input::Seat;
 use smithay::reexports::wayland_server::Resource;
@@ -36,16 +38,72 @@ pub struct Clipboard {
 /// A program left: what it had copied may have gone with it.
 pub static SOMEONE_LEFT: AtomicBool = AtomicBool::new(false);
 
+/// How much is being given now: a thread each.
+static GIVING: AtomicUsize = AtomicUsize::new(0);
+/// With more than this many, one whose reader takes nothing for `PATIENCE` is
+/// given up: a program that asks and does not read has no thread for good.
+const CROWD: usize = 16;
+/// More than this many are never given at once.
+const MOST: usize = 128;
+const PATIENCE: Duration = Duration::from_secs(10);
+
 /// Gives `data` to whoever reads `fd`, however slowly.
-fn give(data: Arc<[u8]>, fd: OwnedFd) {
+pub(super) fn give(data: Arc<[u8]>, fd: OwnedFd) {
+    let giving = Giving::start();
+    if GIVING.load(Ordering::Relaxed) > MOST {
+        eprintln!("[wayland] too many programs are reading what they asked for");
+        return;
+    }
     let writing = thread::Builder::new()
         .name("yore-clipboard".into())
         .spawn(move || {
-            // The reader may have had enough.
-            let _ = File::from(fd).write_all(&data);
+            let _giving = giving;
+            let mut file = File::from(fd);
+            // As much as a pipe that takes anything takes without waiting.
+            for part in data.chunks(libc::PIPE_BUF) {
+                // The reader may have had enough.
+                if !awaits(&file, PATIENCE) || file.write_all(part).is_err() {
+                    return;
+                }
+            }
         });
     if let Err(error) = writing {
-        eprintln!("[wayland] the clipboard was not given: {error}");
+        eprintln!("[wayland] what a program asked for was not given: {error}");
+    }
+}
+
+/// Waits until `file` takes more; no after `patience` in a crowd.
+fn awaits(file: &File, patience: Duration) -> bool {
+    let patience = c_int::try_from(patience.as_millis()).unwrap_or(c_int::MAX);
+    let mut ready = libc::pollfd {
+        fd: file.as_raw_fd(),
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    loop {
+        match unsafe { libc::poll(&raw mut ready, 1, patience) } {
+            0 if GIVING.load(Ordering::Relaxed) > CROWD => return false,
+            0 => {}
+            -1 if std::io::Error::last_os_error().kind() == ErrorKind::Interrupted => {}
+            // One that takes nothing any more says so when it is written to.
+            _ => return true,
+        }
+    }
+}
+
+/// Counted in `GIVING` until it is dropped.
+struct Giving;
+
+impl Giving {
+    fn start() -> Self {
+        GIVING.fetch_add(1, Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for Giving {
+    fn drop(&mut self) {
+        GIVING.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -185,5 +243,44 @@ impl SelectionHandler for State {
         {
             give(data.clone(), fd);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    fn pipe() -> (File, OwnedFd) {
+        let mut ends = [0; 2];
+        assert_eq!(
+            unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) },
+            0
+        );
+        let [from, to] = ends.map(|end| unsafe { OwnedFd::from_raw_fd(end) });
+        (from.into(), to)
+    }
+
+    #[test]
+    fn who_does_not_read_what_they_ask_for_is_given_up() {
+        // More than a pipe holds.
+        let data: Arc<[u8]> = vec![7; 1 << 20].into();
+        let mut readers = Vec::new();
+        for _ in 0..MOST + 20 {
+            let (from, to) = pipe();
+            give(data.clone(), to);
+            readers.push(from);
+        }
+        assert_eq!(GIVING.load(Ordering::Relaxed), MOST);
+        // One of them that reads after all has everything.
+        let mut heard = Vec::new();
+        readers[0].read_to_end(&mut heard).unwrap();
+        assert_eq!(heard.len(), data.len());
+        // In a crowd the wait has an end; the pipe is full by now.
+        let (_from, to) = pipe();
+        let full = File::from(to);
+        unsafe { libc::fcntl(full.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
+        while (&full).write(&data).is_ok() {}
+        assert!(!awaits(&full, Duration::from_millis(1)));
     }
 }

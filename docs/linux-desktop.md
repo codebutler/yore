@@ -227,6 +227,17 @@ outputs, inputs, the programs that play, and the balance, which every change of
 the volume keeps. The taskbar's volume is that of the output in use, and its
 menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
 
+**Files that may never answer** (`near-files.ts`). A server that is gone, or a
+program that serves files and hangs, keeps whoever asks for a file there waiting
+in the kernel. The desktop never waits so on its own thread: where another
+program names a file (an icon, a launcher, a program's folder), it first looks at
+which file system it is on. An icon that is far, as an AppImage's own is, is read
+aside within two seconds (`named-icons.ts`), and one that did not come is not
+asked for again until its program starts anew. `yore-launch` gives every program
+64 file threads, for Bun has as many as there are processors, and that many files
+that hang would stop all others. A window whose picture memory is a file on such
+a mount can still hold the desktop up; ordinary programs use memory files.
+
 **The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
 has something to say: Do Not Disturb is on, there are two keyboard layouts or
 more, a program listens to a microphone or uses a camera (it is named). Its menu

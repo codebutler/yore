@@ -130,7 +130,7 @@ export class ComputerNames {
     let byPeer = 0;
     // In the order they were first held.
     for (const [other, held] of this.#holders) {
-      if (held.peerId !== peerId) continue;
+      if (held.peerId !== peerId || now - held.seen > LONG_GONE_MS) continue;
       byPeer++;
       if (held.pubkey === pubkey) oldest ??= other;
     }

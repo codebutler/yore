@@ -211,7 +211,8 @@ screens is left alone.
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
 desktop types by the layouts the user chose, or by the login's
 (`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
-text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+text console's; the login screen starts with those two as well,
+`session/login-keyboard`) until they choose; Ctrl+Alt+Space goes to the next, and so does
 an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
 programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by

@@ -149,6 +149,24 @@ esac`,
     expect(pc.login()).toEqual(["text", 0]);
   });
 
+  test("a password is typed as on the text console, until another keyboard is chosen", () => {
+    const pc = computer({
+      turns: [`printf 'fr\\n\\n' > "$2/keyboard"; ${starts}`, starts],
+    });
+    const file = (name: string, says: string) => {
+      writeFileSync(join(pc.home, name), says);
+      return join(pc.home, name);
+    };
+    const files = {
+      YORE_LOGIN_KEYBOARD: join(import.meta.dir, "session/login-keyboard"),
+      YORE_XKB_CONF: join(pc.home, "none"),
+      YORE_VCONSOLE: file("vconsole.conf", "KEYMAP=sg\n"),
+      YORE_KEYMAPS: file("map", "sg\tch\tpc105\tde_nodeadkeys\tterminate:x\tde-CH\n"),
+    };
+    expect(pc.login(files)).toEqual(["screen --login ch/de_nodeadkeys", 0]);
+    expect(pc.login(files)).toEqual(["screen --login fr/", 0]);
+  });
+
   test("the keyboard chosen last is taken over, and not again after a fault", () => {
     const pc = computer({
       turns: [

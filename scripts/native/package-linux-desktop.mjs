@@ -134,6 +134,7 @@ export function treeProblems(root) {
   for (const part of [
     "usr/bin/yore-session",
     "usr/bin/yore-greeter",
+    "usr/lib/yore/login-keyboard",
     "usr/bin/yore-compositor",
     "usr/bin/yore-netd",
     "usr/lib/yore/bun",

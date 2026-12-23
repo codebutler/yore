@@ -69,19 +69,20 @@ case $faults in '' | *[!0-9]*) faults=0 ;; esac
 [ "$faults" -lt 2 ] || text_login
 command -v yore-compositor >/dev/null || text_login
 
-# The keyboard of the computer (localectl), or the one chosen here. What the
-# file says goes to the login screen as it is, so it may only be names.
+# The keyboard of the computer, or the one chosen here. What the file of that
+# says goes to the login screen as it is, so it may only be names.
 keyboard() {
-  layout="" variant="" conf=/etc/X11/xorg.conf.d/00-keyboard.conf
+  layout="" variant=""
   unset XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
   if [ -r "$run/keyboard" ]; then
     { read -r layout; read -r variant; } <"$run/keyboard"
     case $layout$variant in *[!A-Za-z0-9_,-]*) layout="" variant="" ;; esac
   fi
-  if [ -r "$conf" ]; then
-    option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" "$conf" | tail -1; }
-    [ -n "$layout" ] || layout=$(option XkbLayout) variant=$(option XkbVariant)
-    XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
+  computers=$("${YORE_LOGIN_KEYBOARD:-/usr/lib/yore/login-keyboard}" 2>/dev/null)
+  line() { printf '%s\n' "$computers" | sed -n "$1p"; }
+  if [ -n "$computers" ]; then
+    [ -n "$layout" ] || layout=$(line 1) variant=$(line 2)
+    XKB_DEFAULT_MODEL=$(line 3) XKB_DEFAULT_OPTIONS=$(line 4)
     export XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
   fi
   [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"

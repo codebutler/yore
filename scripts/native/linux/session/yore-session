@@ -17,27 +17,15 @@ if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null;
   exec dbus-run-session -- "$0" "$@"
 fi
 
-# The keyboard layout of the system (localectl), unless the user set one.
-if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/X11/xorg.conf.d/00-keyboard.conf ]; then
-  option() { sed -n "s/^[[:space:]]*Option[[:space:]]*\"$1\"[[:space:]]*\"\(.*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf | tail -1; }
-  XKB_DEFAULT_LAYOUT=$(option XkbLayout) XKB_DEFAULT_VARIANT=$(option XkbVariant)
-  XKB_DEFAULT_MODEL=$(option XkbModel) XKB_DEFAULT_OPTIONS=$(option XkbOptions)
-  export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
-fi
-# Else the text console's, by systemd's own table: a login in text was typed by it.
-console="${YORE_VCONSOLE:-/etc/vconsole.conf}" maps="${YORE_KEYMAPS:-/usr/share/systemd/kbd-model-map}"
-if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r "$console" ]; then
-  value() { sed -n "s/^[[:space:]]*$1=[\"']\{0,1\}\([A-Za-z0-9_,.-]*\).*/\1/p" "$console" | tail -1; }
-  layout=$(value XKBLAYOUT) variant=$(value XKBVARIANT)
-  if [ -z "$layout" ] && [ -r "$maps" ]; then
-    # Its columns: the console's name, then the layout, model and variant.
-    while read -r name mapped _ of _; do
-      [ "$name" = "$(value KEYMAP)" ] || continue
-      layout=$mapped variant=${of#-}
-      break
-    done <"$maps"
+# The keyboard of the computer, unless the user or the login screen set one.
+if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+  keyboard=$("${YORE_LOGIN_KEYBOARD:-/usr/lib/yore/login-keyboard}" 2>/dev/null)
+  line() { printf '%s\n' "$keyboard" | sed -n "$1p"; }
+  if [ -n "$keyboard" ]; then
+    XKB_DEFAULT_LAYOUT=$(line 1) XKB_DEFAULT_VARIANT=$(line 2)
+    XKB_DEFAULT_MODEL=$(line 3) XKB_DEFAULT_OPTIONS=$(line 4)
+    export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
   fi
-  [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"
 fi
 
 state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"

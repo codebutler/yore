@@ -192,6 +192,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
     for (const [name, to] of [
       ["yore-session", "bin/yore-session"],
       ["yore-greeter", "bin/yore-greeter"],
+      ["login-keyboard", "lib/yore/login-keyboard"],
       ["yore-login-screen", "bin/yore-login-screen"],
       ["greetd-options", "lib/yore/greetd/greetd-options"],
       ["greetd.conf", "lib/yore/greetd/greetd.conf"],

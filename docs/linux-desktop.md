@@ -553,7 +553,14 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   too, on ports 445 and 139, with the names and announcements old Windows looks for
   (137 and 138), so it is in their Network Neighborhood.
 
-**Others may change it** at a folder lets both change what is in it; without it they
+- **Old Macs** know neither: a small Mac in Machines finds the folders shared with
+  machines in its Chooser, under AppleShare (`shell/platforms/linux-share/old-macs.ts`).
+  That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
+  app with a port on `yore-machines` of its own, and only while such a Mac runs. A
+  file's resource fork, type and creator are in `._<name>` beside it, as macOS
+  writes them.
+
+**Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot
 are hidden files for the network and not there for machines.
 
@@ -569,7 +576,9 @@ A firewall has to let it through: with firewalld, `firewall-cmd --add-service=sa
 in the network's zone, and in `nm-shared` for machines. Not there: notice of changes
 (an open Explorer window shows them after F5), waiting for a lock, encryption with
 SMB 3.0, and being found by itself in Windows' Network or the Finder's sidebar
-(type `\\<address>` or `smb://<address>`).
+(type `\\<address>` or `smb://<address>`). For old Macs: Finder comments and icons
+are kept only while the server runs, a Mac's own shared folders are not in Filer,
+and a Mac in QEMU finds none.
 
 ### Older versions of files
 
@@ -958,8 +967,7 @@ they saved with what was typed.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.
-- Machines: sharing files with Macs over their network (put them on a disc
-  instead). Systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
+- Machines: systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
   Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside

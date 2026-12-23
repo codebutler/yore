@@ -111,6 +111,7 @@ export function opName(op: number): string {
 /** AFP result codes a volume reply may carry as its status. */
 export const AFP = {
   accessDenied: -5000,
+  cantMove: -5005,
   dirNotEmpty: -5007,
   diskFull: -5008,
   itemNotFound: -5012,

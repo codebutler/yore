@@ -143,8 +143,8 @@ export function networkFolders(sharing: FolderSharing, computerName: () => strin
     .child(
       row("Machines on this computer", "machines", () =>
         state.get().machines
-          ? "While one runs. They need no password; old Windows finds it in its network."
-          : "The ones Machines runs, old Windows too, without a password.",
+          ? "Without a password. Old Windows finds it in its network; old Macs see it in the Chooser, only while one of them runs in Machines."
+          : "The ones Machines runs, old Windows and old Macs too, without a password.",
       ),
     )
     .child(

@@ -316,15 +316,15 @@ export function printPortal(
               const said = known?.app === text(app) ? known : null;
               if (said) answers.delete(token);
               const name = said?.name ?? nameOf(app);
-              const document = file === undefined ? null : givenDocument(file);
+              const handed = file === undefined ? null : givenDocument(file);
               let over = () => {};
               // Once the user has said yes it is printed, also when its program
               // takes the request back, or ends.
               let isAgreed = said !== null;
               try {
-                if (!document) throw new Error("The program gave no file to print.");
+                if (!handed) throw new Error("The program gave no file to print.");
                 over = opened();
-                await within(document.start());
+                await within(handed.start());
                 const answer =
                   said ??
                   (await options.ask(
@@ -335,7 +335,7 @@ export function printPortal(
                 if (!answer) return [CANCELLED, NOTHING];
                 isAgreed = true;
                 await inTurn(async () => {
-                  const pdf = await within(document.read());
+                  const pdf = await within(handed.read());
                   await carryOut(pdf, name, answer, {
                     made: said !== null,
                     isNew: said?.isNew ?? false,
@@ -348,7 +348,7 @@ export function printPortal(
                 options.failed(name, error instanceof Error ? error.message : String(error));
                 return [FAILED, NOTHING];
               } finally {
-                document?.close(over);
+                handed?.close(over);
               }
             });
           },

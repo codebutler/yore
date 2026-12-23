@@ -79,15 +79,21 @@ export interface MacCommand {
 
 /** What no Mac program sees of the user's files, by where it really is: Yore's
  *  folders (`library`), and the hidden files of the home folder with what they
- *  are links to. A place of the system's behind one stays: everybody may read
- *  it, and the engine needs it. */
-export async function privatePlaces(home: string, library: readonly string[]): Promise<string[]> {
+ *  are links to. What stays is a place of the system's behind one, which
+ *  everybody may read, and the session's sockets (`runtime`): the engine needs
+ *  both. */
+export async function privatePlaces(
+  home: string,
+  library: readonly string[],
+  runtime: string,
+): Promise<string[]> {
   const names = (await readdir(home)).filter((name) => name.startsWith("."));
   const hidden = await Promise.all(
     names.map(async (name) => {
       const path = await realpath(join(home, name)).catch(() => null);
       // A link to all of the home folder hides itself and no more.
-      if (path === null || isIn(path, home)) return [];
+      if (path === null || isIn(path, home) || isIn(path, runtime)) return [];
+      if (isIn(home, path)) return [path];
       return (await stat(path)).uid === process.getuid?.() ? [path] : [];
     }),
   );

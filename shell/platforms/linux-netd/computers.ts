@@ -10,6 +10,9 @@ import type { RemoteHost } from "../../../sdk/net/remote-desktop.ts";
 import { on } from "../../../sdk/system/bus.ts";
 import { getIdentitySync } from "../../../sdk/system/neighbors/identity.ts";
 import * as neighbors from "../../../sdk/system/neighbors/internal/lobby.ts";
+import { takenFor } from "../../../sdk/system/neighbors/internal/peer-names.ts";
+import { access as desktopAccess } from "../../../sdk/system/remote-desktop/internal/config.ts";
+import { access as shellAccess } from "../../../sdk/system/shell-server/internal/access.ts";
 import * as shells from "../../../sdk/system/shell-server/internal/lobby.ts";
 import * as sites from "../../../sdk/system/web/internal/lobby.ts";
 import { getLastError, networkState } from "../../../sdk/system/yorenet.ts";
@@ -30,10 +33,13 @@ export interface Rosters {
   readonly shells: readonly Said[];
   /** Those that are there and did not prove it, and why. */
   readonly unusable: readonly (Said & { readonly why: string })[];
+  /** Whom the user always lets in. */
+  readonly known: readonly Said[];
 }
 
 /** One entry for each key. Only what a proven computer offers is offered. */
 export function computersOf(root: string, rosters: Rosters): FoundComputer[] {
+  const known = rosters.known.map(({ pubkey, name }) => ({ pubkey, hostname: name }));
   const found = new Map<string, { -readonly [Key in keyof FoundComputer]: FoundComputer[Key] }>();
   const at = ({ pubkey, name }: Said) => {
     let each = found.get(pubkey);
@@ -41,6 +47,8 @@ export function computersOf(root: string, rosters: Rosters): FoundComputer[] {
       each = {
         id: pubkey,
         name: name || pubkey.slice(0, 12),
+        known: known.some((other) => other.pubkey === pubkey),
+        poses: takenFor(name, pubkey, known)?.hostname ?? null,
         folder: null,
         web: false,
         screen: false,
@@ -90,6 +98,7 @@ export function startComputersService(
           ...said(each),
           why: UNPROVEN[each.standing].label,
         })),
+        known: [...desktopAccess.state.get().trusted, ...shellAccess.state.get().trusted],
       }),
     };
   };
@@ -135,11 +144,13 @@ export function startComputersService(
       },
     );
   };
-  const served = serveOnBus<ComputersState>(bus, COMPUTERS_SERVICE, { read, calls: { look } });
+  const served = serveOnBus(bus, COMPUTERS_SERVICE, { read, calls: { look } });
   const quiet = [
     on(neighbors.TOPIC_ROSTER_CHANGED, served.changed),
     on(sites.TOPIC_ROSTER_CHANGED, served.changed),
     on(shells.TOPIC_ROSTER_CHANGED, served.changed),
+    desktopAccess.state.on(served.changed),
+    shellAccess.state.on(served.changed),
     networkState.on((state) => {
       // Its room is gone with the connection; the next look joins it again.
       if (state !== "online") stopLooking();

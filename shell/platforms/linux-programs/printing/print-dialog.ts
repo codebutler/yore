@@ -151,11 +151,11 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
       const wanted = { paper: paper.get(), orientation: orientation.get() };
       const mine = ++turn;
       layOut?.(wanted).then(
-        (document) => {
+        (laid) => {
           if (mine !== turn) return;
-          at.set(Math.min(at.get(), document.count - 1));
+          at.set(Math.min(at.get(), laid.count - 1));
           failed.set(null);
-          pages.set(document);
+          pages.set(laid);
         },
         (error: unknown) => {
           if (mine !== turn) return;
@@ -183,9 +183,9 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     .border(fg(0.25));
   body.own(
     effect(() => {
-      const document = pages.get();
+      const laid = pages.get();
       const index = at.get();
-      if (!document) {
+      if (!laid) {
         const why = failed.get();
         desk.replaceChildren([
           new Text(why ?? "Preparing the pages…")
@@ -196,15 +196,15 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
         ]);
         return;
       }
-      const width = Math.round(Math.min(VIEW.width, VIEW.height * document.shape));
+      const width = Math.round(Math.min(VIEW.width, VIEW.height * laid.shape));
       desk.replaceChildren([
         new Box()
           .w(width)
-          .h(Math.round(width / document.shape))
+          .h(Math.round(width / laid.shape))
           .background(Color.hex("#ffffff"))
           .shadow(Color.hex("#000000").withOpacity(0.3), 3, 3, 0)
           .opacity(isLeftOut(index) ? 0.35 : 1)
-          .child(document.picture(index, width)),
+          .child(laid.picture(index, width)),
       ]);
     }),
   );

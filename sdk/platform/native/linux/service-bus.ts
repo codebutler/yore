@@ -36,13 +36,13 @@ const failure = (error: unknown): Answer => {
 };
 
 /** Serves `service` until stopped; `changed` says that its state is another. */
-export function serveOnBus<State>(
+export function serveOnBus(
   bus: DBusConnection,
   service: string,
-  { read, calls }: { read(): State; readonly calls: ServiceCalls },
+  { read, calls }: { readonly read: () => unknown; readonly calls: ServiceCalls },
   /** Whether a caller may ask at all (tests run no Yore). */
   trusts: (bus: DBusConnection, sender: string | undefined) => Promise<boolean> = isYoreProgram,
-): { changed(): void; stop(): void } {
+): { readonly changed: () => void; readonly stop: () => void } {
   const guarded =
     (answer: (args: readonly DBusValue[]) => string | Promise<string>) =>
     async (args: readonly DBusValue[], { sender }: { readonly sender?: string }) => {

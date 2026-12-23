@@ -7,6 +7,11 @@ export interface FoundComputer {
   readonly id: string;
   /** What it calls itself. */
   readonly name: string;
+  /** The user always lets it in: its key is one they know. */
+  readonly known: boolean;
+  /** The name of a computer they know that has this name too, and another key;
+   *  null where there is none. */
+  readonly poses: string | null;
   /** Its folder on this computer; null where there is none. */
   readonly folder: string | null;
   readonly web: boolean;

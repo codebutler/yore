@@ -15,7 +15,12 @@ import {
   type PairingQuestion,
 } from "../platform/bluetooth.ts";
 import { computersHost, type FoundComputer } from "../platform/computers.ts";
-import { fileServersHost, SERVER_KINDS, type FoundServer } from "../platform/file-servers.ts";
+import {
+  fileServersHost,
+  parseServerAddress,
+  SERVER_KINDS,
+  type FoundServer,
+} from "../platform/file-servers.ts";
 import { plainName } from "../std/plain-name.ts";
 import { inputDevicesHost, type InputDevice } from "../platform/input-devices.ts";
 import { printingHost, type FoundPrinter, type Printer } from "../platform/printing.ts";
@@ -63,7 +68,8 @@ export interface NearbyThing {
     | BluetoothKind
     | SoundDevice["kind"]
     | InputDevice["kind"];
-  /** The computer has been connected to it before. */
+  /** The computer has been connected to it before; of another computer: the
+   *  user always lets it in. */
   readonly known: boolean;
   /** A network with a password, known or not. */
   readonly secure: boolean;
@@ -301,8 +307,9 @@ const computerOf = (each: FoundComputer): Found => ({
   label: plainName(each.name),
   what: "computer",
   state: "new",
-  about: "Yore",
-  trouble: each.why,
+  known: each.known,
+  about: each.known ? "Known" : "Yore",
+  trouble: each.why ?? (each.poses === null ? null : `Not the “${plainName(each.poses)}” you know`),
   offers: {
     ...(each.folder === null ? {} : { files: each.folder }),
     ...(each.web ? { web: `yore://${each.id}/` } : {}),
@@ -314,21 +321,30 @@ const computerOf = (each: FoundComputer): Found => ({
   can: [],
 });
 
-/** One for each name: a server says every way it can be spoken to. The first
- *  of `SERVER_KINDS` it has is the one it is opened with. */
+const hostOf = ({ address }: FoundServer) => parseServerAddress(address)?.host ?? address;
+
+/** One for each server, which says every way it can be spoken to. The first of
+ *  `SERVER_KINDS` it has is the one it is opened with. Anybody can announce any
+ *  name, so two hosts are two. */
 function serversOf(found: readonly FoundServer[]): readonly Found[] {
   const order = Object.keys(SERVER_KINDS);
-  const byName = new Map<string, FoundServer>();
+  const byHost = new Map<string, FoundServer>();
+  const names = new Map<string, Set<string>>();
   for (const each of found) {
-    const other = byName.get(each.name);
-    if (!other || order.indexOf(each.kind) < order.indexOf(other.kind)) byName.set(each.name, each);
+    const host = hostOf(each);
+    names.set(each.name, (names.get(each.name) ?? new Set()).add(host));
+    const other = byHost.get(`${each.name}\n${host}`);
+    if (!other || order.indexOf(each.kind) < order.indexOf(other.kind))
+      byHost.set(`${each.name}\n${host}`, each);
   }
-  return [...byName.values()].map((each) => ({
+  return [...byHost.values()].map((each) => ({
     id: each.address,
     label: plainName(each.name),
     what: "server",
     state: "new",
-    about: SERVER_KINDS[each.kind].word,
+    about:
+      SERVER_KINDS[each.kind].word +
+      ((names.get(each.name)?.size ?? 0) > 1 ? ` at ${plainName(hostOf(each))}` : ""),
     offers: { files: each.address },
     signal: null,
     battery: null,

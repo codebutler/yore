@@ -22,7 +22,10 @@ connect to YoreNet when needed.
 On a Linux desktop, **Go on with sync and the web site after I log out** keeps
 those two going while nobody is logged in, also from when the computer starts.
 It is off until you switch it on. Shared folders, the remote shell and the
-remote desktop stay out of reach until you log in. If your home folder is
+remote desktop stay out of reach until you log in. The system can keep only all
+of your background services going or none, so any others you have set up (with
+`systemctl --user`) keep running after you log out, too. Saved passwords are
+locked when you log out. If your home folder is
 locked until then, nothing can go on before your first login.
 
 ### TURN relay
@@ -224,3 +227,38 @@ uses a persisted host key; with no password set, auth is open on the LAN
 On Linux it is a shell of this computer, over YoreNet only: you are asked who
 may have one, the tray shows who has, and it ends when the screen locks or the
 screen saver starts. Whoever has a shell can do everything you can.
+
+## Remote Desktop
+
+Turn this on and other Yore desktops can ask to see yours, in **Porthole**.
+It is off until you do, and off, this computer does not appear there.
+
+Every visit begins with a question on this screen, with the visitor's name and
+the start of their key. The name is what they call themselves; the key is what
+their computer has proved. Seeing the desktop and using it are two questions.
+**Whoever uses it can do everything you can:** open and change your files, run
+programs, and send things in your name.
+
+- **Allow Once** is for this visit. **Always Allow** lets them in from now on
+  without asking, also when nobody is here. They are then listed under
+  **Trusted**, where you can take it back.
+- **Block** turns them away from now on, without a question. They are listed
+  under **Blocked**.
+- **Copy 10-minute invite link** puts a link on the clipboard for somebody who
+  does not have you in their list. It lets them ask; you still answer.
+- **Stop current session** ends every visit at once.
+
+While somebody looks, an icon in the tray says so, and its menu ends the visit
+or takes the control back. A key or a click of yours takes the control back too.
+
+### On Linux
+
+- A visit ends when the screen locks or the screen saver starts, and nobody can
+  connect or unlock it from afar until you have. That goes for the trusted ones
+  too.
+- A dialog of the desktop's that asks for a password is not shown to visitors.
+  They see that one is being asked for, and can cancel it, not answer it. A
+  password you type into another program's window or a web page is not hidden:
+  the desktop cannot tell it from any other text.
+- With several monitors a visitor sees the main one.
+- The clipboard and sound do not go across.

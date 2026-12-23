@@ -93,9 +93,7 @@ export function withIniValue(
     const end = after < 0 ? lines.length : after;
     const old = lines.findIndex(
       (it, index) =>
-        index > head &&
-        index < end &&
-        it.split("=")[0]?.trim().toLowerCase() === key.toLowerCase(),
+        index > head && index < end && it.split("=")[0]?.trim().toLowerCase() === key.toLowerCase(),
     );
     if (old < 0) lines.splice(end, 0, line);
     else lines[old] = line;

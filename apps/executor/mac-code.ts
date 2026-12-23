@@ -55,7 +55,7 @@ async function entryIn(file: Blob, wanted: number): Promise<Blob | null> {
 /** What the Finder knows of the file: its type and its flags. */
 async function finderInfo(file: Blob): Promise<{ macType: string; flags: number } | null> {
   const entry = await entryIn(file, FINDER_INFO);
-  const info = new Uint8Array(entry ? await entry.slice(0, 10).arrayBuffer() : 0);
+  const info = new Uint8Array(entry ? await entry.slice(0, 10).arrayBuffer() : []);
   if (info.length < 4) return null;
   return {
     macType: String.fromCharCode(...info.subarray(0, 4)),

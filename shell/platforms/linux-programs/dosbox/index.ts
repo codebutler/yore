@@ -100,7 +100,7 @@ export function create(context: AppFactoryContext) {
 
   /** Adds the archive or the program `file`, once the user agreed to what the
    *  program gets. */
-  const addFile = async (file: string, window?: Window): Promise<string | null> => {
+  const addFile = async (file: string, win?: Window): Promise<string | null> => {
     if (!isDosProgram(file)) return addFolder(await unpack(file, games()));
     const name = basename(file);
     const known = shelf.items
@@ -110,7 +110,7 @@ export function create(context: AppFactoryContext) {
     const found = await diskOf(file, games(), (folder) =>
       confirmDialog(
         `It can read and change what is in the folder it is in, ${folder}, and nothing else.`,
-        { title: `Run ${name}?`, okLabel: "Run", ...(window ? { parent: window } : {}) },
+        { title: `Run ${name}?`, okLabel: "Run", ...(win ? { parent: win } : {}) },
       ),
     );
     return found && add(name.replace(/\.[^.]*$/, ""), found);
@@ -128,8 +128,8 @@ export function create(context: AppFactoryContext) {
       minWidth: 420,
       minHeight: 300,
     },
-    (window) =>
-      buildShelfView(window, {
+    (win) =>
+      buildShelfView(win, {
         shelf,
         app: APP,
         icon: "px-dosbox",

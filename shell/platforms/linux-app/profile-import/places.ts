@@ -10,6 +10,8 @@
 // So only what is known to be the user's own data goes where an app reads it,
 // and all else is set aside, in a folder nothing starts anything from.
 
+import { HOME as BROWSER_HOME } from "../../../../sdk/system/files/internal/vfs-folders.ts";
+
 /** Why something is set aside: it may be a program, it would have its place if
  *  the archive were known to be the user's, or Sync brings it. */
 export type SetAside = "program" | "unproven" | "synced";
@@ -248,9 +250,9 @@ export function placeOf(
  *  the one it has here. */
 export function withRealPaths(value: string, places: RealPlaces): string {
   const real = (path: string): string => {
-    if (path === "/Home") return places.home;
-    if (!path.startsWith("/Home/")) return path;
-    const [first = "", ...rest] = path.slice("/Home/".length).split("/");
+    if (path === BROWSER_HOME) return places.home;
+    if (!path.startsWith(`${BROWSER_HOME}/`)) return path;
+    const [first = "", ...rest] = path.slice(BROWSER_HOME.length + 1).split("/");
     if (first === "Library" && rest[0] && DATA.has(rest[0]))
       return [places.appData(rest[0]), ...rest.slice(1)].join("/");
     return [places.folders[first] ?? `${places.home}/${first}`, ...rest].join("/");
@@ -262,7 +264,7 @@ export function withRealPaths(value: string, places: RealPlaces): string {
       return Object.fromEntries(Object.entries(part).map(([key, each]) => [real(key), walk(each)]));
     return part;
   };
-  if (!value.includes("/Home")) return value;
+  if (!value.includes(BROWSER_HOME)) return value;
   try {
     return JSON.stringify(walk(JSON.parse(value)));
   } catch {

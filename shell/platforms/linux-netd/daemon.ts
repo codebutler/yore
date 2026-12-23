@@ -22,6 +22,12 @@ import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import {
+  followPresence,
+  readPresence,
+  type Presence,
+} from "../../../sdk/platform/native/linux/user-presence.ts";
+import { goesOnAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
@@ -60,7 +66,7 @@ import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-s
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
-import { publishSharing } from "./shared-folders.ts";
+import { publishSharing, shareNothing } from "./shared-folders.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -165,7 +171,34 @@ function stayConnected(always: boolean) {
   };
 }
 
-/** Runs until `ended` aborts. */
+/** What one run of it is for: everything; the same without the folders, the
+ *  screen and a shell for others; the synced folders and the web site alone; or
+ *  nothing at all. */
+export type Duty = "whole" | "unshared" | "away" | "nothing";
+
+/** The user's own things are given to others only while the user is there: a
+ *  desktop that was killed ends no service where the user's services stay, and
+ *  the bus starts this for whoever asks. */
+export function dutyOf(now: {
+  /** Started for when nobody is logged in. */
+  readonly away: boolean;
+  readonly presence: Presence;
+  /** The user has the synced folders and the site go on without them. */
+  readonly goesOn: boolean;
+}): Duty {
+  if (now.away) return "away";
+  if (now.presence === "here") return "whole";
+  if (now.presence === "unknown") return "unshared";
+  return now.goesOn ? "away" : "nothing";
+}
+
+/** How it ended: it was told to, the user came or went and the next run is for
+ *  something else, or there was nothing to run for. (The units say what systemd
+ *  does then.) */
+type DaemonEnd = "told" | "again" | "nothing";
+const END_STATUS: Readonly<Record<DaemonEnd, number>> = { told: 0, again: 75, nothing: 76 };
+
+/** Runs until `ended` aborts, or the user comes or goes. */
 export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
   /** The WebRTC library. */
@@ -176,11 +209,12 @@ export async function runYoreNetDaemon(options: {
    *  nothing else does. */
   readonly away: boolean;
   readonly ended: AbortSignal;
-}): Promise<void> {
+}): Promise<DaemonEnd> {
   const { folders, ended } = options;
   const own = linuxYoreFolders(folders);
   const releases: (() => void | Promise<void>)[] = [];
   const push = (release: () => void | Promise<void>) => releases.push(release);
+  if (folders.runtime) shareNothing(folders.runtime);
   try {
     const store = openSharedYoreStore(own.appData, bunSqliteFileHost, own.settings);
     push(() => {
@@ -192,6 +226,26 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindServiceStorageHost", () => bindServiceStorageHost(services)));
     push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(store.identity)));
     const system = connectDBus(systemBusAddress());
+    const login = await system.catch(() => null);
+    const uid = process.getuid?.() ?? -1;
+    const bus = await connectDBus(sessionBusAddress());
+    push(() => {
+      bus.close();
+    });
+    const presence = login ? await readPresence(login, uid) : "unknown";
+    const duty = dutyOf({
+      away: options.away,
+      presence,
+      goesOn: presence === "gone" && (await goesOnAway(bus)),
+    });
+    const [whole, away] = [duty === "whole", duty === "away"];
+    // Nobody becomes somebody while the user is not there.
+    if (duty === "nothing" || (away && !(await store.identity.getIdentity()))) {
+      console.log("[yore-netd] nobody is logged in, and nothing goes on");
+      return "nothing";
+    }
+    if (duty === "unshared")
+      console.warn("[yore-netd] nobody says whether the user is there: nothing of theirs is given");
     push(
       bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(() => system))),
     );
@@ -210,7 +264,7 @@ export async function runYoreNetDaemon(options: {
     // What was deleted on another computer goes to the Trash here.
     const trash = createXdgTrash({
       home: join(folders.data, "Trash"),
-      uid: process.getuid?.() ?? -1,
+      uid,
       volumes: mountedVolumes,
     });
     push(
@@ -230,10 +284,10 @@ export async function runYoreNetDaemon(options: {
     // Nothing here draws: neighbors keep their glyphs for this computer's files.
     push(useThumbnailMaker(() => "none"));
     // The site has its name from here, so also when no file is shared.
-    await neighbors.startNeighbors({ files: !options.away });
+    await neighbors.startNeighbors({ files: whole });
     push(neighbors.stop);
     push(() => disconnect());
-    if (folders.runtime && !options.away)
+    if (folders.runtime && whole)
       push(
         publishSharing({
           home: folders.home,
@@ -241,15 +295,11 @@ export async function runYoreNetDaemon(options: {
           runtime: folders.runtime,
         }),
       );
-    const connection = stayConnected(options.away);
+    const connection = stayConnected(away);
     push(() => {
       connection.stop();
     });
 
-    const bus = await connectDBus(sessionBusAddress());
-    push(() => {
-      bus.close();
-    });
     const served = await serveYoreNet(bus, {
       read: () => {
         const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
@@ -278,28 +328,37 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
-    const desktop = runtime && !options.away ? await startRemoteDesktop({ runtime, bus }) : null;
+    const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;
     if (desktop) push(() => desktop.stop());
     // It reads what was set as it is loaded.
     const { startSharingService } = await import("./sharing.ts");
     push(await startSharingService(bus, desktop?.user ?? null));
     push(startSyncService(bus));
-    push(
-      onAwake(await system, () => {
-        connection.again();
-      }),
-    );
+    if (login)
+      push(
+        onAwake(login, () => {
+          connection.again();
+        }),
+      );
 
-    const over = new Promise<void>((done) => {
-      if (ended.aborted) done();
-      ended.addEventListener("abort", () => {
-        done();
-      });
+    const over = new Promise<DaemonEnd>((done) => {
+      const told = () => {
+        done("told");
+      };
+      if (ended.aborted) told();
+      ended.addEventListener("abort", told);
+      // The one for when nobody is there gives way as systemd has it.
+      if (login && !options.away)
+        push(
+          followPresence(login, uid, presence, (now) => {
+            console.log(`[yore-netd] the user was ${presence} and is ${now}: starting again`);
+            done("again");
+          }),
+        );
     });
-    if (options.away) {
+    if (away) {
       console.log("[yore-netd] nobody is logged in: the synced folders and the web site go on");
-      await over;
-      return;
+      return await over;
     }
     const folder = neighborsFolder(folders);
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
@@ -328,8 +387,8 @@ export async function runYoreNetDaemon(options: {
     push(() => mount.unmount(true));
     push(() => mount.finish(LAST_FILES_MS));
     console.log(`[yore-netd] neighbors are in ${folder}`);
-    await Promise.race([
-      mount.ended.then(() => {
+    return await Promise.race([
+      mount.ended.then((): never => {
         throw new Error(`${folder} was unmounted`);
       }),
       over,
@@ -354,13 +413,14 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
     });
   let status = 0;
   try {
-    await runYoreNetDaemon({
+    const end = await runYoreNetDaemon({
       folders,
       rtc: join(lib, "libyore-rtc.so"),
       fuse: join(lib, "libyore-fuse.so"),
       away: process.argv.includes("--away"),
       ended: ended.signal,
     });
+    status = END_STATUS[end];
   } catch (error) {
     console.error("[yore-netd]", error instanceof Error ? error.message : error);
     status = 1;

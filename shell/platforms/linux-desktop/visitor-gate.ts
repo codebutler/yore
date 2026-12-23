@@ -15,8 +15,9 @@ export type Visiting = "yes" | "waits" | "no";
 export interface VisitorGate {
   visiting(): Visiting;
   /** Keeps visitors from what shows now, until it is let go. `cancel` takes it
-   *  away as the user would, unanswered. */
-  keepPrivate(cancel?: () => void): () => void;
+   *  away as the user would, unanswered. Letting go may say when it is off the
+   *  screen: a visit goes on then, not after the longest it could take. */
+  keepPrivate(cancel?: () => void): (gone?: Promise<unknown>) => void;
   /** What the visit waits for, by a number no other has, when all of it can
    *  be taken away; null when it cannot. */
   waitsFor(): number | null;
@@ -76,15 +77,21 @@ export function createVisitorGate(options: {
       showing.add(shown);
       number++;
       changed();
-      return () => {
+      return (gone) => {
         if (!showing.delete(shown)) return;
         number++;
         leaving++;
         changed();
-        setTimeout(() => {
+        let left = false;
+        const leave = () => {
+          if (left) return;
+          left = true;
+          clearTimeout(limit);
           leaving--;
           changed();
-        }, LEAVING_MS);
+        };
+        const limit = setTimeout(leave, LEAVING_MS);
+        void gone?.then(leave, leave);
       };
     },
     onChange(listener) {

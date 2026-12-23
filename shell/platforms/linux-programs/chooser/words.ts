@@ -1,4 +1,5 @@
 // What the Chooser says and draws for each thing: no widget, so tests read it.
+import { plainName } from "../../../../sdk/std/plain-name.ts";
 import type {
   NearbyKind,
   NearbyKindId,
@@ -81,9 +82,22 @@ export const offersOf = ({ offers }: NearbyThing): readonly (readonly [NearbyOff
     return where === undefined ? [] : [[offer, where] as const];
   });
 
+/** What a double-click or Return opens: a computer's files. The rest has its
+ *  button, and so have the files of one that is not the one its name says:
+ *  anybody can call their computer what they like. */
+export const firstOf = ({ offers, trouble }: NearbyThing): readonly [NearbyOffer, string] | null =>
+  offers.files === undefined || trouble !== null ? null : ["files", offers.files];
+
+/** Its name in the list, short enough to leave a computer's key its place. */
+export const labelOf = ({ what, label }: NearbyThing) =>
+  what === "computer" ? plainName(label, 24) : label;
+
+/** The start of a computer's key, which it cannot choose as it does its name. */
+const keyOf = ({ what, id }: NearbyThing) => (what === "computer" ? `${id.slice(0, 12)}… · ` : "");
+
 function stateOf(kind: NearbyKindId, thing: NearbyThing): string {
   if (kind === "printer") return printerState(thing);
-  if (kind === "computer") return thing.trouble ?? thing.about;
+  if (kind === "computer") return keyOf(thing) + (thing.trouble ?? thing.about);
   const { state, question } = thing;
   if (state === "refused")
     return question?.kind === "password" ? "Wrong password" : "Did not connect";

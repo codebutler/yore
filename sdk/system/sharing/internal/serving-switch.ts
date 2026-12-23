@@ -11,10 +11,10 @@ import { property, type BusProperty } from "../../bus.ts";
 
 export interface ServingSwitch {
   readonly state: BusProperty<boolean>;
-  set(on: boolean): boolean;
+  readonly set: (on: boolean) => boolean;
   /** Reads it, and again whenever another process changes it, until released.
    *  Storage is bound by then, which it may not be as this module loads. */
-  follow(): () => void;
+  readonly follow: () => () => void;
 }
 
 /** The switch under `key`; `first` is how it stands before the user has said

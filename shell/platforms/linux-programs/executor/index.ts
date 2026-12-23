@@ -334,7 +334,7 @@ export function create() {
         at: join(data, "Systems", start.profile ?? BROWSER),
         disk: mac,
         home,
-        hidden: await privatePlaces(home, libraryFolders()),
+        hidden: await privatePlaces(home, libraryFolders(), runtime),
         looks: join(assets, "vendor/executor/appearance"),
         runtime,
         mark: randomBytes(4).toString("hex"),
@@ -526,10 +526,10 @@ export function create() {
     });
     const { win } = await mountToolkitWindow(
       { app: APP, title: TITLE, width: 720, height: 520, minWidth: 480, minHeight: 340 },
-      (window) =>
-        buildExecutorHubView(window, {
+      (shown) =>
+        buildExecutorHubView(shown, {
           apps: hub,
-          onLaunch: (app) => void tried(() => launch(app.startupApp, window), app.name, window),
+          onLaunch: (app) => void tried(() => launch(app.startupApp, shown), app.name, shown),
           onGet: (app) =>
             void tried(
               async () => {
@@ -538,7 +538,7 @@ export function create() {
                 await scan();
               },
               app.name,
-              window,
+              shown,
             ),
           compatEntries,
           decorations: executorDecorations(),
@@ -564,12 +564,12 @@ export function create() {
                       const path = await openFileDialog({
                         title: "Add to the Mac",
                         okLabel: "Add",
-                        parent: window,
+                        parent: shown,
                       });
-                      if (path !== null) await openPath(path, window);
+                      if (path !== null) await openPath(path, shown);
                     },
                     TITLE,
-                    window,
+                    shown,
                   ),
               ),
             new Command("executor.stop", "Stop")
@@ -585,14 +585,14 @@ export function create() {
                       if (!app || id === undefined) return;
                       const agreed = await confirmDialog(
                         `What was not saved in “${app.name}” is lost.`,
-                        { title: `Stop ${app.name}?`, okLabel: "Stop", parent: window },
+                        { title: `Stop ${app.name}?`, okLabel: "Stop", parent: shown },
                       );
                       if (!agreed) return;
                       for (const unit of runningGuests(guestPrefix(entryId(APP, id))))
                         await stopGuest(unit);
                     },
                     TITLE,
-                    window,
+                    shown,
                   ),
               ),
             new Command("executor.show-disk", "Show Mac Disk")
@@ -606,7 +606,7 @@ export function create() {
                       if (entry) await openEntry(entry);
                     },
                     TITLE,
-                    window,
+                    shown,
                   ),
               ),
           ],
@@ -629,7 +629,7 @@ export function create() {
   return {
     show: () => tried(showHub),
     hide(): void {
-      for (const window of getAllInstanceWindows(APP)) hideWindowGroup(window);
+      for (const shown of getAllInstanceWindows(APP)) hideWindowGroup(shown);
     },
     isVisible: () => isAppWindowVisible(APP),
     async openFile(entry: { path?: string } | null | undefined): Promise<void> {

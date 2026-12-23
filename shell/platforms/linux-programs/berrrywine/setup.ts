@@ -1,6 +1,9 @@
 // What a program of Berrrywine's catalog finds on its drive C: when it first
 // starts, as Wine is told it.
-import type { RegistryValue, WindowsSetup } from "../../../../sdk/platform/native/linux/wine/drive.ts";
+import type {
+  RegistryValue,
+  WindowsSetup,
+} from "../../../../sdk/platform/native/linux/wine/drive.ts";
 import type { WineDemo } from "../../../../apps/berrrywine/catalog.ts";
 import { planFiles } from "../../../../apps/berrrywine/demos-store.ts";
 
@@ -18,7 +21,12 @@ function storedValues(store: Readonly<Record<string, string>>): RegistryValue[] 
     };
     return [
       { key },
-      ...Object.entries(values).map(([value, { type, data }]) => ({ key, name: value, type, data })),
+      ...Object.entries(values).map(([value, { type, data }]) => ({
+        key,
+        name: value,
+        type,
+        data,
+      })),
     ];
   });
 }

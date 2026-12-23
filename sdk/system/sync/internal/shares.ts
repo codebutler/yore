@@ -2,6 +2,8 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { folderPolicyForPath } from "../../files/policy.ts";
 import {
   generateKeypair,
   loadOrCreate,

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import {
   bindOptionalPackagesHost,
   isOptionalPackage,
+  OPTIONAL_PACKAGES,
   type OptionalPackagesHost,
 } from "../platform/optional-packages.ts";
 import {
@@ -56,4 +57,23 @@ test("the question says what is missing, what for, and what it takes", () => {
     "A newer Bubblewrap is not installed on this computer.",
   );
   expect(listed(["A", "B", "C"])).toBe("A, B and C");
+});
+
+test("Yore's package names all that an app offers, each once", async () => {
+  const text = await Bun.file(new URL("../../packaging/arch/PKGBUILD", import.meta.url)).text();
+  const names = (list: string) =>
+    (text.split(`\n${list}=(\n`)[1]?.split("\n)")[0] ?? "")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("#"))
+      .map(
+        (line) =>
+          line
+            .trim()
+            .replace(/^'/, "")
+            .split(/[:'<>=]/)[0],
+      );
+  const named = [...names("depends"), ...names("optdepends")];
+  for (const name of Object.keys(OPTIONAL_PACKAGES)) {
+    expect(named.filter((each) => each === name)).toEqual([name]);
+  }
 });

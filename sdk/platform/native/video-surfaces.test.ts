@@ -74,7 +74,14 @@ function fakeSound(duration: number) {
       return Promise.resolve();
     },
   };
-  return { media, calls, at, end: () => { ended(); } };
+  return {
+    media,
+    calls,
+    at,
+    end: () => {
+      ended();
+    },
+  };
 }
 
 const kit = {
@@ -126,10 +133,17 @@ function player(film: Film, sound?: AudioMedia) {
   };
   const play = (requestId: number) => {
     surface.command({ type: "play", requestId });
-    return until(() => events.some((e) => e.type === "media-play-result" && e.requestId === requestId));
+    return until(() =>
+      events.some((e) => e.type === "media-play-result" && e.requestId === requestId),
+    );
   };
   return {
-    surface, events, clock, until, seen, play,
+    surface,
+    events,
+    clock,
+    until,
+    seen,
+    play,
     commits: () => commits,
     result: (requestId: number) =>
       events.find((e) => e.type === "media-play-result" && e.requestId === requestId),

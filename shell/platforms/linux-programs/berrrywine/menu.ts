@@ -4,11 +4,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createHash } from "node:crypto";
-import {
-  DRIVE_C,
-  driveParts,
-  onDrive,
-} from "../../../../sdk/platform/native/linux/wine/drive.ts";
+import { DRIVE_C, driveParts, onDrive } from "../../../../sdk/platform/native/linux/wine/drive.ts";
 import { parseShortcut } from "../../../../sdk/platform/native/linux/wine/shortcuts.ts";
 import { compressedPngBytesFromRgba } from "../../../../sdk/platform/pixels-png.ts";
 import {

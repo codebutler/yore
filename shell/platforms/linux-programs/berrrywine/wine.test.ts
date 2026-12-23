@@ -7,8 +7,8 @@ import { agentCommand, complaint, request } from "./wine.ts";
 
 test("what Wine says is told only as far as it helps", () => {
   const log = [
-    "0024:err:module:import_dll Library MSVCP60.dll (which is needed by L\"C:\\\\a.exe\") not found",
-    "0024:err:module:import_dll Library MSVCP60.dll (which is needed by L\"C:\\\\b.dll\") not found",
+    '0024:err:module:import_dll Library MSVCP60.dll (which is needed by L"C:\\\\a.exe") not found',
+    '0024:err:module:import_dll Library MSVCP60.dll (which is needed by L"C:\\\\b.dll") not found',
   ].join("\n");
   expect(complaint(log)).toBe("It needs MSVCP60.dll, which it did not bring along.");
   expect(complaint("wine: failed to open 'x.exe'")).toBe("failed to open 'x.exe'");

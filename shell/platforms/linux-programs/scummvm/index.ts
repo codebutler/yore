@@ -103,9 +103,9 @@ export function create(context: AppFactoryContext) {
   const readAgain = () => (reading = reading.then(read));
 
   /** Adds what ScummVM finds in `folder`; the first of them. */
-  const addFolder = async (folder: string, window: Window): Promise<string | null> => {
+  const addFolder = async (folder: string, win: Window): Promise<string | null> => {
     await reading;
-    if (!(await shelf.ready(window))) return null;
+    if (!(await shelf.ready(win))) return null;
     const before = new Set(shelf.items.get().map(({ id }) => id));
     await runApart(
       [
@@ -132,8 +132,8 @@ export function create(context: AppFactoryContext) {
       minWidth: 420,
       minHeight: 300,
     },
-    (window) =>
-      buildShelfView(window, {
+    (win) =>
+      buildShelfView(win, {
         shelf,
         app: APP,
         icon: "px-castle",

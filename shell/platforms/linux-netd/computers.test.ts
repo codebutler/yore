@@ -10,6 +10,7 @@ const rosters = (more: Partial<Rosters>): Rosters => ({
   screens: [],
   shells: [],
   unusable: [],
+  known: [],
   ...more,
 });
 
@@ -30,6 +31,8 @@ test("what one computer offers is one entry, and this computer is none", () => {
     {
       id: ada.pubkey,
       name: "Ada",
+      known: false,
+      poses: null,
       folder: "/run/neighbors/Ada (aaaaaaaa)",
       web: true,
       screen: false,
@@ -53,4 +56,17 @@ test("one that proved it to one service is not called unverified by another", ()
     rosters({ screens: [ada], unusable: [{ ...ada, why: "Unverified" }] }),
   );
   expect(found).toMatchObject([{ screen: true, why: null }]);
+});
+
+test("one with the name of a computer the user knows, and another key, is told from it", () => {
+  const other = { pubkey: "c".repeat(64), name: "ada" };
+  const found = computersOf(
+    "/run/neighbors",
+    // The trust was given when it was shown with the start of its key.
+    rosters({ shells: [ada, other], known: [{ ...ada, name: "Ada·aaaa" }] }),
+  );
+  expect(found.map(({ id, known, poses }) => [id[0], known, poses])).toEqual([
+    ["c", false, "Ada·aaaa"],
+    ["a", true, null],
+  ]);
 });

@@ -420,7 +420,7 @@ export function create() {
 
   function actions(
     selected: ReadSignal<DemoRow<WineDemo | OwnProgram> | null>,
-    window: Window,
+    win: Window,
   ): readonly Command[] {
     const place = computed(() => {
       const row = selected.get();
@@ -433,12 +433,12 @@ export function create() {
     /** Does something with the place that is picked. */
     const onPlace = (work: (now: Place) => Promise<unknown>) => () => {
       const now = place.get();
-      if (now) retirement.own(tried(() => work(now), now.name, window));
+      if (now) retirement.own(tried(() => work(now), now.name, win));
     };
     /** One of Wine's own programs, for the place. */
     const wine = (what: "winecfg" | "uninstaller") =>
       onPlace(async (now) => {
-        if (!(await ready(window))) return;
+        if (!(await ready(win))) return;
         const progress = shown(now.name);
         try {
           await (await opening).open(now.id, { wine: what }, progress.say);
@@ -464,7 +464,7 @@ export function create() {
             const agreed = await confirmDialog(`What was not saved in “${now.name}” is lost.`, {
               title: `Stop ${now.name}?`,
               okLabel: "Stop",
-              parent: window,
+              parent: win,
             });
             if (agreed) await (await opening).stop(now.id);
           }),
@@ -513,7 +513,7 @@ export function create() {
       await catalog.show();
     },
     hide(): void {
-      for (const window of getAllInstanceWindows(APP)) hideWindowGroup(window);
+      for (const win of getAllInstanceWindows(APP)) hideWindowGroup(win);
     },
     isVisible: () => isAppWindowVisible(APP),
     openFile: async (entry: { path?: string } | null | undefined): Promise<void> => {

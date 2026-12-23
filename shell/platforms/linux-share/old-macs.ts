@@ -7,6 +7,7 @@
 // machines. So it takes no service and no rights, and no computer but these
 // Macs can reach it.
 import { watchFile } from "../../../sdk/platform/native/linux/folder-sharing.ts";
+import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { MachineHost } from "../../../sdk/platform/machine-host.ts";
 import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
 import { createStationClient } from "../../../sdk/system/appletalk/internal/client.ts";
@@ -15,6 +16,7 @@ import {
   type ServiceDeps,
 } from "../../../sdk/system/appletalk/internal/service.ts";
 import { NOTHING_SHARED, readDescription, type SharedFolder } from "./description.ts";
+import { putBackKept } from "./kept-files.ts";
 import { macFiles } from "./mac-files.ts";
 import { realFolder } from "./within.ts";
 
@@ -22,6 +24,7 @@ export interface OldMacsOptions {
   /** What is shared, and with whom (description.ts). */
   readonly file: string;
   readonly renameNew: RenameNew | null;
+  readonly trash: XdgTrash;
   notify(text: string): void;
   /** Tests bring their own. */
   readonly spawn?: ServiceDeps["spawn"];
@@ -52,6 +55,7 @@ export function withOldMacs(
     wasOn ||= folders.length > 0;
   };
 
+  let ended = false;
   let running: { readonly service: AppleTalkService; unwatch(): void } | null = null;
   function start(): void {
     if (running) return;
@@ -107,7 +111,14 @@ export function withOldMacs(
       stationLingerMs: 0,
     });
     running = { service, unwatch };
-    service.start();
+    // First what a save left that a power cut ended: no Mac may write yet.
+    putBackKept(folders, options.trash)
+      .catch((error: unknown) => {
+        console.warn("[old-macs] looking for what was kept:", error);
+      })
+      .finally(() => {
+        if (!ended) service.start();
+      });
   }
 
   return {
@@ -130,6 +141,7 @@ export function withOldMacs(
       },
     },
     async end() {
+      ended = true;
       running?.unwatch();
       await running?.service.dispose();
     },

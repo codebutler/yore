@@ -11,17 +11,16 @@ afterAll(() => {
 
 test("hidden files, and what they are links to, are private", async () => {
   const home = join(at, "home");
-  for (const it of ["home/.ssh", "home/Games", "home/setup/config", "data/yore"])
+  for (const it of ["home/.ssh", "home/Games", "home/setup/config", "data/yore", "run/user"])
     mkdirSync(join(at, it), { recursive: true });
   symlinkSync("setup/config", join(home, ".config"));
   symlinkSync("nowhere", join(home, ".gone"));
   symlinkSync(".", join(home, ".all"));
   symlinkSync("/usr", join(home, ".usr"));
-  expect((await privatePlaces(home, [join(at, "data/yore")])).sort()).toEqual([
-    join(at, "data/yore"),
-    join(home, ".ssh"),
-    join(home, "setup/config"),
-  ]);
+  symlinkSync(join(at, "run/user"), join(home, ".run"));
+  expect((await privatePlaces(home, [join(at, "data/yore")], join(at, "run/user"))).sort()).toEqual(
+    [join(at, "data/yore"), join(home, ".ssh"), join(home, "setup/config")],
+  );
 });
 
 test("the home folder is on the disk, but for what is hidden", () => {

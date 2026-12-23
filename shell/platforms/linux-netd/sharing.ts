@@ -45,8 +45,8 @@ export async function startSharingService(
 ): Promise<() => Promise<void>> {
   const endPages = runPages();
   let kept = 0;
-  const served = serveOnBus<SharingServiceState>(bus, SHARING_SERVICE, {
-    read: () => ({
+  const served = serveOnBus(bus, SHARING_SERVICE, {
+    read: (): SharingServiceState => ({
       files: sharingEnabledProp.get(),
       web: { ...getStats(), log: getLog(), kept },
       recent: recentSharingClients(),

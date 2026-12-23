@@ -84,6 +84,13 @@ await mock.module("../identity.ts", () => ({
   getSharingEnabled: () => Promise.resolve(sharing),
 }));
 
+/** Whom the host's user keeps a card on. */
+let cards = new Set<string>();
+await mock.module("../../contacts.ts", () => ({
+  load: () => Promise.resolve([]),
+  findByPubkey: (pubkey: string) => (cards.has(pubkey) ? { id: pubkey } : null),
+}));
+
 const host = await import("./host.ts");
 const client = await import("./client.ts");
 const maker = await import("./thumbnail-maker.ts");
@@ -159,6 +166,7 @@ beforeEach(() => {
   // Another connection each time: what the last test's host could do is gone.
   peer = `bob-${String(++runs)}`;
   others = [];
+  cards = new Set([BOB, "Pat", "Quinn", "Robin", "Sam", "Toni"]);
   sharing = true;
   shared = ["/Shared"];
   asked = [];
@@ -439,6 +447,11 @@ test("a flood: one at a time for a peer, two in all, a few waiting, the rest ref
   drawing = () => opened;
   const answers = new Map<string, Json>();
   hearsAnswer = (answer) => answers.set(String(answer["reqId"]), answer);
+  others = [
+    ["p", "Pat"],
+    ["q", "Quinn"],
+    ["r", "Robin"],
+  ];
   try {
     for (const from of ["p", "q", "r"])
       for (let n = 0; n < 30; n++)
@@ -536,6 +549,83 @@ test("a neighbor whose file took too long waits, and nobody else does", async ()
     await until(() => answers.size === 2);
     expect(answers.get("slow2")).toMatchObject({ error: "EBUSY" });
     expect(answers.get("fine1")).toMatchObject({ ok: true, data: { type: JPEG } });
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("strangers have one place together, behind whoever the user knows", async () => {
+  const strangers = Array.from({ length: 11 }, (_, n) => `x${String(n)}`);
+  for (const name of [...strangers, "p1", "p2"]) await put(`/Shared/${name}`, image());
+  others = [["p", "Pat"], ...strangers.map((name): [string, string] => [name, name])];
+  const order: string[] = [];
+  const open: (() => void)[] = [];
+  drawing = () => new Promise<void>((resolve) => open.push(resolve));
+  hearsAnswer = (answer) => order.push(String(answer["reqId"]));
+  try {
+    for (const name of strangers) askAs(name, name);
+    await until(() => drawn.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(most).toBe(1);
+    // Pat comes last and need not wait for one of them, the second time either.
+    askAs("p", "p1");
+    await until(() => drawn.length === 2);
+    askAs("p", "p2");
+    open[1]?.();
+    await until(() => drawn.length === 3);
+    open[2]?.();
+    await until(() => order.length === 2);
+    expect(order).toEqual(["p1", "p2"]);
+    drawing = null;
+    open[0]?.();
+    await until(() => order.length === 13);
+    expect(order.slice(2)).toEqual(strangers);
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("new strangers do not come before one who waits longer", async () => {
+  for (const name of ["s1", "s2", "n1", "n2"]) await put(`/Shared/${name}`, image());
+  others = ["s", "n1", "n2"].map((name) => [name, `stranger ${name}`]);
+  const order: string[] = [];
+  let open = () => {};
+  drawing = () => new Promise<void>((resolve) => (open = resolve));
+  hearsAnswer = (answer) => order.push(String(answer["reqId"]));
+  try {
+    askAs("s", "s1");
+    await until(() => drawn.length === 1);
+    askAs("s", "s2");
+    for (const name of ["n1", "n2"]) askAs(name, name);
+    drawing = null;
+    open();
+    await until(() => order.length === 4);
+    expect(order).toEqual(["s1", "s2", "n1", "n2"]);
+  } finally {
+    hearsAnswer = null;
+  }
+});
+
+test("coming back by another connection gives no second place", async () => {
+  for (const name of ["p1", "p2"]) await put(`/Shared/${name}`, image());
+  others = [
+    ["p", "Pat"],
+    ["p-again", "Pat"],
+  ];
+  const order: string[] = [];
+  const { open, opened } = gate();
+  drawing = () => opened;
+  hearsAnswer = (answer) => order.push(String(answer["reqId"]));
+  try {
+    askAs("p", "p1");
+    await until(() => drawn.length === 1);
+    for (const left of leaving) left("p");
+    askAs("p-again", "p2");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(drawn.length).toBe(1);
+    open();
+    await until(() => order.length === 1);
+    expect(order).toEqual(["p2"]); // the connection that left hears nothing
   } finally {
     hearsAnswer = null;
   }

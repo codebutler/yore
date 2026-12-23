@@ -45,6 +45,7 @@ import { SELF } from "../../yorenet/internal/fabric.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
+import { findByPubkey, load as loadContacts } from "../../contacts.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
 import { wordsIn } from "./remote-content.ts";
 import { RequestLines } from "./request-lines.ts";
@@ -192,6 +193,7 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       thumbnails.ask({
         peer: peerKey(peerId),
         who,
+        known: isKnown(who),
         payload: payload.payload,
         file: () => readableFile(remotePath),
         respond,
@@ -243,6 +245,15 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
     console.warn("[net-fs/host] handler threw:", e);
     respond({ ok: false, error: "EINTERNAL" });
   }
+}
+
+/** Whether this user keeps a card on them (or they are this computer). */
+function isKnown(who: string): boolean {
+  // Read once; until it is here, nobody is.
+  loadContacts().catch((error: unknown) => {
+    console.warn("[net-fs/host] no address book:", error);
+  });
+  return who === peerKey(SELF) || findByPubkey(who) !== null;
 }
 
 /** The file at `remotePath`, if a neighbor may read it now: what is shared

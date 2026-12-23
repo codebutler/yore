@@ -1,8 +1,10 @@
 // Small pictures of this computer's files for the neighbors who may read
 // them (KIND_THUMBNAIL). One is made only once its turn has come and the file
 // has passed the same check as a read of it, a few at a time however many
-// neighbors ask, each neighbor in turn, and kept for the next who does. Who draws it is the
-// desktop's to say (useThumbnailMaker), as is that nobody will.
+// neighbors ask, each neighbor in turn, and kept for the next who does. A key
+// costs nothing, so a turn of one's own is for people this user knows: all
+// others together have one place, and never come before them. Who draws it is
+// the desktop's to say (useThumbnailMaker), as is that nobody will.
 
 import { DrawingOverrun } from "../../../platform/thumbnails.ts";
 import { bytesToBase64 } from "../../../std/internal/base64.ts";
@@ -58,6 +60,8 @@ export interface ThumbnailRequest {
   readonly peer: string;
   /** Who that is. Coming back by another connection, it is still them. */
   readonly who: string;
+  /** Whether this user knows them, and not only their key. */
+  readonly known: boolean;
   /** What the peer sent with it. */
   readonly payload: unknown;
   /** The file, if the peer may read it at the moment this is called. */
@@ -68,6 +72,8 @@ export interface ThumbnailRequest {
 const RUNNING = 2;
 const WAITING_PER_PEER = 8;
 const WAITING = 64;
+/** All whom the user does not know, together. */
+const WAITING_STRANGERS = 32;
 const KEPT = 200;
 /** A file that could not be drawn is not tried again for this long. */
 const FAILED_MS = 60_000;
@@ -80,16 +86,20 @@ interface Waiting {
   readonly request: ThumbnailRequest;
   readonly px: number;
   readonly since: number;
+  /** The peer is gone: it hears no answer. */
+  left?: boolean;
 }
+/** Of the same neighbor, or by the same connection under another name. */
+const sameNeighbor = (a: Waiting, b: ThumbnailRequest) =>
+  a.request.who === b.who || a.request.peer === b.peer;
 type Made = { readonly picture: string | null } | { readonly failedAt: number };
 
 export class ThumbnailHost {
   readonly #now: () => number;
   #waiting: Waiting[] = [];
-  /** The peers one is being made for now; each has one at a time. */
+  /** Being made now, those of peers that left included: each neighbor has one
+   *  at a time, by whatever connection. */
   readonly #running = new Set<Waiting>();
-  /** How many are being made, those of peers that left included. */
-  #busy = 0;
   readonly #made = new Map<string, Made>();
   /** When who last had a turn, the longest ago first. */
   readonly #served = new Map<string, number>();
@@ -109,7 +119,9 @@ export class ThumbnailHost {
     else if (
       this.#rests(neighbor) ||
       this.#waiting.length >= WAITING ||
-      this.#waiting.filter((one) => one.request.who === neighbor).length >= WAITING_PER_PEER
+      this.#waiting.filter((one) => sameNeighbor(one, request)).length >= WAITING_PER_PEER ||
+      (!request.known &&
+        this.#waiting.filter((one) => !one.request.known).length >= WAITING_STRANGERS)
     )
       request.respond({ ok: false, error: "EBUSY" });
     else {
@@ -121,7 +133,7 @@ export class ThumbnailHost {
   /** Drops what a peer that left was waiting for. */
   forget(peer: string): void {
     this.#waiting = this.#waiting.filter((one) => one.request.peer !== peer);
-    for (const one of this.#running) if (one.request.peer === peer) this.#running.delete(one);
+    for (const one of this.#running) if (one.request.peer === peer) one.left = true;
   }
 
   clear(): void {
@@ -137,14 +149,18 @@ export class ThumbnailHost {
     return false;
   }
 
-  /** Takes whose turn it is: of those nothing is being made for, the one who
-   *  had a turn the longest ago, and the oldest they wait for. */
+  /** Takes whose turn it is, of those nothing is being made for: who had a
+   *  turn the longest ago, or came the longest ago if they had none, and the
+   *  oldest they wait for. People this user knows go first. */
   #turn(): Waiting | null {
-    const busy = new Set([...this.#running].map((one) => one.request.who));
+    const running = [...this.#running];
+    const free = ({ request }: Waiting) =>
+      !running.some((one) => sameNeighbor(one, request) || (!one.request.known && !request.known));
+    const last = (one: Waiting) => this.#served.get(one.request.who) ?? one.since;
+    const before = (one: Waiting, other: Waiting) =>
+      one.request.known === other.request.known ? last(one) < last(other) : one.request.known;
     let next: Waiting | null = null;
-    const last = (one: Waiting) => this.#served.get(one.request.who) ?? -Infinity;
-    for (const one of this.#waiting)
-      if (!busy.has(one.request.who) && (!next || last(one) < last(next))) next = one;
+    for (const one of this.#waiting) if (free(one) && (!next || before(one, next))) next = one;
     if (!next) return null;
     this.#waiting.splice(this.#waiting.indexOf(next), 1);
     const { who } = next.request;
@@ -169,20 +185,18 @@ export class ThumbnailHost {
     // Whoever asked has stopped waiting for these.
     const oldest = this.#now() - THUMBNAIL_TIMEOUT_MS;
     this.#waiting = this.#waiting.filter((one) => one.since > oldest);
-    while (this.#busy < RUNNING) {
+    while (this.#running.size < RUNNING) {
       const one = this.#turn();
       if (!one) return;
       this.#running.add(one);
-      this.#busy++;
       void this.#answer(one)
         .catch((error: unknown): Answer => {
           console.warn("[net-fs/host] thumbnail failed:", error);
           return { ok: false, error: "EIO" };
         })
         .then((answer) => {
-          this.#busy--;
-          // Not to a peer that has left.
-          if (this.#running.delete(one)) one.request.respond(answer);
+          this.#running.delete(one);
+          if (!one.left) one.request.respond(answer);
           this.#pump();
         });
     }

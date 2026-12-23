@@ -59,6 +59,7 @@ import { dropletWorkerTransport } from "../system/scripting/internal/droplet-tra
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
+import { ON_OPEN, openedFiles } from "./opened-files.ts";
 import { notRespondingSheet } from "./not-responding.ts";
 import { reportLaunchFailure } from "../system/apps/internal/launch-alert.ts";
 import { YoreError } from "../std/errors.ts";
@@ -137,6 +138,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
     let idleBusy = false;
     let runPromise: Promise<number> | null = null;
     let handlers: ReturnType<typeof detectHandlers> | null = null;
+    const opened = openedFiles();
     let conWin: Window | null = null;
     let conOut: Console | null = null;
 
@@ -198,6 +200,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           thread: "worker",
           stdlib: true,
           program: { title: () => stem },
+          methods: opened.methods,
           watchdog: {
             ...sheet,
             onNotResponding(control) {
@@ -237,14 +240,14 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       return text;
     }
 
-    async function dispatch(call: string) {
+    async function dispatch(call: string, name = call) {
       if (!vm) return;
       try {
         const result = await vm.interpret(call);
-        if (result !== 0) append(`// ${call} ${outcome("failed")}`, "error");
+        if (result !== 0) append(`// ${name} ${outcome("failed")}`, "error");
       } catch (e) {
         append(
-          `// ${call} threw: ${valueText((e as { message?: unknown } | null)?.message || e)}`,
+          `// ${name} threw: ${valueText((e as { message?: unknown } | null)?.message || e)}`,
           "error",
         );
       }
@@ -277,7 +280,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
       const result = await ensureRun();
       if (result !== 0) return;
       if (handlers?.onOpen) {
-        await dispatch(`Main.onOpen(${JSON.stringify(entry.path)})`);
+        await dispatch(opened.call(valueText(entry.path)), ON_OPEN);
       } else {
         append(`// no onOpen(path) handler — ignored ${valueText(entry.path)}`, "error");
       }

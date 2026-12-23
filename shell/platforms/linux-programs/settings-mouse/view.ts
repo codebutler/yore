@@ -71,7 +71,7 @@ function mouseView(cx: ViewCx): { root: Window } {
           .child(
             rows(
               speed("mouse"),
-              natural("mouse", "Turning the wheel pushes the page"),
+              natural("mouse", "Natural scrolling: the wheel pushes the page"),
               choice("leftHanded", "Left-handed: the right button is the main one"),
             ),
           ),
@@ -83,7 +83,7 @@ function mouseView(cx: ViewCx): { root: Window } {
           .child(
             rows(
               speed("touchpad"),
-              natural("touchpad", "The page follows the fingers"),
+              natural("touchpad", "Natural scrolling: the page follows the fingers"),
               choice("tap", "A tap clicks"),
               choice("pauseWhileTyping", "Pause it while a key is typed"),
               note("Two fingers scroll, and a tap with two is a right click."),

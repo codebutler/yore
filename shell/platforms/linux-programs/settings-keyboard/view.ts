@@ -33,6 +33,9 @@ import { shortcutGroups } from "./shortcuts.ts";
 
 const idOf = ({ layout, variant }: KeyboardLayoutId) => `${layout}/${variant}`;
 
+/** Both tabs are this high, so the window stays as it is. */
+const TAB_HEIGHT = 344;
+
 /** The longest and the shortest wait before a held key repeats. */
 const LONG = 1000;
 const SHORT = 150;
@@ -116,6 +119,7 @@ function keyboardView(cx: ViewCx): { root: Window } {
 
   const typing = new Box()
     .flexCol()
+    .minH(TAB_HEIGHT)
     .gap(12)
     .child(
       new Frame().section("keyboard", "Layouts").child(
@@ -194,7 +198,12 @@ function keyboardView(cx: ViewCx): { root: Window } {
       ),
     );
 
-  const keys = new Box().flexCol().gap(2).grow().minH(0).h(0).scrollY();
+  const keys = new Box()
+    .flexCol()
+    .gap(2)
+    .w(PANEL_WIDTH + 16)
+    .h(TAB_HEIGHT)
+    .scrollY();
   for (const group of shortcutGroups()) {
     keys.child(new Text(group.label).style("section").padY(6));
     for (const { keys: chord, does } of group.rows)
@@ -208,25 +217,21 @@ function keyboardView(cx: ViewCx): { root: Window } {
   }
 
   const tab = signal<"typing" | "keys">("typing");
+  const tabs = new TabbedPane(
+    [
+      { value: "typing", label: "Typing" },
+      { value: "keys", label: "Shortcuts" },
+    ],
+    { variant: "connected" },
+  )
+    .bindValue(tab)
+    .onChange((value) => {
+      if (value === "typing" || value === "keys") tab.set(value);
+    })
+    .pane("typing", typing)
+    .pane("keys", keys);
+  tabs.panes.p(8);
   return {
-    root: cx.window
-      .title("Keyboard")
-      .flexCol()
-      .p(8)
-      .child(
-        new TabbedPane(
-          [
-            { value: "typing", label: "Typing" },
-            { value: "keys", label: "Shortcuts" },
-          ],
-          { variant: "connected" },
-        )
-          .bindValue(tab)
-          .onChange((value) => {
-            if (value === "typing" || value === "keys") tab.set(value);
-          })
-          .pane("typing", typing)
-          .pane("keys", keys),
-      ),
+    root: cx.window.title("Keyboard").flexCol().p(8).child(tabs),
   };
 }

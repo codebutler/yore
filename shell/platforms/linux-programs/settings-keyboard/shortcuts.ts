@@ -28,18 +28,17 @@ export const shortcutGroups = (): readonly ShortcutGroup[] => [
       // shell/meta-tracker.ts, shell/run-key.ts, sdk/system/desktops.ts
       { keys: "Super", does: "Start menu" },
       { keys: "Alt+F2", does: "Run a program" },
-      { keys: "Ctrl+Alt+← / →", does: "Desktop before or after" },
+      { keys: "Ctrl+Alt+Left / Right", does: "Desktop before or after" },
       // linux-desktop/typing.ts and scale-keys.ts
       { keys: "Ctrl+Alt+Space", does: "Next keyboard layout" },
-      { keys: "Ctrl+Alt++ / −", does: "Larger or smaller picture" },
+      { keys: "Ctrl+Alt+Plus / Minus", does: "Larger or smaller picture" },
     ],
   },
   {
     label: "Windows",
     rows: [
       // shell/window-switcher-model.ts, command-palette.ts
-      { keys: "Alt+Tab", does: "Switch windows" },
-      { keys: "Ctrl+`", does: "Switch windows" },
+      { keys: "Alt+Tab or Ctrl+`", does: "Switch windows" },
       { keys: formatShortcut("mod+shift+p"), does: "Find a command" },
       windowRow("window.minimize", "Minimize"),
       windowRow("window.maximize", "Maximize or restore"),

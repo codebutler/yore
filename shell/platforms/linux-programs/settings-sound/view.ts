@@ -74,7 +74,7 @@ function soundView(cx: ViewCx): { root: Window } {
   /** How loud a part is, and the button that silences it. */
   const loudness = (
     name: string,
-    glyphs: { readonly on: "volume" | "mic"; readonly off: "volume-x" | "mic" },
+    glyphs: { readonly on: string; readonly off: string },
     level: ReadSignal<SoundLevel>,
     part: () => SoundPart | null,
   ): Widget => {
@@ -122,7 +122,7 @@ function soundView(cx: ViewCx): { root: Window } {
           .bindText(computed(() => `${String(Math.round(level.get().volume * 100))}%`)),
       );
   };
-  const PLAYS = { on: "volume", off: "volume-x" } as const;
+  const PLAYS = { on: "volume-2", off: "volume-x" };
   const levelOf = (chosen: Device) => computed(() => chosen.get()?.level ?? SILENT);
   const partOf = (kind: "output" | "input", chosen: Device) => (): SoundPart | null => {
     const device = chosen.get();
@@ -172,7 +172,7 @@ function soundView(cx: ViewCx): { root: Window } {
         );
     },
     new Box().flexCol().gap(4).maxH(132).scrollY(),
-  );
+  ).bindVisible(computed(() => programs.get().length > 0));
 
   const listens = computed(() => inputs.get().length > 0);
   return {
@@ -233,7 +233,7 @@ function soundView(cx: ViewCx): { root: Window } {
                 "Volume",
                 loudness(
                   "the microphone",
-                  { on: "mic", off: "mic" },
+                  { on: "mic", off: "mic-off" },
                   levelOf(input),
                   partOf("input", input),
                 ),

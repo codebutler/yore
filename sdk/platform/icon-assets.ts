@@ -316,6 +316,7 @@ export const ICON_ASSETS = {
   section: "img/icons/pixelarticons/section.svg",
   mouse: "img/icons/pixelarticons/mouse.svg",
   mic: "img/icons/pixelarticons/mic.svg",
+  "mic-off": "img/icons/pixelarticons/mic-off.svg",
   bell: "img/icons/pixelarticons/bell.svg",
   "bell-off": "img/icons/pixelarticons/bell-off.svg",
   tv: "img/icons/pixelarticons/tv.svg",

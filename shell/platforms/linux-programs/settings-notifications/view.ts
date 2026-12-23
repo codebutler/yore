@@ -23,7 +23,7 @@ import {
 } from "../../../../sdk/system/notices.ts";
 import { note, PANEL_WIDTH, rows } from "../panel-parts.ts";
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** The programs that told something, and those that may not, by name. */
 export function programsOf(
@@ -143,7 +143,7 @@ function notificationsView(cx: ViewCx): { root: Window } {
                     change({ muted: may ? others : { ...others, [program]: name } });
                   }),
               new Box().flexCol().gap(4).maxH(96).scrollY().w(PANEL_WIDTH),
-            ),
+            ).bindVisible(computed(() => programs.get().length > 0)),
             note("A program is listed here once it has told you something."),
           ),
         ),

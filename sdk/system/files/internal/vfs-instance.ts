@@ -86,7 +86,7 @@ type Xattrs = Record<string, unknown>;
 // `object` (each backend keeps its own record type); reshape() is the
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
-import type { BackendFs, HeadReader } from "./mount-table.ts";
+import type { BackendFs } from "./mount-table.ts";
 import type { ThumbnailAsk } from "./file-thumbnail.ts";
 
 export type VfsMount = {
@@ -1121,12 +1121,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return fork instanceof Blob ? fork : null;
   }
 
-  /** How to read the first bytes of a file that is not to be read whole to
-   *  tell its type; null where files are read as any others. */
-  function headReader(path: string): HeadReader | null {
+  /** The first `count` bytes of a file that is not to be read whole to tell
+   *  its type (null: they cannot be had); undefined where files are read as
+   *  any others. A count of 0 asks only which of the two it is. A promise,
+   *  as an app in a worker asks over messages. */
+  async function readHead(path: string, count: number): Promise<Uint8Array | null | undefined> {
     path = normalize(path);
     const backend = backendFor(path);
-    return backend?.fs.headReader?.(subPathFor(backend, path)) ?? null;
+    const read = backend?.fs.headReader?.(subPathFor(backend, path));
+    if (!read) return undefined;
+    return count > 0 ? read(count) : null;
   }
 
   /** The picture a file's own file system makes of it, or null for none;
@@ -1800,7 +1804,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource,
     readURL,
     readFork,
-    headReader,
+    readHead,
     thumbnail,
     isWritablePath,
     mount,
@@ -1893,7 +1897,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
-    headReader: live(vfs.headReader),
+    readHead: live(vfs.readHead),
     thumbnail: live(vfs.thumbnail),
     isWritablePath: live(vfs.isWritablePath),
     isSharedPath: live(isSharedPath),
@@ -1991,9 +1995,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
 export type AppVfs = Omit<
   VfsInstance,
-  "init" | "dispose" | "mount" | "invalidate" | "headReader" | "thumbnail"
+  "init" | "dispose" | "mount" | "invalidate" | "readHead" | "thumbnail"
 > &
-  Partial<Pick<VfsInstance, "headReader" | "thumbnail">>;
+  Partial<Pick<VfsInstance, "readHead" | "thumbnail">>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on

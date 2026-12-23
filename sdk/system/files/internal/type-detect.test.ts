@@ -30,13 +30,12 @@ beforeEach(() => {
   unbind = bindFileSystem({
     readBlob: whole,
     openReadSource: whole,
-    headReader: (path: string) =>
-      far
-        ? (count: number) => {
-            asked.push(`${path} ${String(count)}`);
-            return Promise.resolve(head && head.slice(0, count));
-          }
-        : null,
+    // Always a promise, as it is for an app in a worker.
+    readHead(path: string, count: number) {
+      if (!far) return Promise.resolve(undefined);
+      if (count) asked.push(`${path} ${String(count)}`);
+      return Promise.resolve(head && head.slice(0, count));
+    },
   } as unknown as AppVfs);
 });
 afterEach(() => {

@@ -990,9 +990,9 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
   builds it for you. A panel body does not scroll for you: content taller
   than its slot needs its own `.scrollY()` (Burst's Properties/Layers do).
-- Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
+- Components before hand-rolling: `SelectionMarquee`,
   `PreviewStamp`, and `ScreensaverBackdrop` are system-owned widgets, not
-  toolkit API: the first two are the toolkit's own (icon labels, the marquee),
+  toolkit API: the first is the toolkit's own (the marquee),
   and the shell takes the preview watermark and saver backdrop from
   `sdk/gui/desktop.ts`, a public module that is not a Wren service. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full

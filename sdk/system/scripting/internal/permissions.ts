@@ -175,7 +175,7 @@ export async function askPermission(
       title,
       body,
       cancel: false,
-      defaultButton: false,
+      defaultButton: "none",
       okLabel: "Allow",
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
@@ -187,7 +187,7 @@ export async function askPermission(
     title,
     body,
     cancel: false,
-    defaultButton: false,
+    defaultButton: "none",
     okLabel: "Always",
     extraButtons: [
       { label: "Never", value: "never" },

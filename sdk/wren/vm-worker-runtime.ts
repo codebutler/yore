@@ -10,7 +10,7 @@ import type {
   SurfaceHostEvents,
   SurfaceMessage,
 } from "../platform/drawing/surface-host-contract.ts";
-import { registerSurface, unregisterSurface } from "../platform/drawing/surfaces.ts";
+import { registerSurface, type DrawingSurface } from "../platform/drawing/surfaces.ts";
 import { RecordingSurface } from "../platform/drawing/recording-surface.ts";
 import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
 import { localLoader, type LocalLoader } from "./local-loader.ts";
@@ -120,11 +120,25 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
   };
   const surfaces: SurfaceHost<Surface> = createSurfaceHost(surfaceEvents);
 
+  // A canvas taken out of its window lets its surface go at once, though a
+  // Paint for it may be queued here or on the page, or be waiting in a host
+  // call half way through. That is no mistake of the program's: what such a
+  // Paint draws goes nowhere, and its text still has a size (an estimate).
+  // An id this thread never held is still refused (`drawingBackend`).
+  const letGo: DrawingSurface = { begin: (frame) => new RecordingSurface().begin(frame) };
+
   function surfaceMessage(data: Surface): void {
-    // A recording surface is detached here: the surface host never had it.
-    if (data.op === "detach" && recording.has(data.surface)) {
-      recording.delete(data.surface);
-      unregisterSurface(data.surface);
+    if (data.op === "detach") {
+      // A recording surface is detached here: the surface host never had it.
+      if (recording.delete(data.surface)) {
+        registerSurface(data.surface, letGo);
+        return;
+      }
+      surfaces.handle(data);
+      // Once the host has dropped it, and before anything that waits on that.
+      void surfaces.ready().then(() => {
+        registerSurface(data.surface, letGo);
+      });
       return;
     }
     // A Paint follows an attach: have the Painter's bindings ready for it

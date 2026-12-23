@@ -302,8 +302,9 @@ export class Canvas extends Widget {
    * A painter worker's message is not an ask: post, then `refresh()`. A
    * canvas with no Paint handler resolves at once. A painting canvas that is
    * never shown never resolves (until it is disposed), so do not wait on
-   * one you have not put in a shown window. Printing waits on it, so
-   * pictures drawn in a worker reach the paper.
+   * one you have not put in a shown window. One taken out of its window
+   * before its Paint is done resolves then: that Paint will not be shown.
+   * Printing waits on it, so pictures drawn in a worker reach the paper.
    *
    * @example
    * ```wren
@@ -377,8 +378,11 @@ export class Canvas extends Widget {
         if (this.#left !== left || this.lifecycle !== "detached") return;
         // The batch without the canvas goes first, so the canvas cannot come
         // back to a surface the renderer still holds.
-        root.flush();
-        if (this.#left === left) this.#releaseDrawing(painting);
+        try {
+          root.flush();
+        } finally {
+          if (this.#left === left) this.#releaseDrawing(painting);
+        }
       });
       return;
     }

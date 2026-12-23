@@ -286,7 +286,8 @@ export class CanvasPainting {
   }
 
   /** The renderer dropped the surface with the canvas: let the thread's end
-   *  of it go, and forget the frame that was on its way there. */
+   *  of it go, and forget the frame that was on its way there (whoever waits
+   *  for it waits no longer). */
   release(): void {
     for (const fn of this.#cleanups.splice(0)) fn();
     this.#densityWatched = false;
@@ -305,6 +306,7 @@ export class CanvasPainting {
     this.#thread?.detach(surface);
     // A window's or the host's thread is looked up again where it is next shown.
     if (!this.#ownThread) this.#thread = null;
+    for (const resolve of this.#painted.splice(0)) resolve();
     dbg(`release surface=${String(surface)}`);
   }
 

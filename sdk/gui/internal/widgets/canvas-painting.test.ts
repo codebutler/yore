@@ -733,3 +733,55 @@ for (const type of ["canvas-worker-transfer", "drawing-command-stream"] as const
     expect(ended).toBe(1);
   });
 }
+
+test("whenPainted settles when the canvas is taken out before its Paint is done", async () => {
+  const s = await holding("canvas-worker-transfer");
+  s.canvas.onPaint(() => {}, s.thread);
+  s.mount(); // Its first Paint is under way.
+  let settled = 0;
+  void s.canvas.whenPainted().then(() => settled++);
+  await s.settle();
+  expect(settled).toBe(0);
+  s.parent.remove(s.canvas);
+  await s.settle();
+  expect(settled).toBe(1);
+
+  // Asked while it is out: it waits for the Paint it gets once it is back.
+  void s.canvas.whenPainted().then(() => settled++);
+  await s.settle();
+  expect(settled).toBe(1);
+  s.parent.child(s.canvas);
+  await s.settle();
+  s.events[1]?.committed();
+  s.events[1]?.idle();
+  s.scheduler.advance(100);
+  await s.settle();
+  expect(settled).toBe(2);
+  s.root.dispose();
+});
+
+test("a canvas's surface is let go even when the batch without it fails", async () => {
+  const s = await holding("canvas-worker-transfer");
+  s.canvas.onPaint(() => {}, s.thread);
+  s.mount();
+  const { renderer } = s;
+  const apply = renderer.apply.bind(renderer);
+  renderer.apply = () => {
+    throw new Error("the renderer refused it");
+  };
+  const microtask = globalThis.queueMicrotask;
+  const queued: (() => void)[] = [];
+  globalThis.queueMicrotask = (run) => void queued.push(run);
+  try {
+    s.parent.remove(s.canvas);
+    expect(queued).toHaveLength(1);
+    expect(() => {
+      queued[0]?.();
+    }).toThrow("the renderer refused it");
+  } finally {
+    globalThis.queueMicrotask = microtask;
+    renderer.apply = apply;
+  }
+  expect(s.log).toEqual(["attach 1 20x20", "detach 1"]);
+  s.root.dispose();
+});

@@ -6,9 +6,6 @@ import type { create as createInstaller } from "../../../apps/installer/index.ts
 import type { ensurePackage } from "../../../sdk/system/packages.ts";
 import type { ImViewHandle } from "../../../apps/buzz/im-window-view.ts";
 import type { MessageStyle } from "../../../sdk/net/chat/message.ts";
-import type { ArchiverStore, PreviewState } from "../../../apps/archiver/store.ts";
-import type { ArchiverViewHandle } from "../../../apps/archiver/view.ts";
-import type { Signal } from "../../../sdk/std/signal.ts";
 import type { qemuBackend } from "../../../apps/machines/backends/qemu.ts";
 import type { createQgaClient } from "../../../apps/machines/guest-agent/qga.ts";
 import type { buildDownloadView } from "../../../apps/machines/download-view.ts";
@@ -220,11 +217,6 @@ declare global {
       entries: Partial<
         Record<string, { win: toolkit.Window; view: { root: toolkit.Window; dispose: () => void } }>
       >;
-    };
-    __archiverProof?: {
-      store: ArchiverStore & { preview: Signal<PreviewState> };
-      calls: string[];
-      value: ArchiverViewHandle | undefined;
     };
     __retainedHelpRoot?: Element;
     __qemuHandle?: Awaited<ReturnType<typeof qemuBackend.boot>>;

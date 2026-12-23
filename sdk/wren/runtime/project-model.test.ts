@@ -282,6 +282,40 @@ describe("blank project / parse / serialize", () => {
     ).toContain("absolute");
   });
 
+  test("Open With extensions and credits round-trip, a credit by catalog name or written out", () => {
+    const app = {
+      ...DEFAULT_APP_SPEC,
+      openExts: ["zip"],
+      openWithExts: ["iso"],
+      credits: [
+        "libarchive",
+        {
+          name: "tinylib",
+          version: "1.2",
+          license: "MIT",
+          url: "https://example.org",
+          licenseFiles: ["vendor/tinylib/LICENSE"],
+        },
+      ],
+    };
+    const text = serializeProject(setProjectInfo(twoForms(), { app }));
+    expect(readFile(text).project.app).toEqual({
+      openExts: ["zip"],
+      openWithExts: ["iso"],
+      credits: app.credits,
+    });
+    expect(parseProject(text).project.app).toEqual(app);
+    const problem = (change: Partial<typeof DEFAULT_APP_SPEC>) =>
+      appSpecProblem({ ...DEFAULT_APP_SPEC, ...change });
+    expect(problem({ openWithExts: [".iso"] })).toContain("not a file extension");
+    expect(problem({ credits: ["no-such-library"] })).toContain("not in the credits catalog");
+    expect(problem({ credits: [{ name: "x", license: "" }] })).toContain("needs its license");
+    expect(
+      problem({ credits: [{ name: "x", license: "MIT", licenseFiles: ["../secret"] }] }),
+    ).toContain("not a license file");
+    expect(() => parseAppSpec({ credits: [{ name: "x" }] })).toThrow("license must be a string");
+  });
+
   test("verbs and events round-trip; their parameters read as name: type", () => {
     const app = {
       ...DEFAULT_APP_SPEC,

@@ -1,5 +1,6 @@
 import { defined as checkedInvariant } from "../invariants.ts";
 import {
+  CREDIT_TEXT_FIELDS,
   DEFAULT_APP_SPEC,
   PROJECT_VERSION,
   STARTUP_MAIN,
@@ -13,6 +14,7 @@ import {
 } from "./project-read.ts";
 export {
   APP_KINDS,
+  CREDIT_TEXT_FIELDS,
   DEFAULT_APP_SPEC,
   EXPORT_FORMATS,
   PROJECT_VERSION,
@@ -92,6 +94,7 @@ export {
 // rename checks against. Controls, commands and popups belong to their form (M2):
 // each is a getter on the form's run class, unique on that form only.
 
+import type { AppCredit } from "../../system/apps.ts";
 import type { TypingLevel } from "../language/types.ts";
 import { findClass, outline, renameFormClass } from "./code-model.ts";
 import {
@@ -196,6 +199,9 @@ export interface AppSpec {
   readonly opens: readonly string[];
   /** File-name extensions (no dot) it opens. */
   readonly openExts: readonly string[];
+  /** Extensions it can open but is not the default for: it is offered for
+   *  them in Open With only (the registry's `secondaryOpens`). */
+  readonly openWithExts: readonly string[];
   /** Rows it adds to matching files' right-click menus. */
   readonly fileActions: readonly AppFileAction[];
   /** Rows it adds to the desktop's New ▸ menu. */
@@ -216,6 +222,8 @@ export interface AppSpec {
   /** A document app (G7): the form that shows one file per window, and the
    *  files it makes. null: not a document app. */
   readonly document: DocumentSpec | null;
+  /** The components it is built on, shown in its About dialog. */
+  readonly credits: readonly AppCreditSpec[];
   /** The apps one project registers as when it ships with the desktop (a
    *  wallpaper on the desktop and the same project in a window): each its own id,
    *  kind and Start-menu place, each started at its own form. Empty: the
@@ -223,6 +231,11 @@ export interface AppSpec {
    *  packages, verbs, events) are its first `app` entry's. */
   readonly entries: readonly AppEntry[];
 }
+
+/** One credit: a component's name in the desktop's own catalog
+ *  (sdk/system/apps/credits.ts: its notice and licence files), or the credit
+ *  itself, with a native manifest's fields. */
+export type AppCreditSpec = string | AppCredit;
 
 /** One app a project registers as (`AppSpec.entries`). Which form started
  *  is how the program knows which one it is running as. */
@@ -331,6 +344,15 @@ export function fileActionRecord(action: AppFileAction): YamlRecord {
   };
 }
 
+/** A credit as stored: its set fields, in one order. */
+function creditRecord(credit: AppCreditSpec): string | YamlRecord {
+  if (typeof credit === "string") return credit;
+  const out: { [key: string]: YamlValue } = {};
+  for (const key of CREDIT_TEXT_FIELDS) if (credit[key]) out[key] = credit[key];
+  if (credit.licenseFiles?.length) out.licenseFiles = [...credit.licenseFiles];
+  return out;
+}
+
 /** Whether two specs say the same thing. */
 export function sameAppSpec(a: AppSpec, b: AppSpec): boolean {
   return JSON.stringify(appSpecRecord(a)) === JSON.stringify(appSpecRecord(b));
@@ -344,6 +366,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.scheme) out.scheme = spec.scheme;
   if (spec.opens.length) out.opens = [...spec.opens];
   if (spec.openExts.length) out.openExts = [...spec.openExts];
+  if (spec.openWithExts.length) out.openWithExts = [...spec.openWithExts];
   if (spec.fileActions.length) out.fileActions = spec.fileActions.map(fileActionRecord);
   if (spec.creates.length)
     out.creates = spec.creates.map((c) => ({
@@ -381,6 +404,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
       ...(d.exports.length ? { exports: [...d.exports] } : {}),
     };
   }
+  if (spec.credits.length) out.credits = spec.credits.map(creditRecord);
   if (spec.entries.length)
     out.entries = spec.entries.map((e) => ({
       id: e.id,

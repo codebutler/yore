@@ -16,9 +16,9 @@ import type {
  *  the host, and a copy of its target would be a different item. */
 export const ALIAS_EXPORT_REFUSAL = "Aliases can’t be exported. Drag the original instead.";
 
-/** Why a neighbor's file does not leave Yore by a drag. What a drag takes
- *  out must be here before it starts (no host can fetch it later), and a file
- *  is not fetched because the pointer passed over it. */
+/** Why a neighbor's file does not leave Yore by a drag. A drag takes out
+ *  bytes made ready before it starts, and a file is not fetched because the
+ *  pointer passed over it. */
 export const ELSEWHERE_EXPORT_REFUSAL =
   "That is on another computer. Copy it to this one first, then drag the copy out.";
 

@@ -61,8 +61,8 @@ added, the list view asks for what it shows.
 **The pointer did.** A file dragged out of Yore onto the real desktop has to be
 ready before the drag begins, so Filer prepares it as the pointer passes over
 it. Over a neighbor's file that fetched the whole file; over a folder,
-everything inside it. No browser lets a page fetch it later, once the drag has
-left the window. So a neighbor's file no longer leaves Yore by a drag: copy it
+everything inside it. A browser can fetch a web address after the drop, but a
+neighbor's file has none. So a neighbor's file no longer leaves Yore by a drag: copy it
 here first, which a drag inside Yore still does.
 
 ## The picture that never opened

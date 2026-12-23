@@ -16,12 +16,15 @@ mod dmabuf;
 mod drag;
 mod dialogs;
 mod foreign;
+mod guards;
 mod handlers;
 mod idle;
 mod ime;
 mod layers;
 mod pointer;
 mod surfaces;
+#[cfg(test)]
+mod tests;
 mod x11;
 
 use std::cell::RefCell;

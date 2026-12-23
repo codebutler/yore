@@ -676,8 +676,6 @@ impl ExtDataControlHandler for State {
 
 impl OutputHandler for State {}
 
-smithay::delegate_compositor!(State);
-smithay::delegate_shm!(State);
 smithay::delegate_xdg_shell!(State);
 smithay::delegate_xdg_decoration!(State);
 smithay::delegate_kde_decoration!(State);

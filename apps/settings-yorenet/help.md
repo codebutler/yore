@@ -149,9 +149,13 @@ computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under
-`/Home/Site` and published to `/Home/Library/web/Public` — so peers can
-browse it in Surf at `yore://<your pubkey>/`. While off, visitors see a real
-"not sharing" error.
+`/Home/Site` and published to `/Home/Library/web/Public` — so everybody on
+YoreNet can visit it in Surf at `yore://<your pubkey>/`. While off, visitors
+see a real "not sharing" error.
+
+A page's scripts have a few seconds for each visit. When very many ask at
+once, some are told that the site is busy; when the store below is full,
+nothing more is kept until something is removed.
 
 Below the switch, a row of sub-views inspects the live server:
 

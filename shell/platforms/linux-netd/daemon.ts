@@ -28,6 +28,7 @@ import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.t
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
@@ -53,8 +54,10 @@ import {
 import { linuxNamedFolders, linuxYoreFolders, neighborsFolder } from "../linux-app/folders.ts";
 import { linuxNetwork } from "../linux-app/network.ts";
 import { busNotices } from "../linux-app/notices.ts";
-import { openSharedYoreStore } from "../macos-app/shared-store.ts";
+import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
+import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-store.ts";
 import { bindSeam } from "../seams.ts";
+import { startSharingService } from "./sharing.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
 import { neighborsVolume, type NeighborFiles } from "./volume.ts";
@@ -177,7 +180,10 @@ export async function runYoreNetDaemon(options: {
     push(() => {
       store.dispose();
     });
-    push(bindSeam("bindStorageHost", () => bindStorageHost(store.preferences)));
+    push(bindSeam("bindStorageHost", () => bindStorageHost(followOtherProcesses(store))));
+    const services = createNativeServiceStorage(own.records);
+    push(() => services.dispose());
+    push(bindSeam("bindServiceStorageHost", () => bindServiceStorageHost(services)));
     push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(store.identity)));
     const system = connectDBus(systemBusAddress());
     push(
@@ -259,6 +265,7 @@ export async function runYoreNetDaemon(options: {
     const runtime = process.env["XDG_RUNTIME_DIR"];
     if (runtime) push(await startRemoteDesktop({ runtime, bus }));
 
+    push(await startSharingService(bus));
     push(startSyncService(bus));
     push(
       onAwake(await system, () => {

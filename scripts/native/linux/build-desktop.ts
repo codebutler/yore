@@ -47,8 +47,15 @@ import { shareAssets } from "./share-assets.ts";
 const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
 
-/** What yore-netd starts: it compares the pictures of a visit off its thread. */
-const NETD_WORKERS = ["sdk/platform/desktop-tile-encoder.worker.ts"];
+/** What yore-netd starts: it compares the pictures of a visit off its thread,
+ *  and runs the scripts in the pages of the user's web site. */
+const NETD = {
+  programs: [
+    "sdk/platform/desktop-tile-encoder.worker.ts",
+    "shell/platforms/linux-netd/page-worker.ts",
+  ],
+  files: ["vendor/wren/wren.wasm"],
+};
 
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
@@ -66,18 +73,16 @@ function contentFiles(): string[] {
 }
 
 /** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
- *  the workers it starts, and no app, window or renderer in it. */
+ *  the workers it starts, the files they read, and no app, window or renderer in it. */
 async function buildService(
   usr: string,
   name: string,
-  programs: readonly string[],
+  { programs, files }: { readonly programs: readonly string[]; readonly files: readonly string[] },
   sources?: string,
 ): Promise<void> {
   const out = join(usr, "lib/yore/session", name);
   const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
-  const work = sources
-    ? join(sources, name)
-    : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
+  const work = sources ? join(sources, name) : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
   try {
     const source = join(work, "source");
     mkdirSync(source, { recursive: true });
@@ -114,9 +119,16 @@ async function buildService(
         painters: [],
         tasks: [],
         workers: programs,
-        webAssembly: [],
+        webAssembly: files.filter((path) => holdsWebAssembly(path)),
       });
     } else for (const file of workers.values()) cpSync(join(source, file), join(out, file));
+    if (files.length) {
+      const resources = join(work, "resources");
+      mkdirSync(resources);
+      stageBundleAssets(repository, resources, [...files]);
+      shareAssets(resources, join(usr, "lib/yore/assets"));
+      rmSync(resources, { recursive: true });
+    }
     symlinkSync("../../bun", join(out, `yore-${name}`));
     mkdirSync(join(usr, "bin"), { recursive: true });
     const command = join(usr, "bin", `yore-${name}`);
@@ -241,8 +253,8 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
-    await buildService(usr, "netd", NETD_WORKERS, sources);
-    await buildService(usr, "updates", [], sources);
+    await buildService(usr, "netd", NETD, sources);
+    await buildService(usr, "updates", { programs: [], files: [] }, sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)

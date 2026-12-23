@@ -203,6 +203,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/sync.ts",
     linuxOnly: true,
   },
+  // The user's web site and what else neighbors are served, by `yore-netd`.
+  {
+    service: "sdk/system/web/config.ts",
+    binding: "shell/platforms/linux-app/services/sharing.ts",
+    linuxOnly: true,
+  },
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {
     service: "shell/taskbar/quick-launch.ts",

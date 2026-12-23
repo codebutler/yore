@@ -109,6 +109,47 @@ describe("vnet services registry", () => {
       .catch(() => {});
   });
 
+  test("a port that is given up and taken again is served by the new one", async () => {
+    const stack = await createStack();
+    const served: string[] = [];
+    const listen = (label: string) =>
+      registerService({
+        port: 7803,
+        service: "program",
+        label,
+        onConnection: () => served.push(label),
+      });
+    const connect = async () => {
+      const conn = await connectAs(stack, "program", 7803);
+      await new Promise((r) => setTimeout(r, 50));
+      return conn;
+    };
+    const first = listen("first");
+    await attachAll(stack, held);
+    await connect();
+    first.unregister();
+    // Nobody listens: the connection ends, and is nobody's later.
+    const ended = await (await connect()).readable.getReader().read();
+    expect(ended.done).toBe(true);
+    const second = listen("second");
+    await connect();
+    await connect();
+    expect(served).toEqual(["first", "second", "second"]);
+    // An old registration does not take the port from the new one.
+    first.unregister();
+    await connect();
+    expect(served).toHaveLength(4);
+    expect(listServices().find((s) => s.port === 7803)?.listening).toBe(true);
+    // Nor does a stack that takes over leave it with the one before.
+    const next = await createStack();
+    await attachAll(next, held);
+    await connectAs(next, "program", 7803);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(served).toHaveLength(5);
+    second.unregister();
+    detachAll();
+  });
+
   test("setServiceHandler rebinds without a second listen", async () => {
     const stack = await createStack();
     const first = [];

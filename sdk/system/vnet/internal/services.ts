@@ -47,13 +47,6 @@ interface ServiceEntry {
   service: string | undefined;
   onConnection: (conn: TcpConn, opener: Opener) => void;
   listening: boolean;
-  /** True while `tcp.listen()` is in flight — blocks a second startListener. */
-  listenStarting: boolean;
-  /** Bumped each time this entry opens a listen(); accept loops only dispatch
-   *  when their captured epoch still matches — prevents double dispatch if
-   *  startListener races (register-while-up + attachAll) and stacks two
-   *  lwIP listen()s on the same port. */
-  listenEpoch: number;
 }
 
 /** A UDP datagram delivered by tcpip.js, including its receiving endpoint. */
@@ -106,6 +99,10 @@ interface ServiceStack {
 
 /** Map<port, ServiceEntry> — one service per port. */
 const services: Map<number, ServiceEntry> = new Map();
+/** The TCP ports the live stack listens on, each settled once it does. A
+ *  listener cannot be closed: it stays as long as the stack, and serves
+ *  whoever is registered on its port when somebody connects. */
+const listeners = new Map<number, Promise<void>>();
 /** UDP has its own port namespace, just as it does in an OS socket table. */
 const udpServices: Map<number, UdpServiceEntry> = new Map();
 
@@ -152,25 +149,17 @@ export function registerService({
     service,
     onConnection,
     listening: false,
-    listenStarting: false,
-    listenEpoch: 0,
   };
   services.set(port, entry);
   if (liveStack) {
-    // Skip if a listen is already running / in flight for this entry.
-    if (!entry.listening && !entry.listenStarting) {
-      startListener(liveStack, entry, generation).catch((err: unknown) => {
-        console.warn(`vnet: service ${entry.label} failed to listen on :${String(port)}:`, err);
-      });
-    }
+    startListener(liveStack, entry, generation).catch((err: unknown) => {
+      console.warn(`vnet: service ${entry.label} failed to listen on :${String(port)}:`, err);
+    });
   }
   return {
     port,
     unregister() {
-      // The lwIP listener itself has no close; it dies with the stack. Marking
-      // the entry gone stops dispatch (accept loop checks the map) and skips
-      // it on the next attach.
-      services.delete(port);
+      if (services.get(port) === entry) services.delete(port);
     },
   };
 }
@@ -240,46 +229,40 @@ export function registerUdpService({
   };
 }
 
-/** @param {ServiceStack} stack @param {ServiceEntry} entry @param {number} gen */
+/** Have the stack listen on the entry's port, unless it does already. */
 async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: number) {
-  if (entry.listening || entry.listenStarting) return;
-  // Claim this listen epoch BEFORE await listen() so a concurrent startListener
-  // on the same entry (register-while-up racing attachAll) loses the dispatch
-  // race even if both listen() calls succeed.
-  const epoch = ++entry.listenEpoch;
-  entry.listenStarting = true;
-  let listener;
-  try {
-    listener = await stack.tcp.listen({ port: entry.port });
-  } finally {
-    entry.listenStarting = false;
+  const { port } = entry;
+  let listener = listeners.get(port);
+  if (!listener) {
+    listener = acceptOn(stack, port, gen);
+    listeners.set(port, listener);
   }
-  if (gen !== generation || entry.listenEpoch !== epoch) return;
-  entry.listening = true;
-  // Accept loop: runs until the stack is torn down (the iterator dies with the
-  // stack) or the generation / listen epoch moves on. Per-connection handler
-  // errors must not kill the loop.
+  try {
+    await listener;
+  } catch (error) {
+    if (listeners.get(port) === listener) listeners.delete(port);
+    throw error;
+  }
+  if (gen === generation && services.get(port) === entry) entry.listening = true;
+}
+
+/** Listen on `port`, and serve whoever connects until the stack is gone. */
+async function acceptOn(stack: ServiceStack, port: number, gen: number): Promise<void> {
+  const listener = await stack.tcp.listen({ port });
   void (async () => {
     try {
       for await (const conn of listener) {
         if (gen !== generation) return;
-        // Dispatch via the LIVE map entry. After unregister + re-register on
-        // the same port, this loop's closed-over `entry` is stale — a has(port)
-        // check alone would keep calling the old onConnection (and a second
-        // listen() from re-register means two accept loops). Identity match
-        // drops conns on the orphaned listener; only the current entry's loop
-        // (or a replaced handler on the same entry) may dispatch.
         const deliver = (opener: Opener | null): void => {
           if (gen !== generation) return;
-          const current = services.get(entry.port);
-          if (current !== entry) return;
-          if (current.listenEpoch !== epoch) return;
-          if (opener === null || !answers(current.service, opener)) {
+          const entry = services.get(port);
+          if (!entry || opener === null || !answers(entry.service, opener)) {
             conn.close().catch(() => {});
             return;
           }
+          // An error of one connection's handler must not end the loop.
           try {
-            current.onConnection(conn, opener);
+            entry.onConnection(conn, opener);
           } catch (err) {
             console.warn(`vnet: service ${entry.label} connection handler threw:`, err);
           }
@@ -291,12 +274,12 @@ async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: numb
         else deliver(opener);
       }
     } catch (err) {
-      if (gen === generation && entry.listenEpoch === epoch) {
-        console.warn(`vnet: service ${entry.label} accept loop ended:`, err);
-      }
-    } finally {
-      if (gen === generation && entry.listenEpoch === epoch) entry.listening = false;
+      if (gen === generation) console.warn(`vnet: accept loop on :${String(port)} ended:`, err);
     }
+    if (gen !== generation) return;
+    listeners.delete(port);
+    const entry = services.get(port);
+    if (entry) entry.listening = false;
   })();
 }
 
@@ -481,11 +464,8 @@ async function* streamValues<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
   }
 }
 
-/**
- * Replace the connection handler for an already-registered port without
- * opening another lwIP listen. Used by telnetd/sshd stop→start so we don't
- * stack accept loops on :23/:22 (unregister + registerService would).
- */
+/** Replace the connection handler of a port that is registered already: telnetd
+ *  and sshd, stopped and started again, keep their registration. */
 export function setServiceHandler(
   port: number,
   onConnection: (conn: TcpConn, opener: Opener) => void,
@@ -510,11 +490,9 @@ export async function attachAll(stack: ServiceStack, held: (address: string) => 
   liveStack = stack;
   isHeld = held;
   const gen = ++generation;
+  // Those of the generation before serve nobody any more.
+  listeners.clear();
   for (const entry of services.values()) {
-    // registerService-while-up may already have an accept loop; starting
-    // another listen() on the same port stacks handlers (two IAC greetings
-    // into one Flynn TCPRcv). Only (re)listen when idle.
-    if (entry.listening || entry.listenStarting) continue;
     try {
       await startListener(stack, entry, gen);
     } catch (err) {
@@ -547,6 +525,7 @@ export function detachAll() {
   liveStack = null;
   forgetOpeners();
   generation++;
+  listeners.clear();
   for (const entry of services.values()) entry.listening = false;
   for (const entry of udpServices.values()) {
     entry.listenEpoch++;

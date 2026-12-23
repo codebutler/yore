@@ -3441,6 +3441,34 @@ Testie.test("Main") {|it|
     }
   }, 20000);
 
+  test("a program finds itself offline, and coming online is refused", async () => {
+    const online = spyOnReal("YoreNet", "ensureOnline");
+    try {
+      const results = await runWren(
+        programCalling(
+          'import "system/yorenet" for YoreNet',
+          [
+            "YoreNet.onNetworkStateChange {|e| }",
+            'if (YoreNet.networkState != "offline" || YoreNet.peerStats.peerCount != 0) Fiber.abort("on YoreNet")',
+            "YoreNet.ensureOnline()",
+          ].join("\n    "),
+        ),
+        String.raw`import "wren-testie/testie" for Testie
+import "system/testing" for TestRun
+Testie.test("Main") {|it|
+  it.should("stay offline") { TestRun.start() }
+}
+`,
+      );
+      expect(results[0].failure?.message).toContain(
+        "YoreNet.ensureOnline has no stand-in in a test run",
+      );
+      expect(online.calls).toEqual([]);
+    } finally {
+      online.restore();
+    }
+  }, 20000);
+
   test("a program's own handle works, installing a disc is refused", async () => {
     const spy = spyOnReal("Program", "disc");
     try {

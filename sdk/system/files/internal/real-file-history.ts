@@ -34,7 +34,7 @@ import type {
   VersionListRow,
 } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
-import { isNamedKey, isSecret, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
+import { isNamedKey, isPrivateKey, isSecret, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
 import { mimeForName } from "./mime.ts";
 import type {
   FileAt,
@@ -132,7 +132,7 @@ export interface RealFileHistoryOptions {
 
 const LOW_SPACE = "No new versions are kept while the disk is almost full.";
 const LOW_NOTE = "low";
-/** The versions in the store were looked at for keys (`forgetSecrets`). */
+/** The versions in the store were looked at for keys (`letKeysGo`). */
 const KEYS_NOTE = "keys";
 /** The home's volume, in the store. */
 const HOME_VOLUME = 0;
@@ -599,50 +599,40 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   }
 
   // ── Programs that ended, files that went ─────────────────────────────
-  /** What was kept of keys and passwords before it was known that it is some
-   *  goes, with its versions. */
-  async function forgetSecrets(): Promise<void> {
-    const { ops } = filesOf();
-    const home = ops.homeDirectory();
-    const realHome = (await ops.realPath?.(home).catch(() => null)) ?? home;
-    const { paths, versions } = await store.run((tx) => {
-      const paths = new Map(tx.files().map(({ id, path }) => [id, path]));
-      const named = (id: string) => isNamedKey(paths.get(id) ?? "");
-      // All once, and then those of files that have a key's name by now.
-      const versions = tx.noted(KEYS_NOTE)
-        ? [...paths.keys()]
-            .filter(named)
-            .flatMap((id) => tx.listVersions(id).map(({ vid }) => ({ vid, recordId: id })))
-        : tx.capRows();
-      return { paths, versions };
-    });
-    const secret = [...paths].flatMap(([id, path]) =>
-      keepsSecrets(path, home) || keepsSecrets(path, realHome) ? [id] : [],
+  /** The versions that are private keys, kept before those were known, go; not
+   *  those with a name. (Never by the file's name: that may be a mistake, and
+   *  is changed back.) Later ones are not made (`keeps`). */
+  async function letKeysGo(): Promise<void> {
+    const versions = await store.run((tx) =>
+      tx.noted(KEYS_NOTE) ? null : tx.capRows().filter(({ label }) => !label),
     );
+    if (!versions) return;
+    const keys: typeof versions = [];
     for (let at = 0; at < versions.length; at += BATCH_CHUNKS) {
       const batch = versions.slice(at, at + BATCH_CHUNKS);
       const starts = await store.run((tx) =>
-        batch.map(({ vid }) => {
-          const [first] = tx.contentOf(vid);
-          return first === undefined ? null : tx.chunk(first);
+        batch.map((version) => {
+          const [first] = tx.contentOf(version.vid);
+          return { version, chunk: first === undefined ? null : tx.chunk(first) };
         }),
       );
-      for (const [i, chunk] of starts.entries()) {
-        const id = batch[i]?.recordId;
-        if (!chunk || !id) continue;
-        if (isSecret(paths.get(id) ?? "", await decodeChunk(chunk.data, chunk.enc)))
-          secret.push(id);
-      }
+      for (const { version, chunk } of starts)
+        if (chunk && isPrivateKey(await decodeChunk(chunk.data, chunk.enc))) keys.push(version);
     }
-    const forgot = await store.run((tx) => {
+    await store.run(async (tx) => {
       tx.note(KEYS_NOTE, true);
-      return tx.forget(secret);
+      for (const { vid, recordId } of keys) {
+        // (Somebody may have named it meanwhile.)
+        if ((await tx.getVersion(vid))?.label) continue;
+        await tx.deleteVersion(vid);
+        if (!(await tx.versionMeta(recordId)).length) tx.forget([recordId]);
+      }
     });
-    if (forgot) await store.giveBack();
+    if (keys.length) await store.giveBack();
   }
 
   async function sweep(): Promise<void> {
-    await forgetSecrets();
+    await letKeysGo();
     const now = Date.now();
     const found = await store.run(async (tx) => {
       const files = tx.files();
@@ -696,10 +686,11 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       return;
     }
     if (at.state !== "gone") return;
-    // The file at its place may be the same one, saved anew.
+    // The file at its place may be the same one, saved anew; also when no new
+    // versions are made of it (a key's name, too large).
     const { path } = file;
     const stat = await filesOf().ops.stat(path);
-    if (stat && (await keeps(path, stat))) {
+    if (stat?.kind === "file" && stat.createdAt !== undefined) {
       await adopt({ id: filesOf().idAt(path, stat), path, stat });
       if (await store.run((tx) => tx.file(file.id) === null)) return;
     }

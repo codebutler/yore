@@ -12,6 +12,7 @@ import {
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { serveLocalFileRequest } from "./local-gateway.ts";
+import { registerPageVmFactory } from "../render.ts";
 import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
@@ -107,4 +108,81 @@ describe("serveLocalFileRequest", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+/** The browser's filesystem with these pages, as records of `type`. */
+function bindPages(disk: Record<string, string>, type = "webpage") {
+  const entry = (path: string) => ({
+    type,
+    path,
+    name: path.replace(/^.*\//, ""),
+    body: disk[path],
+  });
+  const isFolder = (path: string) => Object.keys(disk).some((each) => each.startsWith(`${path}/`));
+  const fake = {
+    folder: () => "/home/Site",
+    appDataFolder: (id: string) => `/home/data/${id}`,
+    resolveAlias: (path: string) =>
+      Promise.resolve(path === "/home/Site/alias.md" ? entry("/home/Downloads/README.md") : null),
+    stat: (path: string) =>
+      Promise.resolve(disk[path] ? entry(path) : isFolder(path) ? { type: "folder", path } : null),
+    list: (path: string) =>
+      Promise.resolve(
+        Object.keys(disk)
+          .filter((each) => each.startsWith(`${path}/`))
+          .map(entry),
+      ),
+  };
+  return bindFileSystem(fake as unknown as Parameters<typeof bindFileSystem>[0]);
+}
+const get = (path: string) => serveLocalFileRequest({ path, method: "GET" });
+
+test("a page whose script cannot run answers an error, never its source", async () => {
+  registerPageVmFactory(() => Promise.reject(new Error("no Wren here")));
+  const release = bindPages({ "/home/Site/counter.md": "<?wren var secret = 1 ?>" });
+  try {
+    const failed = await get("/home/Site/counter.md");
+    expect(failed.status).toBe(500);
+    expect(failed.body).toContain("no Wren here");
+    expect(failed.body).not.toContain("secret");
+  } finally {
+    release();
+  }
+});
+
+test("a script runs in a page of the user's own site, and in no other file", async () => {
+  let ran = 0;
+  registerPageVmFactory(() => {
+    ran++;
+    return Promise.reject(new Error("it ran"));
+  });
+  const PHP = "<!doctype html><p>before <?= 1 ?> after";
+  const README = '# PHP\n\n```\n<?= $name ?>\n```\n\n<?wren Store.set("n", 1) ?>';
+  const disk = {
+    "/home/Downloads/page.html": PHP,
+    "/home/Downloads/README.md": README,
+    "/home/Site2/page.html": PHP,
+    "/home/Site/index.html": PHP,
+    "/home/data/web/Public/page.md": README,
+  };
+  for (const type of ["webpage", "note"]) {
+    const release = bindPages(disk, type);
+    try {
+      ran = 0;
+      for (const path of ["/home/Downloads/page.html", "/home/Site2", "/home/Site2/page.html"])
+        expect([path, (await get(path)).body]).toEqual([path, PHP]);
+      // An alias in the site is still to a page that is not in it.
+      for (const path of ["/home/Downloads/README.md", "/home/Site/alias.md"]) {
+        const readme = await get(path);
+        expect(readme.status).toBe(200);
+        expect(readme.body).toContain("&lt;?= $name ?&gt;");
+      }
+      expect(ran).toBe(0);
+      const own = ["/home/Site", "/home/Site/index.html", "/home/data/web/Public/page.md"];
+      for (const path of own) expect([path, (await get(path)).status]).toEqual([path, 500]);
+      expect(ran).toBe(own.length);
+    } finally {
+      release();
+    }
+  }
 });

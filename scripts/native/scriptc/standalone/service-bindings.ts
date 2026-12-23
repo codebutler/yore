@@ -60,10 +60,10 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { librarySourcePaths } from "../../../../sdk/wren/language/library.ts";
 import { repository } from "./build.ts";
+import { valueGraph } from "./module-urls.ts";
 
 export interface ServiceBinding {
   /** A repo-relative module path (a trailing `*`: any module under it)
@@ -317,19 +317,12 @@ export function reachedBindings(
   const from = typeof entries === "string" ? [entries] : [...entries];
   return Promise.resolve().then(() => {
     if (!from.length) throw new Error("No entry to read an import graph from");
-    const graph = inspectImportGraph({
-      root: repository,
-      entries: from,
-      traverseTypeOnly: false,
-      // Vendored code and packages reach no Yore service.
-      trusted: (name: string) =>
-        name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../"),
-    });
+    const graph = valueGraph(from, repository);
     if (graph.failures.length)
       throw new Error(
         `Cannot read ${from.join(", ")}'s import graph:\n${graph.failures.join("\n")}`,
       );
-    const files = graph.files.map((file) => file.replaceAll("\\", "/"));
+    const { files } = graph;
     const reached: ServiceBinding[] = [];
     const bindings = new Set<string>();
     for (const row of table) {

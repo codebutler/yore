@@ -9743,13 +9743,13 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 A program's own permissions: what the user has said it may (or may not) do as them.
 
 - `static grants()` → `system/security.Security.grants` — `grants() as List(of ProgramGrant)`. The answers the user has saved for this program (none for the desktop's own code).
-- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.
+- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's Always for `action`, so the next use asks again; false when it had none.
 
 ## ProgramGrant (value, import "system/security")
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

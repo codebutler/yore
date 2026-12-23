@@ -249,6 +249,7 @@ export const PROGRAM_ACTIONS = {
     title: "Pair Folders",
     doing: "sync your folders with other desktops, and read their invites",
   },
+  internet: { title: "Use the Network", doing: "use the network" },
   packages: {
     title: "Install Programs",
     doing: "install and remove packages (large downloads and their data)",
@@ -277,7 +278,7 @@ function createProgramActionGate(action: ProgramAction, transient: boolean) {
     ask: (_key: string, label: unknown) =>
       askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient }),
     denied: (key) =>
-      `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
+      `${key.slice(action.length + 1).replace(/^[0-9a-f]{64}\//, "")} is not allowed to ${doing} ("${action}" denied)`,
   });
 }
 
@@ -294,6 +295,8 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 export async function checkProgramMay(
   program: Program | undefined,
   action: ProgramAction,
+  /** What the answer is saved under, when that is not its name and folder. */
+  key?: string,
 ): Promise<void> {
   if (!program) return;
   const spec = programSpec(program);
@@ -305,8 +308,10 @@ export async function checkProgramMay(
   let gates = actionGates.get(action);
   if (!gates) actionGates.set(action, (gates = new WeakMap()));
   let gate = gates.get(program);
-  if (!gate) gates.set(program, (gate = createProgramActionGate(action, !spec.path)));
-  await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
+  const byPlace = programActionKey(action, spec);
+  const transient = !spec.path && (key ?? byPlace) === byPlace;
+  if (!gate) gates.set(program, (gate = createProgramActionGate(action, transient)));
+  await gate.check(key ?? byPlace, action, spec.title || spec.path);
 }
 
 /** What a saved decision about running a script lets it do, as Settings words it. */
@@ -369,6 +374,9 @@ export function decisionSubject(key: string): SavedDecisionSubject {
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };
   const who = key.slice(colon + 1);
+  // Kept by what the program is, not by where (`networkKey`).
+  const byText = /^[0-9a-f]{64}\/([^]*)$/.exec(who);
+  if (byText) return { kind: "program", action, path: "", title: byText[1] ?? "" };
   const slash = who.lastIndexOf("/");
   return slash > 0
     ? { kind: "program", action, path: who.slice(0, slash), title: who.slice(slash + 1) }

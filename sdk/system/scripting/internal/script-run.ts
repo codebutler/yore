@@ -30,6 +30,7 @@ import {
   scriptRunKey,
   setPermission,
 } from "./permissions.ts";
+import type { ProgramSource } from "../../program/internal/program.ts";
 import { dropletWorkerTransport } from "./droplet-transport.ts";
 
 /** The libraries a project brings, by path. */
@@ -140,6 +141,44 @@ export function noteScriptEdited(
   });
 }
 
+/** The saved-decision key for a program's use of the network, by its digest. */
+export function networkKeyOf(digest: string, name: string): string {
+  return `internet:${digest}/${name}`;
+}
+
+/** Whether a text, or a library of it, imports what reaches the network. Only
+ *  for what the first question says: one that gets there in another way is asked
+ *  about when it does. */
+export function importsNetwork(text: string, libraries: Libraries = {}): boolean {
+  return [text, ...Object.values(libraries)].some((source) =>
+    /\bimport\s+\\?"net\/(?:http|socket)\\?"/.test(source),
+  );
+}
+
+/** The programs let run once, by a question that said they can use the network:
+ *  each until the run it was for has asked, or the next one starts. */
+const onceWithNetwork = new Set<string>();
+
+/** Whether the question before this run of the program said that it can use the
+ *  network, and the user let it run once. Good for one run, which keeps it. */
+export async function takeOnceWithNetwork(source: ProgramSource): Promise<boolean> {
+  return (
+    !source.edited && onceWithNetwork.delete(await programDigest(source.text, source.libraries))
+  );
+}
+
+/** Whether a program and every library it reads were written on this computer.
+ *  One with no text is not known. */
+export async function wasWrittenHere(source: ProgramSource): Promise<boolean> {
+  const remote = dropletWorkerTransport();
+  if (remote) return remote.wasWrittenHere(source);
+  await noting;
+  if (source.text === "") return false;
+  const imported = (source.imported ?? []).map((text) => programDigest(text));
+  const all = await Promise.all([programDigest(source.text, source.libraries), ...imported]);
+  return all.every(writtenHere);
+}
+
 /** Make App made app `id` from a project and its libraries. */
 export function noteAppMade(id: string, project: string, libraries: Libraries): Promise<void> {
   const remote = dropletWorkerTransport();
@@ -156,13 +195,20 @@ export function noteAppMade(id: string, project: string, libraries: Libraries): 
  */
 export async function checkMayStart(program: FileProgram, ask = askPermission): Promise<void> {
   const { name, path, text, libraries } = program;
+  const hash = await programDigest(text, libraries);
+  onceWithNetwork.delete(hash);
   const answer = await mayStart(program);
   if (answer === "yes") return;
   if (answer === "never")
     throw new PermissionError(
       `You chose never to run this ${program.kind}. Settings ▸ Security changes that.`,
     );
-  const key = scriptRunKey(await programDigest(text, libraries), name);
+  const key = scriptRunKey(hash, name);
+  const networkKey = networkKeyOf(hash, name);
+  // Unless there is an answer about that already.
+  const network =
+    importsNetwork(text, libraries) &&
+    !(await loadPermissions()).some(({ appId }) => appId.startsWith(networkKeyOf(hash, "")));
   const gate = createPermissionGate({
     load: () => ({}),
     save: (answers) => {
@@ -170,14 +216,18 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
       if (saved === "always" || saved === "never") return setPermission(key, saved);
       return undefined;
     },
-    ask: () =>
-      ask(
+    ask: async () => {
+      const answer = await ask(
         program.kind === "script" ? "Run Script" : "Run App",
         "Allow ",
         name,
-        " to run? It may not have been written on this computer.",
+        ` to run? It may not have been written on this computer.${network ? " It can also use the network." : ""}`,
         { path },
-      ),
+      );
+      if (network && answer === "always") await setPermission(networkKey, answer);
+      if (network && answer === "once") onceWithNetwork.add(hash);
+      return answer;
+    },
     denied: () => `${name} is not allowed to run`,
   });
   try {

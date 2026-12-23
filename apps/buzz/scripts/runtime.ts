@@ -328,7 +328,7 @@ export async function loadScript(
     stdlib: true,
     // The module reaches the host through the stdlib's bridge in "main".
     modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
-    program: { title: () => name, path: () => folder },
+    program: { title: () => name, path: () => folder, source: () => ({ text: source }) },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");

@@ -31,7 +31,8 @@ import { ensureImports, typeClassNames } from "./type-imports.ts";
 import { ensureMember, handlerParams } from "../members.ts";
 import { findClass, tokenize, type Token } from "../outline.ts";
 import { offsetOf, type LocalName, type UnitScopes } from "./scopes.ts";
-import { interpolations, WREN_KEYWORDS } from "./symbols.ts";
+import { interpolations } from "./symbols.ts";
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import type {
   CodeAction,
   LangDiagnostic,

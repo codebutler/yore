@@ -12,12 +12,14 @@ export type {
 export {
   PERMISSIONS_PREF_KEY,
   PROGRAM_ACTIONS,
+  SCRIPT_RUN_DOING,
   decisionSubject,
   loadPermissions,
   setPermission,
   type SavedPermission,
   type SavedDecisionSubject,
 } from "./scripting/internal/permissions.ts";
+export { noteAppMade, noteScriptEdited } from "./scripting/internal/script-run.ts";
 export { tell as tellApp, type TellOptions } from "./scripting/apps.ts";
 export {
   verb,

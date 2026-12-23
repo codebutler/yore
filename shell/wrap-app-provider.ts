@@ -16,6 +16,7 @@ import {
 import { isUnknownArray } from "../sdk/std/array.ts";
 import { parseProject } from "../sdk/wren/runtime/project-model.ts";
 import { wapPresentation } from "./wap-presentation.ts";
+import { checkMayStart } from "../sdk/system/scripting/internal/script-run.ts";
 import { installedWrapRows } from "./wrap-app-manifest.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import type { BundledWap } from "../sdk/system/apps/internal/app-volumes.ts";
@@ -187,7 +188,7 @@ export async function decodeWrapFile(entry: FileEntry) {
   const project = parseProject(source);
   // Only the /Apps volume's bundled branch sets `shipped`; its installed
   // branch clears it, so a user's own file cannot claim it.
-  const rows = installedWrapRows(path, project, undefined, entry.shipped === true);
+  const rows = installedWrapRows(path, project, undefined, entry.shipped === true, checkMayStart);
   if (rows.length === 0) throw new Error("No app entries declared.");
   return {
     revision: source,

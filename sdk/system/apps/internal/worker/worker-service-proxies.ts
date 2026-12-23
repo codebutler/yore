@@ -324,6 +324,12 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setDropletWorkerTransport({
       saveAsDroplet: (inode) => call<string>("droplets", "saveAsDroplet", [inode]),
+      noteScriptEdited: async (fileId, from, to, libraries) => {
+        await call("droplets", "noteScriptEdited", [fileId, from, to, libraries]);
+      },
+      noteAppMade: async (id, project, libraries) => {
+        await call("droplets", "noteAppMade", [id, project, libraries]);
+      },
     }),
   );
 

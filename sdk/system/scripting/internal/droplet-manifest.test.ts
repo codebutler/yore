@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { dropletFiles, type DropletFile } from "./droplet-files.ts";
 import {
   dropletStem,
   dropletIdForStem,
@@ -44,29 +45,46 @@ describe("droplet ids", () => {
   });
 });
 
+// Routing goes by what the droplet runner registered, never by the record's own
+// word (sdk/wren/droplets.test.ts holds the runner's side).
+const FOLDER = "/Home/Library/scripts/Droplets";
+function registerFile(id: string, inode: string, over: Partial<DropletFile> = {}) {
+  dropletFiles.set(id, { inode, hidden: false, folder: FOLDER, saved: true, ...over });
+}
+afterEach(() => {
+  dropletFiles.clear();
+});
+
 describe("isDropletEntry / dropletIdForEntry", () => {
   test("entry with droplet appId", () => {
     const entry = { type: "app", appId: "droplet:Auto", path: "/somewhere/Auto.app" };
+    expect(isDropletEntry(entry)).toBe(false);
+    registerFile("droplet:Auto", "i1");
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Auto");
   });
   test("wren record stamped by Save as Droplet", () => {
-    const entry = {
-      type: "wren",
-      creator: "droplet:Auto",
-      path: "/Home/Library/scripts/Droplets/Auto.wren",
-    };
+    registerFile("droplet:Auto", "i1");
+    const entry = { id: "i1", type: "wren", creator: "droplet:Auto", path: `${FOLDER}/Auto.wren` };
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Auto");
   });
+  test("the stamp travels with a copy and marks nothing", () => {
+    registerFile("droplet:Auto", "i1");
+    const entry = { type: "wren", creator: "droplet:Auto" };
+    expect(isDropletEntry({ ...entry, id: "i2", path: "/Home/Auto.wren" })).toBe(false);
+    expect(isDropletEntry({ ...entry, path: "/Backup/Auto.wren" })).toBe(false);
+    expect(isDropletEntry({ ...entry, id: "netfs:a", path: "/Neighbors/a/Auto.wren" })).toBe(false);
+  });
   test("plain scribe-owned wren file is not a droplet route", () => {
-    const entry = {
-      type: "wren",
-      creator: "scribe",
-      path: "/Home/Library/scripts/Droplets/Auto.wren",
-    };
+    registerFile("droplet:Auto", "i1", { saved: false });
+    const entry = { id: "i1", type: "wren", creator: "scribe", path: `${FOLDER}/Auto.wren` };
     expect(isDropletEntry(entry)).toBe(false);
     expect(dropletIdForEntry(entry)).toBe(null);
+  });
+  test("a script run from where it is, is none", () => {
+    registerFile("droplet:Auto", "i1", { hidden: true, saved: false });
+    expect(isDropletEntry({ id: "i1", type: "wren", path: "/Home/Auto.wren" })).toBe(false);
   });
   test("non-app entries", () => {
     expect(isDropletEntry(null)).toBe(false);
@@ -156,7 +174,9 @@ describe("dropletKind", () => {
 
 describe("made apps route like droplets", () => {
   test("a wrench record stamped by Make App routes to its droplet id", () => {
+    registerFile("droplet:Stopwatch", "i1");
     const entry = {
+      id: "i1",
       type: "wrench",
       creator: "droplet:Stopwatch",
       path: "/Home/Library/scripts/Droplets/Stopwatch.wrench",

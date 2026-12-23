@@ -1,3 +1,4 @@
+import { WREN_KEYWORDS } from "../../std/wren-literal.ts";
 import { defined as checkedInvariant } from "../invariants.ts";
 // The Wren symbol index — pure, headless, bun-tested (symbols.test.ts). What
 // a program declares, and every place each declaration is used, across all
@@ -105,31 +106,6 @@ export interface SymbolIndex {
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
-
-/** Wren's reserved words: never a symbol. */
-export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
-  "as",
-  "break",
-  "class",
-  "construct",
-  "continue",
-  "else",
-  "false",
-  "for",
-  "foreign",
-  "if",
-  "import",
-  "in",
-  "is",
-  "null",
-  "return",
-  "static",
-  "super",
-  "this",
-  "true",
-  "var",
-  "while",
-]);
 
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

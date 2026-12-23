@@ -5,6 +5,7 @@
 
 import {
   PROGRAM_ACTIONS,
+  SCRIPT_RUN_DOING,
   decisionSubject,
   loadPermissions,
   type SavedPermission,
@@ -19,7 +20,8 @@ export interface AppDecision {
   readonly value: SavedPermission;
 }
 
-/** A saved decision about something a program may do as the user. */
+/** A saved decision about something a program may do as the user, or about a
+ *  script running at all. */
 export interface ProgramDecision {
   readonly key: string;
   /** The program's name. */
@@ -42,6 +44,8 @@ export async function loadDecisions(): Promise<{
   for (const { appId: key, value } of await loadPermissions()) {
     const subject = decisionSubject(key);
     if (subject.kind === "app") apps.push({ key, appId: subject.appId, value });
+    else if (subject.kind === "script")
+      programs.push({ key, title: subject.name, path: "", doing: SCRIPT_RUN_DOING, value });
     else
       programs.push({
         key,

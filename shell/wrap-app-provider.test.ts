@@ -1,13 +1,17 @@
 import { required as requiredFixtureValue } from "../sdk/std/testing/required.ts";
 import { SHIPPED_WRAP_PROJECTS } from "./bundled-wap-catalog.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindStorageHost, type KeyValueStorage } from "../sdk/platform/storage-host.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { createNativeVfs } from "../sdk/system/apps/internal/native-app-vfs.ts";
-import { migrateLegacyWrapFiles, seedShippedWraps } from "./wrap-app-provider.ts";
+import * as apps from "../sdk/system/apps.ts";
+import * as scriptRun from "../sdk/system/scripting/internal/script-run.ts";
+import * as runtime from "../sdk/wren/runtime/runtime.ts";
+import { blankProject, serializeProject } from "../sdk/wren/runtime/project-model.ts";
+import { decodeWrapFile, migrateLegacyWrapFiles, seedShippedWraps } from "./wrap-app-provider.ts";
 
 test("installed Wrap files move to Wap without losing edits, identity or shortcuts", async () => {
   const values = new Map<string, string>();
@@ -127,6 +131,81 @@ test("read-only Apps migration saves an edited bundled project in Home", async (
       "old Hello YAML",
     );
   } finally {
+    unbind();
+    await vfs.dispose();
+    await rm(rootDirectory, { recursive: true, force: true });
+  }
+});
+
+test("an installed app is asked about before it runs, and a bundled one is not", async () => {
+  const rootDirectory = await mkdtemp(join(tmpdir(), "yore-wap-ask-"));
+  const blank = blankProject();
+  const body = serializeProject({
+    ...blank,
+    project: {
+      ...blank.project,
+      defaultTarget: "thing",
+      app: {
+        ...blank.project.app,
+        entries: [
+          {
+            id: "thing",
+            label: "Thing",
+            category: "app",
+            kind: "app",
+            startup: blank.forms[0]?.id ?? "",
+          },
+        ],
+      },
+    },
+  } as typeof blank);
+  const vfs = createNativeVfs({
+    rootDirectory,
+    catalog: {},
+    bundledWaps: [
+      {
+        path: "/Apps/Accessories/Bundled.wap",
+        url: "file:///bundled.wap",
+        icon: "px-wrench",
+        present: () => ({}),
+      },
+    ],
+    readBundledBody: () => Promise.resolve(body),
+  });
+  await vfs.init();
+  const unbind = bindFileSystem(vfs);
+  const started: unknown[] = [];
+  const asked: string[] = [];
+  const spies = [
+    spyOn(apps, "appPath").mockReturnValue(null as never),
+    spyOn(runtime, "startRun").mockImplementation(((_: unknown, __: unknown, info: object) => {
+      started.push("shipped" in info);
+      return { begin: () => true, deliver() {}, windows: () => [], end() {}, ended: null };
+    }) as never),
+    spyOn(scriptRun, "checkMayStart").mockImplementation(({ path }) => {
+      asked.push(path);
+      return Promise.resolve();
+    }),
+  ];
+  try {
+    await vfs.mkdir("/Home/Library/apps");
+    await vfs.mkdir("/Home/Library/apps/Installed Apps");
+    // A file may say of itself what it likes.
+    await vfs.write("/Home/Library/apps/Installed Apps/Mine.wap", {
+      type: "wap",
+      body,
+      shipped: true,
+    });
+    for (const path of ["/Apps/Mine.wap", "/Apps/Accessories/Bundled.wap"]) {
+      const { rows } = await decodeWrapFile(requiredFixtureValue(await vfs.stat(path), path));
+      const [, row] = requiredFixtureValue(rows[0], "its row");
+      const made = (await row.module()) as { create(): { show(): Promise<void> } };
+      await made.create().show();
+    }
+    expect(asked).toEqual(["/Apps/Mine.wap"]);
+    expect(started).toEqual([false, true]);
+  } finally {
+    for (const spy of spies) spy.mockRestore();
     unbind();
     await vfs.dispose();
     await rm(rootDirectory, { recursive: true, force: true });

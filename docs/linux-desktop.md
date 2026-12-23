@@ -129,6 +129,34 @@ leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
 
+**Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
+the app's own window. `libyore-web.so` (`webkit/web.c` in
+`sdk/platform/native/linux/`) runs it on a thread of its own and hands each
+picture on as a DMA-BUF, or as memory where there is no GPU; `sdk/lib/webkit/`
+is Surf's engine session and the WebView over it. Neither is loaded before an
+app shows its first page. `libyore-web-process.so` (`process.c`) is loaded into
+WebKit's page processes and tells what only they know: whose a document is, the
+links to Yore's own pages that the user presses, and the page's console.
+
+- *Shut in.* Pages run in WebKit's sandbox (`bwrap`, `xdg-dbus-proxy`), which
+  needs unprivileged user namespaces. Without them a page says so and nothing is
+  shown: the sandbox is never turned off. A WebView's own `sandbox({…})` is
+  enforced on top of that, and an app never sees more of a page than the
+  browser's `WebView` would show it.
+- *Kept.* Surf's cookies and site data are in its folder of the apps' data
+  (`Web`), its cache in `~/.cache/yore/surf/web`. A WebView keeps nothing.
+- *YoreNet's sites.* `yore://` and the system's pages are schemes the app
+  answers (`addresses.ts`); a site is its key, so its storage stays its own
+  under any name. A page of the web gets nothing of a site and leads to one only
+  by a link the user presses: anything else would tell the site who visits that
+  page. Surf runs YoreNet's web service itself, as it browses. It serves the
+  user's own site only while it is open, and not the scripts in it: `yore-netd`
+  should do both.
+- *Size.* `wpewebkit` is about 155 MB and a dependency of the one package.
+  Sound and video in pages need `gst-plugins-good` and `gst-libav`.
+
+`yore.webkit.pageDebug` logs what a page tells (`[webkit]`).
+
 A program that is starting has a dashed button in the taskbar, its icon pulsing,
 and the pointer says so, until its first window is there; what starts with the
 session has none. One that a fault, an error or the kernel's want of memory

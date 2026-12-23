@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { expect, test } from "bun:test";
-import { isDocumentBody, saveQueue } from "../saves.ts";
+import { holdsDocument, saveQueue } from "../saves.ts";
 
 test("unchanged admitted markup does not rewrite source; changed snapshots save in order", async () => {
   const writes: string[] = [];
@@ -126,7 +126,10 @@ test("a file that could not be read is never written over", async () => {
 
 test("what a document app keeps is a JSON object, or nothing yet", () => {
   for (const body of [undefined, null, "", "  ", "{}", '{"cells":{}}'])
-    expect(isDocumentBody(body)).toBe(true);
+    expect(holdsDocument({ body })).toBe(true);
   for (const body of ["{", "[1]", "3", "null", "a,b,c", 7])
-    expect(isDocumentBody(body)).toBe(false);
+    expect(holdsDocument({ body })).toBe(false);
+  // Content that did not come as text is a document not read, not a new one.
+  expect(holdsDocument({ size: 0 })).toBe(true);
+  expect(holdsDocument({ size: 5_000_000 })).toBe(false);
 });

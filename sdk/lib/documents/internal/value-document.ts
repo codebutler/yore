@@ -61,6 +61,15 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
   return JSON.parse(body) as JsonValue;
 }
 
+/** The file's text. One that holds something else (its bytes are not UTF-8)
+ *  is an error, not an empty document that saves over it. */
+function bodyText(rec: { readonly body?: unknown; readonly size?: unknown }): string {
+  if (typeof rec.body === "string") return rec.body;
+  if (typeof rec.size === "number" && rec.size > 0)
+    throw new Error("The file is not text, so it cannot be opened here.");
+  return "";
+}
+
 /** The value as the file's body. */
 export function encodeDocument(content: DocumentContent, value: JsonValue): string {
   if (content === "text") return typeof value === "string" ? value : valueText(value);
@@ -163,8 +172,7 @@ export async function openDocumentFile(
 ): Promise<OpenDocument> {
   const rec = await deps.readById(id);
   if (!rec) throw new Error("The file is gone.");
-  const body = typeof rec.body === "string" ? rec.body : "";
-  const value = decodeDocument(spec.content, body);
+  const value = decodeDocument(spec.content, bodyText(rec));
   // One write at a time: the next one starts from the file the last one made,
   // so it never takes that for another program's change.
   const saves = saveQueue(
@@ -278,8 +286,7 @@ export async function openDocumentFile(
       if (pending !== null) deps.clearTimeout(pending);
       pending = null;
       const rec = await deps.readById(id);
-      const body = typeof rec?.body === "string" ? rec.body : "";
-      const restored = decodeDocument(spec.content, body);
+      const restored = decodeDocument(spec.content, rec ? bodyText(rec) : "");
       saves.loaded(rec, encodeDocument(spec.content, restored));
       replaceDocumentValue(doc, restored);
       history.sync();

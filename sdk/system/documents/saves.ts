@@ -51,10 +51,12 @@ export function documentUnreadable(win: Window, message: string, error?: unknown
     });
 }
 
-/** Whether a stored body is the JSON object a document app keeps, or a new
- *  file's nothing. */
-export function isDocumentBody(body: unknown): boolean {
-  if (body === undefined || body === null) return true;
+/** Whether a file holds the JSON object a document app keeps, or a new
+ *  file's nothing. One with content and no `body` was not read as text (its
+ *  bytes are not UTF-8, or too many): it is no new file. */
+export function holdsDocument(file: { readonly body?: unknown; readonly size?: unknown }): boolean {
+  const { body, size } = file;
+  if (body === undefined || body === null) return !(typeof size === "number" && size > 0);
   if (typeof body !== "string") return false;
   if (!body.trim()) return true;
   try {

@@ -12,6 +12,7 @@
 
 import {
   list as vfsList,
+  readBlob as vfsReadBlob,
   stat as vfsStat,
   write as vfsWrite,
   patch as vfsPatch,
@@ -232,12 +233,27 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
   return { nodes, pages };
 }
 
-// Read a page's record (for the editor to load) — null if missing.
+/** The page's record with its text as `body`, for the editor to load; null if
+ *  it is missing. One with no `body` is not text
+ *  (a picture, a page in an old encoding): an editor over it would save it
+ *  away. */
 export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    return (await vfsStat(path)) as FileEntry;
+    const record = (await vfsStat(path)) as FileEntry;
+    if (typeof record.body === "string") return record;
+    const bytes = await (await vfsReadBlob(path)).arrayBuffer();
+    return { ...record, body: utf8Text(bytes) };
   } catch {
     return null;
+  }
+}
+
+function utf8Text(bytes: ArrayBuffer): string | undefined {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\0") ? undefined : text;
+  } catch {
+    return undefined;
   }
 }
 

@@ -1,4 +1,4 @@
-import { documentSaves, isDocumentBody } from "../../sdk/system/documents/saves.ts";
+import { documentSaves, holdsDocument } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -418,8 +418,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function loaded(file: (FileBase & { readonly body?: unknown }) | null): void {
     if (!entry.stack) return;
     const content = serializeStack(entry.stack);
-    if (entry.id && !entry.isPeer && (!file || !isDocumentBody(file.body)))
-      saves.unreadable(content);
+    if (entry.id && !entry.isPeer && (!file || !holdsDocument(file))) saves.unreadable(content);
     else saves.loaded(file, content);
   }
 

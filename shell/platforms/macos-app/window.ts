@@ -204,9 +204,13 @@ export function assetService(readAsset: AssetReader): UiEnvironmentServices["ass
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       if (path.startsWith("data:")) return imageDataUrl(path).bytes;
-      // A picture in a file: the VFS hands out a Blob's address (readURL).
-      if (path.startsWith("blob:"))
-        return new Uint8Array(await (await fetch(path, signal ? { signal } : {})).arrayBuffer());
+      // A picture in a file, whose Blob the VFS gives an address (readURL), or
+      // one on the web, as in a post Beacon reads.
+      if (/^(blob|https?):/.test(path)) {
+        const reply = await fetch(path, signal ? { signal } : {});
+        if (!reply.ok) throw new Error(`${path}: HTTP ${String(reply.status)}`);
+        return new Uint8Array(await reply.arrayBuffer());
+      }
       const bytes = await readAsset(path);
       signal?.throwIfAborted();
       return new Uint8Array(bytes);

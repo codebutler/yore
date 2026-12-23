@@ -16,7 +16,7 @@ import {
   AppRuntimeStaleOperationError,
 } from "../../../sdk/system/apps/internal/app-runtime.ts";
 import type { NativeWindowPolicy } from "../../../sdk/system/windows/internal/native-window-host.ts";
-import { runStandaloneApp, type StandaloneSession } from "./window.ts";
+import { assetService, runStandaloneApp, type StandaloneSession } from "./window.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -121,3 +121,29 @@ test("a launch overtaken by the app's quit or restart is no failure", async () =
   await runWithLaunchFailing(new AppRuntimeStaleOperationError("probe"));
   await runWithLaunchFailing(new AppRuntimeDisposedError());
 }, 20_000);
+
+test("a picture on the web is fetched, and never taken for a file of the app's", async () => {
+  using site = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request) =>
+      new URL(request.url).pathname === "/a.png"
+        ? new Response(new Uint8Array([1, 2, 3]))
+        : new Response("no such picture", { status: 404 }),
+  });
+  const files: string[] = [];
+  const assets = assetService((path) => {
+    files.push(path);
+    return Promise.resolve(new Uint8Array([9]).buffer);
+  });
+  expect(await assets.read(new URL("/a.png", site.url).href)).toEqual(new Uint8Array([1, 2, 3]));
+  expect(await outcome(assets.read(new URL("/b.png", site.url).href))).toContain("HTTP 404");
+  expect(files).toEqual([]);
+  expect(await assets.read("img/a.png")).toEqual(new Uint8Array([9]));
+});
+
+const outcome = (work: Promise<unknown>) =>
+  work.then(
+    () => "read",
+    (error: unknown) => String(error),
+  );

@@ -27,6 +27,7 @@ const {
   carryAnswer,
   codeDigest,
   contentDigest,
+  digestOfCode,
   emulatedAccess,
   emulatedAnswer,
   OwnClipboard,
@@ -158,6 +159,10 @@ test("a digest tells forks, names and files apart", async () => {
     { path: "x.dll", parts: ["b"] },
   ];
   expect(await codeDigest(two)).toBe(await codeDigest([...two].reverse()));
+  const digested = await Promise.all(
+    two.map(async ({ path, parts }) => ({ path, digest: await contentDigest(parts) })),
+  );
+  expect(await digestOfCode(digested)).toBe(await codeDigest(two));
 });
 
 test("a folder that holds other things is nobody's own", () => {

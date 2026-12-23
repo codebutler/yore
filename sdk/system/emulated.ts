@@ -45,6 +45,14 @@ export interface EmulatedProgram {
   readonly folder: string | null;
   /** What it is: `codeDigest` of it and the code beside it. */
   readonly digest: string;
+  /** It is no emulator's guest: the computer runs it, as any program. */
+  readonly native?: boolean;
+}
+
+/** A program or library file, by the digest of its bytes. */
+export interface DigestedCode {
+  readonly path: string;
+  readonly digest: string;
 }
 
 /** The SHA-256 of a file's parts, each after its length. A file of one part
@@ -64,8 +72,14 @@ export async function contentDigest(parts: readonly ContentPart[]): Promise<stri
 
 /** One digest of a program and the code beside it. */
 export async function codeDigest(files: readonly CodeFile[]): Promise<string> {
-  const lines: string[] = [];
-  for (const { path, parts } of files) lines.push(`${await contentDigest(parts)} ${path}`);
+  const code: DigestedCode[] = [];
+  for (const { path, parts } of files) code.push({ path, digest: await contentDigest(parts) });
+  return digestOfCode(code);
+}
+
+/** `codeDigest` of files whose own digests are known. */
+export function digestOfCode(code: readonly DigestedCode[]): Promise<string> {
+  const lines = code.map(({ path, digest }) => `${digest} ${path}`);
   return contentDigest([lines.sort().join("\n")]);
 }
 
@@ -268,6 +282,7 @@ async function askAccess({
   name,
   path,
   folder: own,
+  native = false,
 }: EmulatedProgram): Promise<EmulatedAccess | null> {
   const { openDialog } = await import("./dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel } = await import("../gui/toolkit.ts");
@@ -277,16 +292,21 @@ async function askAccess({
     body: new Box()
       .child(
         new TextLabel(
-          `This ${system} program did not come with Yore. With My Files it can read and change ` +
-            "everything in your home folder, use the clipboard and the network, and chat as you. " +
+          `This ${system} program did not come with Yore. With My Files it can ` +
+            (native
+              ? "do whatever you can: read and change all your files, record the screen and the " +
+                "microphone, and send anything over the network. "
+              : "read and change everything in your home folder, use the clipboard and the " +
+                "network, and chat as you. ") +
             "So can whatever it opens or starts: choose that only for a program you trust.",
         ),
       )
       .child(
         new TextLabel(
-          own
-            ? "Run gives it only the folder it is in, and no network."
-            : "Run gives it only a new folder of its own, and no network.",
+          (own
+            ? "Run gives it only the folder it is in"
+            : "Run gives it only a new folder of its own") +
+            (native ? ", no network and no sound." : ", and no network."),
         ).mT(8),
       )
       .child(new TextLabel(path).wordBreak("break-word").mT(8))

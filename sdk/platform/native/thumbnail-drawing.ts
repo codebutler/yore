@@ -3,6 +3,7 @@
 // looks and sizes are the browser engine's (thumbnail-layout.ts).
 
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
+import { MAX_PICTURE_PIXELS } from "../renderer/picture-limit.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "../renderer/skia-api.ts";
 import { fitInside, greekBars, pageSize, THUMBNAIL_COLORS } from "../thumbnail-layout.ts";
 
@@ -14,7 +15,7 @@ export type NativeThumbnailSource =
 type Size = { readonly width: number; readonly height: number };
 
 /** The thumbnail of `source` in a `size` square; null when it is no picture
- *  Skia decodes. */
+ *  Skia decodes, or too large a one. */
 export function drawThumbnail(
   kit: SkiaApi,
   source: NativeThumbnailSource,
@@ -24,20 +25,29 @@ export function drawThumbnail(
     case "image": {
       const image = kit.MakeImageFromEncoded(source.bytes);
       if (!image) return null;
-      const area = fitInside(image.width(), image.height(), size);
-      return drawn(kit, area, (canvas) => {
-        scaled(kit, canvas, image, area);
-      });
+      try {
+        if (image.width() * image.height() > MAX_PICTURE_PIXELS) return null;
+        const area = fitInside(image.width(), image.height(), size);
+        return drawn(kit, area, (canvas) => {
+          scaled(kit, canvas, image, area);
+        });
+      } finally {
+        image.delete();
+      }
     }
     case "page": {
       const { width, height, data } = source.pixels;
       const image = kit.MakeImage(pixelInfo(kit, { width, height }), data, width * 4);
       if (!image) throw new Error("Could not make an image of a page");
-      const area = fitInside(width, height, size);
-      return drawn(kit, area, (canvas) => {
-        canvas.clear(kit.parseColorString(THUMBNAIL_COLORS.paper));
-        scaled(kit, canvas, image, area);
-      });
+      try {
+        const area = fitInside(width, height, size);
+        return drawn(kit, area, (canvas) => {
+          canvas.clear(kit.parseColorString(THUMBNAIL_COLORS.paper));
+          scaled(kit, canvas, image, area);
+        });
+      } finally {
+        image.delete();
+      }
     }
     case "text": {
       const area = pageSize(size);
@@ -99,7 +109,7 @@ function fill(kit: SkiaApi, canvas: SkiaCanvas, color: string, rect: Float32Arra
   }
 }
 
-/** Draws `image` over the whole of `area`, and lets it go. One smaller than
+/** Draws `image` over the whole of `area`. One smaller than
  *  its square (an icon, pixel art) is enlarged block by block. A larger one
  *  is halved until it is near its size, so every pixel of it counts. */
 function scaled(kit: SkiaApi, canvas: SkiaCanvas, image: SkiaImage, area: Size): void {
@@ -118,7 +128,7 @@ function scaled(kit: SkiaApi, canvas: SkiaCanvas, image: SkiaImage, area: Size):
         stretch(kit, smaller, from, half, kit.FilterMode.Linear);
         surface.flush();
         const next = surface.makeImageSnapshot();
-        from.delete();
+        if (from !== image) from.delete();
         from = next;
       } finally {
         surface.dispose();
@@ -127,7 +137,7 @@ function scaled(kit: SkiaApi, canvas: SkiaCanvas, image: SkiaImage, area: Size):
     const enlarged = from.width() < area.width;
     stretch(kit, canvas, from, area, enlarged ? kit.FilterMode.Nearest : kit.FilterMode.Linear);
   } finally {
-    from.delete();
+    if (from !== image) from.delete();
   }
 }
 

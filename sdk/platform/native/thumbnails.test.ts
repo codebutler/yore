@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { required } from "../../std/testing/required.ts";
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
@@ -32,6 +33,30 @@ function halves(kit: SkiaApi, width: number, height: number): Uint8Array<ArrayBu
     paint.delete();
     surface.dispose();
   }
+}
+
+/** A flat grey PNG, a small file whatever its size. */
+function flat(width: number, height: number): Uint8Array<ArrayBuffer> {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const framed = Buffer.alloc(body.length + 8);
+    framed.writeUInt32BE(data.length, 0);
+    body.copy(framed, 4);
+    framed.writeUInt32BE(crc32(body), body.length + 4);
+    return framed;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(Buffer.alloc((width + 1) * height))),
+      chunk("IEND", new Uint8Array()),
+    ]),
+  );
 }
 
 const at = (pixels: CanvasPixels, x: number, y: number) =>
@@ -74,6 +99,12 @@ function checkDrawing(kit: SkiaApi): void {
   expect(
     drawThumbnail(kit, { kind: "image", bytes: new TextEncoder().encode("no picture") }, 48),
   ).toBeNull();
+
+  // A small file that unpacks to a quarter of a gigabyte is not unpacked.
+  const huge = flat(8000, 8000);
+  expect(huge.length).toBeLessThan(100_000);
+  expect(drawThumbnail(kit, { kind: "image", bytes: huge }, 48)).toBeNull();
+  expect(drawThumbnail(kit, { kind: "image", bytes: flat(800, 800) }, 48)).not.toBeNull();
 }
 
 test("Skia draws a picture, a page and a text as thumbnails", async () => {

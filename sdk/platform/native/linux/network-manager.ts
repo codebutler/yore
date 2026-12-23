@@ -30,6 +30,13 @@ const HIDDEN = new Set([13, 14, 16, 17, 19, 20, 30, 32]);
 /** A radio that is itself the access point (a hotspot): it joins nothing. */
 const HOTSPOT = 3;
 
+/** A connection's state (`Connection.Active`). */
+const [UP, DOWN] = [2, 4];
+/** Why a device failed, when it is the password: there was none (7), or the
+ *  access point refused what it got (8, 9). */
+const NO_PASSWORD: ReadonlySet<number> = new Set([7, 8, 9]);
+const WHY_MS = 200;
+
 const stateOf = (state: number): NetworkDevice["state"] =>
   state === 100
     ? "connected"
@@ -195,39 +202,91 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
   const radio = () =>
     devicePath((_device, wireless) => !!wireless && number(wireless["Mode"]) !== HOTSPOT);
 
-  /** Resolves when `device` is connected; rejects when it gives up, or is
-   *  called off. */
-  const settled = (device: string, calledOff?: AbortSignal) => {
-    let timer: ReturnType<typeof setTimeout>;
-    let quiet: () => void = () => {};
-    let stopped: () => void = () => {};
-    return new Promise<void>((resolve, reject) => {
-      stopped = () => {
-        reject(calledOff?.reason instanceof Error ? calledOff.reason : new Error("Called off"));
+  /** Follows a connection that is about to be started on `device`: told which
+   *  it is (`of`), it resolves once that one is up, and rejects when it goes
+   *  down or is called off. The radio alone does not say whose state it is:
+   *  another program may start another connection meanwhile. */
+  const follow = (device: string, calledOff?: AbortSignal) => {
+    let resolve = () => {};
+    let reject = (_error: Error) => {};
+    const promise = new Promise<void>((done, failed) => {
+      resolve = done;
+      reject = failed;
+    });
+    // Heard by `of`: the call that starts it may be what fails.
+    promise.catch(() => {});
+    let own: string | null = null;
+    /** Each connection's state and why, also from before its name is known. */
+    const states = new Map<string, readonly number[]>();
+    let began = false;
+    /** Why the device failed, since this one began. */
+    let failure = 0;
+    let why: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const [now = 0, reason = 0] = (own === null ? undefined : states.get(own)) ?? [];
+      if (now === UP) resolve();
+      if (now !== DOWN) return;
+      const down = () => {
+        reject(
+          NO_PASSWORD.has(failure) || reason === 9 || reason === 10
+            ? new WifiPasswordError("The password is not right.")
+            : new Error("It could not be connected to."),
+        );
       };
-      calledOff?.addEventListener("abort", stopped, { once: true });
-      timer = setTimeout(() => {
-        reject(new Error("It did not connect in time."));
-      }, JOIN_TIMEOUT_MS);
-      quiet = bus.subscribe(
+      // The device says why, a moment before or after.
+      if (failure) down();
+      else why ??= setTimeout(down, WHY_MS);
+    };
+    const stops = [
+      bus.subscribe(
+        { sender: NM, interface: `${NM}.Connection.Active`, member: "StateChanged" },
+        ({ path = "", body = [] }) => {
+          states.set(path, body.map(number));
+          check();
+        },
+      ),
+      bus.subscribe(
         { sender: NM, path: device, interface: `${NM}.Device`, member: "StateChanged" },
         ({ body = [] }) => {
-          const [now, , reason] = body.map(number);
-          if (now === 100) resolve();
-          // 7: no secrets; 8 and 9: the access point refused what it got.
-          else if (now === 120)
-            reject(
-              reason === 7 || reason === 8 || reason === 9
-                ? new WifiPasswordError("The password is not right.")
-                : new Error("It could not be connected to."),
-            );
+          const [now, , reason = 0] = body.map(number);
+          if (now === 40) {
+            // Another took its place: what comes now is not about this one.
+            if (why) reject(new Error("It could not be connected to."));
+            [began, failure] = [true, 0];
+          }
+          if (now === 120 && began) failure = reason;
+          check();
         },
-      );
-    }).finally(() => {
+      ),
+    ];
+    const stopped = () => {
+      reject(calledOff?.reason instanceof Error ? calledOff.reason : new Error("Called off"));
+    };
+    calledOff?.addEventListener("abort", stopped, { once: true });
+    const timer = setTimeout(() => {
+      reject(new Error("It did not connect in time."));
+    }, JOIN_TIMEOUT_MS);
+    const stop = () => {
       clearTimeout(timer);
-      quiet();
+      clearTimeout(why);
       calledOff?.removeEventListener("abort", stopped);
-    });
+      for (const each of stops) each();
+    };
+    return {
+      stop,
+      /** Called off, it is taken down. */
+      async of(active: DBusValue | undefined) {
+        own = text(active);
+        check();
+        try {
+          await promise;
+        } catch (error) {
+          if (calledOff?.aborted)
+            await call(ROOT, NM, "DeactivateConnection", "o", [own]).catch(() => {});
+          throw error;
+        }
+      },
+    };
   };
 
   return {
@@ -253,51 +312,43 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
           .find((path) => ssid(objects.get(path)?.[`${NM}.AccessPoint`]?.["Ssid"]) === network) ??
         "/";
       const known = [...saved.values()].find((each) => each.wifi === network);
-      const done = settled(device, calledOff);
-      // Heard below: the call itself may be what fails.
-      done.catch(() => {});
-      /** Waits for `active` to connect; called off, it is taken down. */
-      const connected = async (active: DBusValue | undefined) => {
+      const started = follow(device, calledOff);
+      try {
+        if (known && password === undefined) {
+          const [active] = await call(ROOT, NM, "ActivateConnection", "ooo", [
+            known.path,
+            device,
+            point,
+          ]);
+          await started.of(active);
+          return;
+        }
+        // One that cannot be read is no reason not to join.
+        const [kept] = known ? await call(known.path, SETTING, "GetSettings").catch(() => []) : [];
+        const add = (settings: Settings) =>
+          call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [settings, device, point]);
+        const plain = password === undefined ? new Map() : withPassword(undefined, password);
+        const [made, active] =
+          kept instanceof Map && password !== undefined
+            ? // Settings it does not take back are not worth a network that
+              // cannot be joined.
+              await add(withPassword(kept, password)).catch(() => add(plain))
+            : await add(plain);
         try {
-          await done;
+          await started.of(active);
         } catch (error) {
-          if (calledOff?.aborted)
-            await call(ROOT, NM, "DeactivateConnection", "o", [text(active)]).catch(() => {});
+          // Kept, it would be tried again with the same wrong password.
+          await call(text(made), SETTING, "Delete").catch(() => {});
           throw error;
         }
-      };
-      if (known && password === undefined) {
-        const [active] = await call(ROOT, NM, "ActivateConnection", "ooo", [
-          known.path,
-          device,
-          point,
-        ]);
-        await connected(active);
-        return;
+        // Only now: a wrong password would have lost it.
+        if (known)
+          await call(known.path, SETTING, "Delete").catch((error: unknown) => {
+            console.warn(`[network] the old connection to ${network} stays:`, String(error));
+          });
+      } finally {
+        started.stop();
       }
-      // One that cannot be read is no reason not to join.
-      const [kept] = known ? await call(known.path, SETTING, "GetSettings").catch(() => []) : [];
-      const add = (settings: Settings) =>
-        call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [settings, device, point]);
-      const plain = password === undefined ? new Map() : withPassword(undefined, password);
-      const [made, active] =
-        kept instanceof Map && password !== undefined
-          ? // Settings it does not take back are not worth a network that
-            // cannot be joined.
-            await add(withPassword(kept, password)).catch(() => add(plain))
-          : await add(plain);
-      try {
-        await connected(active);
-      } catch (error) {
-        // Kept, it would be tried again with the same wrong password.
-        await call(text(made), SETTING, "Delete").catch(() => {});
-        throw error;
-      }
-      // Only now: a wrong password would have lost it.
-      if (known)
-        await call(known.path, SETTING, "Delete").catch((error: unknown) => {
-          console.warn(`[network] the old connection to ${network} stays:`, String(error));
-        });
     },
     async setConnected(name, connected) {
       const device = devicePath((each) => each["Interface"] === name);

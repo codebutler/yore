@@ -351,29 +351,35 @@ export async function openPut(
   if (!begun.ok && begun.error === "EINVAL") return null;
   let over = false;
   let alive: ReturnType<typeof setTimeout> | undefined;
+  const busy = () => {
+    clearTimeout(alive);
+    alive = undefined;
+  };
   const held = (resp: NfsResp) => {
     if (resp.ok) return (resp.data ?? {}) as { at?: unknown; size?: unknown };
     over = true;
-    clearTimeout(alive);
+    busy();
     // Also when it was only the answer that got lost: the peer lets go of it.
     if (resp.error === "ETIMEDOUT") void ask({ at: 0, bytes: "", drop: true });
     throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
   };
   const wait = (at: number) => {
-    clearTimeout(alive);
-    alive = setTimeout(() => {
-      // An error of this one comes with the next piece.
+    busy();
+    const mine = setTimeout(() => {
+      // An error of this one comes with the next piece. One may have been begun
+      // since, and then the file is longer than this knows.
       void ask({ at, bytes: "" }).then((resp) => {
-        if (resp.ok && !over) wait(at);
+        if (resp.ok && alive === mine) wait(at);
       });
     }, PUT_ALIVE_MS);
+    alive = mine;
   };
   held(begun);
   invalidateNew(pubkey, remotePath);
   wait(0);
   return {
     async piece(at, bytes) {
-      clearTimeout(alive);
+      busy();
       for (let sent = 0; sent < bytes.length; ) {
         const part = bytes.subarray(sent, sent + MAX_PART_BYTES);
         const answer = held(await ask({ at: at + sent, bytes: bytesToBase64(part) }));
@@ -384,7 +390,7 @@ export async function openPut(
       wait(at + bytes.length);
     },
     async end(total) {
-      clearTimeout(alive);
+      busy();
       const answer = held(await ask({ at: total, bytes: "", end: true, size: total }));
       over = true;
       invalidateNew(pubkey, remotePath);
@@ -393,7 +399,7 @@ export async function openPut(
       return answer.size;
     },
     async drop() {
-      clearTimeout(alive);
+      busy();
       if (over) return;
       over = true;
       await ask({ at: 0, bytes: "", drop: true });

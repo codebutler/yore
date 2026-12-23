@@ -4,6 +4,7 @@
 import { defineValue, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { FakeChat } from "./FakeChat.ts";
+import { FakeMicroblog } from "./FakeMicroblog.ts";
 import { FakeNews } from "./FakeNews.ts";
 import { FakeRooms } from "./FakeRooms.ts";
 import { FakeSessions } from "./FakeSessions.ts";
@@ -56,6 +57,14 @@ export const FakeNet = defineValue("FakeNet", {
       {
         readOnly: true,
         docs: '```wren\nimport "net/testing" for FakeNet\nvar grace = FakeNet.news.peer("Grace")\nSystem.print(grace.name) //> Grace\n```',
+      },
+    ),
+    microblog: prop(
+      t.handle(FakeMicroblog),
+      "The test's microblog: other people posting, replying and liking, for the program's `Microblog` reader.",
+      {
+        readOnly: true,
+        docs: '```wren\nimport "net/testing" for FakeNet\nvar grace = FakeNet.microblog.person("Grace")\nSystem.print(grace.name) //> Grace\n```',
       },
     ),
   },

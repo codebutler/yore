@@ -1,5 +1,4 @@
-// apps/chirp/service/media.ts
-// Media preparation for Chirp posts. Images are downscaled + recompressed to a
+// Getting a picture, video or sound ready for a note. Images are downscaled + recompressed to a
 // bounded JPEG; video and audio are passed through verbatim (browsers can't
 // transcode in-page) but bounded by MAX_MEDIA_BYTES. Either way the result is
 // content-hashed — the hash is the media's identity (the `media.hash` ref on a
@@ -11,13 +10,12 @@
 // (createImageBitmap + OffscreenCanvas), so the image branch runs in the
 // browser and is exercised there, not in bun.
 
-import { bytesToHex } from "../../../sdk/std/hex.ts";
-import { scaleImage } from "../../../sdk/system/images.ts";
+import { bytesToHex } from "../../../std/hex.ts";
+import { scaleImage } from "../../../system/images.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well
 // under this; video/audio are passed through, so this is the real ceiling on
-// what Chirp will move over a WebRTC data channel (the whole blob is buffered
-// in memory on both ends, so keep it modest).
+// what a note may carry to a media server (the whole blob is held in memory).
 export const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8 MB
 
 // Which renderer a mime maps to: "image" | "video" | "audio" | null
@@ -37,7 +35,9 @@ export class MediaTooLargeError extends Error {
   bytes: number;
   max: number;
   constructor(bytes: number, max: number) {
-    super(`media is ${String(bytes)} bytes, over the ${String(max)}-byte limit`);
+    super(
+      `That file is ${String(Math.ceil(bytes / 1048576))} MB. A chirp carries ${String(max / 1048576)} MB at most.`,
+    );
     this.name = "MediaTooLargeError";
     this.bytes = bytes;
     this.max = max;
@@ -66,7 +66,7 @@ export async function prepareMedia(
     const hash = await hashBlob(fileOrBlob);
     return { blob: fileOrBlob, mime: fileOrBlob.type, hash };
   }
-  throw new Error(`unsupported media type: ${fileOrBlob.type || "unknown"}`);
+  throw new Error("That file is not a picture, a video or a sound.");
 }
 
 // Downscale so the longest edge is <= maxDim, re-encode as JPEG q0.85,

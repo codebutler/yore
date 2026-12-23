@@ -1,4 +1,5 @@
 import { promiseFrom } from "../../../../std/promise.ts";
+import { YoreError } from "../../../../std/errors.ts";
 import { createSqliteOwner } from "./sqlite-owner.ts";
 import type { SqliteDatabase, SqliteFileHost, SqliteRow } from "./sqlite-host.ts";
 import type { LedgerStore } from "../version-ledger.ts";
@@ -78,8 +79,15 @@ function enqueue<T>(queue: StorageQueue, operation: () => Promise<T> | T): Promi
   return result;
 }
 
+/** What a program is told of a failed write: that there is no more room, by name. */
+const named = (error: unknown, host: SqliteFileHost): unknown =>
+  host.isFull(error)
+    ? new YoreError("There is no more room on this disk.", "ENOSPC", { cause: error })
+    : error;
+
 function transact<T, Transaction>(
   queue: StorageQueue,
+  host: SqliteFileHost,
   openDatabase: () => Promise<SqliteDatabase>,
   writable: boolean,
   createTransaction: (
@@ -90,7 +98,9 @@ function transact<T, Transaction>(
   operation: (transaction: Transaction) => Promise<T>,
 ): Promise<T> {
   return enqueue(queue, async () => {
-    const sql = await openDatabase();
+    const sql = await openDatabase().catch((error: unknown) => {
+      throw named(error, host);
+    });
     let active = true;
     let begun = false;
     const persistedAfterCommit = new Set<BlobProvenance>();
@@ -113,6 +123,8 @@ function transact<T, Transaction>(
         try {
           sql.exec("ROLLBACK");
         } catch (rollbackError) {
+          // When it is full, SQLite has taken the transaction back already.
+          if (host.isFull(error)) throw named(error, host);
           throw new AggregateError(
             [error, rollbackError],
             "Native SQLite userFS operation and rollback both failed",
@@ -120,7 +132,7 @@ function transact<T, Transaction>(
           );
         }
       }
-      throw error;
+      throw named(error, host);
     }
   });
 }
@@ -1214,22 +1226,26 @@ export function createSqliteUserFsStorage({
         } else {
           validateRecord(decodeRecord(sql, row));
         }
+      }).catch((error: unknown) => {
+        throw named(error, host);
       }),
     prepareInput,
     read: (operation) =>
       transact(
         queue,
+        host,
         openDatabase,
         false,
         // A readonly ledger must not receive the write transaction's Blob set.
         (sql, assertActive) => createReadTransaction(sql, assertActive),
         operation,
       ),
-    write: (operation) => transact(queue, openDatabase, true, createWriteTransaction, operation),
+    write: (operation) =>
+      transact(queue, host, openDatabase, true, createWriteTransaction, operation),
     async importVersionSnapshot(input) {
       const prepared = await prepareInput({ snapshot: input.snapshot });
       const snapshot = prepared.snapshot as UserRecord;
-      await transact(queue, openDatabase, true, createWriteTransaction, (transaction) =>
+      await transact(queue, host, openDatabase, true, createWriteTransaction, (transaction) =>
         transaction.importVersionSnapshot({ ...input, snapshot }),
       );
     },

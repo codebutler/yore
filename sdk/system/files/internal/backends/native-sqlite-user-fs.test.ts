@@ -112,6 +112,50 @@ test("a new Home that another program opens at the same moment opens in both", a
   }
 });
 
+test("a write there is no room for says so, and what was there stays", async () => {
+  let full = () => {};
+  const storage = createSqliteUserFsStorage({
+    rootDirectory: newRoot("full"),
+    host: {
+      ...bunSqliteFileHost,
+      open(path, options) {
+        const database = bunSqliteFileHost.open(path, options);
+        full = () => {
+          const pages = Number(database.query("PRAGMA page_count").get()?.page_count);
+          database.exec(`PRAGMA max_page_count = ${String(pages + 2)}`);
+        };
+        return database;
+      },
+    },
+  });
+  const file = (id: string, body: string) => ({
+    id,
+    parentId: USER_FS_ROOT_ID,
+    name: id,
+    type: "file",
+    modifiedAt: 1,
+    body,
+  });
+  try {
+    await storage.ready();
+    await storage.write((tx) => tx.putRecord(file("small", "kept")));
+    full();
+    const reason = await rejectionReason(
+      storage.write((tx) => tx.putRecord(file("big", "x".repeat(1_000_000)))),
+    );
+    expect(reason).toMatchObject({
+      code: "ENOSPC",
+      message: "There is no more room on this disk.",
+    });
+    expect(await storage.read((tx) => tx.getRecord("big"))).toBeNull();
+    expect(await storage.read((tx) => tx.getRecord("small"))).toMatchObject({ body: "kept" });
+    // It goes on with what fits.
+    await storage.write((tx) => tx.putRecord(file("small", "again")));
+  } finally {
+    await storage.dispose();
+  }
+});
+
 describe("native SQLite userFS codec", () => {
   test("imports historic versions with their IDs, bytes, and session references intact", async () => {
     const root = newRoot("import-version-id");

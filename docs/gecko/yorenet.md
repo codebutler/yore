@@ -26,6 +26,54 @@ Published pages can run client JavaScript inside Gecko. The gateway applies
 `allow-same-origin allow-forms allow-scripts` sandbox permissions and CSP that
 disallows objects and base URL changes. Wren runs only on the publisher.
 
+## Files opened as pages
+
+`file://` addresses are served by the gateway at `local.<zone>`. A page in the
+user's own site (the folder Spin edits and its published copy) has that address
+as its origin. Every other file has an origin of its own: it is answered with
+`LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
+downloads but not `allow-same-origin`. A PDF is the exception: an engine shows
+it in its own viewer or, as this build does, offers to save it.
+
+- Its pictures, styles and scripts load, and its links open other local pages.
+  A page it opens in a new window has its own rights, not this one's.
+- What its scripts and forms send to the gateway has the Origin `null` and is
+  refused (`answersLocalRequest`). Yore's bundled fonts are the exception.
+- As in a page opened from disk in other browsers, module scripts, workers from
+  a file, `fetch` of a file, web fonts beside the page and `localStorage` do not
+  work, and a frame does not steer the one next to it. A page that needs them
+  belongs in the site folder.
+- A POST must say where it is from: with an Origin, or in an old browser with a
+  Referer of the gateway's own.
+
+## What the gateway answers
+
+- **Hosts:** an address, a computer's name (one label), a name in one of Yore's
+  zones, and the user's own DNS records. Any other Host gets an empty 421, and a
+  key in a name counts only in a zone of Yore's.
+- **Names:** addresses, Yore's zones and the user's records answer before any
+  neighbor's computer name, for this computer and its guests alike
+  (`answerOwnName`). An Internet name whose address is in one of Yore's own
+  networks has no address (`inOwnNetworks`).
+- **Computer names:** a neighbor is shown under a safe form of the name it
+  announces (`ComputerNames`): dots, colons and slashes become dashes, and a
+  number, a key or a name of Yore's gets the start of the computer's key behind
+  it, after a mark (`·`) that no announced name keeps. The first computer to
+  announce a name keeps it until it has been gone for a day; another that wants it
+  gets the same ending. Names come from file sharing's signed announcements only.
+- **Sites:** the site lobby lists sites; its announcements are not signed. A site
+  has its computer's name there when file sharing's lobby has a signed announcement
+  of its key from a peer of the same id, and otherwise reads "Unverified" with the
+  start of its key, to which no name leads. A peer id is what the other side says,
+  so this is a label and no proof. Nothing is sent to a site because it is listed:
+  a page or a form goes to the key's own room, where the host signs for the key.
+- **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
+  a page shows, frames or fetches (`isPageNavigation`). Engines send no
+  `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
+  navigation. A script that goes to the address looks the same as a press. Old
+  browsers in guests send no such mark, and their app links do nothing. A link
+  that holds another one (`#link=`) is refused.
+
 ## Navigation and forms
 
 Gecko follows relative HTTP links natively. Explicit `yore://` links and form

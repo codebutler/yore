@@ -142,6 +142,10 @@ export type WebResp =
   | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
+/** What a visitor reads when nobody answers for the site's key (EOFFLINE). A
+ *  proof is good for a few minutes, so a wrong clock looks the same. */
+export const SITE_UNREACHABLE =
+  "The computer this site is on cannot be reached now. If it is on, one of the two clocks may be wrong.";
 /** What a page that could not be made (ERENDER) answers to whoever may not be
  *  the site's owner. Why is in the owner's request log. */
 export const PAGE_FAILED = "The computer that serves this page could not make it.";
@@ -159,4 +163,10 @@ export function newReqId() {
   const buf = new Uint8Array(4);
   crypto.getRandomValues(buf);
   return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** What a site is listed as: its computer's name, or the start of its key while
+ *  nothing proves that the computer has it. */
+export function siteLabel({ hostname, pubkey }: { hostname: string; pubkey: string }): string {
+  return hostname || `Unverified (${pubkey.slice(0, 8)})`;
 }

@@ -31,10 +31,15 @@ door meant a dozen checks, and the thirteenth door, written next year, would
 have none.
 
 The doors turned out to have one thing in common. Whatever opened them, the
-program's text had to be read from its file first, and only two functions did
-that: one for scripts, one for made apps. The check moved there. Both call the
-same `checkMayStart`, and neither can give back a program without it. A new door
-gets the question for free, because it cannot get the text any other way.
+program's text had to be read from its file first, and for a droplet or a made
+app only two functions did that: one for scripts, one for apps. The check moved
+there. Both call the same `checkMayStart`, and neither can give back a program
+without it. A new way to launch one gets the question for free, because it
+cannot get the text any other way.
+
+That covers these two kinds of program, not everything that reads a script. Buzz
+has a Scripts folder of its own and loads what is in it by itself, so it never
+came through either function. It is the next one to get the question.
 
 The tests are written as a table of doors, each run against a real Wren VM. The
 table is the part worth keeping: a new way in is one more row.

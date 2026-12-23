@@ -259,8 +259,11 @@ try {
     );
   }
   await until(guestPredicate("probe.network && !probe.network.pending"), 15000);
-  const network = z.looseObject({ ok: z.boolean() }).parse(guest("probe.network"));
-  check("HTTP fetch through Surf TCP transport", network.ok, network);
+  const network = z
+    .looseObject({ ok: z.boolean(), reads: z.boolean().optional() })
+    .parse(guest("probe.network"));
+  check("HTTP script through Surf TCP transport", network.ok, network);
+  check("a local page's script reads no file", network.reads === false, network);
   report.environment = geckoEnvironmentSchema.parse(
     evaluate(
       `({userAgent:navigator.userAgent,jitDisabled:!!geckoProbeEngine.opts.env.GECKO_NOWASMJIT,gpu:!!geckoProbeEngine.opts.env.GECKO_GPU})`,

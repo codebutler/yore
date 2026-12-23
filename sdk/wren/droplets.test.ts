@@ -510,7 +510,8 @@ for (const [name, door] of Object.entries(DOORS)) {
 test("a made wallpaper or saver and a terminal program are asked about too", async () => {
   const start: Door = async (id) => {
     (await load(id)).start?.();
-    await Bun.sleep(20);
+    // start() answers nothing: it is over once the program runs, or was refused and quit.
+    while (!runs.length && !quits.length) await Bun.sleep(1);
   };
   for (const kind of ["wallpaper", "saver"]) {
     const made = { name: "Made.wrench", type: "wrench", body: PROJECT, app: { kind } };

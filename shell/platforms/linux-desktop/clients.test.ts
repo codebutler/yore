@@ -64,6 +64,8 @@ function rig() {
   const pointing: string[] = [];
   /** The lock screen, or a saver, is over everything. */
   let shut = false;
+  /** The windows that do not fit on the screen. */
+  const large = new Set<string>();
   /** The app each window is of. */
   const apps = new Map<string, string>();
   /** The programs that were started, and wait for their window. */
@@ -114,6 +116,7 @@ function rig() {
       onContentResize: (fn) => void (body.resized = fn),
     });
     names.set(window, key);
+    if (large.has(key)) maximized.add(window);
     const surface = partial<WaylandSurfaceView>("surface", {
       setDragBlocked: nothing,
       // The picture's own place, which is not the window's while it is held.
@@ -351,6 +354,7 @@ function rig() {
     apps,
     starts,
     shut: (on: boolean) => void (shut = on),
+    tooLarge: (id: number) => void large.add(`wayland-${String(id)}`),
     pressLayer() {
       clients.press(() =>
         layerPointer?.({
@@ -459,6 +463,15 @@ test("a dialog larger than its window opens on the screen, and stays there as it
   desktop.windowOf(2).setFrame({ left: -40, top: 600 });
   draw(2, 320, 200);
   expect(place()).toEqual([-40, 600, 320, 200]);
+});
+
+test("a window that had to be maximized to fit hears its size", async () => {
+  const { calls, told, appear, make, tooLarge } = rig();
+  tooLarge(1);
+  appear(1);
+  await make();
+  expect(calls).toContain("size 1 1000x700");
+  expect(told.at(-1)).toBe("1 maximized");
 });
 
 test("a dialog of a window at the edge opens inside the screen", async () => {

@@ -866,7 +866,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (parent && !sheet) belong(top);
     for (const child of toplevels.values())
       if (child.parent === top.id && !child.sheetOn) belong(child);
-    if (parent && !sheet) {
+    // One too large for the screen, and with a frame of its own, is maximized.
+    const { maximized } = host.frameState(win);
+    if (parent && !sheet && !maximized) {
       const over = parent.frame();
       const own = win.frame();
       putDialog(top, win, {
@@ -951,6 +953,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     surfaces.drawn(top.id, size);
     fit(top);
     applySize(top, size);
+    if (maximized) tellSize(top, false, host.workingArea(win));
     // A window takes the keyboard from its own program's, never from
     // another's.
     // So does the first window of a program the user started, if they did

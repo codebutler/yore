@@ -3303,8 +3303,8 @@ A picture, from an address (a file path's URL, or a data: URL), or from a pictur
 - `lazy=(_)` (Wren) — `lazy=(value as Bool)`. Loads the picture only once it is near the view (or, given false, at once).
 - `alt` (Wren) — `alt as String`. Sets the text that describes the picture.
 - `alt=(_)` (Wren) — `alt=(value as String)`. Sets the text that describes the picture.
-- `fit` (Wren) — `fit as "contain" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `fit=(_)` (Wren) — `fit=(value as "contain" or "cover" or "fill" or Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit` (Wren) — `fit as "contain" or "scale-down" or "cover" or "fill"`. Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit=(_)` (Wren) — `fit=(value as "contain" or "scale-down" or "cover" or "fill" or Signal(of "contain" or "scale-down" or "cover" or "fill") or Computed(of "contain" or "scale-down" or "cover" or "fill") or (Fn() as "contain" or "scale-down" or "cover" or "fill"))`. Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/pictures.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/pictures.Image.source` — `source(value as String)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/pictures.Image.getSource` — `getSource() as String or Null`. The picture's address (null: none).
@@ -3316,9 +3316,9 @@ A picture, from an address (a file path's URL, or a data: URL), or from a pictur
 - `isLazy()` → `gui/pictures.Image.isLazy` — `isLazy() as Bool`. Whether the picture loads only once it is near the view.
 - `alt(_)` → `gui/pictures.Image.alt` — `alt(value as String)`. Sets the text that describes the picture.
 - `getAlt()` → `gui/pictures.Image.getAlt` — `getAlt() as String`. The text that describes the picture ("" for none).
-- `fit(_)` → `gui/pictures.Image.fit` — `fit(value as "contain" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
-- `getFit()` → `gui/pictures.Image.getFit` — `getFit() as "contain" or "cover" or "fill"`. How the picture fills the widget ("contain" where none was set).
-- `bindFit(_)` (Wren) — `bindFit(signal as Signal(of "contain" or "cover" or "fill") or Computed(of "contain" or "cover" or "fill") or (Fn() as "contain" or "cover" or "fill"))`. Follows a signal with how the picture fills the widget.
+- `fit(_)` → `gui/pictures.Image.fit` — `fit(value as "contain" or "scale-down" or "cover" or "fill")`. Sets how the picture fills the widget: "contain" (all of it shows, as large as fits), "scale-down" (the same, but never larger than the picture itself), "cover" (it fills, cropped) or "fill" (it stretches).
+- `getFit()` → `gui/pictures.Image.getFit` — `getFit() as "contain" or "scale-down" or "cover" or "fill"`. How the picture fills the widget ("contain" where none was set).
+- `bindFit(_)` (Wren) — `bindFit(signal as Signal(of "contain" or "scale-down" or "cover" or "fill") or Computed(of "contain" or "scale-down" or "cover" or "fill") or (Fn() as "contain" or "scale-down" or "cover" or "fill"))`. Follows a signal with how the picture fills the widget.
 - `bindSource(_)` (Wren) — `bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the picture's address.
 - `onLoad(_)` → `gui/pictures.Image.onLoad` — `onLoad(fn as Fn(ImageLoadEvent))`. The picture finished loading.
 - `onError(_)` → `gui/pictures.Image.onError` — `onError(fn as Fn(ImageErrorEvent))`. The picture could not be loaded.

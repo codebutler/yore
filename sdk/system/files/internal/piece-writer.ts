@@ -62,7 +62,7 @@ export const closeSource = (source: PieceSource): Promise<void> =>
  *  many bytes as it said it has, or an error. */
 export async function pour(
   source: PieceSource,
-  write: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
+  write: (bytes: Uint8Array<ArrayBuffer>, at: number) => Promise<void>,
 ): Promise<void> {
   const { size } = source;
   try {
@@ -76,7 +76,7 @@ export async function pour(
         throw new YoreError(`Only ${String(at)} of ${String(size)} bytes could be read`, "EIO");
       if (bytes.length > count)
         throw new YoreError(`More than ${String(size)} bytes came of a file that long`, "EIO");
-      await write(bytes as Uint8Array<ArrayBuffer>);
+      await write(bytes as Uint8Array<ArrayBuffer>, at);
       at += bytes.length;
     }
   } finally {

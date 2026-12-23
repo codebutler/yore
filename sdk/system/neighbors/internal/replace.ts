@@ -24,6 +24,9 @@ export interface FilesThere {
   /** Opens a file that is there, or makes one that must not be. */
   open(path: string, how: "there" | "new"): Promise<OpenedFile>;
   remove(path: string): Promise<void>;
+  /** What a file gets when its bytes are there, before it takes its place: its
+   *  type, say. Not asked for one that is added to. */
+  dress?(path: string): Promise<void>;
   /** Puts `made`, which is whole, at the place of the file at `path`. When it
    *  fails, that one is there as it was. */
   replace(made: string, path: string): Promise<void>;
@@ -116,6 +119,7 @@ export async function writeThere(
       : {}),
     async finish() {
       await close();
+      if (!append) await files.dress?.(at);
       const now = await files.size(at);
       if (now !== size)
         throw new YoreError(

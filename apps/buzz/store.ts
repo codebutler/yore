@@ -29,7 +29,7 @@ import {
   type PeerTarget,
 } from "../../sdk/net/chat/lobby.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/bridge.ts";
-import { signAsMe, type Body } from "../../sdk/net/chat/protocol.ts";
+import { encryptForPeerAsMe, signAsMe, type Body } from "../../sdk/net/chat/protocol.ts";
 import { createImProof, refreshedImProof } from "../../sdk/system/chat-proof.ts";
 import type { SignedProof } from "../../sdk/system/proof.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
@@ -169,6 +169,13 @@ export interface BuzzStore {
   refreshRoster(): void;
   refreshIdentity(): void;
   refreshBuddies(): Promise<void>;
+
+  /** Invites somebody to a room. It goes to their computer as a message does:
+   *  "declined" when that has not proven to be theirs and the user said no. */
+  inviteToRoom(
+    pubkey: string,
+    room: { slug: string; password: string | null },
+  ): Promise<"sent" | "unreachable" | "declined" | "no-key">;
 
   visibleRoster(): RosterRec[];
   onlineList(): RosterRec[];
@@ -389,6 +396,24 @@ export function createBuzzStore(
     return peerId && mayReach(pubkey, peerId) ? peerId : null;
   }
 
+  const inviteToRoom: BuzzStore["inviteToRoom"] = async (pubkey, { slug, password }) => {
+    const peerId = await whereTo(pubkey);
+    if (!peerId) return findPeerByPubkey(pubkey) ? "declined" : "unreachable";
+    const link = lobbyLinkOf(peerId);
+    const their = getRoster().find((rec) => rec.peerId === peerId && rec.pubkey === pubkey);
+    if (!their?.ecdhPubkey) return "no-key";
+    const id = current();
+    if (!id) throw new TypeError("Cannot send a chat invitation without a current identity");
+    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
+    const envelope = await encryptForPeerAsMe(inner, their.ecdhPubkey);
+    const sig = await signAsMe(envelope);
+    const actions = getLobbyActions();
+    // What was agreed or proven was so of that connection.
+    if (!actions || lobbyLinkOf(peerId) !== link) return "unreachable";
+    await actions.sendInvite({ ...envelope, sig }, peerId);
+    return "sent";
+  };
+
   // ── delivery helpers ────────────────────────────────────────────────────
   async function deliverNow(opts: {
     msgId: string;
@@ -479,6 +504,8 @@ export function createBuzzStore(
       buddiesCache = (await allBuddies()) as BuddyRec[];
       bump(buddiesVersion);
     },
+
+    inviteToRoom,
 
     visibleRoster,
     onlineList: visibleRoster,

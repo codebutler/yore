@@ -11,6 +11,7 @@ import * as imProof from "../../sdk/system/chat-proof.ts";
 import type { SignedProof } from "../../sdk/system/proof.ts";
 import type { RosterRec } from "./store.ts";
 
+const invited: unknown[] = [];
 interface Kept {
   msgId: string;
   direction: string;
@@ -18,9 +19,16 @@ interface Kept {
   state?: string;
 }
 let kept: Kept[] = [];
-let buddy: { pubkey: string; peerId: string; proven: boolean; unproven: string } | null = null;
+let buddy: {
+  pubkey: string;
+  peerId: string;
+  proven: boolean;
+  unproven: string;
+  ecdhPubkey?: string;
+} | null = null;
 /** What settles while a message waits for the proof. */
 let settle = () => {};
+let encrypted = () => {};
 /** The connection every peer id stands for. */
 let link = 1;
 let sent: { to: unknown; evenUnproven: boolean | undefined }[] = [];
@@ -50,11 +58,19 @@ await mock.module("../../sdk/net/chat/lobby.ts", () => ({
       sent.push({ to, evenUnproven: options?.evenUnproven });
       return Promise.resolve();
     },
+    sendInvite: (_: unknown, to: unknown) => {
+      invited.push(to);
+      return Promise.resolve();
+    },
   }),
 }));
 await mock.module("../../sdk/net/chat/protocol.ts", () => ({
   ...protocol,
   signAsMe: () => Promise.resolve("sig"),
+  encryptForPeerAsMe: (inner: unknown) => {
+    encrypted();
+    return Promise.resolve(inner);
+  },
 }));
 await mock.module("../../sdk/system/chat-proof.ts", () => ({
   ...imProof,
@@ -82,6 +98,8 @@ beforeEach(() => {
   kept = [];
   sent = [];
   settle = () => {};
+  encrypted = () => {};
+  invited.length = 0;
   buddy = { pubkey: "alice", peerId: "peer-1", proven: false, unproven: "Unverified" };
 });
 
@@ -134,4 +152,30 @@ test("a message goes to the computer that has proven itself while it waited", as
   };
   await store.sendIm("alice", "hello", undefined);
   expect(sent).toEqual([{ to: "peer-2", evenUnproven: false }]);
+});
+
+test("an invitation to a room waits for the proof as a message does", async () => {
+  let answer = false;
+  const store = createBuzzStore({ sendUnproven: () => Promise.resolve(answer) });
+  const invite = () => store.inviteToRoom("alice", { slug: "den", password: "pw" });
+  const peer = (peerId: string, proven: boolean) => {
+    buddy = { pubkey: "alice", peerId, proven, unproven: "", ecdhPubkey: "k" };
+  };
+  peer("peer-1", false);
+  expect([await invite(), invited]).toEqual(["declined", []]);
+  settle = () => {
+    peer("peer-2", true);
+  };
+  expect([await invite(), invited]).toEqual(["sent", ["peer-2"]]);
+  // The user's yes is for one connection, also while the invitation is made.
+  settle = () => {};
+  link = 7;
+  peer("peer-3", false);
+  answer = true;
+  encrypted = () => {
+    link = 8;
+  };
+  expect([await invite(), invited]).toEqual(["unreachable", ["peer-2"]]);
+  buddy = null;
+  expect(await invite()).toBe("unreachable");
 });

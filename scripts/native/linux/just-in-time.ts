@@ -21,7 +21,6 @@ export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   berrrywine: "an engine not measured compiled: an x86 interpreter",
   dosbox: "an engine not measured compiled, whose script is read from the disk",
   executor: "an engine not measured compiled: a 68k interpreter",
-  flash: "an engine not measured compiled: Ruffle, whose script makes small functions",
   pumpkin: "an engine not measured compiled: Palm OS",
   scummvm: "an engine not measured compiled, whose script is read from the disk",
 };
@@ -38,7 +37,6 @@ const ENGINES = [
   "projectm",
   "pumpkin",
   "qemu",
-  "ruffle",
   "scummvm",
   "tinyemu",
   "unkernel",

@@ -1,5 +1,5 @@
-// The Flash app's player: a Canvas running a Flash session (sdk/lib/flash.ts:
-// the Ruffle core in its own worker), one session per movie.
+// The Flash app's player: a Canvas running a Flash session (sdk/lib/flash.ts,
+// which Ruffle plays), one session per movie.
 import { Widget, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { startFlash, type FlashSession } from "../../sdk/lib/flash.ts";
 

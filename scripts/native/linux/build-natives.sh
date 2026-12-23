@@ -14,8 +14,9 @@
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
 #                           system's FFmpeg (ffmpeg/media.c)
 #   build-natives.sh engines  the engines' programs, into engines/: a game
-#                           console (engine/libretro.c), Doom (engine/doom)
-#                           and WASM-4 on Wasmtime (engine/wasm4.c)
+#                           console (engine/libretro.c), Doom (engine/doom),
+#                           WASM-4 on Wasmtime (engine/wasm4.c) and Ruffle
+#                           (engine/flash)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -144,6 +145,7 @@ engines() {
   mv "$out/libretro.tmp" "$out/libretro"
   doom "$source" "$out"
   wasm4 "$source" "$out"
+  flash "$source" "$out"
 }
 
 # fetched <url> <sha256> <file>: a file of somebody's, as it was when it was pinned.
@@ -219,6 +221,28 @@ FILES
     -pie -Wl,-z,relro,-z,now -Wl,--gc-sections -o "$2/wasm4.tmp" "$1/engine.c" "$1/wasm4.c" "$objects"/*.o \
     "$native/src/$arch/lib/libwasmtime.a" -lm
   mv "$2/wasm4.tmp" "$2/wasm4"
+}
+
+# Flash: Ruffle, from its source as it is, in a program of our own beside it.
+flash() {
+  local revision=68637ea65d2b27e2e1c15c4bbf3ddaae5b5df547 archive source="$native/flash-build"
+  archive="$cache/dl/ruffle-$revision.tar.gz"
+  fetched "https://codeload.github.com/ruffle-rs/ruffle/tar.gz/$revision" \
+    0eb1e76c8dc34f4ae1557a0526e66e32479d25c4e249c590c981b334b6f2e3be "$archive"
+  if [ "$(cat "$source/revision" 2>/dev/null)" != "$revision" ]; then
+    rm -rf "$source"
+    mkdir -p "$source/ruffle"
+    # Its tests are most of it.
+    tar -xzf "$archive" -C "$source/ruffle" --strip-components 1 --exclude '*/tests/*' --exclude '*/web/packages/*'
+    echo "$revision" >"$source/revision"
+  fi
+  rm -rf "$source/flash"
+  cp -R "$1/flash" "$source/flash"
+  cc -std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIE -c -o "$source/engine.o" "$1/engine.c"
+  ENGINE_OBJECT="$source/engine.o" CARGO_HOME="$cache/cargo" CARGO_TARGET_DIR="$native/cargo-target-flash" \
+    cargo build --release --locked --manifest-path "$source/flash/Cargo.toml" --jobs "$jobs"
+  cp "$native/cargo-target-flash/release/flash" "$2/flash.tmp"
+  mv "$2/flash.tmp" "$2/flash"
 }
 
 for step in "$@"; do

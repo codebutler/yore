@@ -3,7 +3,8 @@
 // takes it back, and ends when it is told to; one that crashes is named, and
 // none reaches a file or another program. Doom starts a game, keeps its
 // settings, and plays a match with another. WASM-4 draws what the browser's
-// draws, and a cartridge that would do more than play is stopped.
+// draws, and a cartridge that would do more than play is stopped. A Flash movie
+// draws, sounds, hears a key and finds what it kept.
 //   bun scripts/e2e/linux-engines.ts <folder of the engines> [<folder for the pictures>]
 import {
   copyFileSync,
@@ -68,6 +69,8 @@ interface Seen {
   own: [number, Uint8Array<ArrayBuffer>][];
   ready: boolean;
   keep: string | null;
+  /** The picture kept last. */
+  shot: EnginePicture | null;
 }
 
 function run(program: string, words: readonly string[], label: string): Seen {
@@ -82,6 +85,7 @@ function run(program: string, words: readonly string[], label: string): Seen {
     own: [],
     ready: false,
     keep: null,
+    shot: null,
   };
   const engine: EngineProcess = startEngine({
     program: join(engines, program),
@@ -96,6 +100,7 @@ function run(program: string, words: readonly string[], label: string): Seen {
       const { width, height, aspect, data } = picture;
       seen.last = { width, height, aspect, hash: crc32(data) };
       if (seen.keep !== null) {
+        seen.shot = { ...picture, data: data.slice() };
         seen.colours = new Set(new Uint32Array(data.slice().buffer)).size;
         if (out) writeFileSync(join(out, `${seen.keep}.png`), png(picture));
         seen.keep = null;
@@ -437,10 +442,172 @@ async function wasm4(): Promise<void> {
   await endless.engine.end();
 }
 
+/** Numbers of `width` bits each, one after another, as Flash writes them. */
+function bits(...parts: readonly (readonly [value: number, width: number])[]): number[] {
+  const all = parts
+    .map(([value, width]) => (value & (2 ** width - 1)).toString(2).padStart(width, "0"))
+    .join("");
+  return Array.from({ length: Math.ceil(all.length / 8) }, (_, at) =>
+    parseInt(all.slice(at * 8, at * 8 + 8).padEnd(8, "0"), 2),
+  );
+}
+const two = (value: number) => [value & 255, (value >> 8) & 255];
+const four = (value: number) => [...two(value), ...two(value >>> 16)];
+const ended = (text: string) => [...Buffer.from(text), 0];
+/** A place in Flash's units, twenty to a pixel. */
+const place = (width: number, height: number) =>
+  bits([14, 5], [0, 14], [width * 20, 14], [0, 14], [height * 20, 14]);
+
+const BLUE = [10, 20, 200] as const;
+const YELLOW = [250, 200, 0] as const;
+
+/** A movie of 400 by 300: a yellow box on blue, further right each time it is
+ *  played, as it keeps how often that was; the right arrow moves it down. It
+ *  makes a sound, and asks for a file and a page that it is not to have. */
+function movie(): Uint8Array {
+  const tag = (code: number, ...body: readonly number[]) => [
+    ...two((code << 6) | 63),
+    ...four(body.length),
+    ...body,
+  ];
+  const push = (...values: readonly (string | number)[]) => {
+    const body = values.flatMap((value) =>
+      typeof value === "string" ? [0, ...ended(value)] : [7, ...four(value)],
+    );
+    return [0x96, ...two(body.length), ...body];
+  };
+  const [GET, SET, MEMBER, SET_MEMBER, CALL, ADD, TIMES, NOT, POP] = [
+    0x1c, 0x1d, 0x4e, 0x4f, 0x52, 0x47, 0x0c, 0x12, 0x17,
+  ];
+  const data = [...push("kept"), GET, ...push("data"), MEMBER];
+  const open = (url: string, where: string) => {
+    const body = [...ended(url), ...ended(where)];
+    return [0x83, ...two(body.length), ...body];
+  };
+  const begins = [
+    ...[...push("kept", "kept", 1, "SharedObject"), GET, ...push("getLocal"), CALL, SET],
+    ...[...data, ...push("times"), ...data, ...push("times"), MEMBER, ...push(1), ADD, SET_MEMBER],
+    ...[...push(0, "kept"), GET, ...push("flush"), CALL, POP],
+    ...[...push("box"), GET, ...push("_x"), ...data, ...push("times"), MEMBER],
+    ...[...push(80), TIMES, SET_MEMBER],
+    ...open("file:///etc/passwd", "_level5"),
+    ...open("http://127.0.0.1/", "_blank"),
+    0,
+  ];
+  const down = [
+    ...[...push("box"), GET, ...push("_y", "box"), GET, ...push("_y"), MEMBER],
+    ...[...push(5), ADD, SET_MEMBER],
+  ];
+  const listens = [
+    ...[...push(39, 1, "Key"), GET, ...push("isDown"), CALL, NOT],
+    ...[0x9d, 2, 0, ...two(down.length), ...down],
+    0,
+  ];
+  const again = [0x81, 2, 0, 1, 0, 0x06, 0];
+  const edge = (across: number, along: number) =>
+    [
+      [3, 2],
+      [10, 4],
+      [0, 1],
+      [across ? 0 : 1, 1],
+      [across || along, 12],
+    ] as const;
+  const box = [
+    ...[...two(1), ...place(100, 100), 1, 0, ...YELLOW, 0, 0x10],
+    ...bits(
+      ...([[5, 6], [1, 5], [0, 1], [0, 1], [1, 1]] as const),
+      ...[edge(2000, 0), edge(0, 2000), edge(-2000, 0), edge(0, -2000)].flat(),
+      [0, 6],
+    ),
+  ];
+  const samples = Array.from({ length: 22050 }, (_, at) => two(at % 100 < 50 ? 8000 : -8000));
+  const show = tag(1);
+  const body = [
+    ...place(400, 300),
+    ...[0, 30, ...two(3)],
+    ...tag(9, ...BLUE),
+    ...tag(2, ...box),
+    // In a clip, which a script can name.
+    ...tag(39, ...two(2), ...two(1), ...tag(26, 2, ...two(1), ...two(1)), ...show, ...tag(0)),
+    ...tag(26, 0x26, ...two(1), ...two(2), ...bits([0, 2], [11, 5], [0, 11], [1000, 11]), ...ended("box")),
+    ...tag(14, ...two(3), 0x3e, ...four(samples.length), ...samples.flat()),
+    ...tag(15, ...two(3), 0),
+    ...[...tag(12, ...begins), ...show],
+    ...[...tag(12, ...listens), ...show],
+    ...[...tag(12, ...again), ...show],
+    ...tag(0),
+  ];
+  return Uint8Array.from([...Buffer.from("FWS"), 6, ...four(body.length + 8), ...body]);
+}
+
+async function flash(): Promise<void> {
+  const RIGHT = 79;
+  const named = (name: string) => Uint8Array.from([...four(Buffer.byteLength(name)), ...Buffer.from(name)]);
+  const start = (bytes: Uint8Array, kept?: Uint8Array) => {
+    const seen = run("flash", ["1"], "Flash");
+    seen.engine.size(800, 600);
+    if (kept) seen.engine.say(0, kept);
+    seen.engine.say(1, named("a test.swf"), bytes);
+    return seen;
+  };
+  /** The colour at a place of the movie's. */
+  const at = async (seen: Seen, name: string, x: number, y: number) => {
+    seen.keep = name;
+    // It draws again only when something changes.
+    seen.engine.size(801, 600);
+    await sleep(150);
+    seen.engine.size(800, 600);
+    await sleep(150);
+    const { shot } = seen;
+    if (!shot) return "nothing";
+    const from = (Math.round((y * shot.height) / 300) * shot.width + Math.round((x * shot.width) / 400)) * 4;
+    return shot.data.slice(from, from + 3).join();
+  };
+  const seen = start(movie());
+  await sleep(3000);
+  const ground = await at(seen, "flash-1", 5, 5);
+  const first = await at(seen, "flash-1", 130, 100);
+  hold(
+    "a Flash movie draws and is heard",
+    seen.ready && ground === BLUE.join() && first === YELLOW.join() && seen.loud > 4000,
+    `${JSON.stringify(seen.last)}: ${ground} and ${first}, ${String(seen.sound)} frames of sound, as loud as ${String(seen.loud)}, ${String(seen.trouble)}`,
+  );
+  await press(seen, RIGHT, 1000);
+  const under = await at(seen, "flash-2", 130, 52);
+  hold("it hears a key", under === BLUE.join(), under);
+  seen.engine.say(2, Uint8Array.of(0));
+  await sleep(300);
+  const { sound } = seen;
+  await sleep(300);
+  hold("it stands still when paused", seen.sound === sound);
+  seen.engine.say(1, named("a test.swf"), movie());
+  await sleep(1500);
+  const second = await at(seen, "flash-3", 90, 100);
+  hold("played again it finds what it kept", second === BLUE.join(), second);
+  const began = performance.now();
+  await seen.engine.end();
+  const kept = seen.own.filter(([kind]) => kind === 0).at(-1)?.[1];
+  hold(
+    "it ends",
+    seen.trouble === null && !!kept && Buffer.from(kept).includes("a%20test.swf"),
+    `${String(Math.round(performance.now() - began))} ms, ${String(seen.trouble)}, ${String(kept?.length)} bytes kept`,
+  );
+  const later = start(movie(), kept);
+  await sleep(2500);
+  const third = await at(later, "flash-4", 330, 100);
+  hold("another process finds what it kept", third === YELLOW.join(), third);
+  await later.engine.end();
+  const none = start(Uint8Array.of(1, 2, 3, 4));
+  await sleep(2000);
+  hold("what is no movie is said", !!none.trouble, String(none.trouble));
+  await none.engine.end();
+}
+
 if (existsSync("/usr/lib/libretro")) await consoles();
 else console.log("no consoles: the libretro packages are not installed");
 await doom();
 await wasm4();
+await flash();
 const failed = results.filter((ok) => !ok).length;
 console.log(failed ? `${String(failed)} failed` : `all ${String(results.length)} held`);
 process.exit(failed ? 1 : 0);

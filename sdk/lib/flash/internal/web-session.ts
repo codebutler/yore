@@ -1,85 +1,22 @@
-import type { FlashEvent, FlashCommand } from "./flash/internal/protocol.ts";
-// A Flash movie session on a retained Canvas: the vendored Ruffle core runs in
-// its own worker and renders WebGL into the transferred canvas; its sound
-// arrives as PCM; its SharedObjects (a movie's saved data) are kept in
-// shared-objects.json in Flash's data folder. The same session runs on every
-// renderer and host; the Flash app's player is its user.
-import type { Canvas } from "../gui/toolkit.ts";
-import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../gui/canvas-surface.ts";
-import { environmentOf } from "../gui/environment.ts";
-import { createPcmStream, postCanvasToWorker } from "./engine-worker.ts";
-import { bindLegacyWorkerInput } from "./legacy-worker-input.ts";
-import { ensureVfsDir } from "./wasm-fs.ts";
-import * as vfs from "../system/files.ts";
-import {
-  readLocalStorage,
-  readLocalStoragePrefix,
-  writeLocalStorage,
-} from "../platform/storage.ts";
-import { primeAudioForGesture } from "../platform/audio.ts";
-import type { RuffleEvent } from "../platform/vendors/ruffle-worker-host.ts";
+// A Flash session on WebAssembly: the vendored Ruffle core runs in its own
+// worker and renders WebGL into the transferred canvas; its sound arrives as
+// PCM. The same session runs on every renderer.
+import type { FlashEvent, FlashCommand } from "./protocol.ts";
+import type { FlashEngine, FlashLaunch, FlashSession } from "./engine.ts";
+import type { Canvas } from "../../../gui/toolkit.ts";
+import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../../gui/canvas-surface.ts";
+import { environmentOf } from "../../../gui/environment.ts";
+import { createPcmStream, postCanvasToWorker } from "../../engine-worker.ts";
+import { bindLegacyWorkerInput } from "../../legacy-worker-input.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import { primeAudioForGesture } from "../../../platform/audio.ts";
+import type { RuffleEvent } from "../../../platform/vendors/ruffle-worker-host.ts";
+import { keptByMovies } from "./kept.ts";
 
-/** Flash's data folder (asked at call time). */
-function storeDir(): string {
-  return vfs.appDataFolder("flash");
-}
-/** The file holding every movie's SharedObjects. */
-function storePath(): string {
-  return `${storeDir()}/shared-objects.json`;
-}
-
-/** A playing movie. */
-export interface FlashSession {
-  play(): void;
-  pause(): void;
-  /** Starts the movie over. */
-  rewind(): void;
-  /** Stops the player; resolves once its saved data is written. */
-  dispose(): Promise<void>;
-}
-
-/** What a Flash launch needs besides its canvas. */
-export interface FlashLaunch {
-  /** The movie: a `.swf` file's bytes. */
-  readonly swf: Uint8Array;
-  readonly name: string;
-  readonly signal: AbortSignal;
-  /** The player failed after the movie started. */
-  readonly onFailure: (message: string) => void;
-}
-
-/** A SharedObject Ruffle kept in localStorage: base64 of a .sol file, whose
- *  bytes start 00 BF. */
-export function isSharedObjectValue(value: string): boolean {
-  return value.startsWith("AL8");
-}
-
-const LEGACY_IMPORTED = "yore.flash.legacyImported";
-
-async function readStore(): Promise<Map<string, string>> {
-  const entries = new Map<string, string>();
-  try {
-    const text = await (await vfs.readBlob(storePath())).text();
-    for (const [key, value] of Object.entries(JSON.parse(text) as Record<string, unknown>))
-      if (typeof value === "string") entries.set(key, value);
-  } catch {
-    // No saved data yet.
-  }
-  if (!readLocalStorage(LEGACY_IMPORTED)) {
-    // The page-hosted player kept them in the page's own localStorage.
-    for (const [key, value] of Object.entries(readLocalStoragePrefix("")))
-      if (!key.startsWith("yore.") && isSharedObjectValue(value) && !entries.has(key))
-        entries.set(key, value);
-    writeLocalStorage(LEGACY_IMPORTED, "1");
-  }
-  return entries;
-}
-
-/** Starts the movie in `canvas`; resolves once it is playing. */
-export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<FlashSession> {
+async function start(canvas: Canvas, launch: FlashLaunch): Promise<FlashSession> {
   const { signal } = launch;
   signal.throwIfAborted();
-  const storage = await readStore();
+  const kept = await keptByMovies();
   signal.throwIfAborted();
   const box = canvas.measureLayout();
   const width = Math.max(160, Math.round(box.width));
@@ -92,31 +29,13 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
     Math.round(height * scale),
     { context: "webgl" },
   );
-  const worker = new Worker(new URL("./flash/internal/flash-worker.ts", import.meta.url), {
+  const worker = new Worker(new URL("./flash-worker.ts", import.meta.url), {
     type: "module",
   });
   const post = (message: FlashCommand) => {
     worker.postMessage(message);
   };
-  const base = new URL("../../", import.meta.url).href;
-
-  // SharedObjects are written together, a moment after the movie stops
-  // changing them.
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let writes = Promise.resolve();
-  const save = () => {
-    clearTimeout(saveTimer);
-    saveTimer = undefined;
-    const snapshot = JSON.stringify(Object.fromEntries(storage));
-    writes = writes.then(async () => {
-      try {
-        await ensureVfsDir(storeDir());
-        await vfs.writeBlob(storePath(), new TextEncoder().encode(snapshot));
-      } catch (error) {
-        console.warn("[flash] could not save SharedObjects", error);
-      }
-    });
-  };
+  const base = new URL("../../../../", import.meta.url).href;
 
   let disposed = false;
   const pcm = createPcmStream();
@@ -159,8 +78,7 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
       });
       worker.terminate();
       pcm.close();
-      if (saveTimer) save();
-      await writes;
+      await kept.flush();
     })());
   const abort = () => void dispose();
   signal.addEventListener("abort", abort, { once: true });
@@ -173,12 +91,7 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
   const onEvent = (event: RuffleEvent) => {
     if (event.type === "loaded") readyResolve();
     else if (event.type === "panic") fail(event.message);
-    else {
-      if (event.value === null) storage.delete(event.key);
-      else storage.set(event.key, event.value);
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(save, 1000);
-    }
+    else kept.keep(event.key, event.value);
   };
   worker.onmessage = ({ data }: MessageEvent<FlashEvent>) => {
     if (data.type === "quit-done") return quitResolve?.();
@@ -220,7 +133,7 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
       width,
       height,
       displayPaced: transfer.displayPaced,
-      storage: [...storage],
+      storage: [...kept.entries],
       swf: launch.swf,
       name: launch.name,
       debug: readLocalStorage("yore.flash.debug") === "1",
@@ -245,3 +158,5 @@ export async function startFlash(canvas: Canvas, launch: FlashLaunch): Promise<F
     throw error;
   }
 }
+
+export const webFlash: FlashEngine = { start };

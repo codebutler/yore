@@ -87,12 +87,13 @@ export function connectionOf(mountinfo: string, path: string): string | null {
     /[ \t\n\\]/g,
     (letter) => `\\${letter.charCodeAt(0).toString(8).padStart(3, "0")}`,
   );
+  let number: string | null = null;
   // The last one that is mounted at a folder covers the others.
-  const line = mountinfo
-    .split("\n")
-    .map((each) => each.split(" "))
-    .findLast((each) => each[4] === written);
-  return line?.[2]?.split(":")[1] ?? null;
+  for (const line of mountinfo.split("\n")) {
+    const fields = line.split(" ");
+    if (fields[4] === written) number = fields[2]?.split(":")[1] ?? null;
+  }
+  return number;
 }
 
 const fusermount = (...args: string[]) =>

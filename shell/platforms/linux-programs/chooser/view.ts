@@ -51,6 +51,8 @@ const ICON = 48;
 const LEFT = 2 * fileTileWidth(ICON) + 8 + 14 + 1;
 const icon = (name: IconName, size = 20) => new Icon(name).w(size).h(size).flexNone();
 const say = (text: string) => new Text(text).size(14).foreground(fg(0.8));
+const joinsByItself = (on: boolean) =>
+  new Checkbox("Join by itself from now on").checked(on).grow();
 const button = (label: string, press: () => void) => new Button(label).minW(0).onClick(press);
 const line = () => new Box().flexRow().items("center").gap(8);
 
@@ -218,6 +220,8 @@ function chooserView(cx: ViewCx) {
     pick(String(id));
   });
 
+  /** The box of an open network that is new. */
+  let again: Checkbox | null = null;
   const connect = () => {
     const [kind, thing] = [kindId.get(), picked.get()];
     if (!kind || !thing) return;
@@ -225,7 +229,7 @@ function chooserView(cx: ViewCx) {
     else if (thing.can.includes("connect")) {
       // It stays the one picked when it moves up as the one in use.
       pick(thing.id);
-      nearby.connect(kind, thing.id);
+      nearby.connect(kind, thing.id, { byItself: again?.isChecked() ?? false });
     }
   };
   list.onItemDoubleClick((id) => {
@@ -248,7 +252,7 @@ function chooserView(cx: ViewCx) {
   const bodyOf = (kind: NearbyKindId, thing: NearbyThing): Widget => {
     const { question, why, can, id, label } = thing;
     const verbs = verbsOf(kind, thing);
-    const answer = (asked: NearbyQuestion, text: string, options?: { byItself: boolean }) => {
+    const answer = (asked: NearbyQuestion, text: string, options?: { byItself?: boolean }) => {
       nearby.answer(kind, id, asked, text, options);
     };
     const quit = button("Cancel", cancel);
@@ -256,10 +260,12 @@ function chooserView(cx: ViewCx) {
     const ask = (asked: NearbyQuestion, name: string, verb: string, ...more: Widget[]) => {
       const typed = new Input().ariaLabel(name).placeholder(name).grow().minW(0);
       const isEmpty = signal(true);
-      const byItself = new Checkbox("Join by itself next time").checked(true).grow();
+      // One that is kept stays as it was in this.
+      const isNew = asked.kind === "password" && !can.includes("forget");
+      const byItself = joinsByItself(true);
       const send = () => {
         const text = typed.getValue();
-        if (text) answer(asked, text, { byItself: byItself.isChecked() });
+        if (text) answer(asked, text, isNew ? { byItself: byItself.isChecked() } : {});
       };
       typed
         .onInput((text) => {
@@ -267,12 +273,11 @@ function chooserView(cx: ViewCx) {
         })
         .onEnter(send);
       field = typed;
-      const isPassword = asked.kind === "password";
       return box.children([
         ...(why === null ? [] : [new Text(why).size(14).foreground(danger()).role("status")]),
         line().children([typed, ...more]),
         line().children([
-          isPassword ? byItself : new Box().grow(),
+          isNew ? byItself : new Box().grow(),
           quit,
           button(verb, send)
             .dialog({ primary: true })
@@ -374,6 +379,9 @@ function chooserView(cx: ViewCx) {
       row.child(new Text(why).size(14).foreground(danger()).grow().minW(0).role("status"));
     else if (thing.wired)
       row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
+    else if (kind === "wifi" && thing.state === "new")
+      // Off: anybody can offer an open network of the same name.
+      row.child((again = joinsByItself(false)));
     else row.child(new Box().grow());
     if (can.includes("forget"))
       row.child(
@@ -458,6 +466,7 @@ function chooserView(cx: ViewCx) {
     untrack(() => {
       const hadFocus = isInBody;
       field = null;
+      again = null;
       body.replaceChildren(kind && thing ? [bodyOf(kind, thing)] : []);
       if (!(isNew && focusField()) && hadFocus) list.focus();
     });

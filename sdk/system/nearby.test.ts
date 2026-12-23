@@ -85,8 +85,11 @@ function computer(has: {
   const outputs = followed({ outputs: has.outputs ?? [speakers] });
   /** What the next join and connect do. */
   const does = {
-    join: (_password: string | undefined, _calledOff: AbortSignal | undefined): Promise<void> =>
-      Promise.resolve(),
+    join: (
+      _password: string | undefined,
+      _calledOff: AbortSignal | undefined,
+      _byItself: boolean | undefined,
+    ): Promise<void> => Promise.resolve(),
     connect: (_help: PairingHelp): Promise<void> => Promise.resolve(),
     disconnect: (): Promise<void> => Promise.resolve(),
   };
@@ -99,7 +102,7 @@ function computer(has: {
       ...network,
       scan: () => said.push("scan"),
       setWifi: (on) => done(`wifi ${String(on)}`),
-      join: (_name, how) => does.join(how?.password, how?.calledOff),
+      join: (_name, how) => does.join(how?.password, how?.calledOff, how?.byItself),
       setConnected: (device, on) => done(`${device} ${String(on)}`),
       forget: (name) => done(`forget ${name}`),
     }),
@@ -191,6 +194,9 @@ test("a stranger's name stays on its line, in its order", () => {
   expect(plainName("Free\nWi-Fi")).toBe("Free Wi-Fi");
   expect(plainName("\u202eterces\u0007 ")).toBe("terces");
   expect(plainName("\n")).toBe("(no name)");
+  expect(plainName("\u200b\u3164\ufeff")).toBe("(no name)");
+  expect(plainName("Ho\u00adme\u061c 👩‍💻")).toBe("Home 👩‍💻");
+  expect(plainName("😀".repeat(80))).toBe(`${"😀".repeat(63)}…`);
   expect(plainName("x".repeat(200))).toHaveLength(64);
 });
 
@@ -223,6 +229,24 @@ test("a password is asked for first, and again when it was wrong", async () => {
   await Bun.sleep(0);
   expect(given).toEqual(["wrong", "right"]);
   expect(thing("wifi", "Home")).toMatchObject({ state: "connected", question: null, why: null });
+});
+
+test("an open network is joined by itself later only when that is asked for", async () => {
+  const cafe = { ...home, name: "Cafe", secure: false };
+  const { nearby, does } = computer({ wifi: wifi(cafe, { ...cafe, name: "Old", known: true }) });
+  const joined: (boolean | undefined)[] = [];
+  does.join = (_password, _calledOff, byItself) => {
+    joined.push(byItself);
+    return Promise.resolve();
+  };
+  nearby.connect("wifi", "Cafe");
+  await Bun.sleep(0);
+  nearby.connect("wifi", "Cafe", { byItself: true });
+  await Bun.sleep(0);
+  // One that is kept stays as it was.
+  nearby.connect("wifi", "Old");
+  await Bun.sleep(0);
+  expect(joined).toEqual([false, true, undefined]);
 });
 
 test("joining can be called off, and what comes of it later is not heard", async () => {

@@ -12,9 +12,10 @@ no Bluetooth shows no **Keyboards & Mice**.
 A lock means that the network has a password. Pick the network and press
 **Join**. **Show** lets you read what you type.
 
-**Join by itself next time** keeps the network for later: the computer joins
-it whenever it is in reach. **Forget** takes the network and its password
-away again.
+**Join by itself from now on** keeps the network for later: the computer joins
+it whenever it is in reach. For a network without a password it is off until you
+tick it, because anybody can offer another one with the same name. **Forget**
+takes the network and its password away again.
 
 The one with the tick is the one you are on. **Leave** disconnects it.
 

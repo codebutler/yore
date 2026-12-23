@@ -87,8 +87,10 @@ export interface Nearby {
   readonly kinds: ReadSignal<readonly NearbyKind[]>;
   /** Looks for things of `kind` until the returned function runs. */
   look(kind: NearbyKindId): () => void;
-  /** Connects a thing. It asks what it needs with its `question`. */
-  connect(kind: NearbyKindId, id: string): void;
+  /** Connects a thing. It asks what it needs with its `question`. A network
+   *  that asks nothing is joined by itself from now on only with `byItself`:
+   *  anybody can offer another of its name. */
+  connect(kind: NearbyKindId, id: string, options?: { readonly byItself?: boolean }): void;
   /** Answers a thing's `question`; where it is yes or no, any text is yes. An
    *  answer to one that is no longer asked is dropped. A password also says
    *  whether the network is joined by itself from now on. */
@@ -109,10 +111,14 @@ export interface Nearby {
 /** A name somebody else gave a network or a device, as text that stays on its
  *  line and in its order. */
 export function plainName(name: string): string {
-  const plain = name
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " ")
-    .trim();
-  return plain.length > 64 ? `${plain.slice(0, 63)}…` : plain || "(no name)";
+  const plain = Array.from(
+    name
+      // What has no look of its own; an emoji is held together by U+200D.
+      .replace(/(?!\u200d)[\p{Cf}\u115f\u1160\u3164\uffa0]/gu, "")
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
+      .trim(),
+  );
+  return plain.length > 64 ? `${plain.slice(0, 63).join("")}…` : plain.join("") || "(no name)";
 }
 
 const SCAN_EVERY_MS = 12_000;
@@ -549,13 +555,13 @@ export function openNearby(
       ended.addEventListener("abort", done, { once: true });
       return done;
     },
-    connect(kind, id) {
+    connect(kind, id, { byItself = false } = {}) {
       const key = keyOf(kind, id);
       if (isTrying(key)) return;
       if (kind === "wifi") {
         const found = network?.read()?.wifi?.networks.find((each) => each.name === id);
         if (!found?.secure || found.known) {
-          joinNetwork(id);
+          joinNetwork(id, found?.known ? {} : { byItself });
           return;
         }
         tries.set(key, {

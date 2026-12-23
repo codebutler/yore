@@ -274,6 +274,8 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
 - Text opens a file that is not UTF-8 read only.
+- PumpkinOS does not start: its engine cannot start its threads here. It says so
+  after a minute.
 - A tablet's pen moves the pointer to the edge of the screen and no further
   while a program holds the pointer; and with Yore in another desktop's window,
   a held pointer is not kept inside.

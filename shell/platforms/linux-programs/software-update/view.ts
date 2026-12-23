@@ -25,7 +25,7 @@ import { errorText } from "../../../../sdk/std/errors.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 import { now } from "../../../../sdk/std/time.ts";
 import { alertDialog, confirmDialog } from "../../../../sdk/system/dialog.ts";
-import { FRESH_MS, notShown, progressOf, restartText, updateLook } from "./look.ts";
+import { explained, FRESH_MS, notShown, progressOf, restartText, updateLook } from "./look.ts";
 
 export interface UpdateView {
   /** The window came up: what is shown may be old. */
@@ -217,7 +217,9 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
         ),
     );
 
-  const problem = computed(() => ended.get()?.error || (idle.get() ? state.get().checkError : ""));
+  const problem = computed(() =>
+    explained(ended.get()?.error || (idle.get() ? state.get().checkError : "")),
+  );
   const failed = new Notice("error")
     .p(10)
     .marginX(12)

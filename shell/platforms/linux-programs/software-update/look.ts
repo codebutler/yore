@@ -110,6 +110,14 @@ export function notShown(
     : "";
 }
 
+/** What went wrong in pacman's words, with what they mean for the user where
+ *  that is not plain. */
+export function explained(error: string): string {
+  return /required by yore-desktop$/m.test(error)
+    ? `${error}\n\nYore was built with the version of it that is here. All of the update waits until there is a Yore for the new one.`
+    : error;
+}
+
 /** How full the bar is, out of 1; null while there is no telling. */
 export function progressOf(run: UpdateRun | null): number | null {
   if (!run?.total || (run.phase !== "downloading" && run.phase !== "installing")) return null;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
-import { ago, notShown, progressOf, updateLook } from "./look.ts";
+import { ago, explained, notShown, progressOf, updateLook } from "./look.ts";
 
 const NOW = 1_000_000_000;
 const state = (changes: Partial<SystemUpdatesState>): SystemUpdatesState => ({
@@ -78,6 +78,13 @@ test("a question says what it would do beside what was agreed to", () => {
     notShown(run({ question: { id: 1, text, kind: "yes-no", preset: "y" } }), [one]);
   expect(asks("Proceed with installation?")).toContain("could not be read");
   expect(asks("Replace old with t/repl?")).toBe("");
+});
+
+test("an update that a library of Yore's holds back says what it waits for", () => {
+  const breaks =
+    ":: installing ffmpeg (2:9-1) breaks dependency 'libavcodec.so=63-64' required by yore-desktop";
+  expect(explained(`failed to prepare transaction\n${breaks}`)).toContain("until there is a Yore");
+  expect(explained(breaks.replace("yore-desktop", "mpv"))).not.toContain("Yore");
 });
 
 test("the end of a run says what was changed, and what was not", () => {

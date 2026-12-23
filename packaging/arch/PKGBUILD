@@ -16,28 +16,36 @@ pkgdesc="Personal computing that turned out another way: a Wayland desktop and i
 arch=(aarch64 x86_64)
 url="https://yore.computer/"
 license=(custom)
+# A library is named by its file: makepkg writes down the version of it that Yore
+# was built with, and pacman puts no other in its place under Yore. (Mesa names
+# none for libgbm.)
 depends=(
   dbus
   fakeroot
-  ffmpeg
-  fontconfig
   fuse3
   glibc
+  libEGL.so
+  libGLESv2.so
+  libavcodec.so
+  libavformat.so
+  libavutil.so
+  libfontconfig.so
   libgcc
-  libglvnd
-  libinput
-  libpipewire
+  libinput.so
+  libpipewire-0.3.so
+  libseat.so
   libstdc++
-  libxkbcommon
+  libswresample.so
+  libudev.so
+  libwayland-client.so
+  libxkbcommon.so
   mesa
   pacman
   pam
   polkit
-  seatd
   shared-mime-info
   systemd
   udisks2
-  wayland
   xdg-desktop-portal
   xdg-user-dirs
 )

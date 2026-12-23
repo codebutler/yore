@@ -30,7 +30,9 @@ export const unseen = (why: ProblemReason): boolean => why === "unreadable" || w
 export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   const path = joinRoot(localRoot, rel);
   try {
-    if (await throughLink(path, localRoot)) return { at: "unknown", why: "link" };
+    // With the folder itself gone no way leads into it: that is no link.
+    if ((await stat(localRoot)) && (await throughLink(path, localRoot)))
+      return { at: "unknown", why: "link" };
     const entry = await stat(path);
     if (!entry) return { at: "gone" };
     const mtime = Number(entry.modifiedAt) || Date.now();

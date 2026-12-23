@@ -16,7 +16,9 @@ export type ProblemReason =
   /** It was deleted elsewhere, and the Trash did not take it. */
   | "trash"
   /** It came, and could not be written. */
-  | "write";
+  | "write"
+  /** Here a file has that name, spelled otherwise, that is not in the share. */
+  | "spelling";
 
 export type Look = DiskState | { at: "unknown"; why: ProblemReason; error?: unknown };
 
@@ -36,6 +38,35 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   } catch (error) {
     return { at: "unknown", why: "unreadable", error };
   }
+}
+
+/** What is at `rel`, or the last folder on the way that is there, by the name
+ *  it has here; null when that is spelled as in `rel`. A disk may take
+ *  "Private" and "private" for one. `known` paths are not looked up. */
+export async function spelledHere(
+  localRoot: string,
+  rel: string,
+  known: (rel: string) => boolean,
+): Promise<string | null> {
+  const asked: string[] = [];
+  const here: string[] = [];
+  let dir = localRoot.replace(/\/+$/, "");
+  for (const name of rel.split("/")) {
+    asked.push(name);
+    let own = name;
+    if (!known(asked.join("/"))) {
+      const entry = await stat(`${dir}/${name}`);
+      if (!entry) break;
+      const listed = await list(dir, { hidden: true });
+      const plain = name.normalize("NFC");
+      const exact = listed.some((each) => String(each.name).normalize("NFC") === plain);
+      if (!exact && entry.id !== undefined)
+        own = String(listed.find((each) => each.id === entry.id)?.name ?? name);
+    }
+    here.push(own);
+    dir += `/${own}`;
+  }
+  return here.every((name, at) => name === asked[at]) ? null : here.join("/");
 }
 
 /** Looks for paths in what their folders list, each folder listed once. A

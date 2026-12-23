@@ -2,8 +2,14 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { problemWords, stopWords } from "../../sdk/system/sync/internal/stop-words.ts";
 import {
+  LET_OUT_LABEL,
+  letOutWords,
+  problemWords,
+  stopWords,
+} from "../../sdk/system/sync/internal/stop-words.ts";
+import {
+  agreeToSyncList,
   answerSyncShareStop,
   clearConflicts as clearSyncConflicts,
   joinSyncShareFromDevice,
@@ -70,6 +76,7 @@ export interface SyncStatusActions {
   copyReadOnlyInvite?(share: ShareStatusView): void | Promise<void>;
   toggleOfflineRelay?(share: ShareStatusView): void | Promise<void>;
   answerStop?(share: ShareStatusView, answer: StopAnswer): void | Promise<void>;
+  agreeToList?(share: ShareStatusView): void | Promise<void>;
   openFolder(share: ShareStatusView): void | Promise<void>;
   syncFromDevice?(deviceId: string, roomId: string): void | Promise<void>;
   revealConflict(conflict: ConflictRow): void | Promise<void>;
@@ -206,6 +213,15 @@ export function renderSyncStatusBody(
             }),
           );
         block.child(answers);
+      }
+      if (s.letOut && !stop && !s.paused) {
+        block.child(new Text().foreground(warn()).text(letOutWords(s.letOut))).child(
+          new Box().flexRow().child(
+            new Button(LET_OUT_LABEL).onClick(() => {
+              void actions.agreeToList?.(s);
+            }),
+          ),
+        );
       }
       const actionRow = new Box()
         .flexRow()
@@ -366,6 +382,14 @@ const defaultActions: SyncStatusActions = {
     } catch (e) {
       console.warn("[sync-status] answer failed", e);
       setNotice("Could not go on with this folder.");
+    }
+  },
+  async agreeToList(share) {
+    try {
+      await agreeToSyncList(share.id, share.letOut ?? []);
+    } catch (e) {
+      console.warn("[sync-status] agreeing failed", e);
+      setNotice("Could not change what is synced.");
     }
   },
   async openFolder(share) {

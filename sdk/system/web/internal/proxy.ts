@@ -462,13 +462,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
-  // Checked before peer-key / directory routing so the reserved label never
-  // falls through as an unknown Host.
-  if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875), and
+  // http://site.<zone>/… for the user's own site. Checked before peer-key /
+  // directory routing so the reserved labels never fall through as an unknown
+  // Host.
+  if (effectiveHost && matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
       neighbor ||
-      !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
+      !answersLocalRequest(effectiveHost, {
         method: req.method,
         path: req.path,
         origin: req.headers.origin,

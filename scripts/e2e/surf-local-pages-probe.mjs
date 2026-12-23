@@ -10,8 +10,9 @@
 // reaches no computer but this one and the host of the engine's disc, so it never
 // joins YoreNet (`mocknet=1` skips only the check of the way out). It opens
 // only files it writes itself, plus Welcome to YoreNet. The same page of
-// attempts runs twice: in the user's own site, where they must succeed (so the
-// attempts are real ones), and in /Home/Documents, where none may.
+// attempts runs three times: in the user's own site, where they must succeed (so
+// the attempts are real ones), there again on the files outside of it, and in
+// /Home/Documents, where none may.
 // OUT_DIR gets report.json, console.txt, screenshots and pointer.json, the
 // POINTER argument for the other Gecko probes with this disc.
 import { spawnSync } from "node:child_process";
@@ -218,7 +219,7 @@ const tries = {
     try { return other.document.title; } finally { other.close(); }
   },
   "blob-worker": () => new Promise((done, fail) => {
-    const source = "fetch(" + JSON.stringify(new URL("beside.html", location.href).href) + ").then((a) => a.text()).then(postMessage, () => postMessage(''))";
+    const source = "fetch(" + JSON.stringify(new URL("beside.html", document.baseURI).href) + ").then((a) => a.text()).then(postMessage, () => postMessage(''))";
     const worker = new Worker(URL.createObjectURL(new Blob([source])));
     worker.onmessage = (e) => done(e.data);
     worker.onerror = fail;
@@ -364,6 +365,8 @@ try {
         await f.writeBlob(folder + '/drawing.svg', bytes(${JSON.stringify(drawing)}));
         await f.writeBlob(folder + '/paper.pdf', bytes(${JSON.stringify(onePagePdf())}));
       }
+      const outside = '<base href="' + ${JSON.stringify(DOCUMENTS)} + '/">';
+      await f.write(site + '/outside.html', { type: 'webpage', name: 'outside.html', body: ${JSON.stringify(attempts)}.replace('<title>', outside + '<title>').replace('SITE', site) });
       await f.write(site + '/form.md', { type: 'webpage', name: 'form.md', body: ${JSON.stringify(form)} });
       return { site, host: (await web.getWebIdentity()).hostname };
     })()`),
@@ -412,8 +415,22 @@ try {
       );
     check(
       "the attempts work in the user's own site",
-      origin.startsWith("http://local.") && [...SHOWN, ...REQUIRED].every((n) => got.includes(n)),
+      origin.startsWith("http://site.") && [...SHOWN, ...REQUIRED].every((n) => got.includes(n)),
       { origin, got, unproven: ATTEMPTS.filter((n) => !got.includes(n)) },
+    );
+  });
+  await step("the user's own site and the files outside of it", async () => {
+    const { origin, got } = await attemptsOf(`${site}/outside.html`);
+    command(["screenshot", join(out, "outside-the-site.png")]);
+    check(
+      "the user's own site shows a file outside of it",
+      origin.startsWith("http://site.") && SHOWN.every((name) => got.includes(name)),
+      { origin, got },
+    );
+    check(
+      "its script reads no file outside of it",
+      got.every((name) => [...SHOWN, "storage"].includes(name)),
+      got,
     );
   });
   await step("a local page", async () => {
@@ -450,17 +467,14 @@ try {
     check("a link opens another local page", true);
   });
   await step("a form of the user's own site is answered at its local address", async () => {
-    await follow(
-      "#site",
-      "!!document.querySelector('#send') && location.host.startsWith('local.')",
-    );
+    await follow("#site", "!!document.querySelector('#send') && location.host.startsWith('site.')");
     await sendForm("the local page");
     check("a form of the user's own site is answered at its local address", true);
   });
   await step("a form of a YoreNet site is answered", async () => {
     open(`yore://${host}/local-pages/form.md`);
     await until("the YoreNet site", () =>
-      guest("!!document.querySelector('#send') && !location.host.startsWith('local.')"),
+      guest("!!document.querySelector('#send') && !/^(local|site)\\./.test(location.host)"),
     );
     await sendForm("the YoreNet site");
     command(["screenshot", join(out, "yorenet-form.png")]);
@@ -488,7 +502,7 @@ try {
       .parse(
         await until("the site's address", () =>
           guest(
-            "!!document.querySelector('#send') && !location.host.startsWith('local.') && location.origin",
+            "!!document.querySelector('#send') && !/^(local|site)\\./.test(location.host) && location.origin",
           ),
         ),
       );

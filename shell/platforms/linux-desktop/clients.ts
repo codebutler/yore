@@ -75,6 +75,9 @@ export interface KeyStroke {
   readonly repeat: boolean;
   /** When, on the clock of every event. */
   readonly time: number;
+  /** What it types on the keyboard of a visitor, which may be another than the
+   *  one here; "" for a key that types nothing, and for one here. */
+  readonly sign?: string;
 }
 
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
@@ -411,6 +414,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
    *  to, unless they took the pointer back since (0). What a program does
    *  never changes it, or one could keep the pointer from them. */
   let mayHold = 0;
+  /** The held keys whose sign was written: nobody was told of the key. */
+  const signs = new Set<number>();
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
@@ -1734,9 +1739,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     flush() {
       server.flush();
     },
-    key({ evdev, down, repeat, time }, route) {
+    key({ evdev, down, repeat, time, sign = "" }, route) {
       const hand = (forward: boolean) => {
         if (evdev <= 0) return;
+        // Written, it was never pressed.
+        const written = signs.delete(evdev);
+        if (!down && written) return;
+        if (down && forward && sign && server.writeKey(evdev, sign)) {
+          signs.add(evdev);
+          return;
+        }
         if (!repeat) server.key(evdev, down, forward, time);
         else if (forward) server.repeat(evdev, time);
       };

@@ -1441,6 +1441,25 @@ pub unsafe extern "C" fn ys_wl_write(text: *const u8, bytes: usize) -> c_int {
     })
 }
 
+/// The kernel's highest key (`KEY_MAX`).
+const HIGHEST_KEY: u32 = 0x2ff;
+
+/// Writes `text`, which the key `evdev` typed on another keyboard, where it
+/// types something else here; 0 when the key is to be pressed instead.
+///
+/// # Safety
+/// `text` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_write_key(evdev: u32, text: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!text.is_null() && bytes > 0, "nothing to write")?;
+        require(evdev <= HIGHEST_KEY, "no such key")?;
+        let text = unsafe { std::slice::from_raw_parts(text, bytes) };
+        let text = std::str::from_utf8(text).map_err(|error| error.to_string())?;
+        with_server(|server| Ok(c_int::from(server.state.write_key(evdev, text))))
+    })
+}
+
 /// The window a program named with `handle` (`xdg_foreign`), told to the
 /// desktop by another way than Wayland: a portal's `parent_window`. 0: none.
 ///

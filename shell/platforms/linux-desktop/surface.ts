@@ -485,7 +485,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
       },
     });
-    const dispatch = (event: NativeSkiaEvent) => {
+    /** `sign` is what a visitor's key types on their keyboard. */
+    const dispatch = (event: NativeSkiaEvent, sign = "") => {
       const value = (index: number) =>
         requiredValue(event.values[index], `native event slot ${String(index)}`);
       const kind = value(0);
@@ -504,7 +505,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       else if (kind === 4) running.release({ x: pointer.x, y: pointer.y }, route);
       else if (kind === 6 || kind === 7)
         running.key(
-          { evdev: value(13), down: kind === 6, repeat: value(9) !== 0, time: value(1) },
+          {
+            evdev: value(13),
+            down: kind === 6,
+            repeat: value(9) !== 0,
+            time: value(1),
+            sign,
+          },
           route,
         );
       else route();
@@ -575,7 +582,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
                 pointer.visitor = true;
                 running.placePointer(x, y);
               }
-              dispatch(event);
+              dispatch(event, event.text);
             } else {
               running.letGo();
               input.cancel();

@@ -19,6 +19,7 @@ const symbols = {
   ys_wl_x11_speaker: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_write: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_wl_write_key: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_captured: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_wl_copy_next: {
@@ -44,6 +45,7 @@ interface Calls {
   ys_wl_x11_speaker(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_wl_write(text: Buffer, bytes: Buffer): number;
+  ys_wl_write_key(evdev: number, text: Buffer, bytes: Buffer): number;
   ys_wl_exported(handle: Buffer, bytes: Buffer): number;
   ys_wl_captured(id: number, pixels: Buffer, bytes: Buffer): number;
   ys_wl_copy_next(mime: Buffer, mimeBytes: Buffer, data: Buffer, bytes: Buffer): number;
@@ -241,6 +243,10 @@ export interface WaylandServer {
   /** Writes text no key makes in the text field the keyboard is on; false when
    *  the program there has not said that it has one. */
   write(text: string): boolean;
+  /** The same for what a key typed on another keyboard, where the key at that
+   *  place (`evdev`) types something else here; false when it is to be pressed
+   *  instead. */
+  writeKey(evdev: number, text: string): boolean;
   /** The display X11 programs find (`$DISPLAY`); null where they cannot run. */
   readonly x11: string | null;
   /** The process every X11 program's windows are of; 0 when there is none. */
@@ -560,6 +566,10 @@ export function startWaylandServer(
     write(text) {
       const bytes = new TextEncoder().encode(text);
       return bytes.length > 0 && check(s.ys_wl_write(bytes, bytes)) === 1;
+    },
+    writeKey(evdev, text) {
+      const bytes = new TextEncoder().encode(text);
+      return bytes.length > 0 && check(s.ys_wl_write_key(evdev, bytes, bytes)) === 1;
     },
     exported(handle) {
       const bytes = new TextEncoder().encode(handle);

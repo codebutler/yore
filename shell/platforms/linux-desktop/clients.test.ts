@@ -170,6 +170,8 @@ function rig() {
       dropHere: () => calls.push("asked for the files"),
       x11Speaker: () => X11,
       write: (text) => calls.push(`wrote ${text}`) > 0,
+      // The Q here is another keyboard's A.
+      writeKey: (evdev, text) => evdev === 16 && text !== "q" && typed.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
@@ -888,6 +890,22 @@ test("a held key is a program's only while the program has it", async () => {
   d.key(1, "Meta", { meta: true }, () => {}, { time: 500 });
   d.key(1, "Meta", { meta: true }, () => {}, { repeat: true, time: 900 });
   expect(d.typed).toEqual(["30 down at 5", "30 held at 405", "30 down, kept at 500"]);
+  d.clients.dispose();
+});
+
+test("a key of a visitor's keyboard writes its sign where the one here types another", async () => {
+  const d = await pointed();
+  const stroke = (evdev: number, sign: string, down = true) => {
+    d.key(1, sign, {}, () => {}, { evdev, sign, down });
+  };
+  stroke(16, "a");
+  stroke(16, "a", false);
+  // Nobody was told of the key, nor that it went up; the next is one like any.
+  stroke(16, "q");
+  stroke(16, "q", false);
+  // What the desktop keeps is not typed anywhere.
+  d.key(1, "Meta", { meta: true }, () => {}, { evdev: 16, sign: "a" });
+  expect(d.typed).toEqual(["wrote a", "16 down at 0", "16 up at 0", "16 down, kept at 0"]);
   d.clients.dispose();
 });
 

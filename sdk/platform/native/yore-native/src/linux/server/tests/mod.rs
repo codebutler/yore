@@ -165,6 +165,12 @@ fn what_a_text_field_says_that_nobody_knows_is_left_out() {
     assert_eq!(program.wire.refused(), None);
     assert_eq!(program.wire.count(field, 3), 6);
     assert_eq!(program.wire.count(field, 5), before + 6);
+    // Another keyboard's letter is written where the key here types another,
+    // and not where it is the same: evdev 16 is Q.
+    assert!(!server.state.write_key(16, "q"));
+    assert!(server.state.write_key(16, "a"));
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(program.wire.count(field, 3), 7);
     // The rest of it reached the input method.
     assert_eq!(
         (method.count(instance, 0), method.count(instance, 2)),

@@ -22,6 +22,7 @@ import {
   openQuickLook,
   closeQuickLook,
   isQuickLookOpen,
+  openingFromElsewhere,
 } from "../../shell/file-manager/quick-look.ts";
 import {
   glyphForEntry,
@@ -292,6 +293,16 @@ export async function openFiler(
               richTextDocumentPolicy(() => false),
             )
           : null;
+    const words = new Text(excerpt ?? "").size(13).wordBreak("break-all").hidden(!excerpt);
+    // One on another computer says how it begins once that is here.
+    if (typeof entry.body !== "string")
+      void openingFromElsewhere(entry).then(
+        (opening) => {
+          if (opening && !signal.aborted && live() && tab === current())
+            words.text(opening.slice(0, 600)).hidden(false);
+        },
+        () => {}, // it is not there to be asked: no words
+      );
     const rows: [string, string][] = [
       ["Kind", entry.type ?? "File"],
       ["Location", entry.path ?? selectedPath],
@@ -306,7 +317,7 @@ export async function openFiler(
       ...(picture ? [picture] : []),
       iconRow,
       new Text(entry.name ?? pathLabel(selectedPath)).weight(600).wordBreak("break-all"),
-      ...(excerpt ? [new Text(excerpt).size(13).wordBreak("break-all")] : []),
+      words,
       ...rows.map(([label, value]) =>
         new Box()
           .flexCol()

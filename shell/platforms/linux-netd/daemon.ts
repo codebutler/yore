@@ -14,6 +14,7 @@ import {
 import { bindComputerNameHost } from "../../../sdk/platform/computer-name.ts";
 import { linuxComputerName } from "../../../sdk/platform/native/linux/computer-name.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
+import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
@@ -216,19 +217,17 @@ export async function runYoreNetDaemon(options: {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
-    const mount = await mountFuse(
-      folder,
-      "yore-neighbors",
-      neighborsVolume(files),
-      (path, bytes, error) => {
-        console.warn("[yore-netd] a file was not taken:", path, error);
-        const kept = keepIn(folders.user.downloads, basename(path), bytes);
-        notices.show(`It is kept as ${kept}.`, {
-          title: `“${basename(path)}” could not be put on the other computer`,
-          timeout: 0,
-        });
-        return Promise.resolve();
-      },
+    const unsent = (path: string, bytes: Uint8Array, error: unknown) => {
+      console.warn("[yore-netd] a file was not taken:", path, error);
+      const kept = keepIn(folders.user.downloads, basename(path), bytes);
+      notices.show(`It is kept as ${kept}.`, {
+        title: `“${basename(path)}” could not be put on the other computer`,
+        timeout: 0,
+      });
+      return Promise.resolve();
+    };
+    const mount = await mountFuse(folder, "yore-neighbors", (host) =>
+      createFuseServer(neighborsVolume(files), { ...host, unsent }),
     );
     push(() => {
       mount.unmount();

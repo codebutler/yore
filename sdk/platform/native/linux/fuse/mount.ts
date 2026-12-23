@@ -6,7 +6,7 @@ import { closeSync, read, writeSync } from "node:fs";
 import { readdir, readlink } from "node:fs/promises";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
-import { createFuseServer, REQUEST_BYTES, type FuseVolume } from "./server.ts";
+import { REQUEST_BYTES, type FuseServer } from "./wire.ts";
 
 interface LibC {
   socketpair(domain: number, type: number, protocol: number, out: Uint8Array): number;
@@ -78,13 +78,23 @@ export interface FuseMount {
   unmount(): void;
 }
 
-/** Mounts `volume` at the empty folder `path`, called `name` in the system's
- *  list of mounts. Nobody but this user can look into it. */
+/** What a server is given to answer with. */
+export interface FuseHost {
+  /** Writes one whole answer. */
+  reply(answer: Uint8Array): void;
+  /** Whether a program still has the file at `path` open, to read it even. */
+  isOpen(path: string): Promise<boolean>;
+  readonly uid: number;
+  readonly gid: number;
+}
+
+/** Mounts what `serve` answers for at the empty folder `path`, called `name` in
+ *  the system's list of mounts (a word of ours, never another computer's).
+ *  Nobody but this user can look into it. */
 export async function mountFuse(
   path: string,
   name: string,
-  volume: FuseVolume,
-  unsent: (path: string, bytes: Uint8Array, error: unknown) => Promise<void>,
+  serve: (host: FuseHost) => FuseServer,
 ): Promise<FuseMount> {
   const pair = new Uint8Array(8);
   if (c().socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) !== 0)
@@ -129,11 +139,10 @@ export async function mountFuse(
     throw error;
   }
   const device = file;
-  const server = createFuseServer(volume, {
+  const server = serve({
     uid: process.getuid?.() ?? 0,
     gid: process.getgid?.() ?? 0,
     isOpen: (file) => isOpen(path + file),
-    unsent,
     reply(answer) {
       try {
         writeSync(device, answer);

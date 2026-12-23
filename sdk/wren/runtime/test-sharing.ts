@@ -11,13 +11,13 @@ import { stub } from "../bindings/define.ts";
 import { nul } from "../bindings/marshal.ts";
 import { Sharing } from "../generated/system/sharing/Sharing.ts";
 import { bindings as sharingBindings } from "../generated/system/sharing/host.ts";
-import { isReservedIn } from "../../system/sharing/internal/reserved.ts";
+import { isReservedIn, sharedPathIn } from "../../system/sharing/internal/reserved.ts";
 import { vfsAppDataFolder, vfsFolder } from "../../system/files/internal/vfs-folders.ts";
 
 // A test's files are laid out as the Yore VFS is: its folder table answers
 // which folders may never be shared.
-const isReserved = (path: string): boolean =>
-  isReservedIn(path, { folder: vfsFolder, appDataFolder: vfsAppDataFolder });
+const FOLDERS = { folder: vfsFolder, appDataFolder: vfsAppDataFolder };
+const isReserved = (path: string): boolean => isReservedIn(path, FOLDERS);
 
 /** One value the fake shares, and who hears it change. */
 export interface TestSharingCell<T> {
@@ -121,13 +121,15 @@ export function createTestSharing(name = DEFAULT_NAME): TestSharing {
       return true;
     },
     shareFolder(path) {
-      if (isReserved(path)) return "reserved";
-      if (sharedFolders.get().includes(path)) return "duplicate";
-      sharedFolders.set([...sharedFolders.get(), path]);
+      const shared = sharedPathIn(path, FOLDERS);
+      if (shared === null) return "reserved";
+      if (sharedFolders.get().includes(shared)) return "duplicate";
+      sharedFolders.set([...sharedFolders.get(), shared]);
       return "added";
     },
     unshareFolder: (path) => {
-      sharedFolders.set(sharedFolders.get().filter((p) => p !== path));
+      const shared = sharedPathIn(path, FOLDERS);
+      sharedFolders.set(sharedFolders.get().filter((p) => p !== shared));
     },
     reset() {
       state.name = name;

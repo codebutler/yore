@@ -47,6 +47,9 @@ const bindSaver: SingleAppBinding = () => {
     activateSaver(id) {
       play(id, false);
     },
+    // The desktop offers only Yore's own savers (linux-desktop/programs.ts):
+    // none of them is a file to ask about.
+    allowSaver: () => Promise.resolve(true),
     lockScreen: () => screenLockHost()?.lock(),
   });
   return () => {

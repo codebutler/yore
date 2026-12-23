@@ -2237,7 +2237,6 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat,
     read,
     readBlob,
-    ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
     openReadSource,
     // A folder's icons are drawn without its files where those are a
     // neighbor's: their names say what they are.

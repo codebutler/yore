@@ -179,7 +179,7 @@ describe("fakes", () => {
       ).setFileSharing({ on: true }, cx);
       expect(
         requireFixture(impl.props, "fakes.test.ts:156: expected impl.props").sharedFolders.get(),
-      ).toEqual(["/Shared", "/Home/Pictures"]);
+      ).toEqual(["/Shared", "/Pictures"]);
       expect(sharedFolders.get()).toEqual(["/Home/Mine"]);
       expect(fileSharing.get()).toBe(false);
       f.reset();

@@ -226,6 +226,18 @@ function diskOf(paths: string[], links: Record<string, string> | null = null) {
   };
   return { files, done };
 }
+test("a program's view asks the disk for the move it was asked for", async () => {
+  const { files } = diskOf(["/Home/a.txt", "/Home/b.txt"]);
+  const asked: unknown[] = [];
+  const move: DriveFiles["move"] = (...args) => Promise.resolve(asked.push(args));
+  const view = programView({ ...files, move }, "/Home");
+  await view.move("/Home/a.txt", "/Home/b.txt", { overwrite: true });
+  await view.move("/Home/a.txt", "/Home/c.txt");
+  expect(asked).toEqual([
+    ["/Home/a.txt", "/Home/b.txt", { overwrite: true }],
+    ["/Home/a.txt", "/Home/c.txt", undefined],
+  ]);
+});
 const namesIn = async (files: DriveFiles, path: string) =>
   (await files.list(path)).map(({ name }) => name);
 /** Every way to a path is closed, and nothing was done. */

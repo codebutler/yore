@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { withoutThoughts } from "../../../language-model-text.ts";
 import type { LanguageModelRequest } from "../../../language-models.ts";
@@ -116,7 +116,7 @@ export async function startModelServer(options: ModelServerOptions): Promise<Mod
   let program = join(lib, "yore-keep");
   let args = [
     join(lib, "llama/llama-server"),
-    ...serverArguments({ socket, model, contextTokens, cores: cpus().length }),
+    ...serverArguments({ socket, model, contextTokens, cores: availableParallelism() }),
   ];
   const systemdRun = "/usr/bin/systemd-run";
   if (existsSync(join(runtime, "systemd/private")) && existsSync(systemdRun)) {

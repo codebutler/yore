@@ -692,7 +692,7 @@ export class CalendarBook {
             : answer?.status === "refused"
               ? "Doesn't share with you"
               : answer?.status === "no-answer"
-                ? "No answer"
+                ? (answer.why ?? "No answer")
                 : !answer
                   ? "Asking…"
                   : "",

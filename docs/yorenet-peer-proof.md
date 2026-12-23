@@ -58,10 +58,11 @@ at all, with the start of the key it claims or marked.
 | YoreLink (`sdk/net/yorelink/doc.ts`) | Which peer is the host of the invite's key, without whom a guest cannot edit, and the names of the members |
 | Chat (`presence/internal/roster.ts`, `chat/internal/lobby.ts`) | Which computer a buddy's messages and room invitations go to. An IRC or AIM guest is as proven as the desktop that hosts it |
 | Wire (`apps/wire/peer-state.ts`, over `sdk/net/peer-keys.ts`) | Which computer a person's files and folders are asked of |
+| Calendar (`sdk/lib/calendar/internal/free-busy.ts`) | Which computer is asked when a person is busy, and which is told, unless anyone may see the busy times |
 
 In Buzz and Wire the user may go on with a computer that proved nothing: the app
-asks, and the yes is for that key on that one connection. Folder sync, devices and
-YoreLink have no such question.
+asks, and the yes is for that key on that one connection. Folder sync, devices,
+YoreLink and Calendar have no such question.
 
 A name that somebody gave themselves is shown in a question or a notice through
 `shownName` (`sdk/std/shown-name.ts`): one line, nothing unseen, not too long.

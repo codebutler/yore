@@ -1,8 +1,27 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSandbox } from "./bubblewrap.ts";
+
+test.if(process.platform === "linux")("a folder that was opened is given as that", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-sandbox-"));
+  const sandbox = openSandbox(
+    {
+      folder: "/game",
+      folders: [{ from: openSync(folder, "r"), to: "/game", writable: true }],
+      environment: {},
+    },
+    ["true"],
+  );
+  try {
+    expect(sandbox.command.join(" ")).toMatch(/ --bind-fd 3 \/game /);
+    expect(sandbox.command.join(" ")).not.toContain(folder);
+  } finally {
+    sandbox.close();
+    rmSync(folder, { recursive: true });
+  }
+});
 
 // Opening the pipes for its filter needs the system's C library.
 test.if(process.platform === "linux")("only what is named is in a sandbox", () => {

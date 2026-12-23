@@ -864,6 +864,50 @@ click in its window. Its windows have the name and the icon of the entry whose i
 the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
 desktop cannot see that it was chosen.
 
+**Emulators.** The engine is a program of the computer's, not WebAssembly, and
+the app in Yore keeps the library, the settings and the icons
+(`shell/platforms/linux-programs/`):
+
+| App | Engine | From |
+|---|---|---|
+| DOSBox | `dosbox` | Arch |
+| ScummVM | `scummvm` | Arch |
+| Executor | `yore-executor`, codebutler/executor with a front end whose windows are the desktop's | `packaging/arch/executor` |
+| Pumpkin | `yore-pumpkin`, PumpkinOS from its public sources | `packaging/arch/pumpkin` |
+
+None is installed with the desktop. The app asks once it needs one, and pacman
+installs it (`sdk/platform/optional-packages.ts`). Each game or program runs in a
+systemd scope of its own (`guest-program.ts`), so it goes on when the app is
+closed, and has a `.desktop` file for its name and icon (`program-entries.ts`).
+DOSBox, ScummVM and Pumpkin share one library window (`shelf/`). Our two engines
+are built by `scripts/native/linux/build-emulators.sh`.
+
+All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the network:
+
+- A DOS program sees the folder that is its disk `C:`, and no other.
+- ScummVM reads the user's folders, since its own window looks for games there,
+  but nothing hidden; it writes its settings and saved games.
+- The Palm sees its own files. What is installed on it waits in a folder it can
+  only read, and is copied in from inside.
+- A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
+  "own", its folder and nothing else; or "with my files", asked once, where it
+  runs as any program of the user's does.
+
+Two rules for whoever adds one. A guest can leave a link in any folder it writes
+to, so nothing in there is written, copied or thrown away by a path from outside:
+use `shelf/held.ts`. And a guest gets the variables that are named, never the
+session's environment. An engine that plays through ALSA writes into a pipe that
+`pacat` plays (`heard.ts`): the sound server's socket would give it the
+microphone too.
+
+A real file has no resource fork. A Mac file is two here, its data under its name
+and the rest in `%Name` beside it (AppleDouble). Files that come packed (`.bin`,
+`.hqx`, `.sit`, disk images) are unpacked that way by Executor, archives with
+`unar`.
+
+Windows of one Mac program keep their places to one another through the Wayland
+protocol `xx-zones` (`server/zones.rs`), which any program may use.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
@@ -882,8 +926,12 @@ they saved with what was typed.
 - The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
   Text, Beacon and Quick Look. Video in Yore's own player (there is no decoder
   bound; it says so), and a movie's thumbnail.
-- Mac programs in Executor: what makes a file one is in its resource fork, and a
-  real file keeps none (`readFork` in `real-file-system.ts`).
+- What DOSBox loses against the browser's: saved states, smooth scaling and the
+  network.
+- ScummVM's games outside the user's folders are found only under `/usr`, `/opt`,
+  `/srv`, `/mnt`, `/media` and `/run/media`.
+- The network for Mac programs that run by themselves, and for Palm programs.
+- Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - Windows of guest programs that do not say where they go (Wine, Champagne) are
   placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the

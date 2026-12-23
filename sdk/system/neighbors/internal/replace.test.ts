@@ -1,7 +1,8 @@
 // Writing a file on another computer: what is there at every moment, and after
 // each thing that can fail.
 
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { YoreError } from "../../../std/errors.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import {
@@ -18,6 +19,8 @@ const enc = new TextEncoder();
 const NEVER = /^$/;
 const place = { volume: "disk", folder: "" };
 const names = {
+  folder: "",
+  tried: "try",
   made: "new",
   old: (count: number) => (count > 1 ? `aside${String(count)}` : "aside"),
   fresh: (count: number) => (count > 1 ? `fresh${String(count)}` : "fresh"),
@@ -40,12 +43,14 @@ afterEach(() => {
 });
 
 /** A folder there. `fails` tells which calls do, by their words; with `lost`
- *  the work is done and only its answer does not come. */
+ *  the work is done and only its answer does not come. What it `denies` is refused
+ *  for want of the right. */
 function folder(start: Record<string, string>) {
   const files = new Map(Object.entries(start));
-  const world = { files, fails: NEVER, lost: false };
+  const world = { files, fails: NEVER, denies: NEVER, lost: false };
   const act = <T>(what: string, work: () => T): Promise<T> =>
     fixturePromise(() => {
+      if (world.denies.test(what)) throw new YoreError(`denied: ${what}`, "EACCES");
       const failing = world.fails.test(what);
       if (failing && !world.lost) throw new Error(what);
       const result = work();
@@ -138,6 +143,107 @@ test("a writer that gives up takes only what it made: another's file of that nam
       }
       expect(local.size).toBe(0);
     }
+});
+
+describe("a folder where files may be made and not renamed", () => {
+  const only = { ...place, volume: "drop box" };
+  const start = (files: Record<string, string> = {}, own = names) => {
+    const world = Object.assign(folder(files), { denies: /rename/ });
+    return { world, open: () => writeThere(world.there, "a", false, own, only) };
+  };
+  beforeEach(async () => {
+    // What was learnt of a folder is asked again at the next visit.
+    await visit(folder({}), only.volume);
+  });
+
+  test("takes a new file, written at its place", async () => {
+    const { world, open } = start();
+    const writer = await open();
+    await writer.write(enc.encode("new"));
+    expect(world.left()).toEqual({ a: "new" });
+    await writer.write(enc.encode("er"));
+    await writer.finish();
+    await writer.drop();
+    expect(world.left()).toEqual({ a: "newer" });
+    expect(local.size).toBe(0);
+  });
+
+  test("a failure is heard at the write, and the part goes", async () => {
+    const { world, open } = start();
+    const writer = await open();
+    await writer.write(enc.encode("new"));
+    world.fails = /write a/;
+    expect(await failure(writer.write(enc.encode("er")))).toContain("write a");
+    await writer.drop();
+    expect(world.left()).toEqual({});
+    // Where nothing may be removed either, the error is the same.
+    const strict = start();
+    const other = await strict.open();
+    await other.write(enc.encode("new"));
+    strict.world.denies = /rename|remove/;
+    strict.world.fails = /write a/;
+    expect(await failure(other.write(enc.encode("er")))).toContain("write a");
+    await other.drop();
+    expect(strict.world.left()).toEqual({ a: "new" });
+  });
+
+  test("never over a file that is there, and never away with another's", async () => {
+    const { world, open } = start({ a: "old" });
+    const writer = await open();
+    await writer.write(enc.encode("newer"));
+    expect(await failure(writer.finish())).toContain("denied");
+    await writer.drop();
+    expect(world.left()).toEqual({ a: "old" });
+    // Made by somebody after it was looked for.
+    const late = start();
+    const before = { ...late.world.there };
+    late.world.there.open = (path, how) => {
+      if (path === "a") late.world.files.set("a", "theirs");
+      return before.open(path, how);
+    };
+    expect(await failure(late.open())).not.toBe("");
+    expect(late.world.left()).toEqual({ a: "theirs" });
+    // Or in the place of the part, which somebody took away.
+    for (const theirs of ["theirs, whole", "me"]) {
+      const gone = start();
+      const part = await gone.open();
+      await part.write(enc.encode("new"));
+      gone.world.files.set("a", theirs);
+      await part.drop();
+      expect(gone.world.left()).toEqual({ a: theirs });
+    }
+  });
+
+  test("only a refusal for want of the right leads there", async () => {
+    const { world, open } = start();
+    world.denies = NEVER;
+    world.fails = /rename try/;
+    expect(await failure(open())).toContain("rename try");
+    expect(world.left()).toEqual({});
+    expect(local.size).toBe(0);
+  });
+
+  test("one empty file at most stays behind on a visit, and goes at a later one", async () => {
+    const { world, open } = start();
+    world.denies = /rename|remove/;
+    for (const text of ["one", "two"]) {
+      const writer = await open();
+      await writer.write(enc.encode(text));
+      await writer.finish();
+      expect(world.left()).toEqual({ a: text, try: "" });
+      world.files.delete("a");
+    }
+    world.denies = NEVER;
+    expect(await visit(world, only.volume)).toEqual([]);
+    expect(world.left()).toEqual({});
+    expect(local.size).toBe(0);
+    // Renames are allowed by now, and files are made beside their place again.
+    const writer = await open();
+    await writer.write(enc.encode("new"));
+    expect(world.left()).toEqual({ new: "new" });
+    await writer.finish();
+    expect(world.left()).toEqual({ a: "new" });
+  });
 });
 
 test("until the new file is whole, the old one is there", async () => {
@@ -346,7 +452,8 @@ test("what is noted does not grow without end", async () => {
   local.set("yore.neighbors.replacing", JSON.stringify(notes));
   const writer = await writeThere(folder({}).there, "a", false, names, place);
   const kept = JSON.parse(local.get("yore.neighbors.replacing") ?? "") as { made: string }[];
-  expect([kept.length, kept.at(-1)?.made]).toEqual([50, "new"]);
+  // The empty file that is tried first has had a note of its own for a moment.
+  expect([kept.length, kept.at(-1)?.made]).toEqual([49, "new"]);
   await writer.drop();
 });
 

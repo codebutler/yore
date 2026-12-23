@@ -427,6 +427,32 @@ describe("a guest session", () => {
     await more.finish();
     expect(text("Log.txt")).toBe("one two more");
 
+    // Where nothing may be renamed, a new file is written at its place.
+    refuses((call) => (call.op === OP.volumeRename ? AFP.accessDenied : null));
+    await fs.write(`${at}/Dropped`, {
+      blob: new Blob(["words"]),
+      macType: "WDBN",
+      macCreator: "MSWD",
+    });
+    expect(text("Dropped")).toBe("words");
+    const dropped = required(host.find(1, "Dropped"), "Dropped");
+    expect(String.fromCharCode(...dropped.finderInfo.subarray(0, 8))).toBe("WDBNMSWD");
+    writes = 0;
+    refuses((call) =>
+      call.op === OP.volumeRename
+        ? AFP.accessDenied
+        : call.op === OP.forkWrite && ++writes > 3
+          ? AFP.diskFull
+          : null,
+    );
+    expect(await code(fs.write(`${at}/Part`, { blob: large }))).toBe("ENOSPC");
+    host.override = null;
+    expect(host.find(1, "Part")).toBeNull();
+    expect(names()).toEqual([]);
+    // It is tried again after the next visit.
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
+
     // One that is given up takes nobody else's file of that name with it.
     for (const ends of ["drop", "finish"] as const) {
       const mine = required(await fs.openWriter?.(`${at}/Two`, { ...ask, append: false }), "it");

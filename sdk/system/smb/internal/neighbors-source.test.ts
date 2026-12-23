@@ -596,6 +596,54 @@ describe("Yore's files and a share, through the VFS", () => {
   });
 
   test.each(DIALECTS)(
+    "%s: a folder that lets nobody rename takes new files, and an error comes at the write",
+    async (_name, port) => {
+      const { guest, vfs, share, there, end } = await world(port);
+      const { stop, fs } = linux(vfs);
+      const files = () => [...guest.files.keys()].map((path) => path.replace("/Home/Public", ""));
+      try {
+        guest.renames = 0;
+        const before = files();
+        const made = await vfs.write(`${share}/in.txt`, { type: "file", blob: new Blob(["mine"]) });
+        expect(made).toMatchObject({ name: "in.txt", size: 4 });
+        expect(there("in.txt")).toBe("mine");
+        const heard = (work: unknown) =>
+          Promise.resolve(work).then(
+            () => "",
+            (error: unknown) => (error as { code?: string }).code,
+          );
+        // A growing file: the part goes.
+        const grows = await vfs.openWrite(`${share}/log`);
+        await grows.write(new Blob(["some"]));
+        expect(files()).toEqual([...before, "/in.txt", "/log"]);
+        guest.full = true;
+        expect(await heard(grows.write(new Blob([" more"])))).toBe("ENOSPC");
+        guest.full = false;
+        await grows.close().catch(() => {});
+        expect(files()).toEqual([...before, "/in.txt"]);
+        // As `mv` of a Linux guest does it, which makes it empty first, and removes
+        // it itself when it hears that a write failed.
+        const file = await fs.create(`${share}/log`);
+        await file.write(0, enc.encode("some"));
+        guest.full = true;
+        expect(await heard(file.write(4, enc.encode(" more")))).toBe("ENOSPC");
+        await heard(file.close());
+        guest.full = false;
+        expect(there("log")).toBe("");
+        guest.files.delete("/Home/Public/log");
+        // One that is there is not written over.
+        const other = { type: "file", blob: new Blob(["other"]) };
+        expect(await heard(vfs.write(`${share}/in.txt`, other))).toBe("EACCES");
+        expect(there("in.txt")).toBe("mine");
+        expect(files()).toEqual([...before, "/in.txt"]);
+      } finally {
+        await stop();
+        await end();
+      }
+    },
+  );
+
+  test.each(DIALECTS)(
     "%s: a large file goes there and back, and takes another's place whole",
     async (_name, port) => {
       const { guest, vfs, share, end } = await world(port);

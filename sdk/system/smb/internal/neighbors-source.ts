@@ -128,7 +128,7 @@ const filesOf = (
   },
   open: (path, how) => share.openWriter(path, how, { mtimeMs }),
   remove: (path) => share.remove(path),
-  rename: (from, to) => share.renameBack(from, to),
+  rename: (from, to) => coded(share.renameBack(from, to)),
   ...(share.oneStepReplace
     ? { replace: (made: string, path: string) => share.rename(made, path, true) }
     : {}),
@@ -575,9 +575,12 @@ export class SmbNeighbors implements NeighborSource {
     const mtimeMs = typeof modifiedAt === "number" ? modifiedAt : undefined;
     const names = namesBeside(relPath, "\\");
     let there: SmbFileStat | null = null;
+    /** What was found at its place to begin with. */
+    let first: { readonly isThere: boolean } | null = null;
     const files = filesOf(share, mtimeMs, (path, stat) => {
-      // What is written: the file itself is only what was there before.
-      if (path === names.made || (append && path === relPath)) there = stat;
+      // What is written: a file that is replaced is only what was there before.
+      first ??= { isThere: stat !== null };
+      if (path === names.made || (path === relPath && (append || !first.isThere))) there = stat;
     });
     const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
     const writer = await coded(writeThere(files, relPath, append, names, place));

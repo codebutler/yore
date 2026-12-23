@@ -60,6 +60,12 @@ New files go the same way. A writer that gave up used to remove whatever had
 the name by then, which could be somebody else's file. It now removes only the
 one it made, under the name it made it with.
 
+Some folders are drop boxes: you may put a file in and never rename it. Making
+every file beside its place shut those out. So the first thing sent is an empty
+file and a rename. If that is refused, the file is written at its place after
+all. Asking at the start matters, because a refusal at the end is one more
+error that Linux would not pass on.
+
 The Mac had more to lose than bytes. A classic file has a resource fork, a type
 and creator, and a date, and other programs point to it by number. The old
 writer changed the file in place and kept all of that without trying. A new

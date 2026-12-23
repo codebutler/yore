@@ -2,6 +2,8 @@
 // share, a classic Mac): beside its place, under a name of our own, until it is
 // there whole. What has its name is not touched before that, whether it was
 // there or came meanwhile, so whatever fails on the way leaves it as it was.
+// Only in a folder where a file may be made and not renamed is a new one written
+// at its place.
 
 import { YoreError } from "../../../std/errors.ts";
 import {
@@ -32,7 +34,7 @@ export interface FilesThere {
   /** What a file gets when its bytes are there, before it takes its place: its
    *  type, say. Not asked for a file that is added to. */
   dress?(path: string): Promise<void>;
-  /** Never takes another file's place. */
+  /** Never takes another file's place. EACCES says that it is not allowed. */
   rename(from: string, to: string): Promise<void>;
   /** Puts `made`, which is whole, at the place of the file at `path`, in one
    *  step. Absent where that cannot be done: then the old file steps aside. */
@@ -41,6 +43,10 @@ export interface FilesThere {
 
 /** What `writeThere` calls the files it needs beside the one it writes. */
 export interface NamesBeside {
+  /** What all of them begin with: the folder they are in. */
+  readonly folder: string;
+  /** An empty file that shows whether files may be renamed there. */
+  readonly tried: string;
   /** The new file until it is whole. */
   readonly made: string;
   /** The old file while the new one takes its place; the `count`th try, as
@@ -69,6 +75,8 @@ export function namesBeside(path: string, mark = "\0", most?: number): NamesBesi
   const folder = path.slice(0, at);
   const name = path.slice(at);
   return {
+    folder,
+    tried: folder + passingName(),
     made: folder + passingName(),
     old: (count) => folder + besideName(name, "old", count, most),
     fresh: (count) => folder + besideName(name, "new", count, most),
@@ -148,6 +156,7 @@ export async function restoreThere(
   filesIn: (folder: string) => Promise<Pick<FilesThere, "size" | "remove" | "rename">>,
   namesFor: (path: string) => NamesBeside,
 ): Promise<PutRight[]> {
+  for (const key of noRenames) if (key.startsWith(`${volume}\0`)) noRenames.delete(key);
   const done: PutRight[] = [];
   for (const note of readNotes()) {
     if (note.volume !== volume || underWay.has(note.made)) continue;
@@ -265,6 +274,42 @@ async function freeName(
   throw new YoreError(`There are too many copies at ${name(1)}`, "EEXIST");
 }
 
+/** Folders where files may not be renamed, until their disk is visited again. */
+const noRenames = new Set<string>();
+
+/** Makes the empty file `names.made` for a new file at `path`; false when that
+ *  folder lets nobody rename it. That has to be known before anything is
+ *  written: a refusal at the end is one that Linux does not pass on. */
+async function makeBeside(files: FilesThere, note: Note, names: NamesBeside): Promise<boolean> {
+  const key = [note.volume, note.folder, names.folder].join("\0");
+  if (noRenames.has(key)) return false;
+  const { tried } = names;
+  const trial: Note = { ...note, made: tried };
+  underWay.add(tried);
+  keepNote(trial, true);
+  let isLeft = true;
+  try {
+    await (await files.open(tried, "new")).close();
+    try {
+      await files.rename(tried, names.made);
+      isLeft = false;
+      return true;
+    } catch (error) {
+      if (!(error instanceof YoreError && error.code === "EACCES")) throw error;
+      noRenames.add(key);
+      return false;
+    }
+  } finally {
+    if (isLeft)
+      isLeft = await files.remove(tried).then(
+        () => false,
+        () => true,
+      );
+    underWay.delete(tried);
+    keepNote(trial, isLeft);
+  }
+}
+
 /** Writes the file at `path`, or adds to it. `place` is where `path` is, for a
  *  later `restoreThere`. */
 export async function writeThere(
@@ -277,16 +322,14 @@ export async function writeThere(
   const there = await files.size(path);
   // One that is added to stays itself. Any other is made beside its place, a new
   // one too: somebody else may save one of that name in the meantime.
-  const inPlace = append && there !== null;
+  const adds = append && there !== null;
   const { made } = names;
-  const at = inPlace ? path : made;
   const note: Note = { ...place, path, made, whole: null, aside: null, size: there ?? 0 };
-  if (!inPlace) {
+  if (!adds) {
     underWay.add(made);
     keepNote(note, true);
   }
   const settle = (keep: boolean) => {
-    if (inPlace) return;
     underWay.delete(made);
     keepNote(note, keep);
   };
@@ -301,15 +344,24 @@ export async function writeThere(
       ));
     settle(isLeft);
   };
+  /** The file is written at its place. */
+  let inPlace = adds;
   let file: OpenedFile;
   try {
-    file = await files.open(at, inPlace ? "there" : "new");
+    if (!adds && there === null) inPlace = !(await makeBeside(files, note, names));
+    // One of that name that came meanwhile is not touched: `new` makes one.
+    if (inPlace && !adds) settle(false);
+    const isMade = adds || (there === null && !inPlace);
+    file = await files.open(inPlace ? path : made, isMade ? "there" : "new");
   } catch (error) {
     // Nobody else has this name: it may be there though the answer got lost.
     if (!inPlace) await clear();
     throw error;
   }
-  const from = inPlace ? there : 0;
+  const at = inPlace ? path : made;
+  const from = adds ? there : 0;
+  /** How long the file may be there, with a piece that failed halfway. */
+  let most = from;
   let size = from;
   let open = true;
   let done = false;
@@ -323,6 +375,7 @@ export async function writeThere(
       return size;
     },
     async write(bytes) {
+      most = Math.max(most, size + bytes.length);
       await file.write(size, bytes);
       size += bytes.length;
     },
@@ -336,7 +389,7 @@ export async function writeThere(
       : {}),
     async finish() {
       await close();
-      if (!inPlace) await files.dress?.(made);
+      if (!adds) await files.dress?.(at);
       const now = await files.size(at);
       if (now !== size)
         throw new YoreError(
@@ -349,18 +402,24 @@ export async function writeThere(
         if (there === null) await files.rename(made, path);
         else if (files.replace) await files.replace(made, path);
         else await swapFiles(files, names, note);
+        settle(false);
       }
       done = true;
-      settle(false);
       return {};
     },
     async drop() {
       if (done) return;
       done = true;
       // What was added to a file goes again, where that can be done.
-      if (inPlace && open) await file.setLength?.(from).catch(() => {});
+      if (adds && open) await file.setLength?.(from).catch(() => {});
       await close().catch(() => {});
       if (!inPlace) await clear();
+      else if (!adds) {
+        // A file of another length is not what was written here.
+        const now = await files.size(path).catch(() => null);
+        if (now === 0 || (now !== null && now >= size && now <= most))
+          await files.remove(path).catch(() => {});
+      }
     },
   };
 }

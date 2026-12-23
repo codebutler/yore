@@ -319,7 +319,10 @@ async function fileInfo(
 const itemsOf = (session: AfpSession, volume: number, dir: number) => ({
   size: async (item: string) => (await fileInfo(session, volume, dir, item))?.dataLength ?? null,
   remove: (item: string) => session.deleteItem(volume, dir, item),
-  rename: (from: string, to: string) => session.renameItem(volume, dir, from, to),
+  rename: (from: string, to: string) =>
+    session.renameItem(volume, dir, from, to).catch((error: unknown) => {
+      throw codeError(error);
+    }),
 });
 
 /** One disk of one Mac, from visit to visit: its address is another each time. */

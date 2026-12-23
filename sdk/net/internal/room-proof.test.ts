@@ -47,7 +47,7 @@ function setup() {
     only,
     joins,
     receive: (name: string, message: unknown) => handlers.get(name)?.(message as never),
-    gone(peer: string) {
+    gone: (peer: string) => {
       here = here.filter((id) => id !== peer);
       for (const fn of leaves) fn(peer);
     },

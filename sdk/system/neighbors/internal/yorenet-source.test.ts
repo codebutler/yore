@@ -82,7 +82,7 @@ test("a computer that has not proven its key is listed with the reason and never
     { hostname: "Ann·cccc", pubkey: "c".repeat(64), standing: "old" },
     { hostname: "Eve·dddd", pubkey: "d".repeat(64), standing: "failed" },
   ];
-  const hosts = neighborSources.sources()[0]?.hosts() ?? [];
+  const hosts = (await neighborSources.sources()[0]?.hosts()) ?? [];
   expect(hosts.map(({ name, state, headline }) => [name, state, headline])).toEqual([
     ["Me", "connected", undefined],
     ["Bob", "available", undefined],

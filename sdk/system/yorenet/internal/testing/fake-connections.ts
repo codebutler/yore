@@ -94,7 +94,7 @@ export class FakeRoom {
     for (const fn of this.#join) fn(peerId);
   }
   leave(peerId: string): void {
-    delete this.peers[peerId];
+    Reflect.deleteProperty(this.peers, peerId);
     for (const fn of this.#leave) fn(peerId);
   }
 }
@@ -102,18 +102,19 @@ export class FakeRoom {
 /** Joins two rooms as peers of each other, over a connection of their own. */
 export function joinRooms(a: FakeRoom, aId: string, b: FakeRoom, bId: string) {
   const [toB, toA] = connectedPair();
-  const bind = (from: FakeRoom, fromId: string, to: FakeRoom, toId: string) => {
+  const bind = (from: FakeRoom, over: unknown, fromId: string, to: FakeRoom, toId: string) => {
     const before = from.deliver;
     from.deliver = (action, data, target) => {
       before(action, data, target);
-      if (target === undefined || target === toId)
+      // Another one may have the peer id by now, over a connection of its own.
+      if ((target === undefined || target === toId) && from.peers[toId] === over)
         queueMicrotask(() => {
           to.receive(action, data, fromId);
         });
     };
   };
-  bind(a, aId, b, bId);
-  bind(b, bId, a, aId);
+  bind(a, toB, aId, b, bId);
+  bind(b, toA, bId, a, aId);
   a.join(bId, toB);
   b.join(aId, toA);
   return { toA, toB };
@@ -141,7 +142,7 @@ export function decidedProof(keys: ReadonlyMap<string, string>): PeerProof & {
       listeners.clear();
     },
     changed(peerId) {
-      for (const fn of [...listeners]) fn(peerId);
+      for (const fn of listeners) fn(peerId);
     },
   };
 }

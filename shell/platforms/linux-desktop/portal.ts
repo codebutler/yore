@@ -40,6 +40,9 @@ export interface PortalOptions {
   ): Promise<readonly string[] | null>;
   /** Keeps the screen on until released. */
   stayAwake(): () => void;
+  /** Keeps the computer from sleeping until released, for `app`, which says
+   *  why. */
+  keepFromSleep(app: string, why: string): () => void;
   /** More the same bus name answers at the portal's place. */
   more?(bus: DBusConnection): {
     readonly interfaces: readonly DBusInterface[];
@@ -281,17 +284,24 @@ export async function servePortal(
       name: "org.freedesktop.impl.portal.Inhibit",
       properties: { version: { signature: "u", read: () => 1 } },
       methods: {
-        // Only idleness is held off (8): a log off asks nobody's leave.
+        // Sleep (4) and idleness (8) are held off. A log off (1) asks every
+        // program to close, which is when it says what is not saved.
         Inhibit: {
           in: "ossua{sv}",
           out: "",
-          call([handle, , , flags]) {
-            if ((number(flags) & 8) === 0) return undefined;
-            const release = options.stayAwake();
+          call([handle, app, , flags, given]) {
+            const asked = number(flags);
+            const releases = [
+              ...(asked & 8 ? [options.stayAwake()] : []),
+              ...(asked & 4
+                ? [options.keepFromSleep(text(app), text(properties(given)["reason"]))]
+                : []),
+            ];
+            if (!releases.length) return undefined;
             const end = () => {
               if (!holds.delete(end)) return;
               stopHold();
-              release();
+              for (const release of releases) release();
             };
             const stopHold = bus.serve(text(handle), [
               {

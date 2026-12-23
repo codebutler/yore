@@ -46,22 +46,24 @@ async function follow(id: string, known: Readonly<Record<string, string>>) {
       heard.push("sleep");
       return Promise.resolve();
     },
+    awake: () => void heard.push("awake"),
   });
   session.setLocked(true);
   say("Lock", "/session/2");
   say("Lock", "/session/9");
   say("PrepareForSleep", "/org/freedesktop/login1", true);
+  say("PrepareForSleep", "/org/freedesktop/login1", false);
   session.dispose();
   return { heard, hinted };
 }
 
 test("a desktop that is not told its session follows the one on the screen", async () => {
-  const mine = { heard: ["lock", "sleep"], hinted: ["/session/2"] };
+  const mine = { heard: ["lock", "sleep", "awake"], hinted: ["/session/2"] };
   expect(await follow("2", { "2": "/session/2" })).toEqual(mine);
   expect(await follow("", { auto: "/session/2" })).toEqual(mine);
   expect(await follow("gone", { auto: "/session/2" })).toEqual(mine);
 });
 
 test("one with no session at all still locks before the computer sleeps", async () => {
-  expect(await follow("", {})).toEqual({ heard: ["sleep"], hinted: [] });
+  expect(await follow("", {})).toEqual({ heard: ["sleep", "awake"], hinted: [] });
 });

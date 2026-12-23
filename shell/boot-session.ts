@@ -34,7 +34,12 @@ import {
 } from "../sdk/platform/boot-presentation.ts";
 import { readSessionStorage, removeSessionStorage } from "../sdk/platform/storage.ts";
 import { pageSearch } from "../sdk/platform/lifecycle.ts";
-import { canResetSession, endSession } from "../sdk/platform/session.ts";
+import {
+  actOnComputer,
+  canResetSession,
+  computerActions,
+  endSession,
+} from "../sdk/platform/session.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -375,21 +380,44 @@ export function showLogin({
 }
 
 // "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
-// system actions (Log Off, Lock, Factory Reset) with a one-line description,
-// plus OK / Cancel. Routed from the Start menu's "Log Off…" item. Lives here
-// as system chrome alongside the login/boot panels it hands off to.
-export function showLogOffDialog() {
+// system actions (Log Off, Lock, Factory Reset; Shut Down, Restart and Sleep
+// where the computer is the desktop's own) with a one-line description, plus
+// OK / Cancel. Routed from the Start menu's "Log Off…" and "Shut Down…" items.
+// Lives here as system chrome alongside the login/boot panels it hands off to.
+export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
+  const computer = computerActions();
   const ACTIONS = {
     logoff: {
       label: "Log off",
       desc: "End this session and return to the Log On screen.",
       run: () => endSession("logoff"),
     },
-    restart: {
-      label: "Restart",
-      desc: "End this session and start the desktop again.",
-      run: () => endSession("restart"),
+    shutdown: {
+      label: "Shut down",
+      desc: "Close all programs and turn the computer off.",
+      run: () => actOnComputer("shutdown"),
     },
+    reboot: {
+      label: "Restart",
+      desc: "Close all programs and start the computer again.",
+      run: () => actOnComputer("reboot"),
+    },
+    sleep: {
+      label: "Sleep",
+      desc: "Use little power — your programs stay open, behind the lock.",
+      run: () => actOnComputer("sleep"),
+    },
+    restart: computer.includes("reboot")
+      ? {
+          label: "Restart Yore only",
+          desc: "Close all programs and start the desktop again. The computer stays on.",
+          run: () => endSession("restart"),
+        }
+      : {
+          label: "Restart",
+          desc: "End this session and start the desktop again.",
+          run: () => endSession("restart"),
+        },
     lock: {
       label: "Lock",
       desc: "Lock the screen — your session stays open.",
@@ -415,6 +443,12 @@ export function showLogOffDialog() {
     },
   };
 
+  const offered = (action: string) =>
+    action === "reset"
+      ? canResetSession()
+      : !["shutdown", "reboot", "sleep"].includes(action) ||
+        (computer as readonly string[]).includes(action);
+
   const c = makeCurtain();
   desktopEnvironment().retirement.own(logoutChime());
 
@@ -429,13 +463,13 @@ export function showLogOffDialog() {
 
         const select = new Select(
           Object.entries(ACTIONS)
-            .filter(([value]) => value !== "reset" || canResetSession())
+            .filter(([value]) => offered(value))
             .map(([value, a]) => ({ value, label: a.label })),
         )
           .wFull()
           .boxBorder()
           .mB(10);
-        select.value("logoff");
+        select.value(first);
         bodyBox.child(select);
 
         const desc = new Text().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
@@ -460,7 +494,7 @@ export function showLogOffDialog() {
             noActivate: true,
           },
         })
-          .title("Log Off Yore")
+          .title(first === "shutdown" ? "Shut Down" : "Log Off Yore")
           .children([bodyBox, btnsBox]);
 
         cancel.onClick(() => void win.close(null));

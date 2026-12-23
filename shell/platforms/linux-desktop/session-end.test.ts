@@ -11,7 +11,14 @@ const window = (id: number, label: string, more: Partial<OpenWindow> = {}): Open
   ...more,
 });
 
-function setUp(open: OpenWindow[], options: { readonly graceMs?: number } = {}) {
+function setUp(
+  open: OpenWindow[],
+  options: {
+    readonly graceMs?: number;
+    readonly cleared?: boolean | "despite";
+    readonly refused?: boolean;
+  } = {},
+) {
   const log: string[] = [];
   const running = new Set(open.map((each) => each.pid));
   const asked: {
@@ -39,6 +46,16 @@ function setUp(open: OpenWindow[], options: { readonly graceMs?: number } = {}) 
         log.push(`ask ${purpose}`);
         asked.push({ programs, gone, answer });
       }),
+    computer: {
+      cleared(purpose) {
+        log.push(`clear ${purpose}`);
+        return Promise.resolve(options.cleared ?? true);
+      },
+      turnOff(purpose, despite) {
+        log.push(`${purpose}${despite ? " despite" : ""}`);
+        return options.refused ? Promise.reject(new Error("Not authorized")) : Promise.resolve();
+      },
+    },
     end: (how) => void log.push(`end ${how}`),
     graceMs: options.graceMs ?? 20,
     lookMs: 1,
@@ -130,4 +147,31 @@ test("an end nobody asked for asks nobody, and does not wait for an answer", asy
   expect(log).toEqual(["close 1", "ask restart", "stop", "end logoff"]);
   await end.now("fault");
   expect(log).toHaveLength(4);
+});
+
+test("the computer goes off once every program closed, and the desktop as at a log off", async () => {
+  const { end, log, shut } = setUp([window(1, "Gimp")], { graceMs: 5000 });
+  const done = end.ask("shutdown");
+  await until(() => log.includes("close 1"));
+  expect(log).toEqual(["clear shutdown", "close 1"]);
+  shut(1);
+  await done;
+  expect(log.slice(2)).toEqual(["shutdown", "stop", "end logoff"]);
+});
+
+test("nothing closes while the user would rather wait for what stands against it", async () => {
+  const waits = setUp([window(1, "Gimp")], { cleared: false });
+  await waits.end.ask("reboot");
+  expect(waits.log).toEqual(["clear reboot"]);
+  expect(waits.end.ending()).toBe(false);
+  const goes = setUp([], { cleared: "despite" });
+  await goes.end.ask("reboot");
+  expect(goes.log).toEqual(["clear reboot", "reboot despite", "stop", "end logoff"]);
+});
+
+test("the session goes on when the system refuses", async () => {
+  const { end, log } = setUp([], { refused: true });
+  await expect(end.ask("shutdown")).rejects.toThrow("Not authorized");
+  expect(log).toEqual(["clear shutdown", "shutdown"]);
+  expect(end.ending()).toBe(false);
 });

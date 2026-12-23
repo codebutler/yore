@@ -8,7 +8,6 @@ import { userInfo } from "node:os";
 import {
   connectDBus,
   sessionBusAddress,
-  systemBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import type { IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
@@ -25,9 +24,10 @@ import {
 import { serveDesktop, type DesktopScreen } from "./desktop-service.ts";
 import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
+import type { Computer } from "./computer.ts";
 import type { ScreenLock } from "./lock.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
-import { changeBrightness } from "../../../sdk/platform/native/linux/power.ts";
+import { changeBrightness, isRunningOn } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
@@ -88,8 +88,13 @@ export interface BusServicesOptions {
   activationToken(): string;
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
-  readonly portal: Omit<PortalOptions, "stayAwake">;
-  readonly screen: DesktopScreen & StayAwake;
+  readonly portal: Omit<PortalOptions, "stayAwake" | "keepFromSleep">;
+  readonly screen: DesktopScreen & StayAwake & { awake(): void };
+  /** The system bus: the computer's own services. */
+  readonly system: Promise<DBusConnection>;
+  readonly computer: Pick<Computer, "keepFromSleep">;
+  /** A program's name, by the id it gives the portal. */
+  nameOf(app: string): string;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -98,6 +103,8 @@ export interface BusServices {
   /** Answers a key that is the computer's and no program's (volume,
    *  brightness), by its evdev code; false for any other. */
   key(evdev: number, down: boolean): boolean;
+  /** Whether the computer runs on its battery now. */
+  isOnBattery(): boolean;
   /** The screen is locked, or no more: the login is told, and drives plugged
    *  in meanwhile are mounted. */
   lockChanged(locked: boolean): void;
@@ -111,8 +118,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     if (ended.signal.aborted) stop();
     else stops.push(stop);
   };
-  const open = (what: string, address: () => string) => {
-    const bus = Promise.resolve().then(() => connectDBus(address()));
+  const open = (what: string, bus: Promise<DBusConnection>) => {
     bus.then(
       (made) => {
         own(() => {
@@ -128,8 +134,11 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     );
     return bus;
   };
-  const session = open("session", sessionBusAddress);
-  const system = open("system", systemBusAddress);
+  const session = open(
+    "session",
+    Promise.resolve().then(() => connectDBus(sessionBusAddress())),
+  );
+  const system = open("system", options.system);
   const start = (
     what: string,
     bus: Promise<DBusConnection>,
@@ -149,7 +158,12 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );
   start("portal", session, (bus) =>
-    servePortal(bus, { ...options.portal, stayAwake: () => options.screen.hold() }),
+    servePortal(bus, {
+      ...options.portal,
+      stayAwake: () => options.screen.hold(),
+      keepFromSleep: (app, why) =>
+        options.computer.keepFromSleep({ who: options.nameOf(app), why }),
+    }),
   );
   start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
@@ -185,6 +199,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       async sleeping() {
         options.lock.lock();
         await options.shown();
+      },
+      awake: () => {
+        options.screen.awake();
       },
     });
     login = made;
@@ -226,8 +243,11 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       drives.dispose();
     };
   });
+  let onBattery = false;
   start("battery", system, (bus) => {
-    showBattery(bus, ended.signal);
+    showBattery(bus, ended.signal, (battery) => {
+      onBattery = isRunningOn(battery);
+    });
     return () => {};
   });
 
@@ -284,6 +304,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
         });
     });
   return {
+    isOnBattery: () => onBattery,
     lockChanged(locked) {
       login?.setLocked(locked);
       if (!locked) mountWaiting();

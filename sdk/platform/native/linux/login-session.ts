@@ -47,6 +47,8 @@ export async function followLoginSession(
     readonly unlock: () => void;
     /** Locks before the computer sleeps; it does once this resolves. */
     readonly sleeping: () => Promise<void>;
+    /** It has slept, and is awake again. */
+    readonly awake: () => void;
   },
 ): Promise<LoginSession> {
   const path = await sessionPath(bus, options.id);
@@ -85,7 +87,10 @@ export async function followLoginSession(
       { sender: LOGIN, path: MANAGER, interface: `${LOGIN}.Manager`, member: "PrepareForSleep" },
       ({ body }) => {
         if (body?.[0] === true) options.sleeping().then(release, release);
-        else hold();
+        else {
+          hold();
+          options.awake();
+        }
       },
     ),
   ];

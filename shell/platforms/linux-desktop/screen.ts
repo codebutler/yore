@@ -1,7 +1,8 @@
 // The screen when nobody is at it: a saver plays once the desktop has been
 // idle, and one that has played for a minute locks the screen behind it. A
 // locked screen shows a saver too, over the password; the first touch takes
-// that away and is spent on it.
+// that away and is spent on it. Later the screen goes off (rest.ts); what
+// lights it again is spent on that.
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import {
@@ -14,6 +15,7 @@ import {
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "./observed-input.ts";
+import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 
 const LOCK_AFTER_MS = 60_000;
@@ -42,6 +44,8 @@ export interface ScreenOptions {
      *  good (Caps Lock, the layout) is so for them too. */
     keyTaken(evdev: number, down: boolean): void;
   };
+  /** The computer's screens and sleep, where they are this desktop's. */
+  readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
   readonly now?: () => number;
 }
 
@@ -49,6 +53,8 @@ export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
   take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
   lockChanged(locked: boolean): void;
+  /** The computer slept and is awake again: as if somebody touched it. */
+  awake(): void;
   dispose(): void;
 }
 
@@ -61,6 +67,9 @@ export function createScreen(options: ScreenOptions): Screen {
   let spent = false;
   /** Fingers that only took the saver away: theirs is nothing else. */
   const spentFingers = new Set<number>();
+  /** The key and the button that only lit the screen, until they go up. */
+  let spentKey = -1;
+  let spentButton = -1;
   let holds = 0;
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -100,7 +109,18 @@ export function createScreen(options: ScreenOptions): Screen {
       asked();
       asked = null;
     }
+    rest?.look();
   }, LOOK_MS);
+  const rest = options.rest
+    ? createRest({
+        ...options.rest,
+        isHeld: () => holds > 0,
+        lock() {
+          if (getConfig().locks && !lock.locked()) lock.lock();
+        },
+        now,
+      })
+    : null;
 
   /** Whether the event is the user's doing. */
   const touches = (values: NativeSkiaEvent["values"]): boolean => {
@@ -122,6 +142,24 @@ export function createScreen(options: ScreenOptions): Screen {
       toldAt = now();
       clients.activeNow();
     }
+    if (kind === 6) spent = false;
+    else if (kind === 8 && spent) return true;
+    else if (kind === 7 && spentKey === values[13]) {
+      spentKey = -1;
+      return true;
+    } else if (kind === 4 && spentButton === values[4]) {
+      spentButton = -1;
+      return true;
+    }
+    // A saver under a dark screen goes too, below.
+    if (touched && rest?.touched() && !screensaverActive.get()) {
+      observed.touched();
+      spent = kind === 6;
+      if (kind === 6) spentKey = values[13] ?? -1;
+      else if (kind === 3) spentButton = values[4] ?? -1;
+      else if (kind === FINGER) spentFingers.add(values[5] ?? 0);
+      return true;
+    }
     if (kind === FINGER) {
       const id = values[5] ?? 0;
       if (values[4] === 1) {
@@ -137,8 +175,6 @@ export function createScreen(options: ScreenOptions): Screen {
       observed.event(event);
       return lock.take(event);
     }
-    if (kind === 6) spent = false;
-    if (kind === 8 && spent) return true;
     if (touched) {
       const covered = screensaverActive.get();
       // What is done to a locked screen is nobody else's to hear, only that
@@ -173,6 +209,10 @@ export function createScreen(options: ScreenOptions): Screen {
     lockChanged(locked) {
       if (locked) clients.freePointer();
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
+    },
+    awake() {
+      rest?.touched();
+      observed.touched();
     },
     dispose() {
       clearInterval(look);

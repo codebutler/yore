@@ -30,6 +30,10 @@ export function readBattery(device: Properties): Battery | null {
   };
 }
 
+/** Whether the computer runs on it now, as nearly as it says. */
+export const isRunningOn = (battery: Battery | null): boolean =>
+  battery !== null && !battery.charging;
+
 /** Hears the battery now and each time it changes; null for none. */
 export function followBattery(
   bus: DBusConnection,

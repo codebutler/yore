@@ -115,6 +115,9 @@ export interface LinuxSurfaceHost {
   /** Counts the changes of the geometry, and of the screens it covers. */
   revision(): number;
   onGeometry(listener: () => void): () => void;
+  /** Whether what is drawn is on the screens: not while they are off, or
+   *  another session's. */
+  isLit(): boolean;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
   /** Hears each frame once it is drawn, with its picture; the picture is only
@@ -346,6 +349,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           geometryListeners.delete(listener);
         };
       },
+      isLit: () => !status.hidden,
       shown() {
         // Those on their way were drawn before now.
         const after = status.presentedFrame + status.inFlight;

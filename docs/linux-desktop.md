@@ -142,6 +142,25 @@ restart runs the startup items again. `yore-session` counts a restart after a
 fault as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within
 a minute of its start, gives the login back.
 
+**The computer** (`computer.ts`, over logind: `computer-power.ts`). Shut Down
+and Restart are ends of the session with a purpose of their own: what holds a
+logind lock against them is named first, before anything closes; then programs
+close as at a Log Off; then logind is asked, while the desktop is still there to
+ask for a password, and the desktop ends. Sleep asks only the first question.
+Going on in spite of a lock is told to logind, which wants an administrator's
+password for it. A program that asks through the portal to keep the computer
+awake is named too. Only what logind says the computer can do is offered, and
+nothing in a window of another desktop. The power key and the lid are logind's
+(`HandlePowerKey`, `HandleLidSwitch`): the desktop holds no lock on them, so the
+key turns the computer off without a question.
+
+**Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
+screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
+Screen Saver says not to, and on its battery the computer sleeps if the user
+chose so (Power settings). A program that keeps the screen on puts all of it
+off, and what lights the screen does nothing else. Another user's session at the
+screens is left alone.
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's
@@ -279,8 +298,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - A tablet's pen moves the pointer to the edge of the screen and no further
   while a program holds the pointer; and with Yore in another desktop's window,
   a held pointer is not kept inside.
-- Monitors are never turned off to save power: `ys_display_sleep` can, and
-  nothing calls it yet. In a virtual machine with a virtio GPU the picture does
+- In a virtual machine with a virtio GPU the picture does
   not come back after the machine sleeps, the text console's neither: the
   driver forgets its buffers. A new login draws again.
 - A program started from a Yore app does not get the `SDL_*` variables of the

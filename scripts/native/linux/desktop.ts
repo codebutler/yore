@@ -111,6 +111,7 @@ import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
+import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
 import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
 import { askWhat, askWhere } from "../../../shell/platforms/linux-desktop/capture-view.ts";
 import {
@@ -125,6 +126,7 @@ import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
@@ -169,7 +171,7 @@ import {
   createSessionEnd,
   type DesktopEnd,
 } from "../../../shell/platforms/linux-desktop/session-end.ts";
-import { askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
+import { askDespite, askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
 import { watchEnding } from "./ending.ts";
 
 export interface LinuxDesktopOptions {
@@ -420,6 +422,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
         /** Says that this login's startup items have run. */
         const begun = join(runtime, "yore/begun");
+        const systemBus = Promise.resolve().then(() => connectDBus(systemBusAddress()));
+        const computer = createComputer({ bus: () => systemBus, ask: askDespite });
         const sessionEnd = createSessionEnd({
           windows: () => clients?.windows() ?? [],
           close: (id) => clients?.close(id),
@@ -434,6 +438,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           // In another desktop's window, that one's programs are not this one's.
           stopPrograms: () => programs?.stopAll(options.display !== null) ?? Promise.resolve(),
           ask: askToLeave,
+          computer: {
+            cleared: (purpose) => computer.cleared(purpose),
+            turnOff: (purpose, despite) => computer.act(purpose, despite),
+          },
           end(how) {
             // The programs ended: the next desktop starts them as a login does.
             rmSync(begun, { force: true });
@@ -476,6 +484,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 action === "reset"
                   ? Promise.reject(new Error("The home folder is yours: there is nothing to reset"))
                   : sessionEnd.ask(action),
+              // In another desktop's window the computer is that one's.
+              ...(options.display
+                ? {
+                    computer: computerHost(computer, sessionEnd, (message) => {
+                      notify(message, { title: "Yore" });
+                    }),
+                  }
+                : {}),
             }),
           );
           releases.push(
@@ -730,7 +746,25 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               made.drew();
             }),
           );
+          let battery = () => false;
+          const { display } = options;
           const watched = createScreen({
+            ...(display
+              ? {
+                  rest: {
+                    darken: (dark: boolean) => {
+                      display.sleep(dark);
+                    },
+                    isLit: () => surface.isLit(),
+                    isOnBattery: () => battery(),
+                    doze() {
+                      computer.doze().catch((error: unknown) => {
+                        console.warn("[linux-desktop] it does not sleep:", String(error));
+                      });
+                    },
+                  },
+                }
+              : {}),
             lock,
             observed,
             clients: {
@@ -820,13 +854,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             capture.dispose();
           });
+          const nameOf = (app: string) =>
+            (app ? installed().identify(app, 0).label : "") || "Another program";
           const services = startBusServices({
+            system: systemBus,
+            computer,
+            nameOf,
             portal: {
               more: (bus) =>
                 capturePortal(bus, {
                   capture,
-                  nameOf: (app) =>
-                    (app ? installed().identify(app, 0).label : "") || "Another program",
+                  nameOf,
                   confirm: ({ message, ...asked }) => confirmDialog(message, asked),
                 }),
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
@@ -856,6 +894,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             screen: watched,
             shown: () => surface.shown(),
           });
+          battery = () => services.isOnBattery();
           tellLogin = (locked) => {
             services.lockChanged(locked);
           };

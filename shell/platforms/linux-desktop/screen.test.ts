@@ -7,6 +7,7 @@ let screen: Screen;
 let locked: boolean;
 let asked: boolean;
 let calls: string[];
+let dark: boolean;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -20,7 +21,17 @@ beforeEach(() => {
   locked = false;
   asked = false;
   calls = [];
+  dark = false;
   screen = createScreen({
+    rest: {
+      darken(on) {
+        dark = on;
+        calls.push(on ? "dark" : "lit");
+      },
+      isLit: () => !dark,
+      isOnBattery: () => false,
+      doze: () => {},
+    },
     lock: {
       locked: () => locked,
       lock() {
@@ -43,7 +54,7 @@ beforeEach(() => {
       freePointer: () => calls.push("pointer free"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
-    now: () => 0,
+    now: () => Date.now(),
   });
 });
 afterEach(() => {
@@ -158,4 +169,39 @@ test("a finger is the user's doing, and the one that takes a saver away does not
   expect(screen.take(finger(2, 3))).toBe(true);
   expect(screen.take(finger(3, 3))).toBe(true);
   expect(screen.take(finger(1, 3))).toBe(false);
+});
+
+test("the key that lights a dark screen types nothing, and the next one does", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(calls).toEqual(["dark"]);
+  const key = (kind: number) => {
+    const made = event(kind);
+    made.values[13] = 30;
+    return made;
+  };
+  expect([6, 8, 7].map((kind) => screen.take(key(kind)))).toEqual([true, true, true]);
+  expect(calls).toContain("lit");
+  expect(calls.filter((call) => call.startsWith("heard"))).toEqual([]);
+  expect([6, 8, 7].map((kind) => screen.take(key(kind)))).toEqual([false, false, false]);
+});
+
+test("so with a press, and with a locked screen's password", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(screen.take(event(3))).toBe(true);
+  expect(screen.take(event(4))).toBe(true);
+  expect(screen.take(event(3))).toBe(false);
+  jest.advanceTimersByTime(660_000);
+  expect(calls).toContain("lock");
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls.filter((call) => call.startsWith("password"))).toEqual([]);
+  screen.take(event(6));
+  screen.take(event(8));
+  expect(calls).toContain("password 8");
+});
+
+test("a film keeps the screen lit", () => {
+  asked = true;
+  jest.advanceTimersByTime(3_000_000);
+  expect(calls).not.toContain("dark");
 });

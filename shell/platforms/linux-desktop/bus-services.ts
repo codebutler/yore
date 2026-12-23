@@ -1,6 +1,6 @@
 // What the desktop is to the rest of the system, over D-Bus: it shows other
-// programs' notifications and tray icons, and shows the network, Bluetooth and
-// battery in its own tray. Each stands alone: one that cannot start says why in the
+// programs' notifications and tray icons, and shows the network, Bluetooth, the
+// battery and what prints in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
 import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
@@ -32,6 +32,8 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
+import { followCups } from "../../../sdk/platform/native/linux/cups/running.ts";
 import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
@@ -49,6 +51,7 @@ import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
+import { showPrinting, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 
 const TRAY_PICTURE = 32;
@@ -303,6 +306,30 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       bluetooth.dispose();
+    };
+  });
+  start("printing", system, async (bus) => {
+    let tell = (_runs: boolean) => {};
+    let runs = false;
+    const stop = await followCups(bus, (now) => {
+      runs = now;
+      tell(now);
+    });
+    const printing = openCups({
+      bus: () => Promise.resolve(bus),
+      onlyWhile(told) {
+        tell = told;
+        told(runs);
+        return () => {
+          tell = () => {};
+        };
+      },
+      failed: tellNotPrinted,
+    });
+    showPrinting(ended.signal, printing, () => void openApp("printing"));
+    return () => {
+      stop();
+      printing.dispose();
     };
   });
   let mountWaiting = () => {};

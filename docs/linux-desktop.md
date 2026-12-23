@@ -244,16 +244,33 @@ and given to Settings over `computer.yore.Desktop`; one marked `transient` is no
 kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
 running out) do not pass here and are always shown.
 
+**Printing** (`sdk/platform/printing.ts`, `sdk/platform/native/linux/cups/`) is
+CUPS's: Yore speaks IPP to its socket and hears what changed over D-Bus. Printers
+are found by Avahi, those with a driver of their own included, which are shown and cannot be
+added. One that the user adds is not a queue of the computer's, which would need
+an administrator: it is kept in `~/.config/yore/printers.json`, and CUPS makes a
+queue for it at each use, as it does for any printer other programs find. The
+default is CUPS's own for a user (`~/.cups/lpoptions`), so other programs go by
+it. What was last chosen with a printer (paper, two-sided, color) is kept with it.
+The queues an administrator made are there too and cannot be removed.
+
+CUPS is started by who prints and ends when it is idle. The desktop follows it
+only while systemd says that it runs (`running.ts`), so watching never starts it.
+A printer icon is in the tray while something prints or is stuck
+(`print-tray.ts`) and leads to the **Print Queue**
+(`linux-programs/printing/`), where a job is cancelled. What CUPS gave up is told
+as a notification, for it is in no queue any more.
+
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
-keyboards and mice are one model: kinds, the things found of each, and what can be
+keyboards and mice, and printers are one model: kinds, the things found of each, and what can be
 done with one (connect, answer, cancel, disconnect, forget). It stands on
-NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+NetworkManager, BlueZ and CUPS (`network-manager.ts`, `bluez.ts`), and a kind the
 computer cannot have is not listed. Pairing questions come to an agent of our own
 (`org.bluez.Agent1`), which answers only for a device the user is connecting. A
 device that offers to type and calls itself something else (headphones) is
 trusted only once the user has said so. The **Chooser**
 (`linux-programs/chooser/`) shows the model and does none of the work;
-`chooser:wifi`, `chooser:sound` and `chooser:input` open it at a kind, as the
+`chooser:wifi`, `chooser:sound`, `chooser:input` and `chooser:printer` open it at a kind, as the
 tray's menus do. A Wi-Fi network is joined and left only there: Settings ▸
 Network shows each connection's addresses, router and name servers, and has a
 button that opens it.
@@ -433,6 +450,19 @@ drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the devic
 itself. A paired device that poses as one, and knows a listed address, is heard:
 as the buttons and the touchpad such a controller has, not as letters.
 
+### Printers
+
+Two services find and drive them, and the package switches neither on:
+
+```sh
+sudo systemctl enable --now cups.socket avahi-daemon
+```
+
+A printer on a USB cable is driven by `ipp-usb`, which starts when one is plugged
+in. Yore prints by a printer's address. Other programs ask for it by its name
+(`….local`), which needs `mdns_minimal [NOTFOUND=return]` before `resolve` in the
+`hosts:` line of `/etc/nsswitch.conf`; that file is not the package's to change.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -513,8 +543,11 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
-  addresses. The choice of printer, copies and orientation.
-- Printers and shared folders in the Chooser.
+  addresses. Shared folders in the Chooser.
+- The Print dialog (`linux-programs/printing/print-dialog.ts`) is asked by no
+  program yet, and other programs' printing does not come to it (the portal's
+  Print). A printer that needs its maker's driver, and the choice of tray or
+  quality.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off and offers no X11 session.

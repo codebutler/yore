@@ -75,6 +75,7 @@ test("the original of a file that could not be kept stays, and other files go", 
   expect(await removes("/here/a")).toBe(false);
   // It takes no other's place either.
   expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(false);
+  expect(await works(() => vfs.move("/there/other", "/there/old"))).toBe(true);
   // Told of it, the user may.
   expect(await removes("/here/a")).toBe(true);
   // Lost once more: once more it stays, until the file is kept after all.
@@ -84,6 +85,18 @@ test("the original of a file that could not be kept stays, and other files go", 
   state.full = false;
   expect(await works(() => writer?.close())).toBe(true);
   expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(true);
+});
+
+test("a folder's files that were not kept stay, however many and however late", async () => {
+  const { vfs, works, removes } = world();
+  const write = (path: string, size: number) =>
+    works(() => vfs.write(path, { type: "file", blob: new Blob([new Uint8Array(size)]) }));
+  await write("/there/a", 4);
+  await write("/there/b", 5);
+  expect(await removes("/here/a")).toBe(false);
+  expect(await removes("/here/b")).toBe(false);
+  // Something else goes, any number of times.
+  for (let i = 0; i < 20; i++) expect(await removes("/here/lock")).toBe(true);
 });
 
 test("so with one written whole, and until it is removed itself", async () => {

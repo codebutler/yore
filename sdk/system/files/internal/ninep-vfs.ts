@@ -72,10 +72,17 @@ class UnkeptFiles {
     }
   }
 
-  /** Throws where a file that was not kept would take another's place, as
-   *  programs that save beside a file and rename do. */
+  /** Throws, once, where a file that was not kept would take another's place,
+   *  as programs that save beside a file and rename do. */
   moving(path: string): void {
-    if (this.#files.has(path)) throw new YoreError(`${path} could not be written`, "EIO");
+    const file = this.#files.get(path);
+    if (!file) return;
+    if (file.spared.has(path)) {
+      this.#files.delete(path);
+      return;
+    }
+    file.spared.add(path);
+    throw new YoreError(`${path} could not be written`, "EIO");
   }
 
   /** Throws where `path` may be the only copy of a file that was not kept. */

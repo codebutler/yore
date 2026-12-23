@@ -7,6 +7,14 @@ import type { Wasm4Boot, Wasm4Engine, Wasm4Heard, Wasm4Machine } from "./engine.
 /** How long a worker has to say that it has stopped, ms. */
 const PATIENCE = 1_000;
 
+interface Answered<Type extends string> {
+  readonly type: Type;
+  readonly id: number;
+  readonly bytes?: Uint8Array;
+  readonly state?: Wasm4SavedState;
+  readonly error?: string;
+}
+
 type WorkerMessage =
   | Exclude<Wasm4Heard, { readonly type: "disk" }>
   | { readonly type: "disk"; readonly bytes: Uint8Array }
@@ -16,13 +24,8 @@ type WorkerMessage =
       readonly sampleRate: number;
       readonly channels: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
     }
-  | {
-      readonly type: "disk-result" | "state-result";
-      readonly id: number;
-      readonly bytes?: Uint8Array;
-      readonly state?: Wasm4SavedState;
-      readonly error?: string;
-    };
+  | Answered<"disk-result">
+  | Answered<"state-result">;
 
 interface Answer {
   readonly bytes?: Uint8Array;

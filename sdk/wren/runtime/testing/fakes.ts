@@ -25,6 +25,7 @@ import { createTestNetwork } from "../test-sockets.ts";
 import { FileWatch } from "../../generated/system/files/FileWatch.ts";
 import { Clipboard } from "../../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../generated/system/dialog/Dialog.ts";
+import { ProgressDialog } from "../../generated/system/dialog/ProgressDialog.ts";
 import { Date as DateDesc } from "../../generated/std/time/Date.ts";
 import { Timers } from "../../generated/std/timers/Timers.ts";
 import { Timer } from "../../generated/std/timers/Timer.ts";
@@ -107,9 +108,9 @@ export interface FakeClock {
 
 export interface FakeDialogs {
   /** Queue an answer. Answers are taken IN ORDER: the next dialog that returns a
-   *  choice (confirm, prompt, show, pickColor, pickFont, openFile, saveFile)
-   *  takes the head of the queue when its message contains the head's `match`
-   *  ("" matches any); a head whose `match` does not fit the dialog shown is a
+   *  choice (confirm, prompt, show, pickColor, pickFont, openFile, openFolder,
+   *  saveFile) takes the head of the queue when its message contains the
+   *  head's `match` ("" matches any); a head whose `match` does not fit the dialog shown is a
    *  test bug and fails the test: `expected a dialog matching "<match>" but
    *  "<message>" was shown`. `alert` returns nothing, so it only records its
    *  message in `shown` and never takes an answer. */
@@ -844,7 +845,15 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       pickColor: () => ask("the colour picker", null, null),
       pickFont: () => ask("the font picker", null, null),
       openFile: () => ask<string | null>("the open-file dialog", null, null),
+      openFolder: () => ask<string | null>("the open-folder dialog", null, null),
       saveFile: () => ask<string | null>("the save-file dialog", null, null),
+      // Nobody presses its Cancel: it shows, and closes when the work is done.
+      progress: ({ options }) => {
+        if (options?.message) dialogs.record(options.message);
+        return instanceOf(ProgressDialog, {
+          methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
+        });
+      },
     }),
     stub(Timers, {
       every: ({ ms, fn }) => timers.make("every", ms, fn),

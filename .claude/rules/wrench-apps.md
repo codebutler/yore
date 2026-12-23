@@ -188,6 +188,9 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
 - A dialog window the program shows (`Windows.X.showDialog()`) is answered
   with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
   given before the action that opens it: the steps run while it waits.
+- A file or folder dialog is `Fake.dialogs.answer("open-file" | "open-folder"
+  | "save-file", path)`. So is the Open dialog a view-only app launches with:
+  give the answer, then `TestRun.start()`.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |
   "remove" | "uniqueName" | "list") { … }` (the block runs while that call
   is in flight) and `Fake.files.failNext(operation, message)`.

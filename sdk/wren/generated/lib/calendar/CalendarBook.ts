@@ -327,7 +327,7 @@ export const CalendarBook = defineClass("CalendarBook", {
     publish: method(
       { id: t.string, busyOnly: t.bool, notes: t.bool },
       t.string,
-      'Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.',
+      'Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.',
       {
         docs: "`busyOnly` publishes only when the user is busy; `notes` includes the\nevents' notes.",
       },

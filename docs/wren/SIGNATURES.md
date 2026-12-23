@@ -7305,7 +7305,7 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `stopSharing(_)` → `lib/calendar.CalendarBook.stopSharing` — `stopSharing(id as String)`. Stops sharing calendar `id` (it stays on this desktop).
 - `leave(_,_)` → `lib/calendar.CalendarBook.leave` — `leave(id as String, trash as Bool)`. Leaves calendar `id`, which someone else shares; `trash` moves its folder to the Trash, else it stays here.
 - `publishState(_)` → `lib/calendar.CalendarBook.publishState` — `publishState(id as String) as PublishState`. What publishing calendar `id` needs, and whether it holds other people's events.
-- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.
+- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
 - `stopPublishing(_)` → `lib/calendar.CalendarBook.stopPublishing` — `stopPublishing(id as String)`. Stops publishing calendar `id` (its published file moves to the Trash).
 - `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
 - `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
@@ -7468,6 +7468,7 @@ What publishing needs: file sharing on and a shared folder.
 
 - `fileSharing` — `fileSharing as Bool`. Whether File Sharing is on.
 - `sharedFolders` — `sharedFolders as Num`. How many folders are shared.
+- `publicFolder` — `publicFolder as String`. The folder publishing shares when none is, as neighbors see it (`/Shared`, `/Public` on Linux).
 - `shared` — `shared as Bool`. Whether the calendar is shared with other desktops (publishing shows their events too).
 
 ## CalendarOffer (value, import "lib/calendar")

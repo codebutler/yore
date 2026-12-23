@@ -855,7 +855,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // another's.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
-    const first = [...toplevels.values()].every((each) => each === top || each.pid !== top.pid);
+    // (Those it opens with it are made after it.)
+    const first = [...toplevels.values()].every(
+      (each) => each === top || each.pid !== top.pid || !each.win,
+    );
     const age = first && !parent ? (options.processAge?.(top.pid) ?? null) : null;
     if (
       (parent && host.frameState(parent).active) ||

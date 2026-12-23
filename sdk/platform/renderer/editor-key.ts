@@ -20,6 +20,27 @@ export function editorAltGr(modifiers: EventModifiers, platform?: EditorKeyboard
   return modifiers.ctrl && modifiers.alt && !modifiers.meta && platform !== "mac";
 }
 
+const graphemes = new Intl.Segmenter();
+/** Whether a key types its character: one character (a key name such as
+ *  "Enter" is longer), with no Ctrl or Meta (a command chord), and Alt only
+ *  on a Mac (Option types a character there; elsewhere Alt+letter types
+ *  nothing) — except AltGr, Ctrl+Alt off a Mac, which types `{ } [ ] \ @ |`
+ *  on many European layouts. */
+export function editorTypesText(
+  key: string,
+  modifiers: EventModifiers,
+  platform?: EditorKeyboardPlatform,
+): boolean {
+  if (!key) return false;
+  if (
+    !editorAltGr(modifiers, platform) &&
+    (modifiers.ctrl || modifiers.meta || (modifiers.alt && platform !== "mac"))
+  )
+    return false;
+  const first = graphemes.segment(key)[Symbol.iterator]().next();
+  return !first.done && first.value.segment === key;
+}
+
 export type EditorClipboardAction = "copy" | "cut" | "paste";
 
 /** The clipboard chord a key press is, if any: the platform's primary

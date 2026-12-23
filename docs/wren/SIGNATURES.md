@@ -7206,20 +7206,29 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 
 ## Archive (service, import "lib/archive")
 
-Opens archives: their files listed, and each one's bytes read on demand.
+Opens archives: lists their files, reads each one on demand, and extracts them to folders.
 
-- `static open(_)` → `lib/archive.Archive.open` — `open(source as Bytes) as ArchiveReader`. Opens an archive from its bytes (read them with `Files.readBlob`).
+- `static open(_)` → `lib/archive.Archive.open` — `open(source as Bytes) as ArchiveReader`. Opens an archive from its bytes.
+- `static openFile(_)` → `lib/archive.Archive.openFile` — `openFile(path as String) as ArchiveReader`. Opens the archive file at `path`.
 
 ## ArchiveReader (class, import "lib/archive")
 
-An open archive (`Archive.open` made it): list its files, read them, close it.
+An open archive (`Archive.openFile` made it): list its files, read and extract them, close it.
 
 - `entries()` → `lib/archive.ArchiveReader.entries` — `entries() as List(of ArchiveEntry)`. Every file in the archive, folders implied by their paths.
 - `read(_)` → `lib/archive.ArchiveReader.read` — `read(path as String) as Bytes`. The bytes of the file at `path` (its data fork, for a Mac file).
 - `resourceFork(_)` → `lib/archive.ArchiveReader.resourceFork` — `resourceFork(path as String) as Bytes or Null`. The resource fork of the Mac file at `path`, or null when it has none.
+- `icon(_)` → `lib/archive.ArchiveReader.icon` — `icon(path as String) as String or Null`. The icon the file at `path` carries, as a URL an Image shows, or null.
+- `url(_)` → `lib/archive.ArchiveReader.url` — `url(path as String) as String`. A URL of the picture, sound or video at `path`, good until the archive closes.
 - `isEncrypted()` → `lib/archive.ArchiveReader.isEncrypted` — `isEncrypted() as Bool`. Whether any of the archive's contents are encrypted (a password opens them).
-- `unlock(_)` → `lib/archive.ArchiveReader.unlock` — `unlock(password as String)`. Gives the password for an encrypted archive; its files are listed again.
-- `close()` → `lib/archive.ArchiveReader.close` — `close()`. Closes the archive; it cannot be read after.
+- `unlock(_)` → `lib/archive.ArchiveReader.unlock` — `unlock(password as String)`. Gives the password for an encrypted archive.
+- `extract(_)` → `lib/archive.ArchiveReader.extract` — `extract(folder as String) as ArchiveExtraction`. Extracts the archive, or some of it, into an existing folder.
+- `extract(_,_)` → `lib/archive.ArchiveReader.extract` — `extract(folder as String, options as ArchiveExtractOptions) as ArchiveExtraction`. Extracts the archive, or some of it, into an existing folder.
+- `extract(_,_,_)` → `lib/archive.ArchiveReader.extract` — `extract(folder as String, options as ArchiveExtractOptions, onProgress as Fn(ArchiveProgress)) as ArchiveExtraction`. Extracts the archive, or some of it, into an existing folder.
+- `extractBeside(_)` → `lib/archive.ArchiveReader.extractBeside` — `extractBeside(archivePath as String) as ArchiveExtraction`. Extracts the whole archive into the folder the archive's file is in.
+- `extractBeside(_,_)` → `lib/archive.ArchiveReader.extractBeside` — `extractBeside(archivePath as String, onProgress as Fn(ArchiveProgress)) as ArchiveExtraction`. Extracts the whole archive into the folder the archive's file is in.
+- `cancel()` → `lib/archive.ArchiveReader.cancel` — `cancel()`. Stops a running extraction; it answers with `cancelled` true, and files already written stay.
+- `close()` → `lib/archive.ArchiveReader.close` — `close()`. Closes the archive: it cannot be read after, and its URLs stop working.
 
 ## ArchiveEntry (value, import "lib/archive")
 
@@ -7230,7 +7239,26 @@ One file in an archive.
 - `mtime` — `mtime as Num`. When it was last changed, in milliseconds since 1970 (0: unknown).
 - `dir` — `dir as String`. The folder it is in, inside the archive ("" at the top, "src/lib" below).
 - `path` — `path as String`. Its path inside the archive: `dir` and `name` together.
+- `glyph` — `glyph as String`. The pixel icon for its kind of file ("image", "file-text", "file").
+- `typeName` — `typeName as String`. Its kind of file, for people ("PNG File", or "Application" from a Mac file's type).
 - `mac` — `mac as MacFileInfo or Null`. Mac Finder information, for a StuffIt file that has it.
+
+## ArchiveProgress (value, import "lib/archive")
+
+How far an extraction is.
+
+- `done` — `done as Num`. The files done, those that failed included.
+- `total` — `total as Num`. The files to extract.
+- `path` — `path as String`. The last file done: its path inside the archive.
+
+## ArchiveExtraction (value, import "lib/archive")
+
+What an extraction did.
+
+- `folder` — `folder as String`. The folder the files were put in.
+- `extracted` — `extracted as Num`. How many files were written.
+- `failed` — `failed as Num`. How many could not be read or written (the console says why).
+- `cancelled` — `cancelled as Bool`. Whether it was stopped before the last file.
 
 ## MacFileInfo (value, import "lib/archive")
 

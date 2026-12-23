@@ -846,6 +846,8 @@ function fakeDesktop() {
           mtime: 0,
           dir: path.slice(0, path.lastIndexOf("/")),
           path,
+          glyph: "file-text",
+          typeName: "TXT File",
         })),
       read: ({ path }) => {
         const body = zipped.get(path);
@@ -853,12 +855,30 @@ function fakeDesktop() {
         return enc.encode(body);
       },
       resourceFork: () => null,
+      icon: () => null,
+      url: ({ path }) => `blob:${path}`,
       isEncrypted: () => false,
       unlock: () => {},
+      extract: async ({ folder, options, onProgress }) => {
+        const paths = options?.paths ?? [...zipped.keys()];
+        // As the real one, between two waits: the script hears it while it waits.
+        await Promise.resolve();
+        for (const [i, path] of paths.entries())
+          onProgress?.({ progress: { done: i + 1, total: paths.length, path } });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return { folder, extracted: paths.length, failed: 0, cancelled: false };
+      },
+      extractBeside: ({ archivePath }) => ({
+        folder: archivePath.slice(0, archivePath.lastIndexOf("/")),
+        extracted: zipped.size,
+        failed: 0,
+        cancelled: false,
+      }),
+      cancel: () => {},
       close: () => {},
     },
   });
-  const archive = stub(Archive, { open: () => zip });
+  const archive = stub(Archive, { open: () => zip, openFile: () => zip });
 
   // Atlas with one trip window: Denver to Cheyenne on the built-in map, and
   // one pushpin.

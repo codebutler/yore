@@ -5,12 +5,21 @@ import type { AnyDesc } from "../../../bindings/define.ts";
 import { Archive } from "./Archive.ts";
 import { ArchiveReader } from "./ArchiveReader.ts";
 import { ArchiveEntry } from "./ArchiveEntry.ts";
+import { ArchiveProgress } from "./ArchiveProgress.ts";
+import { ArchiveExtraction } from "./ArchiveExtraction.ts";
 import { MacFileInfo } from "./MacFileInfo.ts";
-export { Archive, ArchiveReader, ArchiveEntry, MacFileInfo };
+export { Archive, ArchiveReader, ArchiveEntry, ArchiveProgress, ArchiveExtraction, MacFileInfo };
 
-/** `import "lib/archive" for Archive, ArchiveReader, ArchiveEntry, MacFileInfo` */
+/** `import "lib/archive" for Archive, ArchiveReader, ArchiveEntry, ArchiveProgress, ArchiveExtraction, MacFileInfo` */
 export const MODULE = {
   path: "lib/archive",
   file: "sdk/lib/archive.ts",
-  descriptors: [Archive, ArchiveReader, ArchiveEntry, MacFileInfo] as readonly AnyDesc[],
+  descriptors: [
+    Archive,
+    ArchiveReader,
+    ArchiveEntry,
+    ArchiveProgress,
+    ArchiveExtraction,
+    MacFileInfo,
+  ] as readonly AnyDesc[],
 } as const;

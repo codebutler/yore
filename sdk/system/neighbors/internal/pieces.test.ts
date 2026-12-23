@@ -48,6 +48,8 @@ const roster = [
 ];
 /** Who has proven a key on its connection; the host knows itself by "c…". */
 let proven: string | null = ME;
+/** A proof that is on its way. */
+let settled = Promise.resolve();
 /** The host's Buddy List. */
 const buddies = new Map<string, { blocked: boolean }>([[ME, { blocked: false }]]);
 const database = { ...(await import("../../database.ts")) };
@@ -65,6 +67,7 @@ await mock.module("./lobby.ts", () => ({
   findPeerByPubkey: () => "p-bob",
   findByPeerId: (peer: string) => roster.find((one) => one.peerId === peer) ?? null,
   provenKey: (peer: string) => (peer === "p-me" ? proven : null),
+  whenSettled: () => settled,
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);
     return () => leaving.delete(fn);
@@ -284,6 +287,32 @@ describe("to a neighbor who does not know this computer", () => {
     await mine.copy("/Home/s.bin", `${AT}/s.bin`);
     expect((await theirs.stat("/Home/Shared/s.bin"))?.size).toBe(MB + 1);
     buddies.set(ME, { blocked: false });
+  });
+
+  test("a proof that is on its way is waited for, and a peer id is no key", async () => {
+    await mine.write("/Home/s.bin", pdf(bytesOf(MB + 1)));
+    proven = null;
+    let prove = () => {};
+    settled = new Promise((resolve) => (prove = resolve));
+    const sent = code(mine.copy("/Home/s.bin", `${AT}/s-early.bin`));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    proven = ME;
+    prove();
+    expect(await sent).toBe("");
+    // Somebody whose connection goes by a key they have not proven may not fill
+    // the empty file that its owner has just made.
+    await mine.write(`${AT}/s-mine`, { type: "file", blob: new Blob([]), size: 0 });
+    const answers: Json[] = [];
+    const hears = clientHears;
+    clientHears = (answer) => answers.push(answer);
+    try {
+      const payload = { id: "f".repeat(32), at: 0, bytes: "", size: 1, type: "file" };
+      hostHears({ v: 2, reqId: "x", kind: "put", path: "/Shared/s-mine", payload }, ME);
+      while (!answers.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      clientHears = hears;
+    }
+    expect(answers).toMatchObject([{ ok: false, error: "EEXIST" }]);
   });
 
   test("a file begun by somebody known ends when they are not any more", async () => {

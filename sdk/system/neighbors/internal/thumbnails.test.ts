@@ -74,7 +74,8 @@ await mock.module("./lobby.ts", () => ({
   ],
   findPeerByPubkey: () => peer,
   findByPeerId: (id: string) => (id === peer ? { hostname: "Bob", pubkey: BOB, peerId: id } : null),
-  provenKey: () => null,
+  provenKey: (id: string) => new Map(others).get(id) ?? null,
+  whenSettled: () => Promise.resolve(),
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);
     return () => leaving.delete(fn);

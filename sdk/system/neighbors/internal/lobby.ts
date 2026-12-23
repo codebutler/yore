@@ -112,10 +112,29 @@ export function getRoster(): RosterEntry[] {
   return proven();
 }
 
-/** The key that the other end of `peerId`'s connection has proven to hold. No
- *  connection here proves one yet: a hello says a key, and that is less. */
-export function provenKey(_peerId: string): string | null {
-  return null;
+/** The key that the other end of `peerId`'s connection has proven to hold, or
+ *  null. A hello says a key, and that is less. */
+export function provenKey(peerId: string): string | null {
+  return proof?.keyOf(peerId) ?? null;
+}
+
+/** How many requests may wait for a proof at once; the next ones go on as if
+ *  from somebody unknown. */
+const SETTLING = 32;
+let settling = 0;
+
+/** Waits for a proof that is on its way. A computer may know this one a moment
+ *  before it is known here, and its first request then comes too early. One
+ *  that never speaks of proofs is not waited for. */
+export async function whenSettled(peerId: string): Promise<void> {
+  if (proof?.standing(peerId) !== "waiting" || proof.verdict(peerId) === "old") return;
+  if (settling >= SETTLING) return;
+  settling++;
+  try {
+    await proof.whenProven(peerId);
+  } finally {
+    settling--;
+  }
 }
 
 /** Who announced a key here and has not proven it, for a list only: nothing is

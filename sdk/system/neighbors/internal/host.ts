@@ -47,7 +47,7 @@ import {
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
-import { getActions, getRoster, onPeerLeave } from "./lobby.ts";
+import { getActions, getRoster, onPeerLeave, provenKey, whenSettled } from "./lobby.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import {
   getSharedPaths,
@@ -225,6 +225,9 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
         return;
       }
     }
+    // Before anything is looked at: it can take a while, and what is shared can
+    // change meanwhile.
+    if (peerId !== SELF) await whenSettled(peerId);
     if (!(await getSharingEnabled())) {
       // Service disabled — every request is denied. We still respond so
       // the peer's UI sees a definitive error instead of timing out.
@@ -243,13 +246,15 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       return;
     }
 
-    // Coming back by another connection, it is still them.
-    const who = getRoster().find((one) => one.peerId === peerId)?.pubkey ?? peerKey(peerId);
+    // Coming back by another connection, it is still them. Anybody else is only
+    // this connection, and never the key that its peer id may look like.
+    const key = peerId === SELF ? null : provenKey(peerId);
+    const who = key ?? `peer ${peerKey(peerId)}`;
     if (payload.kind === KIND_THUMBNAIL) {
       thumbnails.ask({
         peer: peerKey(peerId),
         who,
-        known: hasCard(who),
+        known: peerId === SELF || (key !== null && hasCard(key)),
         payload: payload.payload,
         file: () => readableFile(remotePath),
         respond,
@@ -307,13 +312,13 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
   }
 }
 
-/** Whether this user keeps a card on them (or they are this computer). */
-function hasCard(who: string): boolean {
+/** Whether this user keeps a card on whose key this is. */
+function hasCard(key: string): boolean {
   // Read once; until it is here, nobody is.
   loadContacts().catch((error: unknown) => {
     console.warn("[net-fs/host] no address book:", error);
   });
-  return who === peerKey(SELF) || findByPubkey(who) !== null;
+  return findByPubkey(key) !== null;
 }
 
 /** The file at `remotePath`, if a neighbor may read it now: what is shared

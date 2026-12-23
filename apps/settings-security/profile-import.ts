@@ -50,6 +50,8 @@ export function createProfileImport(importer: ProfileImporter) {
   const keepOurs = signal(true);
   const beThem = signal(false);
   const passphrase = signal("");
+  /** Its letters and chats though nobody signed it. */
+  const letters = signal(false);
   /** Whose the archive is, once the passphrase was right. */
   const owner = signal<ProfileArchiveIdentity | null>(null);
   const checking = signal(false);
@@ -58,6 +60,14 @@ export function createProfileImport(importer: ProfileImporter) {
   const tell = (now: ProfileExportProgress) => {
     progress.set(now);
   };
+
+  /** What was chosen for one archive says nothing about another. */
+  function forget(): void {
+    passphrase.set("");
+    owner.set(null);
+    beThem.set(false);
+    letters.set(false);
+  }
 
   async function refresh(): Promise<void> {
     earlier.set(await importer.earlierIdentities());
@@ -69,7 +79,7 @@ export function createProfileImport(importer: ProfileImporter) {
     contents.set(null);
     report.set(null);
     error.set(null);
-    owner.set(null);
+    forget();
     stage.set("reading");
     try {
       archive = await importer.open(path, tell);
@@ -86,13 +96,19 @@ export function createProfileImport(importer: ProfileImporter) {
   /** Opens the archive's keys, to show whose they are. */
   async function unlock(): Promise<void> {
     if (!archive || checking.get() || !passphrase.get()) return;
+    const asked = archive;
+    const said = passphrase.get();
+    /** Another archive or passphrase may have come meanwhile. */
+    const isStill = () => archive === asked && passphrase.get() === said;
     checking.set(true);
     error.set(null);
     try {
-      owner.set(await archive.identity(passphrase.get()));
-    } catch {
+      const who = await asked.identity(said);
+      if (isStill()) owner.set(who);
+    } catch (reason) {
+      if (!isStill()) return;
       owner.set(null);
-      error.set("That is not the passphrase it was exported with.");
+      error.set(reasonOf(reason));
     } finally {
       checking.set(false);
     }
@@ -106,7 +122,22 @@ export function createProfileImport(importer: ProfileImporter) {
   );
 
   /** Whether the archive is proven to be the user's, or theirs to be. */
-  const isOwn = computed(() => owner.get() !== null && (beThem.get() || owner.get()?.isOurs));
+  const isOwn = computed(() => {
+    const signed = contents.get()?.signed;
+    return signed === "user" || (signed === "other" && beThem.get());
+  });
+
+  /** Whether the user can say that its letters are theirs, though nobody signed
+   *  it: they opened its keys, and are its user or choose to be. */
+  const canTakeLetters = computed(() => {
+    const who = owner.get();
+    return (
+      contents.get()?.signed === "nobody" &&
+      apps.get() &&
+      who !== null &&
+      (who.isOurs || beThem.get())
+    );
+  });
 
   /** `buddies`: take its buddies though nothing shows that it is the user's. */
   async function bring(buddies: boolean): Promise<void> {
@@ -119,6 +150,7 @@ export function createProfileImport(importer: ProfileImporter) {
           {
             passphrase: owner.get() ? passphrase.get() : null,
             become: beThem.get(),
+            letters: letters.get() && canTakeLetters.get(),
             buddies,
             documents: documents.get(),
             apps: apps.get(),
@@ -127,7 +159,7 @@ export function createProfileImport(importer: ProfileImporter) {
           tell,
         ),
       );
-      passphrase.set("");
+      forget();
       archive = null;
       stage.set("done");
       await refresh();
@@ -171,6 +203,9 @@ export function createProfileImport(importer: ProfileImporter) {
     apps,
     keepOurs,
     beThem,
+    letters,
+    canTakeLetters,
+    passphrase,
     checking,
     owner,
     canBring,
@@ -180,6 +215,12 @@ export function createProfileImport(importer: ProfileImporter) {
       passphrase.set(value);
       owner.set(null);
       beThem.set(false);
+      letters.set(false);
+    },
+    /** What was said as its user is not said by who the user is here. */
+    setBeThem(on: boolean) {
+      beThem.set(on);
+      letters.set(false);
     },
     refresh,
     open,

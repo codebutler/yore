@@ -20,8 +20,9 @@ import type {
   ProfileExportProgress,
   ProfileImportChoices,
 } from "../../../../sdk/system/profile-migration.ts";
-import { readArchive } from "./archive.ts";
-import { placeOf, realName, type ArchivedItem, type RealPlaces } from "./places.ts";
+import { profileBundleSigner } from "../../../../sdk/system/profile-migration/internal/bundle-signature.ts";
+import { readArchive, type ArchiveEnd } from "./archive.ts";
+import { placeOf, realName, type ArchivedItem, type RealPlaces, type Whose } from "./places.ts";
 import { moveBeside, putFile } from "./put.ts";
 import {
   appsWithRows,
@@ -121,9 +122,11 @@ interface Seen {
   readonly storage: Awaited<ReturnType<typeof validateProfileStorage>>;
   /** The keys, encrypted. */
   readonly envelope: string;
+  /** Its last line: the hash of all of it, and who signed that. */
+  readonly end: ArchiveEnd;
   /** The bytes of what is not taken from it. */
   readonly parts: ReadonlyMap<string, number>;
-  readonly contents: ProfileArchiveContents;
+  readonly contents: Omit<ProfileArchiveContents, "signed">;
   /** The apps that kept something. */
   readonly apps: readonly string[];
   readonly buddies: readonly ArchivedBuddy[];
@@ -141,7 +144,7 @@ async function look(
   const parts = new Map<string, number>();
   let older = 0;
   const got: { header?: ProfileBundleHeader; storage?: Seen["storage"]; envelope?: string } = {};
-  await readArchive(bytesOf(blob), {
+  const end = await readArchive(bytesOf(blob), {
     progress,
     most: MOST,
     header(header) {
@@ -200,7 +203,7 @@ async function look(
     settings: storage.settings.length,
     buddies: buddies.map(({ name }) => name),
   };
-  return { header, items, storage, envelope, parts, contents, apps: [...ids], buddies };
+  return { header, items, storage, envelope, end, parts, contents, apps: [...ids], buddies };
 }
 
 export async function openProfileArchive(
@@ -224,8 +227,22 @@ export async function openProfileArchive(
       throw new Error(`This is no whole profile archive: ${message(error)}`, { cause: error });
     },
   );
-  const keysOf = async (passphrase: string) =>
-    (await openIdentityTransfer(seen.envelope, passphrase)).identity;
+  /** Whose word it is that all of it is as it was exported; null where it is
+   *  nobody's, since an older Yore signed none. */
+  const signer = await profileBundleSigner(seen.end);
+  const here = (await to.identity.getIdentity())?.nostrPubkey;
+  const keysOf = async (passphrase: string) => {
+    const { identity } = await openIdentityTransfer(seen.envelope, passphrase).catch(
+      (error: unknown) => {
+        throw new Error("That is not the passphrase it was exported with.", { cause: error });
+      },
+    );
+    if (signer !== null && signer !== identity.nostrPubkey)
+      throw new Error(
+        "The keys in this profile are not those of whoever signed it: somebody put it together.",
+      );
+    return identity;
+  };
   /** A path as the user reads it: from their home folder on. */
   const shown = (real: string) =>
     real.startsWith(`${places.home}/`) ? real.slice(places.home.length + 1) : real;
@@ -278,16 +295,16 @@ export async function openProfileArchive(
 
   async function bringFiles(
     choices: ProfileImportChoices,
-    own: boolean,
+    whose: Whose,
     tally: Tally,
     progress: (bytes: number) => void,
   ): Promise<void> {
     /** Where each file of the archive is now, for its versions. */
     const where = new Map<string, string>();
-    const settles = await settling(files, places, own);
+    const settles = await settling(files, places, whose === "own");
 
     const bringItem = async (item: ArchivedItem, value: Row) => {
-      const place = placeOf(item, seen.items, places, own);
+      const place = placeOf(item, seen.items, places, whose);
       if (place.kind === "left") {
         if (item.type !== "folder") tally.left(place.why);
         return;
@@ -324,7 +341,7 @@ export async function openProfileArchive(
         }
         const put = await putFile(files, place.path, bytes, modifiedAt);
         // What there is of a file's history here is not crowded out by a stranger's.
-        if (own || put.how !== "same") where.set(item.id, put.path);
+        if (whose === "own" || put.how !== "same") where.set(item.id, put.path);
         if (put.how === "same") tally.same++;
         else tally.document(folderShown(place.path));
         if (put.how === "beside") tally.numbered++;
@@ -353,7 +370,7 @@ export async function openProfileArchive(
       else tally.versionsLost++;
     };
 
-    await readArchive(bytesOf(blob), {
+    const end = await readArchive(bytesOf(blob), {
       progress,
       most: MOST,
       async file(entry) {
@@ -363,6 +380,11 @@ export async function openProfileArchive(
         if (item && isInHome(item)) await bringItem(item, entry.value);
       },
     });
+    // What speaks for the user comes after this, and as it was read first.
+    if (end.sha256 !== seen.end.sha256)
+      throw new Error(
+        "The archive was changed while its files were brought. Look at those that came, and open it again.",
+      );
   }
 
   async function bring(choices: ProfileImportChoices, tell?: Tell) {
@@ -392,11 +414,25 @@ export async function openProfileArchive(
         `There is too little space: it takes ${String(Math.ceil(needed / 1e6))} MB, and ${String(Math.floor(free / 1e6))} MB are free.`,
       );
 
-    /** The key whose archive it is, if that is who the user is or is to be. */
-    const own = theirs && (isOurs || becomes) ? theirs.nostrPubkey : null;
+    /** The key that signed it, if that is who the user is or is to be. The
+     *  passphrase shows only whose keys are in it: they may have been put
+     *  beside anything. */
+    const own =
+      signer !== null &&
+      (signer === ours?.nostrPubkey || (becomes && signer === theirs.nostrPubkey))
+        ? signer
+        : null;
+    /** Whose letters, chats and posts they are. One of an older Yore nobody
+     *  signed: there the user's word is all there is, and it is asked for. */
+    const letters =
+      own ??
+      (signer === null && choices.letters && theirs !== null && (isOurs || becomes)
+        ? theirs.nostrPubkey
+        : null);
+    const whose: Whose = own !== null ? "own" : letters !== null ? "said" : "unproven";
     const tally = new Tally();
     if (choices.documents || choices.apps)
-      await bringFiles(choices, own !== null, tally, telling("Bringing the files…", tell));
+      await bringFiles(choices, whose, tally, telling("Bringing the files…", tell));
     if (choices.apps) {
       const apart = to.appSettings();
       try {
@@ -406,7 +442,7 @@ export async function openProfileArchive(
           places,
           replace: choices.prefer === "archive",
           savers: to.savers(),
-          own: own !== null,
+          own: letters !== null,
           exists: async (each) => (await files.stat(each)) !== null,
         });
         tally.settings = settings.brought;
@@ -414,7 +450,8 @@ export async function openProfileArchive(
       } finally {
         apart.close();
       }
-      if (own !== null) tally.rows = await bringRows(seen.storage.databases, to.services, own);
+      if (letters !== null)
+        tally.rows = await bringRows(seen.storage.databases, to.services, letters);
       if (own !== null || choices.buddies)
         tally.buddies = await bringBuddies(seen.buddies, to.services);
       else tally.buddiesLeft = seen.contents.buddies;
@@ -426,7 +463,7 @@ export async function openProfileArchive(
       tally.became = theirs.screenName ?? "the archive’s user";
     }
     return tally.report(choices, {
-      own: own !== null,
+      proof: whose !== "unproven" ? whose : signer === null ? "unsigned" : "others",
       beside: shown(places.beside),
       folders: seen.header.hostMounts.grants.map(({ key, name }) => name ?? key),
       parts: seen.parts,
@@ -434,7 +471,10 @@ export async function openProfileArchive(
   }
 
   return {
-    contents: seen.contents,
+    contents: {
+      ...seen.contents,
+      signed: signer === null ? "nobody" : signer === here ? "user" : "other",
+    },
     async identity(passphrase) {
       const theirs = await keysOf(passphrase);
       const ours = await to.identity.getIdentity();

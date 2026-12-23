@@ -69,11 +69,15 @@ export function buildProfileImportPanel(
     );
   }
 
-  const check = (state: typeof profile.documents, label: () => string) => {
-    const box = new Checkbox().bindChecked(state).bindEnabled(idle);
-    box.onChange((on) => {
+  const check = (
+    state: typeof profile.documents,
+    label: () => string,
+    set = (on: boolean): void => {
       state.set(on);
-    });
+    },
+  ) => {
+    const box = new Checkbox().bindChecked(state).bindEnabled(idle);
+    box.onChange(set);
     return box.bindText(computed(label));
   };
 
@@ -85,6 +89,7 @@ export function buildProfileImportPanel(
     .placeholder("The passphrase it was exported with")
     .spellcheck(false)
     .bindEnabled(idle)
+    .bindValue(profile.passphrase)
     .onInput((value) => {
       profile.setPassphrase(value);
     });
@@ -96,6 +101,7 @@ export function buildProfileImportPanel(
       new Box()
         .flexRow()
         .gap(6)
+        .bindVisible(computed(() => contents.get()?.signed !== "user"))
         .child(passphrase)
         .child(
           new Button()
@@ -109,12 +115,17 @@ export function buildProfileImportPanel(
       line().bindText(
         computed(() => {
           const who = owner.get();
+          const signed = contents.get()?.signed;
+          if (signed === "user") return "You signed this profile yourself: all of it is yours.";
+          const unsigned =
+            "An older Yore exported this profile and did not sign it, so nothing shows that all of it is yours. Letters, contacts, calendars, chats and posts are not put in their apps by themselves; a new export brings them.";
           if (!who)
-            return "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
+            return signed === "nobody"
+              ? `${unsigned} If you cannot make one, enter the passphrase of this one.`
+              : "If this profile is your own, enter its passphrase. Without it, letters, contacts, calendars, chats and posts are not put in their apps: they speak for other people.";
           const name = `${who.screenName ?? "Somebody without a name"} (${who.pubkey.slice(0, 12)}…)`;
-          return who.isOurs
-            ? `${name}: that is who you are here already.`
-            : `${name}, and not who you are here. To have its letters, contacts and chats, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.`;
+          if (who.isOurs) return `${name}: that is who you are here already. ${unsigned}`;
+          return `${name}, and not who you are here. To have its letters, contacts, chats, calendars and posts, be them on this computer: who you are now is kept, to be again. Mail and messages for ${who.screenName ?? "them"} go to the computer that came online last, so do not be them on two at once.${signed === "nobody" ? ` ${unsigned}` : ""}`;
         }),
       ),
     );
@@ -140,9 +151,23 @@ export function buildProfileImportPanel(
     )
     .child(identity)
     .child(
-      check(profile.beThem, () => "Be its user on this computer").bindVisible(
+      check(profile.beThem, () => "Be its user on this computer", profile.setBeThem).bindVisible(
         computed(() => owner.get() !== null && !owner.get()?.isOurs),
       ),
+    )
+    .child(
+      new Box()
+        .flexCol()
+        .gap(2)
+        .padL(20)
+        .bindVisible(profile.canTakeLetters)
+        .child(
+          check(
+            profile.letters,
+            () => "Also bring its letters, contacts, chats, calendars and posts",
+          ),
+        )
+        .child(hint("Nothing proves that this archive is unchanged since it was made.").padL(20)),
     )
     .child(
       hint(

@@ -24,6 +24,7 @@ export const Dialog = defineService("Dialog", {
               title: t.optional(t.string),
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
+              defaultButton: t.optional(t.enum(["ok", "cancel"])),
             },
             "MessageDialogOptions",
           ),
@@ -44,6 +45,7 @@ export const Dialog = defineService("Dialog", {
               title: t.optional(t.string),
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
+              defaultButton: t.optional(t.enum(["ok", "cancel"])),
             },
             "MessageDialogOptions",
           ),
@@ -248,7 +250,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "The desktop's folder picker; returns the chosen folder's path, or null.",
       {
-        docs: 'Only folders can be picked: a single click chooses one, a double click\ngoes into it.\n\n```wren\nimport "system/dialog" for Dialog\nvar folder = Dialog.openFolder({"title": "Share a Folder", "okLabel": "Share"})\nif (folder != null) System.print(folder.startsWith("/")) //> true\n```',
+        docs: 'Only folders can be picked: a single click chooses one, a double click\ngoes into it. With none chosen, OK answers the folder being shown.\n\n```wren\nimport "system/dialog" for Dialog\nvar folder = Dialog.openFolder({"title": "Share a Folder", "okLabel": "Share"})\nif (folder != null) System.print(folder.startsWith("/")) //> true\n```',
       },
     ),
     saveFile: method(

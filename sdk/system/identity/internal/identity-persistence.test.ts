@@ -1,5 +1,5 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
 import { getIdentity, type IdentityRecord } from "./identity-storage.ts";
 import { current, generateKeypair, loadOrCreate, saveIdentityFields } from "./keys.ts";
@@ -9,6 +9,16 @@ import {
   setSharedPaths,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
+import { bindVfsFolders } from "../../testing/internal/folders.ts";
+
+// The neighbors record asks where the folders that may never be shared are.
+let releaseFolders = () => {};
+beforeAll(() => {
+  releaseFolders = bindVfsFolders();
+});
+afterAll(() => {
+  releaseFolders();
+});
 
 function records(initial: IdentityRecord | null = null) {
   let identity = structuredClone(initial);
@@ -29,7 +39,14 @@ function records(initial: IdentityRecord | null = null) {
       });
     },
   };
-  return { persistence, identity: () => identity, neighbor: () => neighbor, writes: () => writes };
+  return {
+    persistence,
+    identity: () => identity,
+    neighbor: () => neighbor,
+    /** The stored neighbors record as another version left it. */
+    store: (record: NetFsIdentity) => (neighbor = structuredClone(record)),
+    writes: () => writes,
+  };
 }
 
 test("the original identity creation, metadata and neighbor policy use one bound record store", async () => {
@@ -56,6 +73,25 @@ test("the original identity creation, metadata and neighbor policy use one bound
   }
   expect(current()).toBeNull();
   expect(getIdentitySync()).toBeNull();
+});
+
+test("a stored share list loads in the one form neighbors are served, without what may never be shared", async () => {
+  const store = records();
+  store.store({
+    pubkey: "",
+    hostname: "Porch",
+    sharedPaths: ["/Shared", "/Home/Pictures", "/Library", "//Library/cards", "/Music/../Library"],
+    sharingEnabled: true,
+  });
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared", "/Pictures"]);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
+    // Whoever writes the list, an app worker's call included.
+    expect(await setSharedPaths(["Library", "/Home", "/", "/Music"])).toEqual(["/Music"]);
+  } finally {
+    release();
+  }
 });
 
 test("record validation and exact binding disposal preserve a replacement lifetime", async () => {

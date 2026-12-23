@@ -6,8 +6,10 @@
 // library built without it) is refused, unless pictures of the pages will do
 // (`pictures`: a rich document on the browser's Skia desktop).
 
+import type { PrintOptions } from "./types.ts";
 import type { SkiaApi, SkiaCanvas, SkiaPdfFile, SkiaPicture } from "./skia-api.ts";
 import { encodePixels } from "../pixel-encoding.ts";
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 import {
   pageGeometry,
   pdfFromImagePages,
@@ -72,23 +74,27 @@ export async function pdfOfPicture(
   picture: PagedPicture,
   options: DocumentPagesOptions = {},
 ): Promise<Uint8Array> {
-  const width = Math.max(1, Math.ceil(picture.width * SCALE));
+  const spans = pageSpans(picture, options.page);
+  if (!kit.MakePdf && options.pictures) return picturedPages(kit, picture, spans, options);
+  return writtenPages(kit, makePdf(kit, options.title), picture, spans, options);
+}
+
+/** Where `picture` is cut into pages. */
+function pageSpans(picture: PagedPicture, page: PdfPageSetup | undefined): PageSpan[] {
   const slices = pdfPageSlices(
-    width,
+    Math.max(1, Math.ceil(picture.width * SCALE)),
     Math.ceil(picture.height * SCALE),
-    options.page,
+    page,
     (picture.unbreakable ?? []).map(({ top, bottom }) => ({
       top: top * SCALE,
       bottom: bottom * SCALE,
     })),
     (picture.breaks ?? []).map((at) => Math.round(at * SCALE)),
   );
-  const spans = slices.map(({ top, height }) => ({
+  return slices.map(({ top, height }) => ({
     top: top / SCALE,
     bottom: (top + Math.max(1, height)) / SCALE,
   }));
-  if (!kit.MakePdf && options.pictures) return picturedPages(kit, picture, spans, options);
-  return writtenPages(kit, makePdf(kit, options.title), picture, spans, options);
 }
 
 async function picturedPages(
@@ -113,19 +119,11 @@ async function picturedPages(
         picture.draw(canvas, visible);
       });
       surface.flush();
-      const pixels = canvas.readPixels(0, 0, {
-        width,
-        height,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      });
-      if (!(pixels instanceof Uint8Array)) throw new Error("A page could not be read");
       // (By the host: the browser's kit is built without a JPEG encoder.)
-      const jpeg = await encodePixels(
-        { width, height, data: new Uint8ClampedArray(pixels) },
-        { type: "image/jpeg", quality: 0.92 },
-      );
+      const jpeg = await encodePixels(pixelsOf(kit, canvas, width, height), {
+        type: "image/jpeg",
+        quality: 0.92,
+      });
       pages.push({ jpeg: new Uint8Array(await jpeg.arrayBuffer()), width, height });
     } finally {
       surface.dispose();
@@ -155,6 +153,86 @@ async function drawnWhole(
 
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** What a page is drawn with: a recording of it, its text kept as text. */
+async function recordedPage(
+  kit: SkiaApi,
+  picture: PagedPicture,
+  visible: PageSpan,
+  options: DocumentPagesOptions,
+): Promise<SkiaPicture> {
+  const { PictureRecorder } = kit;
+  if (!PictureRecorder) throw new Error("PDF export needs a picture recorder");
+  // A page may be drawn more than once before it is whole.
+  const drawn: { page: SkiaPicture | null } = { page: null };
+  try {
+    await drawnWhole(picture, visible, options, () => {
+      drawn.page?.delete();
+      drawn.page = null;
+      const recorder = new PictureRecorder();
+      try {
+        recorder.keepText?.();
+        const recording = recorder.beginRecording(
+          kit.LTRBRect(0, visible.top, picture.width, visible.bottom),
+        );
+        picture.draw(recording, visible);
+        drawn.page = recorder.finishRecordingAsPicture();
+      } finally {
+        recorder.delete();
+      }
+    });
+  } catch (error) {
+    drawn.page?.delete();
+    throw error;
+  }
+  if (!drawn.page) throw new Error("A page of the document was not drawn");
+  return drawn.page;
+}
+
+interface PageLayout {
+  readonly width: number;
+  readonly links: readonly PageLink[];
+  readonly paper: ReturnType<typeof pageGeometry>;
+}
+
+const layoutOf = (picture: PagedPicture, options: DocumentPagesOptions): PageLayout => ({
+  width: picture.width,
+  links: picture.links ?? [],
+  paper: pageGeometry(options.page),
+});
+
+/** Draws a page of the document on `canvas`, whose units are points and whose
+ *  corner is the paper's. */
+function placePage(
+  kit: SkiaApi,
+  canvas: SkiaCanvas,
+  { width, paper }: PageLayout,
+  visible: PageSpan,
+  page: SkiaPicture,
+) {
+  const scale = (paper.width - paper.margin * 2) / Math.max(1, width);
+  canvas.translate(paper.margin, paper.margin);
+  canvas.scale(scale, scale);
+  canvas.translate(0, -visible.top);
+  canvas.clipRect(kit.LTRBRect(0, visible.top, width, visible.bottom), kit.ClipOp.Intersect, false);
+  canvas.drawPicture?.(page);
+}
+
+function writePage(
+  kit: SkiaApi,
+  file: SkiaPdfFile,
+  layout: PageLayout,
+  visible: PageSpan,
+  page: SkiaPicture,
+) {
+  placePage(kit, file.beginPage(layout.paper.width, layout.paper.height), layout, visible, page);
+  for (const { href, rects } of layout.links)
+    for (const { left, right, top, bottom } of rects)
+      // Where on the page it starts: a line belongs to one page.
+      if (top >= visible.top && top < visible.bottom)
+        file.link(kit.LTRBRect(left, top, right, bottom), href);
+  file.endPage();
+}
+
 async function writtenPages(
   kit: SkiaApi,
   file: SkiaPdfFile,
@@ -162,48 +240,122 @@ async function writtenPages(
   spans: readonly PageSpan[],
   options: DocumentPagesOptions,
 ): Promise<Uint8Array> {
-  const { PictureRecorder } = kit;
-  if (!PictureRecorder) throw new Error("PDF export needs a picture recorder");
-  const paper = pageGeometry(options.page);
-  const scale = (paper.width - paper.margin * 2) / Math.max(1, picture.width);
+  const layout = layoutOf(picture, options);
   try {
     for (const visible of spans) {
       await nextTask();
-      const bounds = kit.LTRBRect(0, visible.top, picture.width, visible.bottom);
-      // Recorded first: a page may be drawn more than once before it is whole.
-      const drawn: { page: SkiaPicture | null } = { page: null };
+      const page = await recordedPage(kit, picture, visible, options);
       try {
-        await drawnWhole(picture, visible, options, () => {
-          drawn.page?.delete();
-          drawn.page = null;
-          const recorder = new PictureRecorder();
-          try {
-            recorder.keepText?.();
-            const recording = recorder.beginRecording(bounds);
-            picture.draw(recording, visible);
-            drawn.page = recorder.finishRecordingAsPicture();
-          } finally {
-            recorder.delete();
-          }
-        });
-        const canvas = file.beginPage(paper.width, paper.height);
-        canvas.translate(paper.margin, paper.margin);
-        canvas.scale(scale, scale);
-        canvas.translate(0, -visible.top);
-        canvas.clipRect(bounds, kit.ClipOp.Intersect, false);
-        if (drawn.page) canvas.drawPicture?.(drawn.page);
-        for (const { href, rects } of picture.links ?? [])
-          for (const { left, right, top, bottom } of rects)
-            // Where on the page it starts: a line belongs to one page.
-            if (top >= visible.top && top < visible.bottom)
-              file.link(kit.LTRBRect(left, top, right, bottom), href);
-        file.endPage();
+        writePage(kit, file, layout, visible, page);
       } finally {
-        drawn.page?.delete();
+        page.delete();
       }
     }
     return file.finish();
   } finally {
     file.delete();
   }
+}
+
+/** A document laid out for one kind of page, whole and of itself: what it was
+ *  made of may change or go. */
+export interface DocumentPages {
+  readonly count: number;
+  /** A page's size, points. */
+  readonly width: number;
+  readonly height: number;
+  /** Page `index` (from 0), `width` px wide. */
+  picture(index: number, width: number): CanvasPixels;
+  /** A PDF of the pages `wanted` (from 0, in order), or of all. */
+  pdf(wanted?: (index: number) => boolean): Promise<Uint8Array>;
+  /** Lets go of it. A PDF being made fails. */
+  release(): void;
+}
+
+/** Prints what `layOut` lays out for a page. */
+export type PrintDocument = (
+  layOut: (page: PdfPageSetup) => Promise<DocumentPages>,
+  options: PrintOptions,
+) => Promise<void>;
+
+/** The pages of `picture`, to be looked at and then written. */
+export async function pagesOfPicture(
+  kit: SkiaApi,
+  picture: PagedPicture,
+  options: DocumentPagesOptions = {},
+): Promise<DocumentPages> {
+  const layout = layoutOf(picture, options);
+  const { paper } = layout;
+  const pages: { readonly visible: PageSpan; readonly page: SkiaPicture }[] = [];
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    for (const { page } of pages) page.delete();
+  };
+  try {
+    for (const visible of pageSpans(picture, options.page)) {
+      await nextTask();
+      pages.push({ visible, page: await recordedPage(kit, picture, visible, options) });
+    }
+  } catch (error) {
+    release();
+    throw error;
+  }
+  const check = () => {
+    if (released) throw new Error("The document's pages are gone");
+  };
+  return {
+    count: pages.length,
+    width: paper.width,
+    height: paper.height,
+    picture(index, across) {
+      check();
+      const at = pages[index];
+      if (!at) throw new Error(`The document has no page ${String(index + 1)}`);
+      const width = Math.max(1, Math.round(across));
+      const scale = width / paper.width;
+      const height = Math.max(1, Math.round(paper.height * scale));
+      const surface = kit.MakeSurface(width, height);
+      if (!surface) throw new Error("There is nothing to draw a page on");
+      try {
+        const canvas = surface.getCanvas();
+        canvas.clear(kit.WHITE);
+        canvas.scale(scale, scale);
+        placePage(kit, canvas, layout, at.visible, at.page);
+        surface.flush();
+        return pixelsOf(kit, canvas, width, height);
+      } finally {
+        surface.dispose();
+      }
+    },
+    async pdf(wanted = () => true) {
+      check();
+      const file = makePdf(kit, options.title);
+      try {
+        for (const [index, { visible, page }] of pages.entries()) {
+          if (!wanted(index)) continue;
+          await nextTask();
+          check();
+          writePage(kit, file, layout, visible, page);
+        }
+        return file.finish();
+      } finally {
+        file.delete();
+      }
+    },
+    release,
+  };
+}
+
+function pixelsOf(kit: SkiaApi, canvas: SkiaCanvas, width: number, height: number): CanvasPixels {
+  const pixels = canvas.readPixels(0, 0, {
+    width,
+    height,
+    colorType: kit.ColorType.RGBA_8888,
+    alphaType: kit.AlphaType.Unpremul,
+    colorSpace: kit.ColorSpace.SRGB,
+  });
+  if (!(pixels instanceof Uint8Array)) throw new Error("A page could not be read");
+  return { width, height, data: new Uint8ClampedArray(pixels) };
 }

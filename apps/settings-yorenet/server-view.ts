@@ -33,7 +33,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openApp } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../sdk/system/files.ts";
@@ -177,12 +177,12 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function toggleServing(on: boolean): void {
     setServingEnabled(on);
-    notify(on ? "Serving on — peers can reach your site." : "Serving off.");
+    notify(on ? "Everybody on YoreNet can visit your site now." : "Your site is switched off.");
   }
 
   function visitSite(): void {
     void getWebIdentity()
-      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
+      .then((id: { pubkey: string }) => Surf.openWindow({ url: "yore://" + id.pubkey + "/" }))
       .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
   }
 
@@ -547,7 +547,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const header = serviceHeader({
     icon: "globe",
     name: "Web Site",
-    desc: "Peers browse your site in Surf; edit its pages in Spin.",
+    desc: "Everybody on YoreNet can visit it, in Surf. Edit its pages in Spin.",
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",

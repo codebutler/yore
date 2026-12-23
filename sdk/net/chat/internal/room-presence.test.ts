@@ -3,7 +3,10 @@ import { generateKeypair } from "../../../system/identity/internal/keys.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../platform/storage-host.ts";
 import { sign } from "./protocol.ts";
 import { sealRoomPayload } from "./room-records.ts";
-import { handlePresence } from "./rooms.ts";
+import * as roster from "../../../system/presence/internal/roster.ts";
+import type { RoomProof } from "../../../system/yorenet/internal/peer-proof.ts";
+import { decidedProof } from "../../../system/yorenet/internal/testing/fake-connections.ts";
+import { handlePresence, unprovenMember } from "./rooms.ts";
 
 test("room handler rejects a replay delivered by another peer without adding a member", async () => {
   const local: KeyValueStorage = {
@@ -49,5 +52,35 @@ test("room handler rejects a replay delivered by another peer without adding a m
   } finally {
     info.mockRestore();
     release();
+  }
+});
+
+test("a member is marked whose computer has proven to be neither theirs nor their host's", () => {
+  const hosts = spyOn(roster, "isAtComputer").mockImplementation(
+    (pubkey, computer) => pubkey === "guest" && computer === "host",
+  );
+  try {
+    const keys = new Map([
+      ["ann-1", "ann"],
+      ["host-1", "host"],
+    ]);
+    const decided = decidedProof(keys);
+    const proof = {
+      ...decided,
+      standing: (peerId: string) =>
+        peerId === "new-1" ? "waiting" : peerId === "old-1" ? "old" : decided.standing(peerId),
+    } as RoomProof;
+    const state = { entry: { proof } } as unknown as Parameters<typeof unprovenMember>[0];
+    const said = (peerId: string, pubkey: string) => unprovenMember(state, peerId, pubkey);
+    expect(said("ann-1", "ann")).toBe("");
+    expect(said("host-1", "guest")).toBe("");
+    expect(said("new-1", "ann")).toBe("");
+    expect(said("other-1", "ann")).toBe("Unverified");
+    // A proof of another key is none of this one's, nor of another desktop's guest.
+    expect(said("host-1", "ann")).toBe("Unverified");
+    expect(said("ann-1", "guest")).toBe("Unverified");
+    expect(said("old-1", "ann")).toBe("Needs a newer Yore");
+  } finally {
+    hosts.mockRestore();
   }
 });

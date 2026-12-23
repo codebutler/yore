@@ -1,5 +1,6 @@
 // What this computer can be connected to without a cable, and what it uses in
-// the same place: Wi-Fi networks, headphones and speakers, keyboards and mice.
+// the same place: Wi-Fi networks, headphones and speakers, keyboards and mice,
+// printers, other computers.
 // One model of kinds and of the things found of each, whatever finds them.
 // A kind is there only where the computer can do something with it, so in a
 // browser there are none.
@@ -13,8 +14,16 @@ import {
   type BluetoothKind,
   type PairingQuestion,
 } from "../platform/bluetooth.ts";
+import { computersHost, type FoundComputer } from "../platform/computers.ts";
+import {
+  fileServersHost,
+  parseServerAddress,
+  SERVER_KINDS,
+  type FoundServer,
+} from "../platform/file-servers.ts";
 import { plainName } from "../std/plain-name.ts";
 import { inputDevicesHost, type InputDevice } from "../platform/input-devices.ts";
+import { printingHost, type FoundPrinter, type Printer } from "../platform/printing.ts";
 import {
   systemNetworkHost,
   WifiPasswordError,
@@ -24,7 +33,7 @@ import {
 import { systemSoundHost, type SoundDevice } from "../platform/system-sound.ts";
 import { signal, type ReadSignal } from "../std/signal.ts";
 
-export type NearbyKindId = "wifi" | "sound" | "input";
+export type NearbyKindId = "wifi" | "sound" | "input" | "printer" | "computer";
 
 export type NearbyState =
   /** Found, and never used here. */
@@ -44,19 +53,30 @@ export type NearbyState =
 
 export type NearbyQuestion = { readonly kind: "password" } | PairingQuestion;
 
+/** What another computer offers. */
+export type NearbyOffer = "files" | "web" | "screen" | "shell";
+
 export interface NearbyThing {
   /** The same for as long as it is the same thing. */
   readonly id: string;
   readonly label: string;
-  readonly what: "network" | BluetoothKind | SoundDevice["kind"] | InputDevice["kind"];
-  /** The computer has been connected to it before. */
+  readonly what:
+    | "network"
+    | "printer"
+    | "computer"
+    | "server"
+    | BluetoothKind
+    | SoundDevice["kind"]
+    | InputDevice["kind"];
+  /** The computer has been connected to it before; of another computer: the
+   *  user always lets it in. */
   readonly known: boolean;
   /** A network with a password, known or not. */
   readonly secure: boolean;
   /** It can also type like a keyboard, although it is none by its kind. */
   readonly alsoTypes: boolean;
   readonly state: NearbyState;
-  /** Whether the computer plays its sound through it. */
+  /** Whether the computer plays its sound through it, or prints on it. */
   readonly inUse: boolean;
   /** Plugged in, or part of the computer: always connected. */
   readonly wired: boolean;
@@ -69,8 +89,16 @@ export interface NearbyThing {
   readonly question: NearbyQuestion | null;
   /** Why the last action failed. */
   readonly why: string | null;
-  /** What can be done with it now. "connect" on a connected one plays the
-   *  sound through it. */
+  /** What it is and where, as far as it says; "" for most. */
+  readonly about: string;
+  /** What it wants of somebody ("It is out of paper."), or null. */
+  readonly trouble: string | null;
+  /** Where each thing a computer offers is: its files a folder of this
+   *  computer or a server's address, its site and its screen an address, its
+   *  shell the computer's key. */
+  readonly offers: Readonly<Partial<Record<NearbyOffer, string>>>;
+  /** What can be done with it now. "connect" on a connected one makes it the
+   *  one in use. */
   readonly can: readonly ("connect" | "disconnect" | "forget" | "cancel")[];
 }
 
@@ -79,8 +107,10 @@ export interface NearbyKind {
   /** The radio it is found with; null where it needs none. Headphones and
    *  keyboards share theirs. */
   readonly radio: { readonly on: boolean } | null;
-  /** Why the radio could not be switched. */
+  /** Why the radio could not be switched, or nothing can be found. */
   readonly why: string | null;
+  /** What finds them does not run, and can be switched on. */
+  readonly isOff: boolean;
   readonly things: readonly NearbyThing[];
 }
 
@@ -107,6 +137,9 @@ export interface Nearby {
   disconnect(kind: NearbyKindId, id: string): void;
   forget(kind: NearbyKindId, id: string): void;
   setRadio(kind: NearbyKindId, on: boolean): void;
+  /** Switches on what a kind needs, where it is off; the system may ask for a
+   *  password. Rejects with why it stays off. */
+  switchOn(kind: NearbyKindId): Promise<void>;
 }
 
 export { plainName };
@@ -138,10 +171,14 @@ const PLAIN = {
   inUse: false,
   wired: false,
   builtIn: false,
+  about: "",
+  trouble: null,
+  offers: {},
 };
 
 /** What a thing is without what is being tried with it. */
-type Found = Omit<NearbyThing, "question" | "why" | keyof typeof PLAIN> & Partial<typeof PLAIN>;
+type Found = Omit<NearbyThing, "question" | "why" | keyof typeof PLAIN> &
+  Partial<Pick<NearbyThing, keyof typeof PLAIN>>;
 
 const SOUND_KINDS: readonly BluetoothKind[] = ["headphones", "speaker"];
 const INPUT_KINDS: readonly BluetoothKind[] = ["keyboard", "mouse", "gamepad", "tablet"];
@@ -233,6 +270,88 @@ const wired = (each: {
   can: each.chosen === false ? ["connect"] : [],
 });
 
+const aboutPrinter = ({ label, model, place }: FoundPrinter | Printer) =>
+  [model, place].filter((each) => each && each !== label).join(", ");
+
+const printerOf = (each: Printer): Found => ({
+  id: each.id,
+  label: plainName(each.label),
+  what: "printer",
+  known: each.isOwn,
+  state: each.state === "away" ? "out-of-reach" : "connected",
+  inUse: each.isDefault,
+  about: aboutPrinter(each),
+  trouble: each.trouble,
+  signal: null,
+  battery: null,
+  can: [
+    ...(each.isDefault ? [] : (["connect"] as const)),
+    ...(each.isOwn ? (["forget"] as const) : []),
+  ],
+});
+
+const newPrinterOf = (each: FoundPrinter): Found => ({
+  id: each.id,
+  label: plainName(each.label),
+  what: "printer",
+  state: "new",
+  about: aboutPrinter(each),
+  trouble: each.works ? null : "It prints only with a driver of its maker.",
+  signal: null,
+  battery: null,
+  can: each.works ? ["connect"] : [],
+});
+
+const computerOf = (each: FoundComputer): Found => ({
+  id: each.id,
+  label: plainName(each.name),
+  what: "computer",
+  state: "new",
+  known: each.known,
+  about: each.known ? "Known" : "Yore",
+  trouble: each.why ?? (each.poses === null ? null : `Not the “${plainName(each.poses)}” you know`),
+  offers: {
+    ...(each.folder === null ? {} : { files: each.folder }),
+    ...(each.web ? { web: `yore://${each.id}/` } : {}),
+    ...(each.screen ? { screen: `porthole:join?key=${each.id}` } : {}),
+    ...(each.shell ? { shell: each.id } : {}),
+  },
+  signal: null,
+  battery: null,
+  can: [],
+});
+
+const hostOf = ({ address }: FoundServer) => parseServerAddress(address)?.host ?? address;
+
+/** One for each server, which says every way it can be spoken to. The first of
+ *  `SERVER_KINDS` it has is the one it is opened with. Anybody can announce any
+ *  name, so two hosts are two. */
+function serversOf(found: readonly FoundServer[]): readonly Found[] {
+  const order = Object.keys(SERVER_KINDS);
+  const byHost = new Map<string, FoundServer>();
+  const names = new Map<string, Set<string>>();
+  for (const each of found) {
+    const host = hostOf(each);
+    names.set(each.name, (names.get(each.name) ?? new Set()).add(host));
+    const other = byHost.get(`${each.name}\n${host}`);
+    if (!other || order.indexOf(each.kind) < order.indexOf(other.kind))
+      byHost.set(`${each.name}\n${host}`, each);
+  }
+  return [...byHost.values()].map((each) => ({
+    id: each.address,
+    label: plainName(each.name),
+    what: "server",
+    state: "new",
+    about:
+      SERVER_KINDS[each.kind].word +
+      ((names.get(each.name)?.size ?? 0) > 1 ? ` at ${plainName(hostOf(each))}` : ""),
+    offers: { files: each.address },
+    signal: null,
+    battery: null,
+    can: [],
+  }));
+}
+
 /** Those in use first, then those known, then the strongest. What is tried
  *  with a thing does not move it: it is under the pointer. */
 const RANK: Readonly<Record<NearbyState, number>> = {
@@ -262,6 +381,10 @@ export function openNearby(
   const bluetooth = bluetoothHost();
   const sound = systemSoundHost();
   const input = all ? inputDevicesHost() : null;
+  const printing = all ? printingHost() : null;
+  const computers = all ? computersHost() : null;
+  const fileServers = all ? fileServersHost() : null;
+  let servers: readonly FoundServer[] = [];
   const tries = new Map<string, Try>();
   const radioWhy = new Map<"wifi" | "bluetooth", string>();
   const keyOf = (kind: NearbyKindId, id: string) => `${kind} ${id}`;
@@ -319,6 +442,7 @@ export function openNearby(
       id,
       radio: on === null ? null : { on },
       why: on === null ? null : (radioWhy.get(radioOf(id)) ?? null),
+      isOff: false,
       things: [...found, ...(on === false ? [] : missed(id, found))].sort(inOrder).map((each) => {
         // The same object while nothing about it changed: its row stays.
         const thing = withTry(id, each);
@@ -365,6 +489,27 @@ export function openNearby(
           ...devices(INPUT_KINDS),
         ]),
       );
+    const prints = printing?.read();
+    if (prints)
+      kinds.push({
+        ...kind("printer", null, [
+          ...prints.printers.map(printerOf),
+          ...prints.found.map(newPrinterOf),
+        ]),
+        why: prints.why,
+        isOff: prints.isOff,
+      });
+    if (computers || fileServers) {
+      const yore = computers?.read();
+      kinds.push({
+        ...kind("computer", null, [
+          ...(yore?.computers ?? []).map(computerOf),
+          ...serversOf(servers),
+        ]),
+        why: yore?.network === "offline" && yore.error ? yore.error : null,
+        isOff: yore?.network === "offline",
+      });
+    }
     before = now;
     return kinds;
   };
@@ -378,6 +523,8 @@ export function openNearby(
     bluetooth?.subscribe(changed),
     all ? sound?.subscribeDevices(changed) : undefined,
     input?.subscribe(changed),
+    printing?.subscribe(changed),
+    computers?.subscribe(changed),
   ];
   ended.addEventListener(
     "abort",
@@ -533,11 +680,28 @@ export function openNearby(
     bluetooth: () => bluetooth?.look() ?? (() => {}),
   };
 
+  const lookForComputers = () => {
+    const stop = computers?.look();
+    const deaf = fileServers?.look((found) => {
+      servers = found;
+      changed();
+    });
+    return () => {
+      stop?.();
+      deaf?.();
+    };
+  };
+
   return {
     kinds,
     look(kind) {
       if (ended.aborted) return () => {};
-      const stop = look[radioOf(kind)]();
+      const stop =
+        kind === "computer"
+          ? lookForComputers()
+          : kind === "printer"
+            ? (printing?.look() ?? (() => {}))
+            : look[radioOf(kind)]();
       const done = () => {
         ended.removeEventListener("abort", done);
         stop();
@@ -547,7 +711,7 @@ export function openNearby(
     },
     connect(kind, id, { byItself = false } = {}) {
       const key = keyOf(kind, id);
-      if (isTrying(key)) return;
+      if (isTrying(key) || kind === "computer") return;
       if (kind === "wifi") {
         const found = network?.read()?.wifi?.networks.find((each) => each.name === id);
         if (!found?.secure || found.known) {
@@ -562,6 +726,13 @@ export function openNearby(
           unreachable: false,
         });
         changed();
+        return;
+      }
+      if (kind === "printer") {
+        const isNew = printing?.read()?.found.some((each) => each.id === id);
+        attempt(key, async () => {
+          await (isNew ? printing?.add(id) : printing?.setDefault(id));
+        });
         return;
       }
       const output = sound?.devices()?.outputs.find((each) => each.id === id);
@@ -590,6 +761,8 @@ export function openNearby(
       changed();
     },
     disconnect(kind, id) {
+      // A printer is only made the default, or forgotten; a computer only opened.
+      if (kind === "printer" || kind === "computer") return;
       if (kind !== "wifi") {
         act(kind, id, bluetooth?.disconnect(id));
         return;
@@ -600,7 +773,13 @@ export function openNearby(
       if (radio) act(kind, id, network?.setConnected(radio.name, false));
     },
     forget(kind, id) {
-      act(kind, id, kind === "wifi" ? network?.forget(id) : bluetooth?.forget(id));
+      if (kind === "computer") return;
+      const by = { wifi: network, sound: bluetooth, input: bluetooth };
+      act(kind, id, kind === "printer" ? printing?.remove(id) : by[kind]?.forget(id));
+    },
+    async switchOn(kind) {
+      if (kind === "printer") await printing?.switchOn();
+      else if (kind === "computer") await computers?.connect();
     },
     setRadio(kind, on) {
       const radio = radioOf(kind);

@@ -1,0 +1,18 @@
+# systemd's disk check tells whoever listens here how far it is
+# (systemd-fsck@.service). `yore-start-up on` turns this on.
+[Unit]
+Description=Progress of the disk check, for the start-up picture
+DefaultDependencies=no
+Before=systemd-fsck-root.service local-fs-pre.target sockets.target
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=!plymouth.enable=0
+ConditionKernelCommandLine=splash
+# A socket nobody reads would hold the check up.
+ConditionFileIsExecutable=/usr/lib/yore/start-up/disk-check
+
+[Socket]
+ListenStream=/run/systemd/fsck.progress
+SocketMode=0600
+Accept=yes
+RemoveOnStop=yes

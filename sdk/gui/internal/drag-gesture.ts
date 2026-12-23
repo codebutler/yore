@@ -131,6 +131,7 @@ export class DragGestures {
   }
 
   #begin(sample: PointerSample): WidgetEventResponse {
+    if (sample.button !== 0) return { type: "ignored" };
     this.#suppressed = null;
     const stale = this.#tracks.get(sample.pointerId);
     if (stale) this.#finish(sample.pointerId, stale);

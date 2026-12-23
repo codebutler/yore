@@ -1,0 +1,26 @@
+[Unit]
+Description=YoreNet while the user is logged out (the synced folders and the web site)
+Documentation=https://yore.computer/
+# The whole of it, from the login on.
+Conflicts=yore-netd.service
+After=yore-netd.service
+
+[Service]
+Type=dbus
+BusName=computer.yore.YoreNet
+ExecStart=/usr/bin/yore-netd --away
+Restart=on-failure
+RestartSec=30
+# There is nobody to be on YoreNet.
+RestartPreventExitStatus=76
+SuccessExitStatus=76
+TimeoutStopSec=15
+MemoryHigh=1G
+MemoryMax=1536M
+TasksMax=256
+CPUWeight=50
+IOWeight=50
+
+# Settings > YoreNet enables it; yore-session starts it at the end of a session.
+[Install]
+WantedBy=default.target

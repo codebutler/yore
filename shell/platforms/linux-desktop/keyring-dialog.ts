@@ -58,6 +58,8 @@ export const firstPassword = (question: SecretQuestion): SecretQuestion => ({
 export async function askSecret(
   question: SecretQuestion,
   signal: AbortSignal,
+  /** Takes it away as Cancel does. */
+  cancelled?: AbortSignal,
 ): Promise<SecretAnswer | null> {
   let problem = "";
   let warned = false;
@@ -112,7 +114,13 @@ export async function askSecret(
       ...(fields[0] ? { initialFocus: fields[0].input } : {}),
       signal,
     });
+    const dismiss = () => {
+      dialog.dismiss();
+    };
+    cancelled?.addEventListener("abort", dismiss, { once: true });
+    if (cancelled?.aborted) dismiss();
     const yes = await dialog.result().finally(fields.length ? keepOutOfDumps() : null);
+    cancelled?.removeEventListener("abort", dismiss);
     const [first = "", second = first] = fields.map(({ input }) => input.getValue());
     if (!yes) return null;
     problem = question.choosing ? newPasswordProblem(first, second, warned) : "";

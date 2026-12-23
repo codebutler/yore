@@ -237,37 +237,51 @@ export function parseNbtSessionRequest(payload: Uint8Array): {
  */
 export class SmbStreamFramer {
   #buf: Uint8Array = new Uint8Array(0);
+  /** How much of `#buf` has come. */
+  #held = 0;
   readonly #directTcp: boolean;
-  readonly #maxBytes: number;
+  /** The longest frame that is taken. */
+  maxBytes: number;
 
   constructor(opts: { readonly directTcp: boolean; readonly maxBytes?: number }) {
     this.#directTcp = opts.directTcp;
-    this.#maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
+    this.maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
   }
 
   /** Feed newly arrived TCP bytes and return every complete frame ready now. */
   push(chunk: Uint8Array): NbtSessionFrame[] {
     if (chunk.length === 0) return [];
-    this.#buf = this.#buf.length ? concatBytes(this.#buf, chunk) : chunk.slice();
+    const needed = this.#held + chunk.length;
+    if (needed > this.#buf.length) {
+      // Twice as much each time: many small pieces are not copied over and over.
+      const larger = new Uint8Array(this.#held ? Math.max(needed, this.#buf.length * 2) : needed);
+      larger.set(this.#buf.subarray(0, this.#held));
+      this.#buf = larger;
+    }
+    this.#buf.set(chunk, this.#held);
+    this.#held = needed;
     const out: NbtSessionFrame[] = [];
     let off = 0;
-    while (off + 4 <= this.#buf.length) {
+    while (off + 4 <= this.#held) {
       const type = u8(this.#buf, off);
       const len = this.#directTcp
         ? (u8(this.#buf, off + 1) << 16) | (u8(this.#buf, off + 2) << 8) | u8(this.#buf, off + 3)
         : ((u8(this.#buf, off + 1) & 0x01) << 16) |
           (u8(this.#buf, off + 2) << 8) |
           u8(this.#buf, off + 3);
-      if (len > this.#maxBytes) {
+      if (len > this.maxBytes) {
         throw new RangeError(
-          `SMB transport frame length ${String(len)} exceeds ${String(this.#maxBytes)}`,
+          `SMB transport frame length ${String(len)} exceeds ${String(this.maxBytes)}`,
         );
       }
-      if (off + 4 + len > this.#buf.length) break;
+      if (off + 4 + len > this.#held) break;
       out.push({ type, payload: this.#buf.slice(off + 4, off + 4 + len) });
       off += 4 + len;
     }
-    if (off > 0) this.#buf = this.#buf.slice(off);
+    if (off > 0) {
+      this.#buf = this.#buf.slice(off, this.#held);
+      this.#held -= off;
+    }
     return out;
   }
 }

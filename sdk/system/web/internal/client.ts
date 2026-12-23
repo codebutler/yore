@@ -5,7 +5,7 @@
 // hammering the network; page GETs are never cached — each navigation is a
 // real request, so the host's hit counter ticks once per genuine view.
 
-import { getActions, type NetWebActions } from "./lobby.ts";
+import { getActions, isHosting, type NetWebActions } from "./lobby.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
@@ -202,10 +202,11 @@ async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
 
-  // Own-pubkey requests work via lobby SELF loopback when lobby is up, or
-  // direct in-process serveLocal when lobby is omitted.
+  // Own-pubkey requests work via lobby SELF loopback where the site is served,
+  // or direct in-process serveLocal where it is not (no lobby, or a program
+  // that only browses).
   const self = getIdentitySync();
-  if (self && pubkey === self.pubkey && !getActions()) {
+  if (self && pubkey === self.pubkey && !(getActions() && isHosting())) {
     return serveLocal(req);
   }
 

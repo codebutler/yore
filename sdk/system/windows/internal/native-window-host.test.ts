@@ -3187,12 +3187,21 @@ test("a window prints with its own OS window's print panel, and a popup with its
     const { win: b, os: osB } = await placedAt(s, "Beta", 500, 300);
     void a;
     const document = new Uint8Array([37, 80, 68, 70]);
+    const layOut = () =>
+      Promise.resolve({
+        count: 1,
+        width: 612,
+        height: 792,
+        picture: () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) }),
+        pdf: () => Promise.resolve(document),
+        release: () => {},
+      });
     const printOf = (win: Window) => {
       const print = s.render.renderer.tree(windowSystem(win).frameId()).target.printDocument;
       if (!print) throw new Error("the window's target cannot print");
       return print;
     };
-    await printOf(b)(Promise.resolve(document), { title: "Report", orientation: "landscape" });
+    await printOf(b)(layOut, { title: "Report", orientation: "landscape" });
     expect(osB.prints).toEqual([{ pdf: document, title: "Report", landscape: true }]);
     expect(osA.prints).toEqual([]);
 
@@ -3208,7 +3217,7 @@ test("a window prints with its own OS window's print panel, and a popup with its
     const print = s.render.renderer.tree(content._root?.node?.id ?? content.id).target
       .printDocument;
     if (!print) throw new Error("the popover's target cannot print");
-    await print(Promise.resolve(document), { title: "From the popover" });
+    await print(layOut, { title: "From the popover" });
     expect(osB.prints.map((each) => each.title)).toEqual(["Report", "From the popover"]);
     expect(osA.prints).toEqual([]);
     expect(popups(s, "menu")[0]?.prints).toEqual([]);

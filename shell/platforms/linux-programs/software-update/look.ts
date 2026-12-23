@@ -32,6 +32,7 @@ const RUNNING: Readonly<Record<UpdateRun["phase"], string>> = {
 
 function runLook(run: UpdateRun): UpdateLook {
   const back = run.kind === "go-back";
+  const install = run.kind === "install";
   if (run.outcome === null) {
     if (run.question) return { headline: "It needs an answer", detail: "" };
     const far =
@@ -45,7 +46,11 @@ function runLook(run: UpdateRun): UpdateLook {
       detail: [far, run.step].filter(Boolean).join(" · "),
     };
   }
-  const what = back ? "The previous version of Yore" : "The update";
+  const what = back
+    ? "The previous version of Yore"
+    : install
+      ? "The software an app asked for"
+      : "The update";
   switch (run.outcome) {
     case "cancelled":
       return { headline: `${what} was not installed`, detail: "No package was changed." };
@@ -60,10 +65,13 @@ function runLook(run: UpdateRun): UpdateLook {
     case "lost":
       return { headline: "It is not known how it goes on", detail: "" };
     case "nothing":
-      return { headline: "Everything is up to date", detail: "" };
+      return {
+        headline: install ? `${what} was there already` : "Everything is up to date",
+        detail: "",
+      };
     case "done":
       return {
-        headline: back ? "The previous version of Yore is back" : "The update is installed",
+        headline: back ? "The previous version of Yore is back" : `${what} is installed`,
         detail: "",
       };
   }

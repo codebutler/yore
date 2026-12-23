@@ -1,4 +1,4 @@
-// WASM-4 cartridge player. Cartridge execution stays in a worker and its
+// WASM-4 cartridge player. A cartridge runs apart from the window (sdk/lib/wasm4.ts) and its
 // 160×160 pixels enter the ordinary Canvas path on every desktop renderer.
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { canvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
@@ -8,13 +8,12 @@ import { onPointer } from "../../sdk/system/screen.ts";
 import { gamepadSnapshots } from "../../sdk/system/gamepads.ts";
 import { pngBytesFromRgba } from "../../sdk/system/images.ts";
 import {
-  createWasm4Worker,
-  createWasm4Audio,
+  loadWasm4,
   WASM4_HEIGHT,
   WASM4_WIDTH,
-  type Wasm4SavedState,
-  type Wasm4Worker,
   type Wasm4ConsoleState,
+  type Wasm4Machine,
+  type Wasm4SavedState,
 } from "../../sdk/lib/wasm4.ts";
 import { wasm4Gamepads, wasm4Key } from "./wasm4-input.ts";
 import { decodeLegacyWasm4Disk } from "./wasm4-disk-codec.ts";
@@ -29,32 +28,6 @@ declare const console: Omit<typeof globalThis.console, "warn"> & {
 const diskDir = () => appDataFolder("wasm4");
 const inputDebug = () => storage.getBool("yore.wasm4.inputDebug");
 
-type WorkerMessage =
-  | { readonly type: "frame"; readonly pixels: Uint8ClampedArray }
-  | { readonly type: "ready" }
-  | { readonly type: "stopped" }
-  | { readonly type: "error"; readonly message: string }
-  | { readonly type: "disk"; readonly bytes: Uint8Array }
-  | {
-      readonly type: "audio";
-      readonly sampleRate: number;
-      readonly channels: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>];
-    }
-  | { readonly type: "trace"; readonly message: string }
-  | { readonly type: "notice"; readonly message: string }
-  | {
-      readonly type: "disk-result";
-      readonly id: number;
-      readonly bytes?: Uint8Array;
-      readonly error?: string;
-    }
-  | {
-      readonly type: "state-result";
-      readonly id: number;
-      readonly state?: Wasm4SavedState;
-      readonly error?: string;
-    };
-
 async function diskPath(name: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
   const id = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -63,22 +36,11 @@ async function diskPath(name: string): Promise<string> {
 
 export class Wasm4Console extends Canvas {
   readonly #blit = canvasBlitTarget(this);
-  #worker: Wasm4Worker | null = null;
-  #audio: ReturnType<typeof createWasm4Audio> | null = null;
+  #machine: Wasm4Machine | null = null;
   #generation = 0;
   #stateHandler: ((state: Wasm4ConsoleState) => void) | null = null;
   #noticeHandler: ((message: string) => void) | null = null;
   #diskWrites: Promise<unknown> = Promise.resolve();
-  #nextDiskRequest = 0;
-  readonly #diskRequests = new Map<
-    number,
-    { resolve: (bytes?: Uint8Array) => void; reject: (error: Error) => void }
-  >();
-  #nextStateRequest = 0;
-  readonly #stateRequests = new Map<
-    number,
-    { resolve: (state?: Wasm4SavedState) => void; reject: (error: Error) => void }
-  >();
   readonly #keys = new Set<string>();
   readonly #gamepads = [0, 0, 0, 0];
   readonly #remoteGamepads = [0, 0, 0, 0];
@@ -198,13 +160,7 @@ export class Wasm4Console extends Canvas {
     this.#lastInput = signature;
     if (inputDebug())
       console.log("[wasm4-input] state", gamepads, this.#mouseX, this.#mouseY, this.#buttons);
-    this.#worker?.worker.postMessage({
-      type: "input",
-      gamepads,
-      x: this.#mouseX,
-      y: this.#mouseY,
-      buttons: this.#buttons,
-    });
+    this.#machine?.input(gamepads, this.#mouseX, this.#mouseY, this.#buttons);
   }
 
   onLocalInput(handler: ((mask: number) => void) | null): this {
@@ -216,11 +172,7 @@ export class Wasm4Console extends Canvas {
     this.#netplayActive = active;
     this.#netplayPlayerIndex = Math.max(0, Math.min(3, Math.trunc(playerIndex)));
     if (!active) this.#remoteGamepads.fill(0);
-    this.#worker?.worker.postMessage({
-      type: "netplay",
-      active: this.#netplayActive,
-      playerIndex: this.#netplayPlayerIndex,
-    });
+    this.#machine?.netplay(this.#netplayActive, this.#netplayPlayerIndex);
     this.#lastInput = "";
     this.#sendInput();
     return this;
@@ -233,35 +185,18 @@ export class Wasm4Console extends Canvas {
     return this;
   }
 
-  exportState(): Promise<Wasm4SavedState> {
-    const worker = this.#worker?.worker;
-    if (!worker) return Promise.reject(new Error("No cartridge is running"));
-    const id = ++this.#nextStateRequest;
-    return new Promise((resolve, reject) => {
-      this.#stateRequests.set(id, {
-        resolve: (state) => {
-          if (!state) reject(new Error("Cartridge returned no state snapshot"));
-          else resolve(state);
-        },
-        reject,
-      });
-      worker.postMessage({ type: "export-state", id });
-    });
+  #running(): Promise<Wasm4Machine> {
+    return this.#machine
+      ? Promise.resolve(this.#machine)
+      : Promise.reject(new Error("No cartridge is running"));
   }
 
-  importState(state: Wasm4SavedState): Promise<void> {
-    const worker = this.#worker?.worker;
-    if (!worker) return Promise.reject(new Error("No cartridge is running"));
-    const id = ++this.#nextStateRequest;
-    return new Promise((resolve, reject) => {
-      this.#stateRequests.set(id, {
-        resolve: () => {
-          resolve();
-        },
-        reject,
-      });
-      worker.postMessage({ type: "import-state", id, state });
-    });
+  async exportState(): Promise<Wasm4SavedState> {
+    return (await this.#running()).exportState();
+  }
+
+  async importState(state: Wasm4SavedState): Promise<void> {
+    await (await this.#running()).importState(state);
   }
 
   onState(handler: (state: Wasm4ConsoleState) => void): this {
@@ -275,17 +210,17 @@ export class Wasm4Console extends Canvas {
   }
 
   saveState(): this {
-    this.#worker?.worker.postMessage({ type: "save-state" });
+    this.#machine?.saveState();
     return this;
   }
 
   loadState(): this {
-    this.#worker?.worker.postMessage({ type: "load-state" });
+    this.#machine?.loadState();
     return this;
   }
 
   restart(): this {
-    this.#worker?.worker.postMessage({ type: "restart" });
+    this.#machine?.restart();
     return this;
   }
 
@@ -296,27 +231,14 @@ export class Wasm4Console extends Canvas {
     return this;
   }
 
-  #diskCommand(
-    type: "export-disk" | "import-disk",
-    bytes?: Uint8Array,
-  ): Promise<Uint8Array | undefined> {
-    const worker = this.#worker?.worker;
-    if (!worker) return Promise.reject(new Error("No cartridge is running"));
-    const id = ++this.#nextDiskRequest;
-    return new Promise((resolve, reject) => {
-      this.#diskRequests.set(id, { resolve, reject });
-      worker.postMessage(type === "import-disk" ? { type, id, bytes } : { type, id });
-    });
-  }
-
   async exportDisk(): Promise<Uint8Array> {
-    const bytes = await this.#diskCommand("export-disk");
+    const bytes = await (await this.#running()).exportDisk();
     await this.#diskWrites;
-    return bytes ?? new Uint8Array();
+    return bytes;
   }
 
   async importDisk(bytes: Uint8Array): Promise<void> {
-    await this.#diskCommand("import-disk", bytes.slice());
+    await (await this.#running()).importDisk(bytes);
     await this.#diskWrites;
   }
 
@@ -359,99 +281,39 @@ export class Wasm4Console extends Canvas {
         }
       }
       if (generation !== this.#generation) return;
-      const owned = createWasm4Worker();
-      this.#worker = owned;
-      this.#audio = createWasm4Audio();
-      owned.worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-        const message = event.data;
-        // A cartridge may write its disk during its final update. Drain that
-        // message even after a new cart has replaced its visible surface.
-        if (message.type === "disk") {
+      const start = await loadWasm4();
+      if (generation !== this.#generation) return;
+      this.#machine = start({ bytes, diskName, disk, debug: inputDebug() }, (heard) => {
+        // A cartridge may write its disk during its final update. Take that
+        // even after a new cart has replaced its visible surface.
+        if (heard.type === "disk") {
           this.#diskWrites = this.#diskWrites
             .then(async () => {
               if (!(await stat(diskDir()))) await mkdir(diskDir());
-              await writeBlob(path, message.bytes);
+              await writeBlob(path, heard.bytes);
             })
             .catch((error: unknown) =>
               console.warn("[wasm4] Could not save cartridge disk", error),
             );
           return;
         }
-        if (message.type === "stopped") {
-          void owned.dispose();
-          return;
-        }
         if (generation !== this.#generation) return;
-        if (message.type === "disk-result") {
-          const request = this.#diskRequests.get(message.id);
-          if (!request) return;
-          this.#diskRequests.delete(message.id);
-          if (message.error) request.reject(new Error(message.error));
-          else request.resolve(message.bytes);
-          return;
-        }
-        if (message.type === "state-result") {
-          const request = this.#stateRequests.get(message.id);
-          if (!request) return;
-          this.#stateRequests.delete(message.id);
-          if (message.error) request.reject(new Error(message.error));
-          else request.resolve(message.state);
-          return;
-        }
-        if (message.type === "ready") {
-          if (this.#netplayActive) {
-            owned.worker.postMessage({
-              type: "netplay",
-              active: true,
-              playerIndex: this.#netplayPlayerIndex,
-            });
-          }
+        if (heard.type === "ready") {
+          if (this.#netplayActive) this.#machine?.netplay(true, this.#netplayPlayerIndex);
           this.#state({ phase: "playing" });
           this.#lastInput = "";
           this.#sendInput();
-        } else if (message.type === "frame") {
-          this.#lastFrame = message.pixels.slice();
+        } else if (heard.type === "frame") {
+          this.#lastFrame = heard.pixels.slice();
           this.#blit.blitPixels(
-            { width: WASM4_WIDTH, height: WASM4_HEIGHT, data: message.pixels },
+            { width: WASM4_WIDTH, height: WASM4_HEIGHT, data: this.#lastFrame },
             0,
             0,
           );
           this.#sendInput();
-          owned.worker.postMessage({ type: "next" });
-        } else if (message.type === "audio") {
-          try {
-            this.#audio?.play(message.sampleRate, message.channels);
-          } catch (error) {
-            console.warn("[wasm4] Audio output unavailable", error);
-          }
-        } else if (message.type === "trace") {
-          console.log("[wasm4]", message.message);
-        } else if (message.type === "notice") {
-          this.#noticeHandler?.(message.message);
-        } else {
-          this.#state({ phase: "error", message: message.message });
-        }
-      };
-      owned.worker.onerror = (event) => {
-        if (generation === this.#generation) {
-          for (const request of this.#diskRequests.values())
-            request.reject(new Error(event.message || "WASM-4 worker failed"));
-          this.#diskRequests.clear();
-          for (const request of this.#stateRequests.values())
-            request.reject(new Error(event.message || "WASM-4 worker failed"));
-          this.#stateRequests.clear();
-          this.#state({
-            phase: "error",
-            message: event.message || "WASM-4 worker failed",
-          });
-        }
-      };
-      owned.worker.postMessage({
-        type: "boot",
-        bytes: bytes.slice(),
-        diskName,
-        disk,
-        debug: inputDebug(),
+        } else if (heard.type === "trace") console.log("[wasm4]", heard.message);
+        else if (heard.type === "notice") this.#noticeHandler?.(heard.message);
+        else this.#state({ phase: "error", message: heard.message });
       });
     })().catch((error: unknown) => {
       if (generation === this.#generation)
@@ -465,22 +327,8 @@ export class Wasm4Console extends Canvas {
 
   stop(): this {
     this.#generation++;
-    for (const request of this.#diskRequests.values())
-      request.reject(new Error("WASM-4 cartridge stopped"));
-    this.#diskRequests.clear();
-    for (const request of this.#stateRequests.values())
-      request.reject(new Error("WASM-4 cartridge stopped"));
-    this.#stateRequests.clear();
-    const owned = this.#worker;
-    this.#worker = null;
-    this.#audio?.close();
-    this.#audio = null;
-    if (owned) {
-      owned.worker.postMessage({ type: "stop" });
-      // The stop acknowledgement follows any queued disk write. A broken
-      // worker cannot hold the resource forever.
-      setTimeout(() => void owned.dispose(), 1_000);
-    }
+    void this.#machine?.dispose();
+    this.#machine = null;
     this.#keys.clear();
     this.#gamepads.fill(0);
     this.#virtualGamepad = 0;

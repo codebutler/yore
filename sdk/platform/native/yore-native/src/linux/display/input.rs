@@ -350,14 +350,20 @@ impl Input {
         out
     }
 
-    fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
-        if !self.relative {
-            (self.x, self.y) = clamp(places, to.0, to.1);
-            if let Some([left, top, right, bottom]) = self.confined {
-                self.x = self.x.min(right).max(left);
-                self.y = self.y.min(bottom).max(top);
-            }
+    /// The pointer is put there: by a mouse, or by the desktop itself.
+    pub fn go(&mut self, places: &[Place], to: (f64, f64)) {
+        if self.relative {
+            return;
         }
+        (self.x, self.y) = clamp(places, to.0, to.1);
+        if let Some([left, top, right, bottom]) = self.confined {
+            self.x = self.x.min(right).max(left);
+            self.y = self.y.min(bottom).max(top);
+        }
+    }
+
+    fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
+        self.go(places, to);
         let mut out = self.at_pointer(2.0, time, 0);
         out.values[5] = f64::from(self.buttons);
         out.values[6] = by.0;

@@ -1,4 +1,9 @@
 #!/usr/bin/env bun
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
@@ -28,6 +33,7 @@ import {
   remoteDesktopPointerId,
   remoteDesktopPointerLockDelegate,
 } from "../../sdk/platform/desktop-remote-input.ts";
+import { nativeDesktopImageDecoder } from "../../sdk/platform/native/desktop-image.ts";
 import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
@@ -84,7 +90,7 @@ import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
-  nativeGamepadEvent,
+  hearNativeGamepad,
   nativeGamepadHost,
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -177,41 +183,6 @@ export interface NativeTrace {
   kind: string;
   time: number;
   [key: string]: string | number | boolean;
-}
-
-/** Decode a remote PNG through the native Skia surface API, owning both
- * temporary resources until the RGBA copy has been read. */
-export function decodeNativeDesktopPng(
-  kit: ReturnType<typeof createNativeSkia>["kit"],
-  bytes: Uint8Array,
-  width: number,
-  height: number,
-): { width: number; height: number; data: Uint8ClampedArray } {
-  const image = kit.MakeImageFromEncoded(bytes);
-  if (!image) throw new Error("Remote PNG cannot be decoded");
-  try {
-    if (image.width() !== width || image.height() !== height)
-      throw new Error("Remote frame size mismatch");
-    const surface = kit.MakeSurface(width, height);
-    if (!surface) throw new Error("Remote PNG cannot allocate a decode surface");
-    try {
-      const canvas = surface.getCanvas();
-      canvas.drawImage(image, 0, 0);
-      const pixels = canvas.readPixels(0, 0, {
-        width,
-        height,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      });
-      if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
-      return { width, height, data: new Uint8ClampedArray(pixels) };
-    } finally {
-      surface.dispose();
-    }
-  } finally {
-    image.delete();
-  }
 }
 
 /** Encode the captured CPU pixels only when a PNG keyframe is needed, after
@@ -520,9 +491,13 @@ export async function createNativeRenderer(options: {
       // Print shows the macOS print panel as a sheet on the desktop window.
       // A failure to make the document or to print it is reported here; a
       // cancelled panel is not a failure.
-      async printDocument(pdf, print) {
+      async printDocument(layOut, print) {
         try {
-          window.printPdf(await pdf, {
+          const pages = await layOut(print);
+          const pdf = await pages.pdf().finally(() => {
+            pages.release();
+          });
+          window.printPdf(pdf, {
             title: print.title ?? "",
             landscape: print.orientation === "landscape",
             destination: options.printDestination,
@@ -1092,13 +1067,7 @@ export async function startNativeDesktop(options: {
       }),
     );
     cleanups.push(
-      bindDesktopImageDecoder({
-        decode(bytes, width, height) {
-          return promiseFrom(() => {
-            return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
-          });
-        },
-      }),
+      bindDesktopImageDecoder(nativeDesktopImageDecoder(renderer.native.kit)),
     );
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
@@ -1570,15 +1539,7 @@ export async function startNativeDesktop(options: {
         const eventValue = (index: number): number =>
           requiredValue(v[index], `native event slot ${String(index)}`);
         const kind = eventValue(0);
-        if (kind >= 22 && kind <= 25) {
-          nativeGamepadEvent(
-            kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            eventValue(2),
-            eventValue(3),
-            eventValue(4),
-          );
-          continue;
-        }
+        if (hearNativeGamepad(v)) continue;
         if (kind === 20 || kind === 21) {
           renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;
@@ -1684,10 +1645,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
-          const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2)
-            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
+          const button = pointerButtonOfSdl(eventValue(4));
+          const bit = pointerButtonBit(button);
+          if (kind === 2) buttons = pointerButtonsOfSdl(eventValue(5));
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: eventValue(2), y: eventValue(3) };

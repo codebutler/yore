@@ -13,6 +13,9 @@ their shared folders, and transfer files directly between machines.
 - Results list the file name, size, type, number of sources, the user
   sharing it, and ping. Select one or more and click
   **Get Selected File(s)** to download.
+- **Unverified** beside a name means that the computer which goes by it has not
+  proven that it is that person's. **Needs a newer Yore** means that it cannot
+  yet: it runs an older Yore, and has to reload.
 - Save a search to the **Wishlist** to be reminded when matching files
   show up later.
 
@@ -25,7 +28,13 @@ their shared folders, and transfer files directly between machines.
 ## Transfers
 
 - The **Transfer** tab tracks **Downloads** and **Uploads** in progress,
-  with resume and a queue. **Clear Completed** tidies the list.
+  with resume and a queue. A file from somebody unverified waits until their
+  computer has proven to be theirs, and Wire asks whether to download it anyway;
+  **Resume** asks again. **Clear Completed** tidies the list.
+- **Complete** means that the file's content is what its listing said.
+  **Size checked** means that the listing had no fingerprint of the content yet,
+  so only the length was checked; **Not checked** means that the length was not
+  known for certain either.
 
 ## Hot List
 

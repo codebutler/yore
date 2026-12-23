@@ -1,3 +1,4 @@
+import type { ListedMatch } from "./net.ts";
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
@@ -16,18 +17,17 @@ afterAll(() => {
   releaseFolders();
 });
 
-interface Match {
-  matchId: string;
-  hostPeerId: string;
-  label: string;
+interface Lobby {
+  listed(): ListedMatch[];
 }
 const steps: string[] = [];
+const joined: [string, string | null][] = [];
 const launches: DoomLaunch[] = [];
 let start: (canvas: Canvas, launch: DoomLaunch) => Promise<DoomSession> = () =>
   fixturePromise(() => ({ dispose: () => fixturePromise(() => {}) }));
 let readWads: () => Promise<WadFile[]> = () => fixturePromise(() => []);
-let lobby: () => Promise<{ matches: Map<string, Match> }> = () =>
-  fixturePromise(() => ({ matches: new Map() }));
+const lobbyWith = (...matches: ListedMatch[]): Lobby => ({ listed: () => matches });
+let lobby: () => Promise<Lobby> = () => fixturePromise(() => lobbyWith());
 let hostMatch: () => Promise<unknown> = () => fixturePromise(() => ({ match: "host" }));
 let leaveLobby: () => Promise<void> = () =>
   fixturePromise(() => {
@@ -48,7 +48,10 @@ for (const registration of [
   mock.module("./net.ts", () => ({
     joinLobby: () => lobby(),
     hostMatch: () => hostMatch(),
-    joinMatch: () => fixturePromise(() => ({ match: "joined" })),
+    joinMatch: (matchId: string, hostPubkey: string | null) => {
+      joined.push([matchId, hostPubkey]);
+      return fixturePromise(() => ({ match: "joined" }));
+    },
     leaveLobby: () => leaveLobby(),
     leaveMatch: () => leaveMatch(),
     createGameSocket: () => {
@@ -208,10 +211,62 @@ test("Doom attempts lobby and match cleanup after an exact native session failur
   }
 });
 
+const LATE: ListedMatch = {
+  matchId: "late",
+  hostPubkey: "a".repeat(64),
+  hostPeerId: "peer",
+  label: "Late match",
+  currentPlayers: 1,
+  maxPlayers: 4,
+  unproven: "",
+};
+
+test("Doom joins the matches of hosts that have proven who they are", async () => {
+  const f = fixture();
+  f.root.visible(true);
+  joined.length = 0;
+  lobby = () =>
+    fixturePromise(() =>
+      lobbyWith(LATE, { ...LATE, matchId: "other", label: "DOOM match", unproven: "Unverified" }),
+    );
+  try {
+    f.click("Multi Player");
+    f.click("Join Game");
+    await microtasks();
+    const row = (text: string) =>
+      required(
+        nodes(f.root).find((node): node is Box => node instanceof Box && node.getText() === text),
+        text,
+      );
+    const press = (text: string) => {
+      f.host.renderer.emit({
+        type: "press",
+        id: row(text).id,
+        button: 0,
+        clientX: 2,
+        clientY: 2,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      });
+    };
+    press("DOOM match  (1/4)  Unverified");
+    expect(joined).toEqual([]);
+    press("Late match  (1/4)");
+    await microtasks();
+    expect(joined).toEqual([["late", "a".repeat(64)]]);
+  } finally {
+    await f.driver.teardown();
+    f.root.dispose();
+    f.host.environment.dispose();
+    lobby = () => fixturePromise(() => lobbyWith());
+  }
+});
+
 test("Doom does not rearm a join scan resolved after leaving its screen", async () => {
-  const scanning = deferred<{ matches: Map<string, Match> }>();
+  const scanning = deferred<Lobby>();
   let calls = 0;
-  lobby = () => (++calls === 1 ? fixturePromise(() => ({ matches: new Map() })) : scanning.promise);
+  lobby = () => (++calls === 1 ? fixturePromise(() => lobbyWith()) : scanning.promise);
   const f = fixture();
   try {
     f.click("Multi Player");
@@ -232,9 +287,7 @@ test("Doom does not rearm a join scan resolved after leaving its screen", async 
       bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
       modifiers: { ctrl: false, shift: false, alt: false, meta: false },
     });
-    scanning.resolve({
-      matches: new Map([["late", { matchId: "late", hostPeerId: "peer", label: "Late match" }]]),
-    });
+    scanning.resolve(lobbyWith(LATE));
     await microtasks();
     expect(
       nodes(f.root)
@@ -247,11 +300,11 @@ test("Doom does not rearm a join scan resolved after leaving its screen", async 
         .map((node) => node.getText()),
     ).not.toContain("Late match");
   } finally {
-    scanning.resolve({ matches: new Map() });
+    scanning.resolve(lobbyWith());
     await f.driver.teardown();
     f.root.dispose();
     f.host.environment.dispose();
-    lobby = () => fixturePromise(() => ({ matches: new Map() }));
+    lobby = () => fixturePromise(() => lobbyWith());
   }
 });
 

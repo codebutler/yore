@@ -89,11 +89,21 @@ export const NewsReader = defineClass("NewsReader", {
       "A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.",
     ),
     feedLink: method({}, t.string, "A link that follows the user's own feed."),
+    linkFollows: method(
+      { url: t.string },
+      t.optional(t.string),
+      "The feed that opening a `beacon:` link would start to follow, or null when it follows none (the user's own, one followed already, a post that is here).",
+      {
+        docs: '```wren\nimport "net/yorenews" for YoreNews\nvar news = YoreNews.open()\nSystem.print(news.linkFollows(news.feedLink()) == null) //> true\n```',
+      },
+    ),
     openLink: method(
       { url: t.string },
       t.value(NewsLinkTarget),
       "What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).",
-      { docs: "Following the link's author is part of opening it." },
+      {
+        docs: "Following the link's author is part of opening it: ask first when `linkFollows` names one.",
+      },
     ),
     close: method({}, t.void, "Lets go of the reader (it closes by itself when its program ends)."),
   },

@@ -28,6 +28,8 @@ export const shortcutGroups = (): readonly ShortcutGroup[] => [
       // shell/meta-tracker.ts, shell/run-key.ts, sdk/system/desktops.ts
       { keys: "Super", does: "Start menu" },
       { keys: "Alt+F2", does: "Run a program" },
+      // linux-desktop/lock.ts
+      { keys: "Super+L", does: "Lock the screen" },
       { keys: "Ctrl+Alt+Left / Right", does: "Desktop before or after" },
       // linux-desktop/typing.ts and scale-keys.ts
       { keys: "Ctrl+Alt+Space", does: "Next keyboard layout" },

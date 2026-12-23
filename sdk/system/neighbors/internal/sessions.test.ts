@@ -401,12 +401,12 @@ describe("volumes", () => {
   });
 
   test("a dropped session unmounts its volumes and says so once", async () => {
-    const { fs, notices } = setup({ dropAfterMs: 20 });
+    const { fs, notices, mountedChanges } = setup({ dropAfterMs: 20 });
     await fs.connect("Classroom Classic", asker([]));
     await fs.volumes("Classroom Classic");
-    expect(fs.mountedVolumes().map((v) => v.name)).toEqual(["Classroom"]);
-    await settle(40);
-    expect(fs.mountedVolumes()).toEqual([]);
+    // By what was told, not by what is there now: the drop may have come already.
+    expect(mountedChanges.at(0)?.map((v) => v.name)).toEqual(["Classroom"]);
+    while (fs.mountedVolumes().length) await settle();
     expect(fs.hostAt("Classroom Classic")).toMatchObject({
       state: "available",
       message: "It closed the connection.",

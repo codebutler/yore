@@ -2,7 +2,7 @@
 //!
 //! Replaces:
 //! - `sdk/platform/native/skia/metal.mm` (`metal.rs`, `gpu_time.rs`, `sdl.rs`)
-//! - `sdk/platform/native/skia/camera.mm` (`camera.rs`)
+//! - `sdk/platform/native/skia/camera.mm` (`camera.rs`, `camera_macos.rs`)
 //! - `sdk/platform/native/skia/paragraph-jobs.cc` (`paragraph_jobs.rs`)
 //! - `sdk/platform/native/webgl/skia-image.mm` (`webgl_image.rs`)
 
@@ -10,8 +10,10 @@ pub mod gpu_time;
 pub mod pad_wake;
 pub mod sdl;
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", any(target_os = "macos", target_os = "linux")))]
 pub mod camera;
+#[cfg(all(feature = "skia", target_os = "macos"))]
+pub mod camera_macos;
 #[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod metal;
 #[cfg(all(feature = "skia", target_vendor = "apple"))]
@@ -39,7 +41,7 @@ pub(crate) mod bridge {
 
     #[cfg(target_vendor = "apple")]
     pub const TAG_METAL_APP: u32 = 1;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub const TAG_CAMERA: u32 = 2;
     pub const TAG_TEXT_JOB: u32 = 3;
 

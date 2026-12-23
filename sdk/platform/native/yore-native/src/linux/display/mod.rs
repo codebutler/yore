@@ -876,6 +876,23 @@ pub extern "C" fn ys_display_confine(x: f64, y: f64, width: f64, height: f64) ->
     })
 }
 
+/// Puts the pointer at a point of the desktop, in logical pixels: somebody at
+/// another computer moved it. A mouse here goes on from there.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_place_pointer(x: f64, y: f64) -> c_int {
+    main_boundary(-1, || {
+        required(|display| {
+            let state = &mut display.state;
+            let places = state.places();
+            if !places.is_empty() {
+                state.input.go(&places, (x, y));
+                state.point();
+            }
+            Ok(1)
+        })
+    })
+}
+
 /// Gives the seat, the GPU and the devices back.
 pub fn close() {
     DISPLAY.with_borrow_mut(Option::take);

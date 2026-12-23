@@ -88,7 +88,7 @@ export class Tally {
       brought.push(`What apps kept: ${names.join(", ")}.`);
     }
     if (this.settings) brought.push(`${some(this.settings, "setting")}.`);
-    if (this.rows) brought.push(`${some(this.rows, "record")} of chats, posts and web pages.`);
+    if (this.rows) brought.push(`${some(this.rows, "record")} of chats and posts.`);
     if (this.same)
       brought.push(`${some(this.same, "file")} ${isOrAre(this.same, "was", "were")} here already.`);
 
@@ -97,7 +97,7 @@ export class Tally {
       const folders = [...this.#aside.keys()];
       const named = folders.slice(0, 8).join(", ") + (folders.length > 8 ? " and others" : "");
       beside.push(
-        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside, because ${isOrAre(files, "it", "they")} may be programs or scripts, or settings of other programs. Nothing there starts by itself. Open or move only what you know.`,
+        `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside, because ${isOrAre(files, "it", "they")} may be programs or scripts, or hidden settings of one. Nothing there starts by itself. Open or move only what you know.`,
       );
     }
     if (this.numbered)
@@ -117,7 +117,7 @@ export class Tally {
       );
     if (this.settingsLeft)
       left.push(
-        `${some(this.settingsLeft, "setting")} of the other computer, or that say what an app loads and runs.`,
+        `${some(this.settingsLeft, "setting")} that are the other computer’s own (its lock, network, permissions, servers) or say what an app loads and runs. Set those you miss here.`,
       );
     for (const [why, count] of this.#left) left.push(WHY[why](count));
     if (about.folders.length)

@@ -1,11 +1,17 @@
-// Which of a browser's settings are worth having here. What says how the user
-// likes things is; what describes the other computer is not, nor what lets
-// others into it.
+// Which of a browser's settings are worth having here: those that say how the
+// user likes things to look and sound. An archive may be anybody's, so none
+// comes that says what is loaded or run, whom this computer talks to, or that
+// makes a protection weaker (the lock, permissions, the network, sharing,
+// Sync): a setting that is not named here stays in the archive.
 import type {
   ProfileStorageSnapshot,
   validateProfileStorage,
 } from "../../../../sdk/platform/profile-transfer.ts";
-import type { ServiceStorageHost } from "../../../../sdk/platform/service-storage-host.ts";
+import type {
+  ServiceDatabaseName,
+  ServiceStorageHost,
+  ServiceStoreName,
+} from "../../../../sdk/platform/service-storage-host.ts";
 import type { KeyValueStorage } from "../../../../sdk/platform/storage-host.ts";
 import { withRealPaths, type RealPlaces } from "./places.ts";
 
@@ -24,14 +30,14 @@ const TASTE = [
   "yore.desktop.snap",
   "yore.desktop.picture",
   "yore.saver",
-  "yore.tts.",
-  "yore.nostr.",
-  "yore.mail.",
+  "yore.tts.engine",
+  "yore.tts.rate",
+  "yore.tts.alerts",
+  // Which letters were filed, and what a draft was to be.
+  "yore.mail.filed.",
+  "yore.mail.draftKind.",
 ];
-/** Apps' own: how they are laid out and look. A setting that says what is
- *  loaded, run or let in (Buzz's scripts, where a system's disk is fetched
- *  from, a terminal's shell) is nobody's to bring, so one that is not named
- *  here stays in the archive. */
+/** Apps' own: how they are laid out and look. */
 const LOOKS = [
   "yore-color-picker.recents",
   "yore-dock.",
@@ -41,10 +47,11 @@ const LOOKS = [
   "yore-table.",
   "yore-tool-palette.",
   "yore-toolbar.",
-  "yore.atlas.",
+  "yore.atlas.edition",
+  "yore.atlas.layersOpen",
+  "yore.atlas.map",
   "yore.file-picker.view",
   "yore.filer.iconSize",
-  "yore.files.showHidden",
   "yore.text.previewSplit",
   "yore.text.wordWrap",
 ];
@@ -68,6 +75,31 @@ async function hasPicture(value: string, exists: (path: string) => Promise<boole
   }
 }
 
+const SAVER = "yore.saver";
+
+const recordIn = (text: string | null): Record<string, unknown> => {
+  try {
+    const value: unknown = JSON.parse(text ?? "null");
+    return value && typeof value === "object" && !Array.isArray(value) ? { ...value } : {};
+  } catch {
+    return {};
+  }
+};
+
+/** The archive's choice of savers with everything else about them this
+ *  computer's: when one starts, and whether it locks. Null when it chose none
+ *  there is here: with no saver to play, the screen would not lock either. */
+function saverSetting(
+  stored: string,
+  now: string | null,
+  savers: readonly string[],
+): string | null {
+  const theirs = recordIn(JSON.stringify(recordIn(stored)["enabled"] ?? null));
+  const enabled = Object.fromEntries(savers.map((id) => [id, theirs[id] !== false]));
+  if (!Object.values(enabled).includes(true)) return null;
+  return JSON.stringify({ ...recordIn(now), enabled });
+}
+
 export interface SettingsTo {
   /** The preferences all apps share. */
   readonly system: Pick<KeyValueStorage, "get" | "set">;
@@ -77,12 +109,14 @@ export interface SettingsTo {
   /** Whether what is set here already gives way. */
   readonly replace: boolean;
   readonly exists: (path: string) => Promise<boolean>;
+  /** The savers there are here. */
+  readonly savers: readonly string[];
 }
 
 /** Puts the settings in; how many were, and how many are not brought. */
 export async function bringSettings(
   settings: ProfileStorageSnapshot["settings"],
-  { system, apps, places, replace, exists }: SettingsTo,
+  { system, apps, places, replace, exists, savers }: SettingsTo,
 ): Promise<{ readonly brought: number; readonly left: number }> {
   let brought = 0;
   let left = 0;
@@ -93,8 +127,9 @@ export async function bringSettings(
       continue;
     }
     if (!replace && to.get(key) !== null) continue;
-    const value = withRealPaths(stored, places);
-    if (key === PICTURE && !(await hasPicture(value, exists))) {
+    const value =
+      key === SAVER ? saverSetting(stored, to.get(key), savers) : withRealPaths(stored, places);
+    if (value === null || (key === PICTURE && !(await hasPicture(value, exists)))) {
       left++;
       continue;
     }
@@ -104,6 +139,17 @@ export async function bringSettings(
   return { brought, left };
 }
 
+/** What services kept that is only read again. Not: the rooms' records in chat,
+ *  which say who is in charge of a room; what the pages of the user's site
+ *  kept, which are not brought either; and parts of downloads, the rest of
+ *  which is not there. */
+const ROWS: Readonly<Partial<Record<ServiceDatabaseName, readonly ServiceStoreName[]>>> = {
+  nostr: ["uploads"],
+  beacon: ["mine", "seen", "read", "meta"],
+  chirp: ["mine", "seen", "media", "meta", "profiles"],
+  chat: ["buddies", "messages", "warnings"],
+};
+
 /** Adds the rows services kept (posts read, chats, buddies) that are not here
  *  yet; how many were added. A row that is here stays as it is. */
 export async function bringRows(
@@ -112,9 +158,8 @@ export async function bringRows(
 ): Promise<number> {
   let brought = 0;
   for (const { name, stores } of databases) {
-    // Parts of downloads: the rest of them is not there.
-    if (name === "wire") continue;
-    const filled = stores.filter(({ rows }) => rows.length > 0);
+    const wanted = ROWS[name] ?? [];
+    const filled = stores.filter((store) => store.rows.length > 0 && wanted.includes(store.name));
     if (!filled.length) continue;
     await host.transaction(
       name,

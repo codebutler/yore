@@ -157,6 +157,9 @@ export function placeOf(
   const isFolder = item.type === "folder";
   /** As it will be: what is taken out of a name must not make it a program. */
   const name = trail[trail.length - 1] ?? "";
+  /** Something hidden is read by some program that was not told of it: a
+   *  repository's hooks, an editor's tasks. */
+  const isHidden = trail.some((each) => each.startsWith("."));
   if (first === "Trash") return { kind: "left", why: "trash" };
   if (item.type === "alias" || item.type === "shortcut") return { kind: "left", why: "links" };
   if (first === "Library") {
@@ -168,6 +171,7 @@ export function placeOf(
     if (why) return { kind: "left", why };
     const data = DATA_ONLY.get(app);
     if (
+      isHidden ||
       data === undefined ||
       (data !== null && !data.includes(inApp[0] ?? "")) ||
       PROGRAMS.test(name)
@@ -178,11 +182,8 @@ export function placeOf(
   }
   const isNamed = Object.hasOwn(places.folders, first);
   // The user has such a folder, whatever it is called here.
-  if (isFolder && (isNamed ? inFirst.length === 0 : first.startsWith(".")))
-    return { kind: "left", why: "desktop" };
-  // Hidden files of the home folder are other programs' settings, some of
-  // which are run.
-  if (first === RUNS_PAGES || first.startsWith(".") || STARTERS.test(name))
+  if (isFolder && isNamed && inFirst.length === 0) return { kind: "left", why: "desktop" };
+  if (first === RUNS_PAGES || isHidden || STARTERS.test(name))
     return isFolder ? { kind: "left", why: "desktop" } : aside(trail, places, false);
   if (!isNamed) return { kind: "document", path: [places.home, ...trail].join("/") };
   const folder = places.folders[first];

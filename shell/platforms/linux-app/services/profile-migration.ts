@@ -2,9 +2,7 @@
 // what of it (Settings, Security, Profile Transfer).
 import { homedir } from "node:os";
 import { join } from "node:path";
-import {
-  askDesktop,
-} from "../../../../sdk/platform/native/linux/desktop-bus.ts";
+import { askDesktop } from "../../../../sdk/platform/native/linux/desktop-bus.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -16,7 +14,7 @@ import { remoteAppsHost } from "../../../../sdk/platform/remote-apps.ts";
 import { serviceStorageHost } from "../../../../sdk/platform/service-storage-host.ts";
 import { storageHost } from "../../../../sdk/platform/storage-host.ts";
 import { propertyAt } from "../../../../sdk/std/record.ts";
-import { APPS } from "../../../../sdk/system/apps.ts";
+import { APPS, eligibleSaverIds } from "../../../../sdk/system/apps.ts";
 import { appDataFolder, folder, stat } from "../../../../sdk/system/files.ts";
 import { bringVersion } from "../../../../sdk/system/files/internal/real-file-versions.ts";
 import { identityPersistence } from "../../../../sdk/system/identity/internal/identity-persistence.ts";
@@ -63,6 +61,7 @@ const importer: ProfileImporter = {
         identity: identityPersistence(),
         services: serviceStorageHost(),
         settings: storageHost().local,
+        savers: eligibleSaverIds,
         appSettings() {
           const at = broughtSettingsFolder(
             linuxYoreFolders(xdgFolders(process.env, homedir())).appData,

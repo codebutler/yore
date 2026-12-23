@@ -30,7 +30,12 @@ async function resolved(files: Files, path: string): Promise<string | null> {
   }
 }
 
-const isHidden = (path: string, home: string) => path.slice(home.length + 1).startsWith(".");
+/** Whether anything from `folder` down to `path` is hidden. */
+const isHidden = (path: string, folder: string) =>
+  path
+    .slice(folder.length)
+    .split("/")
+    .some((name) => name.startsWith("."));
 
 /** The places as they are on this computer: a named folder that is the home
  *  folder, holds it, or is a hidden one, is none. */
@@ -75,12 +80,15 @@ export async function settling(files: Files, places: RealPlaces): Promise<Settle
         if (place.kind === "app") {
           // Nothing but Yore makes folders there: a link is no app's own.
           const data = await resolved(files, folderOf(places.appData(place.app)));
-          return data !== null && (real === `${data}/${place.app}` || isIn(real, `${data}/${place.app}`));
+          const own = `${data ?? ""}/${place.app}`;
+          return data !== null && (real === own || isIn(real, own)) && !isHidden(real, own);
         }
         if (real === home) return true;
         if (isIn(real, home)) return !isHidden(real, home);
         // Another drive, which the user made a folder of theirs.
-        return named.some((one) => !isIn(one, home) && (real === one || isIn(real, one)));
+        return named.some(
+          (one) => !isIn(one, home) && (real === one || isIn(real, one)) && !isHidden(real, one),
+        );
       });
       known.set(folder, answer);
     }

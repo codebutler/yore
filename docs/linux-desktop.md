@@ -547,8 +547,9 @@ what there were two of, and what stays in the archive and why.
   taken (`DATA_ONLY` in `places.ts`); scripts, droplets, installed apps, the site's
   pages, emulators' software and hidden files are put in `Set Aside`, where nothing
   starts them, and named. A place is judged by where it really is, links followed
-  (`settled.ts`). Of the settings only looks and taste come (`settings.ts`), so none
-  that says what is loaded, run or let in. A new app's folder or setting is set aside
+  (`settled.ts`). Anything hidden, at any depth, is set aside too. Of the settings only looks and taste
+  come (`settings.ts`), so none that says what is loaded or run, whom the computer
+  talks to, or that weakens a protection: of the screen saver only which ones play. A new app's folder or setting is set aside
   or left until it is named there.
 - **Who the user is** changes only after a question of its own, with the passphrase
   of the export. What programs were allowed stays this computer's. The identity

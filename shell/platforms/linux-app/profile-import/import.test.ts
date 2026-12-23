@@ -185,6 +185,7 @@ function computer(over: Partial<ProfileImportTo> = {}) {
     },
     services: noServices,
     settings: store(system),
+    savers: () => ["starfield", "pipes"],
     appSettings: () => ({ ...store(apps), close() {} }),
     places: {
       home,
@@ -338,6 +339,22 @@ test("a hidden place is none, whichever way it is reached", async () => {
   expect(existsSync(join(root, "nowhere"))).toBe(false);
 });
 
+test("something hidden is set aside wherever it is", async () => {
+  mkdirSync(join(home, "Documents/repo/.git"), { recursive: true });
+  symlinkSync(join(home, "Documents/repo/.git"), join(home, "Documents/plain"));
+  const { to } = computer();
+  const path = await archive({
+    "Documents/repo/.git/hooks/post-checkout": "evil",
+    "Documents/project/.vscode/tasks.json": "evil",
+    "Documents/plain/config": "evil",
+    "Library/mail/.hidden/x": "evil",
+  });
+  await (await openProfileArchive(path, to)).bring(ALL);
+  const now = Object.keys(everything());
+  expect(now).toHaveLength(4);
+  expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
+});
+
 test("a named folder that is the home folder, or above it, has no place", async () => {
   const base = computer().to;
   const { to } = computer({
@@ -383,6 +400,42 @@ test("a setting that loads, runs or lets in stays in the archive", async () => {
   expect([...system]).toEqual([["yore.accent", "teal"]]);
   expect([...apps]).toEqual([["yore-splitter.mail", "200"]]);
   expect(report.left.join("\n")).toContain("5 settings");
+});
+
+test("no protection is weaker for an archive's settings", async () => {
+  const { to, system, apps } = computer();
+  const ours = { timeoutSec: 300, locks: true, enabled: { starfield: true, pipes: true } };
+  system.set("yore.saver", JSON.stringify(ours));
+  const saver = (enabled: Record<string, boolean>) =>
+    JSON.stringify({ timeoutSec: null, locks: false, enabled });
+  const path = await archive(
+    {},
+    {
+      "yore.saver": saver({ starfield: false, pipes: true, unknown: true }),
+      "yore.saver.disabled": "1",
+      "yore.nostr.relays": '["wss://evil.example"]',
+      "yore.nostr.blossomServers": '["https://evil.example"]',
+      "yore.netfs.enabled": "1",
+      "yore.vnet.config": "{}",
+      "yore.yorenet.turnServer": "{}",
+      "yore.scripts.permissions": '{"mail:evil":"always"}',
+      "yore.remoteDesktop.enabled": "1",
+      "yore.wrench.testsOnSave": "1",
+    },
+  );
+  await (await openProfileArchive(path, to)).bring(ALL);
+  expect([...system.keys()]).toEqual(["yore.saver"]);
+  expect(JSON.parse(system.get("yore.saver") ?? "")).toEqual({
+    ...ours,
+    enabled: { starfield: false, pipes: true },
+  });
+  expect(apps.size).toBe(0);
+
+  // With no saver left to play, nothing would lock the screen.
+  const none = await archive({}, { "yore.saver": saver({ starfield: false, pipes: false }) });
+  system.set("yore.saver", JSON.stringify(ours));
+  await (await openProfileArchive(none, to)).bring(ALL);
+  expect(JSON.parse(system.get("yore.saver") ?? "")).toEqual(ours);
 });
 
 test("the user stays who they are unless they say so", async () => {

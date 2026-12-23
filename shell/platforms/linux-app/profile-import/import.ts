@@ -34,6 +34,8 @@ export interface ProfileImportTo {
   readonly services: ServiceStorageHost;
   /** The preferences all apps share. */
   readonly settings: SettingsStore;
+  /** The savers there are here. */
+  readonly savers: () => readonly string[];
   /** Opens the apps' own settings. */
   readonly appSettings: () => SettingsStore & { close(): void };
   readonly places: RealPlaces;
@@ -376,6 +378,7 @@ export async function openProfileArchive(
           apps: own,
           places,
           replace: choices.prefer === "archive",
+          savers: to.savers(),
           exists: async (each) => (await files.stat(each)) !== null,
         });
         tally.settings = settings.brought;

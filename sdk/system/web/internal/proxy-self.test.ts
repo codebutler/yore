@@ -239,7 +239,7 @@ test("a link holds no other link that would open unasked", async () => {
       Promise.resolve({ openUrl: (url: unknown) => void opened.push(String(url)) }),
   } as never);
   try {
-    for (const outer of ["nobodys:", "http://a.example/", ""]) {
+    for (const outer of ["http://a.example/", "https://yore.computer/", ""]) {
       const target = `${outer}#link=${encodeURIComponent("memo:join?s=1")}`;
       const { conn, out } = connFor(
         `GET /.yore/open/${encodeURIComponent(target)} HTTP/1.1\r\nHost: ${MY_HOST}\r\n${GOING}\r\n`,

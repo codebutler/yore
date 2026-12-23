@@ -91,6 +91,7 @@ const PROBLEM_WORDS: Record<ProblemReason, string> = {
   large: `is larger than ${String(MAX_FILE_BYTES / (1024 * 1024))} MB and is not synced`,
   trash: "was deleted elsewhere, but could not go to the Trash",
   write: "could not be written",
+  full: "waits, for the disk is almost full. It comes once there is room",
   spelling:
     "came from elsewhere, and a file here that is not synced has that name in other letters",
 };

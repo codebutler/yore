@@ -2244,6 +2244,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     read,
     readBlob,
     ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
+    spaceAt: async (path: string) => (await ops.space?.(normalize(path))) ?? null,
     // A disk's number is given anew when it is plugged in, and some file
     // systems' at each start. It is left out only where the user's home is:
     // there is one of those, while two sticks may be copies of each other.

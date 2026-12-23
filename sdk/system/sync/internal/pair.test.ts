@@ -1182,3 +1182,25 @@ test.skipIf(!folds)(
   },
   LIMIT,
 );
+
+test(
+  "nothing comes that would fill the disk, and it comes once there is room",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await b.ask("space", { left: 1024 ** 3 });
+    await a.write("Letter.txt", "Dear all, hello");
+    await a.write("film.txt", "a film");
+    await a.remove("Letter.txt");
+    await pair.rest();
+    // A deletion needs no room.
+    expect(await b.files()).toEqual({});
+    expect((await b.status()).shares[0]?.problems).toEqual([{ path: "film.txt", why: "full" }]);
+    await b.ask("space", {});
+    await Bun.sleep(300);
+    await pair.rest();
+    expect(await b.files()).toEqual({ "film.txt": "a film" });
+    expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);

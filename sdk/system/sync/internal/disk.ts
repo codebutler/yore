@@ -2,7 +2,7 @@
 // not look" are never the same answer: only the first can be a deletion.
 
 import { list, readBlob, stat } from "../../files.ts";
-import { lastingId } from "../../files/internal/files-binding.ts";
+import { lastingId, spaceAt } from "../../files/internal/files-binding.ts";
 import { throughLink } from "../../files/links.ts";
 import { sha256Blob } from "./hash.ts";
 import type { DiskState } from "./merge.ts";
@@ -21,6 +21,8 @@ export type ProblemReason =
   | "trash"
   /** It came, and could not be written. */
   | "write"
+  /** It waits for room on the disk. */
+  | "full"
   /** Here a file has that name, spelled otherwise, that is not in the share. */
   | "spelling";
 
@@ -54,6 +56,20 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
 interface Listing {
   readonly names: ReadonlySet<string>;
   readonly byId: ReadonlyMap<unknown, string>;
+}
+
+/** What is left free for everything else on a disk, at most this part of it. */
+const KEPT_FREE = 1024 ** 3;
+const KEPT_FREE_PART = 0.05;
+
+/** Whether `bytes` more would fill up a disk that one of `folders` is on. */
+export async function wouldFill(folders: readonly string[], bytes: number): Promise<boolean> {
+  for (const folder of folders) {
+    const space = await spaceAt(folder);
+    if (space && space.free - bytes < Math.min(KEPT_FREE, space.total * KEPT_FREE_PART))
+      return true;
+  }
+  return false;
 }
 
 /** Lists folders, each once: for looking at many paths in one go. */

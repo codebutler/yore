@@ -17,9 +17,9 @@ test("Markdown export walks the admitted shared tree, including links and images
   expect(markdown).toContain("![Star](img/clipart/star.svg)");
 });
 
-test("Markdown export keeps an inline SVG from the shared tree", () => {
+test("Markdown export keeps a FancyText from the shared tree", () => {
   const { root } = parseRichHtml(
-    '<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><circle cx="2" cy="2" r="1"></circle></svg></p>',
+    '<p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" class="fancytext"><circle cx="2" cy="2" r="1"></circle></svg></p>',
     wordProcessorPolicy(() => false),
   );
   expect(richTextToMarkdown(root)).toContain('<svg xmlns="http://www.w3.org/2000/svg"');

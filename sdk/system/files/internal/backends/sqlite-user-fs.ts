@@ -312,48 +312,44 @@ function verifySchema(database: SqliteDatabase, version = NATIVE_SQLITE_USER_FS_
 }
 
 function initializeOrVerifySchema(database: SqliteDatabase) {
-  const applicationId = readPragmaNumber(database, "application_id");
-  const userVersion = readPragmaNumber(database, "user_version");
-  const tables = database
-    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-    .all();
-  if (applicationId === 0 && userVersion === 0 && tables.length === 0) {
-    database.exec("BEGIN IMMEDIATE");
-    try {
-      // Another program may have made it while this one waited its turn.
-      if (readPragmaNumber(database, "application_id") === 0) createSchema(database);
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch {
-        // Preserve the schema creation failure.
-      }
-      throw error;
-    }
+  const isOurs = () => readPragmaNumber(database, "application_id") === APPLICATION_ID;
+  const version = () => readPragmaNumber(database, "user_version");
+  if (isOurs() && version() === NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
+    verifySchema(database);
+    return;
   }
-  if (applicationId === APPLICATION_ID && userVersion === 1) {
-    verifySchema(database, 1);
-    database.exec("BEGIN IMMEDIATE");
-    try {
-      if (readPragmaNumber(database, "user_version") === 1) {
-        addHistorySchema(database);
-        database
-          .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
-          .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
-        database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
-      }
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch (cleanup) {
-        throw new AggregateError([error, cleanup], "History migration and rollback failed");
-      }
-      throw error;
+  // Several programs may open it at once. The first makes or upgrades it while
+  // the others wait here, so what it is counts only from here on.
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const tables = database
+      .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all();
+    if (
+      readPragmaNumber(database, "application_id") === 0 &&
+      version() === 0 &&
+      tables.length === 0
+    ) {
+      createSchema(database);
+    } else if (isOurs() && version() === 1) {
+      verifySchema(database, 1);
+      addHistorySchema(database);
+      database
+        .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
+        .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
+      database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
     }
+    verifySchema(database);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // On a full disk SQLite has taken it back already; the caller closes the
+      // database in any case. What went wrong first is what counts.
+    }
+    throw error;
   }
-  verifySchema(database);
 }
 
 /** Switches to WAL. Where two programs do that at once, SQLite tells one at once

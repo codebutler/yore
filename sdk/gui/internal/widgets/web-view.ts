@@ -7,8 +7,8 @@ import type {
   WidgetEvent,
 } from "../../../platform/renderer/types.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
-import { isWebAddress } from "../../../platform/web-address.ts";
-import { heldPage, mentionsWebContent, WebPictures } from "../web-pictures.ts";
+import { heldPage, mentionsWebContent } from "../web-page.ts";
+import { WebPictures } from "../web-pictures.ts";
 import type { Notice } from "./notice.ts";
 import { Widget, widgetDesignMode, windowColor } from "./widget.ts";
 import { Box } from "./box.ts";
@@ -118,7 +118,7 @@ export class WebView extends Widget {
     const design = widgetDesignMode(this);
     if (!page || (!design && !this.#web.holds())) return page;
     if ("document" in page) return { ...page, document: heldPage(page.document) };
-    return design && isWebAddress(page.url) ? null : page;
+    return design ? null : page;
   }
 
   #apply(): this {
@@ -185,13 +185,25 @@ export class WebView extends Widget {
   #current(): WebContentPage | null {
     const page = this.#shown();
     if (!page) return null;
-    return "url" in page
-      ? { url: page.url, sandbox: this.#sandbox }
+    // The kernel holds back only what it sends to the renderer.
+    const held = this.beforeWebAccess({
+      ...("url" in page ? { webSource: page.url } : { webDocument: page.document }),
+    });
+    if (held.webSource !== undefined) return { url: held.webSource, sandbox: this.#sandbox };
+    // Of a page by its address, what is said in its place.
+    const chrome = "url" in page || page.desktopChrome === true;
+    return held.webDocument === undefined
+      ? null
       : {
-          document: page.document,
+          document: held.webDocument,
           sandbox: this.#sandbox,
-          ...(page.desktopChrome ? { desktopChrome: true } : {}),
+          ...(chrome ? { desktopChrome: true } : {}),
         };
+  }
+
+  protected override webAccessAnswered(): void {
+    super.webAccessAnswered();
+    this.#show();
   }
 
   #showOverlay(message: string | null): void {

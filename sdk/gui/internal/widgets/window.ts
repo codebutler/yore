@@ -44,6 +44,7 @@ import type {
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
 import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowTitleBar } from "../window-frame/title-bar.ts";
 import { WindowTitle } from "../window-frame/title.ts";
@@ -414,6 +415,10 @@ export interface WindowSystem {
     visible: boolean,
   ): void;
   removeWorkerToolbarItem(id: string): void;
+  /** Gives the keyboard to the window's toolbar, for content that keeps every
+   *  key to itself and must have a way out; false when no toolbar shows, or
+   *  nothing on it can take the focus. */
+  focusToolbar(): boolean;
   /** Whether the window can roll up to its titlebar (it has a collapse button). */
   canCollapse(): boolean;
   /**
@@ -739,6 +744,7 @@ export class Window extends WindowBody {
           w.#toolbarItems.set(items.filter((item) => item.id !== id));
           disposeToolbarItems(leaving);
         },
+        focusToolbar: () => w.#toolbarSlot?.focusFirst() ?? false,
         canCollapse: () => windowCanCollapse(w.#frameOptions),
         setTiled: (tiled) => {
           w.#tiled = tiled;
@@ -3148,6 +3154,14 @@ export class Window extends WindowBody {
           limits.maxWidth <= limits.minWidth &&
           limits.maxHeight <= limits.minHeight,
       );
+    }
+    // The taskbar shows it too, whose widgets are not the program's.
+    const { iconImage } = appearance;
+    if (iconImage && isWebAddress(iconImage)) {
+      const allowed = this.webAccessAllows(() => {
+        if (this.lifecycle !== "disposed") this.appearance({ iconImage });
+      });
+      if (!allowed) appearance = { ...appearance, iconImage: undefined };
     }
     if (appearance.independentStack !== undefined)
       this.#independentStack = appearance.independentStack;

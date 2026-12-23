@@ -1,7 +1,7 @@
 // Two desktops that keep one folder in step: two real engines, each in a
 // process of its own over real files. The test is the network between them.
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -54,13 +54,14 @@ class Desktop {
     readonly key: string,
     readonly home: string,
     private readonly pair: Pair,
+    folds: boolean,
   ) {
     this.root = join(home, "Family");
     let isReady = () => {};
     this.ready = new Promise((resolve) => {
       isReady = resolve;
     });
-    this.#child = Bun.spawn([process.execPath, PEER, home, name, key], {
+    this.#child = Bun.spawn([process.execPath, PEER, home, name, key, folds ? "folds" : ""], {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
@@ -140,9 +141,10 @@ class Pair {
   constructor(
     readonly folder: string,
     laptop = "Laptop",
+    folds = false,
   ) {
-    this.a = new Desktop("Desk", "a", join(folder, "desk"), this);
-    this.b = new Desktop(laptop, "b", join(folder, "laptop"), this);
+    this.a = new Desktop("Desk", "a", join(folder, "desk"), this, folds);
+    this.b = new Desktop(laptop, "b", join(folder, "laptop"), this, folds);
   }
 
   carry(from: Desktop, kind: string, payload: Record<string, unknown>, bytes?: Uint8Array): void {
@@ -190,10 +192,10 @@ afterEach(async () => {
 /** Two desktops with the same files, connected and at rest. */
 async function together(
   files: Record<string, string>,
-  { role, laptop }: { role?: "read-only"; laptop?: string } = {},
+  { role, laptop, folds }: { role?: "read-only"; laptop?: string; folds?: boolean } = {},
 ): Promise<Pair> {
   const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-sync-pair-")));
-  const pair = new Pair(folder, laptop);
+  const pair = new Pair(folder, laptop, folds);
   pairs.push(pair);
   const { a, b } = pair;
   await Promise.all([a.ready, b.ready]);
@@ -1083,13 +1085,11 @@ test(
   LIMIT,
 );
 
-// Where the disk tells "Private" from "private" (Linux) there is nothing to test.
-const folds = existsSync(PEER.toUpperCase());
-
-test.skipIf(!folds)(
+// On a disk to which "Private" and "private" are one name, as a Mac's.
+test(
   "a file here is not reached by another spelling of its name",
   async () => {
-    const pair = await together({ ...letter, ".syncignore": "private/\n" });
+    const pair = await together({ ...letter, ".syncignore": "private/\n" }, { folds: true });
     const { a, b } = pair;
     await b.write("private/diary.txt", "mine");
     // Sync has not heard of this one yet.
@@ -1112,10 +1112,10 @@ test.skipIf(!folds)(
   LIMIT,
 );
 
-test.skipIf(!folds)(
+test(
   "the user's list is not replaced under another spelling of its name",
   async () => {
-    const pair = await together({ ...letter, ".syncignore": "Private/\n" });
+    const pair = await together({ ...letter, ".syncignore": "Private/\n" }, { folds: true });
     const { b } = pair;
     await b.write("Private/diary.txt", "mine");
     const entry = { type: "file", size: 6, mtime: 9, hash: "0".repeat(64), peer: "a", seq: 9 };

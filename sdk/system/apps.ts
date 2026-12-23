@@ -147,6 +147,9 @@ export const toggleAppVisibility: AppRuntime["toggleAppVisibility"] = (...args) 
 export const isAppActive: AppRuntime["isAppActive"] = (...args) =>
   currentRuntime().isAppActive(...args);
 export const startApp: AppRuntime["startApp"] = (...args) => currentRuntime().startApp(...args);
+/** Starts a visual directly. For the screen saver runner alone, which ends it on a key or a click. */
+export const startVisual: AppRuntime["startVisual"] = (...args) =>
+  currentRuntime().startVisual(...args);
 export const stopApp: AppRuntime["stopApp"] = (...args) => {
   currentRuntime().stopApp(...args);
 };

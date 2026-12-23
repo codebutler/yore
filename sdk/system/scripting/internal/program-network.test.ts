@@ -6,7 +6,7 @@ import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import type { ProgramSpec } from "../../program/internal/program.ts";
 
 const asked: string[] = [];
-let answer: boolean | "once" | "never" = true;
+let answer: boolean | "once" | "never" | null = true;
 // Everything else in the module stays real (a module mock lasts the run).
 const real = await import("../../dialog/internal/open-dialog.ts");
 await mock.module("../../dialog/internal/open-dialog.ts", () => ({
@@ -24,6 +24,9 @@ const { checkMayStart, importsNetwork, noteScriptEdited, wasWrittenHere } =
 const { revoke } = await import("../../security.ts");
 const { checkMayUseNetwork } = await import("./program-network.ts");
 const { fetch } = await import("../../../net/http.ts");
+const { join } = await import("../../../net/rooms.ts");
+const { saveMediaSource } = await import("../../media-save.ts");
+const { AudioPlayer } = await import("../../../gui/toolkit.ts");
 
 const saved = new Map<string, "always" | "never">();
 const releases: (() => void)[] = [];
@@ -69,7 +72,8 @@ test("the text or a library of it says that a program uses the network", () => {
   expect(importsNetwork("", { "/a.wrench": 'code: "import \\"net/socket\\" for Socket"' })).toBe(
     true,
   );
-  expect(importsNetwork('import "net/rooms" for Rooms')).toBe(false);
+  expect(importsNetwork('import "net/rooms" for Rooms')).toBe(true);
+  expect(importsNetwork('import "net/chat" for Chat')).toBe(false);
 });
 
 test("the question before the first run counts for the network too", async () => {
@@ -152,6 +156,31 @@ test("a program gives up an Always, never a Never", async () => {
   answer = "never";
   await refused(checkMayUseNetwork(program));
   expect([await revoke("internet", { program }), saved.size]).toEqual([false, 1]);
+});
+
+test("a question that was closed is not asked again in that run", async () => {
+  answer = null;
+  const program = running("// six");
+  await refused(checkMayUseNetwork(program));
+  await refused(checkMayUseNetwork(program));
+  expect([asked, saved.size]).toEqual([["Use the Network"], 0]);
+  // Settings can still say yes to it; the next run is asked about again.
+  await refused(checkMayUseNetwork(running("// six")));
+  expect(asked).toHaveLength(2);
+  answer = "never";
+  await refused(checkMayUseNetwork(running("// six")));
+  for (const key of saved.keys()) saved.set(key, "always");
+  await checkMayUseNetwork(program);
+  expect(asked).toHaveLength(3);
+});
+
+test("a room is not joined, nor a film from the web saved, when refused", async () => {
+  answer = "never";
+  const program = running("// seven");
+  await refused(join("lounge", { program }).then(() => {}));
+  const player = new AudioPlayer().source("https://a.example/song.mp3");
+  await refused(saveMediaSource(player, "song.mp3", { program }));
+  expect(asked).toEqual(["Use the Network"]);
 });
 
 test("the desktop's own code, what comes with Yore and a packaged app are not asked", async () => {

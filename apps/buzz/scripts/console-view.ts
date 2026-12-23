@@ -4,7 +4,9 @@
 import { mountedEnvironmentOf } from "../../../sdk/gui/environment.ts";
 import {
   Box,
+  Button,
   Console,
+  Notice,
   SplitView,
   StatusBar,
   Text,
@@ -35,12 +37,15 @@ interface ConsoleViewControls {
   focusPrompt(): void;
   setScripts(scripts: ScriptEntry[], selected: string | null): void;
   setInspector(globals: WrenDebugVariable[] | string): void;
+  /** The scripts that do not respond, each on a bar with an End button. */
+  setNotResponding(names: readonly string[]): void;
 }
 
 export function buildConsoleView(
   window: Window,
   onSubmit: (line: string) => unknown = () => {},
   onSelect: (name: string) => unknown = () => {},
+  onEnd: (name: string) => void = () => {},
 ): ConsoleViewHandle {
   return mountView(window, () => {
     const vms = new Tree()
@@ -106,7 +111,13 @@ export function buildConsoleView(
       min: 120,
       max: 360,
     });
-    window.fill().background(windowColor()).child(body).child(new StatusBar().child(stats));
+    const hung = new Box().flexCol().flexNone();
+    window
+      .fill()
+      .background(windowColor())
+      .child(hung)
+      .child(body)
+      .child(new StatusBar().child(stats));
 
     return {
       root: window,
@@ -140,6 +151,25 @@ export function buildConsoleView(
             })),
           )
           .value(selected);
+      },
+      setNotResponding(names) {
+        const gone = [...hung.childNodes];
+        hung.replaceChildren(
+          names.map((name) =>
+            new Notice("error")
+              .flexRow()
+              .gap(8)
+              .padX(8)
+              .padY(4)
+              .child(new Text(`${name} is not responding.`).style("inline").grow().minW(0))
+              .child(
+                new Button("End").ariaLabel(`End ${name}`).onClick(() => {
+                  onEnd(name);
+                }),
+              ),
+          ),
+        );
+        for (const bar of gone) bar.dispose();
       },
       setInspector(value) {
         if (typeof value === "string") {

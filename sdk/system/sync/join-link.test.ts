@@ -2,10 +2,12 @@
 // and what its members can do. Two shares never land in one folder.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { YoreError } from "../../std/errors.ts";
 import type { MessageDialogOptions } from "../dialog.ts";
 import { setDialogWorkerTransport } from "../dialog/internal/transport.ts";
 import { bindFileSystem, type FileSystemHost } from "../files/internal/files-binding.ts";
 import type { SyncOptions, SyncShare } from "../sync.ts";
+import { FOLDER_TAKEN } from "./internal/placing.ts";
 import { setSyncWorkerTransport } from "./internal/transport.ts";
 import { buildSyncJoinUrl, parseSyncJoinParams } from "./invite.ts";
 import { joinFromLink } from "./join-link.ts";
@@ -17,6 +19,8 @@ let asked: { message: string; opts: MessageDialogOptions }[] = [];
 let joined: { link: string; options: SyncOptions | undefined }[] = [];
 let taken: string[] = [];
 let known: Partial<SyncShare>[] = [];
+/** What an answer waits for. */
+let held: Promise<unknown> = Promise.resolve();
 
 beforeEach(() => {
   answer = true;
@@ -24,16 +28,22 @@ beforeEach(() => {
   joined = [];
   taken = [];
   known = [];
+  held = Promise.resolve();
   releases = [
     setDialogWorkerTransport({
       confirm: (message: string, opts: MessageDialogOptions) => {
         asked.push({ message, opts });
-        return Promise.resolve(answer);
+        return held.then(() => answer);
       },
     } as Parameters<typeof setDialogWorkerTransport>[0]),
     setSyncWorkerTransport({
       shares: () => Promise.resolve(known),
       joinShare: (link: string, options?: SyncOptions) => {
+        // As placing.ts does: a folder another share has is refused.
+        const localRoot = options?.localRoot ?? "";
+        if (known.some((share) => share.localRoot === localRoot))
+          return Promise.reject(new YoreError("taken", FOLDER_TAKEN));
+        known.push({ localRoot });
         joined.push({ link, options });
         return Promise.resolve({ id: "s1", name: "Photos" });
       },
@@ -73,6 +83,46 @@ test("agreed, it joins in the folder the question named, never one already in us
   await joinFromLink(link);
   expect(asked[0]?.message).toContain("/Home/Sync/Photos 3,");
   expect(joined).toEqual([{ link, options: { localRoot: "/Home/Sync/Photos 3" } }]);
+});
+
+test("a folder of another spelling, or with a share in it, is not free, and none is inside a share", async () => {
+  known = [
+    { localRoot: "/Home/Sync/photos" },
+    { localRoot: "/Home/Sync/Photos 2/Trips" },
+    { localRoot: "/Home/Sync/Cafe\u0301" },
+  ];
+  await joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" }));
+  await joinFromLink(buildSyncJoinUrl("xyz", HOST, { name: "Caf\u00e9" }));
+  expect(joined.map(({ options }) => options?.localRoot)).toEqual([
+    "/Home/Sync/Photos 3",
+    "/Home/Sync/Caf\u00e9 2",
+  ]);
+  known = [{ localRoot: "/Home/sync" }];
+  const refused = await joinFromLink(buildSyncJoinUrl("def", HOST, { name: "Notes" })).catch(
+    (error: unknown) => error,
+  );
+  expect(refused).toMatchObject({ code: FOLDER_TAKEN });
+  expect(asked).toHaveLength(2);
+});
+
+test("two links with one name, agreed to together, get a folder each, and the question says so", async () => {
+  // Both questions are open before either is answered.
+  let agree: () => void = () => {};
+  held = new Promise((resolve) => {
+    agree = resolve;
+  });
+  const one = joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" }));
+  const two = joinFromLink(buildSyncJoinUrl("xyz", HOST, { name: "Photos" }));
+  for (let n = 0; n < 20 && asked.length < 2; n++) await Promise.resolve();
+  expect(asked).toHaveLength(2);
+  agree();
+  await Promise.all([one, two]);
+  expect(joined.map(({ options }) => options?.localRoot).sort()).toEqual([
+    "/Home/Sync/Photos",
+    "/Home/Sync/Photos 2",
+  ]);
+  expect(asked).toHaveLength(3);
+  expect(asked[2]?.message).toContain("/Home/Sync/Photos 2,");
 });
 
 test("a link that is no invite asks nothing and joins nothing", async () => {

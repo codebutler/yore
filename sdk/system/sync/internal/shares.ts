@@ -11,7 +11,7 @@ import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { syncRoot } from "./folders.ts";
 import { basename } from "./paths.ts";
-import { newShareRoot, requireOwnRoot } from "../roots.ts";
+import { inTurn, newShareRoot, requireOwnRoot } from "./placing.ts";
 import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -46,20 +46,11 @@ export {
 
 export type { ShareRecord };
 
-/** The share being made: the next one is made once it is stored, so that both
- *  never get one folder. */
-let making: Promise<unknown> = Promise.resolve();
-function inTurn<T>(make: () => Promise<T>): Promise<T> {
-  const made = making.then(make);
-  making = made.catch(() => {});
-  return made;
-}
-
 /** The folder of a new share, made: `given`, or one of its own for `name`. */
 async function claimRoot(name: string, given: string | undefined): Promise<string> {
-  const roots = (await listShares()).map((share) => share.localRoot);
-  const localRoot = syncRoot(given || (await newShareRoot(name, roots)));
-  if (given) requireOwnRoot(localRoot, roots);
+  const shares = await listShares();
+  const localRoot = syncRoot(given || (await newShareRoot(name, shares)));
+  if (given) requireOwnRoot(localRoot, shares);
   await ensureLocalRoot(localRoot, name);
   return localRoot;
 }

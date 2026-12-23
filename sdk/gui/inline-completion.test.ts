@@ -50,18 +50,35 @@ test("disposing a completion owner cancels its pending dismissal without explici
   host.environment.dispose();
 });
 
-test("a TextArea offers its completions after the trigger, and Enter puts one in", () => {
+test("a TextArea offers its completions after the trigger", () => {
   const host = recordingEnvironment();
   const area = new TextArea().completions(["ada", "adele", "grace"]);
   host.environment.mount(area);
   host.scheduler.flush();
+  // What the completion asks a renderer: where the caret is (after what was
+  // typed) and where things are.
+  let caret = 0;
+  const { renderer } = host;
+  // The field's tree: an open list is mounted in one of its own.
+  const tree = renderer.mounts[0];
+  const record = renderer.command.bind(renderer);
+  renderer.command = (tree, command) => {
+    record(tree, command);
+    if (command.type === "read-text-selection")
+      return {
+        type: "text-selection",
+        selection: { start: caret, end: caret, direction: "none" },
+      };
+    if (command.type === "measure")
+      return {
+        type: "rect",
+        rect: { left: 0, top: 0, right: 100, bottom: 20, width: 100, height: 20 },
+      };
+    return { type: "none" };
+  };
   const type = (value: string) => {
-    host.renderer.emit({
-      type: "text-selection",
-      id: area.id,
-      selection: { start: value.length, end: value.length, direction: "none" },
-    });
-    host.renderer.emit({ type: "input", id: area.id, value });
+    caret = value.length;
+    renderer.emit({ type: "input", id: area.id, value }, tree);
     host.scheduler.flush();
   };
   try {

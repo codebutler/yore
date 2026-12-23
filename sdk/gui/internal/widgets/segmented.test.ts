@@ -126,6 +126,11 @@ test("badges follow their texts, and the last segments sit at the end as glyphs"
   badges.set(["4", ""]);
   expect(tabs()).toEqual(kept);
   expect(badge(0)?.getText()).toBe("4");
+  // Nor do the tabs built by the first badge stop following the value.
+  const selected = () => tabs().map((t) => widgetKernel(t).state.semantics.selected);
+  expect(selected()).toEqual([true, false]);
+  seg.value("icons");
+  expect(selected()).toEqual([false, true]);
 });
 
 test("compact() draws narrower tabs over the same value and badges", () => {

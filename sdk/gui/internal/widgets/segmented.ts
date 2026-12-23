@@ -5,7 +5,7 @@
 // that switch a list between views ("icons").
 
 import { Style } from "../style.ts";
-import { effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
+import { effect, root, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import type { LayoutState, PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Badge } from "./badge.ts";
@@ -220,8 +220,17 @@ export class Segmented<T extends string = string> extends Widget {
     return this.#variant;
   }
 
-  /** Builds the current variant's look over `options`. */
+  /** Builds the current variant's look over `options`, in a root of its own:
+   *  a segment's bindings end with the segment. A setter often runs in a
+   *  caller's effect (`bindSegmentBadges`), whose next run would otherwise
+   *  stop them. */
   #look(options: readonly SegmentedOption<T>[]): void {
+    root(() => {
+      this.#buildLook(options);
+    });
+  }
+
+  #buildLook(options: readonly SegmentedOption<T>[]): void {
     structuralLimit("Segmented", options.length, 128);
     const variant = this.#variant;
     if (variant === "strip" || variant === "subtle") {
@@ -258,7 +267,7 @@ export class Segmented<T extends string = string> extends Widget {
         paint: changedFrom(paint, this.state.paint),
       };
     }
-    this.#build(options);
+    this.#buildSegments(options);
   }
 
   /** The segments as drawn: one with no glyph of its own has its
@@ -300,7 +309,14 @@ export class Segmented<T extends string = string> extends Widget {
     this.#report(value);
   }
 
+  /** Rebuilds the segments of the look it has (in a root: see `#look`). */
   #build(options: readonly SegmentedOption<T>[]): void {
+    root(() => {
+      this.#buildSegments(options);
+    });
+  }
+
+  #buildSegments(options: readonly SegmentedOption<T>[]): void {
     structuralLimit("Segmented", options.length, 128);
     const current = this.#current;
     for (const button of this.#buttons) button.dispose();

@@ -285,6 +285,12 @@ fn a_dismissed_menu_does_not_keep_the_keyboard() {
         .map(|heard| heard.object)
         .collect();
     assert_eq!(ended, [submenu, menu]);
+    // One that is ended alone takes those opened from it with it.
+    let (outer_xdg, _, outer) = program.menu(&mut server, xdg);
+    program.menu(&mut server, outer_xdg);
+    server.state.close(outer);
+    assert_eq!(typed_in(&server), Some(window));
+    assert!(server.state.grabs.is_empty());
     // It takes them down, and the window is typed in all the same.
     program.wire.say(submenu, 0, &[]);
     program.wire.say(menu, 0, &[]);
@@ -619,4 +625,22 @@ fn a_window_has_so_many_layers_in_one_another() {
     let too_deep = [Object(role), Object(other), Object(end)];
     program.wire.say(subcompositor, 1, &too_deep);
     assert!(!program.wire.is_answered(&mut server));
+}
+
+#[test]
+fn a_clipboard_manager_with_a_window_may_go_with_the_clipboard() {
+    let mut server = server();
+    let mut manager = Program::connect(&mut server);
+    let (_, _, window) = manager.window(&mut server);
+    server.state.activate(Some(window));
+    copy(&mut manager.wire);
+    assert!(manager.wire.is_answered(&mut server));
+    assert_eq!(server.state.clipboard_types(), "text/plain");
+    // Its window goes first, and the keyboard with it, while what it hears
+    // the clipboard by is still there to be told.
+    drop(manager);
+    for _ in 0..2 {
+        server.dispatch().unwrap();
+    }
+    assert_eq!(server.state.clipboard_types(), "");
 }

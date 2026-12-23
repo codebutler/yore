@@ -1472,6 +1472,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Surfaces taken down since something they asked for could not be done,
    *  until their programs let go of them. */
   const refused = new Set<number>();
+  /** What went wrong last time too, and is in the log: a window that shows
+   *  may ask for it with every frame. */
+  const told = new Set<string>();
   /** Handles `event`. One that cannot be handled costs its surface, never the
    *  desktop and every other program with it. */
   function hear(event: WaylandServerEvent) {
@@ -1481,10 +1484,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (event.type === "destroyed") refused.delete(id);
       return;
     }
+    const about = `"${event.type}" of surface ${String(id)}`;
     try {
       handle(event);
+      if (told.size) told.delete(about);
     } catch (error) {
-      console.error(`[linux-desktop] "${event.type}" of surface ${String(id)}:`, error);
+      if (!told.has(about)) console.error(`[linux-desktop] ${about}:`, error);
+      told.add(about);
       // A window that shows stays: closing it would lose what is in it.
       if (!id || event.type === "destroyed" || toplevels.get(id)?.win) return;
       refused.add(id);

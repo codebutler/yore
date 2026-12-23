@@ -378,14 +378,19 @@ impl Server {
                 }
             })
             .map_err(|error| error.to_string())?;
+        let mut told = false;
         handle
             .insert_source(
                 Generic::new(display, Interest::READ, Trigger::Level),
-                |_, display, state| {
+                move |_, display, state| {
                     // Safety: the display is not dropped here.
-                    if let Err(error) = unsafe { display.get_mut().dispatch_clients(state) } {
+                    let heard = unsafe { display.get_mut().dispatch_clients(state) };
+                    if let Err(error) = &heard
+                        && !told
+                    {
                         eprintln!("[wayland] programs were not heard: {error}");
                     }
+                    told = heard.is_err();
                     Ok(PostAction::Continue)
                 },
             )
@@ -908,7 +913,10 @@ impl State {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
             Some(Role::Popup(_)) if self.grabs.contains(&id) => {
-                self.end_grabs(|_, menu| menu == id);
+                // And the menus opened from it.
+                let from = self.grabs.iter().position(|&menu| menu == id);
+                let ends = self.grabs[from.unwrap_or(0)..].to_vec();
+                self.end_grabs(|_, menu| ends.contains(&menu));
             }
             Some(Role::Popup(popup)) => popup.send_popup_done(),
             Some(Role::Layer(layer)) => layer.send_close(),

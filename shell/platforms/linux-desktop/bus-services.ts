@@ -32,6 +32,8 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
+import { followCameraUse, processLabel } from "../../../sdk/platform/native/linux/camera-use.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
@@ -46,6 +48,7 @@ import { createNoticeLog } from "./notice-log.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
+import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
 
 const TRAY_PICTURE = 32;
@@ -105,6 +108,8 @@ export interface BusServicesOptions {
   readonly takesPowerKey: boolean;
   /** A program's name, by the id it gives the portal. */
   nameOf(app: string): string;
+  /** That of a process the desktop started; null for any other. */
+  programOf(pid: number): string | null;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -321,6 +326,25 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       drives.dispose();
     };
   });
+  showQuiet(ended.signal);
+  showLayout(ended.signal);
+  showListening(ended.signal);
+  const watchers = signal<readonly string[]>([]);
+  showWatching(ended.signal, watchers);
+  try {
+    own(
+      followCameraUse((pids) => {
+        Promise.all(pids.map((pid) => processLabel(pid, (each) => options.programOf(each)))).then(
+          (names) => {
+            watchers.set([...new Set(names)]);
+          },
+          () => {},
+        );
+      }),
+    );
+  } catch (error) {
+    console.warn("[linux-desktop] who uses a camera is not known:", String(error));
+  }
   let onBattery = false;
   start("battery", system, (bus) => {
     showBattery(bus, ended.signal);

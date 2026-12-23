@@ -103,13 +103,34 @@ export function parseDevices(
   });
 }
 
+const streamName = (about: Row): string =>
+  word(about["application.name"]) ||
+  word(about["application.process.binary"]) ||
+  word(about["media.name"]);
+
+/** The programs that hear one of `sources` now, from the streams that record.
+ *  One that waits hears nothing, and one that hears an output (a recording of
+ *  what plays) does not hear the user. */
+export function parseListening(json: string, sources: string): readonly string[] {
+  const outputs = new Set(
+    records(parsed(sources))
+      .filter((each) => properties(each)["device.class"] === "monitor")
+      .map((each) => each["index"]),
+  );
+  const names = records(parsed(json)).flatMap((stream) =>
+    stream["corked"] === true || outputs.has(stream["source"])
+      ? []
+      : [streamName(properties(stream)) || "A program"],
+  );
+  return [...new Set(names)];
+}
+
 /** The programs that play something, from `pactl`'s streams. */
 export function parsePrograms(json: string): readonly SoundProgram[] {
   return records(parsed(json)).flatMap((stream) => {
     const about = properties(stream);
     const media = word(about["media.name"]);
-    const label =
-      word(about["application.name"]) || word(about["application.process.binary"]) || media;
+    const label = streamName(about);
     if (!label || typeof stream["index"] !== "number") return [];
     return [
       {
@@ -224,9 +245,9 @@ export function openLinuxSound(options: {
   let now: SystemVolume | null = null;
   let asked = false;
   let devices: SoundDevices | null = null;
-  /** Each part's channels, by `keyOf`. */
   /** The output the volume is that of. */
   let main: { readonly id: string; readonly balance: number | null } | null = null;
+  /** Each part's channels, by `keyOf`. */
   let known: ReadonlyMap<string, readonly string[]> = new Map();
   const keyOf = (part: SoundPart) => `${part.kind} ${part.id}`;
 
@@ -245,11 +266,12 @@ export function openLinuxSound(options: {
       stale = false;
       const all = deviceListeners.size > 0;
       const list = (of: string) => run(["--format=json", "list", of]);
-      const [info, sinks, sources, streams] = await Promise.all([
+      const [info, sinks, sources, streams, heard] = await Promise.all([
         run(["--format=json", "info"]),
         list("sinks"),
         all ? list("sources") : "",
         all ? list("sink-inputs") : "",
+        all ? list("source-outputs") : "",
       ]);
       // What is being set now is newer than the answer; it is read after.
       if (sending.size > 0) {
@@ -258,11 +280,17 @@ export function openLinuxSound(options: {
         continue;
       }
       // Too slow to answer is no news.
-      if (info === null || sinks === null || sources === null || streams === null) {
+      if (
+        info === null ||
+        sinks === null ||
+        sources === null ||
+        streams === null ||
+        heard === null
+      ) {
         if (!now) askAgain();
         continue;
       }
-      take(info, sinks, sources, streams, all);
+      take(info, sinks, all && { sources, streams, heard });
     }
   };
   const askAgain = () => {
@@ -279,14 +307,16 @@ export function openLinuxSound(options: {
   const take = (
     info: string,
     sinks: string,
-    sources: string,
-    streams: string,
-    all: boolean,
+    all: false | { readonly sources: string; readonly streams: string; readonly heard: string },
   ): void => {
     const about = parsed(info);
     const server = isRecord(about) ? about : null;
     const outputs = parseDevices(sinks, word(server?.["default_sink_name"]), OUTPUTS);
-    const kinds = { output: sinks, input: sources, program: streams };
+    const kinds = {
+      output: sinks,
+      input: all ? all.sources : "",
+      program: all ? all.streams : "",
+    };
     known = new Map(
       (["output", "input", "program"] as const).flatMap((kind) =>
         records(parsed(kinds[kind])).map((each) => {
@@ -304,8 +334,9 @@ export function openLinuxSound(options: {
     devicesAre(
       server && {
         outputs,
-        inputs: parseDevices(sources, word(server["default_source_name"]), INPUTS),
-        programs: parsePrograms(streams),
+        inputs: parseDevices(all.sources, word(server["default_source_name"]), INPUTS),
+        programs: parsePrograms(all.streams),
+        listening: parseListening(all.heard, all.sources),
       },
     );
   };
@@ -337,7 +368,8 @@ export function openLinuxSound(options: {
       while (begun.next) {
         const next = begun.next;
         begun.next = null;
-        await run(next);
+        // A name may begin as an option does.
+        await run(["--", ...next]);
       }
       sending.delete(what);
     })();
@@ -367,6 +399,7 @@ export function openLinuxSound(options: {
       });
     const { outputs, inputs, programs } = devices;
     const next = {
+      ...devices,
       outputs: part.kind === "output" ? changed(outputs) : outputs,
       inputs: part.kind === "input" ? changed(inputs) : inputs,
       programs: part.kind === "program" ? changed(programs) : programs,
@@ -391,7 +424,7 @@ export function openLinuxSound(options: {
       if (disposed) return;
       const heard =
         deviceListeners.size > 0
-          ? /' on (sink|sink-input|source|card|server)\b(?!-)/
+          ? /' on (sink|sink-input|source|source-output|card|server)\b(?!-)/
           : /' on (sink|card|server)\b(?!-)/;
       if (!heard.test(line)) return;
       settling ??= setTimeout(() => {
@@ -403,7 +436,7 @@ export function openLinuxSound(options: {
   follow();
 
   const choose = async (kind: "output" | "input", id: string) => {
-    await run([`set-default-${PARTS[kind].name}`, id]);
+    await run(["--", `set-default-${PARTS[kind].name}`, id]);
     // The sound server says so a moment after it was told.
     for (let tries = 0; tries < 10; tries++) {
       await refresh();

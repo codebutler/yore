@@ -144,6 +144,7 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
     nameOf: () => "",
+    programOf: () => null,
     shows: () => true,
     log: createNoticeLog(),
     show,
@@ -179,6 +180,7 @@ test("what is not shown is kept to read later, and whoever waits hears that it i
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
     nameOf: () => "Mailer",
+    programOf: () => null,
     shows: (program, urgent) => showsNotice(settings, program, urgent),
     log,
     show,

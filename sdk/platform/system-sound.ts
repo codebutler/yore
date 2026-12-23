@@ -42,6 +42,8 @@ export interface SoundDevices {
   readonly outputs: readonly SoundDevice[];
   readonly inputs: readonly SoundDevice[];
   readonly programs: readonly SoundProgram[];
+  /** The programs that hear an input now, by name, each once. */
+  readonly listening: readonly string[];
 }
 
 /** One of `SoundDevices`. */

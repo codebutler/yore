@@ -146,6 +146,9 @@ import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { stat } from "../../../sdk/system/files.ts";
+import { closeAllTaskbarOverlays } from "../../../shell/taskbar/overlay-coordinator.ts";
+import { dismissTooltip } from "../../../sdk/gui/internal/tooltips.ts";
+import { closeAllMenus } from "../../../sdk/gui/internal/menu-engine.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { observeInput } from "../../../shell/platforms/observed-input.ts";
@@ -657,6 +660,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             keyboard: keyboards,
             changed: (locked) => {
               keyboards.lockChanged(locked);
+              if (locked) {
+                // They would lie over the desktop when it opens again.
+                closeAllTaskbarOverlays(surface.environment);
+                dismissTooltip(surface.environment);
+                closeAllMenus(surface.environment);
+              }
               tellLogin?.(locked);
               screen?.lockChanged(locked);
               // Whoever let a keyboard in there may not have been the user.
@@ -999,6 +1008,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             computer,
             takesPowerKey: options.display !== null,
             nameOf,
+            programOf(pid) {
+              const { label, unknown } = installed().identify("", pid);
+              return unknown ? null : label;
+            },
             portal: {
               more: (bus) =>
                 capturePortal(bus, {

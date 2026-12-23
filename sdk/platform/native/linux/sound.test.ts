@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { channelVolumes, openLinuxSound, parseDevices, parsePrograms } from "./sound.ts";
+import {
+  channelVolumes,
+  openLinuxSound,
+  parseDevices,
+  parseListening,
+  parsePrograms,
+} from "./sound.ts";
 
 const BUDS = "bluez_output.38_18_4C_AA_BB_CC.1";
 const PCI = "alsa_output.pci";
@@ -79,13 +85,13 @@ test("a program is called by its own name, and says what it plays", () => {
   });
   const programs = parsePrograms(
     JSON.stringify([
-      stream(7, { "application.name": "Firefox", "media.name": "A film" }),
+      stream(7, { "application.name": "Firefox", "media.name": "A movie" }),
       stream(8, { "application.process.binary": "aplay", "media.name": "aplay" }),
       stream(9, {}),
     ]),
   );
   expect(programs).toMatchObject([
-    { id: "7", label: "Firefox", plays: "A film", level: { volume: 1 } },
+    { id: "7", label: "Firefox", plays: "A movie", level: { volume: 1 } },
     { id: "8", label: "aplay", plays: "" },
   ]);
 });
@@ -113,7 +119,8 @@ function pipewire(options: { deaf?: boolean; follow?: boolean; answers?: () => b
         say = null;
       };
     },
-    async run(args) {
+    async run(given) {
+      const args = given.filter((each) => each !== "--");
       if (options.answers?.() === false) return "";
       const [verb = "", name, ...values] = args;
       if (verb.startsWith("set-")) {
@@ -246,4 +253,27 @@ test("another output is chosen, and one that has gone is said to have", async ()
   deaf.subscribeDevices(() => {});
   expect(await deaf.chooseOutput(BUDS).catch(String)).toContain("does not go there");
   deaf.dispose();
+});
+
+test("who hears the microphone now, and not who waits or records what plays", () => {
+  const sources = [
+    { index: 1, name: "mic", properties: { "device.class": "sound" } },
+    { index: 2, name: "desk.monitor", properties: { "device.class": "monitor" } },
+  ];
+  const stream = (name: string, source: number, corked = false) => ({
+    source,
+    corked,
+    properties: name ? { "application.name": name } : {},
+  });
+  const heard = [
+    stream("Firefox", 1),
+    stream("Firefox", 1),
+    stream("Recorder", 2),
+    stream("Meeting", 1, true),
+    stream("", 1),
+  ];
+  expect(parseListening(JSON.stringify(heard), JSON.stringify(sources))).toEqual([
+    "Firefox",
+    "A program",
+  ]);
 });

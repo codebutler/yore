@@ -201,7 +201,6 @@ static void field(Message *m, const char *text) {
 static gpointer once(const Message *m) {
   switch (m->kind) {
     case EV_TITLE:
-    case EV_LOCATION:
     case EV_PROGRESS:
     case EV_CURSOR:
     case EV_TEXT_INPUT: return (gpointer)((uintptr_t)m->view << 5 | m->kind);
@@ -220,11 +219,15 @@ static void emit(Message *m) {
   }
   GList *before = key ? g_hash_table_lookup(newest, key) : NULL;
   if (before) {
+    // In its place: at the end, one that always changes would never be told.
     message_free(before->data);
-    g_queue_delete_link(&events, before);
+    before->data = m;
+  } else {
+    g_queue_push_tail(&events, m);
+    // Nor before a load, say, that it came after.
+    if (!key && m->kind != EV_CONSOLE) g_hash_table_remove_all(newest);
+    if (key) g_hash_table_insert(newest, key, events.tail);
   }
-  g_queue_push_tail(&events, m);
-  if (key) g_hash_table_insert(newest, key, events.tail);
   bool call = !woken;
   woken = true;
   pthread_mutex_unlock(&lock);

@@ -7,6 +7,7 @@ import {
   link,
   lstat,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -14,6 +15,7 @@ import {
   stat,
   symlink,
   writeFile,
+  type FileHandle,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,6 +84,78 @@ test("a save of a hard-linked file writes in place: every name sees it", async (
   expect(await readFile(b, "utf8")).toBe("two");
   expect((await stat(a)).ino).toBe(before.ino);
   expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
+});
+
+/** The class of open files, whose methods a test watches or makes fail. */
+async function fileHandles(): Promise<FileHandle> {
+  const file = await open(join(root, "any"), "w");
+  await file.close();
+  await rm(join(root, "any"));
+  return Object.getPrototypeOf(file) as FileHandle;
+}
+
+test("a save is on the disk before it replaces the document, and private until then", async () => {
+  const path = join(root, "private.txt");
+  await writeFile(path, "old");
+  await chmod(path, 0o600);
+  const handles = await fileHandles();
+  const temporary = async () => (await readdir(root)).find((name) => name !== "private.txt") ?? "";
+  const seen: string[] = [];
+  const before = process.umask(0);
+  const { writeFile: writeHandle, sync } = handles;
+  const spies = [
+    spyOn(handles, "writeFile").mockImplementation(async function (this: FileHandle, data) {
+      const { mode } = await stat(join(root, await temporary()));
+      seen.push(`write ${(mode & 0o777).toString(8)}`);
+      await writeHandle.call(this, data);
+    }),
+    spyOn(handles, "sync").mockImplementation(async function (this: FileHandle) {
+      seen.push(`sync ${await readFile(path, "utf8")}`);
+      await sync.call(this);
+    }),
+  ];
+  try {
+    await ops().write(path, bytes("new"));
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+    process.umask(before);
+  }
+  // The file, and then the folder that has its name.
+  expect(seen).toEqual(["write 600", "sync old", "sync new"]);
+  expect(await readdir(root)).toEqual(["private.txt"]);
+});
+
+test("a document with as long a name as there can be is saved", async () => {
+  const path = join(root, `${"n".repeat(251)}.txt`);
+  await ops().write(path, bytes("one"));
+  await ops().write(path, bytes("two"));
+  expect(await readFile(path, "utf8")).toBe("two");
+  expect(await readdir(root)).toHaveLength(1);
+});
+
+test("a hard-linked file that cannot be written whole keeps what it held", async () => {
+  const [a, b] = [join(root, "a.txt"), join(root, "b.txt")];
+  await writeFile(a, "what it held");
+  await link(a, b);
+  const handles = await fileHandles();
+  const kept: number[] = [];
+  const full = spyOn(handles, "truncate").mockImplementationOnce(async () => {
+    kept.push((await readdir(root)).length);
+    throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+  });
+  try {
+    expect(
+      await ops()
+        .write(a, bytes("new"))
+        .catch((e: { code?: string }) => e.code),
+    ).toBe("ENOSPC");
+  } finally {
+    full.mockRestore();
+  }
+  // Meanwhile it was beside them, had the computer stopped.
+  expect(kept).toEqual([3]);
+  expect(await readFile(b, "utf8")).toBe("what it held");
+  expect((await readdir(root)).toSorted()).toEqual(["a.txt", "b.txt"]);
 });
 
 test("stat reports kind, size and inode; a missing path is null", async () => {

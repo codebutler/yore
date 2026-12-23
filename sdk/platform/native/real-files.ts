@@ -25,9 +25,8 @@ import {
 } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
-  REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
   type RealFileHold,
   type RealFileOperations,
@@ -35,7 +34,16 @@ import {
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
-import { copyRealItem, moveRealItem, type MoveTools, type RenameNew } from "./real-file-move.ts";
+import {
+  copyRealItem,
+  folderOnDisk,
+  handleOnDisk,
+  moveRealItem,
+  rewriteInPlace,
+  temporaryIn,
+  type MoveTools,
+  type RenameNew,
+} from "./real-file-move.ts";
 
 // macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
 // with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
@@ -58,8 +66,6 @@ function realStat(info: Stats): RealStat {
 function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
-
-let sequence = 0;
 
 /** What `path` is, and the link it is reached by when it is one. */
 async function statOf(path: string): Promise<RealStat> {
@@ -260,29 +266,35 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        await writeFile(target, bytes);
+        await rewriteInPlace(target, bytes);
         return;
       }
-      sequence += 1;
-      const temp = join(
-        dirname(target),
-        `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(target)}`,
-      );
+      const temp = temporaryIn(dirname(target));
       try {
-        await writeFile(temp, bytes);
-        if (before) {
-          // The replacement keeps the original's permissions (a private
-          // 0600 note stays private) and, where allowed, its owner. A mode
-          // passed to writeFile would be cut by the umask: chmod is exact.
-          // (chown first: it may clear set-id bits the chmod restores.)
-          await chown(temp, before.uid, before.gid).catch(() => undefined);
-          await chmod(temp, before.mode & 0o7777);
-          // The document keeps its Yore attributes across the
-          // replacement. A failure stops the save: the original stays,
-          // rather than losing them silently.
-          if (attributes) await copyYoreAttributes(attributes, target, temp);
+        // Nobody else reads the replacement of a private file, not even
+        // before it has the original's permissions.
+        const file = await open(temp, "wx", before ? 0o600 : 0o666);
+        try {
+          await file.writeFile(bytes);
+          if (before) {
+            // The document keeps its Yore attributes across the
+            // replacement. A failure stops the save: the original stays,
+            // rather than losing them silently.
+            if (attributes) await copyYoreAttributes(attributes, target, temp);
+            // It keeps the original's permissions (a private 0600 note
+            // stays private) and, where allowed, its owner. (chown first:
+            // it may clear set-id bits the chmod restores.)
+            await chown(temp, before.uid, before.gid).catch(() => undefined);
+            await chmod(temp, before.mode & 0o7777);
+          }
+          // On the disk before it has the name: a computer that stops now
+          // has the old document or the new one, and never an empty file.
+          await handleOnDisk(file);
+        } finally {
+          await file.close();
         }
         await rename(temp, target);
+        await folderOnDisk(dirname(target));
       } catch (error) {
         await rm(temp, { force: true });
         throw error;

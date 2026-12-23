@@ -10,6 +10,7 @@ import {
   mkdir,
   open,
   readdir,
+  readFile,
   readlink,
   realpath,
   rename,
@@ -148,6 +149,55 @@ async function onDisk(path: string): Promise<void> {
  *  that (one that may only be written to) is left to the system. */
 export async function folderOnDisk(path: string): Promise<void> {
   await onDisk(path).catch(() => undefined);
+}
+
+async function writeOver(path: string, bytes: Uint8Array): Promise<void> {
+  const file = await open(path, "r+");
+  try {
+    let at = 0;
+    while (at < bytes.length)
+      at += (await file.write(bytes, at, bytes.length - at, at)).bytesWritten;
+    // Cut last: until then the room the old bytes had is still the file's.
+    await file.truncate(bytes.length);
+    await handleOnDisk(file);
+  } finally {
+    await file.close();
+  }
+}
+
+/** Gives the file at `path` new bytes and leaves it the same file (one with
+ *  several names is one file under all of them). What it held is kept beside
+ *  it until the new bytes are on the disk, and put back when they cannot be. */
+export async function rewriteInPlace(path: string, bytes: Uint8Array): Promise<void> {
+  const old = new Uint8Array(await readFile(path));
+  const kept = temporaryIn(dirname(path));
+  let beside = true;
+  try {
+    await copyFile(path, kept);
+    await onDisk(kept);
+    await folderOnDisk(dirname(path));
+  } catch (error) {
+    await rm(kept, { force: true }).catch(() => undefined);
+    // A file may be the user's to write in a folder that is not.
+    if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
+    beside = false;
+  }
+  try {
+    await writeOver(path, bytes);
+  } catch (error) {
+    try {
+      await writeOver(path, old);
+    } catch {
+      if (!beside) throw error;
+      throw new YoreError(
+        `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
+        "EIO",
+      );
+    }
+    await rm(kept, { force: true });
+    throw error;
+  }
+  await rm(kept, { force: true });
 }
 
 /** What was copied, in the order it was: a folder before what is in it. */

@@ -1,0 +1,348 @@
+// The Print dialog of every program that prints here: Yore's own open it in
+// their own process, and the desktop's portal opens it for others. It shows
+// and asks; what a page looks like is the document's to say, and printing is
+// whoever's asked.
+import {
+  Box,
+  Button,
+  Checkbox,
+  Color,
+  computed,
+  dangerColor as danger,
+  effect,
+  foregroundColor as fg,
+  FormRow,
+  Icon,
+  Input,
+  Select,
+  signal,
+  Text,
+  type Widget,
+  type Window,
+} from "../../../../sdk/gui/toolkit.ts";
+import { parsePages, type PrintChoice, type Printer } from "../../../../sdk/platform/printing.ts";
+import type { ReadSignal } from "../../../../sdk/std/signal.ts";
+import { customDialog } from "../../../../sdk/system/dialog.ts";
+import { dispatchUrl } from "../../../../sdk/system/urls.ts";
+
+/** The pages a document has for one choice of paper. */
+export interface PrintedDocument {
+  readonly count: number;
+  /** A page's width by its height. */
+  readonly shape: number;
+  /** Page `index` (from 0) as a picture `width` px wide. */
+  picture(index: number, width: number): Widget;
+}
+
+export interface PrintDialogOptions {
+  readonly printers: ReadSignal<readonly Printer[]>;
+  /** What was chosen the last time, and what the program asks for. */
+  readonly start?: Partial<PrintChoice>;
+  /** Lays the document out for a paper; null when there is none to show yet
+   *  (a program that draws its pages only once it knows the paper). */
+  readonly document:
+    | ((choice: Pick<PrintChoice, "paper" | "orientation">) => Promise<PrintedDocument>)
+    | null;
+  readonly parent?: Window | null;
+}
+
+const PDF = " pdf";
+const ADD = " add";
+const VIEW = { width: 210, height: 272 };
+/** Papers a PDF is made on. */
+const PDF_PAPERS = [
+  { id: "iso_a4_210x297mm", label: "A4" },
+  { id: "na_letter_8.5x11in", label: "US Letter" },
+];
+
+/** Asks how to print; null when the user calls it off. */
+export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintChoice | null> {
+  const { printers, start = {}, document: layOut } = options;
+  const first =
+    printers.get().find((each) => each.id === start.printer) ??
+    printers.get().find((each) => each.isDefault) ??
+    printers.get()[0];
+  const picked = signal(start.printer === null || !first ? PDF : first.id);
+  const printer = computed(() => printers.get().find((each) => each.id === picked.get()) ?? null);
+  const copies = signal(start.copies ?? 1);
+  /** Empty: all of them. */
+  const ranges = signal("");
+  const wantedPaper = signal(start.paper ?? "");
+  const papers = computed(() => printer.get()?.papers ?? PDF_PAPERS);
+  const paper = computed(() => {
+    const has = (id: string) => papers.get().some((each) => each.id === id);
+    if (has(wantedPaper.get())) return wantedPaper.get();
+    return printer.get()?.paper ?? papers.get()[0]?.id ?? "";
+  });
+  const orientation = signal<PrintChoice["orientation"]>(start.orientation ?? "portrait");
+  const bothSides = signal<PrintChoice["bothSides"]>(start.bothSides ?? "off");
+  const color = signal(start.color ?? true);
+
+  // The document, laid out again for another paper.
+  const pages = signal<PrintedDocument | null>(null);
+  const failed = signal<string | null>(null);
+  const at = signal(0);
+  const body = new Box().flexRow().items("stretch").gap(16);
+  let turn = 0;
+  body.own(
+    effect(() => {
+      const wanted = { paper: paper.get(), orientation: orientation.get() };
+      const mine = ++turn;
+      layOut?.(wanted).then(
+        (document) => {
+          if (mine !== turn) return;
+          at.set(Math.min(at.get(), document.count - 1));
+          failed.set(null);
+          pages.set(document);
+        },
+        (error: unknown) => {
+          if (mine === turn) failed.set(error instanceof Error ? error.message : String(error));
+        },
+      );
+    }),
+  );
+  const count = computed(() => pages.get()?.count ?? null);
+  const chosen = computed(() =>
+    ranges.get().trim() ? parsePages(ranges.get(), count.get() ?? Number.MAX_SAFE_INTEGER) : null,
+  );
+
+  const desk = new Box()
+    .w(VIEW.width + 26)
+    .h(VIEW.height + 26)
+    .flexCol()
+    .items("center")
+    .justify("center")
+    .background(fg(0.12))
+    .border(fg(0.25));
+  body.own(
+    effect(() => {
+      const document = pages.get();
+      const index = at.get();
+      if (!document) {
+        const why = failed.get();
+        desk.replaceChildren([
+          new Text(why ?? "Preparing the pages…")
+            .size(14)
+            .foreground(why === null ? fg(0.65) : danger())
+            .textAlign("center")
+            .maxW(VIEW.width),
+        ]);
+        return;
+      }
+      const width = Math.round(Math.min(VIEW.width, VIEW.height * document.shape));
+      const isLeftOut =
+        chosen.get()?.every(({ first: from, last }) => index + 1 < from || index + 1 > last) ??
+        false;
+      desk.replaceChildren([
+        new Box()
+          .w(width)
+          .h(Math.round(width / document.shape))
+          .background(Color.hex("#ffffff"))
+          .shadow(Color.hex("#000000").withOpacity(0.3), 3, 3, 0)
+          .opacity(isLeftOut ? 0.35 : 1)
+          .child(document.picture(index, width)),
+      ]);
+    }),
+  );
+  const step = (by: number, icon: "px-chevron-left" | "px-chevron-right", label: string) =>
+    new Button()
+      .look("tool")
+      .child(new Icon(icon))
+      .tooltip(label)
+      .ariaLabel(label)
+      .bindEnabled(
+        computed(() => {
+          const to = at.get() + by;
+          return to >= 0 && to < (count.get() ?? 0);
+        }),
+      )
+      .onClick(() => {
+        at.set(at.get() + by);
+      });
+  const preview = new Box()
+    .flexCol()
+    .items("center")
+    .gap(6)
+    .flexNone()
+    .child(desk)
+    .child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .child(step(-1, "px-chevron-left", "Previous page"))
+        .child(
+          new Text()
+            .size(14)
+            .role("status")
+            .bindText(
+              computed(() =>
+                count.get() === null
+                  ? " "
+                  : `Page ${String(at.get() + 1)} of ${String(count.get())}`,
+              ),
+            ),
+        )
+        .child(step(1, "px-chevron-right", "Next page")),
+    );
+
+  const row = (label: string, ...controls: Widget[]) =>
+    new FormRow(label, controls, { labelWidth: 84, gap: 10, labelAlign: "left" });
+  const which = new Select()
+    .grow()
+    .minW(0)
+    .ariaLabel("Printer")
+    .bindEntries(
+      computed(() => [
+        ...printers.get().map((each) => ({ value: each.id, label: each.label })),
+        { value: PDF, label: "Save as PDF…" },
+        { value: ADD, label: "Add or change printers…" },
+      ]),
+    )
+    .bindValue(picked)
+    .onChange((id) => {
+      if (id !== ADD) {
+        picked.set(id);
+        return;
+      }
+      which.value(picked.get());
+      void dispatchUrl("chooser:printers");
+    });
+  const says = computed(() => {
+    if (picked.get() === PDF) return "A file, with the text kept as text.";
+    return printer.get()?.state === "printing" ? "It prints something else first." : "Ready.";
+  });
+  const trouble = computed(() => {
+    if (picked.get() === PDF) return null;
+    const now = printer.get();
+    return now ? now.trouble : "It is no longer there.";
+  });
+  const typed = new Input()
+    .grow()
+    .minW(0)
+    .placeholder("All, or some: 1-3, 5")
+    .ariaLabel("Pages")
+    .onInput((text) => {
+      ranges.set(text);
+    });
+  const form = new Box()
+    .flexCol()
+    .gap(9)
+    .w(330)
+    .child(row("Printer", which))
+    .child(
+      new Text()
+        .size(14)
+        .mL(94)
+        .mT(-4)
+        .role("status")
+        .bindText(computed(() => trouble.get() ?? says.get()))
+        .bindForeground(computed(() => (trouble.get() === null ? fg(0.65) : danger()))),
+    )
+    .child(
+      row(
+        "Copies",
+        new Input()
+          .type("number")
+          .w(64)
+          .flexNone()
+          .ariaLabel("Copies")
+          .value(String(copies.get()))
+          .onInput((text) => {
+            copies.set(Math.min(99, Math.max(1, Math.trunc(Number(text)) || 1)));
+          }),
+      ).bindVisible(computed(() => picked.get() !== PDF)),
+    )
+    .child(row("Pages", typed))
+    .child(
+      row(
+        "Paper",
+        new Select()
+          .grow()
+          .minW(0)
+          .ariaLabel("Paper")
+          .bindEntries(
+            computed(() => papers.get().map((each) => ({ value: each.id, label: each.label }))),
+          )
+          .bindValue(paper)
+          .onChange((id) => {
+            wantedPaper.set(id);
+          }),
+      ),
+    )
+    .child(
+      row(
+        "Direction",
+        new Select()
+          .grow()
+          .minW(0)
+          .ariaLabel("Direction")
+          .entries([
+            { value: "portrait", label: "Upright" },
+            { value: "landscape", label: "Sideways" },
+          ])
+          .bindValue(orientation)
+          .onChange((value) => {
+            orientation.set(value === "landscape" ? "landscape" : "portrait");
+          }),
+      ),
+    )
+    .child(
+      row(
+        "Both sides",
+        new Select()
+          .grow()
+          .minW(0)
+          .ariaLabel("Both sides")
+          .entries([
+            { value: "off", label: "No" },
+            { value: "book", label: "Turned like a book" },
+            { value: "calendar", label: "Turned like a calendar" },
+          ])
+          .bindValue(bothSides)
+          .onChange((value) => {
+            bothSides.set(value === "book" || value === "calendar" ? value : "off");
+          }),
+      ).bindVisible(computed(() => printer.get()?.printsBothSides === true)),
+    )
+    .child(
+      new Checkbox("In color")
+        .mL(94)
+        .bindChecked(color)
+        .onChange((on) => {
+          color.set(on);
+        })
+        .bindVisible(computed(() => printer.get()?.printsColor === true)),
+    );
+  if (layOut) body.child(preview);
+  body.child(form);
+
+  const dialog = customDialog({
+    title: "Print",
+    body,
+    okLabel: "Print",
+    initialFocus: which,
+    ...(options.parent ? { parent: options.parent } : {}),
+  });
+  body.own(
+    effect(() => {
+      const isThere = picked.get() === PDF || printer.get() !== null;
+      dialog.setPrimaryEnabled(
+        isThere &&
+          (!ranges.get().trim() || chosen.get() !== null) &&
+          (!layOut || pages.get() !== null),
+      );
+    }),
+  );
+  if ((await dialog.result()) !== true) return null;
+  const now = printer.get();
+  return {
+    printer: now?.id ?? null,
+    copies: now ? copies.get() : 1,
+    pages: chosen.get(),
+    paper: paper.get(),
+    orientation: orientation.get(),
+    bothSides: now?.printsBothSides ? bothSides.get() : "off",
+    color: !now || (now.printsColor && color.get()),
+  };
+}

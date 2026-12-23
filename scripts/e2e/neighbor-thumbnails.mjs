@@ -320,6 +320,24 @@ try {
   check("looking a file up fetches nothing", words.size === 7 && words.fetched === 0, words);
   check("a text file is its words", words.body === "Milk é" && words.text === "Milk é", words);
 
+  // A page of theirs is served to Surf, and Preview says how a note begins.
+  await ann.evaluate(async () => {
+    const { write } = await import("/sdk/system/files.ts");
+    const body = "<!doctype html><p>Ann's page";
+    await write("/Home/Shared/hers.html", { type: "webpage", body });
+  });
+  const page = await bob.evaluate(async (path) => {
+    const { serveLocalFileRequest } = await import("/sdk/system/web/internal/local-gateway.ts");
+    const { status, body } = await serveLocalFileRequest({ path, method: "GET" });
+    return [status, body];
+  }, `${folder}/hers.html`);
+  check("a neighbor's page is served", page.join() === "200,<!doctype html><p>Ann's page", page);
+  await bob.getByText("Shopping", { exact: true }).first().click();
+  const begins = bob.getByText(/Shopping\s+Milk\s+Bread/).first();
+  const previewed = await until(() => begins.isVisible(), 10);
+  check("Preview says how a neighbor's note begins", previewed);
+  if (shots) await bob.screenshot({ path: path.join(shots, "neighbor-thumbnails-preview.png") });
+
   // Copied here, both are what they were there.
   await share("reading.pdf", "/documents/welcome.pdf");
   const brought = await bob.evaluate(async (folder) => {

@@ -16,13 +16,24 @@ const run: UpdateRun = {
 };
 
 test("there is an icon only while an update waits or goes on", () => {
-  expect(updatesLook({ waiting: [], run: null })).toBeNull();
-  expect(updatesLook({ waiting: [], run: { ...run, outcome: "done" } })).toBeNull();
-  expect(updatesLook({ waiting: [one], run: null })?.label).toBe("1 update waits");
-  expect(updatesLook({ waiting: [one], run })?.label).toBe("Updating…");
+  expect(updatesLook({ checkError: "", waiting: [], run: null })).toBeNull();
+  expect(updatesLook({ checkError: "", waiting: [], run: { ...run, outcome: "done" } })).toBeNull();
+  expect(updatesLook({ checkError: "", waiting: [one], run: null })?.label).toBe("1 update waits");
+  expect(updatesLook({ checkError: "", waiting: [one], run })?.label).toBe("Updating…");
 });
 
 test("a question wants the user's attention", () => {
   const question = { id: 1, text: "Remove it?", kind: "yes-no", preset: "n" } as const;
-  expect(updatesLook({ waiting: [one], run: { ...run, question } })?.attention).toBe(true);
+  expect(
+    updatesLook({ checkError: "", waiting: [one], run: { ...run, question } })?.attention,
+  ).toBe(true);
+});
+
+test("that pacman takes no key any more is said, a server that does not answer is not", () => {
+  const look = (checkError: string) =>
+    updatesLook({ waiting: [one], run: null, checkError })?.label;
+  expect(look(`yore: signature from "A <a@b>" is unknown trust`)).toBe("Updates have stopped");
+  expect(look("failed retrieving file 'yore.db' from yore.computer : Could not resolve host")).toBe(
+    "1 update waits",
+  );
 });

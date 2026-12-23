@@ -1,6 +1,6 @@
 // What the window says of each state.
 import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
-import { PROCEED } from "../../../../sdk/platform/native/linux/pacman.ts";
+import { PROCEED, signatureRefused } from "../../../../sdk/platform/native/linux/pacman.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 
 const MINUTE = 60_000;
@@ -113,9 +113,11 @@ export function notShown(
 /** What went wrong in pacman's words, with what they mean for the user where
  *  that is not plain. */
 export function explained(error: string): string {
-  return /required by yore-desktop$/m.test(error)
-    ? `${error}\n\nYore was built with the version of it that is here. All of the update waits until there is a Yore for the new one.`
-    : error;
+  if (/required by yore-desktop$/m.test(error))
+    return `${error}\n\nYore was built with the version of it that is here. All of the update waits until there is a Yore for the new one.`;
+  if (signatureRefused(error, "yore"))
+    return `${error}\n\nThis computer does not know the key that Yore is signed with now, or takes it no more. Until that is put right it updates nothing, neither Yore nor anything else. The package yore-repository brings the key: install it anew by hand, as the first time, and compare its fingerprint. Without Yore's entry in /etc/pacman.conf, everything else is updated meanwhile.`;
+  return error;
 }
 
 /** How full the bar is, out of 1; null while there is no telling. */

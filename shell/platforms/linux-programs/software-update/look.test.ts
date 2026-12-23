@@ -87,6 +87,13 @@ test("an update that a library of Yore's holds back says what it waits for", () 
   expect(explained(breaks.replace("yore-desktop", "mpv"))).not.toContain("Yore");
 });
 
+test("a key of Yore's that is not taken any more says what stops, and what helps", () => {
+  const unknown = `yore: key "8314F0E7902C627065D6EEA2B23EEF03BD96E899" is unknown`;
+  const all = "failed to synchronize all databases (invalid or corrupted database (PGP signature))";
+  expect(explained(`${unknown}\n${all}`)).toContain("yore-repository");
+  expect(explained(`${unknown.replace("yore", "extra")}\n${all}`)).not.toContain("yore-repository");
+});
+
 test("the end of a run says what was changed, and what was not", () => {
   const detail = (changes: Partial<UpdateRun>) =>
     updateLook(state({ run: run(changes) }), false, NOW).detail;

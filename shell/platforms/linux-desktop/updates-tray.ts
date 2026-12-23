@@ -1,5 +1,6 @@
 // The desktop's word on updates: a tray icon while any wait, and a notice
 // once something must start again for one to be in use.
+import { signatureRefused } from "../../../sdk/platform/native/linux/pacman.ts";
 import { errorText } from "../../../sdk/std/errors.ts";
 import type {
   SystemUpdatesHost,
@@ -15,11 +16,17 @@ const RESTART = "Restart Yore to finish";
 export function updatesLook({
   waiting,
   run,
-}: Pick<SystemUpdatesState, "waiting" | "run">): { label: string; attention: boolean } | null {
+  checkError,
+}: Pick<SystemUpdatesState, "waiting" | "run" | "checkError">): {
+  label: string;
+  attention: boolean;
+} | null {
   if (run?.outcome === null)
     return run.question
       ? { label: "The update needs an answer", attention: true }
       : { label: "Updating…", attention: false };
+  // No server that is back tomorrow: it stays so until somebody looks at it.
+  if (signatureRefused(checkError)) return { label: "Updates have stopped", attention: true };
   const count = waiting.length;
   if (!count) return null;
   return {

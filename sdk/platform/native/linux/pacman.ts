@@ -220,5 +220,21 @@ export function wasShown(packages: readonly string[], shown: readonly PackageCha
   return packages.length > 0 && packages.every((each) => known.has(each));
 }
 
+/** Whether pacman takes what a repository says no more, by its words: a key that
+ *  is not known, has ended or was revoked, a signature that is gone. Nothing is
+ *  updated until somebody does something about it, unlike when a server cannot
+ *  be reached. `repository` is only that one; any without it. */
+export function signatureRefused(error: string, repository?: string): boolean {
+  return error.split("\n").some((line) => {
+    const [, name] =
+      /(?:^|: )([\w@.+-]+): (?:key ".*" is |signature from ".*" is |missing required signature)/.exec(
+        line,
+      ) ??
+      /failed retrieving file '(.+)\.db\.sig' .*returned error: 4/.exec(line) ??
+      [];
+    return name !== undefined && (repository === undefined || name === repository);
+  });
+}
+
 /** pacman's last question before it changes anything. */
 export const PROCEED = /^Proceed with (installation|download)\?$/;

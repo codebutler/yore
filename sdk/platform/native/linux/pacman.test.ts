@@ -1,7 +1,7 @@
 // The texts are pacman 7.1.0's own, recorded from a repository of made-up
 // packages with its input held open.
 import { expect, test } from "bun:test";
-import { followPacman, readChanges, wasShown } from "./pacman.ts";
+import { followPacman, readChanges, signatureRefused, wasShown } from "./pacman.ts";
 
 const BEFORE = `:: Synchronizing package databases...
  yore downloading...
@@ -194,4 +194,20 @@ test("only what the user was shown goes on without asking", () => {
   expect(wasShown(["a-3-1", "b-1-1"], shown)).toBe(false);
   expect(wasShown(["a-2-1", "old-1-1 [removal]"], shown)).toBe(false);
   expect(wasShown([], shown)).toBe(false);
+});
+
+test("a signature that is not taken is told from a server that cannot be reached", () => {
+  const all =
+    "\nfailed to synchronize all databases (invalid or corrupted database (PGP signature))";
+  for (const refused of [
+    `yore: key "8314F0E7902C627065D6EEA2B23EEF03BD96E899" is unknown\nkeyring is not writable`,
+    `error: yore: signature from "Test Key <test@example.invalid>" is unknown trust`,
+    `yore: signature from "Test Key <test@example.invalid>" is invalid`,
+  ]) {
+    expect(signatureRefused(refused + all, "yore")).toBe(true);
+    expect(signatureRefused(refused + all, "core")).toBe(false);
+  }
+  const from = "failed retrieving file 'yore.db.sig' from yore.computer : ";
+  expect(signatureRefused(`${from}The requested URL returned error: 404`, "yore")).toBe(true);
+  expect(signatureRefused(`${from}Could not resolve host: yore.computer`)).toBe(false);
 });

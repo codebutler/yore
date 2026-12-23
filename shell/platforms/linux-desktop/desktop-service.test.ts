@@ -41,6 +41,10 @@ async function desktop(focused: number) {
       },
     },
     { lock: () => {}, playSaver: () => false },
+    {
+      claim: (secret) => secret === "said on the line",
+      trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),
+    },
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(
@@ -93,4 +97,11 @@ test("only the program the user is in has its copy forgotten, and not after hour
   expect(await it.call("ForgetCopied", 7, 45)).toEqual([true]);
   await it.call("ForgetCopied", 7, 86_400);
   expect(it.forgotten).toEqual([45_000, 600_000]);
+});
+
+test("only YoreNet's own process may say it is the one at the visit's line", async () => {
+  const it = await desktop(7);
+  expect(await it.call("ClaimVisit", 5, "said on the line")).toEqual([true]);
+  expect(await it.call("ClaimVisit", 5, "made up")).toEqual([false]);
+  expect(await it.call("ClaimVisit", 7, "said on the line")).toEqual([false]);
 });

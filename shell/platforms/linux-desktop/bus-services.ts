@@ -22,7 +22,7 @@ import {
   followLoginSession,
   type LoginSession,
 } from "../../../sdk/platform/native/linux/login-session.ts";
-import { serveDesktop, type DesktopScreen } from "./desktop-service.ts";
+import { serveDesktop, type DesktopScreen, type DesktopVisits } from "./desktop-service.ts";
 import { createMediaKeys, PLAY_KEYS } from "./media-keys.ts";
 import { serveScreenSaver, type StayAwake } from "./stay-awake.ts";
 import type { ScreenLock } from "./lock.ts";
@@ -92,6 +92,7 @@ export interface BusServicesOptions {
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake">;
   readonly screen: DesktopScreen & StayAwake;
+  readonly visits: DesktopVisits;
   /** Keeps those who look from another computer out of a question. */
   keepPrivate(): () => void;
   /** Where the user's programs keep their data. */
@@ -151,7 +152,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       });
   };
 
-  start("desktop", session, (bus) => serveDesktop(bus, options.focus, options.screen));
+  start("desktop", session, (bus) =>
+    serveDesktop(bus, options.focus, options.screen, options.visits),
+  );
   start("notifications", session, (bus) =>
     serveNotifications(bus, { activationToken: () => options.activationToken() }),
   );

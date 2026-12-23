@@ -126,6 +126,11 @@ import {
   type CaptureWindow,
 } from "../../../shell/platforms/linux-desktop/capture.ts";
 import { createRemoteInput } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import {
+  openVisitPort,
+  type VisitPort,
+} from "../../../shell/platforms/linux-desktop/visit-port.ts";
+import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
@@ -578,14 +583,16 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             unfollowSaver();
           });
-          // Nobody visits yet: YoreNet's process is not connected to it.
+          let visits: VisitPort | null = null;
           const visitor = createRemoteInput({
             gate,
             area: primaryScreen,
             wake: () => {
               surface.wake();
             },
-            ended() {},
+            ended() {
+              visits?.ended();
+            },
           });
           releases.push(() => {
             visitor.dispose();
@@ -823,17 +830,30 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             place: () => win.rect(),
             open: () => win.lifecycle === "mounted",
           });
+          const pixels = createScreenPixels({
+            kit: native.kit,
+            renderer: surface.desktop.renderer,
+            scale: () => surface.geometry().geometry.scale,
+            onFrame: (listener) => surface.onFrame(listener),
+            drawFrame: () => {
+              surface.drawFrame();
+            },
+            pointer: () => surface.pointer(),
+          });
+          const port = await openVisitPort({
+            path: visitSocket(runtime),
+            gate,
+            remote: visitor,
+            pixels,
+            area: primaryScreen,
+            onFrame: (listener) => surface.onFrame(listener),
+          });
+          visits = port;
+          releases.push(() => {
+            port.dispose();
+          });
           const capture = createCapture({
-            pixels: createScreenPixels({
-              kit: native.kit,
-              renderer: surface.desktop.renderer,
-              scale: () => surface.geometry().geometry.scale,
-              onFrame: (listener) => surface.onFrame(listener),
-              drawFrame: () => {
-                surface.drawFrame();
-              },
-              pointer: () => surface.pointer(),
-            }),
+            pixels,
             folder: join(folders.user.pictures, "Screenshots"),
             screens: () =>
               options.display
@@ -911,6 +931,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
+            visits: port,
             keepPrivate: () => gate.keepPrivate(),
             dataFolder: folders.data,
             keyring: {

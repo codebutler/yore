@@ -6,7 +6,7 @@ import {
   DESKTOP_PATH,
   senderPid,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
-
+import { isYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import {
   dockAlign,
   dockSide,
@@ -67,10 +67,19 @@ export interface DesktopScreen {
   playSaver(id: string, preview: boolean): boolean;
 }
 
+/** The line `yore-netd` has a visitor's picture and input over. */
+export interface DesktopVisits {
+  /** Whoever said `secret` on it is known now; false when nobody did. */
+  claim(secret: string): boolean;
+  /** Whether a caller is `yore-netd` (tests run none). */
+  readonly trusts?: typeof isYoreNet;
+}
+
 export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
+  visits: DesktopVisits,
 ): Promise<() => void> {
   const stop = bus.serve(DESKTOP_PATH, [
     {
@@ -116,6 +125,14 @@ export async function serveDesktop(
                 },
               );
             return undefined;
+          },
+        },
+        ClaimVisit: {
+          in: "s",
+          out: "b",
+          async call([secret], { sender }) {
+            const trusted = await (visits.trusts ?? isYoreNet)(bus, sender);
+            return [trusted && visits.claim(text(secret))];
           },
         },
         ForgetCopied: {

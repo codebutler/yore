@@ -46,13 +46,17 @@ const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worke
 
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
+/** What a new home folder is given (shell/system-defaults.ts). */
+const HOME = ["music", "documents", "roms", "apps/wrench/samples"];
 
 function contentFiles(): string[] {
-  return CONTENT.filter((folder) => existsSync(join(repository, folder))).flatMap((folder) =>
-    readdirSync(join(repository, folder), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
-      .map((entry) => relative(repository, join(entry.parentPath, entry.name))),
-  );
+  return [...CONTENT, ...HOME]
+    .filter((folder) => existsSync(join(repository, folder)))
+    .flatMap((folder) =>
+      readdirSync(join(repository, folder), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
+        .map((entry) => relative(repository, join(entry.parentPath, entry.name))),
+    );
 }
 
 /** YoreNet's process: one module, and no app, window or renderer in it. */

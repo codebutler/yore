@@ -527,8 +527,10 @@ computer starts: with `--away` it is known by its name, but has no neighbors' fo
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
 it. All other services of the user stay as well, which is systemd's way (Settings says
 so); `yore-session` ends the keyring, which would stay open in memory, however the
-login ends. A home folder that is locked until the user logs in has nothing to serve
-before. `yore-netd` itself asks logind whether the user is there, at its start and from
+login ends. Of two logins of one user, the last to end does that. A home folder that is
+locked until the user logs in has nothing to serve before.
+
+`yore-netd` itself asks logind whether the user is there, at its start and from
 then on (`user-presence.ts`, `dutyOf` in `linux-netd/daemon.ts`): the bus may start it
 for whoever asks, and a login that was killed ends no service where the services stay.
 Whoever has a session at a seat of the computer is there; a login over SSH is not, as

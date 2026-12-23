@@ -23,6 +23,7 @@ function session(
   statuses: readonly number[],
   own: Readonly<Record<string, string>> = {},
   before = "",
+  beside = false,
 ) {
   const home = mkdtempSync(join(tmpdir(), "yore-login-"));
   made.push(home);
@@ -34,6 +35,8 @@ function session(
     `#!/bin/sh
 echo >> "${runs}"
 echo "$XKB_DEFAULT_LAYOUT/$XKB_DEFAULT_VARIANT" > "${home}/keyboard"
+# With it, what outlives the login would count as one.
+! (: >&9) 2>/dev/null || echo "The desktop has number 9" >> "${home}/systemd/asked"
 set -- ${statuses.join(" ")}
 n=$(($(wc -l < "${runs}")))
 # One that is started without end is a failure of this test's.
@@ -59,12 +62,22 @@ exit "$1"
   }
   // The user's systemd, which writes down what it is asked.
   mkdirSync(join(home, "systemd"));
+  writeFileSync(join(home, "systemd/asked"), "");
   program("systemctl", `echo "$*" >> "${home}/systemd/asked"`);
   const manager = Bun.listen({
     unix: join(home, "systemd/private"),
     socket: { data() {} },
   });
-  const { status, stdout } = spawnSync("sh", [join(import.meta.dir, "session/yore-session")], {
+  const script = join(import.meta.dir, "session/yore-session");
+  const second = `held="$XDG_RUNTIME_DIR/yore/sessions"
+mkdir -p "\${held%/*}"
+flock -s -F "$held" sleep 60 &
+while flock -n -x "$held" true; do sleep 0.1; done
+sh "$1"
+status=$?
+kill $!
+exit $status`;
+  const { status, stdout } = spawnSync("sh", beside ? ["-c", second, "sh", script] : [script], {
     timeout: 20_000,
     env: {
       HOME: home,
@@ -79,7 +92,7 @@ exit "$1"
   });
   manager.stop(true);
   return {
-    asked: readFileSync(join(home, "systemd/asked"), "utf8").trim().split("\n"),
+    asked: readFileSync(join(home, "systemd/asked"), "utf8").split("\n").filter(Boolean),
     desktops: readFileSync(runs, "utf8").length,
     status,
     stdout,
@@ -244,3 +257,14 @@ test("a login that ends with a fault ends what it began too, and the keyring", (
       expect.stringContaining("--user unset-environment WAYLAND_DISPLAY"),
     ]);
 }, 90_000);
+
+// macOS has no `flock`.
+test.skipIf(!Bun.which("flock"))(
+  "one that fails beside another of the user's leaves them their services",
+  () => {
+    const { asked, status } = session([END_STATUS.fault], {}, "", true);
+    expect(status).toBe(1);
+    expect(asked).toEqual([]);
+  },
+  90_000,
+);

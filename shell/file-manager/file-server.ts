@@ -36,9 +36,9 @@ const isWanted = (error: unknown) => error instanceof YoreError && error.code ==
 /** What a failure says, with a full stop. */
 const sentence = (error: unknown) => `${errorText(error)}.`.replace(/([.!?])\.$/, "$1");
 
-/** Asks who to be on `host`; null when it is called off. */
+/** Asks who to be on a server; null when it is called off. */
 async function askLogin(
-  host: string,
+  { host, kind }: Pick<ServerAddress, "host" | "kind">,
   user: string,
   refused: boolean,
   parent: DialogParent,
@@ -67,6 +67,17 @@ async function askLogin(
         .child(password),
     )
     .child(remember);
+  if (kind === "dav")
+    body.child(
+      new Notice()
+        .padX(8)
+        .padY(6)
+        .child(
+          new Text(
+            "This connection is not encrypted. Others on the way can read the password and the files. If the server has it, use https:// instead.",
+          ).style("inline"),
+        ),
+    );
   if (refused)
     body.child(new Text("The name or the password was not taken.").foreground(dangerColor()));
   const dialog = customDialog({
@@ -227,7 +238,7 @@ export async function openFileServer(
           continue;
         }
         if (!isWanted(error)) throw error;
-        const typed = await askLogin(host, name, wasAsked, parent);
+        const typed = await askLogin(address, name, wasAsked, parent);
         if (!typed) return null;
         wasAsked = true;
         name = typed.user;

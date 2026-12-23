@@ -140,9 +140,12 @@ while :; do
 done
 if command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
   systemctl --user stop yore-session.target 2>/dev/null
-  # Sync and the web site go on, where the user has it so.
-  ! systemctl --user -q is-enabled yore-netd-away.service 2>/dev/null ||
+  # Sync and the web site go on, where the user has it so. Then all of the user's
+  # services do, and an open keyring must not: the next login starts it again.
+  if systemctl --user -q is-enabled yore-netd-away.service 2>/dev/null; then
+    systemctl --user stop oo7-daemon.service gnome-keyring-daemon.service 2>/dev/null
     systemctl --user --no-block start yore-netd-away.service 2>/dev/null
+  fi
   systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
 fi
 exit 0

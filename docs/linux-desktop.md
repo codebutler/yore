@@ -523,7 +523,8 @@ on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user'
 (`loginctl enable-linger`) and runs it as `yore-netd-away.service`, also from when the
 computer starts: with `--away` it is known by its name, but has no neighbors' folders,
 shares no file, and gives nobody the desktop or a shell. The next login takes over from
-it. A home folder that is locked until the user logs in has nothing to serve before.
+it. All other services of the user stay as well, which is systemd's way (Settings says
+so); `yore-session` ends the keyring, which would stay open in memory. A home folder that is locked until the user logs in has nothing to serve before.
 (`sdk/platform/native/linux/yorenet-away.ts`)
 
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its

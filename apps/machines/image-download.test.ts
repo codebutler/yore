@@ -91,3 +91,16 @@ test("an image that was cut off goes on from the last whole part", async () => {
   expect(new Uint8Array(await readFile(file))).toEqual(IMAGE);
   expect((await getInstalledImage(asset.url))?.size).toBe(SIZE);
 });
+
+test("an image of the same address but another size starts from its beginning", async () => {
+  host().restore();
+  const old = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(new Response(new Uint8Array(CHUNK).fill(255)))) as unknown as typeof fetch);
+  await downloadImage({ ...asset, size: 10 * CHUNK });
+  old.mockRestore();
+  const { asked } = host();
+  await downloadImage(asset);
+  expect(Math.min(...asked)).toBe(0);
+  const file = join(machinesDir(), imageStoreId(asset.url), IMAGE_FILE);
+  expect(new Uint8Array(await readFile(file))).toEqual(IMAGE);
+});

@@ -338,12 +338,15 @@ export async function downloadImage(
   await mkdirp(v, dir);
 
   let manifest = await readManifest(v, dir);
+  // What is there of another image is not this one's beginning.
+  let startOver = false;
   if (
     !manifest ||
     manifest.url !== asset.url ||
     manifest.size !== asset.size ||
     manifest.chunkSize !== asset.chunkSize
   ) {
+    startOver = manifest !== null;
     manifest = {
       url: asset.url,
       size: asset.size,
@@ -368,6 +371,7 @@ export async function downloadImage(
     mime: "application/octet-stream",
   });
   try {
+    if (startOver) await writer.truncate(0);
     // Align to a part boundary so resume never starts mid-part.
     const aligned = Math.floor(writer.size / asset.chunkSize) * asset.chunkSize;
     if (writer.size !== aligned) await writer.truncate(aligned);

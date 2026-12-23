@@ -6,6 +6,9 @@
 // inside the stack (shell-server, guest-ctl, the 9P server, the kernel's WASI
 // net backend) keep importing sdk/system/vnet/internal directly: a service
 // does not depend on a library above it. Wren's Socket is generated from it.
+// Where the host has sockets of its own (the Linux apps), a program gets
+// those, and is asked before it reaches anything that is not on the Internet
+// (`local-network`): the user's own services trust whoever is this close.
 
 /**
  * TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
@@ -34,7 +37,9 @@
  * @wren-service
  */
 
+import { socketHost, type HostDatagram } from "../platform/sockets.ts";
 import { programSpec, type Program } from "../system/program/internal/program.ts";
+import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { checkMayUseNetwork } from "../system/scripting/internal/program-network.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
 import type { Opener } from "../system/vnet/internal/reach.ts";
@@ -230,16 +235,20 @@ export class Listener {
   private constructor(port: number, options: ListenOptions) {
     this.#port = port;
     this.#signal = options.signal;
-    const { unregister } = registerService({
-      port,
-      label: options.label ?? "",
-      service: "program",
-      onConnection: (conn) => {
-        const connection = makeConnection(adaptByteStream(conn), this.#signal);
-        for (const fn of this.#onConnection) fn({ connection });
-      },
-    });
-    this.#unregister = unregister;
+    const accept = (socket: HostSocket) => {
+      const connection = makeConnection(socket, this.#signal);
+      for (const fn of this.#onConnection) fn({ connection });
+    };
+    this.#unregister =
+      socketHost()?.listen(port, accept) ??
+      registerService({
+        port,
+        label: options.label ?? "",
+        service: "program",
+        onConnection: (conn) => {
+          accept(adaptByteStream(conn));
+        },
+      }).unregister;
     closeWith(options.signal, () => {
       this.close();
     });
@@ -299,16 +308,18 @@ export class UdpListener {
 
   private constructor(port: number, options: ListenOptions) {
     this.#port = port;
-    const { unregister } = registerUdpService({
-      port,
-      label: options.label ?? "",
-      service: "program",
-      onDatagram: (d: UdpServiceDatagram) => {
-        this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
-        for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
-      },
-    });
-    this.#unregister = unregister;
+    const hear = (d: HostDatagram | UdpServiceDatagram) => {
+      this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
+      for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
+    };
+    this.#unregister =
+      socketHost()?.listenUdp(port, hear) ??
+      registerUdpService({
+        port,
+        label: options.label ?? "",
+        service: "program",
+        onDatagram: hear,
+      }).unregister;
     closeWith(options.signal, () => {
       this.close();
     });
@@ -364,7 +375,9 @@ export class UdpListener {
  * Connects to `host` (a name or an address) on TCP `port`.
  *
  * Fails when the network is down, the name does not resolve or nothing
- * answers in time.
+ * answers in time. Where Yore runs on a computer of its own, a program is
+ * asked once before it reaches this computer's programs or the devices on
+ * its network.
  *
  * @wren-int port
  */
@@ -374,8 +387,11 @@ export async function connect(
   options: SocketOptions = {},
 ): Promise<Connection> {
   await checkMayUseNetwork(options.program);
-  const { hostConnect } = await stack();
-  return makeConnection(await hostConnect(host, port, openerFor(options.program)), options.signal);
+  const own = socketHost();
+  const socket = own
+    ? await own.connect(host, port, () => checkProgramMay(options.program, "local-network"))
+    : await (await stack()).hostConnect(host, port, openerFor(options.program));
+  return makeConnection(socket, options.signal);
 }
 
 /**
@@ -389,11 +405,11 @@ export async function connectUdp(
   options: SocketOptions = {},
 ): Promise<Connection> {
   await checkMayUseNetwork(options.program);
-  const { hostUdpConnect } = await stack();
-  return makeConnection(
-    await hostUdpConnect(host, port, openerFor(options.program)),
-    options.signal,
-  );
+  const own = socketHost();
+  const socket = own
+    ? await own.connectUdp(host, port, () => checkProgramMay(options.program, "local-network"))
+    : await (await stack()).hostUdpConnect(host, port, openerFor(options.program));
+  return makeConnection(socket, options.signal);
 }
 
 /**

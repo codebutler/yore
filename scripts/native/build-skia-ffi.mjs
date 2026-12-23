@@ -66,6 +66,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "src/macos/accessibility_tree.rs",
     "src/skia/mod.rs",
     "src/skia/sdl.rs",
+    "src/skia/sdl_clipboard.rs",
     "src/skia/gpu_time.rs",
     "src/skia/camera.rs",
     "src/skia/paragraph_jobs.rs",

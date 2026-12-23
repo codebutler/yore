@@ -32,7 +32,8 @@ import {
   webAssemblyImage,
   writeAppPackage,
 } from "./build-app.ts";
-import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import { packagedWorkers } from "./module-workers.ts";
+import { packageRows, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
 import type { AppPackage } from "./package.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
@@ -116,7 +117,27 @@ test("a .wap package's entry binds its bindings source and the bindings its grap
   expect(reached.length).toBeGreaterThan(0);
   const source = await mainEntrySource(written, { bun: true });
   expect(source).toContain('import("./wren-bindings.ts")');
-  for (const row of reached) expect(source).toContain(row.binding);
+  for (const row of packageRows(reached, { kind: "wap", bun: true }))
+    expect(source).toContain(row.binding);
+  // Its program's modules are closed over: never the whole library beside.
+  expect(reached.some((row) => row.typescriptOnly)).toBe(true);
+  expect(source).not.toContain("services/wren.ts");
+}, 60_000);
+
+test("a TypeScript app that runs scripts has the whole Wren library, its files and its worker", async () => {
+  const out = join(folder, "scribe-entry");
+  await mkdir(out);
+  const written = await writeAppPackage("scribe", join(out, "package.ts"));
+  const rows = packageRows(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS), {
+    kind: written.kind,
+    bun: true,
+  });
+  const wren = rows.find((row) => row.binding.endsWith("services/wren.ts"));
+  expect(wren?.assets?.()).toContain("vendor/wren/wren.wasm");
+  expect(wren?.assets?.()).toContain("docs/wren/core/list.md");
+  expect(packagedWorkers(rows.map((row) => row.binding)).programs).toContain(
+    "scripts/native/scriptc/standalone/bun-desktop-wren-worker.ts",
+  );
 }, 60_000);
 
 test("a ScriptC Wrench entry hands its Wren workers to the launcher, which stops them before Skia", async () => {

@@ -2,6 +2,7 @@
 // not look" are never the same answer: only the first can be a deletion.
 
 import { list, readBlob, stat } from "../../files.ts";
+import { throughLink } from "../../files/links.ts";
 import { sha256Blob } from "./hash.ts";
 import type { DiskState } from "./merge.ts";
 import { joinRoot } from "./paths.ts";
@@ -11,6 +12,8 @@ import { MAX_FILE_BYTES } from "./protocol.ts";
 export type ProblemReason =
   /** It cannot be read. */
   | "unreadable"
+  /** It is a link, or behind one: what that leads to is not in the share. */
+  | "link"
   /** It is larger than sync takes. */
   | "large"
   /** It was deleted elsewhere, and the Trash did not take it. */
@@ -22,10 +25,16 @@ export type ProblemReason =
 
 export type Look = DiskState | { at: "unknown"; why: ProblemReason; error?: unknown };
 
+/** Whether a problem keeps what is there from being seen at all. */
+export const unseen = (why: ProblemReason): boolean => why === "unreadable" || why === "link";
+
 /** What is at `rel` now. A file is read whole for its hash. */
 export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   const path = joinRoot(localRoot, rel);
   try {
+    // With the folder itself gone no way leads into it: that is no link.
+    if ((await stat(localRoot)) && (await throughLink(path, localRoot)))
+      return { at: "unknown", why: "link" };
     const entry = await stat(path);
     if (!entry) return { at: "gone" };
     const mtime = Number(entry.modifiedAt) || Date.now();
@@ -90,8 +99,11 @@ export async function spelledHere(
 }
 
 /** Looks for paths in what their folders list, each folder listed once. A
- *  folder that cannot be listed says nothing of what is in it. */
-export function listedPaths(localRoot: string): (rel: string) => Promise<DiskState["at"] | null> {
+ *  folder that cannot be listed says nothing of what is in it, and a link that
+ *  leads nowhere just now is not listed, and is there. */
+export function listedPaths(
+  localRoot: string,
+): (rel: string) => Promise<DiskState["at"] | "link" | null> {
   const listing = listOnce();
   const namesIn = (dir: string) =>
     listing(dir).then(
@@ -103,7 +115,8 @@ export function listedPaths(localRoot: string): (rel: string) => Promise<DiskSta
     for (const name of rel.split("/")) {
       const names = await namesIn(dir);
       if (!names) return null;
-      if (!names.has(name.normalize("NFC"))) return "gone";
+      if (!names.has(name.normalize("NFC")))
+        return (await throughLink(joinRoot(localRoot, rel), localRoot)) ? "link" : "gone";
       dir += `/${name}`;
     }
     return "there";

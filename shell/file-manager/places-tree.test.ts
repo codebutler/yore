@@ -1,5 +1,5 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
-import { expect, test } from "bun:test";
+import { expect, test, beforeAll, afterAll } from "bun:test";
 import {
   bindFileSystem,
   type FileSystemHost,
@@ -7,6 +7,22 @@ import {
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import { createTreeStore, probesForChildren, type TreeNodeData } from "./places-tree.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
+import { bindStorageHost, type KeyValueStorage } from "../../sdk/platform/storage-host.ts";
+
+let unbindStorage = () => {};
+beforeAll(() => {
+  const local: KeyValueStorage = {
+    get: () => null,
+    set: () => {},
+    delete: () => {},
+    clear: () => {},
+    entries: () => [],
+  };
+  unbindStorage = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+});
+afterAll(() => {
+  unbindStorage();
+});
 
 // A tiny folder tree served with a delay per listing, so the store's boot
 // rebuild and an immediate setCurrentPath overlap the way they do when the

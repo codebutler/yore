@@ -2515,6 +2515,8 @@ last form closes.
   project stays in Home. Later edits to that project reach the app when you
   choose **Update**. **Uninstall** removes the installed copy and keeps the
   project.
+- On Yore for Linux the app is a program of its own in your Start menu, and in
+  any other desktop's. Wallpapers and screen savers cannot be made there.
 - In Filer, double-click the `.wap` to launch it. Right-click for **Launch
   App**, **Open With ▸ Wrench**, or **Open With ▸ Text** for its raw YAML.
 - Shared libraries are read from their Wrench files when the app starts

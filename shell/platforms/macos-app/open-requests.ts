@@ -5,13 +5,20 @@
 // session is ready, then open one at a time, in the order they came.
 
 export interface OpenRequest {
-  readonly kind: "file" | "url";
-  /** A file's absolute path, or the URL. */
+  readonly kind: "file" | "url" | "command";
+  /** A file's absolute path, the URL, or the command's program. */
   readonly value: string;
+  /** A command's arguments, and the folder it was given in. */
+  readonly args?: readonly string[];
+  readonly cwd?: string;
 }
 
 export function createOpenRequests(
-  open: { file(path: string): Promise<void>; url(url: string): Promise<void> },
+  open: {
+    file(path: string): Promise<void>;
+    url(url: string): Promise<void>;
+    command(command: readonly string[], cwd: string | undefined): Promise<void>;
+  },
   /** Hears an open that failed; the next still runs. */
   report: (error: unknown, request: OpenRequest) => void,
 ): {
@@ -42,7 +49,9 @@ export function createOpenRequests(
           const request = waiting.shift();
           if (!request) break;
           try {
-            await (request.kind === "file" ? open.file(request.value) : open.url(request.value));
+            if (request.kind === "file") await open.file(request.value);
+            else if (request.kind === "url") await open.url(request.value);
+            else await open.command([request.value, ...(request.args ?? [])], request.cwd);
           } catch (error) {
             report(error, request);
           }

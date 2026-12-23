@@ -299,7 +299,13 @@ describe("SmbNeighbors (Filer ▸ Neighbors source)", () => {
     });
     expect(dec.decode(guest.files.get("/Home/Public/New.txt")?._bytes)).toBe("written from filer");
 
-    await source.fs.move?.("10.0.2.100", "/Public/New.txt", "/Public/Moved.txt");
+    const moved = await source.fs
+      .move?.("10.0.2.100", "/Public/New.txt", "/Public/Welcome.txt", { overwrite: false })
+      .catch((error: unknown) => error);
+    expect(moved).toMatchObject({ code: "EEXIST" });
+    await source.fs.move?.("10.0.2.100", "/Public/New.txt", "/Public/Moved.txt", {
+      overwrite: false,
+    });
     expect(guest.files.has("/Home/Public/Moved.txt")).toBe(true);
 
     await source.fs.remove?.("10.0.2.100", "/Public/Moved.txt");
@@ -790,8 +796,8 @@ test("a name with a backslash is not sent: there it would be a file in a folder"
       () => fs.openReadSource?.(host, name),
       () => fs.write?.(host, name, { body: "x" }),
       () => fs.mkdir?.(host, name),
-      () => fs.move?.(host, name, "/Public/b"),
-      () => fs.move?.(host, "/Public/Welcome.txt", name),
+      () => fs.move?.(host, name, "/Public/b", { overwrite: false }),
+      () => fs.move?.(host, "/Public/Welcome.txt", name, { overwrite: false }),
       () => fs.remove?.(host, name),
     ];
     for (const act of acts) {

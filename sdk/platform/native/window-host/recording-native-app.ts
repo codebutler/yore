@@ -363,9 +363,10 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
   const os = {
     clipboard,
     focused,
-    // A popup menu takes the keyboard as it shows (SDL_WINDOW_POPUP_MENU).
+    // A popup menu takes the keyboard as it shows (SDL_WINDOW_POPUP_MENU),
+    // unless it was made not to.
     shown(fake: FakeOsWindow) {
-      if (fake.options.kind === "menu") focused(fake);
+      if (fake.options.kind === "menu" && fake.options.takesKeyboard !== false) focused(fake);
     },
     // ...and gives it back to its parent as it goes. A window's children
     // (popups, and windows parented with setParent) close with it, as SDL
@@ -426,7 +427,9 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     windows,
     handleOf,
     push,
-    /** The window the OS last made key, as a click on it would. */
+    /** The window that has the keyboard. */
+    key: () => key,
+    /** Makes `fake` the key window, as a click on it would. */
     focus(fake: FakeOsWindow) {
       focused(fake);
     },

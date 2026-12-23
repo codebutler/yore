@@ -573,7 +573,7 @@ export const Window = defineClass("Window", {
       {
         appearance: t.record(
           {
-            clientDecorated: t.optional(t.bool),
+            clientDecorated: t.optional(t.oneOf(t.literals(t.string, ["no-shadow"]), t.bool)),
             independentStack: t.optional(t.bool),
             detached: t.optional(t.bool),
             group: t.optional(t.string),
@@ -587,6 +587,12 @@ export const Window = defineClass("Window", {
               t.record(
                 { minWidth: t.num, minHeight: t.num, maxWidth: t.num, maxHeight: t.num },
                 "WindowContentSizeLimits",
+              ),
+            ),
+            inputMargins: t.optional(
+              t.record(
+                { left: t.num, top: t.num, right: t.num, bottom: t.num },
+                "WindowInputMargins",
               ),
             ),
           },

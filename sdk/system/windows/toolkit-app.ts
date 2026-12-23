@@ -238,6 +238,9 @@ export interface ToolkitAdHocWindowOpts {
   utility?: boolean;
   /** A tool window its maker will own (a dock panel's float). */
   toolWindow?: boolean;
+  /** What is behind the window shows where it draws nothing, when it is an
+   *  OS window of its own. */
+  seeThrough?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;

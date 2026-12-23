@@ -12,6 +12,7 @@ const {
   dlopen: runtimeDlopen,
   JSCallback: RuntimeCallback,
   toArrayBuffer: runtimeArrayBuffer,
+  suffix: sharedLibrarySuffix,
 } = runtimeFFI;
 const dlopen = runtimeDlopen as unknown as (
   path: string,
@@ -72,13 +73,14 @@ function bindingsFor(path: string): NativeSkiaBindings {
       };
     },
     loopWake: (call) => {
-      // Called by the runtime itself between its wait and its dispatch, on
-      // the JavaScript thread: a direct callback, not a threadsafe one.
+      // macOS: called by the runtime itself between its wait and its
+      // dispatch, on the JavaScript thread, so a direct callback. Linux: by
+      // the wait's own thread (yore-native's linux/wake.rs).
       const callback = new RuntimeCallback(
         () => {
           call();
         },
-        { args: [], returns: "void" },
+        { args: [], returns: "void", threadsafe: sharedLibrarySuffix === "so" },
       );
       return {
         install: () => library.symbols.ys_loop_install(callback.ptr),

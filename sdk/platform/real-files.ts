@@ -23,6 +23,14 @@ export interface RealStat {
    *  reliably; absent elsewhere. With `device` and `inode` it tells a file
    *  from a later one given the same inode number. */
   readonly createdAt?: number;
+  /** The symbolic link this was reached by, when `path` itself is one:
+   *  everything above says what it leads to. */
+  readonly link?: RealLink;
+}
+
+/** A symbolic link: where it leads (absolute), and the link's own inode. */
+export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt"> {
+  readonly target: string;
 }
 
 /** A file kept open. While it is held no other file can have its inode
@@ -61,6 +69,15 @@ export interface RealFileAttributes {
   list(path: string): Promise<string[]>;
 }
 
+/** How `RealFileOperations.move` moves. */
+export interface RealMoveOptions {
+  /** Replace the item that has the new name. */
+  readonly overwrite?: boolean;
+  /** Where the new name is on another volume, copy the item there, and then
+   *  remove it here. (Rejects with `EXDEV` otherwise.) */
+  readonly acrossVolumes?: boolean;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
@@ -71,9 +88,12 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
-  /** Up to `length` bytes from `offset`, without reading the rest: fewer at
-   *  the file's end. */
+  /** Up to `length` bytes from `offset`, without reading the rest: fewer only
+   *  at the file's end. */
   readAt(path: string, offset: number, length: number): Promise<Uint8Array>;
+  /** Where `path` leads with every symbolic link followed, or null when it
+   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
+  realPath?(path: string): Promise<string | null>;
   /** Replaces the file atomically: a temporary file in the same folder,
    *  renamed over it, with the original's permissions (and owner, where
    *  allowed). The file is usually a new inode afterwards. A symlink is
@@ -85,19 +105,29 @@ export interface RealFileOperations {
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
-  move(from: string, to: string): Promise<void>;
+  /** Gives the item at `from` the name `to`, in one step. Another item that
+   *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
+   *  new spelling of the item's own name is no other item. */
+  move(from: string, to: string, options?: RealMoveOptions): Promise<void>;
+  /** Copies the item at `from`, a folder with all that is in it, to a new item
+   *  at `to`: all of it, or nothing. A link is copied as a link: one that
+   *  leads somewhere in the folder leads there in the copy. */
   copy(from: string, to: string): Promise<void>;
-  /** Removes a file or an empty folder. */
+  /** Removes a file, a folder whose listing is empty, or a link (never what
+   *  it leads to). */
   remove(path: string): Promise<void>;
+  /** Makes a symbolic link at `path`; rejects with `EEXIST` over an item. */
+  link?(path: string, target: string): Promise<void>;
   /** Opens the regular file at `path` to hold it (see RealFileHold); null
    *  when it is not one or cannot be opened. */
   hold?(path: string): Promise<RealFileHold | null>;
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
+  /** `pathOfInode` finds only the files this process holds (Linux names an
+   *  open file's path, no other's), so an open document is held whatever its
+   *  volume records. */
+  readonly pathNeedsHold?: boolean;
   isWritable(path: string): Promise<boolean>;
-  /** Where `path` leads with every symbolic link followed, or null when it
-   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
-  realPath?(path: string): Promise<string | null>;
   /** The user's home folder. */
   homeDirectory(): string;
   /** Reports every changed path under `path` — recursively, or with
@@ -124,6 +154,11 @@ export function bindRealFileOperations(ops: RealFileOperations): () => void {
     active = false;
     if (current === ops) current = null;
   };
+}
+
+/** Whether the user's files are the computer's own, not Yore's in a browser. */
+export function hasRealFiles(): boolean {
+  return current !== null;
 }
 
 /** The bound real file operations. */

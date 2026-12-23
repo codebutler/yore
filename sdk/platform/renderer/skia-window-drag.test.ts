@@ -9,6 +9,7 @@ import { Slider } from "../../gui/internal/widgets/slider.ts";
 import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { windowSystem } from "../../gui/internal/window-system.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaPointerSample } from "./skia-renderer.ts";
@@ -377,6 +378,58 @@ test("two taps are a double-tap though each finger is a pointer of its own", () 
     // A mouse click after a tap starts a sequence of its own.
     tap(1, "mouse");
     expect(counts).toEqual([1, 2, 1]);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a press inside the content moves the window once that is asked for", () => {
+  const f = fixture(true);
+  const seen: string[] = [];
+  try {
+    windowSystem(f.root).onFrameEvent((event) => {
+      if (event.type.startsWith("drag")) seen.push(event.type);
+    });
+    const before = f.root.frame();
+    f.pointer();
+    f.pointer({ type: "move", x: 20 });
+    expect(seen).toEqual([]);
+    windowSystem(f.root).beginDrag(1, 10, 10);
+    f.pointer({ type: "move", x: 30, y: 15 });
+    expect(f.root.frame()).toMatchObject({ left: before.left + 20, top: before.top + 5 });
+    f.pointer({ type: "up", x: 30, y: 15, buttons: 0 });
+    expect(seen).toEqual(["drag-start", "drag-move", "drag-end"]);
+    // A pointer that is not down moves nothing.
+    windowSystem(f.root).beginDrag(1, 10, 10);
+    f.pointer({ type: "move", x: 50, buttons: 0 });
+    expect(seen).toHaveLength(3);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("a field has the focus again when the host's keyboard comes back", () => {
+  const f = fixture();
+  try {
+    const [first, second] = [new Button("one"), new Button("two")];
+    f.child.child(first).child(second);
+    f.root.flush();
+    first.focus();
+    expect(f.tree.focus).toBe(first.id);
+    f.renderer.observeHostBlur(f.tree);
+    expect(f.tree.focus).toBeNull();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBe(first.id);
+    // What took it meanwhile keeps it, and one that is gone gets nothing.
+    f.renderer.observeHostBlur(f.tree);
+    second.focus();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBe(second.id);
+    f.renderer.observeHostBlur(f.tree);
+    second.dispose();
+    f.root.flush();
+    f.renderer.observeHostFocus(f.tree);
+    expect(f.tree.focus).toBeNull();
   } finally {
     f.dispose();
   }

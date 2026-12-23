@@ -32,9 +32,15 @@
 // |                                 |   only)                               |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
+// | bindEditorWorkerFactories       | editor-workers (its run directions    |
+// |                                 |   come with every package's launcher) |
+// | bindGeneratedBindingsSource,    | wren (a TypeScript app that runs      |
+// |   wrenWorkers                   |   scripts; Bun builds only)           |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
+// | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
+// |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
 // | beginExternalDropImports        | none: external-files copies nothing   |
 // |                                 |   into the desktop's records          |
@@ -42,10 +48,12 @@
 // Only value imports count: a module named only in an `import type` is
 // erased, so it needs no binding.
 
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
+import { librarySourcePaths } from "../../../../sdk/wren/language/library.ts";
 import { repository } from "./build.ts";
 
 export interface ServiceBinding {
@@ -59,9 +67,47 @@ export interface ServiceBinding {
    *  own WebAssembly in a worker). A ScriptC build leaves it out, so its
    *  graph does not grow by code it could never run. */
   readonly bunOnly?: true;
+  /** Only a TypeScript app gets it: a Wrench package has its own. */
+  readonly typescriptOnly?: true;
+  /** Only the Linux build has it: something of Yore's own desktop, which an
+   *  app shares with it there. */
+  readonly linuxOnly?: true;
+  /** Files the binding reads by a path that no source names
+   *  (repo-relative). */
+  readonly assets?: () => readonly string[];
+}
+
+/** The rows a package of `kind` built by Bun or by ScriptC is given. */
+export function packageRows(
+  rows: readonly ServiceBinding[],
+  {
+    kind,
+    bun,
+    linux = false,
+  }: { readonly kind: "manifest" | "wap"; readonly bun: boolean; readonly linux?: boolean },
+): ServiceBinding[] {
+  return rows.filter(
+    (row) =>
+      (bun || !row.bunOnly) && (linux || !row.linuxOnly) && (kind !== "wap" || !row.typescriptOnly),
+  );
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
+
+/** What the Wren library is made of (sdk/wren/language/library.ts); a class
+ *  without a page has none here either. */
+function wrenLibraryFiles(): string[] {
+  const { core, coreTypes, stdlib, docs } = librarySourcePaths();
+  return [
+    "vendor/wren/wren.wasm",
+    core.c,
+    core.wren,
+    ...core.optional,
+    coreTypes,
+    ...stdlib,
+    ...[...docs.values()].filter((page) => existsSync(resolve(repository, page))),
+  ];
+}
 
 export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The sound output first: the bindings after it play through it. Anything
@@ -96,9 +142,33 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: `${SERVICES}/runtime-bundles.ts`,
   },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
+  // Yore's own picker, which the Linux root gives every dialog, shows files.
+  {
+    service: "sdk/system/dialog/internal/file-picker.ts",
+    binding: `${SERVICES}/magic.ts`,
+    linuxOnly: true,
+  },
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
+  },
+  // The taskbar's pins, which the icon menu (Filer's) changes.
+  {
+    service: "shell/taskbar/quick-launch.ts",
+    binding: "shell/platforms/linux-app/services/quick-launch.ts",
+    linuxOnly: true,
+  },
+  // The desktop plays the savers, whichever app sets them up.
+  {
+    service: "sdk/system/screensaver/internal/policy.ts",
+    binding: "shell/platforms/linux-app/services/screensaver.ts",
+    linuxOnly: true,
+  },
+  // A player other programs and the play keys can steer.
+  {
+    service: "sdk/platform/now-playing.ts",
+    binding: "shell/platforms/linux-app/services/now-playing.ts",
+    linuxOnly: true,
   },
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().
@@ -113,6 +183,21 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   {
     service: "sdk/system/speech/internal/synthesis.ts",
     binding: `${SERVICES}/speech-synthesis.ts`,
+  },
+  // Any editor: a rich text document, a code editor's colouring and Find.
+  {
+    service: "sdk/gui/internal/editor-worker-factories.ts",
+    binding: `${SERVICES}/editor-workers.ts`,
+    bunOnly: true,
+  },
+  // An app that runs a script, or has a Wren editor. The editors' library
+  // reads the core's own source and the authored pages.
+  {
+    service: "sdk/wren/generated-bindings-source.ts",
+    binding: `${SERVICES}/wren.ts`,
+    bunOnly: true,
+    typescriptOnly: true,
+    assets: wrenLibraryFiles,
   },
   // A program installs disc packages through Setup, so a package binds the
   // installer when it carries Setup (build-app.ts `companionApps`); one

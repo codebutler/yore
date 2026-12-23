@@ -2,6 +2,7 @@
 
 import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Listeners } from "../listeners.ts";
 
@@ -9,6 +10,14 @@ import { Listeners } from "../listeners.ts";
 export interface OverlayOptions extends SurfaceOptions {
   /** Report `onDismiss` when Escape is pressed while it is up. */
   readonly dismissOnEscape?: boolean;
+}
+
+const dismissals = new WeakMap<WidgetNode, () => void>();
+
+/** What a host does to an overlay whose window lost the user (another
+ *  program came to the front): as its backdrop pressed. */
+export function dismissOverlay(root: WidgetNode): void {
+  dismissals.get(root)?.();
 }
 
 /**
@@ -37,6 +46,9 @@ export class Overlay extends Surface {
     super(options);
     this.#options = options;
     this.fixed().inset(0);
+    dismissals.set(this, () => {
+      this.#dismissed();
+    });
     this.onClick((event) => {
       this.#backdropPress(event);
     });

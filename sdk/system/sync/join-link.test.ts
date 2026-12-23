@@ -40,7 +40,7 @@ beforeEach(() => {
     } as unknown as Parameters<typeof setSyncWorkerTransport>[0]),
     bindFileSystem({
       folder: (name: string) => (name === "sync" ? "/Home/Sync" : `/Home/${name}`),
-      stat: (path: string) => Promise.resolve(taken.includes(path) ? { path } : null),
+      exists: (path: string) => Promise.resolve(taken.includes(path)),
     } as unknown as FileSystemHost),
   ];
 });

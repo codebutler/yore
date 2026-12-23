@@ -63,6 +63,7 @@ async function cluster(scale: number) {
   const emit = (event: Parameters<typeof tree.events>[0] extends infer E ? E : never) =>
     host.renderer.emit(event, tree);
   return {
+    system,
     lead,
     member,
     id,
@@ -138,3 +139,32 @@ async function carriedMember(environmentScale: number) {
     c.dispose();
   }
 }
+
+test("a window that joins the active one's group looks active with it, and leaves it on its own", async () => {
+  const c = await cluster(1);
+  const { joinWindowGroup, leaveWindowGroup } = await import("./cluster.ts");
+  try {
+    const active = () => [c.lead, c.member].map((win) => frameSystem(win).frameState().active);
+    for (const win of [c.lead, c.member]) leaveWindowGroup(win);
+    c.system.bringToFront(c.member);
+    expect(active()).toEqual([false, true]);
+    const place = {
+      group: "other",
+      side: "bottom",
+      align: "start",
+      fitHeight: false,
+      fitWidth: true,
+    } as const;
+    joinWindowGroup(c.member, { ...place, name: "Tools", lead: false, dockTo: "Lead" });
+    joinWindowGroup(c.lead, { ...place, name: "Lead", lead: true, dockTo: null });
+    expect(active()).toEqual([true, true]);
+    expect(c.system.inputLead()).toBe(c.member);
+    // Its program is gone: the others neither go with it nor hold it back.
+    leaveWindowGroup(c.lead);
+    const closing = c.system.prepareDetach(c.lead);
+    expect(closing).not.toBeNull();
+    expect(frameSystem(c.member).frameState().closed).toBe(false);
+  } finally {
+    c.dispose();
+  }
+});

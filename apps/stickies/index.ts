@@ -43,6 +43,7 @@ import {
   hideWindowGroup,
   onWindowViewportResize,
 } from "../../sdk/system/windows.ts";
+import { isSessionEnding } from "../../sdk/system/windows/state.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -752,14 +753,15 @@ export function create() {
   // ── X-button / close / delete flow ────────────────────────────────────
   // Closing a managed sticky deletes (trashes) it; closing an external file
   // opened via Open With flushes any pending edits and closes the window
-  // without deleting the user's file on disk.
+  // without deleting the user's file on disk; so does any at the end of the
+  // session, which finds them here again.
   async function handleClose(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
       return;
     }
-    if (entry.external) {
+    if (entry.external || isSessionEnding()) {
       await flushSave(entry);
       tearDownWindow(win);
       refreshTray();

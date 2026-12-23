@@ -121,7 +121,13 @@ export const bindings: readonly ServiceBinding[] = [
           ...compact(r),
           icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
-        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
+        {
+          ...((r) => ({
+            ...compact(r),
+            base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+          }))(a.opts),
+          window: c.window,
+        },
       ),
     openWrite: async (a, _c) => {
       const r = await M.openWrite(
@@ -152,11 +158,27 @@ export const bindings: readonly ServiceBinding[] = [
           ...compact(r),
           icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
-        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
+        {
+          ...((r) => ({
+            ...compact(r),
+            base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+          }))(a.opts),
+          window: c.window,
+        },
       ),
-    rename: async (a, _c) => await M.rename(a.srcPath, a.dstPath),
+    rename: async (a, _c) =>
+      await M.rename(
+        a.srcPath,
+        a.dstPath,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      ),
     copy: async (a, _c) => await M.copy(a.srcPath, a.dstPath),
-    move: async (a, _c) => await M.move(a.srcPath, a.dstPath),
+    move: async (a, _c) =>
+      await M.move(
+        a.srcPath,
+        a.dstPath,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      ),
     readBlob: async (a, _c) => {
       const r = await M.readBlob(a.path);
       return await bytesOf(r);
@@ -169,12 +191,18 @@ export const bindings: readonly ServiceBinding[] = [
     },
     writeText: async (a, c) =>
       await M.writeText(a.path, a.text, {
-        ...((r) => ({ ...compact(r) }))(a.opts),
+        ...((r) => ({
+          ...compact(r),
+          base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+        }))(a.opts),
         window: c.window,
       }),
     writeBlob: async (a, c) =>
       await M.writeBlob(a.path, new Uint8Array(a.bytes), {
-        ...((r) => ({ ...compact(r) }))(a.opts),
+        ...((r) => ({
+          ...compact(r),
+          base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+        }))(a.opts),
         window: c.window,
       }),
     readFork: async (a, _c) => {
@@ -197,7 +225,13 @@ export const bindings: readonly ServiceBinding[] = [
           ...compact(r),
           icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
-        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
+        {
+          ...((r) => ({
+            ...compact(r),
+            base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+          }))(a.opts),
+          window: c.window,
+        },
       ),
     patchById: async (a, c) =>
       await M.patchById(
@@ -206,7 +240,13 @@ export const bindings: readonly ServiceBinding[] = [
           ...compact(r),
           icon: r.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
-        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
+        {
+          ...((r) => ({
+            ...compact(r),
+            base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+          }))(a.opts),
+          window: c.window,
+        },
       ),
     removeById: async (a, _c) => {
       await M.removeById(a.id);
@@ -227,7 +267,10 @@ export const bindings: readonly ServiceBinding[] = [
     },
     restoreVersionById: async (a, c) =>
       await M.restoreVersionById(a.id, a.vid, {
-        ...((r) => ({ ...compact(r) }))(a.opts),
+        ...((r) => ({
+          ...compact(r),
+          base: r?.base == null ? undefined : ((r) => ({ ...compact(r) }))(r.base),
+        }))(a.opts),
         window: c.window,
       }),
     deleteVersionById: async (a, _c) => {

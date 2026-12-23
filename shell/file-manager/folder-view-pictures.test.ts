@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { bindThumbnailEngine } from "../../sdk/platform/thumbnails.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import * as files from "../../sdk/system/files.ts";
@@ -27,6 +28,7 @@ for (const viewMode of ["list", "columns"] as const)
     const asks = new Map<string, { signal: AbortSignal; answer: (picture: Blob) => void }>();
     let count = 0;
     const unbind = [
+      bindTestStorage(new Map()),
       bindFileSystem({
         thumbnail(path: string, ask: ThumbnailAsk) {
           count++;

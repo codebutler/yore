@@ -91,9 +91,11 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     captureFrameTransition: overrides.captureFrameTransition ?? missing("captureFrameTransition"),
     reveal: overrides.reveal ?? missing("reveal"),
     toggleCollapse: overrides.toggleCollapse ?? missing("toggleCollapse"),
+    setPacer: overrides.setPacer ?? missing("setPacer"),
     setDragClamp: overrides.setDragClamp ?? missing("setDragClamp"),
     setSnapToGrid: overrides.setSnapToGrid ?? missing("setSnapToGrid"),
     setCarried: overrides.setCarried ?? missing("setCarried"),
+    beginDrag: overrides.beginDrag ?? missing("beginDrag"),
     settleGeometry: overrides.settleGeometry ?? missing("settleGeometry"),
   };
 }

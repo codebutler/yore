@@ -27,7 +27,12 @@ import { emit as busEmit, on as busOn } from "../bus.ts";
 import { YoreError } from "../../std/errors.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
-import { PUBLIC_TOPICS, isEmittableByScript, isPublicTopic } from "./internal/system-events.ts";
+import {
+  PUBLIC_TOPICS,
+  isEmittableByScript,
+  isPublicTopic,
+  isUntold,
+} from "./internal/system-events.ts";
 import { listEventTopics, validateArgs } from "./dictionary.ts";
 import { APPS } from "../apps.ts";
 import { programSpec, type Program } from "../program/internal/program.ts";
@@ -82,7 +87,8 @@ const payloadOf = (payload: unknown): JsonValue => (safeJsonable(payload) ?? nul
  * Calls handler with each event's payload on topic, until cancelled.
  *
  * Aborts with `UNKNOWN_TOPIC` for an internal `yore.*` topic no app
- * declares.
+ * declares, and with `NOT_AVAILABLE` for the `vfs.*` topics where Yore runs
+ * on a computer's own files (`Files.watch` follows a folder there).
  *
  * @example
  * ```wren
@@ -100,6 +106,11 @@ export function on(
   options: SubscribeOptions = {},
 ): Subscription {
   if (!isPublicTopic(topic)) throw new YoreError(`no public topic "${topic}"`, "UNKNOWN_TOPIC");
+  if (isUntold(topic))
+    throw new YoreError(
+      `nothing tells of "${topic}" on this computer: watch the folder with Files.watch`,
+      "NOT_AVAILABLE",
+    );
   return subscription(
     busOn(topic, (payload: unknown) => {
       handler(payloadOf(payload));

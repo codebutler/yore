@@ -1,3 +1,4 @@
+import { taken } from "./skia-atlas-fixture.ts";
 import { itemAt } from "../../std/array.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
@@ -45,8 +46,8 @@ test("atlas page dependencies contain only sampled sprites and restore after nes
       cache.atlas(source, 32, 32, 1),
       "skia-masks.test.ts:33: expected cache.atlas(source, 32, 32, 1)",
     );
-    expect(first.sprite(source, true)).not.toBeNull();
-    expect(second.sprite(source, true)).not.toBeNull();
+    expect(taken(first).sprite(source)).not.toBeNull();
+    expect(taken(second).sprite(source)).not.toBeNull();
     cache.collectAtlasPages(outer, () => {
       expect(() =>
         cache.collectAtlasPages(inner, () => {
@@ -163,10 +164,12 @@ test("reused mask tints match fresh paints and recorded pictures retain their or
     await masks.set(1, source);
     masks.draw(1, canvas, rect, color);
     await Promise.all(masks.cache.atlasJobs.values());
-    requireFixture(
-      masks.cache.atlas(source, 24, 24, 1),
-      "skia-masks.test.ts:143: expected masks.cache.atlas(source, 24, 24, 1)",
-    ).sprite(source, true);
+    taken(
+      requireFixture(
+        masks.cache.atlas(source, 24, 24, 1),
+        "skia-masks.test.ts:143: expected masks.cache.atlas(source, 24, 24, 1)",
+      ),
+    ).sprite(source);
     for (const atlas of [false, true]) {
       masks.cache.atlasEnabled = atlas;
       const hits = masks.cache.stats.atlasHits;
@@ -268,7 +271,7 @@ test("Glyphs masks share one source parse and vector across windows and tile lif
     expect(first.cache.stats.rasterMisses - before.rasterMisses).toBe(0);
     surface.getCanvas().clear(kit.TRANSPARENT);
     first.draw(4, surface.getCanvas(), rect, color);
-    expect((await waitForAtlas(24, 24, 1))?.sprite(source, true)).not.toBeNull();
+    expect(taken(await waitForAtlas(24, 24, 1))?.sprite(source)).not.toBeNull();
     surface.getCanvas().clear(kit.TRANSPARENT);
     first.draw(4, surface.getCanvas(), rect, color);
     const left = requireFixture(
@@ -356,7 +359,7 @@ test("the atlas uses the painted size and not an authored width hint", async () 
     expect(masks.cache.atlas(source, 22, 22, 1)).not.toBeNull();
     expect(masks.cache.atlas(source, 24, 24, 1)).toBeNull();
     expect(restored).toEqual([]);
-    expect(masks.cache.atlas(source, 22, 22, 1)?.sprite(source, true)).not.toBeNull();
+    expect(taken(masks.cache.atlas(source, 22, 22, 1))?.sprite(source)).not.toBeNull();
     const before = masks.cache.stats.atlasHits;
     masks.draw(source, surface.getCanvas(), small, color);
     expect(masks.cache.stats.atlasHits - before).toBe(1);
@@ -384,7 +387,7 @@ test("atlas changes advance the retained picture generation", async () => {
     );
     expect(masks.cache.atlasRevision).toBeGreaterThan(beforeFill);
     const beforeSnapshot = masks.cache.atlasRevision;
-    expect(atlas.sprite(asset, true)).not.toBeNull();
+    expect(taken(atlas).sprite(asset)).not.toBeNull();
     expect(masks.cache.atlasRevision).toBeGreaterThan(beforeSnapshot);
     const beforeEviction = masks.cache.atlasRevision;
     iconAtlasPictures.forget(atlas);
@@ -417,7 +420,7 @@ test("a new sprite preserves another window's atlas variant and a frozen verifie
       masks.cache.atlas(first, 24, 24, 1),
       "skia-masks.test.ts:359: expected masks.cache.atlas(first, 24, 24, 1)",
     );
-    const firstImage = firstAtlas.sprite(first, true)?.image;
+    const firstImage = taken(firstAtlas).sprite(first)?.image;
     expect(firstImage).toBeDefined();
     const firstVariant = requireFixture(
       [...firstVariants.keys()][0],
@@ -435,18 +438,10 @@ test("a new sprite preserves another window's atlas variant and a frozen verifie
     );
     expect(masks.cache.atlas(second, 24, 24, 1)).toBe(firstAtlas);
     expect(masks.cache.atlasVersion(firstVariant)).toBe(firstVersion);
-    expect(
-      masks.cache.withoutAtlasChanges(() =>
-        firstAtlas.sprite(first, false, masks.cache.atlasSnapshotsFrozen),
-      )?.image,
-    ).toBe(firstImage);
-    expect(
-      masks.cache.withoutAtlasChanges(() =>
-        firstAtlas.sprite(second, false, masks.cache.atlasSnapshotsFrozen),
-      ),
-    ).toBeNull();
+    expect(masks.cache.withoutAtlasChanges(() => firstAtlas.sprite(first))?.image).toBe(firstImage);
+    expect(masks.cache.withoutAtlasChanges(() => firstAtlas.sprite(second))).toBeNull();
     const beforeSnapshot = masks.cache.atlasVersion(secondVariant);
-    expect(firstAtlas.sprite(second, true)).not.toBeNull();
+    expect(taken(firstAtlas).sprite(second)).not.toBeNull();
     expect(masks.cache.atlasVersion(secondVariant)).toBeGreaterThan(beforeSnapshot);
     expect(masks.cache.atlasVersion(firstVariant)).toBe(firstVersion);
   } finally {
@@ -465,7 +460,7 @@ test("an evicted source rebuilds in the sliced queue while its atlas sprite rema
     expect((await masks.set(1, source)).state).toBe("ready");
     masks.draw(1, surface.getCanvas(), rect, color);
     await Promise.all(masks.cache.atlasJobs.values());
-    expect(masks.cache.atlas(source, 24, 24, 1)?.sprite(source, true)).not.toBeNull();
+    expect(taken(masks.cache.atlas(source, 24, 24, 1))?.sprite(source)).not.toBeNull();
     const entry = requireFixture(
       masks.cache.ready.get(source),
       "skia-masks.test.ts:400: expected masks.cache.ready.get(source)",
@@ -772,7 +767,7 @@ test("vector source raster and atlas pixels match the former raster path under t
     expect((await formerRaster.set(2, oldSource)).state).toBe("ready");
     vector.draw(1, vectorSurface.getCanvas(), rect, color);
     await Promise.all(vector.cache.atlasJobs.values());
-    expect(vector.cache.atlas(source, 24, 24, 1)?.sprite(source, true)).not.toBeNull();
+    expect(taken(vector.cache.atlas(source, 24, 24, 1))?.sprite(source)).not.toBeNull();
     for (const tint of [
       color,
       { rgb: [230, 200, 190] as [number, number, number], opacity: 1 },
@@ -870,14 +865,16 @@ test("batched source and atlas jobs preserve generations and retire after dispos
         cache.atlas(asset, 24, 24, 1),
         "skia-masks.test.ts:725: expected cache.atlas(asset, 24, 24, 1)",
       );
-      expect(cache.withoutAtlasChanges(() => atlas.sprite(asset, false, true))).toBeNull();
+      expect(cache.withoutAtlasChanges(() => atlas.sprite(asset))).toBeNull();
     }
     for (const asset of assets)
       expect(
-        requireFixture(
-          cache.atlas(asset, 24, 24, 1),
-          "skia-masks.test.ts:729: expected cache.atlas(asset, 24, 24, 1)",
-        ).sprite(asset, true),
+        taken(
+          requireFixture(
+            cache.atlas(asset, 24, 24, 1),
+            "skia-masks.test.ts:729: expected cache.atlas(asset, 24, 24, 1)",
+          ),
+        ).sprite(asset),
       ).not.toBeNull();
     for (const variant of variants.keys())
       expect(cache.atlasVersion(variant)).toBeGreaterThan(
@@ -1024,10 +1021,12 @@ test("atlas notifications match pending size and DPR, coalesce, and preserve dra
     expect(requests).toBe(0);
     // A draw-time snapshot can get ahead of the quiet notification. Do not
     // forget earlier fallback pixels held elsewhere in this owner's raster.
-    requireFixture(
-      cache.atlas(source, 24, 24, 1),
-      "skia-masks.test.ts:860: expected cache.atlas(source, 24, 24, 1)",
-    ).sprite(source, true);
+    taken(
+      requireFixture(
+        cache.atlas(source, 24, 24, 1),
+        "skia-masks.test.ts:860: expected cache.atlas(source, 24, 24, 1)",
+      ),
+    ).sprite(source);
     masks.draw(1, surface.getCanvas(), rect, color);
     await Bun.sleep(250);
     expect(requests).toBe(1);
@@ -1106,8 +1105,8 @@ test("failed atlas snapshots retain old sprites without exposing unsnapshotted s
       "skia-masks.test.ts:923: expected masks.cache.atlas(source, 24, 24, 1)",
     );
     const old = requireFixture(
-      page.sprite(source, true),
-      "skia-masks.test.ts:924: expected page.sprite(source, true)",
+      taken(page).sprite(source),
+      "skia-masks.test.ts:924: expected taken(page).sprite(source)",
     );
     expect(old).not.toBeNull();
     await masks.cache.requestAtlas(
@@ -1125,13 +1124,13 @@ test("failed atlas snapshots retain old sprites without exposing unsnapshotted s
     const snapshot = surface.makeImageSnapshot;
     surface.makeImageSnapshot = () => null;
     try {
-      expect(page.sprite(second, true)).toBeNull();
-      expect(page.sprite(source, true)?.image).toBe(old.image);
+      expect(taken(page).sprite(second)).toBeNull();
+      expect(taken(page).sprite(source)?.image).toBe(old.image);
       expect(page.dirty).toBe(true);
     } finally {
       surface.makeImageSnapshot = snapshot;
     }
-    expect(page.sprite(second, true)).not.toBeNull();
+    expect(taken(page).sprite(second)).not.toBeNull();
     expect(page.dirty).toBe(false);
   } finally {
     masks.dispose();
@@ -1183,10 +1182,12 @@ test("mask rejection matches unclipped submission through transforms and filter 
     await masks.set(1, source);
     masks.draw(1, canvas, rect, color);
     await Promise.all(masks.cache.atlasJobs.values());
-    requireFixture(
-      masks.cache.atlas(source, 24, 24, 1),
-      "skia-masks.test.ts:980: expected masks.cache.atlas(source, 24, 24, 1)",
-    ).sprite(source, true);
+    taken(
+      requireFixture(
+        masks.cache.atlas(source, 24, 24, 1),
+        "skia-masks.test.ts:980: expected masks.cache.atlas(source, 24, 24, 1)",
+      ),
+    ).sprite(source);
     for (const scale of [1, 1.5, 2])
       for (const mode of ["visible", "partial", "outside", "rotated", "shadow"]) {
         const render = (reject: boolean) => {
@@ -1543,5 +1544,76 @@ test("a verify oracle's scratch paint does not load a pending icon in the frame"
   } finally {
     surface.dispose();
     masks.dispose();
+  }
+});
+
+/** The coverage values an icon is drawn with, at `size` canvas units of `dpr`
+ *  device pixels, on a canvas with or without `drawAtlas`. */
+async function drawnCoverage(size: number, dpr: number, drawAtlas: boolean, settled: boolean) {
+  const masks = new SkiaMasks<string>(
+    kit,
+    () => fixturePromise(() => svg),
+    undefined,
+    undefined,
+    undefined,
+    () => dpr,
+  );
+  const pixels = size * dpr;
+  const surface = requireFixture(kit.MakeSurface(pixels, pixels), "expected a surface");
+  const box = { left: 0, top: 0, right: size, bottom: size, width: size, height: size };
+  const real = surface.getCanvas();
+  const canvas = Object.create(real) as typeof real;
+  if (!drawAtlas) Object.defineProperty(canvas, "drawAtlas", { value: undefined });
+  const draw = () => {
+    real.clear(kit.TRANSPARENT);
+    real.save();
+    real.scale(dpr, dpr);
+    masks.draw(source, canvas, box, color);
+    real.restore();
+  };
+  try {
+    await masks.set(source, source);
+    draw();
+    if (settled) {
+      await Promise.all(masks.cache.atlasJobs.values());
+      taken(masks.cache.atlas(source, pixels, pixels, dpr))?.sprite(source);
+      draw();
+    }
+    const image = requireFixture(
+      real.readPixels(0, 0, {
+        width: pixels,
+        height: pixels,
+        alphaType: kit.AlphaType.Unpremul,
+        colorType: kit.ColorType.RGBA_8888,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+    const coverage = new Set<number>();
+    for (let at = 3; at < image.length; at += 4) coverage.add(itemAt(image, at));
+    return { coverage: [...coverage].sort((a, b) => a - b), hits: masks.cache.stats.atlasHits };
+  } finally {
+    masks.dispose();
+    surface.dispose();
+  }
+}
+
+test("a canvas without drawAtlas draws an icon at its drawn size, not its own picture stretched", async () => {
+  // The artwork's edge is on a whole pixel at each size, so a sharp icon has
+  // no pixel that is partly covered.
+  for (const [size, dpr] of [
+    [48, 2],
+    [96, 1],
+  ] as const) {
+    const drawn = await drawnCoverage(size, dpr, false, true);
+    expect(drawn.coverage).toEqual([0, 255]);
+    expect(drawn.hits).toBeGreaterThan(0);
+  }
+});
+
+test("an icon is sharp before its atlas sprite is ready, and past the atlas's largest size", async () => {
+  for (const drawAtlas of [false, true]) {
+    expect((await drawnCoverage(48, 2, drawAtlas, false)).coverage).toEqual([0, 255]);
+    expect((await drawnCoverage(96, 2, drawAtlas, true)).coverage).toEqual([0, 255]);
   }
 });

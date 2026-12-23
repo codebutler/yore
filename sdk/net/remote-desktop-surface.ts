@@ -1,4 +1,5 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
+import { errorText } from "../std/errors.ts";
 import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
 import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
@@ -395,7 +396,7 @@ export class RemoteDesktopSurface extends Widget {
         this.#screen.focus();
       })
       .catch((error: unknown) => {
-        if (!this.#promptLifetime.signal.aborted) this.#reportStatus(String(error));
+        if (!this.#promptLifetime.signal.aborted) this.#reportStatus(errorText(error));
       });
   }
 

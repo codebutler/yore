@@ -136,7 +136,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes an entry to path and returns it as stored.",
@@ -227,7 +237,13 @@ export const Files = defineService("Files", {
         ),
         opts: t.optional(
           t.record(
-            { bookkeeping: t.optional(t.bool), session: t.optional(t.string) },
+            {
+              bookkeeping: t.optional(t.bool),
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
             "PatchOptions",
           ),
         ),
@@ -239,11 +255,20 @@ export const Files = defineService("Files", {
       },
     ),
     rename: method(
-      { srcPath: t.string, dstPath: t.string },
+      {
+        srcPath: t.string,
+        dstPath: t.string,
+        opts: t.optional(
+          t.record(
+            { overwrite: t.optional(t.bool), acrossVolumes: t.optional(t.bool) },
+            "MoveOptions",
+          ),
+        ),
+      },
       t.value(FileEntry),
       "Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.",
       {
-        docs: "It keeps its id, so editors holding it follow. Aborts with `EXDEV`\nacross volumes (copy, then remove).",
+        docs: "It keeps its id, so editors holding it follow. Aborts with `EEXIST` when\ndstPath is another item (see `MoveOptions`), and with `EXDEV` across\nvolumes (copy, then remove).",
       },
     ),
     copy: method(
@@ -255,10 +280,21 @@ export const Files = defineService("Files", {
       },
     ),
     move: method(
-      { srcPath: t.string, dstPath: t.string },
+      {
+        srcPath: t.string,
+        dstPath: t.string,
+        opts: t.optional(
+          t.record(
+            { overwrite: t.optional(t.bool), acrossVolumes: t.optional(t.bool) },
+            "MoveOptions",
+          ),
+        ),
+      },
       t.value(FileEntry),
       "Moves the item at srcPath to dstPath within one volume; returns it.",
-      { docs: "Same as rename. It keeps its id and its version history." },
+      {
+        docs: 'Same as rename. It keeps its id and its version history. An item that is\nalready at dstPath is never replaced unless `overwrite` says so.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.writeText(docs + "/first.txt", "first")\nFiles.writeText(docs + "/second.txt", "second")\nSystem.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true\nFiles.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})\nSystem.print(Files.readText(docs + "/second.txt")) //> first\n```',
+      },
     ),
     readBlob: method(
       { path: t.string },
@@ -296,7 +332,17 @@ export const Files = defineService("Files", {
       {
         path: t.string,
         text: t.string,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes text to path as a text file and returns the file's entry.",
@@ -308,7 +354,17 @@ export const Files = defineService("Files", {
       {
         path: t.string,
         bytes: t.bytes,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.",
@@ -379,7 +435,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Replaces the entry with id (wherever it now is) with record; returns it.",
@@ -416,7 +482,17 @@ export const Files = defineService("Files", {
           },
           "FileRecord",
         ),
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Changes some fields of the entry with id; returns it.",
@@ -430,13 +506,20 @@ export const Files = defineService("Files", {
       {
         id: t.string,
         options: t.optional(
-          t.record({ name: t.optional(t.string), parentId: t.optional(t.string) }, "RenameOptions"),
+          t.record(
+            {
+              name: t.optional(t.string),
+              parentId: t.optional(t.string),
+              overwrite: t.optional(t.bool),
+            },
+            "RenameOptions",
+          ),
         ),
       },
       t.value(FileEntry),
       "Renames the entry with id, or moves it into the folder with parentId; returns it.",
       {
-        docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat(Files.folder("documents") + "/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
+        docs: 'Aborts with `EEXIST` when another item there has that name.\n\n```wren\nimport "system/files" for Files\nvar e = Files.stat(Files.folder("documents") + "/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
       },
     ),
     listVersionsById: method(
@@ -461,7 +544,17 @@ export const Files = defineService("Files", {
       {
         id: t.string,
         vid: t.num,
-        opts: t.optional(t.record({ session: t.optional(t.string) }, "WriteOptions")),
+        opts: t.optional(
+          t.record(
+            {
+              session: t.optional(t.string),
+              base: t.optional(
+                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+              ),
+            },
+            "WriteOptions",
+          ),
+        ),
       },
       t.value(FileEntry),
       "Puts a saved version back as the file's contents; returns the file.",

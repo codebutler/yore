@@ -12,6 +12,7 @@ import {
 } from "./version-ledger.ts";
 import type { WriteCtx, SessionInfo } from "./file-records.ts";
 import type { SessionRow } from "./versions-policy.ts";
+import { YoreError } from "../../../std/errors.ts";
 import { contentChanged } from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
@@ -344,7 +345,7 @@ export function createUserFs({
       });
     },
 
-    move(srcSubPath, dstSubPath) {
+    move(srcSubPath, dstSubPath, { overwrite = false } = {}) {
       return storage.write(async (tx) => {
         const record = await resolveSubPath(tx, srcSubPath);
         if (!record) throw new Error("ENOENT: " + srcSubPath);
@@ -357,6 +358,7 @@ export function createUserFs({
         }
         const clash = await tx.getChild(destinationParent.id, destinationName);
         if (clash && clash.id !== record.id) {
+          if (!overwrite) throw new YoreError(`EEXIST: ${dstSubPath} already exists`, "EEXIST");
           await tx.purgeVersions(clash.id);
           await tx.deleteRecord(clash.id);
         }
@@ -434,7 +436,7 @@ export function createUserFs({
       return storage.read(async (tx) => pathOf(tx, await tx.getRecord(id)));
     },
 
-    renameById(id, { parentId, name, overwrite = true } = {}) {
+    renameById(id, { parentId, name, overwrite = false } = {}) {
       return storage.write(async (tx) => {
         const record = await tx.getRecord(id);
         if (!record) throw new Error("ENOENT: id " + id);
@@ -449,7 +451,7 @@ export function createUserFs({
         }
         const clash = await tx.getChild(nextParentId, nextName);
         if (clash && clash.id !== id) {
-          if (!overwrite) throw new Error("EEXIST: " + nextName);
+          if (!overwrite) throw new YoreError(`EEXIST: ${nextName} already exists`, "EEXIST");
           await tx.purgeVersions(clash.id);
           await tx.deleteRecord(clash.id);
         }

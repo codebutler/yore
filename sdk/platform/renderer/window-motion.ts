@@ -33,6 +33,19 @@ function bezierProgress(
   return sample((low + high) / 2, y1, y2);
 }
 
+/** How long a paced window (`WindowFramePacer`) takes at least to its next
+ *  size, on `WINDOW_MOVE_CURVE`: no step of it is a leap, however few of them
+ *  its program draws. */
+export const WINDOW_PACED_MORPH_MS = 320;
+/** How far one step may take it: as far as the time since the last, and by
+ *  half of what a slow program takes beyond this. */
+export const PACED_STEP_MS = 40;
+/** The longest step: a picture that comes late is not caught up with. */
+const PACED_LEAP_MS = 60;
+
+export const windowPacedStep = (since: number): number =>
+  since <= PACED_STEP_MS ? since : Math.min(PACED_LEAP_MS, Math.max(PACED_STEP_MS, since / 2));
+
 /** Invert the curve's time axis, matching the browser transition. */
 export function windowMorphProgress(progress: number): number {
   return bezierProgress(progress, WINDOW_MORPH_CURVE);

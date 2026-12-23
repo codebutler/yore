@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
-import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
+import { bindLinuxAppSeams } from "./linux-app/root.ts";
+import { xdgFolders } from "../../sdk/platform/native/linux/xdg.ts";
+import { bindMacosAppPlatform, bindStandaloneAppPlatform } from "./macos-app/bindings.ts";
 import { bindIosAppPlatform } from "./ios-app/bindings.ts";
 import type { StandalonePlatform } from "./unavailable.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
@@ -69,6 +71,8 @@ function expectedRootBindings(platform: Platform): SeamName[] {
   return SEAMS.filter((entry) => {
     const owner = entry.owner[platform];
     if (platform === "yoreos" && "adapters" in entry) return false;
+    // The test realm's own (scripts/test-preload.js): the binding stands back.
+    if (entry.seam === "bindWasmHost") return false;
     // Only the standalone roots stub what they do not provide.
     if (owner === "unavailable") return platform !== "yoreos" && !("unbound" in entry);
     return true;
@@ -155,6 +159,22 @@ function bindStandaloneRoot(
   ...args: Parameters<typeof bindMacosAppPlatform>
 ): () => void {
   if (platform === "macos-app") return bindMacosAppPlatform(...args);
+  // run.ts binds the Linux app's: the shared ones, named for it, then its own.
+  if (platform === "linux-app") {
+    const releases = [
+      bindStandaloneAppPlatform("linux-app", ...args),
+      bindLinuxAppSeams({
+        records: tmpdir(),
+        folders: xdgFolders({}, tmpdir()),
+        rtc: "libyore-rtc.so",
+        app: { id: "demo", name: "Demo" },
+        programs() {},
+      }),
+    ];
+    return () => {
+      for (const release of releases.reverse()) release();
+    };
+  }
   return bindIosAppPlatform(...args, () => ({ width: 402, height: 874 }));
 }
 
@@ -165,6 +185,11 @@ const STANDALONE_ROOTS: ReadonlyArray<{
 }> = [
   { platform: "macos-app", name: "macOS", message: / is not available in a standalone app$/ },
   { platform: "ios-app", name: "iOS", message: / is not available in the iOS app$/ },
+  {
+    platform: "linux-app",
+    name: "Linux",
+    message: / is not available in a standalone Linux app$/,
+  },
 ];
 
 for (const { platform, name } of STANDALONE_ROOTS)
@@ -213,7 +238,11 @@ for (const { platform, name } of STANDALONE_ROOTS)
         ...(platform === "ios-app" ? { input: () => () => {} } : {}),
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
         // As the Bun build gives them: with its native library.
-        bindings: (await loadBindings(SERVICE_BINDINGS)).map(
+        bindings: (
+          await loadBindings(
+            SERVICE_BINDINGS.filter((row) => platform === "linux-app" || !row.linuxOnly),
+          )
+        ).map(
           (bind): SingleAppBinding =>
             (host) =>
               bind({ ...host, ffiLibrary: join(profile, "libyore-skia.dylib") }),
@@ -273,7 +302,9 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
     const stubbed = SEAMS.filter(
       (entry) => entry.owner[platform] === "unavailable" && !("unbound" in entry),
     ).map((entry) => entry.seam);
-    expect(Object.keys(STUBBED).sort()).toEqual([...stubbed].sort());
+    // Every stub is reached below, and no probe is left for a seam a root
+    // now provides on every platform.
+    expect(stubbed.filter((seam) => !STUBBED[seam])).toEqual([]);
     const profile = await mkdtemp(join(tmpdir(), "yore-seams-stubs-"));
     const storage = createNativeStorage(profile);
     const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
@@ -304,7 +335,9 @@ test("the browser entry's import graph never reaches a standalone app root", () 
     root: ROOT,
     entries: ["shell/main.ts"],
     forbidden: (name: string) =>
-      name.startsWith("shell/platforms/macos-app/") || name.startsWith("shell/platforms/ios-app/"),
+      ["macos-app", "ios-app", "linux-app"].some((each) =>
+        name.startsWith(`shell/platforms/${each}/`),
+      ),
     // Vendored code never imports the shell; its own graph is not ours to walk.
     trusted: (name: string) => name.startsWith("vendor/") || name.startsWith("node_modules/"),
   });

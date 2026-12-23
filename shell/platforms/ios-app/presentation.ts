@@ -78,7 +78,7 @@ import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import { desktopPointerActionService, type RawInputSample } from "../../../sdk/platform/input.ts";
-import { createIosInput } from "./input.ts";
+import { createSurfaceInput } from "../surface-input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
 import type { NativeLoopWait } from "../../../sdk/platform/native/skia/objects.ts";
@@ -564,7 +564,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       router.dispose();
     });
     const admission = { current: () => !restart.signal.aborted && !session.signal.aborted };
-    const input = createIosInput({
+    const input = createSurfaceInput({
       router,
       admission,
       // Frames and delays on the desktop's clock; the hold measured on real

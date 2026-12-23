@@ -319,6 +319,10 @@ async function streamUpload(
   try {
     const rec = await vfsRead(path);
     if (!isCurrent(run)) return;
+    if (await library.isThroughLink(path)) {
+      if (isCurrent(run)) sendErr(reqId, peerId, "EFORBIDDEN");
+      return;
+    }
     bytes = await materializeBytes(rec, run);
     if (!isCurrent(run) || !bytes) return;
   } catch (error) {

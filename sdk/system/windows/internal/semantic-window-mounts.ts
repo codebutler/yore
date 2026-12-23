@@ -18,6 +18,7 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { createWindowActions } from "./window-actions.ts";
 import { maximizeWindow } from "../../windows.ts";
 import { workingArea } from "./index.ts";
+import { primaryScreen, screens } from "../../../platform/screens.ts";
 import type { UiEnvironment, UiMount } from "../../../platform/ui-environment.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import { Window } from "../../../gui/toolkit.ts";
@@ -136,6 +137,10 @@ export function environmentDesktopWindowComposition(
   const mobile = isMobile();
   /** The windows this composition has placed, while they are mounted. */
   const placed = new Set<Window>();
+  const screen = () =>
+    screens().length > 1
+      ? primaryScreen()
+      : { left: 0, top: 0, ...environment.services.geometry.read() };
   return Object.freeze({
     host: Object.freeze({
       mountWindow: (appWindow: Window) => environment.mount(appWindow),
@@ -164,17 +169,24 @@ export function environmentDesktopWindowComposition(
           microtask: (callback) => {
             appWindow.own(environment.services.scheduler.microtask(callback));
           },
-          viewport: environment.services.geometry.read,
-          nextPosition: () => cascadePosition(cascadeIndex++),
+          screen,
+          nextPosition: () => {
+            const { left, top } = screen();
+            const step = cascadePosition(cascadeIndex++);
+            return { left: left + step.left, top: top + step.top };
+          },
           geometryKey: () => windowGeometryKey(appWindow, request.geometryKey),
           appWindowPlaces: () => appWindowPlaces(appWindow, placed),
-          isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
+          isSnapped: () => {
+            const state = windowAnimationState(appWindow);
+            return state.snapRegion !== null || state.coversScreen;
+          },
           onGeometrySettled: (listener) =>
             frameSystem(appWindow).onFrameEvent((event) => {
               if (event.type === "geometry-settled") listener();
             }),
           geometry: { load: loadGeom, save: saveGeom },
-          workArea: workingArea,
+          workArea: () => workingArea(appWindow.frame()),
           maximize: () => {
             maximizeWindow(appWindow);
           },
@@ -265,6 +277,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "noTaskButton",
   "utility",
   "toolWindow",
+  "seeThrough",
   "compact",
   "paper",
   "sticky",
@@ -303,6 +316,7 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "instanceKey",
   "rememberGeom",
   "body",
+  "prepare",
   "setup",
 ]);
 
@@ -517,6 +531,7 @@ export function createSemanticWindowMounts(
         );
         appWindow.own(disposeDocumentPolicy);
       }
+      manifest.prepare?.(appWindow);
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
       // Retired once off its desktop (a Form whose Unload runs still owns
       // its sheets).

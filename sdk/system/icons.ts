@@ -44,7 +44,7 @@
 
 import { APPS, iconForType } from "./apps.ts";
 import { stat as vfsStat, resolveAlias } from "./files.ts";
-import type { GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
+import type { GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
@@ -57,13 +57,32 @@ import {
 export { glyphFromName, fileIconForGlyph } from "./icons/policy.ts";
 const glyphIcon = glyphFromName;
 export function glyphForEntry(entry: GlyphEntry | null | undefined): GlyphSpec | null {
-  return resolveEntryGlyph(entry, iconForType(entry?.type));
+  const appId = entry?.type === "app" ? entry.appId : undefined;
+  const picture = typeof appId === "string" ? appPictures.get(appId) : undefined;
+  return picture ?? resolveEntryGlyph(entry, iconForType(entry?.type));
+}
+
+/** The icons of apps that brought pictures of their own (other programs on a
+ *  Linux desktop), by app id. */
+const appPictures = new Map<string, GlyphSpec>();
+
+/**
+ * Gives the app `appId` a picture for its icon, or takes it back (null).
+ *
+ * For a platform's own programs: this module is no Wren service, and a Wren
+ * program names its glyph.
+ */
+export function setAppPicture(appId: string, picture: GlyphSpec | null): void {
+  if (picture) appPictures.set(appId, picture);
+  else appPictures.delete(appId);
 }
 
 // Launcher glyph for a registry app id. Returns null for unknown ids
 // or apps that don't declare an icon.
-export function glyphForApp(appId: string): GlyphIcon | null {
+export function glyphForApp(appId: string): GlyphSpec | null {
   if (!appId) return null;
+  const picture = appPictures.get(appId);
+  if (picture) return picture;
   const icon = APPS[appId]?.icon;
   return icon ? glyphIcon(icon) : null;
 }

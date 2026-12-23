@@ -136,3 +136,15 @@ export function withContent(sent: Fields): Fields {
   if (words !== null) return { ...known, body: words };
   return { ...known, body: null, blob: new Blob([held.bytes], { type: held.mime }) };
 }
+
+/** What is no file: a neighbor may leave none of these. */
+export const NOT_FILES = new Set<unknown>([
+  "folder",
+  "alias",
+  "shortcut",
+  "app",
+  "game",
+  "wallpaper",
+  "saver",
+  "screensaver",
+]);

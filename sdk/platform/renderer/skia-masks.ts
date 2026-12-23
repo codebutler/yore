@@ -167,7 +167,6 @@ class MaskAtlas implements PictureOwner {
   surface: SkiaSurface | null = null;
   image: SkiaImage | null = null;
   dirty = false;
-  lastAddAt = 0;
   constructor(
     readonly kit: SkiaApi,
     readonly width: number,
@@ -237,7 +236,6 @@ class MaskAtlas implements PictureOwner {
     this.slots.set(entry.source, slot);
     this.nextSlot++;
     this.dirty = true;
-    this.lastAddAt = performance.now();
     this.onChange();
     return true;
   }
@@ -255,25 +253,13 @@ class MaskAtlas implements PictureOwner {
     this.onSnapshot(added);
     return added;
   }
-  sprite(
-    source: string,
-    forceSnapshot = false,
-    freezeSnapshot = false,
-  ): { image: SkiaImage; sourceRect: number[] } | null {
+  /** The icon's place in the last snapshot; null while it is in none yet and
+   *  is drawn from its mask. A draw takes no snapshot: one taken between two
+   *  icons of a frame left the first as it was and gave the second the
+   *  atlas's edges, so the frame was no picture of one moment. */
+  sprite(source: string): { image: SkiaImage; sourceRect: number[] } | null {
     const slot = this.slots.get(source);
-    if (slot === undefined || !this.surface) return null;
-    // An immutable snapshot after every incoming icon would upload the whole
-    // atlas repeatedly during cold open. Keep using the per-source image until
-    // the additions have been idle for one short interval.
-    if (freezeSnapshot) {
-      if (!this.image || slot >= this.snapshotSlots) return null;
-    } else if (!forceSnapshot && this.dirty && performance.now() - this.lastAddAt < 200) {
-      if (!this.image || slot >= this.snapshotSlots) return null;
-    } else if (!this.image || this.dirty) {
-      this.snapshot();
-    }
-    // A failed snapshot retains the old image, which contains only old slots.
-    if (!this.image || slot >= this.snapshotSlots) return null;
+    if (slot === undefined || !this.image || slot >= this.snapshotSlots) return null;
     iconAtlasPictures.touch(this);
     const left = (slot % this.columns) * this.strideX + 1;
     const top = Math.floor(slot / this.columns) * this.strideY + 1;
@@ -1329,7 +1315,6 @@ export class SkiaMasks<TKey = WidgetId> {
     const atlasVariant =
       (!mask || mask.kind === "vector") &&
       cache.atlasEnabled &&
-      canvas.drawAtlas &&
       pixelWidth <= 128 &&
       pixelHeight <= 128
         ? cache.atlasVariant(source, pixelWidth, pixelHeight, dpr)
@@ -1358,25 +1343,33 @@ export class SkiaMasks<TKey = WidgetId> {
     }
     let painted = false;
     try {
-      if (atlasVariant && canvas.drawAtlas) {
+      if (atlasVariant) {
         const atlas = cache.atlas(source, pixelWidth, pixelHeight, dpr);
         if (!atlas && cache.drawMisses.length < 5)
           cache.drawMisses.push({ source, width: pixelWidth, height: pixelHeight, dpr });
         if (atlas) {
-          const imageBefore = atlas.image;
-          const sprite = atlas.sprite(source, false, cache.atlasSnapshotsFrozen);
+          const sprite = atlas.sprite(source);
           if (sprite) {
             cache.noteAtlasPage(atlas);
-            if (atlas.image !== imageBefore) cache.stats.atlasSnapshots++;
-            canvas.drawAtlas(
-              sprite.image,
-              sprite.sourceRect,
-              [drawWidth / pixelWidth, 0, left, top],
-              paint,
-              this.kit.BlendMode.SrcOver,
-              null,
-              { filter: this.kit.FilterMode.Linear, mipmap: this.kit.MipmapMode.None },
-            );
+            if (canvas.drawAtlas)
+              canvas.drawAtlas(
+                sprite.image,
+                sprite.sourceRect,
+                [drawWidth / pixelWidth, 0, left, top],
+                paint,
+                this.kit.BlendMode.SrcOver,
+                null,
+                { filter: this.kit.FilterMode.Linear, mipmap: this.kit.MipmapMode.None },
+              );
+            else
+              canvas.drawImageRectOptions(
+                sprite.image,
+                sprite.sourceRect,
+                this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight),
+                this.kit.FilterMode.Linear,
+                this.kit.MipmapMode.None,
+                paint,
+              );
             cache.stats.atlasHits++;
             painted = true;
             return;
@@ -1389,14 +1382,42 @@ export class SkiaMasks<TKey = WidgetId> {
         }
       }
       if (!mask) return;
-      canvas.drawImageRectOptions(
-        mask.image,
-        this.kit.LTRBRect(0, 0, mask.width, mask.height),
-        this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight),
-        this.kit.FilterMode.Linear,
-        this.kit.MipmapMode.None,
-        paint,
-      );
+      const target = this.kit.LTRBRect(left, top, left + drawWidth, top + drawHeight);
+      if (
+        mask.kind === "vector" &&
+        canvas.drawPicture &&
+        (pixelWidth > mask.width || pixelHeight > mask.height)
+      ) {
+        // Its image is the artwork's own size, and stretched it blurs: an icon
+        // too big for the atlas, or not in it yet, is drawn from the artwork.
+        canvas.save();
+        try {
+          // Bounds the layer; a unit more, so it cuts no antialiased edge.
+          canvas.clipRect(
+            this.kit.LTRBRect(left - 1, top - 1, left + drawWidth + 1, top + drawHeight + 1),
+            this.kit.ClipOp.Intersect,
+            false,
+          );
+          canvas.saveLayer(paint);
+          try {
+            canvas.translate(left, top);
+            canvas.scale(drawWidth / mask.width, drawHeight / mask.height);
+            canvas.drawPicture(mask.picture);
+          } finally {
+            canvas.restore();
+          }
+        } finally {
+          canvas.restore();
+        }
+      } else
+        canvas.drawImageRectOptions(
+          mask.image,
+          this.kit.LTRBRect(0, 0, mask.width, mask.height),
+          target,
+          this.kit.FilterMode.Linear,
+          this.kit.MipmapMode.None,
+          paint,
+        );
       if (atlasVariant) {
         let pending = this.#pendingAtlas.get(id);
         if (!pending) this.#pendingAtlas.set(id, (pending = new Set()));

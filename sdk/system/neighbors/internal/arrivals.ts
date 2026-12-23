@@ -13,6 +13,7 @@ import { YoreError } from "../../../std/errors.ts";
 import { base64ToBytes } from "../../../std/internal/base64.ts";
 import type { FileEntry, FileWriter } from "../../files.ts";
 import { MAX_BYTES, MAX_FILE_BYTES, MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
+import { NOT_FILES } from "./remote-content.ts";
 import type { Share, StrangerRoom } from "./strangers.ts";
 
 /** What may be on its way at once: of one neighbor, of all, and of all who are
@@ -253,7 +254,8 @@ export class Arrivals {
   }
 
   #claim(key: string, who: string, peer: string, target: string, piece: Piece): Claim {
-    const { size, grows } = piece;
+    const { size, grows, type } = piece;
+    if (NOT_FILES.has(type)) throw fault("EINVAL");
     if (grows === true ? size !== undefined : !isCount(size)) throw fault("EINVAL");
     if (isCount(size) && size > MAX_FILE_BYTES) throw fault("EFBIG");
     const theirs = [...this.#claims.values()].filter((claim) => claim.who === who);

@@ -47,6 +47,8 @@ export interface PickerBrowseView {
   readonly root: Widget;
   /** Select these rows (reported back through `onSelectionChange`). */
   setSelection(paths: ReadonlySet<string>): void;
+  /** The files that can be picked from now on (`fileAccept`). */
+  setFileAccept(accept: string | undefined): void;
   /** The type of the listed row at `path`, if it is listed. */
   entryType(path: string): string | undefined;
   /** The folder a save lands in (the deepest open column in column view). */

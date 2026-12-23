@@ -6,6 +6,7 @@
 
 import { storage } from "../../prefs/app-state.ts";
 import { startApp, stopApp, isAppActive, APPS } from "../../apps.ts";
+import { screensaverActive } from "../../screensaver/internal/active.ts";
 
 const KEY = "yore.wallpaper";
 
@@ -60,6 +61,7 @@ export async function restoreWallpaper() {
 // the wallpaper back. Polling at 500ms is below the noise floor of
 // the desktop's other activity; no extra rAF or event plumbing.
 let watcherInterval: ReturnType<typeof setInterval> | null = null;
+let saverPlayed = false;
 
 function startActiveCheck() {
   if (watcherInterval) return;
@@ -67,6 +69,16 @@ function startActiveCheck() {
     const id = storage.get(KEY, null);
     if (!id) {
       stopWallpaperObserver();
+      return;
+    }
+    // A saver takes its place while it plays, and gives it back.
+    if (screensaverActive.get()) {
+      saverPlayed = true;
+      return;
+    }
+    if (saverPlayed) {
+      saverPlayed = false;
+      if (!isAppActive(id)) void restoreWallpaper();
       return;
     }
     if (!isAppActive(id)) {

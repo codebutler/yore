@@ -1,3 +1,4 @@
+import { errorText } from "../../../std/errors.ts";
 import { Box, Button, Text, type Widget } from "../../../gui/toolkit.ts";
 import { Color } from "../../../std/color.ts";
 import { shownName } from "../../../std/shown-name.ts";
@@ -34,7 +35,7 @@ export function renderShareCard(raw: unknown): Widget {
         status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
       })
       .catch((error: unknown) => {
-        status.text(String(error));
+        status.text(errorText(error));
         button.enabled(true);
       });
   });

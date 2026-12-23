@@ -5,7 +5,7 @@ import { desktopEnvironment } from "../../environment/internal/ui-environment.ts
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
-import { bringToFront, maximizedRect, snapRectFor, workingArea } from "./index.ts";
+import { bringToFront, maximizedRect, rememberedPlace, snapRectFor, workingArea } from "./index.ts";
 import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -457,6 +457,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     else maximizeWindow(win);
   }
 
+  /** The geometry animation each window is in, the last one started. */
+  const morphs = new WeakMap<Window, object>();
   function morphGeometry(win: Window, apply: () => void, front = false): void {
     const registration = windowSystem.registration(win);
     if (!registration?.current()) return;
@@ -466,7 +468,16 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       if (front && current()) bringToFront(win, windowSystem);
       return;
     }
-    setAnimating(win, true);
+    // One that turns the window back ends the one before it, which is not to
+    // say that the window has arrived.
+    const own = {};
+    morphs.set(win, own);
+    const morphing = (on: boolean) => {
+      if (morphs.get(win) !== own) return;
+      setAnimating(win, on);
+      animationState(win).morphing = on;
+    };
+    morphing(true);
     void effects()
       .morphResize(frameSystem(win).frameId(), () => {
         if (current()) apply();
@@ -474,11 +485,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       .then(
         () => {
           if (!current()) return;
-          setAnimating(win, false);
+          morphing(false);
           if (front) bringToFront(win, windowSystem);
         },
         (error: unknown) => {
-          if (current()) setAnimating(win, false);
+          if (current()) morphing(false);
           console.error("Window geometry animation failed", error);
         },
       );
@@ -513,7 +524,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function snapWindow(value: Window, region: string): void {
     const win = value;
     if (animating(win) || !win.canMaximize()) return;
-    const rect = snapRectFor(region, workingArea());
+    const rect = snapRectFor(region, workingArea(win.frame()));
     if (!rect) return;
     if (snapRegion(win) !== null && snapRegion(win) === region) {
       morphGeometry(win, () => {
@@ -545,7 +556,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       height: null,
     };
     // The rect may hold percentages of the desktop: the frame-length route.
-    frameSystem(win).setFrameGeometry(rect);
+    frameSystem(win).setFrameGeometry(rememberedPlace(rect));
     animationState(win).preMaxRect = null;
   }
 

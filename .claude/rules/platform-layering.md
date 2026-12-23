@@ -268,8 +268,9 @@ Epic #1491 completed the renderer-boundary migration (`scripts/check-renderer-do
 
 ## Platforms
 
-Yore runs as one of two platform roots, in `shell/platforms/`. A root is the
-one place that decides what fills every host seam for that platform.
+Yore runs as one of four platform roots, in `shell/platforms/`: `yoreos`,
+`macos-app`, `ios-app` and `linux-app`. A root is the one place that decides
+what fills every host seam for that platform.
 
 - **`yoreos`** (`yoreos.ts`, `createDesktopRuntime`): YoreOS, the desktop in a
   browser or in the Bun native desktop. It binds the shared seams (apps,
@@ -309,6 +310,15 @@ one place that decides what fills every host seam for that platform.
   every standalone app shares (`macos-app/shared-store.ts`), and
   `unavailable()` for what it does not provide (`macos-app/bindings.ts`).
 
+- **`linux-app`** (`linux-app/root.ts`): one app as a Wayland program of its
+  own, over the same `createSingleAppRuntime` as the macOS app. Service rows
+  that only it has are `linuxOnly` in `SERVICE_BINDINGS`, with bindings in
+  `linux-app/services/`. Beside it: `linux-desktop/`, the desktop
+  (`yore-compositor`), whose host adapter is `scripts/native/linux/desktop.ts`
+  and whose graph may hold no app; `linux-netd/`, YoreNet's process; and
+  `linux-programs/`, the helper programs (`table.ts`). `docs/linux-desktop.md`
+  has the whole.
+
 **The registry.** `shell/platforms/seams.ts` lists every seam: each `bind*`
 function exported from `sdk/platform/` or `sdk/system/`, its module, and for
 each platform its owner: `shared` (the implementation every platform uses),
@@ -329,7 +339,7 @@ the gate's `EXCLUDED` list with a reason.
 from (rule 3 above). It binds the seam to a function that calls
 `unavailable(feature, platform)` (`shell/platforms/unavailable.ts`), which
 throws `"<feature> is not available in <where>"` with code `ENOTSUP`. Today the
-macOS app binds eleven seams this way. The other 42 it registers `unavailable` are
+macOS app binds nine seams this way. The other 48 it registers `unavailable` are
 left unbound, each with its `unbound` reason: a probe or nullable accessor
 (`clipboardHostBound` gating Copy) reads them, or their unbound path is quiet,
 so a stub would change how the app behaves now. They wait for the plan that
@@ -338,7 +348,9 @@ finished.
 
 **Where native code goes.** macOS-only native code (AppKit, Metal, helpers the
 app launches) goes in `sdk/platform/native/macos/`. Native code that more than
-one platform can use goes in `sdk/platform/native/`. Neither imports upward
+one platform can use goes in `sdk/platform/native/`. Linux native code
+goes in `sdk/platform/native/linux/` (TypeScript over D-Bus, PTYs, FUSE; the C and
+Rust under it and in `yore-native/src/linux/`). None of them imports upward
 (`sdk/system` and above, `apps/`, `shell/`); a root or adapter reaches it. The
 macOS root itself is checked by
 `scripts/native/scriptc/standalone/tsconfig.json`, not the root `tsconfig.json`,

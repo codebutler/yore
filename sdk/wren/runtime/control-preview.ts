@@ -1,3 +1,4 @@
+import { errorText } from "../../std/errors.ts";
 import { defined } from "../invariants.ts";
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
 // owns a worker VM and paints into the paint surface on its own design
@@ -108,7 +109,7 @@ export function paintControlPreview(
   let booting = true;
   let canvasRef = "";
   let ready = false;
-  let errorText = "";
+  let shownError = "";
   let lastError = "";
   let errorPlace = "";
   const sourcePlace = (line: number) => {
@@ -122,8 +123,8 @@ export function paintControlPreview(
   let postError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
-    if (isDisposed() || errorText) return;
-    errorText = message;
+    if (isDisposed() || shownError) return;
+    shownError = message;
     onError(`${unit.doc.form.name} preview: ${message}`);
     errorLayer = new Box()
       .absolute()
@@ -172,7 +173,7 @@ export function paintControlPreview(
             canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;
           },
           onEventError: (_id, error) => {
-            fail(String(error));
+            fail(errorText(error));
           },
           onBlockSettled: ({ failed, idle }) => {
             if (failed !== null || (idle && postError)) fail();
@@ -250,7 +251,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
       }
       access.refresh();
     } catch (error) {
-      showError(String(error));
+      showError(errorText(error));
       terminate();
     }
   })();
@@ -272,7 +273,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
             else access.refresh();
           })
           .catch((error: unknown) => {
-            fail(String(error));
+            fail(errorText(error));
           });
     },
   };

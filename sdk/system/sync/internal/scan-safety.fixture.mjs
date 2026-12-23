@@ -33,7 +33,13 @@ const synced =
     ? { sub: entry("sub", "folder", 0), "sub/child.txt": entry("sub/child.txt") }
     : mode === "unreadable-file"
       ? { "bad.txt": entry("bad.txt") }
-      : { "same.txt": entry("same.txt") };
+      : mode === "links"
+        ? {
+            linked: entry("linked", "folder", 0),
+            "linked/child.txt": entry("linked/child.txt"),
+            key: entry("key"),
+          }
+        : { "same.txt": entry("same.txt") };
 /** @type {ShareRecord} */
 const share = {
   id: "local-share-id",
@@ -87,6 +93,13 @@ await mock.module("../../files.ts", () => ({
       }
       if (mode === "unreadable-file") {
         return [{ path: `${root}/bad.txt`, type: "file", modifiedAt: 10, size: 4 }];
+      }
+      if (mode === "links") {
+        const link = { modifiedAt: 11, size: 9, linkTarget: "/elsewhere" };
+        return [
+          { ...link, path: `${root}/linked`, type: "folder" },
+          { ...link, path: `${root}/key`, type: "file" },
+        ];
       }
       return [
         { path: `${root}/same.txt`, type: "file", modifiedAt: 10, size: 4 },
@@ -175,6 +188,11 @@ if (mode === "missing-root") {
   assert.equal(reads, 0, "unchanged and oversized files need no blob reads");
   assert.equal(share.synced["same.txt"].hash, sameHash);
   assert.equal(share.synced["oversized.bin"], undefined, "oversized file is not announced");
+} else if (mode === "links") {
+  assert.equal(reads, 0, "what a link leads to is not read");
+  assert.equal(lists, 1, "nor listed");
+  for (const each of Object.values(share.synced)) assert.equal(each.deleted, undefined);
+  assert.equal(share.localSeq, 1);
 } else {
   throw new Error(`unknown scan-safety mode: ${String(mode)}`);
 }

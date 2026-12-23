@@ -1,0 +1,34 @@
+name: Linux desktop
+
+# Builds Yore as a Linux desktop (packaging/arch) and runs it with no screen:
+# the compositor in a headless Weston, drawn in software, with Yore's apps and
+# other programs as processes of their own (scripts/e2e/linux-desktop.ts).
+#
+# Manual only. It needs Docker on the runner, and the first run builds Skia.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    # A build past 15 minutes belongs to the heavy pool (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: scripts/native/linux/check-desktop.sh "$RUNNER_TEMP/linux-desktop"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-desktop
+          path: ${{ runner.temp }}/linux-desktop

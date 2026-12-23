@@ -18,6 +18,8 @@ const LEAST = 16 * 1024;
 /** How often the files are looked for again while there is no room. */
 const RECOUNT_MS = 5_000;
 
+let warned = false;
+
 /** Whether the neighbor on this connection is this computer, another of the
  *  owner's, or on the Buddy List. Only the key it has proven counts: not its
  *  name, nor a key it only claims. */
@@ -30,7 +32,9 @@ export async function isKnown(peerId: string | typeof SELF): Promise<boolean> {
     const buddy = await programDatabase("chat").get<{ blocked?: unknown }>("buddies", key);
     return buddy !== null && buddy.blocked !== true;
   } catch (error) {
-    console.warn("[net-fs/host] no buddy list:", error);
+    // Once: this is asked for every piece of a file.
+    if (!warned) console.warn("[net-fs/host] no buddy list:", error);
+    warned = true;
     return false;
   }
 }

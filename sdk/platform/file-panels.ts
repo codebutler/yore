@@ -29,6 +29,9 @@ export interface FilePanelRequest {
    *  ("image/png", "image/*") or Yore file kinds ("note", "image", "music",
    *  "movie", "file"). */
   readonly types?: readonly string[];
+  /** Named choices of `types`, for the user to switch between; the first is
+   *  what `types` says. A host without them offers `types` alone. */
+  readonly filters?: readonly { readonly label: string; readonly types: readonly string[] }[];
   /** The window the panel belongs to, as a sheet; none: a free-standing
    *  panel. A host that cannot hang a panel from this window opens it
    *  free-standing. */

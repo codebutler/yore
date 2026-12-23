@@ -231,6 +231,13 @@ function fileActionList(v: unknown): FileActionSpec[] {
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
 
+/** What a script may ask of a made app, from its stamp: its manifest's `verbs`
+ *  and `events`. */
+export function madeAppDictionary(app: unknown, appId: string) {
+  const { verbs, events } = madeAppRegistryFields(app, appId);
+  return { ...(verbs ? { verbs } : {}), ...(events ? { events } : {}) };
+}
+
 /** A made app's credits as the registry's: a catalog name is that credit,
  *  and one with no name or license is left out. */
 function creditList(v: unknown): AppCredit[] {

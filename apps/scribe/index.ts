@@ -18,12 +18,15 @@
 // `isWinVisible`/close-cleanup use the semantic Window frame state instead
 // of reading native classes or attributes directly.
 
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
 import {
   stat as vfsStat,
+  readBlob,
   readById,
   writeById,
   write as vfsWrite,
@@ -88,6 +91,7 @@ interface ScribeEntry extends ScribeRuntimeState {
   id: string;
   path: string;
   creator: string | null;
+  readonly saves: DocumentSaves;
   /** The text last run. */
   running?: { readonly text: string; readonly own: Promise<boolean>; readonly edited: true };
   /** The text its file holds, as this window last read or wrote it. */
@@ -347,6 +351,9 @@ export function create() {
       id,
       path: entryPath(entryStat),
       creator: entryStat.creator || null,
+      saves: documentSaves(mountedWin, (body, to) =>
+        writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+      ),
       vm: null,
       vmBusy: false,
       foregroundBusy: false,
@@ -427,9 +434,11 @@ export function create() {
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
-    const initial = await readFileBody(entry);
+    const { file, body: initial, failure } = await readFileBody(entry);
     if (!entryIsLive(entry)) return;
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    if (file) entry.saves.loaded(file, entry.view.getEditorValue());
+    else entry.saves.unreadable(entry.view.getEditorValue(), failure);
     entry.saved = initial;
     entry.loaded = true;
     // Loading the file is no edit, so check it now: its problems show on open.
@@ -456,17 +465,22 @@ export function create() {
     });
   }
 
-  async function readFileBody(entry: ScribeEntry): Promise<string> {
+  async function readFileBody(
+    entry: ScribeEntry,
+  ): Promise<{ file: FileBase | null; body: string; failure?: unknown }> {
     try {
       const rec = await readById(entry.id);
       // Remember the record's creator so saves don't clobber it — a script
       // saved as a droplet carries creator "droplet:<stem>" (drives
       // double-click → Run routing) and must keep it.
       if (rec.creator) entry.creator = rec.creator;
-      return rec.body || "";
-    } catch (e) {
-      console.error("[scribe] load failed:", e);
-      return "";
+      if (typeof rec.body === "string") return { file: rec, body: rec.body };
+      // A file on a real disk whose text did not come with its record (long,
+      // or not UTF-8): never taken for an empty script and saved over.
+      const bytes = await (await readBlob(entry.path)).arrayBuffer();
+      return { file: rec, body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch (failure) {
+      return { file: null, body: "", failure };
     }
   }
 
@@ -501,11 +515,9 @@ export function create() {
     }
     entry.typed = false;
     retirement.own(
-      writeById(entry.id, { type: "wren", creator: entry.creator || "scribe", body }).catch(
-        (e: unknown) => {
-          console.error("[scribe] save failed:", e);
-        },
-      ),
+      entry.saves.save(body).catch((e: unknown) => {
+        console.error("[scribe] save failed:", e);
+      }),
     );
   }
 

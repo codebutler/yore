@@ -253,8 +253,10 @@ function validateGeometry(candidate: SkiaDesktopGeometry): SkiaDesktopGeometry {
     geometry.scale <= 0
   )
     throw new Error("Skia desktop geometry must have positive finite dimensions and scale");
-  const requiredWidth = Math.ceil(geometry.width * geometry.scale);
-  const requiredHeight = Math.ceil(geometry.height * geometry.scale);
+  // A scale taken from the pixels can come out a hair over them.
+  const pixels = (size: number) => Math.ceil(size * geometry.scale - 1e-6);
+  const requiredWidth = pixels(geometry.width);
+  const requiredHeight = pixels(geometry.height);
   if (requiredWidth > surfacePixels.width || requiredHeight > surfacePixels.height)
     throw new Error(
       `Skia desktop geometry requires ${String(requiredWidth)}x${String(requiredHeight)} pixels; surface capacity is ${String(surfacePixels.width)}x${String(surfacePixels.height)}`,
@@ -583,7 +585,7 @@ export async function createSkiaDesktopEnvironment(
         seen.add(record);
         trees.push(record.tree);
       }
-      renderer.cancelHostInputSession(trees);
+      return renderer.cancelHostInputSession(trees);
     },
     onRootRetiring: (callback: (root: DesktopInputRootReceipt) => void) => {
       if (isDisposed()) throw new Error("Skia desktop environment is disposed");
@@ -610,7 +612,7 @@ export async function createSkiaDesktopEnvironment(
         measure: () => {
           if (disposed || record.state !== "live" || tree.stopped)
             throw new Error("Skia desktop input root is not live");
-          const rect = Object.freeze({ ...tree.rect(tree.scene.rootId) });
+          const rect = Object.freeze({ ...renderer.inputRect(tree) });
           // A window held back from its first frame is not on screen yet:
           // input passes to what is.
           const visible = tree.visible && !tree.firstPaintHeld;

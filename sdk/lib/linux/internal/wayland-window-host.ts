@@ -1,6 +1,7 @@
+import { joinWindowGroup, leaveWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
-import { Canvas, Surface, type Window } from "../../../gui/toolkit.ts";
+import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -14,12 +15,20 @@ import {
   workingArea,
   TOPIC_WINDOWS_CHANGED,
 } from "../../../system/windows/internal/index.ts";
-import { on as busOn } from "../../../system/bus.ts";
+import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { sheetIsReachableOn } from "../../../system/windows/internal/sheet-reachability.ts";
+import { windowAnimationState } from "../../../system/windows/internal/window-state.ts";
+import {
+  closeWindowPresentation,
+  hasWindowPresentation,
+} from "../../../system/windows/internal/window-presentation-state.ts";
+import { windowDeparture } from "../../../system/windows/internal/window-departures.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import { dataUrlFromPixels } from "../../../platform/canvas.ts";
+import { frontmostWindowAt } from "../../../platform/window-stack.ts";
 import { copyText, getClipboardText, readSystemClipboard } from "../../../system/clipboard.ts";
 import {
   lastCopiedData,
@@ -126,7 +135,7 @@ function workerView(canvas: Canvas, scale: () => number) {
   };
 }
 
-function surfaceFor(canvas: Canvas): WaylandSurfaceView {
+export function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;
   let logicalHeight = 1;
   let blit: CanvasBlitTarget | null = null;
@@ -137,6 +146,33 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
     setBacking(width, height) {
       logicalWidth = width;
       logicalHeight = height;
+    },
+    hold(picture) {
+      if (!picture) {
+        widgetKernel(canvas).layout({
+          position: undefined,
+          left: undefined,
+          right: undefined,
+          top: undefined,
+          bottom: undefined,
+        });
+        canvas.wFull().hFull();
+        return;
+      }
+      const { width, height, side, end } = picture;
+      const edge = px(0);
+      widgetKernel(canvas).layout({
+        position: "absolute",
+        width: px(width),
+        height: px(height),
+        left: side === "left" ? edge : undefined,
+        right: side === "right" ? edge : undefined,
+        top: end === "top" ? edge : undefined,
+        bottom: end === "bottom" ? edge : undefined,
+      });
+      // A new picture shows with the next frame, which may be this turn's:
+      // its size goes with it.
+      canvas.flush();
     },
     blitPixels(pixels, x, y) {
       if (x !== undefined && y !== undefined) {
@@ -159,8 +195,8 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
         });
       });
     },
-    onKey(handler: (sample: WaylandKeySample) => void) {
-      widgetKernel(canvas).onKeyEvent((event) => {
+    onKey(handler: (sample: WaylandKeySample) => boolean) {
+      widgetKernel(canvas).onKeyEvent((event) =>
         handler({
           kind: event.kind,
           key: event.key,
@@ -168,8 +204,10 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
           location: event.location ?? 0,
           repeat: event.repeat,
           modifiers: event.modifiers,
-        });
-      });
+        })
+          ? { type: "consume" }
+          : undefined,
+      );
     },
     focus: () => canvas.focus(),
     capturePointer: (pointerId) => canvas.capturePointer(pointerId),
@@ -219,7 +257,10 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
     setFrame: (geometry) => void appWindow.setGeometry(geometry),
     activate: () => void appWindow.activate(),
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
+    setBacked: (on) => void appWindow.background(on ? windowColor() : null),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
+    setPacer: (pacer) => void windowSystem(appWindow).setPacer(pacer),
+    setInputMargins: (margins) => void appWindow.appearance({ inputMargins: margins }),
     onActiveChange: (fn) => {
       appWindow.onActiveChange(fn);
     },
@@ -237,11 +278,12 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
   return guest;
 }
 
-function popupView(stack: number): WaylandPopupView {
+function layerView(z: number, input = true): WaylandPopupView {
   const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline();
   const surface = new Surface({ shadow: false })
     .fixed()
-    .z(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1))
+    .z(z)
+    .pointerEvents(input ? null : "none")
     .left(0)
     .top(0)
     .w(1)
@@ -298,6 +340,8 @@ export const waylandWindowHost: WaylandWindowHost = {
     const target = windowOf(frame);
     return !target.isSuspended() && !windowSystem(target).frameState().collapsed;
   },
+  isFrontmostAt: (frame, x, y) =>
+    frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {
     const target = windowOf(frame);
     let live = true;
@@ -324,26 +368,62 @@ export const waylandWindowHost: WaylandWindowHost = {
       .noOutline();
     if (options.clientDecorated) canvas.noDrag();
     const surface = surfaceFor(canvas);
+    const { sheet } = options;
+    const under = sheet ? windowOf(sheet.on) : null;
+    if (sheet && under) windowAnimationState(under).client = { titlebar: sheet.titlebar };
     let mounted: WaylandMountedWindow | null = null;
+    let slidesOut = (_sheet: WaylandMountedWindow) => {};
     const currentMount = (): WaylandMountedWindow | null => mounted;
-    const mountedWindow = await mountWindow({
+    const mounting = mountWindow({
       app: options.app ?? "linux",
       instanceKey: options.instanceKey,
       title: options.title,
-      width: 320,
-      height: 240,
-      noTitlebar: options.clientDecorated,
-      noResize: options.clientDecorated,
+      ...(options.bodySize
+        ? {
+            contentWidth: options.bodySize.width,
+            contentHeight: options.bodySize.height,
+            rememberGeom: false,
+          }
+        : { width: 320, height: 240 }),
+      noTitlebar: options.clientDecorated !== false,
+      noResize: options.clientDecorated !== false,
       noTaskButton: options.hideFromTaskbar,
       body: canvas,
+      // Only its program closes it: a press beside it is no answer to it.
+      ...(under ? { sheet: under, noClose: true } : {}),
+      prepare(appWindow) {
+        if (!sheet) return;
+        appWindow.appearance({ clientDecorated: options.clientDecorated });
+        mounted = { window: waylandWindowFor(appWindow), surface };
+        slidesOut(mounted);
+      },
       setup(appWindow) {
+        if (mounted) return;
         appWindow.appearance({ clientDecorated: options.clientDecorated });
         mounted = { window: waylandWindowFor(appWindow), surface };
       },
     });
+    if (sheet)
+      return new Promise((resolve, reject) => {
+        slidesOut = resolve;
+        mounting.catch((error: unknown) => {
+          if (mounted) sheet.failed(error);
+          else reject(error instanceof Error ? error : new Error(String(error)));
+        });
+      });
+    const mountedWindow = await mounting;
     return currentMount() ?? { window: waylandWindowFor(mountedWindow), surface };
   },
-  mountPopup: ({ stack }) => popupView(stack),
+  takesSheet: (frame) => sheetIsReachableOn(windowOf(frame)),
+  beginDrag(frame, pointerId, x, y) {
+    windowSystem(windowOf(frame)).beginDrag(pointerId, x, y);
+  },
+  joinGroup(frame, place) {
+    joinWindowGroup(windowOf(frame), place);
+    busEmit(TOPIC_WINDOWS_CHANGED);
+  },
+  mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),
+  mountLayer: ({ z, input }) => layerView(z, input),
   maximize: (frame) => {
     maximizeWindow(windowOf(frame));
   },
@@ -355,8 +435,25 @@ export const waylandWindowHost: WaylandWindowHost = {
   },
   close: (frame) => {
     const win = windowOf(frame);
-    const retirement = environmentOf(win).retirement;
-    retirement.own(closeWindow(win));
+    leaveWindowGroup(win);
+    const { retirement } = environmentOf(win);
+    // A sheet goes back under its titlebar.
+    if (hasWindowPresentation(win)) {
+      retirement.own(
+        closeWindowPresentation(win).catch(() => {
+          win.dispose();
+        }),
+      );
+      return;
+    }
+    retirement.own(
+      closeWindow(win).then((closed) => {
+        // Refused in the middle of a minimize or a restore. Its program is
+        // gone: nothing would ask again.
+        if (closed || win.lifecycle !== "mounted") return;
+        if (!windowSystem(win).frameState().closed && !windowDeparture(win)) win.dispose();
+      }),
+    );
   },
   setCloseAction: (frame, action) => {
     setWindowCloseAction(
@@ -369,8 +466,16 @@ export const waylandWindowHost: WaylandWindowHost = {
     );
   },
   setBodySize: (frame, width, height) => setWaylandWindowBodySize(windowOf(frame), width, height),
+  setCoversScreen: (frame, on) => {
+    windowAnimationState(windowOf(frame)).coversScreen = on;
+  },
+  setOwner: (frame, owner) => {
+    windowOf(frame).owner(owner ? windowOf(owner) : null);
+  },
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
+    // The taskbar lists windows anew only when it is told.
+    busEmit(TOPIC_WINDOWS_CHANGED);
   },
   setAttention: (frame, requested) => {
     const appWindow = windowOf(frame);
@@ -382,8 +487,9 @@ export const waylandWindowHost: WaylandWindowHost = {
     return { active: state.active, maximized: state.maximized };
   },
   isResizing: (frame) => resizingWindows.has(windowOf(frame)),
-  workingArea: () => {
-    const area = workingArea();
+  isMorphing: (frame) => windowAnimationState(windowOf(frame)).morphing,
+  workingArea: (frame) => {
+    const area = workingArea(frame && windowOf(frame).frame());
     return { width: area.width, height: area.height };
   },
   // A paste into the guest reads the system clipboard, or, where the host will

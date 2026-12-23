@@ -32,7 +32,7 @@ export interface NinePFiles {
   write: NinePVfs["write"];
   mkdir: NinePVfs["mkdir"];
   remove: NinePVfs["remove"];
-  move: NinePVfs["move"];
+  move(src: string, dst: string, opts: { overwrite: boolean }): Promise<unknown>;
   openWrite?(path: string, opts: VfsOpenWriteOptions): Promise<FileWriter>;
   /** Reads parts of a file, or all of it where its place can only give that. */
   openReadSource(path: string): Promise<Blob | VfsReader>;
@@ -258,7 +258,7 @@ export function ninePVfs(files: NinePFiles, notice?: (text: string) => void): Ni
             await told(() => {
               unkept.moving(from);
             });
-            return files.move(from, to);
+            return files.move(from, to, { overwrite: true });
           },
         },
         src,

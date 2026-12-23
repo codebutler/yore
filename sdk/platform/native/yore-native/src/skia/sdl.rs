@@ -63,6 +63,11 @@ pub const SDL_WINDOW_MINIMIZED: SDL_WindowFlags = 0x0000_0040;
 pub const SDL_WINDOW_INPUT_FOCUS: SDL_WindowFlags = 0x0000_0200;
 pub const SDL_WINDOW_HIGH_PIXEL_DENSITY: SDL_WindowFlags = 0x0000_2000;
 pub const SDL_WINDOW_UTILITY: SDL_WindowFlags = 0x0002_0000;
+/// The keyboard never goes to it.
+pub const SDL_WINDOW_NOT_FOCUSABLE: SDL_WindowFlags = 0x8000_0000;
+/// Its alpha is kept: what is behind the window shows through.
+#[cfg(target_os = "linux")]
+pub const SDL_WINDOW_TRANSPARENT: SDL_WindowFlags = 0x4000_0000;
 pub const SDL_WINDOW_TOOLTIP: SDL_WindowFlags = 0x0004_0000;
 pub const SDL_WINDOW_POPUP_MENU: SDL_WindowFlags = 0x0008_0000;
 pub const SDL_WINDOW_METAL: SDL_WindowFlags = 0x2000_0000;
@@ -84,6 +89,8 @@ pub const SDL_KMOD_LALT: SDL_Keymod = 0x0100;
 pub const SDL_KMOD_ALT: SDL_Keymod = 0x0300;
 pub const SDL_KMOD_LGUI: SDL_Keymod = 0x0400;
 pub const SDL_KMOD_GUI: SDL_Keymod = 0x0c00;
+pub const SDL_KMOD_CAPS: SDL_Keymod = 0x2000;
+pub const SDL_KMOD_MODE: SDL_Keymod = 0x4000;
 
 pub const SDL_EVENT_QUIT: u32 = 0x100;
 pub const SDL_EVENT_WINDOW_FIRST: u32 = 0x202;
@@ -93,6 +100,8 @@ pub const SDL_EVENT_LAST: u32 = 0xFFFF;
 pub const SDL_GETEVENT: c_int = 2;
 pub const SDL_EVENT_WINDOW_SHOWN: u32 = 0x202;
 pub const SDL_EVENT_WINDOW_HIDDEN: u32 = 0x203;
+#[cfg(target_os = "linux")]
+pub const SDL_EVENT_WINDOW_EXPOSED: u32 = 0x204;
 pub const SDL_EVENT_WINDOW_MOVED: u32 = 0x205;
 pub const SDL_EVENT_WINDOW_RESIZED: u32 = 0x206;
 pub const SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: u32 = 0x207;
@@ -403,7 +412,30 @@ pub type SDL_ClipboardDataCallback =
     Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut usize) -> *const c_void>;
 pub type SDL_ClipboardCleanupCallback = Option<unsafe extern "C" fn(*mut c_void)>;
 
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(all(feature = "skia", target_os = "linux"))]
+pub const SDL_WINDOW_OPENGL: SDL_WindowFlags = 0x0000_0002;
+#[cfg(all(feature = "skia", target_os = "linux"))]
+pub type SDL_GLContext = *mut c_void;
+
+// SDL's EGL and GL calls, and what only a Wayland host reads.
+#[cfg(all(feature = "skia", target_os = "linux"))]
+unsafe extern "C" {
+    pub fn SDL_GL_SetAttribute(attr: c_int, value: c_int) -> bool;
+    pub fn SDL_GL_CreateContext(window: *mut SDL_Window) -> SDL_GLContext;
+    pub fn SDL_GL_DestroyContext(context: SDL_GLContext) -> bool;
+    pub fn SDL_GL_MakeCurrent(window: *mut SDL_Window, context: SDL_GLContext) -> bool;
+    pub fn SDL_GL_SetSwapInterval(interval: c_int) -> bool;
+    pub fn SDL_GL_SwapWindow(window: *mut SDL_Window) -> bool;
+    pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *mut c_void;
+    pub fn SDL_EGL_GetProcAddress(name: *const c_char) -> *mut c_void;
+    pub fn SDL_EGL_GetCurrentDisplay() -> *mut c_void;
+    pub fn SDL_EGL_GetWindowSurface(window: *mut SDL_Window) -> *mut c_void;
+    pub fn SDL_GetSystemTheme() -> c_int;
+    pub fn SDL_GetKeyboardFocus() -> *mut SDL_Window;
+    pub fn SDL_GetCurrentVideoDriver() -> *const c_char;
+}
+
+#[cfg(feature = "skia")]
 unsafe extern "C" {
     pub fn SDL_GetError() -> *const c_char;
     pub fn SDL_free(mem: *mut c_void);
@@ -582,7 +614,7 @@ unsafe extern "C" {
     pub fn SDL_ReleaseCameraFrame(camera: *mut SDL_Camera, frame: *mut SDL_Surface);
 }
 
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(feature = "skia")]
 pub fn sdl_error() -> String {
     unsafe {
         let ptr = SDL_GetError();

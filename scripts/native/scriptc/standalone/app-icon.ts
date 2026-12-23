@@ -182,6 +182,24 @@ export async function renderAppIcon(icon: string, out: string, library: string):
   }
 }
 
+/** The sizes a Linux icon theme holds an app's icon in. */
+export const HICOLOR_SIZES = [16, 24, 32, 48, 64, 128, 256, 512] as const;
+
+/** Writes `icon` as `name` into the freedesktop icon theme folder `hicolor`
+ *  (`<size>x<size>/apps/<name>.png`), on the macOS tile. */
+export async function writeHicolorIcon(
+  icon: string,
+  name: string,
+  hicolor: string,
+  library: string,
+): Promise<void> {
+  await drawAppIcon(icon, library, "macos", HICOLOR_SIZES, async (size, png) => {
+    const folder = join(hicolor, `${String(size)}x${String(size)}`, "apps");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, `${name}.png`), png);
+  });
+}
+
 /** The one size an iOS app icon is drawn at; `actool` makes the rest. */
 export const IOS_ICON_SIZE = 1024;
 

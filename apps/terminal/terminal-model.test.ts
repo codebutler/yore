@@ -2,6 +2,7 @@ import { test, expect } from "bun:test";
 import {
   PROVIDER_META,
   providerById,
+  shellProviders,
   isProvider,
   parseTabDefaults,
   tabGlyph,
@@ -14,6 +15,14 @@ test("PROVIDER_META taxonomy", () => {
   // menu:true providers are the "+" new-tab entries.
   expect(PROVIDER_META.filter((p) => p.menu).map((p) => p.id)).toEqual(["ash", "linux", "remote"]);
   expect(providerById("nope")).toBeUndefined();
+});
+
+test("where the computer has a shell of the user's, tabs run only that", () => {
+  expect(shellProviders(true).map((p) => p.id)).toEqual(["system"]);
+  expect(shellProviders(false)).toBe(PROVIDER_META);
+  // It is no choice in a browser, whatever was saved.
+  expect(isProvider("system")).toBe(false);
+  expect(parseTabDefaults('{"shell":"system"}')).toEqual({ shell: "ash" });
 });
 
 test("isProvider", () => {

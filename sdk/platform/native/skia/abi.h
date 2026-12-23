@@ -25,6 +25,10 @@
 #include <limits>
 #include <memory>
 #include <pthread.h>
+#ifndef __APPLE__
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -37,7 +41,12 @@ inline void require(bool ok, const char *message) {
     throw std::runtime_error(message);
 }
 inline void mainThread() {
-  require(pthread_main_np() != 0, "Skia/SDL handle requires OS main thread");
+#ifdef __APPLE__
+  const bool main = pthread_main_np() != 0;
+#else
+  const bool main = syscall(SYS_gettid) == getpid();
+#endif
+  require(main, "Skia/SDL handle requires OS main thread");
 }
 template <class R, class F> R boundary(R failed, F fn) noexcept {
   try {

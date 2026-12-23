@@ -52,7 +52,9 @@ test("a plugin that wants all of such a file leaves it to its start", async () =
   for (const name of ["setup.exe", "old.bin", "small.ico"]) {
     asked = [];
     expect((await detectEntry(file(name)))?.description).toBe("Told");
-    expect(asked).toEqual([`/Far/${name} 131072`]);
+    // One looks at its own header first (MacBinary's).
+    const looks = name === "old.bin" ? [`/Far/${name} 128`] : [];
+    expect(asked).toEqual([...looks, `/Far/${name} 131072`]);
   }
 });
 

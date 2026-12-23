@@ -39,7 +39,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { primaryScreen } from "../../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
@@ -252,9 +252,11 @@ function openFlyout(
   // Position centered above the tray icon before the entry transform begins.
   const a = anchor;
   const { width: fw, height: fh } = widget.rect();
-  const { width: viewportWidth, height: viewportHeight } = viewport();
-  const clampX = (v: number) => Math.max(8, Math.min(viewportWidth - fw - 8, v));
-  const clampY = (v: number) => Math.max(8, Math.min(viewportHeight - fh - 8, v));
+  const screen = primaryScreen();
+  const clampX = (v: number) =>
+    Math.max(screen.left + 8, Math.min(screen.left + screen.width - fw - 8, v));
+  const clampY = (v: number) =>
+    Math.max(screen.top + 8, Math.min(screen.top + screen.height - fh - 8, v));
   // Pop the flyout away from the taskbar's docked edge so it never
   // overlaps the bar: above for a bottom bar, below for a top bar, and
   // to the side for a vertical bar. On mobile the tray popup closes when an
@@ -273,7 +275,7 @@ function openFlyout(
     top = clampY((barBottom ?? a.bottom) + 6);
   } else {
     left = clampX(a.left + a.width / 2 - fw / 2);
-    top = Math.max(8, a.top - fh - 6);
+    top = Math.max(screen.top + 8, a.top - fh - 6);
   }
   widget.left(left).top(top);
   if (prefersReducedMotion(environment)) {

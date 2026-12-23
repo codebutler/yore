@@ -6,7 +6,12 @@ import {
 } from "../../../platform/clipboard.ts";
 import { copyImage } from "../../../system/clipboard.ts";
 import { lastCopiedData, rememberCopied } from "../../../system/clipboard/internal/clipboard.ts";
-import { readHostWaylandClipboard, writeHostWaylandClipboard } from "./wayland-window-host.ts";
+import { Canvas } from "../../../gui/toolkit.ts";
+import {
+  readHostWaylandClipboard,
+  surfaceFor,
+  writeHostWaylandClipboard,
+} from "./wayland-window-host.ts";
 
 const VALID_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x22, 0x33]);
 const cleanup: Array<() => void> = [];
@@ -77,4 +82,21 @@ test("writeHostWaylandClipboard applies portable link rewriting, mirrors multi-M
     html: "<b>help://linux</b>",
     mimes: { "image/png": VALID_PNG },
   });
+});
+
+test("a held picture has its own size at its corner, and then fills the window as before", () => {
+  const canvas = new Canvas().wFull().hFull();
+  const filling = JSON.stringify(canvas.state.layout);
+  const surface = surfaceFor(canvas);
+  surface.hold({ width: 300, height: 200, side: "right", end: "top" });
+  expect(canvas.state.layout).toMatchObject({
+    position: "absolute",
+    width: { unit: "px", value: 300 },
+    height: { unit: "px", value: 200 },
+    right: { unit: "px", value: 0 },
+    top: { unit: "px", value: 0 },
+  });
+  expect(canvas.state.layout.left).toBeUndefined();
+  surface.hold(null);
+  expect(JSON.stringify(canvas.state.layout)).toBe(filling);
 });

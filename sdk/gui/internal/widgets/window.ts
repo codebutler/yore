@@ -38,6 +38,7 @@ import type {
   WindowFrameRect,
   WindowFrameOptions,
   WindowFramePaperAppearance,
+  WindowFramePacer,
   WindowFramePositionClamp,
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
@@ -516,10 +517,15 @@ export interface WindowSystem {
   toggleCollapse(): Window;
   /** Keeps a dragged window's position inside a clamp (null: none). */
   setDragClamp(clamp: WindowFramePositionClamp | null): Window;
+  /** Who decides how large the window is while it is resized (null: the pointer). */
+  setPacer(pacer: WindowFramePacer | null): Window;
   /** Snaps a dragged window to the desktop grid while the source says so (null: never). */
   setSnapToGrid(source: WindowFrameBooleanSource | null): Window;
   /** Presents the window as moved by another window's drag (null: settled). */
   setCarried(phase: WindowCarriedPhase | null): Window;
+  /** Moves the window with a pointer that was pressed at a place in its own
+   *  content, as a press on its titlebar would. */
+  beginDrag(pointerId: number, x: number, y: number): Window;
   /** Reports the frame's current place as settled, for a window that policy
    *  moved rather than its own gesture (a group member carried by a drag). */
   settleGeometry(): Window;
@@ -786,8 +792,13 @@ export class Window extends WindowBody {
         reveal: (sheetOwnsAppear) => w.reveal(sheetOwnsAppear),
         toggleCollapse: () => w.toggleCollapse(),
         setDragClamp: (clamp) => w.setDragClamp(clamp),
+        setPacer: (pacer) => {
+          w.#command({ type: "set-pacer", pacer });
+          return w;
+        },
         setSnapToGrid: (source) => w.setSnapToGrid(source),
         setCarried: (phase) => w.setCarried(phase),
+        beginDrag: (pointerId, x, y) => w.beginDrag(pointerId, x, y),
         settleGeometry: () => w.settleGeometry(),
       });
     };
@@ -817,6 +828,8 @@ export class Window extends WindowBody {
   // Bumped when the title or an icon changes, so a reader in an effect (a
   // taskbar button) follows them.
   readonly #presentation = signal(0);
+  /** Its content is one size only (a guest program's fixed window). */
+  readonly #oneSize = signal(false);
   readonly #frameStateTick = signal(0);
   #frameStatePublication = 0;
   #lifecyclePublication = 0;
@@ -2784,7 +2797,7 @@ export class Window extends WindowBody {
 
   /** Whether the user can maximize the window. */
   canMaximize(): boolean {
-    return !this.#frameOptions.noMaximize;
+    return !this.#frameOptions.noMaximize && !this.#oneSize.get();
   }
 
   /** The window's icon: a `px-` glyph name, or null for its app's. */
@@ -3126,6 +3139,16 @@ export class Window extends WindowBody {
    * left out stays as it is.
    */
   appearance(appearance: WindowFrameAppearance): this {
+    if (appearance.contentSizeLimits !== undefined) {
+      const limits = appearance.contentSizeLimits;
+      this.#oneSize.set(
+        limits !== null &&
+          limits.maxWidth > 0 &&
+          limits.maxHeight > 0 &&
+          limits.maxWidth <= limits.minWidth &&
+          limits.maxHeight <= limits.minHeight,
+      );
+    }
     if (appearance.independentStack !== undefined)
       this.#independentStack = appearance.independentStack;
     if (appearance.group !== undefined) this.#identityGroup = appearance.group;
@@ -3135,7 +3158,7 @@ export class Window extends WindowBody {
     if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
     if (appearance.clientDecorated !== undefined)
-      this.#clientDecorated = appearance.clientDecorated;
+      this.#clientDecorated = appearance.clientDecorated !== false;
     if (
       appearance.icon !== undefined ||
       appearance.iconImage !== undefined ||
@@ -3522,6 +3545,11 @@ export class Window extends WindowBody {
 
   private setCarried(phase: WindowCarriedPhase | null): this {
     this.#command({ type: "set-carried", phase });
+    return this;
+  }
+
+  private beginDrag(pointerId: number, x: number, y: number): this {
+    this.#command({ type: "begin-drag", pointerId, x, y });
     return this;
   }
 

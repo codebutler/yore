@@ -21,6 +21,7 @@ export type Pkg = PackageKind & {
   bytes?: number;
   version?: number | string;
   channel?: boolean;
+  alone?: boolean;
   icon?: string;
   manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
   minEngine?: number;
@@ -52,6 +53,14 @@ export function publishedOf(state: PkgState, pkg: Pick<Pkg, "unpublished" | "unr
   if (state !== "missing") return true;
   if (pkg.unpublished) return false;
   return pkg.unreachable ? null : true;
+}
+
+/** Whether the catalog lists a package here: one that no installed app uses is
+ *  left out, unless it is here itself (and so can be removed). */
+export function listedHere(row: Pick<Row, "state"> & { pkg: Pick<Pkg, "alone"> }, owned: boolean) {
+  return (
+    owned || row.pkg.alone === true || (row.state !== "missing" && row.state !== "unavailable")
+  );
 }
 
 export type PackageStatus = Omit<Row, "pkg">;

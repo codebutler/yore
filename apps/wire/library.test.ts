@@ -136,6 +136,24 @@ test("Wire keeps unchanged catalog metadata identity and admits only actual list
   }
 });
 
+test("Wire neither lists nor indexes what a symbolic link leads to", async () => {
+  const link = { ...entry("key"), linkTarget: "/elsewhere" };
+  const f = await fixture([link, { ...link, ...entry("up"), type: "folder" }, entry("own.txt")]);
+  const stat = spyOn(files, "stat").mockImplementation((path) =>
+    Promise.resolve(path.startsWith(`${root}/key`) ? link : entry("own.txt")),
+  );
+  try {
+    await library.scan();
+    expect(library.getCatalog().map((row) => row.name)).toEqual(["own.txt"]);
+    expect((await library.listTree(root)).map((each) => each.name)).toEqual(["own.txt"]);
+    expect(library.listTree(`${root}/key/inner`)).rejects.toThrow("not shared");
+    expect(await library.isThroughLink(`${root}/own.txt`)).toBe(false);
+  } finally {
+    stat.mockRestore();
+    await f.dispose();
+  }
+});
+
 test("Wire retains handled indexing failure policy while reset observes its completion", async () => {
   const f = await fixture([entry("unreadable.txt")]);
   const failure = new Error("read refused");

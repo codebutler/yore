@@ -45,9 +45,15 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.fx.close",
   "yore.fx.wobbly",
   "yore.fx.genie",
+  "yore.fx.uiSounds",
   "yore.fx.cyber",
   "yore.fx.cyberSounds",
   "yore.fx.burn",
+  // The screen saver
+  "yore.saver",
+  // Monitors (where the desktop drives them)
+  "yore.monitors.connected",
+  "yore.monitors.chosen",
   // Fonts
   "yore.monospaceFont",
   "yore.monospaceFontSize",
@@ -76,6 +82,8 @@ export const SYSTEM_PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   "yore.netweb.serving",
   "yore.shellServer.serving",
   "yore.remoteDesktop.serving",
+  // Scripts and apps written on this computer, which start with no question
+  "yore.scripts.written",
 ]);
 
 export function isSystemPreference(key: string): boolean {
@@ -122,11 +130,17 @@ function dataVersion(database: SqliteDatabase): number {
 
 /** Opens (creating when absent) the shared store in `root`. The SQLite
  *  realization is the toolchain's (Bun's, or ScriptC's static one). */
-export function openSharedYoreStore(root: string, sqlite: SqliteFileHost): SharedYoreStore {
+export function openSharedYoreStore(
+  root: string,
+  sqlite: SqliteFileHost,
+  /** Where the settings are, on a host that keeps them apart from data. */
+  settings: string = root,
+): SharedYoreStore {
   mkdirSync(root, { recursive: true });
+  mkdirSync(settings, { recursive: true });
   const settingsDatabases: SqliteDatabase[] = [];
   const records = createSqliteRecordStore<string>({
-    path: join(root, "settings.sqlite3"),
+    path: join(settings, "settings.sqlite3"),
     host: waitingHost(sqlite, settingsDatabases),
     table: "preferences",
     valueType: "TEXT",

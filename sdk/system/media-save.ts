@@ -18,6 +18,7 @@
 
 import { saveFileDialog } from "./dialog.ts";
 import { writeBlob } from "./files.ts";
+import { webFetch } from "../platform/web-fetch.ts";
 import type { MediaPlayer } from "../gui/toolkit.ts";
 
 /**
@@ -30,7 +31,7 @@ export async function saveMediaSource(player: MediaPlayer, suggestedName: string
   if (!source) return;
   const path = await saveFileDialog({ name: suggestedName, title: "Save Media" });
   if (!path) return;
-  const response = await fetch(source);
+  const response = await webFetch(source);
   if (!response.ok) throw new Error(`Could not read media (${String(response.status)})`);
   await writeBlob(path, new Uint8Array(await response.arrayBuffer()));
 }

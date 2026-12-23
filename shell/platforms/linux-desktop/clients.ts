@@ -59,6 +59,11 @@ import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
  *  told it is the one, and how long the program's answer must before its
  *  window takes it. */
 const RESIZE_SETTLE_MS = 120;
+/** How long a program has to give what a closed window had to another. */
+const LEFT_OVER_MS = 1000;
+/** A window asked to close that is used, and still there after this long, was
+ *  kept ("Save?", Cancel). */
+const KEPT_MS = 2000;
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
 const METERED = !!process.env["YORE_RESIZE_DEBUG"];
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
@@ -152,8 +157,9 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   parent: number;
   /** The window it was made to belong to. */
   owner?: WaylandWindow | null;
-  /** It was asked to close. */
-  closing?: boolean;
+  /** It was asked to close: until when (`performance.now()`) its going is the
+   *  answer to that. */
+  closing?: number;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -772,6 +778,37 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** The windows that belonged to one the user closed are asked to close too:
+   *  those that are left over once their program has had time to give them to
+   *  another window, and has no other. Its program may say no. */
+  function closeLeftOver(orphans: readonly Toplevel[]) {
+    // An X11 window that cannot be asked is closed by ending its program, with
+    // all that is unsaved in it.
+    const left = orphans.filter((each) => each.pid !== server.x11Speaker());
+    if (!left.length) return;
+    setTimeout(() => {
+      if (disposed) return;
+      const alone = left.filter((each) => toplevels.get(each.id) === each && !each.parent);
+      const leadOf = (top: Toplevel): Toplevel => {
+        let lead = top;
+        for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
+        return lead;
+      };
+      const others = [...toplevels.values()].filter((each) => !alone.includes(leadOf(each)));
+      for (const each of alone) {
+        if (others.some((other) => other.pid === each.pid)) continue;
+        each.closing = Infinity;
+        server.close(each.id);
+      }
+    }, LEFT_OVER_MS);
+  }
+
+  /** The user goes on with a window: if it was asked to close, it soon either
+   *  is gone or was kept. */
+  function used(top: Toplevel) {
+    if (top.closing !== undefined) top.closing = Math.min(top.closing, performance.now() + KEPT_MS);
+  }
+
   /** What is over a window's own content: the last sheet on it, or it. */
   function front(top: Toplevel): Toplevel {
     for (const each of toplevels.values()) if (each.sheetOn === top.id) return front(each);
@@ -804,7 +841,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The dialog a window waits for: it can do nothing until that is gone. */
   const waitsFor = (top: Toplevel) =>
     [...toplevels.values()]
-      .filter((each) => each.parent === top.id && each.modal && !each.sheetOn && each.win)
+      .filter((each) => ownerOf(each) === top && each.modal && !each.sheetOn && each.win)
       .at(-1);
 
   /** Shows a sheet again as a window of its own: the one it was on is gone. */
@@ -893,15 +930,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       });
     }
     wirePointer(top.id, surface, () => {
+      used(top);
       surface.focus();
     });
     surface.onKey((sample) => {
       if (desktopChord(sample)) return false;
+      if (sample.kind === "down") used(top);
       heard = true;
       return true;
     });
     host.setCloseAction(win, () => {
-      top.closing = true;
+      top.closing = Infinity;
       server.close(top.id);
     });
     const active = (on: boolean) => {
@@ -971,7 +1010,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     fit(top);
     applySize(top, size);
     // A window takes the keyboard from its own program's, never from
-    // another's.
+    // another's. Not where its owner is out of sight, as it is then too: that
+    // would bring both back, or go to their desktop, while the user types.
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
     // (Those it opens with it are made after it.)
@@ -981,15 +1021,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const age = first && !parent && !x11 ? (options.processAge?.(top.pid) ?? null) : null;
     if (
       (parent && host.frameState(parent).active) ||
-      [...toplevels.values()].some(
-        (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
-      ) ||
+      ((!parent || host.isPresented(parent)) &&
+        [...toplevels.values()].some(
+          (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+        )) ||
       (granted?.pid === top.pid && performance.now() < granted.until) ||
       (age !== null && age < performance.now() - lastInput) ||
       (start && !parent && start.at > lastInput)
     )
       win.activate();
-    else if (parent && !sheet && !host.isPresented(parent)) {
+    else if (parent && !host.isPresented(parent)) {
       // It is out of sight with its window: that one's button says so.
       let lead = top;
       for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
@@ -1518,16 +1559,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.destroying = true;
     clearTimeout(top.settle);
     top.stop();
-    // What belonged to it is its own window's now. Where the user closed it,
-    // that is asked to close too: its program may still say no.
-    for (const child of toplevels.values())
-      if (child.parent === id) {
-        child.parent = toplevels.has(top.parent) ? top.parent : 0;
-        if (!top.closing || child.closing) continue;
-        child.closing = true;
-        server.close(child.id);
-      }
+    // What belonged to it is its own window's now.
+    const children = [...toplevels.values()].filter((each) => each.parent === id);
+    for (const child of children) child.parent = toplevels.has(top.parent) ? top.parent : 0;
     belong();
+    if (top.closing !== undefined && performance.now() < top.closing) closeLeftOver(children);
     if (!top.win) return;
     const under = toplevels.get(top.sheetOn);
     const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);

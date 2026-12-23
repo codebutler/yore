@@ -487,6 +487,10 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
 /** Window `id` belongs to `parent`. */
 const child = (id: number, parent: number) => ({ type: "parent", id, parent }) as const;
 
+/** Longer than a program has to give a closed window's palettes away. */
+const LEFT_OVER = 1100;
+const asked = (calls: readonly string[]) => calls.filter((call) => call.startsWith("asked"));
+
 test("windows that belong to each other are ordinary ones, until that ends", async () => {
   const { calls, say, appear, make, clients } = rig();
   for (const id of [1, 2, 3]) appear(id, id);
@@ -547,12 +551,81 @@ test("a window the user closes takes what belongs to it along, once it is gone",
   // It may still ask whether to save.
   expect(calls).toEqual(["asked 1 to close"]);
   say({ type: "destroyed", id: 1 });
-  expect(calls.filter((call) => call.startsWith("asked"))).toEqual([
-    "asked 1 to close",
-    "asked 2 to close",
-  ]);
+  expect(asked(calls)).toEqual(["asked 1 to close"]);
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls)).toEqual(["asked 1 to close", "asked 2 to close"]);
   say({ type: "destroyed", id: 2 });
-  expect(calls.filter((call) => call.startsWith("asked")).at(-1)).toBe("asked 3 to close");
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls).at(-1)).toBe("asked 3 to close");
+});
+
+test("closing a window closes nothing its program still has a use for", async () => {
+  const { calls, say, appear, make, closing } = rig();
+  // Each program: two documents, or one, and a palette of the first.
+  for (const [id, pid] of [
+    [1, 1],
+    [2, 1],
+    [3, 1],
+    [11, 2],
+    [12, 2],
+    [13, 2],
+    // An X11 program with nothing else: asking may end it.
+    [21, X11],
+    [23, X11],
+  ] as const)
+    appear(id, pid);
+  await make();
+  say(child(3, 1), child(13, 11), child(23, 21));
+  calls.length = 0;
+  for (const id of [1, 11, 21]) {
+    closing.get(`wayland-${String(id)}`)?.();
+    say({ type: "destroyed", id });
+  }
+  // The first program gives its palette to its other document.
+  say(child(3, 2));
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls)).toEqual(["asked 1 to close", "asked 11 to close", "asked 21 to close"]);
+});
+
+test("a window that was kept after all takes nothing along when it goes later", async () => {
+  const { calls, say, appear, make, closing, keys } = rig();
+  for (const id of [1, 2]) appear(id);
+  await make();
+  say(child(2, 1));
+  calls.length = 0;
+  closing.get("wayland-1")?.();
+  keys.get("wayland-1")?.({
+    kind: "down",
+    key: "a",
+    code: "KeyA",
+    location: 0,
+    repeat: false,
+    modifiers: { shift: false, alt: false, control: false, meta: false },
+  } as WaylandKeySample);
+  await Bun.sleep(2100);
+  say({ type: "destroyed", id: 1 });
+  await Bun.sleep(LEFT_OVER);
+  expect(asked(calls)).toEqual(["asked 1 to close"]);
+});
+
+test("a dialog of a window out of sight leaves the keyboard where the user types", async () => {
+  const { calls, say, appear, draw, make, away } = rig();
+  for (const id of [1, 2]) appear(id);
+  await make();
+  say({ type: "focus-requested", id: 2 });
+  const come = async (id: number) => {
+    calls.length = 0;
+    say({ type: "created", id, client: 1, pid: 1 }, child(id, 1));
+    draw(id, 50, 50);
+    await make();
+  };
+  away.add("wayland-1");
+  await come(3);
+  expect(calls).toEqual(["wayland-3 belongs to wayland-1", "wayland-1 asks"]);
+  // In sight it is what the user asked for, from whichever window.
+  away.clear();
+  await come(4);
+  expect(calls).toEqual(["wayland-4 belongs to wayland-1", "active wayland-4", "keyboard 4"]);
 });
 
 test("a dialog that comes while its window is out of sight has that one's button ask", async () => {

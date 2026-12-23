@@ -301,8 +301,12 @@ itself has a button too, so that it can be found. A new one whose owner is out
 of sight waits with it, and the owner's button asks for attention. Who owns it
 is worked out in `clients.ts`: the nearest parent that has a window, or nobody
 where windows are each other's parents. When the owner goes, its windows go to
-the owner's own; if the user closed it, they are asked to close too, once it is
-really gone, since its program may ask about unsaved work first.
+the owner's own. If the user closed it, those left over a second later are asked
+to close too: they belong to nothing, and their program has no other window. The
+owner is really gone by then, since its program may ask about unsaved work
+first. A window of an X11 program is never asked this way: one that cannot be
+asked is closed by ending its program. A program that draws its own close button
+closes its own palettes; the desktop does not see that press.
 
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a

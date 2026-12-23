@@ -151,17 +151,21 @@ export function renamePrompt(opts: RenamePromptOptions): Popover {
   // Enter and Escape are the prompt's while it is open: on the desktop's key
   // stack above whatever opened it — a dialog around the editor (Slide's
   // button script) would otherwise take Enter as its OK.
-  const offKeys = pushHandler("wren-rename", (e) => {
-    if (e.key === "Enter") {
-      run();
-      return true;
-    }
-    if (e.key === "Escape") {
-      close();
-      return true;
-    }
-    return false;
-  });
+  const offKeys = pushHandler(
+    "wren-rename",
+    (e) => {
+      if (e.key === "Enter") {
+        run();
+        return true;
+      }
+      if (e.key === "Escape") {
+        close();
+        return true;
+      }
+      return false;
+    },
+    { keys: ["Enter", "Escape"] },
+  );
 
   const renameButton = new Button("Rename")
     .onClick(() => {
@@ -412,14 +416,18 @@ export function referencesPopover(opts: {
   view.show(opts.result);
   // Above a dialog's Enter-is-OK (Slide's button script): Enter goes to the
   // selected row, Escape closes the list.
-  const offKeys = pushHandler("wren-references", (e) => {
-    if (e.key === "Enter") return view.activateSelected() || true;
-    if (e.key === "Escape") {
-      handle?.close();
-      return true;
-    }
-    return false;
-  });
+  const offKeys = pushHandler(
+    "wren-references",
+    (e) => {
+      if (e.key === "Enter") return view.activateSelected() || true;
+      if (e.key === "Escape") {
+        handle?.close();
+        return true;
+      }
+      return false;
+    },
+    { keys: ["Enter", "Escape"] },
+  );
   const content = new Box()
     .flexCol()
     .w(420)

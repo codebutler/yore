@@ -357,7 +357,9 @@ picture of a film's icon, is the system's FFmpeg (`linux/ffmpeg/film.c`): it
 decodes in a thread of its own, four pictures ahead, and makes them as large as
 they are shown. The renderer has one at a time and is given the next once that
 was on the screen. The time is that of the film's sound, which plays as any other
-does; where the decoder is too slow for it, pictures are left out. Both read the
+does; where the decoder is too slow for it, pictures are left out. In an app,
+films from 1280x720 on are decoded by the graphics card where it can (VA-API); the
+desktop itself does without, for a fault in the card's driver ends the process. Both read the
 file itself; a film of the web is put into `/var/tmp` while it is played.
 `localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
 shown.

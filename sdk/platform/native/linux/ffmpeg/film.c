@@ -19,6 +19,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/cpu.h>
 #include <libavutil/display.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
 
@@ -32,6 +33,9 @@
 #define FIRST_HEIGHT 1080
 // Films, by the names of FFmpeg's demuxers: no playlist, which names others.
 #define KINDS "mov,matroska,webm,ogg,avi,mpegts,mpeg,mpegvideo,flv,asf,h264,hevc,gif"
+// From so many pixels on the graphics card decodes, where it may and can
+// (VA-API). Smaller pictures take the processor less than fetching them would.
+#define HARDWARE_PIXELS (1280 * 720)
 // How far behind the clock, in seconds, it starts to leave pictures out: those
 // no other is made from, and then all up to the next whole one.
 #define LATE 0.25
@@ -81,11 +85,14 @@ struct yore_film {
   // The thread's own.
   char *path;
   struct yore_input input;
+  int hardware; // The graphics card may decode it.
   AVFormatContext *file;
+  const AVCodec *kind;
   AVCodecContext *codec;
   AVPacket *packet;
   AVFrame *frame;
   AVFrame *last;
+  AVFrame *fetched; // What the graphics card decoded, in our memory.
   struct SwsContext *scale;
   int scaled[6];
   uint8_t *turned;
@@ -128,6 +135,30 @@ static int quarter_turns(const AVCodecParameters *format) {
   return (((int)lround(-angle / 90) % 4) + 4) % 4;
 }
 
+/// Opens the decoder. FFmpeg takes the graphics card by itself where one is
+/// given, and the processor for what that cannot decode.
+static int open_codec(struct yore_film *film) {
+  AVStream *stream = film->file->streams[film->stream];
+  avcodec_free_context(&film->codec);
+  film->codec = avcodec_alloc_context3(film->kind);
+  if (!film->codec) return AVERROR(ENOMEM);
+  int code = avcodec_parameters_to_context(film->codec, stream->codecpar);
+  if (code < 0) return code;
+  int processors = av_cpu_count();
+  film->codec->thread_count = processors < MOST_THREADS ? processors : MOST_THREADS;
+  film->codec->pkt_timebase = stream->time_base;
+  if ((int64_t)film->codec->width * film->codec->height < HARDWARE_PIXELS) film->hardware = 0;
+  if (film->hardware && av_hwdevice_ctx_create(&film->codec->hw_device_ctx,
+                                               AV_HWDEVICE_TYPE_VAAPI, NULL, NULL, 0) < 0)
+    film->hardware = 0;
+  // Two are kept here while the decoder goes on.
+  if (film->hardware) film->codec->extra_hw_frames = 2;
+  code = avcodec_open2(film->codec, film->kind, NULL);
+  if (code >= 0 || !film->hardware) return code;
+  film->hardware = 0;
+  return open_codec(film);
+}
+
 static int open_film(struct yore_film *film) {
   int code = film->path ? yore_input_open(&film->input, NULL, 0, film->path) : 0;
   if (code < 0) return failed(film, "Open the film", code);
@@ -135,7 +166,8 @@ static int open_film(struct yore_film *film) {
   film->packet = av_packet_alloc();
   film->frame = av_frame_alloc();
   film->last = av_frame_alloc();
-  if (!film->file || !film->packet || !film->frame || !film->last)
+  film->fetched = av_frame_alloc();
+  if (!film->file || !film->packet || !film->frame || !film->last || !film->fetched)
     return failed(film, "Open the film", AVERROR(ENOMEM));
   code = yore_input_give(&film->input, film->file);
   if (code < 0) return failed(film, "Open the film", code);
@@ -145,24 +177,15 @@ static int open_film(struct yore_film *film) {
   if (code < 0) return failed(film, "Not a film", code);
   code = avformat_find_stream_info(film->file, NULL);
   if (code < 0) return failed(film, "Read the film's format", code);
-  const AVCodec *codec = NULL;
-  film->stream = av_find_best_stream(film->file, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
+  film->stream = av_find_best_stream(film->file, AVMEDIA_TYPE_VIDEO, -1, -1, &film->kind, 0);
   if (film->stream < 0) return failed(film, "There is no picture in it", film->stream);
   // The one media.c plays.
   int sound = av_find_best_stream(film->file, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);
   for (unsigned index = 0; index < film->file->nb_streams; index++)
     if ((int)index != film->stream) film->file->streams[index]->discard = AVDISCARD_ALL;
 
-  film->codec = avcodec_alloc_context3(codec);
-  if (!film->codec) return failed(film, "Open the film", AVERROR(ENOMEM));
   AVStream *stream = film->file->streams[film->stream];
-  code = avcodec_parameters_to_context(film->codec, stream->codecpar);
-  if (code >= 0) {
-    int processors = av_cpu_count();
-    film->codec->thread_count = processors < MOST_THREADS ? processors : MOST_THREADS;
-    film->codec->pkt_timebase = stream->time_base;
-    code = avcodec_open2(film->codec, codec, NULL);
-  }
+  code = open_codec(film);
   if (code < 0) return failed(film, "Open the film's decoder", code);
   int width = film->codec->width, height = film->codec->height;
   if (width < 1 || height < 1) return failed(film, "Read the film's size", AVERROR_INVALIDDATA);
@@ -280,6 +303,23 @@ static int keep(struct yore_film *film, const AVFrame *frame, double at, int jum
   return 0;
 }
 
+static void jump(struct yore_film *film, double to);
+
+/// `keep`, of a picture that may be on the graphics card. Where it cannot be
+/// had from there, the processor decodes the film from this picture on.
+static int fetch_and_keep(struct yore_film *film, const AVFrame *frame, double at, int jumped) {
+  if (!frame->hw_frames_ctx) return keep(film, frame, at, jumped);
+  av_frame_unref(film->fetched);
+  int code = av_hwframe_transfer_data(film->fetched, frame, 0);
+  if (code >= 0) code = av_frame_copy_props(film->fetched, frame);
+  if (code >= 0) return keep(film, film->fetched, at, jumped);
+  film->hardware = 0;
+  code = open_codec(film);
+  if (code < 0) return failed(film, "Open the film's decoder", code);
+  jump(film, at);
+  return 0;
+}
+
 static double time_of(const struct yore_film *film, int64_t stamp, double otherwise) {
   if (stamp == AV_NOPTS_VALUE) return otherwise;
   return seconds(stamp, film->file->streams[film->stream]->time_base) - film->origin;
@@ -331,7 +371,7 @@ static int decode(struct yore_film *film) {
       film->left_out = 0;
       film->wanted = NAN;
       av_frame_unref(film->last);
-      code = keep(film, film->frame, at, jumped);
+      code = fetch_and_keep(film, film->frame, at, jumped);
       av_frame_unref(film->frame);
       return code;
     }
@@ -339,9 +379,11 @@ static int decode(struct yore_film *film) {
       film->wanted = NAN;
       if (jumped && film->last->buf[0]) {
         // A jump to the end, or past it.
-        code = keep(film, film->last, time_of(film, film->last->best_effort_timestamp, 0), 1);
+        code = fetch_and_keep(film, film->last,
+                              time_of(film, film->last->best_effort_timestamp, 0), 1);
         av_frame_unref(film->last);
-        if (code < 0) return code;
+        // Decoded again, by the processor.
+        if (code < 0 || !isnan(film->wanted)) return code;
       }
       pthread_mutex_lock(&film->lock);
       film->over = 1;
@@ -388,6 +430,7 @@ static void free_film(struct yore_film *film) {
   av_packet_free(&film->packet);
   av_frame_free(&film->frame);
   av_frame_free(&film->last);
+  av_frame_free(&film->fetched);
   avformat_close_input(&film->file);
   yore_input_close(&film->input);
   for (int index = 0; index < AHEAD; index++) av_free(film->ahead[index].pixels);
@@ -432,7 +475,7 @@ static void *run(void *of) {
 
 /// Begins to open a copy of `data`, or the file at `path` when that is given;
 /// `yore_film_state` says when it is open. Null: no memory, or no thread.
-static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *path) {
+static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *path, int hardware) {
   av_log_set_level(AV_LOG_QUIET);
   struct yore_film *film = calloc(1, sizeof *film);
   if (!film) return NULL;
@@ -445,6 +488,7 @@ static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *pa
   pthread_condattr_destroy(&steady);
   film->fit_width = FIRST_WIDTH;
   film->fit_height = FIRST_HEIGHT;
+  film->hardware = hardware;
   film->fresh = 1;
   film->left_out = SHOWN_ONE_IN;
   film->wanted = NAN;
@@ -464,11 +508,14 @@ static struct yore_film *begin(const uint8_t *data, size_t bytes, const char *pa
   return NULL;
 }
 
-EXPORT struct yore_film *yore_film_open(const uint8_t *data, size_t bytes) {
-  return begin(data, bytes, NULL);
+/// `hardware`: the graphics card may decode it, where there is one that can.
+EXPORT struct yore_film *yore_film_open(const uint8_t *data, size_t bytes, int hardware) {
+  return begin(data, bytes, NULL, hardware);
 }
 
-EXPORT struct yore_film *yore_film_open_file(const char *path) { return begin(NULL, 0, path); }
+EXPORT struct yore_film *yore_film_open_file(const char *path, int hardware) {
+  return begin(NULL, 0, path, hardware);
+}
 
 /// Lets go of the film and of the picture last taken.
 EXPORT void yore_film_close(struct yore_film *film) {

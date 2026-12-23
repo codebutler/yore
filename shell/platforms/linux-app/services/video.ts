@@ -10,6 +10,7 @@ import type { SingleAppBinding } from "../../macos-app/runtime.ts";
 
 const bindVideo: SingleAppBinding = () => {
   const read = nativeAudioAssets(packagedResourceRoot());
-  return bindSeam("bindVideoMedia", () => bindVideoMedia(linuxVideoMedia((path) => read(path))));
+  const media = linuxVideoMedia((path) => read(path), { hardware: true });
+  return bindSeam("bindVideoMedia", () => bindVideoMedia(media));
 };
 export default bindVideo;

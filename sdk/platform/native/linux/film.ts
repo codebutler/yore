@@ -6,8 +6,8 @@ import * as runtimeFFI from "bun:ffi";
 import type { Film, FilmFormat, FilmSource } from "../film.ts";
 
 const symbols = {
-  yore_film_open: { args: ["buffer", "u64_fast"], returns: "ptr" },
-  yore_film_open_file: { args: ["buffer"], returns: "ptr" },
+  yore_film_open: { args: ["buffer", "u64_fast", "i32"], returns: "ptr" },
+  yore_film_open_file: { args: ["buffer", "i32"], returns: "ptr" },
   yore_film_close: { args: ["ptr"], returns: "void" },
   yore_film_state: { args: ["ptr", "buffer"], returns: "i32" },
   yore_film_error: { args: ["ptr"], returns: "cstring" },
@@ -19,8 +19,8 @@ const symbols = {
 
 type Pointer = number;
 interface Calls {
-  yore_film_open(data: Uint8Array, bytes: number): Pointer | null;
-  yore_film_open_file(path: Uint8Array): Pointer | null;
+  yore_film_open(data: Uint8Array, bytes: number, hardware: number): Pointer | null;
+  yore_film_open_file(path: Uint8Array, hardware: number): Pointer | null;
   yore_film_close(film: Pointer): void;
   yore_film_state(film: Pointer, out: Float64Array): number;
   yore_film_error(film: Pointer): unknown;
@@ -46,14 +46,20 @@ export interface LinuxFilm extends Film {
   wait(ms: number): boolean;
 }
 
-export function openLinuxFilm(source: FilmSource, library = filmLibrary()): LinuxFilm {
+/** `hardware`: the graphics card may decode it, where there is one that can. A
+ *  fault in its driver ends the process, so the desktop's own goes without. */
+export function openLinuxFilm(
+  source: FilmSource,
+  { hardware = false, library = filmLibrary() }: { hardware?: boolean; library?: string } = {},
+): LinuxFilm {
   const calls = ffi.dlopen(library, symbols).symbols;
   // An empty array has no address to give.
   if (!source.length) throw new Error("The film is empty");
+  const allowed = hardware ? 1 : 0;
   const film =
     typeof source === "string"
-      ? calls.yore_film_open_file(new TextEncoder().encode(`${source}\0`))
-      : calls.yore_film_open(source, source.length);
+      ? calls.yore_film_open_file(new TextEncoder().encode(`${source}\0`), allowed)
+      : calls.yore_film_open(source, source.length, allowed);
   if (!film) throw new Error("The film cannot be opened: out of memory");
   const about = new Float64Array(5);
   const taken = new Float64Array(5);

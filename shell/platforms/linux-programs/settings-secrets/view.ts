@@ -2,6 +2,7 @@
 // hold it, one of them on the right. store.ts does the work.
 import { environmentOf } from "../../../../sdk/gui/environment.ts";
 import {
+  autoLength,
   Box,
   Button,
   Checkbox,
@@ -11,7 +12,7 @@ import {
   each,
   EmptyState,
   foregroundColor as fg,
-  FormRow,
+  fr,
   Icon,
   Input,
   inputColor,
@@ -32,12 +33,15 @@ import type { SecretCollection, SecretItem } from "../../../../sdk/platform/secr
 import { errorText } from "../../../../sdk/std/errors.ts";
 import {
   alertDialog,
-  confirmDialog,
   customDialog,
+  messageDialog,
   promptDialog,
 } from "../../../../sdk/system/dialog.ts";
 import { detailsOf, nameOf, type SecretsStore } from "./store.ts";
 
+/** How long a shown password stays while the user is elsewhere: long enough to
+ *  type it there. */
+const AWAY_MS = 15_000;
 const DOTS = "•".repeat(12);
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -46,8 +50,17 @@ export function buildSecretsView(win: Window, store: SecretsStore): { dispose():
   return { dispose };
 }
 
+/** What was wrong with the passwords, "" when nothing was. The fields come back
+ *  empty, apart from those `keep` has text for. */
+interface Verdict {
+  readonly wrong: string;
+  readonly keep?: readonly string[];
+  /** Something more to answer. */
+  readonly also?: () => Checkbox;
+}
+
 /** Asks for passwords, once more with what was wrong, until `accept` finds
- *  nothing wrong ("") or the user says no; whether they were taken. */
+ *  nothing wrong or the user says no; whether they were taken. */
 async function askPasswords(
   options: {
     readonly parent: Window;
@@ -57,12 +70,18 @@ async function askPasswords(
     readonly fields: readonly string[];
     readonly okLabel: string;
   },
-  accept: (typed: readonly string[]) => Promise<string> | string,
+  accept: (typed: readonly string[]) => Promise<Verdict> | Verdict,
 ): Promise<boolean> {
   const { parent, signal, title, message, fields, okLabel } = options;
-  let wrong = "";
+  let last: Verdict = { wrong: "" };
   for (;;) {
-    const inputs = fields.map((name) => new Input().type("password").ariaLabel(name).wFull());
+    const inputs = fields.map((name, at) =>
+      new Input()
+        .type("password")
+        .ariaLabel(name)
+        .value(last.keep?.[at] ?? "")
+        .wFull(),
+    );
     const body = new Box().flexCol().gap(8).w(300).child(new Text(message));
     for (const [at, input] of inputs.entries()) {
       if (fields.length > 1) body.child(new Text(fields[at] ?? "").style("caption"));
@@ -75,7 +94,8 @@ async function askPasswords(
         },
       ),
     );
-    if (wrong) body.child(new Text(wrong).foreground(dangerColor()));
+    if (last.wrong) body.child(new Text(last.wrong).foreground(dangerColor()));
+    if (last.also) body.child(last.also());
     const dialog = customDialog({
       parent,
       signal,
@@ -86,8 +106,8 @@ async function askPasswords(
       initialFocus: inputs[0] ?? null,
     });
     if (!(await dialog.result())) return false;
-    wrong = await accept(inputs.map((input) => input.getValue()));
-    if (!wrong) return true;
+    last = await accept(inputs.map((input) => input.getValue()));
+    if (!last.wrong) return true;
   }
 }
 
@@ -139,8 +159,25 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
         fields: ["Login password"],
         okLabel: "Go On",
       },
-      ([typed = ""]) => store.trust(typed),
+      async ([typed = ""]) => ({ wrong: await store.trust(typed) }),
     ));
+
+  // Nobody looks at it, or somebody else might: minimized, on another desktop,
+  // behind the lock screen (which takes the keyboard), or left for a while.
+  let away: ReturnType<typeof setTimeout> | undefined;
+  const leave = (gone: boolean) => {
+    clearTimeout(away);
+    if (gone) away = setTimeout(store.hide, AWAY_MS);
+  };
+  window.onSuspendedChange((suspended) => {
+    if (suspended) store.hide();
+  });
+  window.onActiveChange((active) => {
+    leave(!active);
+  });
+  onCleanup(() => {
+    leave(false);
+  });
 
   const showOrHide = act(async () => {
     if (shown.get()) store.hide();
@@ -163,11 +200,12 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
   const remove = act(async () => {
     const item = current.get();
     if (!item) return;
-    const sure = await confirmDialog(
+    // Enter and Escape are Cancel: it cannot be brought back.
+    const answer = await messageDialog(
       `Remove “${nameOf(item)}”? The program that saved it asks you for the password again.`,
-      { ...on, title: "Remove", okLabel: "Remove" },
+      { ...on, title: "Remove", buttons: ["Cancel", "Remove"] },
     );
-    if (sure && current.get()?.path === item.path) await store.remove();
+    if (answer === "Remove" && current.get()?.path === item.path) await store.remove();
   });
   const unlock = (keyring: SecretCollection) =>
     act(async () => {
@@ -181,12 +219,18 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
             fields: ["Password"],
             okLabel: "Unlock",
           },
-          ([typed = ""]) => store.unlockWith(keyring.path, typed),
+          async ([typed = ""]) => ({ wrong: await store.unlockWith(keyring.path, typed) }),
         );
     });
   const changePassword = (keyring: SecretCollection | undefined) =>
     act(async () => {
       if (!keyring) return;
+      let differs = false;
+      let offered = false;
+      const also = () =>
+        new Checkbox("This keyring has another password").checked(differs).onChange((yes) => {
+          differs = yes;
+        });
       await askPasswords(
         {
           ...on,
@@ -195,10 +239,17 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
           fields: ["Current password", "New password", "New password again"],
           okLabel: "Change",
         },
-        ([from = "", to = "", again = ""]) => {
-          if (to !== again) return "The new passwords are not the same.";
-          if (!to) return "A keyring without a password would be open to anyone.";
-          return store.changePassword(keyring.path, from, to);
+        async ([from = "", to = "", again = ""]) => {
+          const once = (wrong: string, keep: readonly string[]) => ({
+            wrong,
+            keep,
+            ...(offered ? { also } : {}),
+          });
+          if (to !== again) return once("The new passwords are not the same.", [from]);
+          if (!to) return once("A keyring without a password would be open to anyone.", [from]);
+          const { wrong, notLogin } = await store.changePassword(keyring.path, from, to, differs);
+          offered ||= notLogin === true;
+          return once(wrong, ["", to, again]);
         },
       );
     });
@@ -251,7 +302,8 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     .ariaLabel("Saved passwords")
     .bindRows(
       computed(() => {
-        const names = new Map(keyrings.get().map(({ path, label }) => [path, label]));
+        const used = keyrings.get().filter(({ size }) => size > 0);
+        const names = new Map(used.map(({ path, label }) => [path, label]));
         return store.found.get().map((item) => ({
           id: item.path,
           label: nameOf(item),
@@ -325,14 +377,14 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     .child(rings);
 
   const detail = (item: SecretItem) => {
+    // The names' column is as wide as the longest.
+    const about = new Box().gridTracks([autoLength(), fr(1)]).gaps(6, 12);
     const line = (name: string, value: string) =>
-      new FormRow(name, [new Text(value).grow().minW(0).wrapAnywhere().selectable()], {
-        labelWidth: 90,
-        labelAlign: "left",
-      });
-    const about = new Box().flexCol().gap(6);
-    for (const [name, value] of detailsOf(item)) about.child(line(name, value));
-    if (item.modified) about.child(line("Saved", day.format(item.modified * 1000)));
+      about
+        .child(new Text(name).maxW(180).wrapAnywhere())
+        .child(new Text(value).minW(0).wrapAnywhere().selectable());
+    for (const [name, value] of detailsOf(item)) line(name, value);
+    if (item.modified) line("Saved", day.format(item.modified * 1000));
     const small = (label: string) => new Button(label).minW(0).flexNone();
     return new Box()
       .flexCol()
@@ -419,6 +471,7 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
             .bindText(
               computed(() => {
                 if (store.status.get()) return store.status.get();
+                if (keyrings.get().length && !open.get()) return "Locked";
                 const count = store.found.get().length;
                 if (count === 0) return "";
                 return count === 1 ? "1 password" : `${String(count)} passwords`;

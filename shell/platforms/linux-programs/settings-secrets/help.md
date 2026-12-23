@@ -8,11 +8,13 @@ with a password. Logging in unlocks it.
 
 Choose one on the left, or type a part of its name in **Find**.
 
-- **Show** puts the password on the screen, for a minute.
+- **Show** puts the password on the screen, for a minute. It is hidden sooner
+  when you minimize Secrets, lock the screen or work somewhere else.
 - **Copy** puts it on the clipboard. After 45 seconds it is gone from there,
   unless you copied something else. It is gone when you close Secrets, too:
   paste it first. Lists of what you copied leave it out, and a machine that
-  runs in a window is not given it.
+  runs in a window is not given it. That is so on Yore's desktop. Another
+  desktop may keep a copy of its own; Secrets says so when you copy.
 
 Both ask for your login password first, and not again for five minutes. That is
 for somebody who sits down at your computer. It does not stop a program: while
@@ -34,5 +36,6 @@ click the window's title, or press Ctrl+L.
 
 The shield beside a keyring changes its password. Logging in unlocks the keyring
 only while it has the same password as your login. If you changed your login
-password, give the keyring that one here too. A wrong current password leaves
-the keyring locked: unlock it, or try again.
+password, give the keyring that one here too: its current password is then your
+old one, so tick **This keyring has another password** when Secrets asks. If you
+type that one wrong, the keyring is locked until you type the right one.

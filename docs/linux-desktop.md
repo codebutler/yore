@@ -244,19 +244,25 @@ over `sdk/platform/secrets.ts`, which only a Linux app has
 (`linux-app/services/secrets.ts`). A password is read only when it is shown or
 copied, after the login password (`yore-pam-helper`), which is then good for
 five minutes: that is for somebody at the user's computer, and stops no program.
-One that is shown goes after a minute. One that is copied is offered with
-`x-kde-passwordManagerHint` (`writeClipboardSecret`), so a clipboard's history
-leaves it out, Yore's desktop keeps no copy, and no guest is given it when its
-window comes to the front (`clipboardHoldsSecret`,
-`sdk/lib/emulator/clipboard.ts`). The panel takes it back after 45 seconds, on
-any desktop, and at once when it is closed; Yore's desktop clears it too
-(`ForgetCopied`, `clipboard.ts`), should the panel not answer. Neither touches
-what somebody else copied since. Unlocking and a new password are the panel's
+One that is shown goes after a minute, when the panel is minimized, and 15
+seconds after the user went elsewhere or locked the screen. One that is copied
+is offered with `x-kde-passwordManagerHint` (`writeClipboardSecret`), so a
+clipboard's history leaves it out, Yore's desktop keeps no copy, and no guest is
+given it when its window comes to the front (`clipboardHoldsSecret`,
+`sdk/lib/emulator/clipboard.ts`). The panel takes it back after 45 seconds, and
+at once when it is closed; Yore's desktop clears it too (`ForgetCopied`,
+`clipboard.ts`), should the panel not answer. Neither touches what somebody else
+copied since. Another desktop may keep a copy of its own, which nobody can take
+back: GNOME's Mutter offers it again when the first is gone, hint or not, and
+the panel says that it may stay. Unlocking and a new password are the panel's
 own questions, since oo7 0.7.1 asks no more after a No and calls a change that
-failed a No. A wrong current password leaves the keyring locked, as only a
-locked one tells a right password from a wrong one. A keyring that is not known
-asks for itself, and its password cannot be changed here. Adding one and editing
-its value are not there: a program does that.
+failed a No. Only a locked keyring tells a right password from a wrong one, so
+the current password is first held against the login's, which the default
+keyring mostly has: a typing error locks nothing. One that the user says is
+another goes to the keyring, and if it is wrong the question comes back until
+the right one opens it. A keyring that is not known asks for itself, and its
+password cannot be changed here. Adding one and editing its value are not there:
+a program does that.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which

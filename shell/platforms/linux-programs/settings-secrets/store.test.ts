@@ -32,6 +32,8 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
   ];
   const given: Secret[] = [];
   const copied: string[] = [];
+  /** What the keyring was given as its password, to change it. */
+  const tried: string[] = [];
   let takenBack = 0;
   const login = (): SecretCollection => ({
     path: "/login",
@@ -80,7 +82,11 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
       if (right) locked = false;
       return Promise.resolve(right);
     },
-    changePassword: () => Promise.resolve("The disk is full"),
+    changePassword(_path, from) {
+      tried.push(new TextDecoder().decode(from));
+      locked = tried.at(-1) !== "key";
+      return Promise.resolve(locked ? "The current password is not right." : "");
+    },
     checkLogin: (password) => Promise.resolve({ right: password === "me" }),
     forgetCopied: () => Promise.resolve(options.forgets !== false),
   };
@@ -108,6 +114,7 @@ async function panel(options: { locked?: boolean; forgets?: boolean; seconds?: n
     items,
     given,
     copied,
+    tried,
     takenBack: () => takenBack,
     names,
     changed: () => {
@@ -176,7 +183,7 @@ test("what was copied is taken back, whatever the desktop does", async () => {
   await store.trust("me");
   store.pick("/login/1");
   await store.copy();
-  expect(store.status.get()).toContain("forgets it in");
+  expect(store.status.get()).toContain("unless this desktop keeps a copy");
   expect(takenBack()).toBe(0);
   await Bun.sleep(40);
   expect(takenBack()).toBe(1);
@@ -200,7 +207,25 @@ test("a locked keyring shows nothing until its password is given", async () => {
   expect(await store.unlockWith("/login", "me")).toContain("not the keyring’s");
   expect(await store.unlockWith("/login", "key")).toBe("");
   expect(names().length).toBe(3);
-  expect(await store.changePassword("/login", "key", "new")).toBe("The disk is full");
+  store.dispose();
+});
+
+test("a typing error does not lock the keyring that the login unlocks", async () => {
+  const { store, tried } = await panel();
+  const locked = () => store.keyrings.get().map((ring) => ring.locked);
+  expect(await store.changePassword("/login", "mee", "new")).toEqual({
+    wrong: "That is not your login password.",
+    notLogin: true,
+  });
+  expect([tried, locked()]).toEqual([[], [false]]);
+  // The user says that the two differ: only the keyring knows.
+  expect(await store.changePassword("/login", "kee", "new", true)).toEqual({
+    wrong: "The current password is not right.",
+  });
+  expect(locked()).toEqual([true]);
+  // Locked, there is nothing more to lose: the right one opens it and goes on.
+  expect(await store.changePassword("/login", "key", "new")).toEqual({ wrong: "" });
+  expect([tried, locked()]).toEqual([["kee", "key"], [false]]);
   store.dispose();
 });
 
@@ -215,7 +240,11 @@ test("one is renamed and removed", async () => {
 });
 
 test("without a keyring, the panel says so", () => {
-  const store = createSecretsStore({ host: null, copy: () => Promise.resolve(false) });
+  const store = createSecretsStore({
+    host: null,
+    copy: () => Promise.resolve(false),
+    forget: () => Promise.resolve(),
+  });
   expect(store.missing.get()).toContain("no password keyring");
   store.dispose();
 });

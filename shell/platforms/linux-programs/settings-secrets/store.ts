@@ -42,6 +42,13 @@ export const detailsOf = ({ attributes }: SecretItem): [string, string][] =>
     .filter(([name, value]) => !name.startsWith("xdg:") && value !== "")
     .sort(([a], [b]) => a.localeCompare(b));
 
+/** Why a password was not changed: "" when it was. `notLogin` when only the
+ *  login's password was asked, and the keyring may have another. */
+export interface PasswordChange {
+  readonly wrong: string;
+  readonly notLogin?: true;
+}
+
 export type SecretsStore = ReturnType<typeof createSecretsStore>;
 
 export function createSecretsStore(options: {
@@ -69,7 +76,14 @@ export function createSecretsStore(options: {
   const picked = signal<string | null>(null);
   const shown = signal<Shown | null>(null);
   const status = signal("");
-  let trustedUntil = 0;
+  /** When the login password was given: by the clock, which counts the
+   *  computer's sleep, and by the time that nobody can set back. */
+  let trustedAt: { readonly clock: number; readonly run: number } | null = null;
+  const trusted = () => {
+    if (!trustedAt) return false;
+    const passed = [Date.now() - trustedAt.clock, performance.now() - trustedAt.run];
+    return passed.every((ms) => ms >= 0 && ms < TRUSTED_MS);
+  };
   let hiding: ReturnType<typeof setTimeout> | undefined;
   let forgetting: ReturnType<typeof setTimeout> | undefined;
   let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -159,13 +173,27 @@ export function createSecretsStore(options: {
 
   /** Reads the chosen one's secret, and wipes it after `use`. */
   async function withSecret<T>(use: (secret: Secret) => T | Promise<T>): Promise<T> {
-    if (Date.now() >= trustedUntil) throw new Error("The login password was not given.");
+    if (!trusted()) throw new Error("The login password was not given.");
     const secret = await open().read(chosen().path);
     try {
       return await use(secret);
     } finally {
       secret.value.fill(0);
     }
+  }
+
+  /** Gives the login password: "" when it is right, or what is wrong. */
+  async function trust(password: string): Promise<string> {
+    // PAM takes its time over a wrong one.
+    say("Checking the password…");
+    const { right, message } = await open()
+      .checkLogin(password, over.signal)
+      .finally(() => {
+        say("");
+      });
+    if (!right) return message || "That is not your login password.";
+    trustedAt = { clock: Date.now(), run: performance.now() };
+    return "";
   }
 
   return {
@@ -183,20 +211,8 @@ export function createSecretsStore(options: {
       picked.set(path);
     },
     /** Whether a password may be shown without asking for the login's. */
-    trusted: () => Date.now() < trustedUntil,
-    /** Gives the login password: "" when it is right, or what is wrong. */
-    async trust(password: string): Promise<string> {
-      // PAM takes its time over a wrong one.
-      say("Checking the password…");
-      const { right, message } = await open()
-        .checkLogin(password, over.signal)
-        .finally(() => {
-          say("");
-        });
-      if (!right) return message || "That is not your login password.";
-      trustedUntil = Date.now() + TRUSTED_MS;
-      return "";
-    },
+    trusted,
+    trust,
     async show() {
       const { path } = chosen();
       const next = await withSecret((secret) => ({
@@ -215,12 +231,17 @@ export function createSecretsStore(options: {
       const text = await withSecret(secretText);
       if (text === null) throw new Error("This one is not text, so it cannot be copied.");
       if (!(await options.copy(text))) throw new Error("The clipboard did not take it.");
-      // It is the panel's own to take back, on any desktop, and goes with the
-      // panel. Yore's desktop clears it too, should the panel not answer.
+      // It is the panel's own to take back, and goes with the panel. Yore's
+      // desktop clears it too, should the panel not answer. Another desktop may
+      // keep a copy of its own (GNOME's does), and nobody can take that back.
       clearTimeout(forgetting);
       forgetting = setTimeout(takeBack, seconds * 1000);
-      await open().forgetCopied(seconds);
-      say(`Copied “${name}”. The clipboard forgets it in ${String(seconds)} seconds.`);
+      const cleared = await open().forgetCopied(seconds);
+      say(
+        cleared
+          ? `Copied “${name}”. The clipboard forgets it in ${String(seconds)} seconds.`
+          : `Copied “${name}”. It goes in ${String(seconds)} seconds, unless this desktop keeps a copy.`,
+      );
     },
     async rename(label: string) {
       await open().rename(chosen().path, label);
@@ -232,7 +253,7 @@ export function createSecretsStore(options: {
       await refresh();
     },
     async lock(paths?: readonly string[]) {
-      trustedUntil = 0;
+      trustedAt = null;
       hide();
       const locked = keyrings.get().filter(({ temporary }) => !temporary);
       await open().lock(paths ?? locked.map(({ path }) => path));
@@ -253,7 +274,20 @@ export function createSecretsStore(options: {
       await refresh();
       return right ? "" : "That is not the keyring’s password.";
     },
-    async changePassword(path: string, from: string, to: string): Promise<string> {
+    /** A keyring has to be locked to find out whether `from` is right, so a
+     *  typing error would lock it. The one that logging in unlocks most often
+     *  has the login's password: that is asked first, unless they differ. */
+    async changePassword(
+      path: string,
+      from: string,
+      to: string,
+      differs = false,
+    ): Promise<PasswordChange> {
+      const ring = keyrings.get().find((each) => each.path === path);
+      if (ring?.isDefault && !ring.locked && !differs) {
+        const wrong = await trust(from);
+        if (wrong) return { wrong, notLogin: true };
+      }
       const bytes = [from, to].map((each) => new TextEncoder().encode(each));
       const [old = new Uint8Array(), next = new Uint8Array()] = bytes;
       const problem = await open()
@@ -263,7 +297,7 @@ export function createSecretsStore(options: {
         });
       if (!problem) say("The keyring has its new password.");
       await refresh();
-      return problem;
+      return { wrong: problem };
     },
     dispose() {
       over.abort();

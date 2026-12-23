@@ -414,8 +414,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
    *  to, unless they took the pointer back since (0). What a program does
    *  never changes it, or one could keep the pointer from them. */
   let mayHold = 0;
-  /** The held keys whose sign was written: nobody was told of the key. */
-  const signs = new Set<number>();
+  /** Whose surface has the keyboard. */
+  let keyboardOf: number | null = null;
+  /** The held keys whose sign was written, and to whom: nobody was told of the
+   *  key. */
+  const signs = new Map<number, number | null>();
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
@@ -997,7 +1000,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           });
         const over = front(top);
         (over.surface ?? surface).focus();
-        if (!keyed) server.activate(over.surface ? over.id : top.id);
+        if (!keyed) giveKeyboard(over.surface ? over.id : top.id);
         tellCovered();
         return;
       }
@@ -1120,10 +1123,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     heard = false;
   };
 
+  function giveKeyboard(id: number | null) {
+    keyboardOf = id;
+    server.activate(id);
+  }
+
   /** The keyboard with no window active: the panel's that has it, else the
    *  wallpaper's, which hears what is pressed on the bare desktop. */
   function focusDesktop() {
-    if (!keyed) server.activate(wallpaper()?.id ?? null);
+    if (!keyed) giveKeyboard(wallpaper()?.id ?? null);
   }
 
   const wallpaper = () =>
@@ -1134,13 +1142,13 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (keyed === id) return;
     keyed = id;
     if (id) {
-      server.activate(id);
+      giveKeyboard(id);
       return;
     }
     const active = [...toplevels.values()].find(
       (top) => top.win && host.frameState(top.win).active,
     );
-    if (active) server.activate(front(active).id);
+    if (active) giveKeyboard(front(active).id);
     else focusDesktop();
   }
 
@@ -1639,7 +1647,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     if (!host.frameState(under.win).active) under.win.activate();
     else {
       under.surface?.focus();
-      if (!keyed) server.activate(front(under).id);
+      if (!keyed) giveKeyboard(front(under).id);
     }
   }
 
@@ -1742,15 +1750,21 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     key({ evdev, down, repeat, time, sign = "" }, route) {
       const hand = (forward: boolean) => {
         if (evdev <= 0) return;
-        // Written, it was never pressed.
-        const written = signs.delete(evdev);
-        if (!down && written) return;
-        if (down && forward && sign && server.writeKey(evdev, sign)) {
-          signs.add(evdev);
+        // It goes on and ends as it began, whatever opened or closed since:
+        // written, nobody was told that it is down.
+        if (!down) {
+          if (!signs.delete(evdev)) server.key(evdev, false, forward, time);
           return;
         }
-        if (!repeat) server.key(evdev, down, forward, time);
-        else if (forward) server.repeat(evdev, time);
+        if (repeat) {
+          if (!forward) return;
+          if (!signs.has(evdev)) server.repeat(evdev, time);
+          else if (sign && signs.get(evdev) === keyboardOf) server.writeKey(evdev, sign);
+          return;
+        }
+        signs.delete(evdev);
+        if (forward && sign && server.writeKey(evdev, sign)) signs.set(evdev, keyboardOf);
+        else server.key(evdev, true, forward, time);
       };
       if (down) lastInput = performance.now();
       unheard();

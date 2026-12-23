@@ -13,7 +13,8 @@ export function onRunKey(run: () => void): () => void {
       if (e.key !== "F2") return false;
       if (e.meta || e.ctrl || e.shift) return false;
       if (!e.alt && isTextInput(e)) return false;
-      run();
+      // Held, it is still the one press.
+      if (!e.repeat) run();
       return true;
     },
     { tier: "global" },

@@ -32,6 +32,10 @@ test("F2 opens Run where nobody else has a use for it, and Alt+F2 in a field too
       key({ shift: true }),
       key({ key: "F3" }),
     ]).toEqual([true, false, true, false, false]);
+    // Held: taken, and nothing more is opened.
+    const had = runs;
+    expect(press({ kind: "down", key: "F2", repeat: true } as KeySample)).toBe(true);
+    expect(runs).toBe(had);
   } finally {
     push.mockRestore();
     uninstall();

@@ -1072,7 +1072,8 @@ export const SEAMS = [
     seam: "bindThumbnailEngine",
     module: "sdk/platform/thumbnails.ts",
     // A packaged app whose code shows files' icons gets the native library's
-    // (macos-app/services/thumbnails.ts, chosen by the build).
+    // (macos-app/services/thumbnails.ts, chosen by the build). The Bun desktops
+    // for macOS and iOS bind none: icons there keep their glyphs.
     owner: {
       yoreos: "platform",
       "macos-app": "platform",

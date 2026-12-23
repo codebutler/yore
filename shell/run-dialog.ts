@@ -257,7 +257,16 @@ async function activate(state: RunState) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export async function openRunDialog(initialValue = "") {
+let opening: Promise<void> | null = null;
+
+/** Opens Run, or comes back to it. Asked again while it opens, it is the same one. */
+export function openRunDialog(initialValue = ""): Promise<void> {
+  return (opening ??= openRun(initialValue).finally(() => {
+    opening = null;
+  }));
+}
+
+async function openRun(initialValue: string): Promise<void> {
   if (activeWin) {
     activeWin.activate();
     activeInput?.focus();

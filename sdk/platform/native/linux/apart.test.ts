@@ -130,7 +130,10 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
 test("a decoder that is gone is noticed by who wants a picture, not by who shows the last", async () => {
   const film = openApartFilm(
     FILM,
-    helper("goes", `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`),
+    helper(
+      "goes",
+      `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`,
+    ),
   );
   expect(await film.made(5000).catch(() => false)).toBeBoolean();
   const gone = () => {

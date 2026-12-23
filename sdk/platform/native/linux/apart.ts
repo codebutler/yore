@@ -51,8 +51,7 @@ interface Answer {
 /** A file to give to the helper, which opens none itself. */
 async function openSource(source: FilmSource, folder: string): Promise<FileHandle> {
   // One that nobody writes into would keep whoever opens it waiting.
-  if (typeof source === "string")
-    return open(source, constants.O_RDONLY | constants.O_NONBLOCK);
+  if (typeof source === "string") return open(source, constants.O_RDONLY | constants.O_NONBLOCK);
   const own = await mkdtemp(join(folder, "yore-media-"));
   try {
     const file = await open(join(own, "file"), "wx+", 0o600);
@@ -254,7 +253,15 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
         const [width = 0, height = 0, stride = 0, at = 0, fresh = 0, of = 0] = values;
         if (ahead.length >= AHEAD) throw new Error("The decoder sends what nobody asked for");
         const time = Number.isFinite(at) ? at : 0;
-        ahead.push({ width, height, stride, at: time, pixels: bytes, fresh: fresh !== 0, jumps: of });
+        ahead.push({
+          width,
+          height,
+          stride,
+          at: time,
+          pixels: bytes,
+          fresh: fresh !== 0,
+          jumps: of,
+        });
       } else if (what === OVER) {
         ended = values[0] ?? 0;
       } else if (what === FAILED) {
@@ -321,7 +328,12 @@ export function openApartFilm(source: FilmSource, options: ApartOptions = {}): A
     },
     fit(width, height, cover) {
       unclosed();
-      apart.ask(FIT, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), cover ? 1 : 0);
+      apart.ask(
+        FIT,
+        Math.max(1, Math.round(width)),
+        Math.max(1, Math.round(height)),
+        cover ? 1 : 0,
+      );
     },
     async made(ms) {
       let late = false;

@@ -33,7 +33,7 @@ export interface ShelfAdding {
   readonly label: string;
   readonly icon: IconName;
   /** Asks what to add; the id of what was added, or null. */
-  run(window: Window): Promise<string | null>;
+  run(win: Window): Promise<string | null>;
 }
 
 export interface ShelfViewOptions {
@@ -61,9 +61,9 @@ export interface ShelfView {
 const NAME = ":name";
 const MENU = ":menu";
 
-export function buildShelfView(window: Window, options: ShelfViewOptions): ShelfView {
+export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfView {
   const { shelf, app } = options;
-  const { handle, dispose } = mountView(window, () => {
+  const { handle, dispose } = mountView(win, () => {
     const picked = signal<string | null>(shelf.items.get()[0]?.id ?? null);
     const item = computed(() => shelf.items.get().find(({ id }) => id === picked.get()) ?? null);
     const isRunning = computed(() => shelf.running.get().has(picked.get() ?? ""));
@@ -71,7 +71,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
 
     /** Says what went wrong, on the window. */
     const tried = (work: Promise<unknown>) => {
-      work.catch((error: unknown) => alertDialog(errorText(error), { parent: window }));
+      work.catch((error: unknown) => alertDialog(errorText(error), { parent: win }));
     };
     const command = (
       id: string,
@@ -86,7 +86,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
           const work = run();
           if (work) tried(work);
         });
-    const play = command("play", "Play", "px-play", () => shelf.play(picked.get() ?? "", window))
+    const play = command("play", "Play", "px-play", () => shelf.play(picked.get() ?? "", win))
       .bindVisible(computed(() => !isRunning.get()))
       .bindEnabled(computed(() => item.get() !== null));
     const stop = command("stop", "Stop", "px-stop", async () => {
@@ -95,13 +95,13 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
       const agreed = await confirmDialog(`What was not saved in “${now.name}” is lost.`, {
         title: `Stop ${now.name}?`,
         okLabel: "Stop",
-        parent: window,
+        parent: win,
       });
       if (agreed) await shelf.stop(now.id);
     }).bindVisible(isRunning);
     const adding = options.adding.map(({ id, label, icon, run }) =>
       command(id, label, icon, async () => {
-        const added = await run(window);
+        const added = await run(win);
         if (added !== null) picked.set(added);
       }),
     );
@@ -112,7 +112,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
         title: "Rename",
         defaultValue: now.name,
         okLabel: "Rename",
-        parent: window,
+        parent: win,
       });
       if (name) shelf.change(now.id, { name });
     }).bindVisible(isOwn);
@@ -136,7 +136,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
       const agreed = await confirmDialog(options.removal(now), {
         title: `Remove ${now.name}?`,
         okLabel: "Remove",
-        parent: window,
+        parent: win,
       });
       if (!agreed) return;
       shelf.remove(now.id);
@@ -144,9 +144,9 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
       await options.removed?.(now);
     }).bindVisible(isOwn);
     const all = [play, stop, ...adding, rename, show, remove];
-    for (const each of all) window.addCommand(each);
-    window.titleCommands([...adding, rename, show, remove].map((each) => each.id));
-    window.toolbar(
+    for (const each of all) win.addCommand(each);
+    win.titleCommands([...adding, rename, show, remove].map((each) => each.id));
+    win.toolbar(
       [play, stop, ...adding].map((each) => each.id),
       {
         id: "main",
@@ -168,14 +168,14 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
       })
       .onOpen((id) => {
         picked.set(id);
-        tried(shelf.play(id, window));
+        tried(shelf.play(id, win));
       })
       .onTileContextMenu(({ id, x, y }) => {
         picked.set(id);
         const menu = new Menu();
         for (const each of [play, stop, rename, show, remove])
           if (each.isVisible()) menu.add(each.menuItem());
-        openContextMenu(x, y, menu, environmentOf(window));
+        openContextMenu(x, y, menu, environmentOf(win));
       });
     // Drawn again only for what a tile shows: a setting changes no tile.
     const tiles = computed(() =>
@@ -258,7 +258,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
       .grow()
       .minH(0);
 
-    window
+    win
       .fill()
       .minH(0)
       .background(windowColor())
@@ -286,7 +286,7 @@ export function buildShelfView(window: Window, options: ShelfViewOptions): Shelf
         ),
       );
     return {
-      root: window,
+      root: win,
       select(id: string) {
         if (shelf.find(id)) picked.set(id);
       },

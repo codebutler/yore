@@ -76,6 +76,7 @@ import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
+import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindPeerConnectionProvider } from "../../../sdk/platform/webrtc-host.ts";
 import { bindSocketHost } from "../../../sdk/platform/sockets.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";

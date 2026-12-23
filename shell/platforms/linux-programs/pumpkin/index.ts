@@ -52,8 +52,8 @@ export function create(context: AppFactoryContext) {
   const isRunning = (id: string) => shelf.running.get().has(id);
 
   /** Installs a program or its data; which Palm to show it on, or null. */
-  const add = async (path: string, window?: Window): Promise<string | null> => {
-    const parent = window ? { parent: window } : {};
+  const add = async (path: string, win?: Window): Promise<string | null> => {
+    const parent = win ? { parent: win } : {};
     const running = shelf.items.get().find(({ id }) => isRunning(id));
     if (running) {
       const agreed = await confirmDialog(
@@ -80,8 +80,8 @@ export function create(context: AppFactoryContext) {
       minWidth: 420,
       minHeight: 300,
     },
-    (window) =>
-      buildShelfView(window, {
+    (win) =>
+      buildShelfView(win, {
         shelf,
         app: APP,
         icon: "px-pumpkin",

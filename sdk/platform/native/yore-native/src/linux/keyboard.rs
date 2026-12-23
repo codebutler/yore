@@ -128,6 +128,23 @@ pub extern "C" fn ys_keyboard_layout(index: c_int) -> c_int {
     })
 }
 
+/// Has the keys that type these xkb symbols be a screen reader's own, or with
+/// none but 0 nobody's: pressed once they change nothing and only the reader is
+/// told, pressed twice they are what they are. Returns 0 where the keyboards
+/// are another desktop's.
+///
+/// # Safety
+/// `symbols` must be valid for `bytes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_keyboard_reader(symbols: *const u32, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!symbols.is_null(), "missing key symbols")?;
+        let given = unsafe { std::slice::from_raw_parts(symbols, bytes / size_of::<u32>()) };
+        let symbols = given.iter().copied().filter(|symbol| *symbol != 0);
+        Ok(c_int::from(display::give_reader(symbols.collect())))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -30,14 +30,16 @@ export function createMemoryBus(): { connect(): DBusConnection } {
   const subscriptions = new Set<{
     readonly match: DBusMatch;
     readonly hear: (message: DBusMessage) => void;
+    readonly by: string;
   }>();
   let programs = 0;
   const ownerOf = (name: string) => (name.startsWith(":") ? name : owners.get(name));
 
   const signal = (sender: string, message: Omit<DBusMessage, "serial" | "type">) => {
     const heard = carried({ ...message, sender, type: MESSAGE.signal });
-    for (const { match, hear } of subscriptions)
+    for (const { match, hear, by } of subscriptions)
       if (
+        (heard.destination ?? by) === by &&
         match.interface === heard.interface &&
         (match.member === undefined || match.member === heard.member) &&
         (match.path === undefined || match.path === heard.path) &&
@@ -121,7 +123,7 @@ export function createMemoryBus(): { connect(): DBusConnection } {
           return carried({ ...given, type: MESSAGE.reply, replySerial: 1 }).body ?? [];
         },
         subscribe(match, hear) {
-          const entry = { match, hear };
+          const entry = { match, hear, by: name };
           subscriptions.add(entry);
           const stop = () => {
             subscriptions.delete(entry);
@@ -130,8 +132,9 @@ export function createMemoryBus(): { connect(): DBusConnection } {
           mine.add(stop);
           return stop;
         },
-        emit(path, iface, member, body = { signature: "", body: [] }) {
-          signal(name, { path, interface: iface, member, ...body });
+        emit(path, iface, member, body = { signature: "", body: [] }, to) {
+          const whom = to === undefined ? {} : { destination: to };
+          signal(name, { path, interface: iface, member, ...whom, ...body });
         },
         serve(path, interfaces) {
           const own = objects.get(name);

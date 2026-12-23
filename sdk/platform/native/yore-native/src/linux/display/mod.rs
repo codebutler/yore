@@ -777,6 +777,11 @@ pub fn keyboard_layout(index: Option<u32>) -> Option<u32> {
     with(|display| display.state.input.layout(index))
 }
 
+/// Has the keys with these symbols be a screen reader's.
+pub fn give_reader(symbols: Vec<u32>) -> bool {
+    with(|display| display.state.input.give_reader(symbols)).is_some()
+}
+
 /// The card the desktop draws with, as programs open it.
 pub fn device() -> Option<libc::dev_t> {
     with(|display| {

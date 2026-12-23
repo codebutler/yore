@@ -34,6 +34,10 @@ const KMOD_CTRL: SDL_Keymod = KMOD_LCTRL | KMOD_RCTRL;
 const KMOD_ALT: SDL_Keymod = KMOD_LALT | KMOD_RALT;
 const KMOD_GUI: SDL_Keymod = KMOD_LGUI | KMOD_RGUI;
 
+/// Two presses of a screen reader's own key within so many milliseconds are
+/// the key itself.
+const TWICE_MS: f64 = 400.0;
+
 /// What a device event asks of the display besides the events it makes.
 pub enum Asks {
     /// Ctrl+Alt+F1…F12: another virtual terminal.
@@ -48,6 +52,14 @@ pub struct Input {
     compose: Option<xkb::compose::State>,
     held: BTreeSet<u32>,
     repeating: Option<u32>,
+    /// The symbols of the keys a screen reader has for its own, as others have
+    /// Ctrl: Caps Lock or Insert.
+    readers: Vec<u32>,
+    /// Those of the held keys that are the reader's and nothing else now: they
+    /// change nothing here.
+    for_reader: BTreeSet<u32>,
+    /// The one pressed last, and when.
+    first: Option<(u32, f64)>,
     /// SDL's button mask.
     buttons: u32,
     pub x: f64,
@@ -59,6 +71,13 @@ pub struct Input {
     /// Where a tablet last was: it tells places, not movement.
     tablet: Option<(f64, f64)>,
     pinch: f64,
+}
+
+/// A key as xkb has it, before it went down or up: what a screen reader hears.
+#[derive(Clone, Copy)]
+struct Said {
+    symbol: Keysym,
+    mods: xkb::ModMask,
 }
 
 fn event(kind: f64, time: f64) -> Event {
@@ -117,6 +136,9 @@ impl Input {
             compose,
             held: BTreeSet::new(),
             repeating: None,
+            readers: Vec::new(),
+            for_reader: BTreeSet::new(),
+            first: None,
             buttons: 0,
             x: 0.0,
             y: 0.0,
@@ -133,7 +155,7 @@ impl Input {
         let locked = self.state.serialize_mods(xkb::STATE_MODS_LOCKED);
         self.state = xkb::State::new(&keymap);
         self.keymap = keymap;
-        for key in &self.held {
+        for key in self.held.difference(&self.for_reader) {
             self.state
                 .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Down);
         }
@@ -220,14 +242,47 @@ impl Input {
             .unwrap_or_else(|| unsafe { SDL_GetKeyFromScancode(scan as _, 0, false) })
     }
 
-    fn key_event(&self, key: u32, down: bool, repeat: bool, time: f64) -> Event {
+    fn said(&self, key: u32) -> Said {
+        Said {
+            symbol: self.state.key_get_one_sym((key + XKB_OFFSET).into()),
+            mods: self.state.serialize_mods(xkb::STATE_MODS_EFFECTIVE),
+        }
+    }
+
+    /// Has the keys with these symbols be a screen reader's; none for no reader.
+    pub fn give_reader(&mut self, symbols: Vec<u32>) {
+        self.readers = symbols;
+        self.first = None;
+    }
+
+    /// Whether a key that goes down is the reader's: one of its own, unless it
+    /// is pressed twice.
+    fn is_readers(&mut self, key: u32, symbol: Keysym, time: f64) -> bool {
+        if !self.readers.contains(&symbol.raw()) {
+            self.first = None;
+            return false;
+        }
+        let again = self
+            .first
+            .take()
+            .is_some_and(|(last, since)| last == key && time - since <= TWICE_MS);
+        if !again {
+            self.first = Some((key, time));
+        }
+        !again
+    }
+
+    fn key_event(&self, key: u32, down: bool, repeat: bool, time: f64, said: Said) -> Event {
         let scan = scancode(key);
         let keycode = self.keycode(key, scan);
         let mut out = event(if down { 6.0 } else { 7.0 }, time);
+        out.values[4] = f64::from(xkb::keysym_to_utf32(said.symbol));
         out.values[6] = f64::from(keycode);
         out.values[7] = f64::from(scan);
         out.values[8] = self.modifier_value();
         out.values[9] = f64::from(u8::from(repeat));
+        out.values[10] = f64::from(said.symbol.raw());
+        out.values[11] = f64::from(said.mods);
         out.values[13] = f64::from(key);
         out.values[14] = f64::from(u32::from(yore_input_sdl_key_location(scan as _)));
         let name = unsafe { SDL_GetKeyName(keycode) };
@@ -266,8 +321,16 @@ impl Input {
         (!text.is_empty() && !text.chars().any(char::is_control)).then_some(text)
     }
 
-    fn press(&mut self, key: u32, repeat: bool, time: f64, out: &mut Vec<Event>) {
-        out.push(self.key_event(key, true, repeat, time));
+    /// The reader's own key, down or up. The desktop tells the reader, and
+    /// nobody else.
+    fn readers_event(&self, key: u32, down: bool, time: f64, said: Said) -> Event {
+        let mut out = self.key_event(key, down, false, time, said);
+        out.values[5] = 1.0;
+        out
+    }
+
+    fn press(&mut self, key: u32, repeat: bool, time: f64, said: Said, out: &mut Vec<Event>) {
+        out.push(self.key_event(key, true, repeat, time, said));
         if let Some(text) = self.typed(key) {
             let mut typed = event(8.0, time);
             typed.text = text.into_bytes();
@@ -289,9 +352,19 @@ impl Input {
         if !changed {
             return None;
         }
+        let said = self.said(key);
+        if down && self.is_readers(key, said.symbol, time) {
+            self.for_reader.insert(key);
+            out.push(self.readers_event(key, true, time, said));
+            return None;
+        }
+        if !down && self.for_reader.remove(&key) {
+            out.push(self.readers_event(key, false, time, said));
+            return None;
+        }
         self.state.update_key((key + XKB_OFFSET).into(), direction);
         if !down {
-            out.push(self.key_event(key, false, false, time));
+            out.push(self.key_event(key, false, false, time, said));
             if self.repeating == Some(key) {
                 self.repeating = None;
             }
@@ -309,7 +382,7 @@ impl Input {
                 return Some(Asks::Terminal(number as i32));
             }
         }
-        self.press(key, false, time, out);
+        self.press(key, false, time, said, out);
         if self.keymap.key_repeats((key + XKB_OFFSET).into()) {
             self.repeating = Some(key);
         }
@@ -320,7 +393,8 @@ impl Input {
     /// asked for another terminal), or has been let go for it.
     fn repeat(&mut self, key: u32, time: f64, out: &mut Vec<Event>) {
         if self.repeating == Some(key) {
-            self.press(key, true, time, out);
+            let said = self.said(key);
+            self.press(key, true, time, said, out);
         }
     }
 
@@ -329,9 +403,14 @@ impl Input {
     pub fn release(&mut self, time: f64, out: &mut Vec<Event>) {
         self.repeating = None;
         for key in std::mem::take(&mut self.held) {
+            let said = self.said(key);
+            if self.for_reader.remove(&key) {
+                out.push(self.readers_event(key, false, time, said));
+                continue;
+            }
             self.state
                 .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Up);
-            out.push(self.key_event(key, false, false, time));
+            out.push(self.key_event(key, false, false, time, said));
         }
         for number in 1..=5 {
             if self.buttons & (1 << (number - 1)) != 0 {
@@ -494,6 +573,37 @@ mod tests {
         // Tab and Enter are the keys themselves.
         assert_eq!(character(&[SHIFT], 15), None);
         assert_eq!(character(&[SHIFT], 28), None);
+    }
+
+    #[test]
+    fn a_readers_key_is_the_key_itself_when_pressed_twice() {
+        const CAPS: u32 = 58;
+        const H: u32 = 35;
+        let mut input = Input::new().unwrap();
+        input.give_reader(vec![Keysym::Caps_Lock.raw()]);
+        let mut out = Vec::new();
+        let mut key = |input: &mut Input, key, down, time| {
+            out.clear();
+            input.key(key, down, time, &mut out);
+            out[0].values
+        };
+        // Held for another key: that one is no capital letter for it.
+        let caps = key(&mut input, CAPS, true, 0.0);
+        assert_eq!((caps[5], caps[10]), (1.0, f64::from(Keysym::Caps_Lock.raw())));
+        let h = key(&mut input, H, true, 50.0);
+        assert_eq!((h[4], h[5], h[11]), (f64::from(u32::from('h')), 0.0, 0.0));
+        key(&mut input, H, false, 90.0);
+        assert_eq!(key(&mut input, CAPS, false, 100.0)[5], 1.0);
+        // Right after that one it is still the reader's.
+        assert_eq!(key(&mut input, CAPS, true, 200.0)[5], 1.0);
+        key(&mut input, CAPS, false, 250.0);
+        // Twice: Caps Lock is on.
+        assert_eq!(key(&mut input, CAPS, true, 400.0)[5], 0.0);
+        assert_eq!(key(&mut input, CAPS, false, 450.0)[5], 0.0);
+        assert_eq!(key(&mut input, H, true, 500.0)[4], f64::from(u32::from('H')));
+        // With no reader it is Caps Lock at once.
+        input.give_reader(Vec::new());
+        assert_eq!(key(&mut input, CAPS, true, 2000.0)[5], 0.0);
     }
 
     #[test]

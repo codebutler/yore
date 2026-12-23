@@ -7,12 +7,14 @@ import * as runtimeFFI from "bun:ffi";
 const symbols = {
   ys_keyboard_configure: { args: ["buffer", "buffer_length", "buffer"], returns: "i32" },
   ys_keyboard_layout: { args: ["i32"], returns: "i32" },
+  ys_keyboard_reader: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
 interface Calls {
   ys_keyboard_configure(json: Uint8Array, bytes: Uint8Array, letters: Uint8Array): number;
   ys_keyboard_layout(index: number): number;
+  ys_keyboard_reader(symbols: Uint32Array, bytes: Uint32Array): number;
   ys_error(): unknown;
 }
 
@@ -48,6 +50,10 @@ export interface LinuxKeyboard {
   layout(): number;
   /** Uses another of the layouts that are set. */
   choose(index: number): void;
+  /** Has the keys that type these xkb symbols be a screen reader's own, or
+   *  with none nobody's: pressed once they change nothing, and their events
+   *  say that they are the reader's; pressed twice they are what they are. */
+  giveReader(symbols: readonly number[]): void;
 }
 
 /** The keyboards of the display this program has open (`openLinuxDisplay`) and
@@ -81,6 +87,11 @@ export function openLinuxKeyboard(library: string): LinuxKeyboard {
     layout: () => checked(calls.ys_keyboard_layout(-1)),
     choose(index) {
       checked(calls.ys_keyboard_layout(index));
+    },
+    giveReader(given) {
+      // An empty buffer has no address to pass, and 0 is no symbol.
+      const symbols = Uint32Array.from([...given, 0]);
+      checked(calls.ys_keyboard_reader(symbols, symbols));
     },
   };
 }

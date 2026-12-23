@@ -5,8 +5,9 @@
 
 import { base64ToBytes } from "../../../std/internal/base64.ts";
 
-/** Kinds whose content is never words. */
-const NO_WORDS = new Set(["image", "movie", "music"]);
+/** Kinds whose content is bytes, whatever is in it: a PDF may be all ASCII,
+ *  and is a PDF by the type its bytes carry. */
+const NO_WORDS = new Set(["file", "image", "movie", "music"]);
 
 /** The words in `bytes`, or null where a file of this type or MIME type has
  *  none, or they are not UTF-8. */
@@ -40,7 +41,7 @@ export function withContent(record: Record<string, unknown>): Record<string, unk
   if (text === true || typeof body !== "string" || type === "image") return rest;
   const held = dataUrl(body);
   if (!held) return rest;
-  const words = type === "file" ? null : wordsIn(held.bytes, String(type), held.mime);
+  const words = wordsIn(held.bytes, String(type), held.mime);
   if (words !== null) return { ...rest, body: words };
   return { ...rest, body: null, blob: new Blob([held.bytes], { type: held.mime }) };
 }

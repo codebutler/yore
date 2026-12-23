@@ -288,6 +288,16 @@ try {
   }, `${folder}/small.png`);
   check("a neighbor's picture opens", opened.join() === [small, 40, 30].join(), opened);
 
+  /** @param {string} name @param {string} url */
+  const share = (name, url) =>
+    ann.evaluate(
+      async ({ name, url }) => {
+        const { write } = await import("/sdk/system/files.ts");
+        const blob = await (await fetch(url)).blob();
+        await write(`/Home/Shared/${name}`, { type: "file", blob });
+      },
+      { name, url },
+    );
   // Words kept as bytes arrive as words, and looking a file up fetches nothing.
   await ann.evaluate(async () => {
     const { write } = await import("/sdk/system/files.ts");
@@ -309,6 +319,32 @@ try {
   }, `${folder}/words.txt`);
   check("looking a file up fetches nothing", words.size === 7 && words.fetched === 0, words);
   check("a text file is its words", words.body === "Milk é" && words.text === "Milk é", words);
+
+  // Copied here, both are what they were there.
+  await share("reading.pdf", "/documents/welcome.pdf");
+  const brought = await bob.evaluate(async (folder) => {
+    const { copy, readBlob } = await import("/sdk/system/files.ts");
+    const out = [];
+    for (const name of ["words.txt", "reading.pdf"]) {
+      await copy(`${folder}/${name}`, `/Home/${name}`);
+      const blob = await readBlob(`/Home/${name}`);
+      out.push(blob.size, blob.type, (await blob.text()).slice(0, 7));
+    }
+    return out;
+  }, folder);
+  const there = await ann.evaluate(async () => {
+    const { readBlob } = await import("/sdk/system/files.ts");
+    return (await readBlob("/Home/Shared/reading.pdf")).size;
+  });
+  check(
+    "a text and a PDF copied here are whole",
+    brought[0] === 7 &&
+      brought[2] === "Milk é" &&
+      brought[3] === there &&
+      brought[4] === "application/pdf" &&
+      brought[5] === "%PDF-1.",
+    [brought, there],
+  );
 
   // A movie has a frame of it; a playlist named as one is never played.
   let playlistAsked = 0;
@@ -346,17 +382,6 @@ try {
   check("a playlist is not played", list === "none" && !playlistAsked, { list, playlistAsked });
 
   // A PDF that never finishes drawing, while Ann reads another one.
-  /** @param {string} name @param {string} url */
-  const share = (name, url) =>
-    ann.evaluate(
-      async ({ name, url }) => {
-        const { write } = await import("/sdk/system/files.ts");
-        const blob = await (await fetch(url)).blob();
-        await write(`/Home/Shared/${name}`, { type: "file", blob });
-      },
-      { name, url },
-    );
-  await share("reading.pdf", "/documents/welcome.pdf");
   await ann.evaluate(async () => {
     const { agentOpen } = await import("/scripts/e2e/agent-open.ts");
     await agentOpen({ file: "/Home/Shared/reading.pdf" });

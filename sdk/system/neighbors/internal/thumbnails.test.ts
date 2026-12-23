@@ -342,7 +342,7 @@ test("a picture read whole has its bytes, up to what one answer may carry", asyn
     `data:${JPEG};base64,${bytesToBase64(jpeg(10, 10))}`,
   );
   await put("/Shared/empty", { type: "file", blob: new Blob([]) });
-  expect((await read("/Shared/empty")).body).toBe("");
+  expect((await read("/Shared/empty")).body).toMatch(/^data:.*;base64,$/);
   await put("/Shared/photo.png", { type: "image", blob: new Blob([jpeg(10, 10, 800_000)]) });
   expect(await failure(read("/Shared/photo.png"))).toBe("ETOOBIG");
 });
@@ -355,6 +355,11 @@ test("a text arrives as its words, whether kept as words or as bytes", async () 
   for (const path of ["/Shared/kept.txt", "/Shared/note2"])
     expect(await client.read(BOB, path)).toMatchObject({ body: words, text: true });
   await put("/Shared/raw.bin", { type: "file", blob: new Blob([new Uint8Array([0, 255])]) });
+  // A file of no kind of its own keeps its type, even one that is all ASCII.
+  const type = "application/pdf";
+  await put("/Shared/plain.pdf", { type: "file", blob: new Blob(["%PDF-1.4"], { type }) });
+  const pdf = (await client.read(BOB, "/Shared/plain.pdf")) as { body?: unknown };
+  expect(pdf.body).toBe(`data:${type};base64,${btoa("%PDF-1.4")}`);
   const raw = (await client.read(BOB, "/Shared/raw.bin")) as { body?: unknown };
   expect(raw.body).toMatch(/^data:.*;base64,AP8=$/);
 });

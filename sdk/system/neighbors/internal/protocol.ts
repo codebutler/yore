@@ -17,6 +17,8 @@ export const HELLO_MAX_AGE_MS = 3 * 60_000;
 
 export const KIND_LIST = "list";
 export const KIND_STAT = "stat";
+/** A file whole: its record with a `body`. `text: true` says the body is the
+ *  file's words; a body without it may be a data URL of its bytes. */
 export const KIND_READ = "read";
 /** Part of a file's bytes: `payload` is `{ at, count }` (at most
  *  MAX_PART_BYTES), the answer `{ bytes: <base64>, size: <the whole file's> }`.

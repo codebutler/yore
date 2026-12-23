@@ -843,10 +843,20 @@ windows:
           // preview shows the user's own.
           articlePictures.child(articleDoc.pictureBar())
           articlePictures.child(articleFrame.pictureBar())
-          articleDoc.bindDocument(articleDocument)
           previewDoc.bindDocument(previewDocument)
           articleFrame.sandbox({"sameOrigin": true})
-          articleFrame.bindDocument(articleHtml)
+          // Whose post it is goes first: a yes covers that author's only.
+          _stops.add(Signal.effect {
+            var post = article.value
+            var document = articleDocument.value
+            var html = articleHtml.value
+            Signal.untrack {
+              var key = post == null ? "" : post.feed
+              var name = post == null ? "" : post.author
+              articleDoc.documentFrom(key, name).document(document)
+              articleFrame.documentFrom(key, name).document(html)
+            }
+          })
           previewFrame.sandbox({"sameOrigin": true})
           previewFrame.bindDocument(previewHtml)
           var news = YoreNews.open()
@@ -1219,7 +1229,8 @@ resources:
         the selected feed.
       - Pictures a post would load from the web are not shown until you press
         **Show Pictures** above it: loading one tells its site that you opened
-        the post. It then shows them in this window until you close it.
+        the post. It then shows those of the same author until you close the
+        window.
       - Posts from people you follow arrive while you're online, and are
         backfilled when an offline peer reconnects. RSS feeds refresh on launch
         and on the Refresh button; a spinner in the status bar shows while they

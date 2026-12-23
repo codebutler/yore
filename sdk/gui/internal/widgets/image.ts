@@ -2,7 +2,7 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { FileHost } from "../host-services.ts";
-import { isWebAddress } from "../web-address.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
 import { Widget, widgetDesignMode } from "./widget.ts";
 
 /**

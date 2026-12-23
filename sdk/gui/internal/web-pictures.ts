@@ -4,10 +4,10 @@
 // (`MarkdownView.pictureBar`, `WebView.pictureBar`), and a designer never
 // loads any.
 
-import type { ReadSignal } from "../../std/signal.ts";
+import { computed, signal, untrack } from "../../std/signal.ts";
 import { documentInlines, type Block, type StyledDocument } from "../styled-document.ts";
 import type { Run } from "../styled-text.ts";
-import { isWebAddress, SITE } from "./web-address.ts";
+import { FILES, isWebAddress, SITE } from "../../platform/web-address.ts";
 import { Button } from "./widgets/button.ts";
 import { Notice } from "./widgets/notice.ts";
 import { Text } from "./widgets/text.ts";
@@ -42,28 +42,31 @@ export function mentionsWebContent(html: string): boolean {
   // Where a link leads is not loaded.
   let loaded = html.replace(/<a\b[^<>]*>/gi, "");
   if (SITE) loaded = loaded.replaceAll(`${SITE}/`, "/");
+  if (/media-proxy\?|<(?:i?frame|object|embed)\b/i.test(loaded)) return true;
   return /(?:\b(?:srcset|src|poster|background|data|href)\s*=\s*|url\(\s*|@import\s*)["']?\s*(?:https?:)?[\\/]{2}/i.test(
     loaded,
   );
 }
 
-const DOCTYPE = /^\s*<!doctype[^>]*>/i;
-/** What a page can ask for more with; the desktop's own stylesheets, as it writes
+/** A doctype a page begins with: only these spaces are none of its text. */
+const DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
+/** What a page can ask for more with, a page inside it included; the desktop's own stylesheets, as it writes
  *  them (`wrapMarkdownHtml`), are kept. */
 const ASKS_FOR_MORE =
-  /(<link rel="stylesheet" href="[\w-][\w./-]*">)|<(?:link|meta|base)(?=[\s/>])/gi;
+  /(<link rel="stylesheet" href="[\w-][\w./-]*">)|<(?:link|meta|base|iframe|frame|frameset|fencedframe|object|embed)(?=[\s/>])/gi;
 
 /** The page with nothing loaded from the web: only what is in its own text and
  *  what comes with Yore.
  *  The policy is the first thing in it that is read, after the doctype, which
  *  keeps the page's rendering mode. It does not cover what a <link> asks the
  *  browser to prepare (a connection, a name looked up), nor going to another
- *  page, which a <meta> or a script can do; so there are none of these. */
+ *  page, which a <meta> or a script can do; so there are none of these, and no
+ *  page inside it, which could have them in its own text. */
 export function heldPage(html: string): string {
   const doctype = DOCTYPE.exec(html)?.[0] ?? "";
   return (
     doctype +
-    `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; default-src data: blob: 'unsafe-inline' ${SITE}">` +
+    `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}">` +
     '<meta http-equiv="x-dns-prefetch-control" content="off">' +
     html
       .slice(doctype.length)
@@ -71,24 +74,76 @@ export function heldPage(html: string): string {
   );
 }
 
-/** The bar over a document that says so and shows them. */
-export function webPictureBar(held: ReadSignal<boolean>, show: () => void): Notice {
-  return new Notice()
-    .flexRow()
-    .items("center")
-    .gap(8)
-    .padX(10)
-    .padY(6)
-    .flexNone()
-    .bindVisible(held)
-    .children([
-      new Text(
-        "Pictures from the web are not shown. Showing them tells their sites that you opened this.",
-      )
-        .size(13)
-        .lineHeight(1.3)
-        .minW(0)
-        .grow(),
-      new Button("Show Pictures").flexNone().onClick(show),
-    ]);
+/** Whose document it is: `key` tells them apart, `name` is shown. */
+interface From {
+  readonly key: string;
+  readonly name: string;
+}
+
+/** What one view holds back, and for whose documents the user said yes. */
+export class WebPictures {
+  readonly #asks = signal(false);
+  readonly #has = signal(false);
+  readonly #from = signal<From>({ key: "", name: "" });
+  readonly #allowed = signal<ReadonlySet<string>>(new Set());
+  #next: From = { key: "", name: "" };
+
+  /** Whose the next document is (the one shown stays whose it was). */
+  next(key: string, name: string): void {
+    const shown = name.replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim();
+    const letters = [...shown];
+    this.#next = { key, name: letters.length > 40 ? `${letters.slice(0, 39).join("")}…` : shown };
+  }
+
+  /** The next document is shown; `has`: whether it has something on the web. */
+  shows(has: () => boolean): void {
+    this.#from.set(this.#next);
+    this.#has.set(untrack(() => this.#asks.get()) && has());
+  }
+
+  /** Whether the document shown waits for the user. */
+  holds(): boolean {
+    return untrack(() => this.#waits());
+  }
+
+  #waits(): boolean {
+    return this.#asks.get() && !this.#allowed.get().has(this.#from.get().key);
+  }
+
+  /** From now on it waits; the bar over the document says so and shows it
+   *  (`changed`: what is shown changed). */
+  bar(has: boolean, changed: () => void): Notice {
+    this.#asks.set(true);
+    this.#has.set(has);
+    return new Notice()
+      .flexRow()
+      .items("center")
+      .gap(8)
+      .padX(10)
+      .padY(6)
+      .flexNone()
+      .bindVisible(computed(() => this.#has.get() && this.#waits()))
+      .children([
+        new Text(
+          "Pictures from the web are not shown. Showing them tells their sites that you opened this.",
+        )
+          .size(13)
+          .lineHeight(1.3)
+          .minW(0)
+          .grow(),
+        new Button("Show Pictures")
+          .flexNone()
+          .bindText(
+            computed(() => {
+              const { name } = this.#from.get();
+              return name ? `Show Pictures from ${name}` : "Show Pictures";
+            }),
+          )
+          .onClick(() => {
+            const { key } = untrack(() => this.#from.get());
+            this.#allowed.set(new Set([...untrack(() => this.#allowed.get()), key]));
+            changed();
+          }),
+      ]);
+  }
 }

@@ -494,6 +494,9 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
         const r = o.pictureBar();
         return wrapNotice.wrap(r);
       },
+      documentFrom: (a, _c) => {
+        o.documentFrom(a.key, a.name);
+      },
       embed: (a, _c) => {
         o.embed(a.key, a.widget == null ? null : wrapWidget.unwrap(a.widget));
       },
@@ -727,6 +730,9 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       pictureBar: (_a, _c) => {
         const r = o.pictureBar();
         return wrapNotice.wrap(r);
+      },
+      documentFrom: (a, _c) => {
+        o.documentFrom(a.key, a.name);
       },
       source: (a, _c) => {
         o.source(nul(a.value));

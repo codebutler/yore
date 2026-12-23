@@ -23,7 +23,7 @@
 // them, as a browser float does, in both renderers.
 
 import { Color } from "../../../std/color.ts";
-import { computed, effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Length } from "../../../platform/renderer/types.ts";
 import {
   markdownDocument,
@@ -46,8 +46,8 @@ import { makeTableCell } from "./table-cell.ts";
 import { makeTableHead } from "./table-head.ts";
 import { makeTableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow } from "./table-row.ts";
-import { isWebAddress } from "../web-address.ts";
-import { hasWebPictures, webPictureBar } from "../web-pictures.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
+import { hasWebPictures, WebPictures } from "../web-pictures.ts";
 import type { Notice } from "./notice.ts";
 import { accentColor, foregroundColor, Widget, widgetDesignMode } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -193,9 +193,8 @@ export class MarkdownView extends Widget {
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; missing: Text | null }[]>();
 
-  /** Whether pictures from the web wait for the user (`pictureBar`). */
-  readonly #holds = signal(false);
-  readonly #hasWebPictures = signal(false);
+  /** Which pictures from the web wait for the user (`pictureBar`). */
+  readonly #web = new WebPictures();
 
   #markdown = "";
   #scroller: Widget | null = null;
@@ -268,7 +267,7 @@ export class MarkdownView extends Widget {
   /** The document to show. */
   document(document: StyledDocument): this {
     this.#document = document;
-    this.#hasWebPictures.set(untrack(() => this.#holds.get()) && hasWebPictures(document));
+    this.#web.shows(() => hasWebPictures(document));
     this.#markdown = "";
     this.#rebuild();
     return this;
@@ -337,8 +336,8 @@ export class MarkdownView extends Widget {
   /**
    * For a document somebody else wrote: from now on its pictures from the web
    * are not loaded, and this is the bar that says so. It shows only while the
-   * document has some; its Show Pictures loads them in this view from then on.
-   * Place it above the view.
+   * document has some; its Show Pictures loads them in this view from then on
+   * (`documentFrom`: whose). Place it above the view.
    *
    * @example
    * ```wren
@@ -349,16 +348,30 @@ export class MarkdownView extends Widget {
    * ```
    */
   pictureBar(): Notice {
-    this.#holds.set(true);
-    this.#hasWebPictures.set(hasWebPictures(this.#document));
+    const bar = this.#web.bar(hasWebPictures(this.#document), () => {
+      this.#showImages();
+    });
     this.#showImages();
-    return webPictureBar(
-      computed(() => this.#holds.get() && this.#hasWebPictures.get()),
-      () => {
-        this.#holds.set(false);
-        this.#showImages();
-      },
-    );
+    return bar;
+  }
+
+  /**
+   * Whose the documents given from now on are, for the picture bar: `key`
+   * tells people apart and `name` is shown. A yes there covers the documents
+   * of that one only. Say it before the document.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Column
+   * import "gui/content" for MarkdownView
+   * var page = MarkdownView.new()
+   * var pane = Column.new(page.pictureBar(), page)
+   * page.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")
+   * ```
+   */
+  documentFrom(key: string, name: string): this {
+    this.#web.next(key, name);
+    return this;
   }
 
   /** A designer loads nothing from the web: the program does when it runs. */
@@ -952,10 +965,7 @@ export class MarkdownView extends Widget {
   #showImage(key: string, placed: { image: Image; missing: Text | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
-    const held =
-      !resource &&
-      (widgetDesignMode(this) || untrack(() => this.#holds.get())) &&
-      isWebAddress(key);
+    const held = !resource && (widgetDesignMode(this) || this.#web.holds()) && isWebAddress(key);
     const address = resource ? (resource.source ?? null) : key;
     const source = held || (resource && resource.state !== "ready") ? null : address;
     placed.image.source(source).hidden(source === null);

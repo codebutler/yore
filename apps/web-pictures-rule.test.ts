@@ -35,5 +35,8 @@ test("Beacon's posts have it, its preview of the user's own post does not need i
     ([, name]) => name ?? "",
   );
   expect(views.sort()).toEqual(["articleDoc", "articleFrame", "previewDoc", "previewFrame"]);
-  for (const name of ["articleDoc", "articleFrame"]) expect(text).toContain(`${name}.pictureBar()`);
+  for (const name of ["articleDoc", "articleFrame"]) {
+    expect(text).toContain(`${name}.pictureBar()`);
+    expect(text).toContain(`${name}.documentFrom(key, name).document(`);
+  }
 });

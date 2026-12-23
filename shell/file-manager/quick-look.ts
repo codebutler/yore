@@ -46,7 +46,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { isWebAddress } from "../../sdk/gui/internal/web-address.ts";
+import { isWebAddress } from "../../sdk/platform/web-address.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";

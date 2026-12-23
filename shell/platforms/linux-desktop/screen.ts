@@ -36,6 +36,11 @@ export interface ScreenOptions {
     keepAwake(on: boolean): void;
     /** Whether one that shows asks for the screen to stay on. */
     ask(): boolean;
+    /** Takes the pointer from a program that holds it. */
+    freePointer(): void;
+    /** A key they do not hear went down or up: what it turns on or off for
+     *  good (Caps Lock, the layout) is so for them too. */
+    keyTaken(evdev: number, down: boolean): void;
   };
   readonly now?: () => number;
 }
@@ -81,6 +86,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const unfollow = screensaverActive.on((playing) => {
     clearTimeout(lockTimer);
     travelled = 0;
+    if (playing) clients.freePointer();
     if (playing && !lock.locked() && getConfig().locks)
       lockTimer = setTimeout(() => {
         if (screensaverActive.get()) lock.lock();
@@ -108,6 +114,44 @@ export function createScreen(options: ScreenOptions): Screen {
     return true;
   };
 
+  const isTaken: Screen["take"] = (event) => {
+    const { values } = event;
+    const kind = values[0] ?? 0;
+    const touched = touches(values);
+    if (touched && now() - toldAt > TELL_MS) {
+      toldAt = now();
+      clients.activeNow();
+    }
+    if (kind === FINGER) {
+      const id = values[5] ?? 0;
+      if (values[4] === 1) {
+        if (screensaverActive.get()) spentFingers.add(id);
+        else spentFingers.delete(id);
+      }
+      if (spentFingers.has(id)) {
+        if (values[4] === 1) observed.touched();
+        return true;
+      }
+    }
+    if (!lock.locked()) {
+      observed.event(event);
+      return lock.take(event);
+    }
+    if (kind === 6) spent = false;
+    if (kind === 8 && spent) return true;
+    if (touched) {
+      const covered = screensaverActive.get();
+      // What is done to a locked screen is nobody else's to hear, only that
+      // something was.
+      observed.touched();
+      if (covered) {
+        spent = kind === 6;
+        return true;
+      }
+    }
+    return lock.take(event);
+  };
+
   return {
     hold,
     lock() {
@@ -120,43 +164,14 @@ export function createScreen(options: ScreenOptions): Screen {
       return screensaverActive.get();
     },
     take(event) {
-      const { values } = event;
-      const kind = values[0] ?? 0;
-      const touched = touches(values);
-      if (touched && now() - toldAt > TELL_MS) {
-        toldAt = now();
-        clients.activeNow();
-      }
-      if (kind === FINGER) {
-        const id = values[5] ?? 0;
-        if (values[4] === 1) {
-          if (screensaverActive.get()) spentFingers.add(id);
-          else spentFingers.delete(id);
-        }
-        if (spentFingers.has(id)) {
-          if (values[4] === 1) observed.touched();
-          return true;
-        }
-      }
-      if (!lock.locked()) {
-        observed.event(event);
-        return lock.take(event);
-      }
-      if (kind === 6) spent = false;
-      if (kind === 8 && spent) return true;
-      if (touched) {
-        const covered = screensaverActive.get();
-        // What is done to a locked screen is nobody else's to hear, only that
-        // something was.
-        observed.touched();
-        if (covered) {
-          spent = kind === 6;
-          return true;
-        }
-      }
-      return lock.take(event);
+      const taken = isTaken(event);
+      const [kind, evdev = 0, repeat] = [0, 13, 9].map((at) => event.values[at]);
+      if (taken && (kind === 6 || kind === 7) && !repeat && evdev > 0)
+        clients.keyTaken(evdev, kind === 6);
+      return taken;
     },
     lockChanged(locked) {
+      if (locked) clients.freePointer();
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     dispose() {

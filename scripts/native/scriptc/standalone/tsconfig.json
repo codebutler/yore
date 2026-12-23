@@ -24,6 +24,8 @@
     "../../../../sdk/platform/native/real-file-attributes.ts",
     "../../../../sdk/platform/native/real-file-attributes-core.ts",
     "../../../../sdk/platform/native/real-file-holds.ts",
+    "../../../../sdk/platform/native/real-file-move.ts",
+    "../../../../sdk/platform/native/real-file-rename.ts",
     "../../../../sdk/platform/native/macos/inode-path.ts",
     "../../../../sdk/platform/native/linux/inode-path.ts"
   ],

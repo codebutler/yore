@@ -15,7 +15,13 @@ import { Icon } from "./icon.ts";
 import { ListView } from "./list-view.ts";
 import { defaultRowLabel } from "./list-view-row.ts";
 import { openPopover, type Popover } from "./popover.ts";
-import { checkRowPlace, keyPlaces, type RepeaterKey, type RepeaterRowRequest } from "./repeater.ts";
+import {
+  checkRowPlace,
+  keyPlaces,
+  onRowPress,
+  type RepeaterKey,
+  type RepeaterRowRequest,
+} from "./repeater.ts";
 import { makeRepeaterRow, type RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
@@ -672,17 +678,8 @@ export class Select extends Widget {
         giveBack(this.#keyIndex.get(key) ?? 0, key, row as RepeaterRow);
     });
     list.rowKeys(keys).selectedKey(this.#picked.get());
-    // A click on a row picks it, the one already picked included (the list
-    // reports only a change of its own pick). The press names the list (its
-    // press target); the pointer going down names the row under it.
-    let onRow = false;
-    list.onPointer((event) => {
-      if (event.phase === "down" && event.primary)
-        onRow = list.getRowWidgets().some((row) => contains(row, event.id));
-    });
-    list.onClick(() => {
-      if (!onRow) return;
-      onRow = false;
+    // A click on a row picks it, the one already picked included.
+    onRowPress(list, () => {
       const key = list.getSelectedKey();
       if (key !== null) this.#choose(key);
     });
@@ -749,10 +746,4 @@ export class Select extends Widget {
     this.control({ value });
     for (const handler of this.#changeHandlers.values()) handler(value);
   }
-}
-
-/** Whether the widget with that id is `node` or inside it. */
-function contains(node: WidgetNode, id: number): boolean {
-  if (node.id === id) return true;
-  return node.childNodes.some((child) => contains(child, id));
 }

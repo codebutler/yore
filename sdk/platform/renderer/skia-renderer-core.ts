@@ -1078,6 +1078,7 @@ interface SkiaHostInputSessionSnapshot {
   readonly presentations: readonly SkiaPointerPresentationSnapshot[];
   readonly focus: {
     readonly id: WidgetId;
+    readonly visible: boolean;
     readonly revision: number;
     readonly heldKeyOperations: readonly HeldKeyOperationReceipt[];
   } | null;
@@ -1456,8 +1457,8 @@ export class SkiaTree {
   edgeResize = false;
   left: number;
   top: number;
-  readonly defaultLeft: number;
-  readonly defaultTop: number;
+  defaultLeft: number;
+  defaultTop: number;
   authoredLeft: WindowFrameLength;
   authoredTop: WindowFrameLength;
   authoredZIndex: number | null = null;
@@ -6768,6 +6769,15 @@ export class SkiaTree {
     });
   }
 
+  /** Puts a root that says nothing of its own place at (left, top) on its
+   *  target's plane. */
+  moveTo(left: number, top: number): void {
+    if (this.defaultLeft === left && this.defaultTop === top) return;
+    this.defaultLeft = this.left = left;
+    this.defaultTop = this.top = top;
+    this.invalidate();
+  }
+
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
     if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) return;
@@ -11849,6 +11859,7 @@ export class SkiaWidgetRenderer
     keys: EventModifiers,
     pointerId?: number,
     pointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse",
+    hit: WidgetId = id,
   ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
@@ -11867,7 +11878,9 @@ export class SkiaWidgetRenderer
     } else {
       tree.events({
         type: "press",
-        id,
+        // A surface hears which of its widgets was pressed, as in the DOM: a
+        // press on an overlay's panel is not one on its backdrop.
+        id: node.kind === "surface" ? hit : id,
         button: 0,
         clientX: x,
         clientY: y,
@@ -13044,7 +13057,7 @@ export class SkiaWidgetRenderer
    * A distinct operation/capture added to an existing chord lifetime is a new
    * acquisition: the captured route is canceled, then the lifetime continues
    * as the carrier for that callback-owned state. */
-  cancelHostInputSession(trees: readonly SkiaTree[]): void {
+  cancelHostInputSession(trees: readonly SkiaTree[]): () => void {
     const failures: unknown[] = [];
     const snapshots: SkiaHostInputSessionSnapshot[] = [];
     const seen = new Set<SkiaTree>();
@@ -13066,6 +13079,24 @@ export class SkiaWidgetRenderer
         failures.push(error);
       }
     this.#throwHostInputCancellationFailures(failures);
+    const lost = snapshots.flatMap(({ tree, focus }) =>
+      focus && tree.focus === null
+        ? [{ tree, id: focus.id, visible: focus.visible, revision: tree.focusRevision }]
+        : [],
+    );
+    return () => {
+      for (const { tree, id, visible, revision } of lost) {
+        const isTaken = [...this.#trees.values()].some((each) => this.#ownsFocus(each));
+        if (isTaken || !this.#current(tree) || tree.focusRevision !== revision) continue;
+        if (tree.scene.has(id)) this.#focus(tree, id, visible);
+      }
+    };
+  }
+
+  /** Whether what `tree` has focused has the keyboard, and not a widget of
+   *  another root (a window keeps its focused widget while it is not active). */
+  #ownsFocus(tree: SkiaTree): boolean {
+    return tree.focus !== null && tree.inputs.holdsFocus?.(tree.focus) !== false;
   }
 
   #snapshotHostInputSession(tree: SkiaTree): SkiaHostInputSessionSnapshot | null {
@@ -13081,10 +13112,11 @@ export class SkiaWidgetRenderer
       return presentation ? [presentation] : [];
     });
     const focus =
-      tree.focus === null
+      tree.focus === null || !this.#ownsFocus(tree)
         ? null
         : {
             id: tree.focus,
+            visible: tree.focusVisible,
             revision: tree.focusRevision,
             heldKeyOperations: tree.inputs.heldKeyOperations(tree.focus),
           };
@@ -14295,6 +14327,7 @@ export class SkiaWidgetRenderer
           sample.modifiers ?? modifiers,
           id,
           sample.pointerType,
+          presentationPath[0],
         );
     }
     return delivery();

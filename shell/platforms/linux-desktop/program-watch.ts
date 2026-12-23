@@ -48,6 +48,9 @@ export interface ProgramWatch {
   /** A program that will show a window was asked to start. The answer ends
    *  that by itself: it could not start. */
   starting(launch: AppLaunch): () => void;
+  /** The first start still waiting for its window: of program `id`, or, when
+   *  that is null, the only one there is. */
+  waiting(id: string | null): (AppLaunch & { readonly at: number }) | null;
   /** A window of program `id` opened: its first start still waiting ends. */
   opened(id: string): void;
   ended(
@@ -60,7 +63,7 @@ export interface ProgramWatch {
 }
 
 export function createProgramWatch(options: ProgramWatchOptions): ProgramWatch {
-  const launches = new Set<{ readonly id: string; readonly end: () => void }>();
+  const launches = new Set<AppLaunch & { readonly at: number; readonly end: () => void }>();
   let killed = outOfMemoryKills(options.vmstat());
   const endOf = (id: string) => {
     for (const each of launches) if (each.id === id) each.end();
@@ -73,6 +76,8 @@ export function createProgramWatch(options: ProgramWatchOptions): ProgramWatch {
       }, LAUNCH_MS);
       const own = {
         id: launch.id,
+        label: launch.label,
+        at: performance.now(),
         end: () => {
           clearTimeout(timer);
           launches.delete(own);
@@ -81,6 +86,11 @@ export function createProgramWatch(options: ProgramWatchOptions): ProgramWatch {
       };
       launches.add(own);
       return own.end;
+    },
+    waiting(id) {
+      const all = [...launches];
+      if (id !== null) return all.find((each) => each.id === id) ?? null;
+      return all.length === 1 ? (all[0] ?? null) : null;
     },
     // Each start shows a window of its own: this is the first one's.
     opened(id) {

@@ -179,7 +179,7 @@ export async function startDesktop(
     options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());
     own(initWindowShortcuts());
-    own(initWindowSwitcher());
+    own(initWindowSwitcher(options.platform.desktop.ownsAltTab));
     own(initVirtualDesktops());
     own(initRunDialog());
     own(

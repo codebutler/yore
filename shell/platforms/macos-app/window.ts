@@ -562,6 +562,10 @@ export interface StandaloneAppSpec {
    *  own windows). On macOS Yore does it itself, and
    *  `YORE_NATIVE_OS_DRAG=1` hands it back to measure AppKit's stall. */
   readonly osFrameGestures?: boolean;
+  /** What is behind a window shows where it draws nothing, and the OS gives
+   *  a popup no shadow, so its own is drawn (Wayland). macOS's popups are
+   *  opaque and have the system's. */
+  readonly seeThroughPopups?: boolean;
   /** The app's files are the machine's own, at their own paths (Linux): what
    *  is dragged between programs is the files, not copies of them. */
   readonly sharesFiles?: boolean;
@@ -721,6 +725,7 @@ export async function runStandaloneApp(
       menuBar?.run(id);
     },
     osFrameGestures: spec.osFrameGestures ?? process.env["YORE_NATIVE_OS_DRAG"] === "1",
+    seeThroughPopups: spec.seeThroughPopups === true,
   });
   environment = new UiEnvironment(
     {

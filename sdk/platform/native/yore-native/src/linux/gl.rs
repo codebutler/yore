@@ -65,7 +65,12 @@ table! {
     framebuffer_texture_2d: c"glFramebufferTexture2D", fn(u32, u32, u32, u32, c_int);
     check_framebuffer_status: c"glCheckFramebufferStatus", fn(u32) -> u32;
     blit_framebuffer: c"glBlitFramebuffer", fn(c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, u32, u32);
+    enable: c"glEnable", fn(u32);
     disable: c"glDisable", fn(u32);
+    scissor: c"glScissor", fn(c_int, c_int, c_int, c_int);
+    color_mask: c"glColorMask", fn(u8, u8, u8, u8);
+    clear_color: c"glClearColor", fn(f32, f32, f32, f32);
+    clear: c"glClear", fn(u32);
     get_string: c"glGetString", fn(u32) -> *const std::ffi::c_char;
     get_error: c"glGetError", fn() -> u32;
     finish: c"glFinish", fn();
@@ -280,7 +285,7 @@ impl Picture {
         &self,
         pixels: *const c_void,
         stride: c_int,
-        rects: impl Iterator<Item = (c_int, c_int, c_int, c_int)>,
+        rects: &[(c_int, c_int, c_int, c_int)],
     ) -> Result<(), String> {
         let gl = gl()?;
         let order = if self.format == BGRA8 { BGRA } else { RGBA };
@@ -288,7 +293,7 @@ impl Picture {
             (gl.bind_texture)(TEXTURE_2D, self.texture);
             (gl.pixel_storei)(UNPACK_ALIGNMENT, 4);
             (gl.pixel_storei)(UNPACK_ROW_LENGTH, stride / 4);
-            for (x, y, w, h) in rects {
+            for &(x, y, w, h) in rects {
                 (gl.pixel_storei)(UNPACK_SKIP_PIXELS, x);
                 (gl.pixel_storei)(UNPACK_SKIP_ROWS, y);
                 (gl.tex_sub_image_2d)(TEXTURE_2D, 0, x, y, w, h, order, UNSIGNED_BYTE, pixels);
@@ -297,6 +302,41 @@ impl Picture {
                 (gl.pixel_storei)(name, 0);
             }
             (gl.bind_texture)(TEXTURE_2D, 0);
+        }
+        Ok(())
+    }
+
+    /// Makes the rectangles opaque, whatever alpha was uploaded there.
+    pub fn fill_alpha(&self, rects: &[(c_int, c_int, c_int, c_int)]) -> Result<(), String> {
+        let gl = gl()?;
+        let mut framebuffer = 0;
+        unsafe {
+            (gl.gen_framebuffers)(1, &mut framebuffer);
+            (gl.bind_framebuffer)(FRAMEBUFFER, framebuffer);
+            (gl.framebuffer_texture_2d)(
+                FRAMEBUFFER,
+                COLOR_ATTACHMENT0,
+                TEXTURE_2D,
+                self.texture,
+                0,
+            );
+            let status = (gl.check_framebuffer_status)(FRAMEBUFFER);
+            if status == FRAMEBUFFER_COMPLETE {
+                (gl.enable)(SCISSOR_TEST);
+                (gl.color_mask)(0, 0, 0, 1);
+                (gl.clear_color)(0.0, 0.0, 0.0, 1.0);
+                for &(x, y, w, h) in rects {
+                    (gl.scissor)(x, y, w, h);
+                    (gl.clear)(COLOR_BUFFER_BIT);
+                }
+                (gl.color_mask)(1, 1, 1, 1);
+                (gl.disable)(SCISSOR_TEST);
+            }
+            (gl.bind_framebuffer)(FRAMEBUFFER, 0);
+            (gl.delete_framebuffers)(1, &framebuffer);
+            if status != FRAMEBUFFER_COMPLETE {
+                return Err(format!("client framebuffer incomplete ({status:#x})"));
+            }
         }
         Ok(())
     }
@@ -358,4 +398,27 @@ pub fn swap_with_damage() -> Option<SwapWithDamage> {
         }
         None
     })
+}
+
+type QuerySurface = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, *mut c_int) -> u32;
+
+/// The size of the buffer EGL draws the surface into now.
+///
+/// # Safety
+/// `display` and `surface` must be EGL's, and live.
+pub unsafe fn buffer_size(display: *mut c_void, surface: *mut c_void) -> Option<(c_int, c_int)> {
+    const HEIGHT: c_int = 0x3056;
+    const WIDTH: c_int = 0x3057;
+    static QUERY: OnceLock<Option<QuerySurface>> = OnceLock::new();
+    let query = (*QUERY.get_or_init(|| {
+        let pointer = proc_address(c"eglQuerySurface");
+        (!pointer.is_null())
+            .then(|| unsafe { std::mem::transmute::<*mut c_void, QuerySurface>(pointer) })
+    }))?;
+    let (mut width, mut height) = (0, 0);
+    let known = unsafe {
+        query(display, surface, WIDTH, &mut width) != 0
+            && query(display, surface, HEIGHT, &mut height) != 0
+    };
+    known.then_some((width, height))
 }

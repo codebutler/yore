@@ -12,6 +12,7 @@ const symbols = {
   ys_display_screens: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_configure: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_display_sleep: { args: ["i32"], returns: "i32" },
+  ys_display_confine: { args: ["f64", "f64", "f64", "f64"], returns: "i32" },
   ys_error: { args: [], returns: "cstring" },
 } as const;
 
@@ -21,6 +22,7 @@ interface Calls {
   ys_display_screens(out: Uint8Array, bytes: Uint8Array): number;
   ys_display_configure(json: Uint8Array, bytes: Uint8Array): number;
   ys_display_sleep(asleep: number): number;
+  ys_display_confine(x: number, y: number, width: number, height: number): number;
   ys_error(): unknown;
 }
 
@@ -73,6 +75,15 @@ export interface LinuxDisplay {
   configure(choices: ScreenChoices): void;
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
+  /** Keeps the pointer in a part of the desktop; null: it goes anywhere. */
+  confinePointer(
+    area: {
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    } | null,
+  ): void;
 }
 
 /** Takes the display, before the app and its window are made: they give it
@@ -103,6 +114,16 @@ export function openLinuxDisplay(library: string): LinuxDisplay {
     },
     sleep(asleep) {
       checked(calls.ys_display_sleep(asleep ? 1 : 0));
+    },
+    confinePointer(area) {
+      checked(
+        calls.ys_display_confine(
+          area?.left ?? 0,
+          area?.top ?? 0,
+          area?.width ?? 0,
+          area?.height ?? 0,
+        ),
+      );
     },
   };
 }

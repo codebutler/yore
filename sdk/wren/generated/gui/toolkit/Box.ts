@@ -50,7 +50,6 @@ export const Box = defineClass("Box", {
             "tab-panel-bottom",
             "taskbar-start",
             "status-bar",
-            "throbber",
             "progress",
             "progress-chunky",
             "paper-window",

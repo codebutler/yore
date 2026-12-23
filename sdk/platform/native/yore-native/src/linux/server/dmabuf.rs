@@ -60,7 +60,6 @@ impl GpuBuffers {
         if let Some(picture) = self.pictures.get(&key) {
             return Ok(picture.clone());
         }
-        self.pictures.retain(|buffer, _| !buffer.is_gone());
         if buffer.y_inverted() {
             return Err("a buffer drawn upside down".into());
         }
@@ -81,6 +80,21 @@ impl GpuBuffers {
         );
         self.pictures.insert(key, picture.clone());
         Ok(picture)
+    }
+}
+
+impl State {
+    /// Lets go of the textures of buffers whose programs let go of them, or are
+    /// gone: a game's are hundreds of megabytes.
+    pub(super) fn look_after_gpu_buffers(&mut self) {
+        let Some(buffers) = &mut self.gpu_buffers else {
+            return;
+        };
+        let before = buffers.pictures.len();
+        buffers.pictures.retain(|buffer, _| !buffer.is_gone());
+        if buffers.pictures.len() != before {
+            self.drew_beside_skia();
+        }
     }
 }
 

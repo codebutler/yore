@@ -69,6 +69,15 @@ export interface RealFileAttributes {
   list(path: string): Promise<string[]>;
 }
 
+/** How `RealFileOperations.move` moves. */
+export interface RealMoveOptions {
+  /** Replace the item that has the new name. */
+  readonly overwrite?: boolean;
+  /** Where the new name is on another volume, copy the item there, and then
+   *  remove it here. (Rejects with `EXDEV` otherwise.) */
+  readonly acrossVolumes?: boolean;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
@@ -95,7 +104,13 @@ export interface RealFileOperations {
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
-  move(from: string, to: string): Promise<void>;
+  /** Gives the item at `from` the name `to`, in one step. Another item that
+   *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
+   *  new spelling of the item's own name is no other item. */
+  move(from: string, to: string, options?: RealMoveOptions): Promise<void>;
+  /** Copies the item at `from`, a folder with all that is in it, to a new item
+   *  at `to`: all of it, or nothing. A link is copied as a link: one that
+   *  leads somewhere in the folder leads there in the copy. */
   copy(from: string, to: string): Promise<void>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */

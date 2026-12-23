@@ -19,6 +19,7 @@ import {
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
 } from "../windows/internal/window-policy-state.ts";
+import { isSessionEnding } from "../windows/internal/session-end.ts";
 
 export type DocWin = Window;
 
@@ -383,8 +384,11 @@ export async function removeDocumentDraft(
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
   if (!path || !isDraftPath(documentCfg, path)) return false;
-  if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
-  else await vfs.remove(path);
+  if (isWindowDocumentEdited(win)) {
+    // It opens again with the app (`restoreDrafts`).
+    if (isSessionEnding()) return false;
+    await vfs.moveToTrash(path);
+  } else await vfs.remove(path);
   return true;
 }
 
@@ -417,7 +421,8 @@ export function installSemanticDocumentPolicy(
   setWindowDocumentDirtyApplier(win, applyDirty);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(windowSystem(win), vfs);
-    const draft = isDraftPath(documentCfg, path);
+    // The end of the session throws nothing of the user's away: nothing to ask.
+    const draft = isDraftPath(documentCfg, path) && !isSessionEnding();
     const edited = isWindowDocumentEdited(win);
     return authorizeDocumentClose({
       draft,

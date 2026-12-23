@@ -27,6 +27,7 @@ import { Input } from "./input.ts";
 import { Popover, type PopoverOptions } from "./popover.ts";
 import { type ListViewItem, type ListView, makePaletteList } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
+import { onRowPress } from "./repeater.ts";
 import { Text } from "./text.ts";
 import {
   accentColor,
@@ -385,10 +386,8 @@ export function openQuickOpen(options: QuickOpenOptions, environment: UiEnvironm
   list
     .bindRows(rows)
     .bindValue(computed(() => rows.get()[chosen.get() ?? -1]?.id ?? null))
-    .onChange((key) => {
-      pick(list.indexOfKey(key));
-    })
     .bindEmpty(empty);
+  onRowPress(list, pick);
   const input = quickOpenInput(options.placeholder)
     .value(initial)
     .onInput((value) => {

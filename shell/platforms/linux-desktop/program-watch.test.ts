@@ -41,6 +41,19 @@ test("a program is starting until it has a window, or is gone", () => {
   expect(shown).toEqual([]);
 });
 
+test("a window nobody knows is the one start's that waits, when there is one", () => {
+  const { watch: programs } = watch();
+  expect(programs.waiting(null)).toBeNull();
+  programs.starting({ id: "tux", label: "Tux" });
+  expect(programs.waiting(null)?.label).toBe("Tux");
+  programs.starting({ id: "calc", label: "Calc" });
+  expect(programs.waiting(null)).toBeNull();
+  expect(programs.waiting("calc")?.label).toBe("Calc");
+  programs.opened("calc");
+  expect(programs.waiting("calc")).toBeNull();
+  programs.dispose();
+});
+
 test("each window ends one start of its program", () => {
   const { watch: programs, shown } = watch();
   programs.starting({ id: "text", label: "One" });

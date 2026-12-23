@@ -12,6 +12,7 @@
 // moves and shares it in a YoreLink session.
 
 import type { FileBase } from "../../../system/files.ts";
+import { saveQueue } from "../../../system/documents/internal/save-queue.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
@@ -164,10 +165,31 @@ export async function openDocumentFile(
   if (!rec) throw new Error("The file is gone.");
   const body = typeof rec.body === "string" ? rec.body : "";
   const value = decodeDocument(spec.content, body);
-  let base: FileBase = rec;
+  // One write at a time: the next one starts from the file the last one made,
+  // so it never takes that for another program's change.
+  const saves = saveQueue(
+    (encoded, base) => {
+      const win = windowOf();
+      return deps.writeById(
+        id,
+        { type: spec.type, creator, body: encoded },
+        { ...(base ? { base } : {}), ...(win ? { window: win } : {}) },
+      );
+    },
+    {
+      saved: () => {
+        const win = windowOf();
+        if (win) deps.saved?.(win);
+      },
+      failed: (error) => {
+        const win = windowOf();
+        if (win) deps.saveFailed?.(win, error);
+      },
+    },
+  );
+  saves.loaded(rec, encodeDocument(spec.content, value));
   let path = (await deps.pathFor(id)) ?? "";
   let pending: unknown = null;
-  let dirty = false;
   const sharing = documentSharing(spec.content, "host", {
     // Someone else's edit: the host keeps the file, so it saves it — but
     // it is not the user's edit, so the close prompt does not ask.
@@ -181,7 +203,6 @@ export async function openDocumentFile(
   });
 
   function scheduleSave(): void {
-    dirty = true;
     if (pending !== null) deps.clearTimeout(pending);
     pending = deps.setTimeout(() => {
       write().catch((error: unknown) => {
@@ -190,24 +211,12 @@ export async function openDocumentFile(
     }, DOCUMENT_SAVE_DELAY_MS);
   }
 
+  /** Resolves once the file holds the value as it is now: after a write that
+   *  is under way too. */
   async function write(): Promise<void> {
     if (pending !== null) deps.clearTimeout(pending);
     pending = null;
-    if (!dirty) return;
-    dirty = false;
-    const win = windowOf();
-    try {
-      base = await deps.writeById(
-        id,
-        { type: spec.type, creator, body: encodeDocument(spec.content, doc.value) },
-        { base, ...(win ? { window: win } : {}) },
-      );
-    } catch (error) {
-      dirty = true;
-      if (win) deps.saveFailed?.(win, error);
-      throw error;
-    }
-    if (win) deps.saved?.(win);
+    await saves.save(encodeDocument(spec.content, doc.value));
   }
 
   const doc = makeDocument(
@@ -268,11 +277,11 @@ export async function openDocumentFile(
     async apply() {
       if (pending !== null) deps.clearTimeout(pending);
       pending = null;
-      dirty = false;
       const rec = await deps.readById(id);
-      if (rec) base = rec;
       const body = typeof rec?.body === "string" ? rec.body : "";
-      replaceDocumentValue(doc, decodeDocument(spec.content, body));
+      const restored = decodeDocument(spec.content, body);
+      saves.loaded(rec, encodeDocument(spec.content, restored));
+      replaceDocumentValue(doc, restored);
       history.sync();
     },
   };

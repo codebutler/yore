@@ -4,9 +4,15 @@ import {
   parseDesktopEntry,
 } from "../../../sdk/platform/native/linux/desktop-entry.ts";
 import { appFolder } from "../../../sdk/system/apps/internal/app-categories.ts";
-import { linuxManifest, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
+import { linuxManifest, NOT_CLAIMED, NOT_ON_LINUX, packagedAppIds } from "./build-apps.ts";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import { appDesktopFile, mimePackage, openedTypes, parseGlobs } from "./desktop-files.ts";
+import {
+  appDesktopFile,
+  defaultApps,
+  mimePackage,
+  openedTypes,
+  parseGlobs,
+} from "./desktop-files.ts";
 
 const SYSTEM = parseGlobs(
   [
@@ -40,6 +46,23 @@ test("Text claims the system's types, and defines only those it does not know", 
   expect(defined).toContain('"*.toml"');
 });
 
+test("a document opens in the app it is meant for, not in one that merely can", () => {
+  const system = new Map([...SYSTEM, ["md", "text/markdown"], ["html", "text/html"]]);
+  const lines = defaultApps(packagedAppIds().map(linuxManifest), system).split("\n");
+  expect(lines[0]).toBe("[Default Applications]");
+  // Stickies and Retro name these too, and come first by name.
+  expect(lines).toContain("text/plain=computer.yore.text.desktop");
+  expect(lines).toContain("text/markdown=computer.yore.text.desktop");
+  expect(lines).toContain("application/pdf=computer.yore.viewer.desktop");
+  expect(lines).toContain("audio/mpeg=computer.yore.amp.desktop");
+  // It only can: a browser is not to lose its pages to it.
+  const champagne = linuxManifest("champagne");
+  expect(openedTypes(champagne, system)).toEqual(["x-scheme-handler/champagne"]);
+  const entry = parseDesktopEntry("champagne", appDesktopFile(champagne, system));
+  expect(entry?.extra["X-Yore-MimeType"]?.split(",")).toContain("text/html");
+  expect(new Set(lines.map((line) => line.split("=")[0])).size).toBe(lines.length);
+});
+
 test("every packaged app's entry is one the menu can read and run", () => {
   const ids = packagedAppIds();
   for (const id of ["calc", "text", "brush", "glyphs", "wrench", "filer"])
@@ -50,6 +73,20 @@ test("every packaged app's entry is one the menu can read and run", () => {
     expect(entry?.extra["X-Yore-Icon"]).toMatch(/^px-/);
     expect(entry?.mimeTypes).toContain(`x-scheme-handler/${id}`);
   }
+});
+
+test("an app's entry names the packages it declares, so Packages lists them there too", () => {
+  const named = (id: string) =>
+    parseDesktopEntry(id, appDesktopFile(linuxManifest(id), SYSTEM))?.extra[
+      "X-Yore-Packages"
+    ]?.split(",");
+  expect(named("machines")).toEqual([
+    "system75",
+    "virtio-win",
+    "spice-guest-tools",
+    "vmware-tools",
+  ]);
+  expect(named("atlas")).toContain("atlas-japan-boundaries");
 });
 
 test("wallpapers and savers are not packaged as apps", () => {
@@ -65,6 +102,18 @@ test("what is left out of Linux names an app there is, and says why", () => {
     expect(APP_TABLE[id]?.label).toBeString();
     expect(reason.length).toBeGreaterThan(20);
   }
+});
+
+test("a scheme an app cannot open yet is not offered to it", () => {
+  for (const [id, { schemes, reason }] of Object.entries(NOT_CLAIMED)) {
+    expect(reason.length).toBeGreaterThan(20);
+    const types = openedTypes(linuxManifest(id), SYSTEM);
+    for (const scheme of schemes) {
+      expect(APP_TABLE[id]?.schemes).toContain(scheme);
+      expect(types).not.toContain(`x-scheme-handler/${scheme}`);
+    }
+  }
+  expect(openedTypes(linuxManifest("surf"), SYSTEM)).toContain("x-scheme-handler/yore");
 });
 
 test("every packaged app has a folder of its own on the Start menu", () => {

@@ -104,7 +104,11 @@ function body(...fields: (bigint | number | Uint8Array)[]): Uint8Array<ArrayBuff
   return out;
 }
 const read = (handle: bigint, at: bigint, count: number) => body(handle, at, count, 0, 0n, 0, 0);
-const write = (at: bigint, bytes: Uint8Array) => body(0n, at, bytes.length, 0, 0n, 0, 0, bytes);
+const write = (handle: bigint, at: bigint, bytes: Uint8Array) =>
+  body(handle, at, bytes.length, 0, 0n, 0, 0, bytes);
+/** What closing it (`FLUSH`) and letting go of it (`RELEASE`) say. */
+const close = (handle: bigint) => body(handle, 0, 0, 0n);
+const handleOf = (made: { view: DataView }) => made.view.getBigUint64(128, true);
 
 test("it agrees on the protocol's version, and takes writes longer than a page", async () => {
   const { get } = setup();
@@ -167,14 +171,15 @@ test("a new file is saved whole when it is closed, and never over another", asyn
   expect((await create("a")).error).toBe(-17);
   const made = await create("new");
   const node = made.view.getBigUint64(0, true);
-  await get(WRITE, node, write(2n, utf8.encode("cd")));
-  await get(WRITE, node, write(0n, utf8.encode("ab")));
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 2n, utf8.encode("cd")));
+  await get(WRITE, node, write(handle, 0n, utf8.encode("ab")));
   expect(files["/new"]).toBeUndefined();
   expect((await lookup(1n, "new")).view.getBigUint64(40 + 8, true)).toBe(4n);
-  expect((await get(FLUSH, node, body(0n, 0, 0, 0n))).error).toBe(0);
+  expect((await get(FLUSH, node, close(handle))).error).toBe(0);
   expect(text.decode(files["/new"] ?? undefined)).toBe("abcd");
-  expect((await get(WRITE, node, write(0n, utf8.encode("x")))).error).toBe(-30);
-  await get(RELEASE, node, body(0n, 0, 0, 0n));
+  expect((await get(WRITE, node, write(handle, 0n, utf8.encode("x")))).error).toBe(-30);
+  await get(RELEASE, node, close(handle));
   expect((await get(OPEN, node, body(1, 0))).error).toBe(-30);
 });
 
@@ -182,8 +187,9 @@ test("closing says why a new file was not taken", async () => {
   const { get, lookup } = setup({ "/": null });
   const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode("bad\0")));
   const node = made.view.getBigUint64(0, true);
-  await get(WRITE, node, write(0n, new Uint8Array([0xff])));
-  expect((await get(FLUSH, node, body(0n, 0, 0, 0n))).error).toBe(-113);
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 0n, new Uint8Array([0xff])));
+  expect((await get(FLUSH, node, close(handle))).error).toBe(-113);
   expect((await lookup(1n, "bad")).error).toBe(-2);
 });
 
@@ -191,8 +197,9 @@ test("a new file longer than the volume takes is EFBIG; one of another's cannot 
   const { get, lookup } = setup({ "/": null, "/a": utf8.encode("a") });
   const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode("long\0")));
   const node = made.view.getBigUint64(0, true);
-  expect((await get(WRITE, node, write(999n, new Uint8Array(1)))).error).toBe(0);
-  expect((await get(WRITE, node, write(1000n, new Uint8Array(1)))).error).toBe(-27);
+  const handle = handleOf(made);
+  expect((await get(WRITE, node, write(handle, 999n, new Uint8Array(1)))).error).toBe(0);
+  expect((await get(WRITE, node, write(handle, 1000n, new Uint8Array(1)))).error).toBe(-27);
   const theirs = (await lookup(1n, "a")).view.getBigUint64(0, true);
   expect((await get(SETATTR, theirs, body(8, 0, 0n, 0n))).error).toBe(-1);
 });
@@ -232,12 +239,13 @@ test("a file a program has open twice is saved when the last is closed", async (
   const { files, open, get } = setup({ "/": null });
   const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode("a\0")));
   const node = made.view.getBigUint64(0, true);
+  const handle = handleOf(made);
   open.add("/a");
-  await get(FLUSH, node, body(0n, 0, 0, 0n));
-  await get(WRITE, node, write(0n, utf8.encode("late")));
+  await get(FLUSH, node, close(handle));
+  await get(WRITE, node, write(handle, 0n, utf8.encode("late")));
   expect(files["/a"]).toBeUndefined();
   open.clear();
-  await get(FLUSH, node, body(0n, 0, 0, 0n));
+  await get(FLUSH, node, close(handle));
   expect(text.decode(files["/a"] ?? undefined)).toBe("late");
 });
 
@@ -246,9 +254,10 @@ test("a file saved aside is taken under the name it is given, or not at all", as
   const save = async (name: string) => {
     const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
     const node = made.view.getBigUint64(0, true);
-    await get(WRITE, node, write(0n, utf8.encode("x")));
-    expect((await get(FLUSH, node, body(0n, 0, 0, 0n))).error).toBe(0);
-    await get(RELEASE, node, body(0n, 0, 0, 0n));
+    const handle = handleOf(made);
+    await get(WRITE, node, write(handle, 0n, utf8.encode("x")));
+    expect((await get(FLUSH, node, close(handle))).error).toBe(0);
+    await get(RELEASE, node, close(handle));
     return node;
   };
   const rename = (from: string, to: string) =>
@@ -274,12 +283,72 @@ test("a hidden file whose close was answered already is saved before the end, or
   const save = async (name: string, bytes: Uint8Array) => {
     const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
     const node = made.view.getBigUint64(0, true);
-    await get(WRITE, node, write(0n, bytes));
-    expect((await get(FLUSH, node, body(0n, 0, 0, 0n))).error).toBe(0);
+    const handle = handleOf(made);
+    await get(WRITE, node, write(handle, 0n, bytes));
+    expect((await get(FLUSH, node, close(handle))).error).toBe(0);
   };
   await save(".env", utf8.encode("key"));
   await save(".refused", new Uint8Array([0xff, 1]));
   await server.finish(1000);
   expect(text.decode(files["/.env"] ?? undefined)).toBe("key");
   expect(unsent).toEqual(["/.refused 2"]);
+});
+
+test("whoever only reads a new file does not end it", async () => {
+  const { files, get } = setup({ "/": null });
+  const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode("a\0")));
+  const node = made.view.getBigUint64(0, true);
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 0n, utf8.encode("first ")));
+  // A viewer opens it, reads, and is done.
+  const reader = (await get(OPEN, node, body(0, 0))).view.getBigUint64(0, true);
+  expect(reader).not.toBe(handle);
+  expect(text.decode((await get(READ, node, read(reader, 0n, 99))).body)).toBe("first ");
+  await get(FLUSH, node, close(reader));
+  await get(RELEASE, node, close(reader));
+  expect(files["/a"]).toBeUndefined();
+  // So with one that writes it too, while another still does.
+  const second = (await get(OPEN, node, body(1, 0))).view.getBigUint64(0, true);
+  await get(FLUSH, node, close(second));
+  await get(RELEASE, node, close(second));
+  expect(files["/a"]).toBeUndefined();
+  expect((await get(WRITE, node, write(handle, 6n, utf8.encode("last")))).error).toBe(0);
+  expect((await get(FLUSH, node, close(handle))).error).toBe(0);
+  expect(text.decode(files["/a"] ?? undefined)).toBe("first last");
+  await get(RELEASE, node, close(handle));
+});
+
+test("a file that is not taken after its close was answered is handed back, once", async () => {
+  const { open, get, unsent } = setup({ "/": null });
+  const make = async (name: string) => {
+    const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(`${name}\0`)));
+    const node = made.view.getBigUint64(0, true);
+    await get(WRITE, node, write(handleOf(made), 0n, new Uint8Array([0xff, 1, 2])));
+    return { node, handle: handleOf(made) };
+  };
+  // A viewer has it open while its writer closes it.
+  const watched = await make("watched");
+  open.add("/watched");
+  expect((await get(FLUSH, watched.node, close(watched.handle))).error).toBe(0);
+  expect(unsent).toEqual([]);
+  await get(RELEASE, watched.node, close(watched.handle));
+  expect(unsent).toEqual(["/watched 3"]);
+  // Whoever closed this one was told.
+  const told = await make("told");
+  expect((await get(FLUSH, told.node, close(told.handle))).error).toBe(-113);
+  await get(RELEASE, told.node, close(told.handle));
+  expect(unsent).toEqual(["/watched 3"]);
+});
+
+test("a file named while it is written is saved whole when it is closed", async () => {
+  const { files, get } = setup({ "/": null });
+  const made = await get(CREATE, 1n, body(1, 0o644, 0, 0, utf8.encode(".tmp\0")));
+  const node = made.view.getBigUint64(0, true);
+  const handle = handleOf(made);
+  await get(WRITE, node, write(handle, 0n, utf8.encode("one ")));
+  expect((await get(RENAME, 1n, body(1n, utf8.encode(".tmp\0real\0")))).error).toBe(0);
+  expect((await get(WRITE, node, write(handle, 4n, utf8.encode("two")))).error).toBe(0);
+  expect(files["/real"]).toBeUndefined();
+  expect((await get(FLUSH, node, close(handle))).error).toBe(0);
+  expect(text.decode(files["/real"] ?? undefined)).toBe("one two");
 });

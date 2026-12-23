@@ -69,7 +69,8 @@ const ROOM: f64 = 600.0;
 /// Lays the screens out: each where the user put it, any other to the right of
 /// the rest, and the whole starting at 0, 0.
 pub fn arrange(screens: &[((u32, u32), f64, Option<(i32, i32)>)]) -> Vec<Place> {
-    let size = |pixels: u32, scale: f64| (f64::from(pixels) / scale).round() as i32;
+    // All of the screen is the desktop's: what is over its edge is not shown.
+    let size = |pixels: u32, scale: f64| (f64::from(pixels) / scale - 1e-6).ceil() as i32;
     let mut places: Vec<Option<Place>> = vec![None; screens.len()];
     let mut right = 0;
     for chosen in [true, false] {
@@ -156,6 +157,28 @@ mod tests {
     }
 
     #[test]
+    fn a_desktop_covers_a_screen_its_scale_does_not_divide() {
+        for scale in [1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            for screen in [
+                (1360, 768),
+                (1366, 768),
+                (1440, 900),
+                (1920, 1080),
+                (2560, 1600),
+            ] {
+                let place = &arrange(&[(screen, scale, None)])[0];
+                for (logical, pixels) in [(place.width, screen.0), (place.height, screen.1)] {
+                    let over = f64::from(logical) * scale - f64::from(pixels);
+                    assert!(
+                        (-1e-3..scale).contains(&over),
+                        "{screen:?} at {scale}: {over}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_pointer_stays_on_the_screens() {
         let places = arrange(&[((100, 100), 1.0, None), ((100, 50), 1.0, None)]);
         assert_eq!(clamp(&places, 150.0, 20.0), (150.0, 20.0));
@@ -181,7 +204,14 @@ mod tests {
     fn the_command_line_names_a_scale() {
         assert_eq!(named_scale("root=/dev/vda yore.scale=2 quiet\n"), Some(2.0));
         assert_eq!(named_scale("yore.scale=1 yore.scale=1.5"), Some(1.5));
-        for none in ["", "quiet", "yore.scale=", "yore.scale=big", "yore.scale=NaN", "yore.scale=9"] {
+        for none in [
+            "",
+            "quiet",
+            "yore.scale=",
+            "yore.scale=big",
+            "yore.scale=NaN",
+            "yore.scale=9",
+        ] {
             assert_eq!(named_scale(none), None, "{none}");
         }
     }

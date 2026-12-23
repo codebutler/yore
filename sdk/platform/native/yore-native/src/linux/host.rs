@@ -589,6 +589,8 @@ fn copy_text(text: *const c_char) -> Vec<u8> {
 
 impl Drop for LinuxApp {
     fn drop(&mut self) {
+        // Its thread reads the connection that ends here.
+        self.wake.get_mut().take();
         for (_, pad) in self.gamepads.get_mut().drain() {
             unsafe { SDL_CloseGamepad(pad) };
         }
@@ -1342,6 +1344,10 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
         let owned = host.app.owns_display;
         let flag = |mask: SDL_WindowFlags| f64::from(u8::from((flags & mask) != 0));
         let shown = display::is_shown();
+        let scale = host
+            .app
+            .display_geometry()
+            .map_or(0.0, |(geometry, _)| geometry.scale);
         // The next frame waits until every screen has the last.
         let waiting = owned && display::in_flight();
         let presented = st.submitted - u64::from(waiting);
@@ -1381,6 +1387,7 @@ pub unsafe extern "C" fn ys_host_poll(h: u32, out: *mut f64, bytes: usize) -> c_
             st.skipped as f64,
             1.0,
             0.0,
+            scale,
         ];
         let count = (bytes / size_of::<f64>()).min(values.len());
         unsafe { ptr::copy_nonoverlapping(values.as_ptr(), out, count) };
@@ -1620,7 +1627,10 @@ pub unsafe extern "C" fn ys_frame_present(
         host.flush_surface(surface);
         let mut st = host.state.borrow_mut();
         if host.app.owns_display {
-            let output = st.output_surface.as_ref().ok_or("output texture unavailable")?;
+            let output = st
+                .output_surface
+                .as_ref()
+                .ok_or("output texture unavailable")?;
             let shown = display::present(&output.picture);
             unsafe { yore_skia_gl_reset_state(context) };
             st.output_complete = true;
@@ -1645,19 +1655,34 @@ pub unsafe extern "C" fn ys_frame_present(
             st.skipped += 1;
             return Ok(2);
         }
-        let height = st.height;
-        match &st.output_surface {
-            Some(output) => output.picture.blit(0, false)?,
-            None => return Err("output texture unavailable".to_string()),
+        // Never waits for the display: a hidden window's swap would wait for
+        // a frame callback that does not come.
+        unsafe { SDL_GL_SetSwapInterval(0) };
+        let (width, height) = (st.width, st.height);
+        let Some(output) = &st.output_surface else {
+            return Err("output texture unavailable".to_string());
+        };
+        output.picture.blit(0, false)?;
+        // A buffer EGL handed out before the window changed its size keeps the
+        // old one until it is shown: that goes first, and all of the picture
+        // into the next.
+        let stale = host.app.wayland
+            && unsafe {
+                gl::buffer_size(
+                    SDL_EGL_GetCurrentDisplay(),
+                    SDL_EGL_GetWindowSurface(window),
+                )
+            }
+            .is_some_and(|size| size != (width, height));
+        if stale {
+            unsafe { SDL_GL_SwapWindow(window) };
+            output.picture.blit(0, false)?;
         }
         unsafe { yore_skia_gl_reset_state(context) };
         st.output_complete = true;
         unsafe { yore_skia_frame_set_presented(h) };
-        // Never waits for the display: a hidden window's swap would wait for
-        // a frame callback that does not come.
-        unsafe { SDL_GL_SetSwapInterval(0) };
         // EGL's damage has its origin at the bottom left.
-        let damage: Vec<c_int> = if count > 0 {
+        let damage: Vec<c_int> = if count > 0 && !stale {
             unsafe { std::slice::from_raw_parts(rects, count as usize * 4) }
                 .chunks_exact(4)
                 .flat_map(|r| [r[0], height - r[3], r[2] - r[0], r[3] - r[1]])
@@ -1870,13 +1895,15 @@ pub extern "C" fn ys_window_set_rect(
         require(width > 0 && height > 0, "invalid window size")?;
         let host = get_host(w)?;
         let window = host.window.get();
-        if host.popup || !host.app.wayland {
-            require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
-        }
+        // The size first: a popup asks for its place with the size it has then,
+        // and takes the size of the answer.
         require(
             unsafe { SDL_SetWindowSize(window, width, height) },
             sdl_error(),
         )?;
+        if host.popup || !host.app.wayland {
+            require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
+        }
         host.geometry()?;
         Ok(1)
     })

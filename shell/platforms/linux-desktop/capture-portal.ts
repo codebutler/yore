@@ -29,6 +29,8 @@ export interface CapturePortalOptions {
     readonly message: string;
     readonly okLabel: string;
     readonly cancelLabel: string;
+    /** Takes the question away; it is then never answered. */
+    readonly signal: AbortSignal;
   }): Promise<boolean>;
 }
 
@@ -56,6 +58,12 @@ export function capturePortal(
     work: (closed: AbortSignal) => Promise<Answer>,
   ): Promise<readonly DBusValue[]> => {
     const closed = new AbortController();
+    // What is taken away need not answer.
+    const withdrawn = new Promise<Answer>((resolve) => {
+      closed.signal.addEventListener("abort", () => {
+        resolve([CANCELLED, NOTHING]);
+      });
+    });
     const stop = bus.serve(text(handle), [
       {
         name: REQUEST,
@@ -72,7 +80,7 @@ export function capturePortal(
       },
     ]);
     try {
-      return [...(await work(closed.signal))];
+      return [...(await Promise.race([work(closed.signal), withdrawn]))];
     } catch (error) {
       console.warn("[portal] the screen:", String(error));
       return [FAILED, NOTHING];
@@ -196,8 +204,9 @@ export function capturePortal(
           in: "ossa{sv}",
           out: "ua{sv}",
           call: ([handle, app, , given]) =>
-            run(handle, async () => {
+            run(handle, async (signal) => {
               const path = await options.capture.picture({
+                signal,
                 choose: properties(given)["interactive"] === true,
                 app: options.nameOf(text(app)),
               });
@@ -210,8 +219,8 @@ export function capturePortal(
           in: "ossa{sv}",
           out: "ua{sv}",
           call: ([handle]) =>
-            run(handle, async () => {
-              const color = await options.capture.color();
+            run(handle, async (signal) => {
+              const color = await options.capture.color({ signal });
               return color
                 ? [DONE, new Map([["color", new Variant("(ddd)", [...color])]])]
                 : [CANCELLED, NOTHING];
@@ -226,7 +235,7 @@ export function capturePortal(
           in: "osssssa{sv}",
           out: "ua{sv}",
           call: ([handle, , , title, subtitle, body, given]) =>
-            run(handle, async () => {
+            run(handle, async (signal) => {
               const asked = properties(given);
               const label = (name: string, otherwise: string) =>
                 text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
@@ -235,6 +244,7 @@ export function capturePortal(
                 message: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
                 okLabel: label("grant_label", "Allow"),
                 cancelLabel: label("deny_label", "Don't Allow"),
+                signal,
               });
               return [yes ? DONE : CANCELLED, NOTHING];
             }),

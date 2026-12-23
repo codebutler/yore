@@ -45,6 +45,7 @@ import type {
   WindowPresentationPeer,
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
+import { dismissOverlay } from "../../../gui/internal/widgets/overlay.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
 import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
@@ -169,8 +170,8 @@ interface WindowRecord {
   /** Under its display link, the ticks left out to drain its presentation
    *  queue (present-drain.ts). */
   readonly drain: PresentDrain;
-  /** The frame's active state when last carried to the OS window. */
-  active: boolean;
+  /** It was the active window the keys go to, when last carried to the OS. */
+  leads: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
    *  minimized): applied once it is a plain window again (a restore puts
    *  the frame back where it was before the zoom). */
@@ -204,11 +205,17 @@ interface WindowRecord {
   disposed: boolean;
 }
 
+/** A `panel` is what an overlay over the whole desktop holds: this app has
+ *  no desktop to cover, so its panel is a window over the one it was opened
+ *  from, nothing is dimmed, and it takes the keyboard as a menu does (its
+ *  keys are its window's). */
+type PopupKind = "menu" | "tooltip" | "panel";
+
 /** A floating root shown in a popup OS window of the window it was opened
- *  from (`kind: "menu"` or `"tooltip"`). */
+ *  from. */
 interface PopupRecord {
   readonly root: WidgetNode;
-  readonly kind: "menu" | "tooltip";
+  readonly kind: PopupKind;
   /** The window whose coordinates it lies in, and whose child it is. */
   readonly base: WindowRecord;
   os: NativeSkiaWindow | null;
@@ -218,13 +225,14 @@ interface PopupRecord {
 }
 
 /** Which popup window a root that is not an app window gets, from what it
- *  declares: a popover or a menu is a menu, a tooltip a tooltip. Anything
- *  else (a modal's backdrop, the dock's drag guides) is drawn over a
- *  window. */
-function popupKind(root: WidgetNode): "menu" | "tooltip" | null {
+ *  declares: a popover or a menu is a menu, a tooltip a tooltip, an overlay
+ *  that dims the desktop a panel. Anything else (a sheet's dim, the dock's
+ *  drag guides) is drawn over a window. */
+function popupKind(root: WidgetNode): PopupKind | null {
   const state = widgetKernel(root).state;
   if (state.semantics.role === "tooltip") return "tooltip";
   if (root.kind === "popover" || state.semantics.role === "menu") return "menu";
+  if (state.content.surface?.backdrop) return "panel";
   return null;
 }
 
@@ -325,6 +333,9 @@ export function createNativeWindowHost(
      *  windows from their frames' hit regions, in AppKit's tracking loops,
      *  instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** What is behind a window shows where it draws nothing (`seeThrough`),
+     *  and the OS gives a popup no shadow. */
+    readonly seeThroughPopups?: boolean;
     /** Runs the menu bar item the user chose (app event 38: its command id). */
     readonly menuCommand?: (id: string) => void;
   } = {},
@@ -629,7 +640,7 @@ export function createNativeWindowHost(
   /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
     for (const popup of popups.values())
-      if (popup.base === record && popup.os && popup.kind === "menu") return true;
+      if (popup.base === record && popup.os && popup.kind !== "tooltip") return true;
     return false;
   }
 
@@ -664,7 +675,21 @@ export function createNativeWindowHost(
     try {
       // A popup menu (and so a popover) takes the keyboard while it is open
       // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
-      mounted = render.mountPopup(widget, environment, mountOptions, base.win, kind === "menu");
+      mounted = render.mountPopup(
+        widget,
+        environment,
+        mountOptions,
+        base.win,
+        kind !== "tooltip",
+        kind === "panel"
+          ? {
+              seeThrough: options.seeThroughPopups === true,
+              // Where the window system places the windows, no app knows
+              // where its own is, and a popup is kept on the screen for it.
+              area: () => (osFrameGestures ? null : floatingArea(widget)),
+            }
+          : undefined,
+      );
     } catch (error) {
       forgetPopup(popup);
       throw error;
@@ -738,7 +763,8 @@ export function createNativeWindowHost(
         width: rect.width,
         height: rect.height,
         borderless: true,
-        kind: popup.kind,
+        kind: popup.kind === "panel" ? "menu" : popup.kind,
+        ...(popup.kind === "panel" && options.seeThroughPopups ? { seeThrough: true } : {}),
         parent: popup.base.os,
         offset: { x: rect.x, y: rect.y },
         hidden: true,
@@ -765,6 +791,13 @@ export function createNativeWindowHost(
     render.showPopup(popup.root, popup.os, placed);
   }
 
+  /** Another window has the user now: the panels of `except`'s stay. */
+  function dismissPanels(except: WindowRecord | null) {
+    for (const popup of popups.values())
+      if (popup.kind === "panel" && popup.base !== except && !popup.disposed)
+        dismissOverlay(popup.root);
+  }
+
   /** What the OS sent a popup window: its pointer and keys are its base
    *  window's input; its focus is its base window's (a popup menu takes the
    *  keyboard from it while it is open, and gives it back). */
@@ -772,13 +805,12 @@ export function createNativeWindowHost(
     const kind = event.values[0];
     if (kind === 10) {
       // Focus moves between the window and its popups as they open and
-      // close; the app leaving with a menu open is the app leaving.
-      if (!app.status().active) {
-        if (focused === popup.base.win) focused = null;
-        batch.focusLost = true;
-      }
+      // close; the app leaving with a menu open is its window's loss.
+      if (!app.status().active) osEvent(popup.base, event);
       return;
     }
+    // The window system took the popup down.
+    if (kind === 1 && popup.kind === "panel") dismissOverlay(popup.root);
     if (kind === 11 || kind === 1) return;
     if (kind !== undefined && kind >= 2 && kind <= 9) {
       inputWindow = popup.base;
@@ -820,7 +852,7 @@ export function createNativeWindowHost(
         minimized: false,
         maximized: false,
         key: false,
-        active: false,
+        leads: false,
         pending: null,
         title: null,
         regionsFrom: "",
@@ -914,6 +946,7 @@ export function createNativeWindowHost(
         }
         // Another window took the keyboard: one lent to a popup is gone too.
         for (const other of records.values()) other.lentToPopup = false;
+        dismissPanels(record);
         focused = win;
         record.key = true;
         render.input(win, event);
@@ -1157,13 +1190,15 @@ export function createNativeWindowHost(
       else if (!state.minimized) os.hide();
     }
     // Yore activated the window (a new window, a close that activates the
-    // one behind): it becomes the key window. Only on the change: a dialog
-    // keeps its owner painted active beside it, and asking for both would
-    // pass the key window back and forth for ever.
+    // one behind): it becomes the key window. Only on the change, and only the
+    // one the keys go to: a dialog's owner and the windows of a group are
+    // painted active beside it, and asking for them too would pass the key
+    // window back and forth for ever, or take one of them for it.
     if (shown && !state.minimized) {
-      const activated = state.active && !record.active;
-      record.active = state.active;
-      if (activated && !record.key) {
+      const leads = state.active && policy.isInputLead(win);
+      const asks = leads && !record.leads && !record.key;
+      record.leads = leads;
+      if (asks) {
         record.key = true;
         focused = win;
         os.focus();
@@ -1212,6 +1247,7 @@ export function createNativeWindowHost(
     // window system has already activated the one behind it.
     if (batch.focusLost && focused === null) {
       policy.deactivate();
+      dismissPanels(null);
       // Whatever took the focus is outside every menu and palette left open
       // here, though no press of it reaches this app.
       const [record] = records.values();

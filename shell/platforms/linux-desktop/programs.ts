@@ -6,7 +6,7 @@
 // Yore's own programs keep the ids they have on every platform (`calc`,
 // `filer`), so what the shell opens by id opens them; any other goes by its
 // desktop file's.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
@@ -211,6 +211,45 @@ export function scopeName(id: string, random: string): string {
   return `app-yore-${escaped}-${random}.scope`;
 }
 
+/** The arguments of a `systemd-run` of release `systemd` that starts `command`
+ *  in a scope of its own, called `unit`. */
+export function scopeArguments(
+  unit: string,
+  description: string,
+  command: readonly string[],
+  systemd: number,
+): string[] {
+  return [
+    "--user",
+    "--scope",
+    "--collect",
+    "--quiet",
+    // A `$` in a file's name is no variable. Releases that would read it as
+    // one have the option; older ones do not know it, and never did.
+    ...(systemd >= 254 ? ["--expand-environment=no"] : []),
+    "--slice=app.slice",
+    `--unit=${unit}`,
+    `--description=${description}`,
+    "--",
+    ...command,
+  ];
+}
+
+const releases = new Map<string, Promise<number>>();
+/** The release of the `systemd-run` at `program`; 0 when it does not say. */
+function systemdRelease(program: string): Promise<number> {
+  let asked = releases.get(program);
+  if (!asked) {
+    asked = new Promise((resolve) => {
+      execFile(program, ["--version"], { timeout: 5000 }, (_error, out) => {
+        resolve(Number(/^systemd (\d+)/.exec(out)?.[1] ?? 0));
+      });
+    });
+    releases.set(program, asked);
+  }
+  return asked;
+}
+
 export function findExecutable(name: string, path: string): string | null {
   if (name.includes("/")) return existsSync(name) ? name : null;
   for (const folder of path.split(":")) {
@@ -218,6 +257,19 @@ export function findExecutable(name: string, path: string): string | null {
     if (existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+/** How long programs have to end when they are told to. */
+const STOP_MS = 3000;
+
+/** Whether process `pid` still runs. */
+export function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** What a terminal program is started in, by what is installed. */
@@ -280,11 +332,15 @@ export interface LinuxPrograms {
   start(id: string, target?: LaunchTarget, told?: boolean): Promise<void>;
   /** Starts what `entry`, of any folder, says. */
   run(entry: DesktopEntry, target?: LaunchTarget, how?: RunHow): Promise<void>;
-  /** The program that opens content of `type`: Yore's own before another. */
-  opener(type: string): string | null;
+  /** Opens an address in the program that opens its scheme, the user's default
+   *  first. */
+  openAddress(url: string): Promise<void>;
   /** Those that open a file of this name, the user's default first. */
   openers(file: { readonly name: string; readonly mime?: string }): readonly string[];
   identify(appId: string, pid: number): ClientIdentity;
+  /** Tells the programs to end and waits a moment for it: those started here,
+   *  and with `whole`, for a session of its own, those Yore's apps started. */
+  stopAll(whole: boolean): Promise<void>;
   dispose(): void;
 }
 
@@ -321,26 +377,20 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     }
     const token = told || piped ? "" : await options.activationToken();
     const runtime = environment["XDG_RUNTIME_DIR"];
+    const systemdRun =
+      runtime && existsSync(join(runtime, "systemd/private"))
+        ? findExecutable("systemd-run", path)
+        : null;
     // The user's service manager gives the program a scope of its own, so a
     // program that runs away takes nothing else with it.
-    if (
-      runtime &&
-      existsSync(join(runtime, "systemd/private")) &&
-      findExecutable("systemd-run", path)
-    ) {
-      args = [
-        "--user",
-        "--scope",
-        "--collect",
-        "--quiet",
-        "--slice=app.slice",
-        `--unit=${scopeName(entry.id, randomBytes(4).toString("hex"))}`,
-        `--description=${entry.name}`,
-        "--",
-        program,
-        ...args,
-      ];
-      program = "systemd-run";
+    if (systemdRun) {
+      args = scopeArguments(
+        scopeName(entry.id, randomBytes(4).toString("hex")),
+        entry.name,
+        [program, ...args],
+        await systemdRelease(systemdRun),
+      );
+      program = systemdRun;
     }
     return new Promise((resolve, reject) => {
       const child = spawn(program, args, {
@@ -462,7 +512,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
           create: () => ({
             show: () => start(id),
             openFile: (file: unknown) => start(id, { files: [pathOf(file)] }),
-            openUrl: (url: string | URL) => start(id, { urls: [String(url)] }),
+            // Another that claims the scheme too may be the user's default.
+            openUrl: (url: string | URL) => openAddress(String(url), id),
           }),
         }),
     };
@@ -470,11 +521,14 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
 
   let types: ReturnType<typeof readMimeDatabase> | null = null;
   /** The ids that open one of `kinds`; Yore's own before another program,
-   *  unless the user said otherwise. */
+   *  unless the user said otherwise, and last the apps that can when asked to
+   *  (`alsoOpenedTypes`). */
   function openersFor(kinds: readonly string[]): string[] {
-    const claims = [...entries.values()].sort(
-      (a, b) => Number(b.id.startsWith(YORE)) - Number(a.id.startsWith(YORE)),
-    );
+    const claims = [...entries.values()]
+      .sort((a, b) => Number(b.id.startsWith(YORE)) - Number(a.id.startsWith(YORE)))
+      .map(({ id, mimeTypes }) => ({ id, types: mimeTypes }));
+    for (const { id, extra } of entries.values())
+      if (extra["X-Yore-MimeType"]) claims.push({ id, types: extra["X-Yore-MimeType"].split(",") });
     return openersOf(
       kinds,
       readMimeApps({
@@ -482,8 +536,15 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         configFolders: options.configFolders ?? [],
         dataFolders: options.dataFolders,
       }),
-      claims.map((entry) => ({ id: entry.id, types: entry.mimeTypes })),
+      claims,
     ).map(programId);
+  }
+
+  async function openAddress(url: string, otherwise?: string): Promise<void> {
+    const scheme = url.slice(0, url.indexOf(":")).toLowerCase();
+    const id = openersFor([`x-scheme-handler/${scheme}`])[0] ?? otherwise;
+    if (!id) throw new Error(`No program opens “${scheme}:” addresses.`);
+    await start(id, { urls: [url] });
   }
 
   function scan() {
@@ -547,7 +608,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     all: () => entries,
     start,
     run,
-    opener: (type) => openersFor([type])[0] ?? null,
+    openAddress,
     openers({ name, mime }) {
       types ??= readMimeDatabase(options.dataFolders);
       const type = types.typeOf(name) ?? mime;
@@ -559,7 +620,39 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       const id = started.get(pid);
       const own = id === undefined ? undefined : entries.get(id);
       if (id !== undefined && own) return { app: id, label: own.name };
-      return { app: appId || "program", label: appId || "Program" };
+      return { app: appId || "program", label: appId || "Program", unknown: true };
+    },
+    async stopAll(whole) {
+      const { XDG_RUNTIME_DIR: runtime, PATH: path = "/usr/bin" } = options.environment();
+      const systemctl =
+        whole && runtime && existsSync(join(runtime, "systemd/private"))
+          ? findExecutable("systemctl", path)
+          : null;
+      // It returns once they ended. One that takes longer is not waited for.
+      const stopped =
+        systemctl !== null &&
+        (await new Promise<boolean>((resolve) => {
+          execFile(
+            systemctl,
+            ["--user", "stop", "app-yore-*.scope"],
+            { timeout: STOP_MS, env: options.environment() },
+            (error) => {
+              resolve(!error || error.killed === true);
+            },
+          );
+        }));
+      if (stopped) return;
+      const pids = [...started.keys()];
+      for (const pid of pids)
+        try {
+          // Each leads a group of its own.
+          process.kill(-pid, "SIGTERM");
+        } catch {
+          // It just ended.
+        }
+      const late = performance.now() + STOP_MS;
+      while (pids.some(isRunning) && performance.now() < late)
+        await new Promise((resolve) => setTimeout(resolve, 20));
     },
     dispose() {
       disposed = true;

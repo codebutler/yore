@@ -168,6 +168,7 @@ function bindStandaloneRoot(
         folders: xdgFolders({}, tmpdir()),
         rtc: "libyore-rtc.so",
         app: { id: "demo", name: "Demo" },
+        programs() {},
       }),
     ];
     return () => {

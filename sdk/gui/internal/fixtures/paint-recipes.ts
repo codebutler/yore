@@ -8,7 +8,6 @@ import { Input } from "../widgets/input.ts";
 import { Select } from "../widgets/select.ts";
 import { Text } from "../widgets/text.ts";
 import { TextArea } from "../widgets/text-area.ts";
-import { Throbber } from "../widgets/throbber.ts";
 import { windowColor, type Widget } from "../widgets/widget.ts";
 
 export const PAINT_RECIPES_SIZE = { width: 280, height: 140 } as const;
@@ -30,7 +29,6 @@ export function paintRecipesFixture(): Box {
       at(new TextArea().w(120).h(40), 140, 44),
       listbox,
       at(new Box("taskbar-start").w(60).h(28).padX(8).text("Start"), 140, 10),
-      at(new Throbber(), 210, 14),
       at(new Icon("folder", { box: 28, icon: 24, isAlias: true }), 140, 100),
       at(new Icon("folder", { box: 28, icon: 24, isShared: true }), 180, 100),
     ]);

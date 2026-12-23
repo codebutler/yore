@@ -56,6 +56,7 @@ import {
   appDesktopFile,
   applicationName,
   visualDesktopFile,
+  defaultApps,
   mimePackage,
   parseGlobs,
   type LinuxManifest,
@@ -77,6 +78,17 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   cam: "no camera is read yet",
 };
 
+/** Schemes an app's manifest claims that it does not claim on Linux yet, and
+ *  why: the system must not hand it their links. */
+export const NOT_CLAIMED: Readonly<
+  Record<string, { readonly schemes: readonly string[]; readonly reason: string }>
+> = {
+  surf: {
+    schemes: ["http", "https"],
+    reason: "its page engine has not run on a GPU yet: a web link is the system's browser's",
+  },
+};
+
 /** Every app that can be packaged: not the wallpapers and savers, which are
  *  one program, `yore-wallpaper`, told which to run. */
 export function packagedAppIds(): string[] {
@@ -86,7 +98,7 @@ export function packagedAppIds(): string[] {
   const waps = shippedProjects()
     .flatMap(({ file }) => file.project.app.entries.filter((entry) => entry.kind === "app"))
     .map((entry) => entry.id);
-  return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX)).sort();
+  return [...new Set([...native, ...waps])].filter((id) => !(id in NOT_ON_LINUX));
 }
 
 /** What a script may ask of app `id`: its manifest's own fields, or those of
@@ -110,7 +122,9 @@ export function appDictionary(id: string): Record<string, unknown> | null {
 export function linuxManifest(id: string): LinuxManifest {
   const listed = APP_TABLE[id];
   const manifest = listed && manifestOnLinux(listed);
-  const base = bundleManifest(id);
+  const { schemes, ...bundled } = bundleManifest(id);
+  const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
+  const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
   if (manifest)
     return {
       ...base,
@@ -329,6 +343,10 @@ async function main(args: readonly string[]) {
   }
   // Every app's types, whichever were built: the package is one.
   writeFileSync(join(share, "mime/packages/yore.xml"), mimePackage(all.map(linuxManifest), system));
+  writeFileSync(
+    join(share, "applications/yore-mimeapps.list"),
+    defaultApps(all.map(linuxManifest), system),
+  );
   // No configuration of the folder an app is started in is read (yore-launch.c).
   writeFileSync(join(lib, "bunfig.toml"), "");
   if (!existsSync(join(lib, "bun"))) console.log("[linux] no Bun staged yet: stage-natives.sh");

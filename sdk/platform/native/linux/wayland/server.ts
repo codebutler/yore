@@ -16,6 +16,7 @@ const symbols = {
   ys_wl_image: { args: ["u32", "u32", "i32"], returns: "u32" },
   ys_wl_activation_token: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_x11: { args: [], returns: "i32" },
+  ys_wl_x11_speaker: { args: [], returns: "i32" },
   ys_wl_drag: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_exported: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_wl_captured: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -39,6 +40,7 @@ interface Calls {
   ys_wl_image(host: number, picture: number, opaque: number): number;
   ys_wl_activation_token(out: Buffer, bytes: Buffer): number;
   ys_wl_x11(): number;
+  ys_wl_x11_speaker(): number;
   ys_wl_drag(list: Buffer, bytes: Buffer): number;
   ys_wl_exported(handle: Buffer, bytes: Buffer): number;
   ys_wl_captured(id: number, pixels: Buffer, bytes: Buffer): number;
@@ -51,6 +53,13 @@ interface Calls {
 export interface WaylandSize {
   readonly width: number;
   readonly height: number;
+}
+
+export interface WaylandHold {
+  /** The pointer stays where it is; else it stays in `area`. */
+  readonly locked: boolean;
+  /** In the window's coordinates. */
+  readonly area: { readonly x: number; readonly y: number } & WaylandSize;
 }
 
 /** What a client did. `id` names one of its windows or popups. */
@@ -97,6 +106,9 @@ export type WaylandServerEvent =
       readonly bottom: number;
     }
   | { readonly type: "destroyed"; readonly id: number }
+  /** A program has the pointer: locked in place, or confined to `area` of
+   *  window `id`; null: it is free again. */
+  | { readonly type: "pointer-held"; readonly id: number; readonly hold: WaylandHold | null }
   | { readonly type: "cursor"; readonly name: string }
   | ({
       readonly type: "cursor-image";
@@ -183,6 +195,11 @@ export interface WaylandServer {
   dispatch(): number;
   events(): WaylandServerEvent[];
   motion(id: number, x: number, y: number): void;
+  /** The mouse went this far, whether or not the pointer could follow. */
+  went(dx: number, dy: number): void;
+  /** The one window that may hold the pointer when its program asks
+   *  ("pointer-held"); 0: none, and one that has it loses it now. */
+  allowHold(id: number): void;
   button(button: 0 | 1 | 2 | 3 | 4, released: boolean): void;
   leave(): void;
   /** `steps` in 120ths of a wheel's click; none for a touchpad. */
@@ -217,6 +234,8 @@ export interface WaylandServer {
   dragFiles(list: string): void;
   /** The display X11 programs find (`$DISPLAY`); null where they cannot run. */
   readonly x11: string | null;
+  /** The process every X11 program's windows are of; 0 when there is none. */
+  x11Speaker(): number;
   output(size: WaylandSize, scale: number): void;
   keyRepeat(rate: number, delay: number): void;
   layers(id: number): WaylandLayer[];
@@ -263,6 +282,8 @@ const COMMAND = {
   activeNow: 18,
   keepAwake: 19,
   copy: 20,
+  went: 21,
+  hold: 22,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -369,6 +390,14 @@ export function decodeWaylandEvent(
         keys: LAYER_KEYS[v(11)] ?? "none",
         size: { width: v(12), height: v(13) },
       };
+    case 29:
+      return {
+        type: "pointer-held",
+        id,
+        hold: v(4)
+          ? { locked: v(4) === 1, area: { x: v(5), y: v(6), width: v(7), height: v(8) } }
+          : null,
+      };
     case 24:
       return { type: "inhibit", id, on: v(4) !== 0 };
     case 25:
@@ -414,6 +443,7 @@ export function startWaylandServer(
   return {
     socket,
     x11: x11 < 0 ? null : `:${String(x11)}`,
+    x11Speaker: () => check(s.ys_wl_x11_speaker()),
     dispatch: () => check(s.ys_wl_dispatch()),
     events() {
       const events: WaylandServerEvent[] = [];
@@ -431,6 +461,12 @@ export function startWaylandServer(
     },
     motion(id, x, y) {
       command(COMMAND.motion, id, x, y);
+    },
+    went(dx, dy) {
+      command(COMMAND.went, 0, dx, dy);
+    },
+    allowHold(id) {
+      command(COMMAND.hold, id);
     },
     button(button, released) {
       command(COMMAND.button, 0, button, released ? 1 : 0);

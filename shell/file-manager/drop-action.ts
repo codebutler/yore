@@ -86,9 +86,9 @@ export async function dropOnFolder(
     return null;
   }
   // Avoid clobber: if a file with the same name already lives in the
-  // destination, suffix with " (N)" — same convention as Trash. The VFS
-  // backend's move/write both silently overwrite on name collision, so
-  // collision-avoidance is the caller's job (see userFS.move comment).
+  // destination, suffix with " (N)" — same convention as Trash. A
+  // write replaces what has the name, and a move refuses (EEXIST), so
+  // finding a free one is the caller's job.
   let finalName = name;
   if (await files.stat(dst)) {
     finalName = await files.uniqueName(targetFolderPath, name);

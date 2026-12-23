@@ -39,7 +39,11 @@ static int converse(int count, const struct pam_message **asked, struct pam_resp
       case PAM_TEXT_INFO: say("PAM_TEXT_INFO", text); continue;
       default: goto failed;
     }
-    if (!fgets(line, sizeof line, stdin)) goto failed;
+    // The rest of one that is too long would answer the next question.
+    if (!fgets(line, sizeof line, stdin) || !strchr(line, '\n')) {
+      explicit_bzero(line, sizeof line);
+      goto failed;
+    }
     line[strcspn(line, "\n")] = 0;
     given[i].resp = strdup(line);
     explicit_bzero(line, sizeof line);
@@ -71,7 +75,12 @@ int main(int argc, char **argv) {
   pam_handle_t *pam = NULL;
   int result = pam_start("yore", user->pw_name, &conversation, &pam);
   if (result == PAM_SUCCESS) result = pam_authenticate(pam, 0);
-  // An expired password still unlocks: there is no way to change it here.
+  if (result == PAM_SUCCESS) {
+    // An account that is over or shut out stays out. An expired password still
+    // unlocks: there is no way to change it here.
+    int account = pam_acct_mgmt(pam, 0);
+    if (account == PAM_ACCT_EXPIRED || account == PAM_PERM_DENIED) result = account;
+  }
   if (result == PAM_SUCCESS) pam_setcred(pam, PAM_REFRESH_CRED);
   if (pam) pam_end(pam, result);
   puts(result == PAM_SUCCESS ? "SUCCESS" : "FAILURE");

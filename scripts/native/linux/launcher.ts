@@ -34,23 +34,35 @@ export async function runLinuxPackagedApp(
   const name = process.env["YORE_APP"] ?? pkg.initialApp;
   delete process.env["YORE_APP"];
   delete process.env["YORE_WAP"];
+  // Which of two files of one name it is.
+  const running = process.env["YORE_INSTANCE"] ?? name;
+  delete process.env["YORE_INSTANCE"];
   const told = process.env["YORE_TOLD"] !== undefined;
   delete process.env["YORE_TOLD"];
-  const instance = await openAppInstance(folders.runtime, name, process.argv.slice(2), (token) => {
-    if (token)
-      connectDBus(sessionBusAddress())
-        .then(async (bus) => {
-          await raiseWithToken(bus, token);
-          bus.close();
-        })
-        .catch(() => {});
-  });
+  const instance = await openAppInstance(
+    folders.runtime,
+    running,
+    process.argv.slice(2),
+    (token) => {
+      if (token)
+        connectDBus(sessionBusAddress())
+          .then(async (bus) => {
+            await raiseWithToken(bus, token);
+            bus.close();
+          })
+          .catch(() => {});
+    },
+  );
   try {
     await withBunPackagedPlatform(
       {
         library: join(lib, "libyore-skia.so"),
         yoga: join(lib, "libyore-yoga.so"),
         sdl: join(lib, "libSDL3.so.0"),
+        soundAs: {
+          name: pkg.catalog[pkg.initialApp]?.label ?? name,
+          icon: `computer.yore.${name}`,
+        },
         inodePath: linuxInodePath,
         inodePathNeedsHold: true,
         workers: app,

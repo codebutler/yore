@@ -120,6 +120,56 @@ export async function dispatchUrl(raw: string) {
   if (unwrapped) raw = unwrapped; // accept the web-link form too
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
+  return route(raw, parsed);
+}
+
+/**
+ * Opens a web address in the program that opens web pages: for one that came
+ * from outside (a post, a guest's output). It never reaches an app's own
+ * scheme: an address of another scheme is refused, and the web form of an
+ * internal URL (`#link=`) opens as the page it is.
+ */
+export async function openWebUrl(raw: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openWebUrl(raw);
+  const parsed = parseSchemeUrl(raw);
+  if (parsed?.scheme !== "http" && parsed?.scheme !== "https") return false;
+  return route(raw, parsed);
+}
+
+/** Links made on the production site and in the native apps are Yore's too, on a
+ *  preview or a local copy, whose own base is another. */
+const PRODUCTION_LINK_BASE = "https://yore.computer/";
+
+/** Whether `url` is a link this deployment or the production site made
+ *  (`toExternalLink`), not a stranger's address with a `#link=` of its own: the
+ *  base says who made it. */
+function isOwnLink(url: URL): boolean {
+  if (!url.hash.startsWith("#link=")) return false;
+  const base = new URL(url);
+  base.hash = "";
+  return base.href === PRODUCTION_LINK_BASE || base.href === portableLinkBase();
+}
+
+/**
+ * Opens a link the user clicked in a text, which may be a stranger's: a
+ * document, a message, a stack's button. An internal URL goes to the app that
+ * claims its scheme, as does the one inside a link Yore made; any other web
+ * address opens as the page it is, whatever its `#link=` says. True when
+ * something opened it.
+ */
+export async function openLinkUrl(href: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openLinkUrl(href);
+  const url = URL.canParse(href) ? new URL(href) : null;
+  const web = url?.protocol === "https:" || url?.protocol === "http:";
+  return url && web && !isOwnLink(url) ? openWebUrl(url.href) : dispatchUrl(href);
+}
+
+type ParsedUrl = NonNullable<ReturnType<typeof parseSchemeUrl>>;
+
+/** Hands `raw` to the app that claims its scheme. */
+async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
     // Screen modal: a yore: URL can be dispatched from anywhere (a link, a

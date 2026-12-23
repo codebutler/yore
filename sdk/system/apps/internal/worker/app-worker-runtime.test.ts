@@ -1,3 +1,4 @@
+import { YoreError } from "../../../../std/errors.ts";
 import { requiredProperty as requiredFixtureCapability } from "../../../../std/testing/required.ts";
 import { required as requiredFixtureValue } from "../../../../std/testing/required.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
@@ -29,7 +30,10 @@ function workerRegistry(): Map<string, AppWorkerHandle> {
   ).handles;
 }
 
-function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
+function runtimeHarness(
+  workerEntry = FIXTURE_ENTRY,
+  readText: () => Promise<string> = () => fixturePromise(() => ""),
+) {
   const deaths: Array<{ id: string; label: string; message: string }> = [];
   const launchFailures: Array<{ id: string; label: string }> = [];
   const renderer = new RecordingRenderer();
@@ -67,7 +71,7 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
       }),
       vfs: Object.freeze({}) as AppVfs,
       catalog: Object.freeze({ list: () => [] }),
-      content: Object.freeze({ readText: () => fixturePromise(() => "") }),
+      content: Object.freeze({ readText }),
       urls: Object.freeze({
         openHttp: () =>
           fixturePromise(() =>
@@ -196,6 +200,26 @@ test("a worker app's cancelled show stays a cancel across the worker", async () 
     );
     expect((failure as { code?: unknown }).code).toBe("CANCELLED");
     expect(launchFailures).toEqual([]);
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("a refused service call reaches a worker app as it was, its code a field and not text", async () => {
+  const { runtime } = runtimeHarness(
+    new URL("./app-worker-failed-call.fixture.ts", import.meta.url).href,
+    () => Promise.reject(new YoreError("No such file", "ENOENT")),
+  );
+  try {
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    expect(
+      await requiredFixtureCapability(app, "failedRead", "failedRead")["failedRead"](),
+    ).toEqual({
+      text: "Error: No such file",
+      name: "Error",
+      message: "No such file",
+      code: "ENOENT",
+    });
   } finally {
     await runtime.dispose();
   }

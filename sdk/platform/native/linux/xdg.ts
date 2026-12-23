@@ -85,12 +85,15 @@ export function xdgFolders(environment: Environment, home: string): XdgFolders {
   };
 }
 
-/** Makes the user's folders that are not there: a new account has none. One
- *  that cannot be made (on a disk that is not in) is left out. */
-export function makeUserFolders({ user }: XdgFolders): void {
-  for (const folder of Object.values(user))
+/** Makes the user's folders that are not there, the Trash with them: a new
+ *  account has none. One that cannot be made (on a disk that is not in) is
+ *  left out. */
+export function makeUserFolders({ user, data }: XdgFolders): void {
+  const trash = ["files", "info"].map((part) => join(data, "Trash", part));
+  for (const folder of [...Object.values(user), ...trash])
     try {
-      mkdirSync(folder, { recursive: true });
+      // What was thrown away is nobody else's to read.
+      mkdirSync(folder, { recursive: true, mode: trash.includes(folder) ? 0o700 : 0o777 });
     } catch (error) {
       console.warn("[linux] a folder of yours could not be made:", String(error));
     }

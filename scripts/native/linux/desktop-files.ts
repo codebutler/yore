@@ -57,20 +57,57 @@ export function extensionType(extension: string, system: SystemTypes): string {
   return system.get(extension) ?? own(extension);
 }
 
-/** Every type the app opens, its URL schemes' handlers included. */
+type Opens = LinuxManifest["secondaryOpens"];
+
+const kindTypes = (opens: Opens) =>
+  (opens ?? []).flatMap((kind) => (typeof kind === "string" ? (KIND_TYPES[kind] ?? []) : []));
+
+/** The types of the documents that are the app's, and its URL schemes'
+ *  handlers. */
 export function openedTypes(manifest: LinuxManifest, system: SystemTypes): string[] {
-  const kinds = [
-    ...(manifest.opens ?? []),
-    ...(manifest.secondaryOpens ?? []).filter((each) => typeof each === "string"),
-  ];
   return [
     ...new Set([
-      ...openedExtensions(manifest).map((extension) => extensionType(extension, system)),
+      ...openedExtensions({ ...manifest, secondaryOpens: [] }).map((extension) =>
+        extensionType(extension, system),
+      ),
       ...(manifest.openMimes ?? []),
-      ...kinds.flatMap((kind) => KIND_TYPES[kind] ?? []),
+      ...kindTypes(manifest.opens),
       ...claimedSchemes(manifest).map((scheme) => `x-scheme-handler/${scheme}`),
     ]),
   ];
+}
+
+/** Those it can open as well, when it is asked to (`secondaryOpens`). The
+ *  system has no word for that: a program that names a type is as good as any
+ *  other that does, and may be the one a text file opens in. */
+export function alsoOpenedTypes(manifest: LinuxManifest, system: SystemTypes): string[] {
+  const own = new Set(openedTypes(manifest, system));
+  return [
+    ...new Set([
+      ...openedExtensions(manifest).map((extension) => extensionType(extension, system)),
+      ...kindTypes(manifest.secondaryOpens),
+    ]),
+  ].filter((type) => !own.has(type));
+}
+
+/** `yore-mimeapps.list`: which of the apps that name a type opens it in a
+ *  session of Yore's, as long as the user has said nothing; the system would
+ *  take the first by name. As on the desktop (file-opener.ts), a content type
+ *  outranks an extension, and both a record kind; of two apps, the one listed
+ *  first has it. */
+export function defaultApps(manifests: readonly LinuxManifest[], system: SystemTypes): string {
+  const apps = new Map<string, string>();
+  const named: readonly ((manifest: LinuxManifest) => readonly string[])[] = [
+    ({ openMimes }) => openMimes ?? [],
+    (manifest) => openedTypes({ ...manifest, opens: [] }, system),
+    ({ opens }) => kindTypes(opens),
+  ];
+  for (const types of named)
+    for (const manifest of manifests)
+      for (const type of types(manifest))
+        if (!apps.has(type)) apps.set(type, applicationName(manifest.id));
+  const lines = [...apps].sort(([a], [b]) => (a < b ? -1 : 1));
+  return `[Default Applications]\n${lines.map(([type, name]) => `${type}=${name}.desktop\n`).join("")}`;
 }
 
 /** The `.desktop` file of a wallpaper or a screen saver, which is
@@ -96,6 +133,7 @@ export function visualDesktopFile(id: string, visual: AppManifest): string {
 export function appDesktopFile(manifest: LinuxManifest, system: SystemTypes): string {
   const name = applicationName(manifest.id);
   const category = manifest.category ?? "accessories";
+  const also = alsoOpenedTypes(manifest, system);
   return desktopEntryText({
     name: manifest.label,
     ...(manifest.description ? { comment: manifest.description } : {}),
@@ -109,6 +147,7 @@ export function appDesktopFile(manifest: LinuxManifest, system: SystemTypes): st
     extra: {
       "X-Yore-Icon": manifest.icon,
       "X-Yore-Category": category,
+      ...(also.length ? { "X-Yore-MimeType": also.join(",") } : {}),
       ...(manifest.help ? { "X-Yore-Help": manifest.help } : {}),
       ...(manifest.project ? { "X-Yore-Project": manifest.project } : {}),
       ...(manifest.dictionary ? { "X-Yore-Dictionary": manifest.dictionary } : {}),

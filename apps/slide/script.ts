@@ -94,8 +94,8 @@ export function createScriptSession(
       await alertDialog(message);
     },
     openUrl: async (url: string) => {
-      const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-      await dispatchUrl(url.trim());
+      const { openLinkUrl } = await import("../../sdk/system/urls.ts");
+      await openLinkUrl(url.trim());
     },
     openFile: async (path: string) => {
       const { stat } = await import("../../sdk/system/files.ts");

@@ -23,11 +23,10 @@ import type {
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp } from "../sdk/system/apps.ts";
-import { Surf } from "../sdk/system/scripting/clients.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, openWebUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
@@ -201,11 +200,8 @@ async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Surf app, always navigate (don't toggle).
-  if (/^https?:\/\//i.test(value)) {
-    await Surf.openWindow({ url: value });
-    return true;
-  }
+  // 1. A web address opens as the page it is.
+  if (/^https?:\/\//i.test(value)) return openWebUrl(value);
 
   // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
   const parsed = parseSchemeUrl(value);
@@ -237,8 +233,7 @@ async function dispatch(raw: string) {
   }
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  await Surf.openWindow({ url: "https://" + value });
-  return true;
+  return openWebUrl("https://" + value);
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use

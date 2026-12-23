@@ -2,11 +2,14 @@
 //! drawn on, and the frames the hardware has now and next.
 
 use std::ffi::c_void;
+use std::os::fd::AsRawFd;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::allocator::gbm::GbmBuffer;
 use smithay::backend::drm::gbm::{GbmFramebuffer, framebuffer_from_bo};
-use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmSurface, PlaneConfig, PlaneState};
+use smithay::backend::drm::{
+    DrmDevice, DrmDeviceFd, DrmError, DrmSurface, PlaneConfig, PlaneState,
+};
 use smithay::reexports::drm::control::{
     Device as ControlDevice, Mode, ModeTypeFlags, connector, crtc,
 };
@@ -19,6 +22,7 @@ use crate::linux::gl::{self, Output, Region};
 
 use super::egl::Egl;
 use super::layout::{Choice, Place};
+use super::trouble::{Trouble, pick};
 
 /// What a connector says of the screen on it.
 #[derive(Clone)]
@@ -90,8 +94,9 @@ impl Monitor {
         }
     }
 
-    /// The mode the user chose, or the screen's own.
-    pub fn mode(&self, choice: &Choice) -> Option<Mode> {
+    /// The mode the user chose, or the screen's own. When the hardware `refused`
+    /// some, one it did not: the one the screen had `before`, or its own.
+    pub fn mode(&self, choice: &Choice, before: Option<&Mode>, refused: &[Mode]) -> Option<Mode> {
         let chosen = || {
             let (width, height) = (choice.width?, choice.height?);
             self.modes
@@ -104,20 +109,45 @@ impl Monitor {
                     None => u32::MAX - refresh(mode),
                 })
         };
-        chosen()
-            .or_else(|| {
-                // The kernel's command line (`video=`) before the screen.
-                [ModeTypeFlags::USERDEF, ModeTypeFlags::PREFERRED]
-                    .into_iter()
-                    .find_map(|wanted| {
-                        self.modes
-                            .iter()
-                            .find(|mode| mode.mode_type().contains(wanted))
-                    })
-            })
-            .or_else(|| self.modes.first())
-            .copied()
+        // The kernel's command line (`video=`) before the screen.
+        let own = |wanted: ModeTypeFlags| {
+            self.modes
+                .iter()
+                .find(|mode| mode.mode_type().contains(wanted))
+        };
+        let wanted = [
+            chosen(),
+            before.filter(|mode| !refused.is_empty() && self.modes.contains(mode)),
+            own(ModeTypeFlags::USERDEF),
+            own(ModeTypeFlags::PREFERRED),
+            self.modes.first(),
+        ];
+        pick(wanted.map(Option::<&Mode>::copied), refused)
     }
+}
+
+/// Whether the hardware refuses a mode with `error`. A session that has lost
+/// the screens to another is refused everything, and hears of it later.
+fn is_of_mode(error: &DrmError, device: &DrmDeviceFd) -> bool {
+    let of_mode = match error {
+        DrmError::TestFailed(_) | DrmError::ModeNotSuitable(_) => true,
+        DrmError::Access(error) => matches!(
+            error.source.raw_os_error(),
+            Some(libc::EINVAL | libc::ENOSPC | libc::ERANGE)
+        ),
+        _ => false,
+    };
+    of_mode && is_master(device)
+}
+
+/// Whether the screens are this session's, as libdrm's `drmIsMaster` asks: only
+/// their master is told that the magic number is wrong.
+fn is_master(device: &DrmDeviceFd) -> bool {
+    // `DRM_IOCTL_AUTH_MAGIC`, of a `struct drm_auth`.
+    const AUTH_MAGIC: u32 = 0x4004_6411;
+    let magic = 0_u32;
+    let answer = unsafe { libc::ioctl(device.as_raw_fd(), AUTH_MAGIC as _, &raw const magic) };
+    answer == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EACCES)
 }
 
 /// A picture the hardware shows, or is about to: the framebuffer goes before
@@ -165,6 +195,9 @@ pub struct Screen {
     device: DrmDeviceFd,
     /// A frame is on its way to the screen.
     pub pending: bool,
+    pub trouble: Trouble,
+    /// The last frame was refused for the mode it was in.
+    pub mode_refused: bool,
     cursor: Option<BufferObject<()>>,
     cursor_revision: u32,
 }
@@ -212,6 +245,8 @@ impl Screen {
             surface,
             device: drm.device_fd().clone(),
             pending: false,
+            trouble: Trouble::default(),
+            mode_refused: false,
             cursor: None,
             cursor_revision: 0,
         })
@@ -237,11 +272,17 @@ impl Screen {
         let (width, height) = self.mode.size();
         let (width, height) = (i32::from(width), i32::from(height));
         let place = &self.place;
+        // Drawn at this screen's own scale it is shown pixel for pixel.
+        let (part_width, part_height) = if place.scale == scale {
+            (width, height)
+        } else {
+            (pixels(place.width), pixels(place.height))
+        };
         picture.blit_region(Region {
             x: pixels(place.x),
             y: pixels(place.y),
-            width: pixels(place.width),
-            height: pixels(place.height),
+            width: part_width,
+            height: part_height,
             to: (width, height),
         })?;
         // A software renderer's buffer is copied as it is at the flip, with no
@@ -273,6 +314,9 @@ impl Screen {
         } else {
             self.surface.page_flip([plane].into_iter(), true)
         };
+        self.mode_refused = sent
+            .as_ref()
+            .is_err_and(|error| is_of_mode(error, &self.device));
         sent.map_err(|error| format!("{}: {error}", self.monitor.name))?;
         self.next = Some(Frame {
             _framebuffer: framebuffer,
@@ -294,19 +338,27 @@ impl Screen {
     pub fn reset(&mut self) {
         self.next = None;
         self.pending = false;
+        self.trouble.forget();
         self.cursor_revision = 0;
         if let Err(error) = self.surface.reset_state() {
             eprintln!("[display] {}: {error}", self.monitor.name);
         }
     }
 
-    /// Turns the screen dark; the next frame lights it again.
+    /// Turns the screen dark; the next frame lights it again. The hardware
+    /// still says so when it has the frame sent last.
     pub fn darken(&mut self) {
-        self.next = None;
-        self.pending = false;
         if let Err(error) = self.surface.clear() {
             eprintln!("[display] {}: {error}", self.monitor.name);
         }
+    }
+
+    /// The screen may be drawn on again: a frame from before it was dark, if it
+    /// was never heard of, is not waited for.
+    pub fn wake(&mut self) {
+        self.next = None;
+        self.pending = false;
+        self.trouble.forget();
     }
 
     /// Puts the cursor plane where the pointer is, or takes it away.
@@ -329,12 +381,17 @@ impl Screen {
             if self.cursor.take().is_some() || self.cursor_revision != 0 {
                 self.cursor_revision = 0;
                 #[allow(deprecated)]
-                let _ = self.device.set_cursor2(self.crtc, None::<&BufferObject<()>>, (0, 0));
+                let _ = self
+                    .device
+                    .set_cursor2(self.crtc, None::<&BufferObject<()>>, (0, 0));
             }
             return Ok(());
         };
         let times = (place.scale.round() as u32).max(1);
-        let hotspot = (cursor.hotspot.0 * times as i32, cursor.hotspot.1 * times as i32);
+        let hotspot = (
+            cursor.hotspot.0 * times as i32,
+            cursor.hotspot.1 * times as i32,
+        );
         if self.cursor_revision != cursor.revision {
             let buffer = cursor_buffer(gbm, limits, cursor, times)
                 .map_err(|error| format!("cursor: {error}"))?;

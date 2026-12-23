@@ -11,7 +11,7 @@ import {
   SearchField,
   StatusBar,
   Text,
-  Throbber,
+  Progress,
   Toolbar,
   foregroundColor,
   windowColor,
@@ -217,7 +217,7 @@ function flashView(cx: ViewCx): FlashViewControls {
     .foreground(hexColor("#9a9a9a"))
     .bindHidden(computed(() => store.mode.get() !== "loading" && store.mode.get() !== "error"))
     .children([
-      new Throbber("zap").bindHidden(computed(() => store.mode.get() !== "loading")),
+      new Progress().w(180).bindHidden(computed(() => store.mode.get() !== "loading")),
       new Icon("info-box")
         .w(32)
         .h(32)

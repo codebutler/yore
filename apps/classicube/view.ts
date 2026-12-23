@@ -2,14 +2,7 @@
 // no-DOM gate). It builds only the black retained EngineSurface stage plus a
 // loading/error overlay. Native canvas realization stays renderer-private.
 
-import {
-  Box,
-  Throbber,
-  accentColor as accent,
-  hexColor as hex,
-  rgbColor as rgb,
-  Text,
-} from "../../sdk/gui/toolkit.ts";
+import { Box, Progress, hexColor as hex, rgbColor as rgb, Text } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -31,10 +24,8 @@ function classicubeView(cx: ViewCx): ClassicubeView {
   const hostBox = new Box().absolute().inset(0);
 
   // Loading / error overlay, layered over the stage; hidden once the launcher
-  // is running (state === "ready"). A spinning ClassiCube cube while it loads.
-  const throbber = new Throbber("classicube")
-    .foreground(accent(0.85))
-    .bindLoading(computed(() => state.get() === "idle"));
+  // is running (state === "ready").
+  const progress = new Progress().w(180).bindVisible(computed(() => state.get() === "idle"));
   const overlay = new Box()
     .absolute()
     .inset(0)
@@ -47,7 +38,7 @@ function classicubeView(cx: ViewCx): ClassicubeView {
     .background(rgb(10, 12, 28, 0.94))
     .foreground(rgb(213, 217, 236))
     .bindHidden(computed(() => state.get() === "ready"))
-    .children([throbber, new Text().bindText(statusText).size(18)]);
+    .children([progress, new Text().bindText(statusText).size(18)]);
 
   const stage = new Box()
     .grow()

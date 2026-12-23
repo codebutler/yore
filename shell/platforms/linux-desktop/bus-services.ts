@@ -98,7 +98,8 @@ export interface BusServices {
   /** Answers a key that is the computer's and no program's (volume,
    *  brightness), by its evdev code; false for any other. */
   key(evdev: number, down: boolean): boolean;
-  /** Tells the login whether its screen is locked. */
+  /** The screen is locked, or no more: the login is told, and drives plugged
+   *  in meanwhile are mounted. */
   lockChanged(locked: boolean): void;
   dispose(): void;
 }
@@ -203,12 +204,18 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       network.dispose();
     };
   });
+  let mountWaiting = () => {};
   start("drives", system, (bus) => {
     const drives = openDrives({
       bus: () => Promise.resolve(bus),
       uid: userInfo().uid,
-      automount: true,
+      // Nobody is there to have plugged it in: a file system can attack what
+      // reads it.
+      automount: () => !options.lock.locked(),
     });
+    mountWaiting = () => {
+      drives.mountWaiting();
+    };
     const unbind = bindSeam("bindDriveHost", () => bindDriveHost(drives));
     const quiet = announceDrives(drives);
     const told = tellDrives(drives);
@@ -279,6 +286,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   return {
     lockChanged(locked) {
       login?.setLocked(locked);
+      if (!locked) mountWaiting();
     },
     key(evdev, down) {
       const run = keys.get(evdev);

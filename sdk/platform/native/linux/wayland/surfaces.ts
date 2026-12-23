@@ -33,6 +33,17 @@ export function layersScale(layers: readonly WaylandLayer[]): number {
   return scale;
 }
 
+/** The longest side of a composed picture. A program names any size (a
+ *  `wp_viewport`'s, or that of a surface far from its parent), and the GPU makes
+ *  none larger than it can. */
+const LONGEST_SIDE = 8192;
+
+/** How many pixels a composed picture of `size` has to each logical one, at
+ *  most `scale`: fewer where it would be larger than a picture can be. */
+export function composedScale(size: WaylandSize, scale: number): number {
+  return Math.min(scale, LONGEST_SIDE / Math.max(1, size.width, size.height));
+}
+
 export interface ClientSurfaces<Rest extends SkiaWorkerSurfaces = SkiaWorkerSurfaces> {
   /** The host's worker surfaces, with clients' beside them. */
   readonly surfaces: Rest;
@@ -56,6 +67,8 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
   interface Lease {
     size: WaylandSize;
     fresh: boolean;
+    /** The last picture could not be made, and that was told. */
+    failed: boolean;
     readonly onFrame: () => void;
   }
   const leases = new Map<number, Lease>();
@@ -64,7 +77,7 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
     native.adoptImage(options.server().image(native.windowHandle(window), layer));
 
   function compose(layers: readonly WaylandLayer[], size: WaylandSize): SkiaImage {
-    const scale = layersScale(layers);
+    const scale = composedScale(size, layersScale(layers));
     const surface = native.makeGpuSurface(
       window,
       Math.max(1, Math.round(size.width * scale)),
@@ -107,7 +120,12 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
       open(width, height, context, onFrame) {
         const id = claimed;
         if (id === null) return options.rest.open(width, height, context, onFrame);
-        const lease: Lease = { size: { width, height }, fresh: true, onFrame };
+        const lease: Lease = {
+          size: { width, height },
+          fresh: true,
+          failed: false,
+          onFrame,
+        };
         leases.set(id, lease);
         return {
           transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
@@ -118,9 +136,20 @@ export function createClientSurfaces<Rest extends SkiaWorkerSurfaces>(options: {
             // Unmapped since: the last picture stays until the window goes.
             if (!only) return null;
             lease.fresh = false;
-            return layers.length === 1 && showsWhole(only, lease.size)
-              ? imageOf(only)
-              : compose(layers, lease.size);
+            try {
+              const image =
+                layers.length === 1 && showsWhole(only, lease.size)
+                  ? imageOf(only)
+                  : compose(layers, lease.size);
+              lease.failed = false;
+              return image;
+            } catch (error) {
+              // One program's picture: the desktop is drawn without the news.
+              if (!lease.failed)
+                console.error(`[linux-desktop] surface ${String(id)} has no new picture:`, error);
+              lease.failed = true;
+              return null;
+            }
           },
           close() {
             if (leases.get(id) === lease) leases.delete(id);

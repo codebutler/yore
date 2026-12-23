@@ -546,15 +546,14 @@ windows:
         binds:
           text: BeaconView.status(summary.value)
         props: {}
-      - id: c_throbber
-        type: Throbber
+      - id: c_feedsLoading
+        type: Progress
         name: feedsLoading
-        width: 16
-        height: 16
+        width: 48
+        height: 8
         tabIndex: 38
         parent: c_statusBar
         binds:
-          loading: summary.value != null && summary.value.loadingIds.count > 0
           visible: summary.value != null && summary.value.loadingIds.count > 0
         props:
           tooltip: Updating feeds…

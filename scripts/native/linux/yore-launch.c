@@ -34,12 +34,12 @@ static int send_all(int fd, const char *data, size_t size) {
   return 0;
 }
 
-// Whether a running app took the launch.
-static int hand_over(const char *id, int argc, char **argv) {
+// Whether a running app took the launch. `instance` names its socket.
+static int hand_over(const char *instance, int argc, char **argv) {
   const char *runtime = getenv("XDG_RUNTIME_DIR");
   struct sockaddr_un address = {.sun_family = AF_UNIX};
   if (!runtime || runtime[0] != '/') return 0;
-  int length = snprintf(address.sun_path, sizeof address.sun_path, "%s/yore/apps/%s.sock", runtime, id);
+  int length = snprintf(address.sun_path, sizeof address.sun_path, "%s/yore/apps/%s.sock", runtime, instance);
   if (length < 0 || (size_t)length >= sizeof address.sun_path) return 0;
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) return 0;
@@ -58,7 +58,11 @@ static int hand_over(const char *id, int argc, char **argv) {
     for (int i = 1; taken && i < argc; i++)
       // An empty argument would end the message early, and opens nothing.
       if (argv[i][0]) taken = send_all(fd, argv[i], strlen(argv[i]) + 1) == 0;
-    taken = taken && send_all(fd, "", 1) == 0 && recv(fd, answer, 2, MSG_WAITALL) == 2;
+    taken = taken && send_all(fd, "", 1) == 0;
+    // One that is slow to answer has what it was sent, and opens it once it
+    // gets there: a second one would open it too. One that is ending does not.
+    errno = 0;
+    if (taken && recv(fd, answer, 2, MSG_WAITALL) != 2) taken = errno == EAGAIN;
   }
   close(fd);
   return taken;
@@ -74,7 +78,7 @@ int main(int argc, char **argv) {
   const char *id = name + 5;
   // `yore-wap <file> …` runs the app in <file>, which goes by the file's name:
   // `wap.<name>` here, and `computer.yore.wap.<name>` to other programs.
-  char wap[NAME_MAX + 8];
+  char wap[NAME_MAX + 8], instance[32];
   const char *app = id;
   if (strcmp(id, "wap") == 0) {
     char file[PATH_MAX];
@@ -92,12 +96,18 @@ int main(int argc, char **argv) {
         *at = *at >= 'A' && *at <= 'Z' ? (char)(*at + 32) : '-';
     app = wap;
     setenv("YORE_WAP", file, 1);
+    // Two files of one name are two apps: which one runs goes by the path.
+    unsigned long long hash = 14695981039346656037ull;  // FNV-1a
+    for (const char *at = file; *at; at++) hash = (hash ^ (unsigned char)*at) * 1099511628211ull;
+    snprintf(instance, sizeof instance, "wap.%016llx", hash);
+    setenv("YORE_INSTANCE", instance, 1);
     // What is left is what the app is to open.
     argv[1] = argv[0];
     argv++;
     argc--;
   }
   setenv("YORE_APP", app, 1);
+  if (app != wap) unsetenv("YORE_INSTANCE");
   char runtime[PATH_MAX], program[PATH_MAX];
   const char *kinds[] = {"session", "apps"};
   const char *kind = NULL;
@@ -111,7 +121,8 @@ int main(int argc, char **argv) {
   }
   // A wallpaper the desktop starts is told what to do through its own input,
   // which the one before it, still ending, does not read.
-  if (strcmp(kind, "apps") == 0 && !getenv("YORE_WALLPAPER") && hand_over(app, argc, argv)) return 0;
+  if (strcmp(kind, "apps") == 0 && !getenv("YORE_WALLPAPER") && hand_over(app == wap ? instance : app, argc, argv))
+    return 0;
   // SDL gives its windows this app_id, which names the `.desktop` file.
   char app_id[NAME_MAX + 40];
   snprintf(app_id, sizeof app_id, "computer.yore.%s", app);

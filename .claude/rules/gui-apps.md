@@ -1179,7 +1179,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   declares a page (a scroll bar's LargeChange), Home/End. No wheel, no
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
-  `Progress` (+ `.chunky()`),
+  `Progress` (+ `.chunky()`; with no value its stripes move: the one sign
+  that something is busy, there is no spinner widget),
   `Select` (`onChange` is a change; `onPick` is every pick from the open
 list, the value already shown included, for a choice that means "do it"
 again; it replaced ComboBox; two ways to fill it, no options face:
@@ -1657,13 +1658,11 @@ again; it replaced ComboBox; two ways to fill it, no options face:
 - **`Widget.rootCss` is an ESCAPE HATCH for the TOOLKIT, not for apps.** It
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
-  a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
-  `Throbber`'s spin keyframes). App code (`apps/**/*.ts`) must not define
+  a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`). App code (`apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
   a keyframe animation or a hover-driven pseudo-selector, add a widget method
-  or component that owns a `rootCss` micro-sheet internally (`Throbber.
-  bindLoading`, `TextArea.resizable`, `SplitView`'s divider) so the app only
+  or component that owns a `rootCss` micro-sheet internally (`TextArea.resizable`, `SplitView`'s divider) so the app only
   ever calls fluent methods. The one class of rule that's legitimately
   inexpressible even at the toolkit level is a selector into a THIRD PARTY's
   own injected DOM the toolkit doesn't own (e.g. CodeMirror's `.cm-editor`)

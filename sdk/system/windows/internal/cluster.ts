@@ -76,6 +76,20 @@ export function joinWindowGroup(win: Window, place: WindowGroupPlace): void {
   restoreClusterDocks(group);
   // One whose neighbor is still to come is placed when that is there.
   if (members(group).every((each) => docked(each))) reflowCluster(group);
+  // One of them is active already: they all are, and stand together.
+  const system = desktopWindowSystem();
+  const active = system.activeWindow();
+  if (active && members(group).includes(active)) system.bringToFront(active);
+}
+
+/** Makes a window one of its own again: its program is gone, or shows it no
+ *  more, and neither closes the others with it nor keeps it hidden for them. */
+export function leaveWindowGroup(win: Window): void {
+  if (!windowSystem(win).group()) return;
+  coverEdge(win, null);
+  names.delete(win);
+  docks.delete(win);
+  win.appearance({ group: null, groupLead: false, independentClose: false });
 }
 function docked(win: Window): boolean {
   if (windowSystem(win).isGroupLead()) return true;

@@ -11,21 +11,6 @@ import { membersWidget } from "../toolkit/host.ts";
 import { wrapDocument } from "../document/host.ts";
 import { wrapText } from "../toolkit/host.ts";
 
-export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      loading: (a, _c) => {
-        o.loading(opt(a.on));
-      },
-      isLoading: (_a, _c) => o.isLoading(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapThrobber = handleClass(D.Throbber, M.Throbber, membersThrobber);
 export const membersStatTile = (o: M.StatTile): ClassImpl<typeof D.StatTile> => {
   const base = membersWidget(o);
   return {
@@ -108,7 +93,6 @@ export const wrapEmptyState = handleClass(D.EmptyState, M.EmptyState, membersEmp
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  constructorsOf(D.Throbber, { new: (a, _c) => wrapThrobber.wrap(new M.Throbber(opt(a.icon))) }),
   constructorsOf(D.StatTile, {
     new: (a, _c) => wrapStatTile.wrap(new M.StatTile(opt(a.label), opt(a.value))),
   }),

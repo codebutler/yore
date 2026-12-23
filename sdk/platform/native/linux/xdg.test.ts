@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeUserFolders, parseUserDirs, xdgFolders } from "./xdg.ts";
@@ -57,4 +57,7 @@ test("a new account gets its folders, and what is in one stays", async () => {
   makeUserFolders({ ...folders, user: { ...folders.user, music: join(home, "file/music") } });
   expect(await readdir(home)).toContain("Public");
   expect(await readdir(join(home, "Desktop"))).toEqual(["kept"]);
+  const trash = join(folders.data, "Trash");
+  expect((await readdir(trash)).sort()).toEqual(["files", "info"]);
+  expect((await stat(trash)).mode & 0o777).toBe(0o700);
 });

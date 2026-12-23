@@ -43,13 +43,22 @@ with no GPU. The Bun that compiled the program is the only one that can run it.
 ## What is real
 
 There is no Yore filesystem here. `/Home` is the user's home folder, the
-Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. Settings that
-every program reads are in `~/.config/yore`. The Terminal is the user's own
+Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed
+on another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores
+and empties those too. A move never replaces another file unasked, and one to
+another volume is a whole copy first. Settings that every program reads are in `~/.config/yore`. The Terminal is the user's own
 shell on a PTY. Sound, screens, network, Bluetooth, power, drives and printing
 go to the system's own services over D-Bus, spoken by our own TypeScript
 (`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do
 yet is left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
+A web link goes to the system's browser: Surf has no page engine here yet, so
+its package does not claim `http` and `https` (`NOT_CLAIMED`, same file). A link
+in a Yore app, one in the desktop and `xdg-open` all follow `mimeapps.list`; the
+guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
+until the user says is in our `yore-mimeapps.list`, written from the manifests
+(`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
+open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -95,10 +104,43 @@ shadow, past its window. How far it takes the pointer there is its input
 region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
 (`inputMargins`), and everything beyond is what lies behind.
 
+**A program may hold the pointer** (`zwp_pointer_constraints_v1`: in place, as a
+3D game turns with the mouse, or inside its window) and is told how far the
+mouse went (`zwp_relative_pointer_v1`; `server/pointer.rs`). Only the
+window the user last pressed on or switched to can have the pointer, while it
+has the keyboard and the pointer is on it; a window that opens or comes forward
+on its own waits for a press. A key the desktop keeps (the Start menu's, one that
+switches windows), a saver and the lock screen free the pointer until the next
+press or switch, whatever the program does. Panels and launchers never have it.
+Pointer acceleration is always in what is told, and the place a program would
+like the pointer at afterwards is ignored. When Yore is a window of another
+desktop, a program can hold the pointer still but not keep it inside.
+
+**Alt+Tab switches windows**, the programs' too: the desktop's window switcher
+(`shell/window-switcher.ts`), before any program hears the key. In a window of
+another desktop it is that desktop's.
+
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
+
+**The lock screen** takes every key and press before anything else hears them
+(`lock.ts`). A drive plugged in while it is up is mounted after it
+(`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
+
+**Ending the session** (`session-end.ts`). Programs lose the display with the
+desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
+keeps its drafts and notes for next time (`windows/internal/session-end.ts`) and
+asks about what it could not save, and ask every other program's windows to
+close. After three seconds a dialog names what is still open: Cancel stays, and
+leaves that alone (what had already closed stays closed). It is a window beside
+the others, so a program's own question can be answered. Then what still runs
+with no window gets a SIGTERM and three seconds. An end nobody asked for (the
+login manager's, or the crash screen's restart) does only that last part. A
+restart runs the startup items again. `yore-session` counts a restart after a
+fault as a failure (`END_STATUS`, `ending.ts`): the third in a row, each within
+a minute of its start, gives the login back.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
@@ -109,6 +151,14 @@ sheet (`transient-window-presentation.ts`); the app dims its own window. Every
 other dialog is the window its program made: centred over its parent, above it,
 and with the keyboard while it is modal. GTK 3 says modal only through
 `gtk_shell1`, so that much of it is served.
+
+**Popups and panels.** A Yore app's menus, popovers and tooltips are popup
+windows of the window they were opened from. So is what an `Overlay` with a
+backdrop holds (Quick Look): there is no desktop in an app's window to cover,
+so its panel is a window of its own over the middle of the one it was opened
+from, as large as it needs, with its shadow drawn in it and nothing dimmed. Its
+keys are that window's. A press in that window, or another window coming to the
+front, dismisses it as a press on the backdrop does.
 
 The first login adds what a new Yore home has: the music, games, documents and
 sticky note, the desktop's icons, Quick Launch's pins and the startup items
@@ -162,6 +212,11 @@ and the pointer says so, until its first window is there; what starts with the
 session has none. One that a fault, an error or the kernel's want of memory
 ended is named in a dialog that can open it again
 (`shell/platforms/linux-desktop/program-watch.ts`).
+
+Every X11 program's window comes from one process, `xwayland-satellite`, and many
+give a name no desktop file has. Such a window is taken for that of the program
+that is starting, when there is only one: it has its icon, and the keyboard
+unless the user went on to something else.
 
 ## Try it
 
@@ -242,3 +297,17 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not
   relative to one another.
+- A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
+  its shadow, which is part of its own popup and says nothing of it.
+- An app hears its own changes to the volume, not one made elsewhere until it
+  asks again.
+- An app started without the keyboard may paint its window as the active one.
+- A tablet's pen moves the pointer to the edge of the screen and no further
+  while a program holds the pointer; and with Yore in another desktop's window,
+  a held pointer is not kept inside.
+- Monitors are never turned off to save power: `ys_display_sleep` can, and
+  nothing calls it yet. In a virtual machine with a virtio GPU the picture does
+  not come back after the machine sleeps, the text console's neither: the
+  driver forgets its buffers. A new login draws again.
+- A program started from a Yore app does not get the `SDL_*` variables of the
+  session (`childEnvironment`).

@@ -118,21 +118,11 @@ export type AnimationState =
       readonly from: ThemeColor;
       readonly to: ThemeColor;
     }
-  /** A steady turn about the box's centre, one revolution per `durationMs`:
-   *  flat (`z`, a sync arrow), or about the vertical axis (`y`) seen in
-   *  perspective from `perspective` px away, tipped `tiltXDegrees` about the
-   *  horizontal axis (the throbber's globe). Stills under reduced motion. */
+  /** A steady flat turn about the box's centre, one revolution per
+   *  `durationMs` (a sync arrow). Stills under reduced motion. */
   | {
       readonly kind: "spin";
       readonly durationMs: number;
-      readonly axis: "z";
-    }
-  | {
-      readonly kind: "spin";
-      readonly durationMs: number;
-      readonly axis: "y";
-      readonly perspective: number;
-      readonly tiltXDegrees: number;
     };
 
 export interface PaintRefinementState {
@@ -238,7 +228,6 @@ export type PaintRecipe =
   | "tab-panel-bottom"
   | "taskbar-start"
   | "status-bar"
-  | "throbber"
   | "progress"
   | "progress-chunky"
   | "paper-window"

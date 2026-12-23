@@ -814,19 +814,24 @@ fn program_cache_path() -> Option<CString> {
     CString::new(dir.join("skia-programs.bin").to_str()?).ok()
 }
 
-/// The GPU programs a packaged app carries, recorded from runs of the desktop
-/// (scripts/native/program-seed.ts): the package stages the file with its
-/// other assets, under `app` in the bundle's resources. None outside a
-/// bundle. `YORE_SKIA_PROGRAM_SEED` names another (`0`: none).
-fn program_seed_path() -> Option<CString> {
+/// The GPU programs a fresh install warms, recorded from runs of the desktop
+/// (scripts/native/program-seed.ts). They are linked in, beside the Skia they
+/// belong to, so every packaged app has them: a bundle, an iOS app, and a
+/// single executable, whose embedded files native code cannot open.
+static PROGRAM_SEED: &[u8] = include_bytes!("../../../skia/programs.bin");
+
+/// The seed to warm: the linked one in an app (a process with a bundle
+/// identifier, which a single executable has from its `__info_plist`), none
+/// in a bare runtime such as a test's. `YORE_SKIA_PROGRAM_SEED` overrides it:
+/// `0` none, `1` the linked one, anything else a file to read instead.
+fn program_seed() -> std::borrow::Cow<'static, [u8]> {
     match std::env::var("YORE_SKIA_PROGRAM_SEED") {
-        Ok(value) if value == "0" => return None,
-        Ok(value) if !value.is_empty() => return CString::new(value).ok(),
-        _ => {}
+        Ok(value) if value == "0" => Default::default(),
+        Ok(value) if value == "1" => PROGRAM_SEED.into(),
+        Ok(value) if !value.is_empty() => std::fs::read(value).unwrap_or_default().into(),
+        _ if bundle_identifier().is_some() => PROGRAM_SEED.into(),
+        _ => Default::default(),
     }
-    let resources = main_bundle_string(|bundle| unsafe { msg_send![bundle, resourcePath] })?;
-    let seed = std::path::Path::new(&resources).join("app/sdk/platform/native/skia/programs.bin");
-    CString::new(seed.to_str()?).ok()
 }
 
 /// Starts compiling the programs the first frames need (`WarmJob`,
@@ -835,13 +840,9 @@ fn warm_programs(device: *const c_void) {
     let Some(cache) = program_cache_path() else {
         return;
     };
-    let seed = program_seed_path();
+    let seed = program_seed();
     unsafe {
-        yore_skia_mtl_programs_warm(
-            device,
-            cache.as_ptr(),
-            seed.as_ref().map_or(ptr::null(), |path| path.as_ptr()),
-        );
+        yore_skia_mtl_programs_warm(device, cache.as_ptr(), seed.as_ptr().cast(), seed.len());
     }
 }
 
@@ -861,26 +862,21 @@ pub extern "C" fn yore_ios_warm_programs() {
 
 /// The main bundle's identifier; None for a bare executable.
 fn bundle_identifier() -> Option<String> {
-    main_bundle_string(|bundle| unsafe { msg_send![bundle, bundleIdentifier] })
-}
-
-/// A string `read` asks the main bundle for; None when it has none.
-fn main_bundle_string(read: impl Fn(*mut AnyObject) -> *mut AnyObject) -> Option<String> {
     autoreleasepool(|_| unsafe {
         let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
         if bundle.is_null() {
             return None;
         }
-        let text = read(bundle);
-        if text.is_null() {
+        let id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
+        if id.is_null() {
             return None;
         }
-        let utf8: *const c_char = msg_send![text, UTF8String];
+        let utf8: *const c_char = msg_send![id, UTF8String];
         if utf8.is_null() {
             return None;
         }
-        let text = CStr::from_ptr(utf8).to_string_lossy().into_owned();
-        (!text.is_empty()).then_some(text)
+        let id = CStr::from_ptr(utf8).to_string_lossy().into_owned();
+        (!id.is_empty()).then_some(id)
     })
 }
 

@@ -36,6 +36,7 @@ import {
   resumeAudio,
   readFrequencyData,
 } from "../../sdk/system/audio/device.ts";
+import { property } from "../../sdk/system/bus.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/system/audio/device.ts";
 import { list as vfsList, stat as vfsStat, folder } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/opener.ts";
@@ -1044,6 +1045,7 @@ export function create() {
   let mounted = false;
   let relayoutMobile: (() => void) | null = null;
   let removePanelCloseListener: (() => void) | null = null;
+  let removeVolumeListener: (() => void) | null = null;
   async function ensureMounted(): Promise<void> {
     if (closed) throw new Error("Amp is closed");
     if (mounted) return;
@@ -1051,7 +1053,9 @@ export function create() {
     await loadLibraryFromVFS();
     if (isClosed()) return;
     await mountPlayerWindows();
-    syncVolumeUI();
+    // The volume is the computer's: it is set elsewhere too, and may be known
+    // only after Amp has opened.
+    removeVolumeListener = property("yore.audio", null).on(syncVolumeUI);
     setDisplayState("stopped");
     if (!store.currentItem.get()) driver.setNowPlaying("— No file —");
     // Subordinate panels can be closed via their own × — resync toggles.
@@ -1109,6 +1113,8 @@ export function create() {
       }
     };
     cleanup(() => removePanelCloseListener?.());
+    cleanup(() => removeVolumeListener?.());
+    removeVolumeListener = null;
     removePanelCloseListener = null;
     cleanup(playerPause);
     cleanup(() => {

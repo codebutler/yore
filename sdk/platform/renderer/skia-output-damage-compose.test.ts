@@ -667,7 +667,7 @@ function spinnerBar() {
     .w(16)
     .h(6)
     .background(Color.rgb(200, 30, 30));
-  widgetKernel(spinner).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+  widgetKernel(spinner).paint({ animation: { kind: "spin", durationMs: 1000 } });
   return new Box()
     .flow("row")
     .w(300)
@@ -2148,7 +2148,7 @@ function buttonBar(spinner = false) {
       .w(16)
       .h(6)
       .background(Color.rgb(200, 30, 30));
-    widgetKernel(dot).paint({ animation: { kind: "spin", axis: "z", durationMs: 1000 } });
+    widgetKernel(dot).paint({ animation: { kind: "spin", durationMs: 1000 } });
     children.push(dot);
   }
   const root = new Box()

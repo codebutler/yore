@@ -25,7 +25,7 @@ import type {
   CanvasWorkerTransfer,
 } from "../../../platform/renderer/canvas-values-contract.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
-import type { WidgetId } from "../../widget-kernel.ts";
+import type { WidgetId, WidgetRoot } from "../../widget-kernel.ts";
 import {
   CanvasPainting,
   fixedBacking,
@@ -167,6 +167,8 @@ export class Canvas extends Widget {
   #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
   #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
+  /** The root a painting canvas was taken out of, and its batches so far. */
+  #left: { readonly root: WidgetRoot | null; readonly batches: number } | null = null;
   #painting: CanvasPainting | null = null;
   #software = false;
 
@@ -300,8 +302,9 @@ export class Canvas extends Widget {
    * A painter worker's message is not an ask: post, then `refresh()`. A
    * canvas with no Paint handler resolves at once. A painting canvas that is
    * never shown never resolves (until it is disposed), so do not wait on
-   * one you have not put in a shown window. Printing waits on it, so
-   * pictures drawn in a worker reach the paper.
+   * one you have not put in a shown window. One taken out of its window
+   * before its Paint is done resolves then: that Paint will not be shown.
+   * Printing waits on it, so pictures drawn in a worker reach the paper.
    *
    * @example
    * ```wren
@@ -351,6 +354,57 @@ export class Canvas extends Widget {
       painting.dispose();
     });
     return painting;
+  }
+
+  /** @internal A renderer keeps a canvas's surface while the canvas is in its
+   *  tree or only moves (reparented, or taken out and put back before the next
+   *  batch), and drops it with the batch that leaves the canvas out, or with
+   *  the whole tree. Painting then lets its own end go, and takes a new
+   *  surface when the canvas is mounted again. */
+  override _publishLifecycle(): void {
+    super._publishLifecycle();
+    const painting = this.#painting;
+    if (!painting || this.lifecycle === "disposed") return;
+    if (this.lifecycle === "detached") {
+      if (this.#left) return;
+      const root = this._detachedRoot;
+      const left = { root, batches: root?.batches ?? 0 };
+      this.#left = left;
+      if (!root) {
+        this.#releaseDrawing(painting);
+        return;
+      }
+      queueMicrotask(() => {
+        if (this.#left !== left || this.lifecycle !== "detached") return;
+        // The batch without the canvas goes first, so the canvas cannot come
+        // back to a surface the renderer still holds.
+        try {
+          root.flush();
+        } finally {
+          if (this.#left === left) this.#releaseDrawing(painting);
+        }
+      });
+      return;
+    }
+    const left = this.#left;
+    if (!left) return;
+    this.#left = null;
+    if (left.root && left.root.batches !== left.batches) this.#releaseDrawing(painting);
+    this.afterMount(() => {
+      painting.remounted();
+    });
+  }
+
+  /** The drawing's surface is gone: `beginDrawing` may take another. */
+  #releaseDrawing(painting: CanvasPainting): void {
+    painting.release();
+    if (this.#mode !== "worker") return;
+    this.#mode = "unset";
+    this.#workerTransfer = "available";
+    // Skia holds an unmounted tree's surfaces a moment for a root that takes
+    // their canvases; not one that says it is unclaimed. (Back in a tree, the
+    // renderer has not been given this canvas yet, and takes no patch for it.)
+    if (this.lifecycle === "detached") this.#commitSurface();
   }
 
   /**

@@ -34,8 +34,8 @@ const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix"
 });
 if (scope.status !== 0) throw new Error(scope.stderr || "Could not determine session scope");
 const session = `${scope.stdout.trim()}-${String(process.pid)}`;
-/** @type {{session:string,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[]}} */
-const report = { session, checks: [], errors: [] };
+/** @type {{session:string,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],refusedByEngine:string[]}} */
+const report = { session, checks: [], errors: [], refusedByEngine: [] };
 
 /** @param {string[]} args @param {string} [input] */
 function command(args, input) {
@@ -90,17 +90,35 @@ function check(name, ok, detail) {
     `${ok ? "ok  " : "FAIL"} ${name}${detail === undefined ? "" : ` ${JSON.stringify(detail)}`}`,
   );
 }
-/** One step that fails does not hide the ones after it.
- * @param {string} name @param {() => Promise<void>} run */
-async function step(name, run) {
+/** One step that fails does not hide the ones after it. After many connections
+ * in a short time the engine refuses its own for a while, without asking the
+ * desktop for one: such a step runs once more, and the report says so.
+ * @param {string} name @param {() => Promise<void>} run @param {boolean} [again] */
+async function step(name, run, again = false) {
   try {
     await run();
+    return;
   } catch (error) {
-    check(name, false, String(error));
+    const failed = join(out, `failed-${name.replaceAll(/\W+/g, "-")}`);
+    let shown = "";
     try {
-      command(["screenshot", join(out, `failed-${name.replaceAll(/\W+/g, "-")}.png`)]);
+      command(["screenshot", `${failed}.png`]);
+      shown = String(guest("document.documentURI"));
+      // Whether the page asked, was answered, and got all of the answer.
+      const sockets = evaluate("({ now: performance.now(), last: geckoProbeSockets.slice(-60) })");
+      writeFileSync(
+        `${failed}.json`,
+        JSON.stringify({ shown, error: String(error), sockets }, null, 1) + "\n",
+      );
     } catch {}
+    if (again || !shown.startsWith("about:neterror?e=connectionFailure")) {
+      check(name, false, String(error));
+      return;
+    }
   }
+  report.refusedByEngine.push(name);
+  console.log(`again ${name}: the engine refused its own connection`);
+  await step(name, run, true);
 }
 /** @param {string} url */
 const open = (url) =>
@@ -478,5 +496,6 @@ try {
     command(["close"]);
   } catch {}
 }
-console.log(JSON.stringify({ checks: report.checks.length, errors: report.errors }));
+const { checks, errors, refusedByEngine } = report;
+console.log(JSON.stringify({ checks: checks.length, errors, refusedByEngine }));
 if (report.errors.length) process.exitCode = 1;

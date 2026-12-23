@@ -901,7 +901,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     network.peer(opts.network?.peer ?? "me"),
     mailbox.binding,
     nostr.binding,
-    chat.user({ pubkey: card.pubkey, screenName: card.screenName }),
+    chat.user({ pubkey: card.pubkey, screenName: card.screenName, unproven: "" }),
     sessions.user({ pubkey: card.pubkey, screenName: card.screenName }),
     ...shelf.bindings,
     sharing.binding,
@@ -1063,7 +1063,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       async join(room, screenName) {
         const born = generation;
         const label = `FakeChatMember "${screenName}"`;
-        const visitor = chat.visit(room, person(screenName));
+        const visitor = chat.visit(room, { ...person(screenName), unproven: "" });
         const act = async (what: string, fn: () => void) => {
           alive(born, label);
           fn();

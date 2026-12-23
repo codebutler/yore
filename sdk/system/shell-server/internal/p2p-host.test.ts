@@ -1,0 +1,179 @@
+// Whom a remote shell is opened for: the user is asked about a caller only once it
+// has proven the key it signed with, and the shell is that computer's alone.
+
+import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { bytesToHex } from "../../../std/hex.ts";
+import { required } from "../../../std/testing/required.ts";
+import * as keysModule from "../../identity/internal/keys.ts";
+import * as signatures from "../../identity/internal/system-signature.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
+import type { ShellActions } from "./lobby.ts";
+import {
+  OFFER_TAG,
+  offerFields,
+  PROTOCOL_VERSION,
+  type DataMeta,
+  type DecidePayload,
+  type OfferPayload,
+} from "./protocol.ts";
+import type { ByteSurface } from "./types.ts";
+
+const { generateKeypair, signBytes } = keysModule;
+const user = generateKeypair();
+const alice = generateKeypair();
+const mallory = generateKeypair();
+/** peer id → the key it has proven, or "old" or "failed" */
+let proven: Map<string, string>;
+let asked: string[];
+let answer: () => Promise<"allow" | "deny">;
+let decisions: { to: unknown; decision: DecidePayload }[];
+let output: unknown[];
+let ended: ByteSurface[];
+let shell: ByteSurface | null;
+/** What happens while a shell is opened. */
+let opening: () => void;
+let offer: (payload: OfferPayload, peerId: string) => void = () => {};
+let data: (bytes: Uint8Array, peerId: string, meta: DataMeta) => void = () => {};
+
+const actions = {
+  recvOffer: (fn: typeof offer) => void (offer = fn),
+  recvDecide() {},
+  recvData: (fn: typeof data) => void (data = fn),
+  recvResize() {},
+  recvHangup() {},
+  sendDecide: (decision: DecidePayload, to: unknown) => void decisions.push({ to, decision }),
+  sendData: (bytes: Uint8Array, to: unknown) =>
+    void output.push([new TextDecoder().decode(bytes), to]),
+  sendHangup() {},
+} as unknown as ShellActions;
+const isKey = (peerId: string, pubkey: string) => proven.get(peerId) === pubkey;
+
+await mock.module("./lobby.ts", () => ({
+  getActions: () => actions,
+  isProven: isKey,
+  provenKey: (peerId: string) => {
+    const is = proven.get(peerId) ?? "failed";
+    return Promise.resolve(is === "old" || is === "failed" ? { why: is } : { key: is });
+  },
+}));
+await mock.module("../../yorenet/internal/fabric.ts", () => ({
+  SELF: Symbol("self"),
+  getTrystero: () => ({ selfId: "host" }),
+}));
+await mock.module("../../yorenet/internal/peer-request.ts", () => ({
+  askPeer: (_policy: unknown, request: { pubkey: string }) => {
+    asked.push(request.pubkey);
+    return answer();
+  },
+}));
+await mock.module("./sessions.ts", () => ({
+  acceptConnection: ({ surface }: { surface: ByteSurface }) => {
+    opening();
+    shell = surface;
+    surface.onClose(() => ended.push(surface));
+    return Promise.resolve();
+  },
+}));
+await mock.module("../config.ts", () => ({ getServingEnabledSync: () => true }));
+// The host signs its answers with the user's key, which is not what is tested here.
+await mock.module("../../identity/internal/keys.ts", () => ({
+  ...keysModule,
+  loadOrCreate: () => Promise.resolve(user),
+}));
+await mock.module("../../identity/internal/system-signature.ts", () => ({
+  ...signatures,
+  signSystem: () => Promise.resolve("0".repeat(128)),
+}));
+const { wireP2pRecv, hangUpUnproven } = await import("./p2p-wire.ts");
+const host = await import("./p2p-host.ts");
+
+wireP2pRecv(actions, isKey);
+host.start();
+afterAll(() => {
+  host.stop();
+  mock.restore();
+});
+
+beforeEach(() => {
+  proven = new Map([["alice", alice.nostrPubkey]]);
+  asked = [];
+  decisions = [];
+  output = [];
+  shell = null;
+  ended = [];
+  opening = () => {};
+  answer = () => Promise.resolve("allow");
+});
+
+let requests = 0;
+/** An offer signed with `keys`, as it arrives from `peerId`; the host's answer. */
+async function call(peerId: string, keys = alice): Promise<DecidePayload | null> {
+  const body = {
+    v: PROTOCOL_VERSION,
+    reqId: `request${String(requests++)}`,
+    pubkey: keys.nostrPubkey,
+    screenName: "Alice",
+  };
+  const transcript = signatures.systemTranscript(OFFER_TAG, offerFields(body, peerId, "host"));
+  const sig = bytesToHex(await signBytes(keys.nostrPrivKey, transcript));
+  offer({ ...body, cols: 80, rows: 24, sig }, peerId);
+  for (let i = 0; i < 200 && !decisions.length; i++) await Bun.sleep(1);
+  return decisions.pop()?.decision ?? null;
+}
+
+test("a caller proven to be who it signs as is asked about, and gets a shell", async () => {
+  expect(await call("alice")).toMatchObject({ ok: true });
+  expect(asked).toEqual([alice.nostrPubkey]);
+});
+
+test("a caller that proves no key, or another one, is refused without a question", async () => {
+  proven.set("alice", "old");
+  expect((await call("alice"))?.error).toBe(UNPROVEN.old.toCaller);
+  proven.set("alice", "failed");
+  expect((await call("alice"))?.error).toBe(UNPROVEN.failed.toCaller);
+  // An offer with a good signature, from a computer that is another one.
+  proven.set("mallory", mallory.nostrPubkey);
+  expect((await call("mallory", alice))?.error).toBe(UNPROVEN.failed.toCaller);
+  expect(asked).toEqual([]);
+  expect(shell).toBeNull();
+});
+
+test("a proof that ends while the user thinks opens nothing", async () => {
+  answer = () => {
+    proven.set("alice", mallory.nostrPubkey);
+    return Promise.resolve("allow");
+  };
+  expect(await call("alice")).toBeNull();
+  expect(asked).toHaveLength(1);
+  expect(shell).toBeNull();
+});
+
+test("a shell whose caller goes while it is opened ends, and is not reported open", async () => {
+  opening = () => {
+    proven.delete("alice");
+    hangUpUnproven("alice");
+  };
+  expect(await call("alice")).toMatchObject({ ok: false });
+  expect(ended.filter((surface) => surface === shell)).toHaveLength(1);
+});
+
+test("a shell takes and gives nothing once the proof has ended, and closes", async () => {
+  const sid = required((await call("alice"))?.sid, "a session");
+  const open = required<ByteSurface>(shell, "the shell");
+  const typed: string[] = [];
+  let closed = false;
+  open.onData((bytes) => typed.push(new TextDecoder().decode(bytes)));
+  open.onClose(() => (closed = true));
+  const type = (text: string) => {
+    data(new TextEncoder().encode(text), "alice", { v: PROTOCOL_VERSION, sid });
+  };
+  type("ls");
+  open.write(new TextEncoder().encode("files"));
+  proven.set("alice", mallory.nostrPubkey);
+  type("rm");
+  open.write(new TextEncoder().encode("secret"));
+  expect(typed).toEqual(["ls"]);
+  expect(output).toEqual([["files", "alice"]]);
+  hangUpUnproven("alice");
+  expect(closed).toBe(true);
+});

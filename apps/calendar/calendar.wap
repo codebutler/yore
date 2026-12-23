@@ -2907,7 +2907,7 @@ windows:
             Dialog.alert(offer.problem, {"title": "Add shared calendar"})
             return
           }
-          if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar"})) return
+          if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar", "defaultButton": "cancel"})) return
           attempt_ {
             var result = Cal.book.joinLink(url)
             if (result == "already-elsewhere") Dialog.alert("This calendar is already synced outside Calendar. Move its folder into Calendar to see it.", {"title": "Already joined"})

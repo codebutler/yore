@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
 import {
   decodeTextPreview,
   documentPreview,
   documentVersionPair,
   normalizeLineEndings,
+  openingFromElsewhere,
 } from "./document-preview.ts";
 
 const policy = wordProcessorPolicy(() => false);
@@ -94,4 +96,32 @@ test("Quick Look preserves valid UTF-8 on classic Mac files, even when truncated
 test("Quick Look normalizes CR newlines on non-classic-Mac UTF-8 files", () => {
   const bytes = new TextEncoder().encode("First\rSecond\r\nThird");
   expect(decodeTextPreview(bytes)).toBe("First\nSecond\nThird");
+});
+
+test("a note or page elsewhere shows how it begins, and only that is asked for", async () => {
+  const asked: [string, number][] = [];
+  const files: Record<string, Uint8Array> = {
+    "/note": new TextEncoder().encode("Milk\r\n" + "é".repeat(9000)),
+    "/page": new TextEncoder().encode("<h1>Trip</h1><p>Pack <b>maps</b></p><script>no()</script>"),
+    "/other": new Uint8Array([0, 1, 2]),
+  };
+  const release = bindFileSystem({
+    readHead: (path: string, count: number) => {
+      asked.push([path, count]);
+      return Promise.resolve(files[path]?.slice(0, count));
+    },
+  } as unknown as Parameters<typeof bindFileSystem>[0]);
+  try {
+    // The last letter is cut in two there.
+    expect(await openingFromElsewhere({ path: "/note", type: "note" })).toMatch(/^Milk\né+$/);
+    expect(await openingFromElsewhere({ path: "/page", type: "page" })).toBe("Trip\nPack maps");
+    expect(await openingFromElsewhere({ path: "/other", type: "note" })).toBeNull();
+    expect(await openingFromElsewhere({ path: "/here", type: "note" })).toBeNull();
+    expect(asked.every(([, count]) => count === 8192)).toBe(true);
+    asked.length = 0;
+    expect(await openingFromElsewhere({ path: "/note", type: "image" })).toBeNull();
+    expect(asked).toEqual([]);
+  } finally {
+    release();
+  }
 });

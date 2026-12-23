@@ -142,10 +142,13 @@ export type WebResp =
   | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
-/** What a visitor reads when nobody answers for the site's key (EOFFLINE). A
- *  proof is good for a few minutes, so a wrong clock looks the same. */
-export const SITE_UNREACHABLE =
-  "The computer this site is on cannot be reached now. If it is on, one of the two clocks may be wrong.";
+/** What a visitor reads when nobody is there for the site's key (EOFFLINE). */
+export const SITE_UNREACHABLE = "The computer this site is on cannot be reached now.";
+/** When somebody is, who has not proven that key (EOLD, EUNPROVEN). */
+export const SITE_OLD =
+  "The computer this site is on needs a newer Yore: it cannot prove yet that the site is its own.";
+export const SITE_UNPROVEN =
+  "The computer that answers for this site did not prove that the site is its own.";
 /** What a page that could not be made (ERENDER) answers to whoever may not be
  *  the site's owner. Why is in the owner's request log. */
 export const PAGE_FAILED = "The computer that serves this page could not make it.";

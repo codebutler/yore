@@ -15,6 +15,7 @@
 // preview registry. Mail owns its placement and lifecycle; this renderer owns
 // only calendar-specific composition and actions.
 
+import { shownName } from "../../../std/shown-name.ts";
 import {
   Box,
   Button,
@@ -141,7 +142,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (invite.meeting) appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
 
-  const orgName = invite.organizer?.name || env?.fromName || "(unknown)";
+  const orgName = shownName(invite.organizer?.name) || shownName(env?.fromName) || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
   appendRow(
     card,
@@ -252,7 +253,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
     .padY(8)
     .flexCol()
     .gap(5);
-  const sender = env?.fromName || "A participant";
+  const sender = shownName(env?.fromName) || "A participant";
   const subject = (env as EnvelopeSlice & { subject?: string }).subject || "";
   const title =
     message.kind === UPDATE_KIND

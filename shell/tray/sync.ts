@@ -16,6 +16,8 @@ import {
   type ShareStatusView,
   type TransferRow,
 } from "../../sdk/system/sync/internal/status.ts";
+import { stopWords } from "../../sdk/system/sync/internal/stop-words.ts";
+import { notify, type Notification } from "../../sdk/system/notify.ts";
 import { openSyncStatus } from "./sync-status.ts";
 import { listShares } from "../../sdk/system/sync/internal/store.ts";
 
@@ -26,6 +28,19 @@ export function syncTrayState(
   shares: readonly ShareStatusView[],
   conflicts: number,
 ): { label: string; icon: string; attention: boolean } {
+  const stops = shares.filter((s) => !s.paused && s.stopped);
+  if (stops.length) {
+    return {
+      label:
+        stops.length === 1
+          ? `Sync — “${stops[0]?.name ?? ""}” stopped`
+          : `Sync — ${String(stops.length)} folders stopped`,
+      icon: "px-sync",
+      attention: true,
+    };
+  }
+  const held = shares.find((s) => !s.paused && s.letOut);
+  if (held) return { label: `Sync — “${held.name}” asks`, icon: "px-sync", attention: true };
   const active = transfers.filter((t) => t.status === "active");
   if (active.length) {
     return {
@@ -81,8 +96,38 @@ export function syncTrayState(
   };
 }
 
+/** The shares that ask something, by what they ask. */
+const asking = new Map<string, Notification>();
+
+/** Says once that a share waits for an answer. A drive somebody took along is
+ *  told by the icon alone. */
+function askForAnswers(shares: readonly ShareStatusView[]): void {
+  const now = new Set<string>();
+  for (const { id, name, paused, role, stopped } of shares) {
+    // A folder that is only not there has no files to ask about.
+    if (paused || !stopped?.files) continue;
+    const key = [id, stopped.why, stopped.from ?? ""].join(" ");
+    now.add(key);
+    if (asking.has(key)) continue;
+    asking.set(
+      key,
+      notify(
+        stopWords(stopped, role).text,
+        { title: `“${name}” stopped syncing`, timeout: 0, actions: ["Show…"] },
+        () => void openSyncStatus(),
+      ),
+    );
+  }
+  for (const [key, note] of asking) {
+    if (now.has(key)) continue;
+    note.dismiss();
+    asking.delete(key);
+  }
+}
+
 function apply() {
   const snap = statusProp.get();
+  askForAnswers(snap.shares);
   const shareCount = snap.shares.length;
   const conflicts = snap.conflicts.length;
 
@@ -144,6 +189,7 @@ export const syncTray = {
       unsub();
       unsub = null;
     }
+    askForAnswers([]);
     if (hasTray(TRAY_ID)) removeTray(TRAY_ID);
   },
   async refresh() {

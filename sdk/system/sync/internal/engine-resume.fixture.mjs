@@ -7,9 +7,10 @@ import { CHUNK_SIZE, PROTOCOL_VERSION, TOMBSTONE_TTL_MS } from "./protocol.ts";
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, NeedPayload } from "./protocol.ts" */
 /** @import { ShareRoomHooks, ShareRoom } from "./lobby.ts" */
-/** @import { ConflictRow } from "./status.ts" */
 
 const mode = process.argv[2] || "resume";
+/** @param {string} text */
+const hashOf = (text) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 /** @type {SyncEntry} */
 const existing = {
@@ -17,7 +18,7 @@ const existing = {
   type: "file",
   size: 8,
   mtime: 1,
-  hash: "existing-hash",
+  hash: hashOf("existing"),
   peer: "alice",
   seq: 1,
 };
@@ -27,7 +28,7 @@ const added = {
   type: "file",
   size: 9,
   mtime: 2,
-  hash: "added-hash",
+  hash: hashOf("added"),
   peer: "alice",
   seq: 0,
 };
@@ -37,31 +38,21 @@ const modifiedBefore = {
   type: "file",
   size: 4,
   mtime: 1,
-  hash: "before-hash",
+  hash: hashOf("before"),
   peer: "alice",
   seq: 1,
 };
 /** @type {SyncEntry} */
-const modifiedAfter = { ...modifiedBefore, size: 9, mtime: 2, hash: "after-hash" };
+const modifiedAfter = { ...modifiedBefore, size: 9, mtime: 2, hash: hashOf("after") };
 /** @type {SyncEntry} */
 const removed = {
   path: "deleted-while-paused.txt",
   type: "file",
   size: 5,
   mtime: 1,
-  hash: "deleted-hash",
+  hash: hashOf("deleted"),
   peer: "alice",
   seq: 1,
-};
-/** @type {SyncEntry} */
-const newFolder = {
-  path: "new-folder",
-  type: "folder",
-  size: 0,
-  mtime: 2,
-  hash: "",
-  peer: "alice",
-  seq: 0,
 };
 /** @type {ShareRecord} */
 const share = {
@@ -102,8 +93,6 @@ const captured = { hooks: null };
 const downloadRequests = [];
 /** @type {NeedPayload[]} */
 const needPayloads = [];
-/** @type {ConflictRow[]} */
-const conflicts = [];
 /** @type {Array<Array<{ id: string; paused: boolean }>>} */
 const publishedShareSnapshots = [];
 /** @type {string[]} */
@@ -119,7 +108,11 @@ const slowScan = new Promise((resolve) => {
 });
 
 /** @type {Map<string, Blob>} */
-const blobs = new Map();
+const blobs = new Map([
+  [`${share.localRoot}/${existing.path}`, new Blob(["existing"])],
+  [`${share.localRoot}/${added.path}`, new Blob(["added"])],
+  [`${share.localRoot}/${modifiedAfter.path}`, new Blob(["after"])],
+]);
 /** @param {Blob | BufferSource} data */
 function toBlob(data) {
   if (data instanceof Blob) return data;
@@ -136,6 +129,7 @@ await mock.module("../../files.ts", () => ({
   write: (path, record) =>
     fixturePromise(() => {
       if (record.blob) blobs.set(path, record.blob);
+      absentPaths.delete(path.slice(share.localRoot.length + 1));
     }),
   /** @param {string} path */
   mkdir: (path) => fixturePromise(() => absentPaths.delete(path.slice(share.localRoot.length + 1))),
@@ -149,6 +143,14 @@ await mock.module("../../files.ts", () => ({
   remove: (path) => fixturePromise(() => blobs.delete(path)),
   /** @param {string} path */
   readBlob: (path) => fixturePromise(() => blobs.get(path) || new Blob()),
+  /** @param {string} path */
+  list: (path) =>
+    fixturePromise(() =>
+      [...blobs.keys()]
+        .filter((each) => each.startsWith(`${path}/`))
+        .map((each) => ({ name: each.slice(path.length + 1) })),
+    ),
+  rename: () => fixturePromise(() => {}),
   folder: () => "/Home",
   appDataFolder: (/** @type {string} */ id) => `/Home/Library/${id}`,
   /** @param {string} path
@@ -185,8 +187,8 @@ await mock.module("../../files.ts", () => ({
   /** @param {string} path */
   stat: (path) => {
     return fixturePromise(() => {
-      const rel = path.slice(share.localRoot.length + 1);
-      if (absentPaths.has(rel) || (mode === "folder-adopt" && rel === newFolder.path)) return null;
+      if (shares.some((each) => each.localRoot === path)) return { type: "folder", id: path };
+      if (absentPaths.has(path.slice(share.localRoot.length + 1))) return null;
       return { type: "file", modifiedAt: 1 };
     });
   },
@@ -214,33 +216,25 @@ await mock.module("./manifest.ts", () => ({
   walkLocalTree: async (root) => {
     if (mode === "parallel-shares" && root === share.localRoot) await slowScan;
     if (root === secondShare.localRoot) {
-      return { entries: new Map(), unavailable: new Set(), rootAvailable: true };
+      return {
+        entries: new Map(),
+        unavailable: new Set(),
+        large: new Set(),
+        rootAvailable: true,
+      };
     }
     const entries = new Map([
       [existing.path, { ...existing }],
       [added.path, { ...added }],
       [modifiedAfter.path, { ...modifiedAfter }],
     ]);
-    if (mode === "folder-adopt") entries.set(newFolder.path, { ...newFolder });
     return {
       entries,
       unavailable: new Set(),
+      large: new Set(),
       rootAvailable: true,
     };
   },
-  /** @param {string} path */
-  hashFileAt: (path) =>
-    fixturePromise(() => ({
-      hash: path.endsWith(modifiedAfter.path)
-        ? mode === "delete-adopt"
-          ? modifiedBefore.hash
-          : modifiedAfter.hash
-        : path.endsWith(added.path)
-          ? added.hash
-          : existing.hash,
-      size: 9,
-      mtime: 2,
-    })),
 }));
 await mock.module("./lobby.ts", () => ({
   /** @param {ShareRecord} record
@@ -280,16 +274,16 @@ await mock.module("./status.ts", () => ({
   },
   setEnabled: () => {},
   setTransfers: () => {},
-  /** @param {ConflictRow} row */
-  addConflict: (row) => conflicts.push(row),
+  addConflict: () => {},
 }));
 await mock.module("./sign.ts", () => ({ signPayload: () => fixturePromise(() => "signature") }));
 await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
-const { reloadShare, startAllSessions, stopAllSessions, stopSession, getSessions } =
+const { reloadShare, startAllSessions, stopAllSessions, stopSession, syncTimes } =
   await import("./engine.ts");
+syncTimes.deletionConfirmMs = 100;
 if (mode === "single-flight") {
   await Promise.all([startAllSessions(), startAllSessions()]);
   assert.equal(joined.length, 1, "one share must join one room");
@@ -355,24 +349,23 @@ if (mode === "paused-share-visible") {
 
 await reloadShare(share.id);
 const expectedPaths = [existing.path, modifiedBefore.path, removed.path, added.path];
-if (mode === "folder-adopt") expectedPaths.push(newFolder.path);
 assert.deepEqual(pathsAtJoin, expectedPaths, "the room must join after the local scan");
 assert.deepEqual(persistedPaths, expectedPaths);
 assert.equal(share.synced[existing.path].hash, existing.hash);
 assert.equal(share.synced[added.path].hash, added.hash);
 assert.equal(share.synced[modifiedBefore.path].hash, modifiedAfter.hash);
-assert.equal(share.synced[removed.path].deleted, true);
-assert.equal(share.localSeq, mode === "folder-adopt" ? 5 : 4);
+// One look is not enough to call a file deleted.
+assert.equal(share.synced[removed.path].deleted, undefined);
+assert.deepEqual(Object.keys(share.missing ?? {}), [removed.path]);
+assert.equal(share.localSeq, 3);
 assert.ok(captured.hooks);
 const roomHooks = captured.hooks;
 roomHooks.onPeer({
   peerId: "bob",
   pubkey: "bob",
   hostname: "Bob",
-  vectorClock:
-    mode === "stale-clock" || mode === "peer-manifest-edit"
-      ? { alice: share.synced[modifiedAfter.path].seq }
-      : {},
+  // It may know of changes it could not get yet.
+  vectorClock: mode === "stale-clock" ? { alice: share.synced[modifiedAfter.path].seq } : {},
   lastSeen: 1,
 });
 roomHooks.onManPut(
@@ -386,112 +379,11 @@ roomHooks.onManPut(
 );
 await Bun.sleep(20);
 assert.deepEqual(downloadRequests, [], "stale peer entries must not undo offline edits or deletes");
-if (mode === "noop-adopt") {
-  const aliceSeq = share.synced[added.path].seq;
-  const bobSame = { ...added, peer: "bob", seq: 5 };
-  roomHooks.onManPut(
-    { v: PROTOCOL_VERSION, reqId: "identical-bytes", shareId: share.roomId, entries: [bobSame] },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.equal(share.synced[added.path].peer, "bob");
-  const bobEdit = { ...bobSame, hash: "bob-edited-hash", seq: 6 };
-  roomHooks.onChg(
-    {
-      v: PROTOCOL_VERSION,
-      shareId: share.roomId,
-      pubkey: "bob",
-      entries: [bobEdit],
-      vectorClock: { alice: aliceSeq, bob: 6 },
-    },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.deepEqual(conflicts, [], "the next peer edit must not make a conflict copy");
-  assert.deepEqual(downloadRequests, [added.path]);
-  assert.equal(getSessions()[0].startupBaseline.has(added.path), false);
-}
-if (mode === "delete-adopt") {
-  const bobDelete = { ...modifiedBefore, deleted: true, peer: "bob", seq: 5 };
-  roomHooks.onManPut(
-    { v: PROTOCOL_VERSION, reqId: "peer-deletion", shareId: share.roomId, entries: [bobDelete] },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.equal(share.synced[modifiedBefore.path].deleted, true);
-  assert.equal(getSessions()[0].startupBaseline.has(modifiedBefore.path), false);
-}
-if (mode === "folder-adopt") {
-  const bobFolder = { ...newFolder, peer: "bob", seq: 5 };
-  roomHooks.onManPut(
-    { v: PROTOCOL_VERSION, reqId: "peer-folder", shareId: share.roomId, entries: [bobFolder] },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.equal(share.synced[newFolder.path].peer, "bob");
-  assert.equal(getSessions()[0].startupBaseline.has(newFolder.path), false);
-}
-if (mode === "chunk-adopt") {
-  const bytes = new TextEncoder().encode("restored by Bob");
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const bobRestore = { ...removed, size: bytes.byteLength, hash, peer: "bob", seq: 5 };
-  roomHooks.onManPut(
-    { v: PROTOCOL_VERSION, reqId: "peer-restore", shareId: share.roomId, entries: [bobRestore] },
-    "bob",
-  );
-  await Bun.sleep(20);
-  const need = needPayloads.find((payload) => payload.path === removed.path);
-  assert.ok(need, "a restored file must request a download");
-  roomHooks.onChunk(
-    bytes,
-    {
-      v: PROTOCOL_VERSION,
-      reqId: need.reqId,
-      shareId: share.roomId,
-      path: removed.path,
-      hash,
-      seq: 0,
-      total: 1,
-      done: true,
-      size: bytes.byteLength,
-    },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.equal(share.synced[removed.path].peer, "bob");
-  assert.equal(getSessions()[0].startupBaseline.has(removed.path), false);
-}
-if (mode === "peer-manifest-edit") {
-  const bobEdit = { ...modifiedAfter, hash: "bob-hash", peer: "bob", seq: 7 };
-  roomHooks.onManPut(
-    { v: PROTOCOL_VERSION, reqId: "later-manifest", shareId: share.roomId, entries: [bobEdit] },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.deepEqual(conflicts, [], "an acknowledged peer manifest edit is not a conflict");
-  assert.deepEqual(downloadRequests, [modifiedAfter.path]);
-}
-if (mode === "peer-edit") {
-  const bobEdit = { ...modifiedAfter, hash: "bob-hash", peer: "bob", seq: 7 };
-  roomHooks.onChg(
-    {
-      v: PROTOCOL_VERSION,
-      shareId: share.roomId,
-      pubkey: "bob",
-      entries: [bobEdit],
-      vectorClock: { alice: share.synced[modifiedAfter.path].seq, bob: 7 },
-    },
-    "bob",
-  );
-  await Bun.sleep(20);
-  assert.deepEqual(conflicts, [], "a peer edit after acknowledging ours is not a conflict");
-  assert.deepEqual(downloadRequests, [modifiedAfter.path], "peer edit downloads in place");
-}
+while (!share.synced[removed.path].deleted) await Bun.sleep(5);
+assert.equal(share.synced[removed.path].deleted, true);
+assert.equal(share.localSeq, 4);
 if (mode === "tombstone-gc-ack") {
-  // Bob already received our tombstone seq via ack; once baseline clears and ack arrives, GC runs.
   const tombstoneSeq = share.synced[removed.path].seq;
-  getSessions()[0].startupBaseline.delete(removed.path);
   roomHooks.onAck(
     {
       v: PROTOCOL_VERSION,

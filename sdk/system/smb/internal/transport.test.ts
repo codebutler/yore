@@ -4,16 +4,22 @@
 // service registration across stack re-cycles.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { loadTcpipTestModule, type TcpipTestModule } from "../../vnet/internal/tcpip-test.ts";
+import {
+  loadTcpipTestModule,
+  type NetworkStack,
+  type TcpipTestModule,
+} from "../../vnet/internal/tcpip-test.ts";
 import {
   attachAll,
+  openWayIn,
   detachAll,
   registerService,
   registerUdpService,
   resetServicesForTests,
   setServiceHandler,
+  trackOpener,
 } from "../../vnet/internal/services.ts";
-import { ownSide } from "../../vnet/internal/own-side.ts";
+import { heldAddress } from "../../vnet/internal/own-side.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -141,11 +147,15 @@ async function waitFor<T>(fn: () => T | null | undefined, timeoutMs = 2000): Pro
   throw new Error("timed out waiting for condition");
 }
 
-const own = ownSide({
-  pubkey: () => null,
-  gatewayCidr: "10.0.2.1/24",
-  gatewayCidr6: "fdcb:0:0:2::1/64",
-});
+/** The gateway's own address; a guest has another. */
+const held = heldAddress(() => ["10.0.2.1/24"]);
+
+/** A connection the listeners take for a guest's. */
+function connectAsGuest(stack: NetworkStack, port: number) {
+  const connecting = stack.tcp.connect({ host: "127.0.0.1", port });
+  trackOpener(stack, "guest", connecting);
+  return connecting;
+}
 
 async function makeLanRig() {
   resetServicesForTests();
@@ -174,11 +184,17 @@ async function makeLanRig() {
   await writer.write(arpWhoHasGateway());
   await sleep(100);
 
+  // The guest's network card, as the network runs one.
+  const card = openWayIn("guest");
   return {
     stack,
     got,
-    inject: (frame: Uint8Array) => writer.write(frame),
+    inject(frame: Uint8Array) {
+      card.frame(frame);
+      return writer.write(frame);
+    },
     async close() {
+      card.close();
       detachAll();
       resetServicesForTests();
       await reader.cancel().catch(() => {});
@@ -195,13 +211,14 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
       const received: Array<{ host: string; port: number; text: string }> = [];
       const svc = registerUdpService({
         port: 137,
+        service: "smb",
         label: "NBNS",
         async onDatagram(d) {
           received.push({ host: d.host, port: d.port, text: dec.decode(d.data) });
           await d.reply(enc.encode("nbns-reply"));
         },
       });
-      await attachAll(rig.stack, own);
+      await attachAll(rig.stack, held);
 
       await rig.inject(
         guestUdpFrame({
@@ -234,12 +251,13 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
       const received: string[] = [];
       const svc = registerUdpService({
         port: 138,
+        service: "smb",
         label: "NetBIOS-DGM",
         onDatagram(d) {
           received.push(dec.decode(d.data));
         },
       });
-      await attachAll(rig.stack, own);
+      await attachAll(rig.stack, held);
 
       await rig.inject(
         guestUdpFrame({
@@ -373,6 +391,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
     const hits139: string[] = [];
     const s445 = registerService({
       port: 445,
+      service: "smb",
       label: "SMB",
       onConnection(conn) {
         hits445.push("v1");
@@ -384,6 +403,7 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
     });
     const s139 = registerService({
       port: 139,
+      service: "smb",
       label: "NetBIOS-SSN",
       onConnection(conn) {
         hits139.push("v1");
@@ -396,9 +416,9 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
 
     const stack1 = await createStack();
     try {
-      await attachAll(stack1, own);
-      const c1 = await stack1.tcp.connect({ host: "127.0.0.1", port: 445 });
-      const c2 = await stack1.tcp.connect({ host: "127.0.0.1", port: 139 });
+      await attachAll(stack1, held);
+      const c1 = await connectAsGuest(stack1, 445);
+      const c2 = await connectAsGuest(stack1, 139);
       await waitFor(() => (hits445.length === 1 && hits139.length === 1 ? true : null));
       await c1.close().catch(() => {});
       await c2.close().catch(() => {});
@@ -425,9 +445,9 @@ describe("SMB transport assumptions on real tcpip.js lwIP stack", () => {
 
     const stack2 = await createStack();
     try {
-      await attachAll(stack2, own);
-      const c3 = await stack2.tcp.connect({ host: "127.0.0.1", port: 445 });
-      const c4 = await stack2.tcp.connect({ host: "127.0.0.1", port: 139 });
+      await attachAll(stack2, held);
+      const c3 = await connectAsGuest(stack2, 445);
+      const c4 = await connectAsGuest(stack2, 139);
       await waitFor(() => (hits445.length === 2 && hits139.length === 2 ? true : null));
       await c3.close().catch(() => {});
       await c4.close().catch(() => {});

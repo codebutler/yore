@@ -98,12 +98,14 @@ export interface SessionJoinOptions {
 export interface SessionMember {
   /** Their screen name. */
   readonly name: string;
-  /** Their public key, or null when they have not said. */
+  /** Their public key, or null while they have not proven it. */
   readonly pubkey: string | null;
   /** "host" or "peer". */
   readonly role: string;
   /** Whether this is the user. */
   readonly isSelf: boolean;
+  /** What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "". */
+  readonly unproven: string;
 }
 
 /** Where a session is. */
@@ -112,6 +114,8 @@ export interface SessionStatus {
   readonly state: string;
   /** The host's screen name, once they have proved who they are ("" before). */
   readonly hostName: string;
+  /** Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong). */
+  readonly hostProblem: string;
   /** How many people are in it, the user included. */
   readonly memberCount: number;
 }
@@ -460,12 +464,17 @@ export class Session {
 
   #memberKey(): string {
     return this.members()
-      .map((m) => `${String(m.pubkey)}|${m.name}|${m.role}`)
+      .map((m) => `${String(m.pubkey)}|${m.name}|${m.role}|${m.unproven}`)
       .join(",");
   }
 
   #status(): SessionStatus {
-    return { state: this.state, hostName: this.hostName, memberCount: this.members().length };
+    return {
+      state: this.state,
+      hostName: this.hostName,
+      hostProblem: this.#link.status().hostProblem ?? "",
+      memberCount: this.members().length,
+    };
   }
 
   #value<T extends SharedMap | SharedList | SharedText>(key: string, make: () => T): T {
@@ -511,6 +520,7 @@ export class Session {
       pubkey: p.pubkey ?? null,
       role: p.role,
       isSelf: p.isSelf,
+      unproven: p.unproven ?? "",
     }));
   }
 
@@ -613,9 +623,8 @@ export class Session {
     };
     const update = () => {
       made.update({
-        participants: this.members().map((m) => ({ name: m.name, role: m.role, isSelf: m.isSelf })),
-        state: this.state,
-        hostName: this.hostName,
+        participants: this.#link.status().participants,
+        ...this.#status(),
       });
     };
     this.#statusFns.push(update);

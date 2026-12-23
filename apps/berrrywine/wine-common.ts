@@ -6,6 +6,7 @@
 
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
+import type { EmulatedAccess } from "../../sdk/system/emulated.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WineLaunchSetup } from "./worker/protocol.ts";
 
@@ -34,6 +35,13 @@ export interface WineBootInput {
    *  persist, visible in Filer). Undefined → transient in-memory C:\ only
    *  (read-only locations, e.g. a mounted disc). */
   mirrorDir?: string;
+  /** What the program may have (sdk/system/emulated.ts): "files", the whole
+   *  file tree as Z:, the clipboard, the network and web links; "own", the
+   *  program's folder and what the user pastes, copies, opens or saves. */
+  access: EmulatedAccess;
+  /** Whose registry and INI values it keeps. Left out: those the programs of
+   *  the catalog share. */
+  registry?: string;
 }
 
 export interface WineDriver {

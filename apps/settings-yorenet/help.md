@@ -48,6 +48,18 @@ publishes — presence, mail, posts — is signed by it; on the Nostr network it
 appears as the **npub** shown here (Copy puts it on the clipboard). The
 secret key is minted automatically and is not exported from this panel.
 
+Your computer uses the same key to prove to others that it is yours, each time
+they connect. A computer that has not done so is shown as:
+
+- **Needs a newer Yore:** its Yore is from before these proofs. Update it, or
+  reload Yore there if it runs in a browser. Until then you cannot open its
+  folders, its site, a shell or its desktop from here.
+- **Unverified:** it did not prove whose computer it is. It may be a passing
+  fault, or somebody else's computer.
+
+If another computer says that *this* one needs a newer Yore, reload or update
+Yore here.
+
 App-level Nostr settings — the relay list, Blossom media servers, and the
 upload audit log — live in Chirp (today's sole consumer of public Nostr
 relays and Blossom): **Profile → Settings…**

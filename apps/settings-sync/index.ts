@@ -1,7 +1,7 @@
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
-import { joinShare } from "../../sdk/system/sync.ts";
+import { joinFromLink } from "../../sdk/system/sync/join-link.ts";
 
 export function create(context: AppFactoryContext) {
   const app = toolkitApp<SyncView>(
@@ -41,7 +41,7 @@ export function create(context: AppFactoryContext) {
       const href = typeof url === "string" ? url : url instanceof URL ? url.href : null;
       if (!href) return;
       try {
-        await joinShare(href);
+        await joinFromLink(href);
         await app.show();
       } catch (e) {
         console.warn("[settings-sync] openUrl failed:", e);

@@ -145,6 +145,7 @@ test("a neighbor cannot answer for an address or a name of Yore's", async () => 
     ["localhost.", "127.0.0.1"],
     ["yore.internal", MY_GATEWAY],
     ["local.yore.internal", MY_GATEWAY],
+    ["site.yore.internal", MY_GATEWAY],
     ["LOCAL.yore.internal.", MY_GATEWAY],
     ["local.mail.internal", MY_GATEWAY],
     ["gateway.internal", "10.0.2.1"],

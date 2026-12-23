@@ -97,6 +97,21 @@ export interface PdfEngine {
   rasterize(document: PdfDocumentId, page: number, scale: number): Promise<CanvasPixels>;
   /** Where a page's text sits (see `PdfTextRun`). */
   textRuns(document: PdfDocumentId, page: number): Promise<readonly PdfTextRun[]>;
+  /** Another engine, in a worker of its own, for work that may have to be
+   *  ended: a file can be made to take for ever, and ending this engine would
+   *  take every open document with it. Absent where there can be no other. */
+  apart?(): PdfEngineApart;
+}
+
+/** An engine its owner can end (`PdfEngine.apart`). */
+export interface PdfEngineApart {
+  readonly engine: PdfEngine;
+  /** Settles once its worker is up and waits for documents. */
+  ready(): Promise<void>;
+  /** Ends its worker; everything asked of it fails at once. A browser stops
+   *  the worker whatever it is doing; Bun lets it finish the call into
+   *  PDFium first, and this settles only then. */
+  dispose(): Promise<void>;
 }
 
 let bound: PdfEngine | null = null;

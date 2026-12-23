@@ -71,6 +71,11 @@ class NewsReader {
   // A link that follows the user's own feed.
   feedLink() as String
 
+  // The feed that opening a `beacon:` link would start to follow, or null
+  // when it follows none (the user's own, one followed already, a post that
+  // is here).
+  linkFollows(url as String) as String or Null
+
   // What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up
   // from its author when it is not here yet) or `beacon:follow?k=…` (a feed,
   // followed).

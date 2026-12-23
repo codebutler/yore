@@ -50,6 +50,7 @@ import { isWebAddress } from "../../sdk/platform/web-address.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
+export { openingFromElsewhere } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).

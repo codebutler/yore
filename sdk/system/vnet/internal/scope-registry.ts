@@ -40,6 +40,10 @@ export class HostScopeRegistry<Interface> {
     return this.#scopes.map((scope) => ({ ...scope }));
   }
 
+  interfaces(): readonly Interface[] {
+    return [...this.#interfaces.values()];
+  }
+
   resolve(index: number): Interface {
     if (!Number.isInteger(index) || index < 1 || index > 0xffffffff) {
       throw new HostScopeError(`vnet: invalid scope index ${String(index)}`, "EINVAL");

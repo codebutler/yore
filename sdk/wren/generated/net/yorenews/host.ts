@@ -59,6 +59,10 @@ export const membersNewsReader = (o: M.NewsReader): ClassImpl<typeof D.NewsReade
       refresh: async (_a, _c) => await o.refresh(),
       postLink: (a, _c) => o.postLink(a.id),
       feedLink: (_a, _c) => o.feedLink(),
+      linkFollows: (a, _c) => {
+        const r = o.linkFollows(a.url);
+        return nul(r);
+      },
       openLink: async (a, _c) => await o.openLink(a.url),
       close: (_a, _c) => {
         o.close();

@@ -155,7 +155,12 @@ export function liveWriteSizes(): Array<{ path: string; size: number }> {
 /** Persist / load surface used by createWriter — vfs/index wires real I/O. */
 export interface OpenWriteStore {
   load(): Promise<{ parts: Blob[]; mime?: string } | null>;
-  save(parts: Blob[], meta: { mime?: string; size: number; versioning: boolean }): Promise<void>;
+  /** Returns the parts as they are kept there, when a later `save` that names
+   *  those stores them no second time. */
+  save(
+    parts: Blob[],
+    meta: { mime?: string; size: number; versioning: boolean },
+  ): Promise<readonly Blob[] | undefined>;
 }
 
 export async function createWriter(
@@ -163,9 +168,11 @@ export async function createWriter(
   store: OpenWriteStore,
   opts: OpenWriteOpts = {},
   registry: LiveWriterRegistry = defaultLiveWriterRegistry(),
+  /** Saved once, whole, when it is closed: the file cannot be changed later. */
+  once = false,
 ): Promise<FileWriter> {
   const versioning = opts.versioning === true;
-  const deferPersistence = opts.deferPersistence === true;
+  const deferPersistence = opts.deferPersistence === true || once;
   let mime = opts.mime;
   let parts: Blob[] = [];
   let closed = false;
@@ -186,17 +193,24 @@ export async function createWriter(
     const savingParts = parts.slice();
     const savingRevision = revision;
     const size = length;
-    await store.save(savingParts, {
+    const stored = await store.save(savingParts, {
       mime,
       size,
       versioning,
     });
+    // Those it has go on in place of what was given. Parts may have come, or been
+    // cut, while they were stored.
+    if (stored?.length === savingParts.length)
+      stored.forEach((part, at) => {
+        if (parts[at] === savingParts[at] && part.size === savingParts[at]?.size) parts[at] = part;
+      });
     if (revision === savingRevision) dirty = false;
   };
 
   // Empty truncate/create should still leave a zero-byte file so resume
   // and stat see a stable path (POSIX open(O_CREAT|O_TRUNC) behavior).
-  if (!opts.append) await persist();
+  if (once) dirty = true;
+  else if (!opts.append) await persist();
 
   const guard = () => {
     if (closed) throw new Error("EBADF: writer is closed");
@@ -281,7 +295,7 @@ export async function createWriter(
     },
     async flush() {
       guard();
-      await persistIfDirty();
+      if (!once) await persistIfDirty();
     },
     async close() {
       if (closed) return;
@@ -298,7 +312,8 @@ export async function createWriter(
       if (closed) return;
       closed = true;
       try {
-        await persistIfDirty();
+        // Part of a file that is made once would be taken for all of it.
+        if (!once) await persistIfDirty();
       } catch (error) {
         closed = false;
         throw error;

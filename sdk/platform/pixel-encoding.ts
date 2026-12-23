@@ -25,6 +25,11 @@ export function bindPixelEncodingHost(selected: PixelEncodingHost): () => void {
   };
 }
 
+/** Whether this host bound an encoder (a caller skips the work otherwise). */
+export function hasPixelEncoder(): boolean {
+  return host !== null;
+}
+
 /** Encode a pixel snapshot without exposing a browser canvas or native image. */
 export function encodePixels(pixels: CanvasPixels, encoding: PixelEncoding): Promise<Blob> {
   if (!host) return Promise.reject(new Error("Pixel encoding host is not bound"));

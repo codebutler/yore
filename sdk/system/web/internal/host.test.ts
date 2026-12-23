@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { mkdir, write } from "../../files.ts";
-import { publicRoot } from "../config.ts";
+import { recentSharingClients } from "../../sharing/internal/activity.ts";
+import { publicRoot, setServingEnabled } from "../config.ts";
 import { KIND_GET, PROTOCOL_VERSION, type WebRespPayload } from "../protocol.ts";
 import { registerPageVmFactory } from "../render.ts";
 import { getLog } from "../request-log.ts";
@@ -77,4 +78,14 @@ test("a script without its end is an error too", async () => {
   expect(answer.error).toBe("ERENDER");
   expect(JSON.stringify(answer)).not.toContain("secret");
   expect(await ask("/open.md", SELF)).toMatchObject({ why: "Line 1: a script without its ?>" });
+});
+
+test("a visitor, who proves nothing here, is noted under nobody's name or key", async () => {
+  setServingEnabled(true);
+  await ask("/index.md", "bobs-peer-id");
+  await ask("/index.md", SELF);
+  const recent = recentSharingClients();
+  expect(recent.find(({ peer }) => peer === "bobs-peer-id")).toMatchObject({ name: "", key: "" });
+  expect(recent.every(({ key }) => key === "")).toBe(true);
+  setServingEnabled(false);
 });

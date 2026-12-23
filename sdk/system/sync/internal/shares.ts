@@ -12,7 +12,7 @@ import {
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { defaultSyncRoot } from "./folders.ts";
-import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
+import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
   loadShare,
@@ -116,7 +116,7 @@ export async function joinShare(opts: {
       /* ignore invalid writeKey */
     }
   }
-  const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
+  const name = opts.name?.trim() || DEFAULT_SHARE_NAME;
   const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
   if (!folderPolicyForPath(localRoot).sync) {
     throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");

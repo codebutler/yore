@@ -438,7 +438,11 @@ export function handleOscarConnection(socket: TcpConn): Promise<void> {
           dbg("IM to unknown", toName);
           return;
         }
-        if (identity) await sendImToPubkey(identity, entry.pubkey, text);
+        if (identity && (await sendImToPubkey(identity, entry.pubkey, text))) {
+          // 04,01: it did not reach them ("not logged in", the nearest AIM has).
+          sendSnac(FG_ICBM, 0x0001, u16be(0x0004), reqId);
+          return;
+        }
         // echo ack 04,0c
         sendSnac(FG_ICBM, 0x000c, payload.subarray(0, 8 + 2 + 1 + nlen));
         void channel;

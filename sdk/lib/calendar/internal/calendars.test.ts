@@ -61,6 +61,13 @@ test("calendar metadata keeps theme colors", () => {
   expect(parseCalendarInfo('{"v":1,"id":"family","name":"Family","color":"invalid"}')).toBeNull();
 });
 
+test("a calendar's name is kept as it was written", () => {
+  for (const name of ["👨‍👩‍👧 Family", "می‌خواهم", "Two\nlines"])
+    expect(parseCalendarInfo(JSON.stringify({ v: 1, id: "a", name, color: "share" }))?.name).toBe(
+      name,
+    );
+});
+
 test("subscription metadata validates its source and host", () => {
   const base = {
     v: 1,

@@ -25,7 +25,9 @@ import {
   negotiateDesktopVideoCodec,
   type DesktopVideoEncoderSession,
 } from "../../../platform/desktop-video-codec.ts";
-import { acquireRemoteDesktopLobby } from "./lobby.ts";
+import type { PeerProof } from "../../../system/yorenet/internal/peer-proof.ts";
+import { onlyProven, type SessionRoom } from "../../internal/room-proof.ts";
+import { acquireRemoteDesktopLobby, proveRemoteDesktopRoom } from "./lobby.ts";
 import { remoteDesktopFramesDebug, remoteDesktopTransportDebug } from "./transport-debug.ts";
 import {
   desktopRemoteInput,
@@ -96,7 +98,7 @@ interface HostedSession {
   readonly peer: string;
   readonly name: string;
   readonly pubkey: string;
-  readonly room: Room;
+  readonly room: SessionRoom;
   closed: boolean;
   dirty: boolean;
   busy: boolean;
@@ -160,6 +162,7 @@ interface HostedSession {
 }
 
 let lobby: Room | null = null;
+let lobbyProof: PeerProof | null = null;
 let releaseLobby: (() => void) | null = null;
 let lobbyCleanups: Array<() => void> = [];
 const sessions = new Map<string, HostedSession>();
@@ -922,6 +925,14 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     return;
   }
   if (generation !== started || !enabled.get() || lobby !== room) return;
+  // Signed by the key's owner is not sent by it: that is what the proof says.
+  const proven = (await lobbyProof?.whenProven(from)) === request.pubkey;
+  if (generation !== started || !enabled.get()) return;
+  if (!proven) {
+    remoteDesktopTransportDebug("reject", { kind: "request", reason: "not proven" });
+    await reply(room, request, false, "", "", "denied");
+    return;
+  }
   const now = Date.now();
   for (const [id, expires] of requestReplay) if (expires < now) requestReplay.delete(id);
   for (const [id, value] of cancelledRequests)
@@ -1008,7 +1019,18 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     }
     const sid = crypto.randomUUID();
     const secret = crypto.randomUUID() + crypto.randomUUID();
-    const privateRoom = await join(sid, { app: APP, password: secret });
+    // The person may have thought about it for long.
+    if (lobbyProof?.keyOf(from) !== request.pubkey) return;
+    const joined = await join(sid, { app: APP, password: secret });
+    const privateRoom = onlyProven(
+      joined,
+      proveRemoteDesktopRoom(joined, sid),
+      from,
+      request.pubkey,
+      () => {
+        closeSession(sessions.get(sid) ?? null);
+      },
+    );
     if (privateRoom.peerId !== room.peerId) {
       privateRoom.leave();
       throw new Error("Remote Desktop peer identity changed during private-room join");
@@ -1509,6 +1531,7 @@ async function startLobby(): Promise<void> {
       return;
     }
     lobby = room;
+    lobbyProof = lease.proof;
     releaseLobby = lease.release.bind(lease);
     lobbyCleanups.push(
       room.channel("request").onMessage(({ from, data }) => {
@@ -1599,6 +1622,7 @@ function stopLobby(): void {
   releaseLobby?.();
   releaseLobby = null;
   lobby = null;
+  lobbyProof = null;
   closeAllSessions();
 }
 

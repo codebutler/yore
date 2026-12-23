@@ -36,6 +36,7 @@ import type { Program } from "../system/program/internal/program.ts";
 import { ensureOnline } from "../system/yorenet.ts";
 import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
 import { roomsWorkerTransport } from "../system/yorenet/internal/rooms-transport.ts";
+import { noteNativeRoom } from "./internal/room-proof.ts";
 
 /** The name every program's rooms share unless it gives its own `app`. */
 const PROGRAM_APP = "yore-rooms";
@@ -340,7 +341,7 @@ export class ByteChannel {
   }
 }
 
-let makeRoom: (name: string, native: TrysteroRoom, self: string) => Room;
+let makeRoom: (name: string, app: string, native: TrysteroRoom, self: string) => Room;
 /** Runs `fn` when `room` is left (an announcement stops with its room). */
 let whenLeft: (room: Room, fn: () => void) => void;
 
@@ -371,7 +372,11 @@ export class Room {
   readonly #onLeft: (() => void)[] = [];
 
   static {
-    makeRoom = (name, native, self) => new Room(name, native, self);
+    makeRoom = (name, app, native, self) => {
+      const room = new Room(name, native, self);
+      noteNativeRoom(room, { native, app, name });
+      return room;
+    };
     whenLeft = (room, fn) => void room.#onLeft.push(fn);
   }
 
@@ -521,7 +526,7 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
       app,
       ...(options.password ? { password: options.password } : {}),
     });
-    room = makeRoom(name, joined.native, joined.peerId);
+    room = makeRoom(name, app, joined.native, joined.peerId);
   } else {
     await ensureOnline();
     const trystero = getTrystero();
@@ -532,7 +537,7 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
       },
       name,
     ) as unknown as TrysteroRoom;
-    room = makeRoom(name, native, trystero.selfId);
+    room = makeRoom(name, app, native, trystero.selfId);
   }
   const signal = options.signal;
   if (signal?.aborted) room.leave();

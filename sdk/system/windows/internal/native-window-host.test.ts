@@ -1134,6 +1134,33 @@ test("a dialog over its window asks for the key window once, with no tug of war"
   }
 });
 
+test("windows of a group go inactive together, whichever of them had the keyboard", async () => {
+  const s = standalone();
+  try {
+    const lead = await s.mount("Lead", { group: "band" });
+    const other = await s.mount("Other", { group: "band" });
+    await s.settle();
+    const [osLead, osOther] = s.native.windows;
+    if (!osLead || !osOther) throw new Error("no OS windows");
+    const active = () => [lead, other].map((win) => windowSystem(win).frameState().active);
+    s.native.focus(null);
+    await s.settle();
+    expect(active()).toEqual([false, false]);
+    osLead.ops.length = 0;
+    osOther.ops.length = 0;
+    s.native.focus(osLead);
+    await s.settle();
+    expect(active()).toEqual([true, true]);
+    // The other one only looks active: the keyboard stays where it is.
+    expect([...osLead.ops, ...osOther.ops]).not.toContain("focus");
+    s.native.focus(null);
+    await s.settle();
+    expect(active()).toEqual([false, false]);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("maximize: Yore's zoom gives the OS window the usable area, and a restore puts it back", async () => {
   const s = standalone();
   try {

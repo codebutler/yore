@@ -170,8 +170,8 @@ interface WindowRecord {
   /** Under its display link, the ticks left out to drain its presentation
    *  queue (present-drain.ts). */
   readonly drain: PresentDrain;
-  /** The frame's active state when last carried to the OS window. */
-  active: boolean;
+  /** It was the active window the keys go to, when last carried to the OS. */
+  leads: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
    *  minimized): applied once it is a plain window again (a restore puts
    *  the frame back where it was before the zoom). */
@@ -852,7 +852,7 @@ export function createNativeWindowHost(
         minimized: false,
         maximized: false,
         key: false,
-        active: false,
+        leads: false,
         pending: null,
         title: null,
         regionsFrom: "",
@@ -1190,13 +1190,15 @@ export function createNativeWindowHost(
       else if (!state.minimized) os.hide();
     }
     // Yore activated the window (a new window, a close that activates the
-    // one behind): it becomes the key window. Only on the change: a dialog
-    // keeps its owner painted active beside it, and asking for both would
-    // pass the key window back and forth for ever.
+    // one behind): it becomes the key window. Only on the change, and only the
+    // one the keys go to: a dialog's owner and the windows of a group are
+    // painted active beside it, and asking for them too would pass the key
+    // window back and forth for ever, or take one of them for it.
     if (shown && !state.minimized) {
-      const activated = state.active && !record.active;
-      record.active = state.active;
-      if (activated && !record.key) {
+      const leads = state.active && policy.isInputLead(win);
+      const asks = leads && !record.leads && !record.key;
+      record.leads = leads;
+      if (asks) {
         record.key = true;
         focused = win;
         os.focus();

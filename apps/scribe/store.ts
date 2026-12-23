@@ -261,7 +261,15 @@ export interface ScribeRuntimeState {
    *  it builds are Scribe's. Absent in headless tests. */
   callerWindow?: Window;
   /** The script, as `Program` answers for it: its name and its folder. */
-  program?: { readonly title: () => string; readonly path: () => string };
+  program?: {
+    readonly title: () => string;
+    readonly path: () => string;
+    readonly source?: () => {
+      readonly text: string;
+      readonly own?: Promise<boolean>;
+      readonly edited: true;
+    };
+  };
   view: {
     getEditorValue(): string;
     appendOutput(text: string, kind: ConsoleEntryKind): void;

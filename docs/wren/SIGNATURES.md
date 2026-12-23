@@ -514,6 +514,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `look(_)` → `gui/content.MarkdownView.look` — `look(look as DocumentLookOverrides)`. Change the look; unspecified fields keep the default document look.
 - `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources as List(of DocumentResource))`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
 - `getResources()` → `gui/content.MarkdownView.getResources` — `getResources() as List(of DocumentResource)`. The resources the document's resource-keyed images resolve to.
+- `pictureBar()` → `gui/content.MarkdownView.pictureBar` — `pictureBar() as Notice`. For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on (`documentFrom`: whose). Place it above the view.
+- `documentFrom(_,_)` → `gui/content.MarkdownView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key as String)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key as String, widget as Widget)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
@@ -604,10 +606,12 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source` (Wren) — `source as String or Null`. Shows the page at an address (null: nothing).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
-- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
 - `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `pictureBar()` → `gui/content.WebView.pictureBar` — `pictureBar() as Notice`. For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.
+- `documentFrom(_,_)` → `gui/content.WebView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
@@ -615,15 +619,15 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
-- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms).
 - `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
-- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
 ## MediaControls (class is Widget, import "gui/content")
 
@@ -1040,8 +1044,8 @@ Where an embed is now (`onEmbedGeometry`).
 
 What a sandboxed page may do. Every permission is off unless given.
 
-- `scripts` — `scripts as Bool or Null`. The page may run scripts.
-- `sameOrigin` — `sameOrigin as Bool or Null`. The page keeps its own origin, so it can read its own storage and its document can be reached (`postMessage`); off, it is a unique origin.
+- `scripts` — `scripts as Bool or Null`. The page may run scripts, in an origin of its own.
+- `sameOrigin` — `sameOrigin as Bool or Null`. A page that runs no scripts has the desktop's origin, so its links are reported (`onLink`). With `scripts` it does nothing: a page that runs scripts always has an origin of its own.
 - `forms` — `forms as Bool or Null`. The page may submit forms (reported through `onForm`).
 
 ## PdfPageSize (value, import "gui/content")
@@ -1333,7 +1337,7 @@ What a WebView's Load event carries.
 
 What a WebView's Message event carries.
 
-- `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `message` — `message as Any`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaControlsDownloadEvent (value, import "gui/content")
@@ -7769,6 +7773,7 @@ Someone in a room.
 
 - `pubkey` — `pubkey as String`. Their public key.
 - `screenName` — `screenName as String`. Their screen name.
+- `unproven` — `unproven as String`. Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ChatLine (value, import "net/chat")
@@ -8279,9 +8284,10 @@ A text everyone in a session edits together: edits made at once merge, character
 Someone in a session.
 
 - `name` — `name as String`. Their screen name.
-- `pubkey` — `pubkey as String or Null`. Their public key, or null when they have not said.
+- `pubkey` — `pubkey as String or Null`. Their public key, or null while they have not proven it.
 - `role` — `role as String`. "host" or "peer".
 - `isSelf` — `isSelf as Bool`. Whether this is the user.
+- `unproven` — `unproven as String`. What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "".
 
 ## SessionStatus (value, import "net/yorelink")
 
@@ -8289,6 +8295,7 @@ Where a session is.
 
 - `state` — `state as String`. "connecting", "connected", "disconnected" or "left".
 - `hostName` — `hostName as String`. The host's screen name, once they have proved who they are ("" before).
+- `hostProblem` — `hostProblem as String`. Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong).
 - `memberCount` — `memberCount as Num`. How many people are in it, the user included.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -8339,6 +8346,7 @@ The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS fe
 - `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
 - `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
 - `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `linkFollows(_)` → `net/yorenews.NewsReader.linkFollows` — `linkFollows(url as String) as String or Null`. The feed that opening a `beacon:` link would start to follow, or null when it follows none (the user's own, one followed already, a post that is here).
 - `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
 - `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
 - `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
@@ -8373,6 +8381,7 @@ A post ready to read.
 - `id` — `id as String`. The post's id ("" for a preview).
 - `feed` — `feed as String`. Its feed's id.
 - `title` — `title as String`. Its title.
+- `author` — `author as String`. The name of who posted it, or of the RSS feed.
 - `byline` — `byline as String`. Who posted it and when, in full.
 - `mine` — `mine as Bool`. Whether the user posted it.
 - `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
@@ -9301,7 +9310,7 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input as String) as String or Null`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
 - `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw as String) as NostrUri or Null`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
 - `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() as List(of String)`. The Blossom servers media is uploaded to, in the order tried.
-- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote: the one path beside sw.js.
 - `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl as String) as String`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
 - `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() as List(of String)`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
 - `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw as String) as String or Null`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
@@ -9454,6 +9463,7 @@ Who is on YoreNet: the buddies online, their status, and this user's own status.
 - `static getRoster()` → `system/presence.Presence.getRoster` — `getRoster() as List(of RosterEntry)`. Everyone on YoreNet who has announced themselves now: `buddies`' current value.
 - `static findPeerByPubkey(_)` → `system/presence.Presence.findPeerByPubkey` — `findPeerByPubkey(pubkey as String) as String or Null`. The peer id `pubkey` is reachable at now, or null when they are not online.
 - `static getByPubkey(_)` → `system/presence.Presence.getByPubkey` — `getByPubkey(pubkey as String) as RosterEntry or Null`. The roster entry for `pubkey`, or null when they are not online.
+- `static whenProven(_)` → `system/presence.Presence.whenProven` — `whenProven(pubkey as String) as Bool`. Waits until the computer `pubkey` is at has proven to be theirs (true), or has not in time (false).
 - `static getRecord(_)` → `system/presence.Presence.getRecord` — `getRecord(peerId as String) as RosterEntry or Null`. The first roster entry that comes from `peerId`, or null.
 - `static recordsForPeer(_)` → `system/presence.Presence.recordsForPeer` — `recordsForPeer(peerId as String) as List(of RosterEntry)`. Every roster entry that comes from `peerId`.
 - `static getStatus()` → `system/presence.Presence.getStatus` — `getStatus() as String`. This user's own status: "available", "away", "idle" or "offline".
@@ -9487,6 +9497,8 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `card` — `card as ContactCard or Null`. Their My Card, or null when they publish none.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
+- `proven` — `proven as Bool`. Whether the computer they are at has proven to be theirs.
+- `unproven` — `unproven as String`. What to say of one that has not: "Needs a newer Yore", "Unverified", or "" (it has, or still may).
 
 ## BuddiesChangeEvent (value, import "system/presence")
 
@@ -9636,6 +9648,8 @@ The screen saver: its pool of savers, its idle wait, preview and lock.
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
 - `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).
+- `static allowSaver(_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
+- `static allowSaver(_,_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String, ask as Bool) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn as Fn(ActiveChangeEvent))`. Fires each time active changes, for as long as the program runs.
 
 ## SaverInfo (value, import "system/screensaver")
@@ -9743,13 +9757,13 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 A program's own permissions: what the user has said it may (or may not) do as them.
 
 - `static grants()` → `system/security.Security.grants` — `grants() as List(of ProgramGrant)`. The answers the user has saved for this program (none for the desktop's own code).
-- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.
+- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's Always for `action`, so the next use asks again; false when it had none.
 
 ## ProgramGrant (value, import "system/security")
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 
@@ -9929,6 +9943,7 @@ Another desktop discovered under the same Yore/Nostr account.
 - `hostname` — `hostname as String`. The remote device's computer name.
 - `online` — `online as Bool`. Whether the device is currently online.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
+- `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
 
 ## SyncDeviceShare (value, import "system/sync")
 
@@ -10336,7 +10351,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static disconnect()` → `system/yorenet.YoreNet.disconnect` — `disconnect()`. Takes the desktop off YoreNet (while connecting, stops the attempt).
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction as String)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
-- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other are connected (0 offline).
+- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other answer now (0 offline). Online with none, the desktop keeps the peers it has and finds no new ones until a relay answers again.
 - `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() as List(of JoinedRoom)`. Every room the desktop is in now, with its peers (Internals' Network tab).
 - `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() as List(of NetworkMessage)`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.

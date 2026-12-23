@@ -59,6 +59,7 @@ import { installKindWindow } from "./documents/internal/install.ts";
 import { alertDialog } from "../system/dialog.ts";
 import { answersAsk, askProgram, type Program } from "../system/program/internal/program.ts";
 import { host as hostSession, join as joinSession } from "../net/yorelink.ts";
+import { confirmJoin } from "../net/yorelink/accept.ts";
 import {
   makeDocumentKind,
   type DocumentKind,
@@ -162,6 +163,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     host: (options) => hostSession(options),
     join: (invite, options) => joinSession(invite, options),
+    confirmJoin: () => confirmJoin(spec.label),
     noteParticipants: (win, people) => {
       noteDocumentParticipants(win, people);
     },

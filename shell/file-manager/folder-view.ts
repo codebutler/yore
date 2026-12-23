@@ -677,6 +677,7 @@ export function createFolderView(opts: {
     path: string,
     onCommit: Parameters<EditName>[0],
   ) => Promise<unknown> | undefined = () => undefined;
+  const renameOptions = (path: string) => ({ folder: getEntry(path)?.type === "folder" });
   const editName =
     (path: string): EditName =>
     (onCommit) => {
@@ -802,7 +803,7 @@ export function createFolderView(opts: {
 
     startRename = (path, onCommit) => {
       const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
-      return tile && commitFileTileRename(tile, onCommit);
+      return tile && commitFileTileRename(tile, onCommit, renameOptions(path));
     };
     grid.onOpen((path) => {
       const entry = entriesByPath.get(path);
@@ -1011,7 +1012,7 @@ export function createFolderView(opts: {
     const rowLabels = new Map<string, IconGridLabel>();
     startRename = (path, onCommit) => {
       const label = rowLabels.get(path);
-      return label && commitIconGridLabelRename(label, onCommit);
+      return label && commitIconGridLabelRename(label, onCommit, renameOptions(path));
     };
 
     const byPath = new Map(entries.map((e) => [e.path, e]));
@@ -1340,7 +1341,7 @@ export function createFolderView(opts: {
   function buildColumnStrip(): ColumnBrowser {
     startRename = (path, onCommit) => {
       const label = columns.find((column) => column.labels.has(path))?.labels.get(path);
-      return label && commitIconGridLabelRename(label, onCommit);
+      return label && commitIconGridLabelRename(label, onCommit, renameOptions(path));
     };
     const strip: ColumnBrowser = new ColumnBrowser()
       .columnWidth(isMobile() ? 260 : COLUMN_WIDTH)

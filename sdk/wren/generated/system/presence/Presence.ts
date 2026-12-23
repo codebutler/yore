@@ -71,6 +71,14 @@ export const Presence = defineService("Presence", {
       t.optional(t.value(RosterEntry)),
       "The roster entry for `pubkey`, or null when they are not online.",
     ),
+    whenProven: method(
+      { pubkey: t.string },
+      t.bool,
+      "Waits until the computer `pubkey` is at has proven to be theirs (true), or has not in time (false).",
+      {
+        docs: '```wren\nimport "system/presence" for Presence\nSystem.print(Presence.whenProven("nobody")) //> false\n```',
+      },
+    ),
     getRecord: method(
       { peerId: t.string },
       t.optional(t.value(RosterEntry)),

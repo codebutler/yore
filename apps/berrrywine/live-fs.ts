@@ -13,8 +13,8 @@
 //     across the whole game matrix headless. Seeding runs it on byte-identical
 //     data, so it can't regress; only the OUTBOUND mirror is replaced.
 //
-//   • Z:\  = Yore's WHOLE VFS root, browsable LIVE (like real Wine's Z: → the
-//     unix root). This drive is NEW — no shipped game depends on it — so live
+//   • Z:\  = the user's home folder at its VFS path (Z:\Home\…), browsable LIVE
+//     (like real Wine's Z: → the unix root). This drive is NEW — no shipped game depends on it — so live
 //     reads are safe here: on demand the adapter lists / stats / reads through
 //     the client and injects the results into the vendored Map, so that same
 //     fragile read path runs against real bytes. Writes persist through the

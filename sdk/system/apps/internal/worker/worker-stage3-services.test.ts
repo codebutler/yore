@@ -500,6 +500,7 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     },
     activateSaver: () => {},
     lockScreen: () => {},
+    allowSaver: () => Promise.resolve(true),
   });
 
   const handle = spawnAppWorker({

@@ -28,6 +28,10 @@ The main window lists the machines you have. From the toolbar you can:
   remove machines that use it — the download is simply offered again the
   next time one starts.
 
+A machine on the network can read and change the files in your home folder.
+The same is true of the programs on a disk image you start a machine from or
+put in it, so use disks from people you trust.
+
 Each machine lives as a folder under `/Home/Library/machines/vms/<id>/`
 (`vm.json`, optional `snapshot`, optional `disks/hda`). Deleting that
 folder in Filer is the same as Remove.

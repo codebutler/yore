@@ -1,4 +1,5 @@
 /** Attended Remote Desktop discovery and viewing over YoreNet. */
+import { shownName } from "../std/shown-name.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
@@ -859,7 +860,7 @@ export class RemoteDesktopDirectory {
     )
       return;
     this.#hosts.set(sender, {
-      name: hello.name,
+      name: shownName(hello.name),
       pubkey: hello.pubkey,
       peerId: hello.peerId,
       lastSeen: Date.now(),

@@ -28,6 +28,8 @@ import { onBrowserOffline, onVisibilityChange } from "../../sdk/system/lifecycle
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { askUnproven } from "../../sdk/net/peer-keys.ts";
+import { shownName } from "../../sdk/std/shown-name.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -65,8 +67,6 @@ import {
   beginAutoAway,
   endAutoAway,
   setMeetingAway,
-  findPeerByPubkey,
-  getRecord,
   getByPubkey,
   getRoster,
   isProxyPeerId,
@@ -81,7 +81,6 @@ import {
   senderCandidatesForPeer,
   resolveSignedSender,
   traceChatSignatureReject,
-  encryptForPeerAsMe,
   decryptFromPeerAsMe,
 } from "../../sdk/net/chat/protocol.ts";
 import { createImProof, storedChatSigvMatches } from "../../sdk/system/chat-proof.ts";
@@ -196,7 +195,16 @@ async function settleBuzzCleanup(
 }
 
 export function create() {
-  const store = createBuzzStore();
+  const store = createBuzzStore({
+    sendUnproven: (buddy) =>
+      askUnproven({
+        name: shownName(buddy.screenName) || "This user",
+        unproven: buddy.unproven,
+        risk: "Somebody else could read what you send. It is not sent until the computer has proven it, unless you send it now.",
+        yes: "Send Now",
+        parent: imWins.get(buddy.pubkey) ?? null,
+      }),
+  });
   let signedOn = false;
   let signingOff = false;
   let autoConnectAttempted = false;
@@ -517,7 +525,7 @@ export function create() {
   // IM window whose menu raised it) so the confirm is a sheet on THAT window.
   async function warnAction(pubkey: string, from: WinHandle | null): Promise<void> {
     const rec = getByPubkey(pubkey);
-    const name = rec?.screenName || "this user";
+    const name = shownName(rec?.screenName) || "this user";
     if (
       !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
         parent: from,
@@ -535,7 +543,7 @@ export function create() {
     const rec = getByPubkey(pubkey);
     if (
       !(await confirmDialog(
-        `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
+        `Block ${shownName(rec?.screenName) || "this user"}? Their messages will be hidden from your view.`,
         { parent: from, title: "Block", okLabel: "Block" },
       ))
     )
@@ -899,26 +907,12 @@ export function create() {
           okLabel: "Send",
         })) || null;
     }
-    const peerId = findPeerByPubkey(recipientPubkey);
-    if (!peerId) {
-      await alertDialog("Can't reach that user.", { parent: from });
-      return;
-    }
-    const rec = getByPubkey(recipientPubkey) || getRecord(peerId);
-    if (!rec?.ecdhPubkey) {
-      await alertDialog("That user is missing encryption key.", { parent: from });
-      return;
-    }
-    const id = currentIdentity();
-    if (!id) throw new TypeError("Cannot send a chat invitation without a current identity");
-    const inner = { roomSlug: slug, fromName: id.screenName, password, ts: Date.now() };
-    const envelope = await encryptForPeerAsMe(inner, rec.ecdhPubkey);
-    const sig = await signAsMe(envelope);
-    const actions = getLobbyActions();
-    if (!actions) return;
-    try {
-      await actions.sendInvite({ ...envelope, sig }, peerId);
-    } catch {}
+    const outcome = await store.inviteToRoom(recipientPubkey, { slug, password }).catch(() => null);
+    if (outcome === "sent" || outcome === "declined") return;
+    await alertDialog(
+      outcome === "no-key" ? "That user is missing encryption key." : "Can't reach that user.",
+      { parent: from },
+    );
   }
 
   // ── dialogs ──────────────────────────────────────────────────────────────
@@ -1185,7 +1179,10 @@ export function create() {
     );
     try {
       await actions.sendIm({ ...payload, sig, proof }, peerId);
-    } catch {}
+    } catch (error) {
+      // Not to a computer that has not proven to be theirs; nobody is asked.
+      console.debug("[buzz] away reply not sent:", error);
+    }
   }
 
   function wireLobbyHandlers(): void {
@@ -1345,13 +1342,14 @@ export function create() {
       lastInboundTs = Date.now();
     }
     const myPub = currentIdentity()?.pubkey;
-    const currentSet = new Set(roster.map((p) => p.pubkey).filter(Boolean));
-    for (const pk of currentSet) {
+    const proven = new Set(roster.filter((p) => p.proven).map((p) => p.pubkey));
+    // What waits for somebody goes out once their computer is proven to be theirs.
+    for (const pk of proven) {
       if (pk === myPub || onlineNow.has(pk)) continue;
       onlineNow.add(pk);
       store.flushPendingFor(pk).catch(() => {});
     }
-    for (const pk of onlineNow) if (!currentSet.has(pk)) onlineNow.delete(pk);
+    for (const pk of onlineNow) if (!proven.has(pk)) onlineNow.delete(pk);
   }
 
   // ── sign-on / off lifecycle ────────────────────────────────────────────────

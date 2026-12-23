@@ -1,0 +1,57 @@
+# Who is at the other end: peer proofs
+
+A YoreNet peer id is a name a peer gives itself, and a signed announcement says
+who wrote it, not who sent it. So before Yore treats a peer as the computer of a
+key, that peer proves the key on the connection itself
+(`sdk/system/yorenet/internal/peer-proof.ts`).
+
+- **The proof.** Each side sends a fresh random challenge. The answer signs, with
+  the identity key and under a tag of its own (`yore-peer-proof-v1`), the
+  namespace, the room, which end it is, the key, the challenge and the
+  fingerprints of both certificates of this connection. Every part has its length
+  before it (`proofText`). The certificates are never sent: each side reads them
+  from its own end (`sdk/platform/connection-prints.ts`).
+- **What it holds for.** One connection object, never a peer id. It ends when the
+  connection goes, is replaced, or is given a description with another
+  certificate, and whoever relies on it asks at each use (`keyOf`, `keys`), not
+  once.
+- **Where the fingerprints come from.** Every host reads the descriptions that are
+  in effect. Where the connection also says which certificate it was shown
+  (`RTCDtlsTransport.getRemoteCertificates`), that one has to be among them. The
+  native library (libdatachannel) does not say, but refuses a certificate that is
+  not the described one; there and in a browser without that call, a description
+  that changes later ends the proof.
+- **Time.** A computer has ten seconds (`PROOF_TIME_MS`). A challenge is good for
+  one answer; a late or second one is dropped.
+- **Tests** use `testing/fake-connections.ts`: rooms whose connections have
+  certificates and no WebRTC.
+
+`localStorage["yore.net.proofDebug"]="1"` logs each change of standing as
+`[peer-proof]`.
+
+## What a computer without a proof is
+
+| Standing | Shown as | Meaning |
+| --- | --- | --- |
+| `old` | Needs a newer Yore | It sent nothing of this protocol: its Yore is older |
+| `failed` | Unverified | It took part and did not prove the key, or its proof has ended |
+
+Both are treated the same: nothing is sent to it as that key's computer and
+nothing it sends counts as from it. It takes no computer's name, and is listed, if
+at all, with the start of the key it claims.
+
+## Who asks for one
+
+| Service | Uses the proof for |
+| --- | --- |
+| File sharing (`neighbors/internal/lobby.ts`) | The roster, so the names, folders and network addresses of neighbors; requests and answers |
+| Sites (`web/internal/rendezvous.ts`) | Which peer in a key's room is asked. A visitor proves nothing and stays unnamed |
+| Remote Shell (`shell-server/internal/lobby.ts`) | The list, both sides of an offer, and every frame of a session |
+| Remote Desktop (`sdk/net/remote-desktop/internal/lobby.ts`) | The list, a request, and the session's own room (`sdk/net/internal/room-proof.ts`) |
+
+What is open to everybody stays so: a shared folder can still be read by a computer
+that proved nothing.
+
+Folder sync, YoreLink, chat presence and Wire do not ask for a proof yet. A new
+service that acts on whose computer a peer is calls `installPeerProof` on its room,
+and gates on `keyOf` at the moment it acts.

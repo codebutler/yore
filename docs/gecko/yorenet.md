@@ -60,13 +60,17 @@ it in its own viewer or, as this build does, offers to save it.
   number, a key or a name of Yore's gets the start of the computer's key behind
   it, after a mark (`·`) that no announced name keeps. The first computer to
   announce a name keeps it until it has been gone for a day; another that wants it
-  gets the same ending. Names come from file sharing's signed announcements only.
+  gets the same ending. Names come only from computers that have proven their key in
+  file sharing's lobby ([peer proofs](../yorenet-peer-proof.md)); one that has not
+  is listed with the start of its key and leads nowhere.
 - **Sites:** the site lobby lists sites; its announcements are not signed. A site
-  has its computer's name there when file sharing's lobby has a signed announcement
-  of its key from a peer of the same id, and otherwise reads "Unverified" with the
-  start of its key, to which no name leads. A peer id is what the other side says,
-  so this is a label and no proof. Nothing is sent to a site because it is listed:
-  a page or a form goes to the key's own room, where the host signs for the key.
+  has its computer's name there when the peer of that id has proven the site's key
+  in file sharing's lobby, and otherwise reads "Unverified" with the start of its
+  key, to which no name leads. This is a label: nothing is sent to a site because
+  it is listed. A page or a form goes to the key's own room, to the peer there that
+  proves the key on its connection. When somebody there only says so, the page
+  tells the reader that the site's computer needs a newer Yore, or did not prove
+  that the site is its own.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a

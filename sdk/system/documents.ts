@@ -746,9 +746,13 @@ function installDocumentSession(win: DocWin) {
   const id = windowSystem(win).instanceKey();
   if (!id || documentSessions.has(win)) return;
   let gone = false;
+  const end = (session: FileSession | null) =>
+    session?.end().catch((e: unknown) => {
+      console.warn("[document] session did not end:", e);
+    });
   const opening = beginSessionById(String(id), { window: win }).then(
     (session) => {
-      if (gone) void session.end();
+      if (gone) void end(session);
       return gone ? null : session;
     },
     (e: unknown) => {
@@ -762,7 +766,7 @@ function installDocumentSession(win: DocWin) {
   documentSessions.set(win, opening);
   win.own(() => {
     gone = true;
-    void opening.then((session) => session?.end());
+    void opening.then(end);
   });
 }
 

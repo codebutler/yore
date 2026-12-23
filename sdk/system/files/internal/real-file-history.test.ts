@@ -743,6 +743,47 @@ test("a file that is worked on is not gone, whatever was found before", async ()
   start();
 });
 
+test("a session that ends as the program does keeps its last version", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const session = await fs.beginSession(path, { app: "text" });
+  await fs.writeText(path, "two", { session: session.id });
+  // The window closes, and nobody waits for that.
+  const ended = session.end();
+  await stop();
+  await ended;
+  start();
+  expect(await kept(path)).toEqual(["two", "one"]);
+  // (The saves before it are a session of their own, which has not ended.)
+  const reasons = (await fs.listSessions(path)).map(({ endReason }) => endReason ?? "none");
+  expect(reasons.sort()).toEqual(["close", "none"]);
+});
+
+test("a session ends whose window closes before it has begun", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const id = await idOf(path);
+  // (As a document window does.)
+  const ended = fs.beginSessionById(id, { app: "text" }).then((session) => session.end());
+  await stop();
+  await ended;
+  start();
+  // (The saves before it are a session of their own, which has not ended.)
+  const reasons = (await fs.listSessions(path)).map(({ endReason }) => endReason ?? "none");
+  expect(reasons.sort()).toEqual(["close", "none"]);
+});
+
+test("a session ends whose file is gone, or is one no versions are kept of now", async () => {
+  const [draft, grown] = [join(docs, "draft.txt"), join(docs, "grown.txt")];
+  for (const path of [draft, grown]) {
+    await fs.writeText(path, "one");
+    const session = await fs.beginSession(path, { app: "text" });
+    if (path === draft) await rm(path);
+    else await truncate(path, 65 * 1024 * 1024);
+    await session.end();
+  }
+});
+
 test("a clock that jumped a month ahead deletes nothing", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "one");

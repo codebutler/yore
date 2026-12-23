@@ -55,6 +55,7 @@ import { contentBlob } from "./record-content.ts";
 import type { VersionRow, WriteCtx } from "./file-records.ts";
 import { createFileSession, type FileSession } from "./file-session.ts";
 import {
+  beforeHistoryCloses,
   NOT_KEPT,
   realFileHistory,
   type FileMoment,
@@ -1400,7 +1401,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     });
   }
 
-  async function beginSessionById(id: string, opts?: SessionOptions): Promise<FileSession> {
+  const beginSessionById = (id: string, opts?: SessionOptions): Promise<FileSession> =>
+    beforeHistoryCloses(openSession(id, opts));
+
+  async function openSession(id: string, opts?: SessionOptions): Promise<FileSession> {
     const win = opts?.window ?? null;
     const { sid } = await withMoment(id, (file) =>
       historyHere().begin(file, {
@@ -1412,16 +1416,29 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return createFileSession(sid, id, {
       checkpoint: (options) => checkpointById(id, options),
       addParticipants: (people) => historyHere().addParticipants(sid, people),
-      async end() {
+      end() {
         if (win) windowSessions.end(win, id, sid);
-        if ((await resolvePath(id)) === null) await historyHere().end(id, sid, null);
-        else await withMoment(id, (file) => historyHere().end(id, sid, file));
+        return beforeHistoryCloses(endSession(id, sid));
       },
     });
   }
 
+  async function endSession(id: string, sid: string): Promise<void> {
+    try {
+      await withMoment(id, (file) => historyHere().end(id, sid, file));
+    } catch (error) {
+      // The file is gone (an empty draft goes with its window), or became one
+      // no versions are kept of. The session ends all the same.
+      const code = error instanceof Error && "code" in error ? error.code : null;
+      if (code !== "ENOENT" && code !== "ENOTSUP") throw error;
+      await historyHere().end(id, sid, null);
+    }
+  }
+
   function checkpointById(id: string, opts?: CheckpointOptions) {
-    return withMoment(id, (file) => historyHere().checkpoint(file, opts?.label ?? null));
+    return beforeHistoryCloses(
+      withMoment(id, (file) => historyHere().checkpoint(file, opts?.label ?? null)),
+    );
   }
 
   async function labelVersionById(id: string, vid: number, label: string) {

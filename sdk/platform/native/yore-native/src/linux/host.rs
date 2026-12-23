@@ -484,7 +484,7 @@ impl LinuxApp {
             SDL_EVENT_KEY_DOWN | SDL_EVENT_KEY_UP => {
                 let k = unsafe { e.key };
                 out.values[0] = if kind == SDL_EVENT_KEY_DOWN { 6.0 } else { 7.0 };
-                out.values[6] = f64::from(k.key);
+                out.values[6] = f64::from(typed_key(&k));
                 out.values[7] = f64::from(k.scancode);
                 out.values[8] = modifiers(k.mod_)?;
                 out.values[13] = k.raw as f64;
@@ -831,6 +831,22 @@ pub fn skia_context() -> Result<*mut c_void, String> {
 
 fn get_host(h: u32) -> Result<Rc<LinuxHost>, String> {
     unsafe { retained(yore_skia_host_get(h)) }
+}
+
+/// Whether a keycode is a character a key types, not a key's own number.
+fn is_character(key: SDL_Keycode) -> bool {
+    key > 0x20 && key != 0x7f && key <= 0x10_ffff
+}
+
+/// The key as a browser names it: the character it types with the Shift, Caps
+/// Lock and AltGr held (Shift+8 is "*"). SDL's events say it without them.
+fn typed_key(k: &SDL_KeyboardEvent) -> SDL_Keycode {
+    let held = k.mod_ & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS | SDL_KMOD_MODE);
+    if held == 0 || !is_character(k.key) {
+        return k.key;
+    }
+    let typed = unsafe { SDL_GetKeyFromScancode(k.scancode, held, false) };
+    if is_character(typed) { typed } else { k.key }
 }
 
 fn hint(name: &CStr, value: &CStr, priority: SDL_HintPriority) {

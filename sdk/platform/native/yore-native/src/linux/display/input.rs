@@ -163,20 +163,29 @@ impl Input {
         f64::from(out)
     }
 
-    /// The key's meaning without modifiers, as SDL numbers it.
-    fn keycode(&self, key: u32, scan: u32) -> u32 {
+    /// The character the key types with the Shift, Caps Lock and AltGr held
+    /// (Shift+8 is "*"); a level that types none (a dead key) is the key
+    /// without them.
+    fn character(&self, key: u32) -> Option<u32> {
         let code = xkb::Keycode::new(key + XKB_OFFSET);
+        let layout = self.state.key_get_layout(code);
+        let held = self.state.key_get_level(code, layout);
+        [held, 0].into_iter().find_map(|level| {
+            let symbol = self
+                .keymap
+                .key_get_syms_by_level(code, layout, level)
+                .first()?;
+            Some(xkb::keysym_to_utf32(*symbol)).filter(|typed| *typed > 0x20 && *typed != 0x7f)
+        })
+    }
+
+    /// The key as a browser names it, in SDL's numbers.
+    fn keycode(&self, key: u32, scan: u32) -> u32 {
         // A keypad's keys are themselves, whatever they type.
         let keypad = (84..=99).contains(&scan);
-        let typed = self
-            .keymap
-            .key_get_syms_by_level(code, self.state.key_get_layout(code), 0)
-            .first()
-            .map_or(0, |symbol| xkb::keysym_to_utf32(*symbol));
-        if !keypad && typed > 0x20 && typed != 0x7f {
-            return typed;
-        }
-        unsafe { SDL_GetKeyFromScancode(scan as _, 0, false) }
+        self.character(key)
+            .filter(|_| !keypad)
+            .unwrap_or_else(|| unsafe { SDL_GetKeyFromScancode(scan as _, 0, false) })
     }
 
     fn key_event(&self, key: u32, down: bool, repeat: bool, time: f64) -> Event {
@@ -456,5 +465,38 @@ impl Input {
             _ => {}
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The character of a key with these held, on a US keyboard.
+    fn character(held: &[u32], key: u32) -> Option<char> {
+        let mut input = Input::new().unwrap();
+        for key in held {
+            input
+                .state
+                .update_key((key + XKB_OFFSET).into(), xkb::KeyDirection::Down);
+        }
+        input.character(key).and_then(char::from_u32)
+    }
+
+    #[test]
+    fn a_key_is_named_by_what_it_types() {
+        const CTRL: u32 = 29;
+        const SHIFT: u32 = 42;
+        const CAPS: u32 = 58;
+        assert_eq!(character(&[], 9), Some('8'));
+        assert_eq!(character(&[SHIFT], 9), Some('*'));
+        assert_eq!(character(&[SHIFT], 13), Some('+'));
+        assert_eq!(character(&[], 30), Some('a'));
+        assert_eq!(character(&[SHIFT], 30), Some('A'));
+        assert_eq!(character(&[CAPS], 30), Some('A'));
+        assert_eq!(character(&[CTRL, SHIFT], 44), Some('Z'));
+        // Tab and Enter are the keys themselves.
+        assert_eq!(character(&[SHIFT], 15), None);
+        assert_eq!(character(&[SHIFT], 28), None);
     }
 }

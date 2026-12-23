@@ -87,6 +87,8 @@ pub const SDL_KMOD_LALT: SDL_Keymod = 0x0100;
 pub const SDL_KMOD_ALT: SDL_Keymod = 0x0300;
 pub const SDL_KMOD_LGUI: SDL_Keymod = 0x0400;
 pub const SDL_KMOD_GUI: SDL_Keymod = 0x0c00;
+pub const SDL_KMOD_CAPS: SDL_Keymod = 0x2000;
+pub const SDL_KMOD_MODE: SDL_Keymod = 0x4000;
 
 pub const SDL_EVENT_QUIT: u32 = 0x100;
 pub const SDL_EVENT_WINDOW_FIRST: u32 = 0x202;

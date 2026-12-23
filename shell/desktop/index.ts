@@ -328,7 +328,8 @@ function createDesktop(services: DesktopBackgroundServices) {
           { ...entry, id: entry.path, type: entry.type || "file" },
           {
             onOpen: () => openEntry(entry),
-            onRename: (onCommit) => desktop?.beginRename(entry.path, onCommit),
+            onRename: (onCommit) =>
+              desktop?.beginRename(entry.path, onCommit, entry.type === "folder"),
           },
         ),
       persistPosition: ({ x, y }: IconPos) =>

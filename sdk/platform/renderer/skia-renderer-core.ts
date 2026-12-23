@@ -173,6 +173,7 @@ import {
 } from "./layout-contract.ts";
 import {
   EngineSceneLayout,
+  inFlow,
   type LaidOutNode,
   type SceneLayoutEnvironment,
 } from "./scene-layout-core.ts";
@@ -7451,7 +7452,7 @@ export class SkiaTree {
     // container, but the other axis may still need to visit its children.
     // `plain`: no box from the container down to this one's parent has a
     // transform.
-    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean) => {
+    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean, padded: boolean) => {
       // Paint may use the prior shown layout while the worker places newly
       // attached children; command reads instead demand their current boxes.
       if (skipPending && !this.layout.has(childId)) return;
@@ -7466,15 +7467,16 @@ export class SkiaTree {
       const bounds = untransformed
         ? child.rect
         : this.#projectRect(child.rect, childId, id, true, true);
-      if (x) right = Math.max(right, bounds.right + paddingRight);
-      if (y) bottom = Math.max(bottom, bounds.bottom + paddingBottom);
+      const flows = padded && inFlow(child);
+      if (x) right = Math.max(right, bounds.right + (flows ? paddingRight : 0));
+      if (y) bottom = Math.max(bottom, bounds.bottom + (flows ? paddingBottom : 0));
       const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
       const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
       if (childX || childY)
         for (const descendant of this.scene.get(childId).children)
-          visit(descendant, childX, childY, untransformed);
+          visit(descendant, childX, childY, untransformed, flows);
     };
-    for (const child of this.scene.get(id).children) visit(child, true, true, true);
+    for (const child of this.scene.get(id).children) visit(child, true, true, true, true);
     return {
       left,
       top,

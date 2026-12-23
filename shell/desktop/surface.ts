@@ -586,9 +586,14 @@ export function desktopIconSurface(
     hasFocus: () => hasFocus,
     handleKey,
     dispose,
-    beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {
+    beginRename: (
+      id: string,
+      onCommit: (value: string) => void | Promise<void>,
+      folder: boolean,
+    ) => {
       const label = views.get(id)?.label;
-      if (label && !disposed) void commitIconGridLabelRename(label, onCommit, label.rect().width);
+      if (label && !disposed)
+        void commitIconGridLabelRename(label, onCommit, { width: label.rect().width, folder });
     },
     install() {
       if (disposed || installed) return () => {};

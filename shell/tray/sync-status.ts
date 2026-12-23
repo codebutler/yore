@@ -18,6 +18,7 @@ import { dispatchUrl } from "../../sdk/system/urls.ts";
 import { Filer } from "../../sdk/system/scripting/clients.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { Box, Button, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
@@ -152,7 +153,7 @@ export function renderSyncStatusBody(
             : "Waiting for peers…";
 
       const metaParts: string[] = [];
-      if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
+      if (s.lastSyncAt) metaParts.push(`Last sync: ${dateTimeText(s.lastSyncAt)}`);
       if ((s.ignoreRuleCount ?? 0) > 0) {
         const count = s.ignoreRuleCount ?? 0;
         metaParts.push(`.syncignore: ${String(count)} rule${count === 1 ? "" : "s"}`);

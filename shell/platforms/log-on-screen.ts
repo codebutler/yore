@@ -25,6 +25,8 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { now } from "../../sdk/std/time.ts";
 import { curtainBackdrop } from "../boot-curtain.ts";
+import { formatLocale } from "../../sdk/platform/format-locale.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 const LABEL_WIDTH = 96;
 
@@ -69,16 +71,14 @@ function banner(time: ReadSignal<Date>): Widget {
           written()
             .textAlign("right")
             .children([
-              big().bindText(
-                computed(() =>
-                  time.get().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-                ),
-              ),
+              big().bindText(computed(() => timeText(time.get().getTime()))),
               small().bindText(
                 computed(() =>
-                  time
-                    .get()
-                    .toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }),
+                  time.get().toLocaleDateString(formatLocale(), {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                  }),
                 ),
               ),
             ]),

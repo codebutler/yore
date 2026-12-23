@@ -2534,6 +2534,7 @@ windows:
           })
           _stops.add(Signal.effect {
             timeline.value
+            TwelveHours.value
             Signal.untrack {
               hours.refresh()
               allDayStrip.refresh()
@@ -5197,6 +5198,12 @@ modules:
       import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor, EventForm
       import "std/color" for Color
       import "std/font" for Font
+      import "std/signal" for Signal
+      import "system/time-format" for TimeFormat
+
+      // Whether the user's clocks have twelve hours, followed as they choose.
+      var TwelveHours = Signal.new(TimeFormat.usesTwelveHours())
+      TimeFormat.onHoursChange { TwelveHours.set(TimeFormat.usesTwelveHours()) }
 
       // How an editor window is opened: an event (its id, the occurrence
       // opened and its times) or a new one on a day.
@@ -5406,6 +5413,7 @@ modules:
         }
 
         static hourLabel(h as Num) as String {
+          if (!TwelveHours.value) return "%(h):00"
           if (h == 0) return "12 AM"
           if (h == 12) return "12 PM"
           return h < 12 ? "%(h) AM" : "%(h - 12) PM"

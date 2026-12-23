@@ -80,6 +80,7 @@ import {
 } from "../../sdk/net/remote-desktop-host.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
 import { folder } from "../../sdk/system/files.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 // One row of a removable list (a shared folder, a blocked requester): its
 // glyph, its label, and a ghost × that removes it.
@@ -702,11 +703,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       appleTalk.set(next);
     }),
   );
-  const macsLine = computed(() =>
-    appleTalkMacsLine(appleTalk.get(), (ms) =>
-      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    ),
-  );
+  const macsLine = computed(() => appleTalkMacsLine(appleTalk.get(), timeText));
   const appleTalkRow = new Box()
     .flexNone()
     .flexRow()
@@ -733,11 +730,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       smb.set(next);
     }),
   );
-  const smbConnsLine = computed(() =>
-    smbClientsLine(smb.get(), (ms) =>
-      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    ),
-  );
+  const smbConnsLine = computed(() => smbClientsLine(smb.get(), timeText));
   const smbRow = new Box()
     .flexNone()
     .flexRow()

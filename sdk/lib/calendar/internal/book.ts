@@ -46,6 +46,7 @@ import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meet
 import type { CalendarEventRecord } from "./store.ts";
 import { addDays, startOfDay, toDateInput, toTimeInput } from "./date.ts";
 import { agenda, monthWeeks, timeline } from "./views.ts";
+import { dateTimeText, timeText } from "../../../system/time-format.ts";
 
 /** Which events the views show: the calendars not hidden, the categories shown. */
 export interface CalendarFilter {
@@ -67,16 +68,12 @@ export function bookFor(core: CalendarCore, signal?: AbortSignal, program?: Prog
   return makeBook(core, signal, program);
 }
 
-function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
 function infoOf(
   folder: CoreFolder,
   published: { path: string; shared: boolean } | null,
 ): CalendarInfo {
   const sub = folder.subscription;
-  const asOf = sub ? new Date(sub.fetchedAt).toLocaleString() : "";
+  const asOf = sub ? dateTimeText(sub.fetchedAt) : "";
   const kind: CalendarInfo["kind"] =
     folder.id === "mine"
       ? "mine"
@@ -211,7 +208,7 @@ export class CalendarBook {
       readOnly,
       readOnlyNote:
         readOnly && sub
-          ? `${home.name} · subscribed from ${sub.host} · as of ${new Date(sub.fetchedAt).toLocaleString()}`
+          ? `${home.name} · subscribed from ${sub.host} · as of ${dateTimeText(sub.fetchedAt)}`
           : "",
       organizer: attendeeCopy ? `Organized by ${event.organizerName || "(unknown)"}` : "",
       conflict: !!event?.conflict,
@@ -435,9 +432,9 @@ export class CalendarBook {
       out.push({
         path: version.path,
         title: version.event.title || "(untitled)",
-        when: new Date(version.event.dtStart).toLocaleString(),
+        when: dateTimeText(version.event.dtStart),
         detail: [version.event.location ?? "", firstNote].filter(Boolean).join("\n"),
-        saved: `Saved ${when.toLocaleString()} · ${name ? "Saved version" : "Original file"}`,
+        saved: `Saved ${dateTimeText(when.getTime())} · ${name ? "Saved version" : "Original file"}`,
       });
     }
     return out;
@@ -676,7 +673,7 @@ export class CalendarBook {
         online: false,
         state:
           answer?.status === "cached"
-            ? `as of ${clock(answer.fetchedAt ?? 0)}`
+            ? `as of ${timeText(answer.fetchedAt ?? 0)}`
             : answer?.status === "refused"
               ? "Doesn't share with you"
               : answer?.status === "no-answer"
@@ -736,7 +733,7 @@ export class CalendarBook {
       end: at + duration,
       message: busy.length
         ? `${busy.map((l) => l.name).join(", ")} ${busy.length === 1 ? "is" : "are"} busy then`
-        : `Selected ${clock(at)}`,
+        : `Selected ${timeText(at)}`,
     };
   }
 
@@ -761,7 +758,7 @@ export class CalendarBook {
     const next = nextCommonFree(blocks, from, duration);
     if (next === null)
       return { start: 0, end: 0, message: "No common free time in the next 14 days" };
-    return { start: next, end: next + duration, message: `Everyone is free at ${clock(next)}` };
+    return { start: next, end: next + duration, message: `Everyone is free at ${timeText(next)}` };
   }
 
   /** Adds an event to My Calendar (the `addEvent` verb) and returns its id. */

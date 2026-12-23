@@ -58,6 +58,7 @@ import {
   type FindEntry,
   type NavController,
 } from "./store.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -317,7 +318,7 @@ export async function openFiler(
         ? [["Size", sizeLabel(entry.size)] as [string, string]]
         : []),
       ...(typeof entry.modifiedAt === "number"
-        ? [["Modified", new Date(entry.modifiedAt).toLocaleString()] as [string, string]]
+        ? [["Modified", dateTimeText(entry.modifiedAt)] as [string, string]]
         : []),
     ];
     preview.replaceChildren([

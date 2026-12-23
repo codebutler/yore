@@ -34,6 +34,7 @@ function session(
     `#!/bin/sh
 echo >> "${runs}"
 echo "$XKB_DEFAULT_LAYOUT/$XKB_DEFAULT_VARIANT" > "${home}/keyboard"
+echo "$LANG/$LC_TIME/$LC_NUMERIC" > "${home}/language"
 set -- ${statuses.join(" ")}
 n=$(($(wc -l < "${runs}")))
 # One that is started without end is a failure of this test's.
@@ -75,6 +76,7 @@ exit "$1"
     status,
     stdout,
     keyboard: readFileSync(join(home, "keyboard"), "utf8").trim(),
+    language: readFileSync(join(home, "language"), "utf8").trim(),
   };
 }
 
@@ -108,6 +110,22 @@ test("it types as the text console does, where nothing else says how", () => {
   expect(typed("KEYMAP=sg\n")).toBe("us,ru/,phonetic");
   writeFileSync(YORE_KEYBOARD, "# nothing\n");
   expect(typed("KEYMAP=sg\n")).toBe("ch/de_nodeadkeys");
+});
+
+test("it speaks the language of the computer now, not of when the login screen started", () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-locale-"));
+  made.push(folder);
+  const YORE_LOCALE = join(folder, "locale.conf");
+  const spoken = (says: string, own: Readonly<Record<string, string>> = {}) => {
+    writeFileSync(YORE_LOCALE, says);
+    const before = { LANG: "en_US.UTF-8", LC_NUMERIC: "en_US.UTF-8" };
+    return session([END_STATUS.logoff], { ...before, YORE_LOCALE, ...own }).language;
+  };
+  expect(spoken('LANG=de_DE.UTF-8\nLC_TIME="ca_ES.UTF-8@valencia"\n')).toBe(
+    "de_DE.UTF-8/ca_ES.UTF-8@valencia/",
+  );
+  expect(spoken("LANG=de_DE.UTF-8; reboot\n")).toBe("en_US.UTF-8//en_US.UTF-8");
+  expect(spoken("LANG=de_DE.UTF-8\n", { GDM_LANG: "x" })).toBe("en_US.UTF-8//en_US.UTF-8");
 });
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {

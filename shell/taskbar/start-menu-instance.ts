@@ -58,6 +58,9 @@ export interface StartMenuItem {
   openOnClick?: boolean;
   activate?: () => unknown;
   vfsEntry?: FileEntry;
+  /** The program it starts, where it is no file: its own menu rows are asked of
+   *  the program. */
+  appId?: string;
 }
 interface AppInfo {
   label?: string;
@@ -859,14 +862,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
     // The app's own right-click verbs (manifest `contextItems`) follow the shortcuts.
-    const appItems = appContextItems(pinEntry?.appId);
-    if (pinEntry && (target || appItems.length))
+    const appItems = appContextItems(pinEntry?.appId ?? item.appId);
+    if ((pinEntry && target) || appItems.length)
       row.onRightClick((event) => {
         ownAction((environment) => {
           return (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
             if (disposed || environment.disposed) return;
             const menu = new Menu();
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(
                   () => {
@@ -885,7 +888,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
                   },
                 ),
               );
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu("Add to desktop").onClick(() => {
                   return addToDesktop(pinEntry);

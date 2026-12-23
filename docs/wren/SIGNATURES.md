@@ -10207,6 +10207,18 @@ The size of a frame: its painter's, in pixels.
 - `width` — `width as Num`. How wide.
 - `height` — `height as Num`. How tall.
 
+## TimeFormat (service, import "system/time-format")
+
+How the user reads the time: with twelve hours or with twenty-four.
+
+- `static hourChoice()` → `system/time-format.TimeFormat.hourChoice` — `hourChoice() as "auto" or "12" or "24"`. What the user chose: "12", "24", or "auto" for what their language has.
+- `static setHourChoice(_)` → `system/time-format.TimeFormat.setHourChoice` — `setHourChoice(choice as "auto" or "12" or "24")`. Chooses the clock's hours for every program.
+- `static usesTwelveHours()` → `system/time-format.TimeFormat.usesTwelveHours` — `usesTwelveHours() as Bool`. Whether times are written with twelve hours, and AM or PM.
+- `static timeText(_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static timeText(_,_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num, options as TimeTextOptions) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static dateTimeText(_)` → `system/time-format.TimeFormat.dateTimeText` — `dateTimeText(ms as Num) as String`. The day and the time of a moment (milliseconds since 1970), as the user's language writes them.
+- `static onHoursChange(_)` → `system/time-format.TimeFormat.onHoursChange` — `onHoursChange(handler as Fn())`. Calls handler each time the user chooses other hours.
+
 ## Tray (service, import "system/tray")
 
 Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.

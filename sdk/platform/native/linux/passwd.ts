@@ -1,6 +1,6 @@
-// The people of this computer a login screen can offer, from wherever it
-// keeps its users (`getent`). Where it cannot list them (a company's
-// directory) a name can still be typed.
+// The people of this computer, as a login screen and the Users panel offer them,
+// from wherever it keeps its users (`getent`). A login screen that cannot list
+// them (a company's directory) still takes a typed name.
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 

@@ -299,6 +299,39 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindSystemClockHost",
+    module: "sdk/platform/system-clock.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputerUsersHost",
+    module: "sdk/platform/computer-users.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindSystemLocaleHost",
+    module: "sdk/platform/system-locale.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBatteryHost",
     module: "sdk/platform/battery.ts",
     owner: {

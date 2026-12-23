@@ -39,6 +39,7 @@ import { dirname, join } from "node:path";
 import { createNativeServiceStorage } from "../../../scripts/native/profile-records.ts";
 import { providePickerBrowseView } from "../../../sdk/system/dialog/internal/file-picker-browse.ts";
 import { yoreFilePanelHost } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { useComputerFormats } from "../../../sdk/platform/native/linux/formats.ts";
 import { useComputerCalendar } from "../../../sdk/std/internal/calendar.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
@@ -330,6 +331,7 @@ export function bindLinuxAppSeams(options: {
   const yoreNet = linuxYoreNetService(sessionBus);
   const releases = [
     useComputerCalendar(),
+    useComputerFormats(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),
     showStatusIcons(sessionBusAddress, options.app.id),
     () => {

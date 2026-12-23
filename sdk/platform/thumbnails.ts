@@ -20,18 +20,48 @@ import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 /** What a thumbnail is drawn from. */
 export type ThumbnailSource =
   /** An image file's bytes (any format the host decodes). */
-  | { readonly kind: "image"; readonly bytes: Blob }
+  | {
+      readonly kind: "image";
+      readonly bytes: Blob;
+      /** It is a thumbnail already, made elsewhere: scaled, with no frame added. */
+      readonly finished?: boolean;
+    }
   /** A movie file's bytes: one frame, a little way in. */
   | { readonly kind: "video"; readonly bytes: Blob }
   /** A page already drawn (a PDF's first page), shown as paper. */
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
-  /** A text document's opening lines, shown greeked on paper. */
-  | { readonly kind: "text"; readonly lines: readonly string[] };
+  /** The start of a text, or of a Page document, whose opening lines are
+   *  shown greeked on paper. It may be cut off anywhere. */
+  | { readonly kind: "text"; readonly bytes: Blob; readonly page?: boolean };
+
+/** How long one drawing may take. A file can be made to take for ever. */
+export const DRAWING_LIMIT_MS = 15_000;
+
+/** A drawing was ended because it took too long. It would again. */
+export class DrawingOverrun extends Error {
+  constructor() {
+    super("The drawing took too long and was ended");
+    this.name = "DrawingOverrun";
+  }
+}
+
+export interface RenderOptions {
+  /** The file may be made to do harm (somebody else left it here, or wants to
+   *  see it). A picture is unpacked only once its whole structure says how
+   *  large it is: PNG, JPEG, GIF and WebP, no other kind. And it is drawn in
+   *  a line of its own, so that the user's own files never wait for it. */
+  readonly untrusted?: boolean;
+}
 
 export interface ThumbnailEngine {
   /** The thumbnail of `source` in a `size`×`size` device-pixel square, or
-   *  null when the content cannot be decoded. */
-  render(source: ThumbnailSource, size: number): Promise<CanvasPixels | null>;
+   *  null when the content cannot be decoded. One that takes longer than
+   *  DRAWING_LIMIT_MS is ended, and fails with a DrawingOverrun. */
+  render(
+    source: ThumbnailSource,
+    size: number,
+    options?: RenderOptions,
+  ): Promise<CanvasPixels | null>;
 }
 
 let bound: ThumbnailEngine | null = null;

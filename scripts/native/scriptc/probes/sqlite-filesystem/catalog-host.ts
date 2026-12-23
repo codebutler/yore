@@ -21,6 +21,9 @@ export function createCatalogProbe(rootDirectory: string, host: SqliteFileHost) 
           throw new Error("unavailable: site-file reads in the standalone catalog probe");
         });
       },
+      siteFileUrl() {
+        throw new Error("unavailable: site-file reads in the standalone catalog probe");
+      },
       createReadUrl() {
         throw new Error("unavailable: URL leases in the standalone catalog probe");
       },

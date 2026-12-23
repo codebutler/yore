@@ -338,6 +338,9 @@ they saved with what was typed.
   in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
 - `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
 - A panel torn out of a docked group misses the edge it had hidden.
+- Small pictures of files between neighbors: `yore-netd` shares the files and draws
+  nothing, so it says it has none, and the neighbors' folders here are files like
+  any other, which cannot ask for one.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not
   relative to one another.
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on

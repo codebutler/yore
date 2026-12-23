@@ -77,6 +77,7 @@ function recordedOps(root: string, home: string) {
     stat: at(ops.stat.bind(ops)),
     list: at(ops.list.bind(ops)),
     read: at(ops.read.bind(ops)),
+    readAt: at(ops.readAt.bind(ops)),
     write: at(ops.write.bind(ops)),
     append: at(ops.append.bind(ops)),
     mkdir: at(ops.mkdir.bind(ops)),

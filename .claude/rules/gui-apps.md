@@ -188,6 +188,9 @@ unwound into stores — the audit that closed it is the reference for what
   when it scrolls itself; anything else realizes every row as before.
   `localStorage["yore.toolkit.windowDebug"]="1"` logs each window
   (`[toolkit-window]`).
+- What a row must ask for (a picture, a file's type) waits until it shows:
+  `observeVisibility(list, 0, onShow, onHide)` on the widget that needs it.
+  A table or a list below its windowing size has every row from the start.
 
 ## Commands, the title palette and toolbars
 

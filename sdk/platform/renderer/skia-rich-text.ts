@@ -70,6 +70,7 @@ import { EditorClicks } from "./click-sequence.ts";
 import { editorPrimaryModifier, type EditorKeyboardPlatform } from "./editor-key.ts";
 import type { RichEditingInput } from "./rich-editing-contract.ts";
 import { richEditorKeyCommand, richEditorNavigation } from "./rich-editor-key.ts";
+import { MAX_PICTURE_PIXELS } from "./picture-limit.ts";
 import { richInputSample } from "./rich-text-input-type.ts";
 import {
   richGestureSelection,
@@ -108,9 +109,6 @@ type RichTextEvent = Extract<
       | "rich-text-context-menu";
   }
 >;
-
-/** The most pixels a picture may decode to (50 megapixels: a large photo). */
-const MAX_PICTURE_PIXELS = 50_000_000;
 
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;

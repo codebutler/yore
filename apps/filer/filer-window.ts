@@ -23,11 +23,13 @@ import {
   openQuickLook,
   closeQuickLook,
   isQuickLookOpen,
+  openingFromElsewhere,
 } from "../../shell/file-manager/quick-look.ts";
 import {
   glyphForEntry,
   glyphForPath,
   upgradeGlyphSpecWhenDetected,
+  type GlyphSpec,
 } from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
 import { PathField } from "../../sdk/system/files/path-field.ts";
@@ -213,6 +215,7 @@ export async function openFiler(
   let pathField: PathField | null = null;
   let presented: FolderTab | null = null;
   let previewToken = 0;
+  let previewIcons = new AbortController();
   let switching = false;
   const tabs = signal<readonly FolderTab[]>([]);
   const active = signal<string | null>(null);
@@ -234,6 +237,9 @@ export async function openFiler(
 
   async function refreshPreview(tab: FolderTab): Promise<void> {
     const token = ++previewToken;
+    previewIcons.abort();
+    previewIcons = new AbortController();
+    const { signal } = previewIcons;
     if (tab !== current()) return;
     const paths = [...tab.selectedPaths];
     if (!paths.length) {
@@ -246,28 +252,44 @@ export async function openFiler(
     }
     const selectedPath = paths[0];
     if (selectedPath === undefined) throw new Error("Filer selection has no path");
-    const entry = await vfsStat(selectedPath).catch(() => null);
+    // A file that is there but cannot be read (too large for a neighbor to
+    // send) still has what its folder says of it.
+    const read = await vfsStat(selectedPath).catch(() => undefined);
+    const entry = read === undefined ? tab.folderView?.getEntry(selectedPath) : read;
     if (token !== previewToken || !live() || tab !== current()) return;
     if (!entry) {
       previewMessage("This item is no longer available.");
       return;
     }
     const glyph = glyphForEntry(entry) ?? "px-file";
-    const previewIcon = new Icon(glyph, { box: 64, icon: 48 }).w(64).h(64);
+    const pictured = entry.type === "image" || String(entry.mime).startsWith("image/");
+    const box = pictured ? 128 : 64;
+    const previewIcon = new Icon(glyph, { box, icon: 48 }).w(box).h(box);
+    const iconRow = new Box().flexRow().justify("center").child(previewIcon);
+    const showIcon = () => {
+      const apply = (spec: GlyphSpec) => {
+        if (!signal.aborted && live() && tab === current()) previewIcon.spec(spec);
+      };
+      if (pictured) tab.folderView?.upgradeGlyph(entry, box, apply, signal);
+      else upgradeGlyphSpecWhenDetected(entry, apply);
+    };
     const picture =
-      entry.type === "image" || entry.mime?.startsWith("image/")
+      pictured && read
         ? new Image()
             .file(selectedPath)
             .alt(entry.name ?? "Image preview")
             .fit("contain")
             .wFull()
             .h(150)
+            .onError(() => {
+              // Not a picture this computer can show: its icon instead.
+              picture?.hidden();
+              iconRow.hidden(false);
+              showIcon();
+            })
         : null;
-    if (!picture) {
-      upgradeGlyphSpecWhenDetected(entry, (spec) => {
-        if (token === previewToken && live() && tab === current()) previewIcon.spec(spec);
-      });
-    }
+    if (picture) iconRow.hidden();
+    else showIcon();
     const excerpt =
       typeof entry.body === "string" && entry.type === "note"
         ? entry.body.slice(0, 600)
@@ -277,6 +299,16 @@ export async function openFiler(
               richTextDocumentPolicy(() => false),
             )
           : null;
+    const words = new Text(excerpt ?? "").size(13).wordBreak("break-all").hidden(!excerpt);
+    // One on another computer says how it begins once that is here.
+    if (typeof entry.body !== "string")
+      void openingFromElsewhere(entry).then(
+        (opening) => {
+          if (opening && !signal.aborted && live() && tab === current())
+            words.text(opening.slice(0, 600)).hidden(false);
+        },
+        () => {}, // it is not there to be asked: no words
+      );
     const rows: [string, string][] = [
       ["Kind", entry.type ?? "File"],
       ["Location", entry.path ?? selectedPath],
@@ -288,9 +320,10 @@ export async function openFiler(
         : []),
     ];
     preview.replaceChildren([
-      picture ?? new Box().flexRow().justify("center").child(previewIcon),
+      ...(picture ? [picture] : []),
+      iconRow,
       new Text(entry.name ?? pathLabel(selectedPath)).weight(600).wordBreak("break-all"),
-      ...(excerpt ? [new Text(excerpt).size(13).wordBreak("break-all")] : []),
+      words,
       ...rows.map(([label, value]) =>
         new Box()
           .flexCol()

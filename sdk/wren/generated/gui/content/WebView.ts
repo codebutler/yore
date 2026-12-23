@@ -47,7 +47,7 @@ export const WebView = defineClass("WebView", {
       t.handle(Notice),
       "For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.",
       {
-        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Column.new(page.pictureBar(), page)\npage.document("<img src=\'https://example.com/map.png\'>")\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.document("<img src=\'https://example.com/map.png\'>")\n```',
       },
     ),
     documentFrom: method(
@@ -57,7 +57,7 @@ export const WebView = defineClass("WebView", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/toolkit" for Column\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Column.new(page.pictureBar(), page)\npage.documentFrom("ada", "Ada").document("<img src=\'https://example.com/map.png\'>")\n```',
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.documentFrom("ada", "Ada").document("<img src=\'https://example.com/map.png\'>")\n```',
       },
     ),
     source: method(

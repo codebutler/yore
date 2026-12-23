@@ -113,6 +113,14 @@ await mock.module("../../files.ts", () => ({
       vfsFiles.delete(path);
       vfsFolders.delete(path);
     }),
+  /** @param {string} from @param {string} to */
+  rename: (from, to) =>
+    fixturePromise(() => {
+      const moved = vfsFiles.get(from);
+      if (!moved) throw new Error(`ENOENT: ${from}`);
+      vfsFiles.delete(from);
+      vfsFiles.set(to, moved);
+    }),
   /** @param {string} path */
   remove: (path) =>
     fixturePromise(() => {

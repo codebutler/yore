@@ -147,10 +147,10 @@ export class WebView extends Widget {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Column
+   * import "gui/toolkit" for Box
    * import "gui/content" for WebView
    * var page = WebView.new().sandbox({})
-   * var pane = Column.new(page.pictureBar(), page)
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
    * page.document("<img src='https://example.com/map.png'>")
    * ```
    */
@@ -170,10 +170,10 @@ export class WebView extends Widget {
    *
    * @example
    * ```wren
-   * import "gui/toolkit" for Column
+   * import "gui/toolkit" for Box
    * import "gui/content" for WebView
    * var page = WebView.new().sandbox({})
-   * var pane = Column.new(page.pictureBar(), page)
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
    * page.documentFrom("ada", "Ada").document("<img src='https://example.com/map.png'>")
    * ```
    */

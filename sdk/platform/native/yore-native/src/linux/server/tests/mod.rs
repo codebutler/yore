@@ -1,8 +1,10 @@
 //! What no client may do to the desktop, and what a client's menu may not do
 //! to the user: each said by a client over the wire (`wire.rs`).
 
+mod apart;
 mod keys;
 mod wire;
+mod zones;
 
 use std::fs::File;
 use std::io::Write;
@@ -152,6 +154,25 @@ fn what_a_text_field_says_that_nobody_knows_is_left_out() {
     assert!(wire.is_answered(&mut server));
     assert_eq!(wire.refused(), None);
     method.talk(&mut server);
+    // Text no key makes is written there: commit_string, then done.
+    let before = program.wire.count(field, 5);
+    assert!(server.state.write_text("é"));
+    program.wire.talk(&mut server);
+    assert_eq!(program.wire.count(field, 3), 1);
+    assert_eq!(program.wire.count(field, 5), before + 1);
+    // Whatever somebody sends, the program's connection goes on.
+    assert!(!server.state.write_text("\0\u{1b}"));
+    assert!(server.state.write_text(&"a\0\u{20ac}".repeat(50_000)));
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(program.wire.refused(), None);
+    assert_eq!(program.wire.count(field, 3), 6);
+    assert_eq!(program.wire.count(field, 5), before + 6);
+    // Another keyboard's letter is written where the key here types another,
+    // and not where it is the same: evdev 16 is Q.
+    assert!(!server.state.write_key(16, "q"));
+    assert!(server.state.write_key(16, "a"));
+    assert!(program.wire.is_answered(&mut server));
+    assert_eq!(program.wire.count(field, 3), 7);
     // The rest of it reached the input method.
     assert_eq!(
         (method.count(instance, 0), method.count(instance, 2)),

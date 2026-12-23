@@ -114,6 +114,7 @@ export const TOOLS = [
   "scripts/poc/wren-gen.poc.ts",
   "scripts/poc/wrench-scene-bench.poc.mjs",
   "scripts/test-preload.js",
+  "shell/platforms/linux-netd/page-worker.ts",
 ];
 
 const SEAM_DIRS = ["sdk/platform", "sdk/system"];
@@ -286,6 +287,8 @@ export function checkSeams({ root, seams, excluded, tools }) {
   /** @type {Map<string, Set<string>>} seam → host files that call it */
   const boundBy = new Map();
   for (const file of hostFiles) {
+    // A worker entry beside a root binds what its own realm has.
+    if (tools.includes(file)) continue;
     const calls = findSeamCalls(read(file), all);
     for (const call of calls) {
       const where = `${file}:${String(call.line)}`;

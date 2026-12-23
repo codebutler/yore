@@ -11,9 +11,10 @@ import {
 } from "../../identity/internal/keys.ts";
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
+import { syncRoot } from "./folders.ts";
 import { basename } from "./paths.ts";
-import { JOINED_SHARE_NAME, newShareRoot, requireOwnRoot } from "../roots.ts";
-import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
+import { newShareRoot, requireOwnRoot } from "../roots.ts";
+import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
   loadShare,
@@ -59,11 +60,8 @@ function inTurn<T>(make: () => Promise<T>): Promise<T> {
 /** The folder of a new share, made: `given`, or one of its own for `name`. */
 async function claimRoot(name: string, given: string | undefined): Promise<string> {
   const roots = (await listShares()).map((share) => share.localRoot);
-  if (given) requireOwnRoot(given, roots);
-  const localRoot = given || (await newShareRoot(name, roots));
-  if (!folderPolicyForPath(localRoot).sync) {
-    throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
-  }
+  const localRoot = syncRoot(given || (await newShareRoot(name, roots)));
+  if (given) requireOwnRoot(localRoot, roots);
   await ensureLocalRoot(localRoot, name);
   return localRoot;
 }
@@ -138,7 +136,7 @@ export async function joinShare(opts: {
     for (const s of await listShares()) {
       if (s.roomId === roomId) return { rec: s, joined: false };
     }
-    const localRoot = await claimRoot(name || JOINED_SHARE_NAME, opts.localRoot);
+    const localRoot = await claimRoot(name || DEFAULT_SHARE_NAME, opts.localRoot);
     const made: ShareRecord = {
       id: newShareId(),
       // Two that say no name are told apart by their folders'.
@@ -193,6 +191,25 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   refreshEnabled().catch((error: unknown) => {
     console.error("[sync] status refresh failed", error);
   });
+}
+
+/** Goes on with a share in `localRoot`, where its folder was moved. */
+export async function moveShare(shareId: string, localRoot: string): Promise<void> {
+  await inTurn(async () => {
+    const all = await listShares();
+    if (!all.some((share) => share.id === shareId)) return;
+    requireOwnRoot(
+      localRoot,
+      all.flatMap((share) => (share.id === shareId ? [] : [share.localRoot])),
+    );
+    if (!folderPolicyForPath(localRoot).sync)
+      throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
+    // What it noted last is stored as it ends.
+    await engine.stopSession(shareId);
+    const rec = await loadShare(shareId);
+    if (rec) await saveShare({ ...rec, localRoot });
+  });
+  await engine.reloadShare(shareId);
 }
 
 export async function setShareOfflineRelay(shareId: string, enabled: boolean): Promise<void> {

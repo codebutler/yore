@@ -69,7 +69,7 @@ export function openDialog({
   signal = null,
   modal = true,
   agree = [],
-  defaultButton = true,
+  defaultButton = "ok",
 }: {
   title?: string;
   message?: string;
@@ -90,9 +90,9 @@ export function openDialog({
   modal?: boolean;
   /** The buttons that agree, by label (see CustomDialogOptions). */
   agree?: readonly string[];
-  /** False: no button answers Enter, has the focus or looks chosen when the
-   *  dialog opens, for a question whose OK gives something away. */
-  defaultButton?: boolean;
+  /** The button Enter presses, which has the focus and looks chosen when the
+   *  dialog opens. "none" for a question whose OK gives something away. */
+  defaultButton?: "ok" | "cancel" | "none";
 }) {
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
@@ -206,8 +206,8 @@ export function openDialog({
         }
 
         const okBtn = new Button(okLabel || "OK")
-          .dialog({ primary: defaultButton, mobile })
-          .defaultButton(defaultButton && !floating);
+          .dialog({ primary: defaultButton === "ok", mobile })
+          .defaultButton(defaultButton === "ok" && !floating);
         okBtn.onClick(() => {
           closeWith(okValue);
         });
@@ -222,8 +222,9 @@ export function openDialog({
 
         const cancelBtn = hasCancel
           ? new Button(cancelLabel || "Cancel")
-              .dialog({ mobile })
               .cancelButton(true)
+              // As the default it leaves Escape to the close box: the same answer.
+              .dialog({ mobile, ...(defaultButton === "cancel" ? { primary: true } : {}) })
               .onClick(() => {
                 closeWith(false);
               })
@@ -291,6 +292,12 @@ export function openDialog({
           .child(bodyBox)
           .child(btnsBox);
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
+        // A question that opened by itself, and whose OK agrees to nothing:
+        // that is what the keys press, once the user goes to it.
+        else if (floating && agree.length && !primaryWaits && !hasCancel) {
+          okBtn.cancelButton(true);
+          dialogWin.initialFocus(okBtn);
+        }
         win = dialogWin;
         mountedWin = dialogWin;
         if (agree.length)

@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 import type { NearbyKind, NearbyThing } from "../../../../sdk/system/nearby.ts";
-import { detailOf, isKind, markOf, nothingOf, statusOf, verbsOf } from "./words.ts";
+import {
+  detailOf,
+  firstOf,
+  isKind,
+  labelOf,
+  markOf,
+  nothingOf,
+  offersOf,
+  statusOf,
+  verbsOf,
+} from "./words.ts";
 
 const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   id: "a",
@@ -13,6 +23,9 @@ const thing = (more: Partial<NearbyThing>): NearbyThing => ({
   inUse: false,
   wired: false,
   builtIn: false,
+  about: "",
+  trouble: null,
+  offers: {},
   signal: 50,
   battery: null,
   question: null,
@@ -24,6 +37,7 @@ const kind = (more: Partial<NearbyKind>): NearbyKind => ({
   id: "wifi",
   radio: { on: true },
   why: null,
+  isOff: false,
   things: [],
   ...more,
 });
@@ -83,4 +97,47 @@ test("only the kinds there are can be asked for", () => {
     false,
     false,
   ]);
+});
+
+test("a printer says what it needs, and what it is to the user", () => {
+  const printer = (more: Partial<NearbyThing>) =>
+    detailOf("printer", thing({ what: "printer", state: "connected", signal: null, ...more }));
+  expect([
+    printer({ inUse: true }),
+    printer({}),
+    printer({ inUse: true, trouble: "It is out of paper." }),
+    printer({ state: "out-of-reach" }),
+    printer({ state: "new" }),
+    printer({ state: "new", trouble: "It prints only with a driver of its maker." }),
+  ]).toEqual(["Default", "Ready", "Needs you", "Not there", "New", "Needs a driver"]);
+  expect(verbsOf("printer", thing({ state: "new" })).connect).toBe("Add");
+  expect(
+    statusOf(kind({ id: "printer", radio: null, things: [thing({ state: "new" })] }), null),
+  ).toBe("Looking for printers… 1 new");
+  expect(nothingOf(kind({ id: "printer", radio: null, why: "Avahi does not run." }))[1]).toBe(
+    "Avahi does not run.",
+  );
+});
+
+test("a computer's row says what it is, or why it cannot be used", () => {
+  const ada = { id: "a".repeat(64), what: "computer", about: "Yore", signal: null } as const;
+  expect(detailOf("computer", thing(ada))).toBe("aaaaaaaaaaaa… · Yore");
+  expect(detailOf("computer", thing({ ...ada, trouble: "Unverified" }))).toBe(
+    "aaaaaaaaaaaa… · Unverified",
+  );
+  // No name pushes the key out of the row.
+  expect(labelOf(thing({ ...ada, label: "a".repeat(64) }))).toBe(`${"a".repeat(23)}…`);
+  const server = thing({ ...ada, what: "server", about: "SSH", offers: { files: "sftp://nas" } });
+  expect(detailOf("computer", server)).toBe("SSH");
+  expect(firstOf(server)).toEqual(["files", "sftp://nas"]);
+  // A shell is typed into: never opened in passing.
+  expect(firstOf(thing({ ...ada, offers: { shell: "k" } }))).toBeNull();
+  expect(firstOf(thing({ ...ada, trouble: "Not Ada", offers: { files: "/f" } }))).toBeNull();
+  expect(offersOf(thing({ ...ada, offers: { shell: "k", files: "/f" } }))).toEqual([
+    ["files", "/f"],
+    ["shell", "k"],
+  ]);
+  expect(statusOf(kind({ id: "computer", radio: null, isOff: true }), null)).toBe(
+    "YoreNet is not connected",
+  );
 });

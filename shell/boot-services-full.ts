@@ -23,7 +23,9 @@ import type { ClipboardSyncMode } from "../sdk/system/remote-desktop.ts";
 import type * as Identity from "../sdk/system/identity.ts";
 import type * as Mail from "../sdk/system/mail.ts";
 import type { ByteChannel, Room, RoomChannel } from "../sdk/net/rooms.ts";
+import type { RoomProof } from "../sdk/system/yorenet/internal/peer-proof.ts";
 import type { JsonValue } from "../sdk/std/json-value.ts";
+import type { ProgramSource } from "../sdk/system/program/internal/program.ts";
 import { on as busOn } from "../sdk/system/bus.ts";
 import { CancelError } from "../sdk/system/packages/cancel.ts";
 import { relayCount } from "../sdk/system/yorenet/internal/relay-count.ts";
@@ -185,6 +187,14 @@ function createWorkerDesktopServices(): DesktopBootService {
           "sync.setSharePaused": async (id, paused) => {
             const { setSharePaused } = await import("../sdk/system/sync.ts");
             return setSharePaused(id as string, paused as boolean);
+          },
+          "sync.answer": async (id, question, choice) => {
+            const { answer } = await import("../sdk/system/sync.ts");
+            return answer(id as string, question as string, choice as string);
+          },
+          "sync.moveShare": async (id, folder) => {
+            const { moveShare } = await import("../sdk/system/sync.ts");
+            return moveShare(id as string, folder as string);
           },
           "sync.setShareOfflineRelay": async (id, enabled) => {
             const { setShareOfflineRelay } = await import("../sdk/system/sync.ts");
@@ -502,6 +512,11 @@ function createWorkerDesktopServices(): DesktopBootService {
               libraries as Readonly<Record<string, string>>,
             );
           },
+          "droplets.wasWrittenHere": async (source) => {
+            const { wasWrittenHere } =
+              await import("../sdk/system/scripting/internal/script-run.ts");
+            return wasWrittenHere(source as ProgramSource);
+          },
           "droplets.noteAppMade": async (id, project, libraries) => {
             const { noteAppMade } = await import("../sdk/system/scripting.ts");
             return noteAppMade(
@@ -596,6 +611,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             interface OwnedWorkerRoom {
               readonly room: Room;
               readonly channels: Map<string, RoomChannel | ByteChannel>;
+              /** Its peers' proofs, once the worker asks for them. */
+              proof?: Promise<RoomProof>;
+              /** Tells the worker what a peer has proven, unless it knows. */
+              tellProof?: (peerId: string) => void;
             }
             const workerRooms = new Map<number, OwnedWorkerRoom>();
             return {
@@ -652,6 +671,34 @@ function createWorkerDesktopServices(): DesktopBootService {
                     return { peerId: room.peerId, peers: room.peers() };
                   })();
                 }
+                if (name === "rooms.prove") {
+                  const [roomId, peerId, key] = args as [number, string | null, string | null];
+                  const owned = workerRooms.get(roomId);
+                  if (!owned) return Promise.resolve();
+                  owned.proof ??= (async () => {
+                    const { roomProof } = await import("../sdk/net/internal/room-proof.ts");
+                    const { room } = owned;
+                    const proof = roomProof(room);
+                    const told = new Map<string, string>();
+                    const tell = (peer: string) => {
+                      const now = {
+                        standing: proof.standing(peer),
+                        key: proof.keyOf(peer),
+                        link: proof.linkOf(peer),
+                      };
+                      const text = JSON.stringify(now);
+                      if (disposed || peer === room.peerId || told.get(peer) === text) return;
+                      told.set(peer, text);
+                      emitter.pushRoomProof(roomId, peer, now);
+                    };
+                    owned.tellProof = tell;
+                    proof.onChange(tell);
+                    return proof;
+                  })();
+                  return owned.proof.then((proof) => {
+                    if (peerId) proof.ask(peerId, key ?? undefined);
+                  });
+                }
                 if (name === "rooms.openChannel") {
                   const roomId = args[0] as number;
                   const channelName = args[1] as string;
@@ -664,6 +711,7 @@ function createWorkerDesktopServices(): DesktopBootService {
                       owned.channels.set(channelName, ch);
                       ch.onMessage((msg) => {
                         if (!disposed) {
+                          owned.tellProof?.(msg.from);
                           emitter.pushRoomMessage(
                             roomId,
                             channelName,
@@ -679,6 +727,7 @@ function createWorkerDesktopServices(): DesktopBootService {
                       owned.channels.set(channelName, ch);
                       ch.onMessage((msg) => {
                         if (!disposed) {
+                          owned.tellProof?.(msg.from);
                           emitter.pushRoomMessage(
                             roomId,
                             channelName,
@@ -718,6 +767,9 @@ function createWorkerDesktopServices(): DesktopBootService {
                   const owned = workerRooms.get(roomId);
                   if (owned) {
                     workerRooms.delete(roomId);
+                    void owned.proof?.then((proof) => {
+                      proof.stop();
+                    });
                     owned.room.leave();
                   }
                   return Promise.resolve();

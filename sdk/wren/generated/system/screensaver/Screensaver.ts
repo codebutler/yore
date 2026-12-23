@@ -55,6 +55,11 @@ export const Screensaver = defineService("Screensaver", {
       t.void,
       "Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).",
     ),
+    allowSaver: method(
+      { id: t.string, ask: t.optional(t.bool) },
+      t.bool,
+      "Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.",
+    ),
     onActiveChange: method(
       { fn: t.fn({ e: t.value(ActiveChangeEvent) }) },
       t.void,

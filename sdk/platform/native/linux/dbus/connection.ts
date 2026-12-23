@@ -1,12 +1,12 @@
 // A connection to a D-Bus: calls to other programs' objects, their signals,
 // and objects of our own under a name others can find.
+import { closeSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import {
-  decodeMessage,
   encodeMessage,
   MAY_ASK,
   MESSAGE,
-  messageSize,
+  messageStream,
   NO_REPLY,
   Variant,
   type DBusMessage,
@@ -16,6 +16,13 @@ import {
 const BUS = "org.freedesktop.DBus";
 const BUS_PATH = "/org/freedesktop/DBus";
 const CALL_TIMEOUT_MS = 25_000;
+
+/** A socket that keeps the open files that come over it (files.ts). */
+export interface FileSocket {
+  readonly socket: Socket;
+  /** The next of them, the reader's to close; null when there is none. */
+  take(): number | null;
+}
 
 /** What another program answered with instead of a result. */
 export class DBusError extends Error {
@@ -144,23 +151,38 @@ function rule(match: DBusMatch): string {
   return parts.join(",");
 }
 
-/** Opens the socket and says who we are: the bus checks it with the kernel. */
-function authenticate(path: string, uid: number): Promise<{ socket: Socket; rest: Uint8Array }> {
+/** Says who we are over a socket: the bus checks it with the kernel. With
+ *  `files` it is asked for the open files that come with messages, too: it
+ *  gives them to nobody who did not. */
+function authenticate(
+  socket: Socket,
+  uid: number,
+  files: boolean,
+): Promise<{ socket: Socket; rest: Uint8Array }> {
   return new Promise((resolve, reject) => {
-    const socket = connect({ path });
     let heard = Buffer.alloc(0);
     socket.once("error", reject);
-    socket.once("connect", () => {
+    const greet = () => {
       socket.write(`\0AUTH EXTERNAL ${Buffer.from(String(uid)).toString("hex")}\r\n`);
-    });
+    };
+    if (socket.connecting) socket.once("connect", greet);
+    else greet();
+    let isAsking = files;
     const listen = (bytes: Buffer) => {
       heard = Buffer.concat([heard, bytes]);
       const end = heard.indexOf("\r\n");
       if (end < 0) return;
+      const line = heard.subarray(0, end).toString();
+      const isIn = line.startsWith("OK ");
+      if (isIn && isAsking) {
+        isAsking = false;
+        heard = heard.subarray(end + 2);
+        socket.write("NEGOTIATE_UNIX_FD\r\n");
+        return;
+      }
       socket.off("data", listen);
       socket.off("error", reject);
-      const line = heard.subarray(0, end).toString();
-      if (!line.startsWith("OK ")) {
+      if (!(files ? line === "AGREE_UNIX_FD" : isIn)) {
         socket.destroy();
         reject(new Error(`The D-Bus refused the connection: ${line}`));
         return;
@@ -196,8 +218,20 @@ function introspection(interfaces: readonly DBusInterface[], children: readonly 
   return `<node>${body.join("")}${children.map((name) => `<node name="${name}"/>`).join("")}</node>`;
 }
 
-export async function connectDBus(address: string): Promise<DBusConnection> {
-  const { socket, rest } = await authenticate(socketPath(address), process.getuid?.() ?? 0);
+/** `files` opens the socket of a connection whose calls may bring open files:
+ *  a method finds them in its message (`files`), and they are closed when it
+ *  has answered. */
+export async function connectDBus(
+  address: string,
+  files?: (path: string) => FileSocket,
+): Promise<DBusConnection> {
+  const path = socketPath(address);
+  const opened = files?.(path) ?? { socket: connect({ path }), take: () => null };
+  const { socket, rest } = await authenticate(
+    opened.socket,
+    process.getuid?.() ?? 0,
+    files !== undefined,
+  );
   let serial = 0;
   let name = "";
   let closed = false;
@@ -392,11 +426,23 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
       message.path === match.pathNamespace ||
       message.path?.startsWith(`${match.pathNamespace}/`));
 
-  const hear = (message: DBusMessage) => {
+  /** The files that came with `message`. */
+  const filesOf = ({ fileCount = 0 }: DBusMessage): number[] => {
+    const taken: number[] = [];
+    for (let file; taken.length < fileCount && (file = opened.take()) !== null; ) taken.push(file);
+    return taken;
+  };
+  const hear = (heard: DBusMessage) => {
+    const files = filesOf(heard);
+    const closeFiles = () => {
+      for (const file of files) closeSync(file);
+    };
+    const message = files.length ? { ...heard, files } : heard;
     if (message.type === MESSAGE.call) {
-      void serveCall(message);
+      void serveCall(message).finally(closeFiles);
       return;
     }
+    closeFiles();
     if (message.type === MESSAGE.signal) {
       if (message.sender === BUS && message.member === "NameOwnerChanged") {
         const changed = senders.get(asText(message.body?.[0]));
@@ -418,24 +464,7 @@ export async function connectDBus(address: string): Promise<DBusConnection> {
     else call.reject(new DBusError(message.error ?? "unknown", asText(message.body?.[0])));
   };
 
-  let pending: Uint8Array[] = [];
-  let held = 0;
-  let need = 16;
-  const receive = (bytes: Uint8Array) => {
-    pending.push(bytes);
-    held += bytes.length;
-    if (held < need) return;
-    let all = pending.length === 1 ? bytes : new Uint8Array(Buffer.concat(pending, held));
-    for (;;) {
-      const size = messageSize(all);
-      need = size ?? 16;
-      if (size === null || all.length < size) break;
-      hear(decodeMessage(all.subarray(0, size)));
-      all = all.subarray(size);
-    }
-    pending = all.length ? [all] : [];
-    held = all.length;
-  };
+  const receive = messageStream(hear);
 
   const end = (error: Error) => {
     if (closed) return;

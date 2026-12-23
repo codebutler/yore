@@ -18,7 +18,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Renderers are per-type and resolve lazily (readById for docs/images,
 // fetch() for pages, vfsList for folders). Generic `file` entries are
 // identified by content with libmagic (type-detect.js) — text and raster
-// images preview inline, everything else shows the real `file`-style
+// images preview inline, a film plays, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
 //
 // ── Toolkit widgets via memoized dynamic import ──
@@ -48,8 +48,10 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isWebAddress } from "../../sdk/platform/web-address.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { hasThumbnailEngine, thumbnailEngine } from "../../sdk/platform/thumbnails.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
 export { openingFromElsewhere } from "./document-preview.ts";
 
@@ -194,6 +196,8 @@ function buildEnginePromise() {
     Box: tk.Box,
     Button: tk.Button,
     Image: tk.Image,
+    MediaControls: tk.MediaControls,
+    VideoPlayer: tk.VideoPlayer,
     Icon: tk.Icon,
     WebView: tk.WebView,
     accent: tk.accentColor,
@@ -459,6 +463,8 @@ async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlBodyWidget>
       return renderDoc(entry, tk);
     case "image":
       return renderImage(entry, tk);
+    case "movie":
+      return playsFilms() ? renderFilm(entry, tk) : renderNoPreview(tk);
     case "webpage":
       return renderPage(entry, tk);
     case "folder":
@@ -485,6 +491,8 @@ async function renderDetected(entry: QlEntry, tk: Engine) {
   if (det.mime.startsWith("text/") || det.mime === "application/json") {
     return renderDetectedText(entry, det, tk);
   }
+  if (det.mime.startsWith("video/") && playsFilms())
+    return renderFilm(entry, tk, detectionMeta(entry, det, tk));
   return renderDetectionCard(entry, det, tk);
 }
 
@@ -504,6 +512,19 @@ async function renderDetectedImage(entry: QlEntry, det: QlDetection, tk: Engine)
   box.child(buildPreviewImg(tk, await readURL(entry.path as string)));
   wrap.child(box);
   return wrap;
+}
+
+/** Whether this host plays films: the one that draws their thumbnails does. */
+const playsFilms = () => hasThumbnailEngine() && thumbnailEngine().movies;
+
+// A film's first picture, and the controls to play it.
+async function renderFilm(entry: QlEntry, tk: Engine, meta?: QlBodyWidget) {
+  const { Box, MediaControls, VideoPlayer, percent, viewportHeight } = tk;
+  const player = new VideoPlayer().pixelated(false).source(await readURL(entry.path as string));
+  player.w(percent(100)).h(viewportHeight(50));
+  const wrap = new Box().flexCol().gap(8);
+  if (meta) wrap.child(meta);
+  return wrap.children([player, new MediaControls(player).flexNone()]);
 }
 
 async function renderDetectedText(entry: QlEntry, det: QlDetection, tk: Engine) {
@@ -610,7 +631,9 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
-  if (!entry.file) {
+  // The pages that come with Yore have an address here; a list from elsewhere
+  // may name any.
+  if (!entry.file || isWebAddress(entry.file)) {
     wrap.text("(no source)");
     return wrap;
   }

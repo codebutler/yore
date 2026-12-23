@@ -235,9 +235,10 @@ Handler ordering: insertion order, all matching handlers fire for a given event.
 **Load order:**
 
 1. On Buzz launch: scripts module reads `/Home/Library/buzz/Scripts/*.wren` from VFS.
-2. For each file: `createVM` (with the `"buzz"` module) → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
-3. Scripts module subscribes to `rooms.js` events once (one bus subscription regardless of script count).
-4. Composer send hook installed once (intercept point in `chat-room-view`).
+2. A script that is not a starter one, was not written on this computer and has no **Always** waits (`mayStart` in `sdk/system/scripting.ts`): it is not run, and the console says so. Ticking it in the menu asks. The answer is kept by the script's text.
+3. For each file that may run: `createVM` (with the `"buzz"` module) → `interpret(userSource)`. Errors go to console; the script may still be "loaded" with partial registration if it errored mid-source.
+4. Scripts module subscribes to `rooms.js` events once (one bus subscription regardless of script count).
+5. Composer send hook installed once (intercept point in `chat-room-view`).
 
 **Reload:**
 
@@ -253,7 +254,7 @@ Click the menu item to uncheck:
 
 1. Dispose that script's VM.
 2. Remove its entries from handler/alias registries.
-3. Remember the disabled state in localStorage (`yore.buzz.disabledScripts`) so it stays off across reloads.
+3. Remember the disabled state in localStorage (`yore.buzz.disabledScripts`) by the file's name and its text, so it stays off across reloads.
 
 **Buzz quit:**
 

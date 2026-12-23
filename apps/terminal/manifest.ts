@@ -25,8 +25,12 @@ export const manifest = {
   scripting: () => import("./scripting.ts"),
   verbs: {
     openWith: {
-      description: "Open a new Terminal window running the given shell provider (e.g. 'linux').",
-      args: { shell: { type: "string", optional: true } },
+      description:
+        "Open a new Terminal window running the given shell provider (e.g. 'linux'), or the shell of the computer on YoreNet whose key is given ('remote').",
+      args: {
+        shell: { type: "string", optional: true },
+        peer: { type: "string", optional: true },
+      },
     },
   },
 };

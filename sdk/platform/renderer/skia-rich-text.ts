@@ -22,7 +22,13 @@ import {
   richTextDropCommand,
   RICH_TEXT_DROP_INPUT_TYPE,
 } from "./rich-text-drag.ts";
-import { pdfOfPicture, type PageLink } from "./document-pages.ts";
+import {
+  pagesOfPicture,
+  pdfOfPicture,
+  type DocumentPages,
+  type DocumentPagesOptions,
+  type PageLink,
+} from "./document-pages.ts";
 import { pdfPrintableWidth, type PdfPageSetup } from "./pdf-image-pages.ts";
 import { richStandaloneHtml } from "./rich-standalone-html.ts";
 import { readRichDocument } from "./rich-text-blocks-read.ts";
@@ -1690,7 +1696,7 @@ export class SkiaRichText {
         this.services.invalidate();
         return null;
       case "export-pdf":
-        return { type: "bytes-task", value: this.#exportPdf(action.page) };
+        return { type: "bytes-task", value: this.#exportPdf() };
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
@@ -1743,15 +1749,14 @@ export class SkiaRichText {
    * cut where the browser renderer's export cuts its picture. One page is
    * drawn per task, so a long document never holds the desktop; the
    * picture is leased, so an edit meanwhile does not change what prints. */
-  async #exportPdf(page?: PdfPageSetup): Promise<Uint8Array> {
+  async #exportPdf(): Promise<Uint8Array> {
     await this.#owner.flush();
     this.#check();
-    if (page) return this.#printPdf(page);
     const picture = this.#surface.documentPicture();
     const { root } = this.#presented().presentation;
     if (!picture) throw new Error("Rich PDF export requires a presented layout");
     try {
-      return await this.#pdfOf(picture, root);
+      return await pdfOfPicture(...this.#paged(picture, root));
     } finally {
       picture.release();
     }
@@ -1761,7 +1766,9 @@ export class SkiaRichText {
    *  paper (theme colours through `printPalette`; a colour the document
    *  chose prints as chosen), as the browser's print sheet re-points its
    *  tokens, then cut into the print's pages. */
-  async #printPdf(page: PdfPageSetup): Promise<Uint8Array> {
+  async printedPages(page: PdfPageSetup, title?: string): Promise<DocumentPages> {
+    await this.#owner.flush();
+    this.#check();
     const { look } = this.services;
     const root = this.#presented().presentation.root;
     // Laid out at the page's width, in the profile's printed type with no
@@ -1800,19 +1807,19 @@ export class SkiaRichText {
         unbreakable: layout.unbreakable(),
         rangeRects: (range: RichTextTreeSelection) => layout.treeRanges(range),
       };
-      return await this.#pdfOf(picture, root, page);
+      return await pagesOfPicture(...this.#paged(picture, root, { page, title }));
     } finally {
       layout.dispose();
     }
   }
 
-  /** `picture`'s pages (`document-pages.ts`), waiting for late geometry. */
-  #pdfOf(
+  /** `picture` to be cut into pages, waiting for late geometry. */
+  #paged(
     picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
     root: RichTextTreeNode,
-    page?: PdfPageSetup,
-  ): Promise<Uint8Array> {
-    return pdfOfPicture(
+    options: Pick<DocumentPagesOptions, "page" | "title"> = {},
+  ): Parameters<typeof pdfOfPicture> {
+    return [
       this.services.kit,
       {
         width: picture.width,
@@ -1825,7 +1832,7 @@ export class SkiaRichText {
         unbreakable: picture.unbreakable,
       },
       {
-        page,
+        ...options,
         pictures: true,
         check: () => {
           this.#check();
@@ -1835,7 +1842,7 @@ export class SkiaRichText {
           await awaitEditingGeometry(draw, this.#geometryLifetime.signal);
         },
       },
-    );
+    ];
   }
 
   /** The text position at a point in the renderer's coordinates (where

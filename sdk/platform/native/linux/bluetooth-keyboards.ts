@@ -4,31 +4,18 @@
 //
 // The list is a file in the user's home, an address a line, and a session goes
 // by it and by the administrator's (`/etc/yore/bluetooth-keyboards`). The login
-// screen can read nobody's home, so each user leaves it a copy in a folder
-// anybody may write to, as /var/tmp is (tmpfiles.d makes it). There a file
-// counts only when it is its owner's, and only the login screen reads it.
+// screen can read nobody's home, so each user leaves it a copy (owned-file.ts),
+// which nobody else reads.
 //
 // In a session with neither list nobody was ever asked, and everything is heard
 // as before. A list that is there and cannot be read is another matter: what was
 // last read from it holds, and else nobody is on it and all are asked about. The
 // login screen lets in what it can read and never everything: the number on the
 // screen is everybody's way in there.
-import { randomUUID } from "node:crypto";
-import {
-  closeSync,
-  constants,
-  existsSync,
-  fstatSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  watch,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, rmSync, watch } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { readOwnedFile, replaceFile } from "./owned-file.ts";
 
 const SHARED = "/var/lib/yore-keyboards";
 const ADMINISTRATORS = "/etc/yore/bluetooth-keyboards";
@@ -55,20 +42,12 @@ export interface KeyboardList {
 
 /** Throws for a file that cannot be made out or is not `owner`'s. */
 function readFile(path: string, owner: number): readonly string[] {
-  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const about = fstatSync(file);
-    if (!about.isFile() || about.uid !== owner) throw new Error("not its owner's");
-    if (about.size > LARGEST) throw new Error("too long");
-    const lines = readFileSync(file, "utf8")
-      .split("\n")
-      .map((line) => line.trim().toUpperCase())
-      .filter(Boolean);
-    if (!lines.every((line) => ADDRESS.test(line))) throw new Error("not a list of addresses");
-    return lines;
-  } finally {
-    closeSync(file);
-  }
+  const lines = readOwnedFile(path, owner, LARGEST)
+    .split("\n")
+    .map((line) => line.trim().toUpperCase())
+    .filter(Boolean);
+  if (!lines.every((line) => ADDRESS.test(line))) throw new Error("not a list of addresses");
+  return lines;
 }
 
 /** Reads files and remembers what each said when it could last be read; null
@@ -93,16 +72,9 @@ function createReader() {
 
 const merged = (lists: readonly (readonly string[])[]) => [...new Set(lists.flat())].sort();
 
-function write(path: string, addresses: readonly string[], mode: number) {
-  const next = join(dirname(path), `.${randomUUID()}`);
-  try {
-    writeFileSync(next, addresses.map((each) => `${each}\n`).join(""), { mode, flag: "wx" });
-    renameSync(next, path);
-  } catch (error) {
-    rmSync(next, { force: true });
-    throw error;
-  }
-}
+const write = (path: string, addresses: readonly string[], mode: number) => {
+  replaceFile(path, addresses.map((each) => `${each}\n`).join(""), mode);
+};
 
 const configFolder = () => {
   const config = process.env["XDG_CONFIG_HOME"];

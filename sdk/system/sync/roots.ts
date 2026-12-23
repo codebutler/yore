@@ -6,9 +6,6 @@ import { YoreError } from "../../std/errors.ts";
 import { defaultSyncRoot } from "./internal/folders.ts";
 import { isUnderRoot } from "./internal/paths.ts";
 
-/** What a share joined by its link is called here: the invite does not say. */
-export const JOINED_SHARE_NAME = "Shared Sync";
-
 /** As a filesystem that ignores case and composition compares paths. */
 const folded = (path: string) => path.normalize("NFC").toLowerCase();
 

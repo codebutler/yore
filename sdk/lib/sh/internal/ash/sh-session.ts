@@ -228,7 +228,7 @@ export async function openShSession(
   const wasmRunner = makeWorkerBinRunner({
     packages,
     asyncVfs: adapter.sync,
-    net: getSharedNetProvider().backend,
+    net: getSharedNetProvider("terminal").backend,
     caBundle,
   });
   let rawTerminalUsers = 0;

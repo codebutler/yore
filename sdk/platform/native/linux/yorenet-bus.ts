@@ -1,9 +1,16 @@
 // The YoreNet service on the session bus (`computer.yore.YoreNet`): what
 // `yore-netd` says of itself, and how an app reads and switches it.
-import type { YoreNetServiceHost, YoreNetServiceState } from "../../yorenet-service.ts";
+import { readFile } from "node:fs/promises";
+import type {
+  YoreNetAway,
+  YoreNetServiceHost,
+  YoreNetServiceState,
+} from "../../yorenet-service.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { number, properties, text, type Properties } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
+import { senderPid } from "./desktop-bus.ts";
+import { isYoreProgram } from "./scripting-bus.ts";
 
 export const YORENET_BUS_NAME = "computer.yore.YoreNet";
 const PATH = "/computer/yore/YoreNet";
@@ -24,6 +31,24 @@ const parts = Object.keys(PARTS) as Part[];
 
 const wire = (value: string | number, type: string): DBusValue =>
   type === "t" && typeof value === "number" ? BigInt(value) : value;
+
+/** Whether what process `pid` is in, by its `/proc` cgroup file, is the
+ *  service systemd runs `yore-netd` as. */
+export const inYoreNetUnit = (cgroup: string): boolean =>
+  cgroup.split("\n").some((line) => line.endsWith("/yore-netd.service"));
+
+/** Whether `sender` is `yore-netd`. Its file is every Yore program's, so the
+ *  unit it runs in tells it from the rest. It holds against other programs,
+ *  not against one of the same user that goes to lengths (bus-peer.ts). */
+export async function isYoreNet(bus: DBusConnection, sender: string | undefined): Promise<boolean> {
+  if (!(await isYoreProgram(bus, sender))) return false;
+  try {
+    const pid = await senderPid(bus, sender);
+    return pid > 0 && inYoreNetUnit(await readFile(`/proc/${String(pid)}/cgroup`, "utf8"));
+  } catch {
+    return false;
+  }
+}
 
 /** Serves the state; `changed` tells who listens. Returns null when another
  *  service has the name. */
@@ -113,6 +138,7 @@ function stateOf(held: Properties): YoreNetServiceState {
  *  not run) by the first that reads it. */
 export function linuxYoreNetService(
   connection: () => Promise<DBusConnection>,
+  away?: YoreNetAway,
 ): YoreNetServiceHost & { dispose(): void } {
   const listeners = new Set<() => void>();
   let held: Properties | null = null;
@@ -173,7 +199,7 @@ export function linuxYoreNetService(
     });
   };
   return {
-    offers: new Set(["files"]),
+    offers: new Set(["files", "web", "shell", "remote-desktop"]),
     read() {
       open().catch(unreachable);
       return held && stateOf(held);
@@ -186,6 +212,7 @@ export function linuxYoreNetService(
     },
     connect: () => ask("Connect"),
     disconnect: () => ask("Disconnect"),
+    ...(away ? { away } : {}),
     dispose() {
       listeners.clear();
       for (const stop of stops) stop();

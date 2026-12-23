@@ -48,7 +48,11 @@ test("Text claims the system's types, and defines only those it does not know", 
 
 test("a document opens in the app it is meant for, not in one that merely can", () => {
   const system = new Map([...SYSTEM, ["md", "text/markdown"], ["html", "text/html"]]);
-  const lines = defaultApps(packagedAppIds().map(linuxManifest), system).split("\n");
+  const text = defaultApps(packagedAppIds().map(linuxManifest), system);
+  const [chosen = "", removed = ""] = text.split("[Removed Associations]\n");
+  // Wine by itself would start a program that Yore asks about.
+  expect(removed.split("\n")).toContain("application/x-msi=wine.desktop;");
+  const lines = chosen.split("\n");
   expect(lines[0]).toBe("[Default Applications]");
   // Stickies and Retro name these too, and come first by name.
   expect(lines).toContain("text/plain=computer.yore.text.desktop");

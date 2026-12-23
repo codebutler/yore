@@ -9,7 +9,8 @@
 //   const p = parseJoinParams(new URL(url));             // { secret, hostPubkey }
 //
 // The secret is the capability (also the Trystero room password); the
-// host pubkey anchors host verification (signRoomNonce / verifyRoomNonce).
+// host pubkey is the key the host has to prove (doc.ts). signRoomNonce answers
+// guests of earlier versions, which check it with verifyRoomNonce.
 
 import { signSystem, verifySystem } from "../../system/identity/internal/system-signature.ts";
 import { bytesToHex, hexToBytes } from "../../std/hex.ts";

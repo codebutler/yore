@@ -8,7 +8,7 @@ import {
   DESKTOP_PATH,
   senderPid,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
-
+import { isYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import {
   dockAlign,
   dockSide,
@@ -16,6 +16,7 @@ import {
   type WindowGroupPlace,
 } from "../../../sdk/platform/window-group.ts";
 
+const BUS = "org.freedesktop.DBus";
 const TOKEN_MS = 60_000;
 const LONGEST_COPY_S = 600;
 
@@ -72,20 +73,58 @@ export interface DesktopScreen {
   onHolders(changed: () => void): () => void;
 }
 
+/** The line `yore-netd` has a visitor's picture and input over. */
+export interface DesktopVisits {
+  /** Whoever said `secret` on it is known now; false when nobody did. */
+  claim(secret: string): boolean;
+  /** Whether a caller is `yore-netd` (tests run none). */
+  readonly trusts?: typeof isYoreNet;
+}
+
+/** What else of the desktop is reached over the bus. */
+export interface DesktopParts {
+  readonly notices: NoticeLog;
+  readonly visits: DesktopVisits;
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart(): void;
+  /** Keeps what shows now from whoever looks from another computer. `cancel`
+   *  takes it away as the user would. */
+  keepPrivate(cancel?: () => void): () => void;
+}
+
 export async function serveDesktop(
   bus: DBusConnection,
   focus: DesktopFocus & { readonly tokens: ReturnType<typeof trackTokens> },
   screen: DesktopScreen,
-  notices: NoticeLog,
-  /** Starts the desktop again, once the user's programs have closed. */
-  restart: () => void,
+  parts: DesktopParts,
 ): Promise<() => void> {
-  const stop = bus.serve(DESKTOP_PATH, [
+  const { notices, visits } = parts;
+  /** The programs that show a password, or ask for one. */
+  const keeping = new Map<string, { readonly cancels: boolean; release(): void }>();
+  const letGo = (name: string) => {
+    keeping.get(name)?.release();
+    keeping.delete(name);
+  };
+  const unfollow = bus.subscribe(
+    { sender: BUS, interface: BUS, member: "NameOwnerChanged" },
+    ({ body }) => {
+      const [name, , owner] = body ?? [];
+      if (owner === "") letGo(text(name));
+    },
+  );
+  const unserve = bus.serve(DESKTOP_PATH, [
     {
       name: DESKTOP_BUS,
       // A grouped window's process, its title and the side it is docked on,
       // where another window draws the edge ("": it draws every one).
-      signals: { EdgeCovered: "uss", NoticesChanged: "", ScreenHoldersChanged: "" },
+      // PrivateCancelled: the program with that name on the bus is to take away
+      // what it keeps private.
+      signals: {
+        EdgeCovered: "uss",
+        NoticesChanged: "",
+        PrivateCancelled: "s",
+        ScreenHoldersChanged: "",
+      },
       methods: {
         ActivationToken: {
           in: "",
@@ -126,6 +165,14 @@ export async function serveDesktop(
             return undefined;
           },
         },
+        ClaimVisit: {
+          in: "s",
+          out: "b",
+          async call([secret], { sender }) {
+            const trusted = await (visits.trusts ?? isYoreNet)(bus, sender);
+            return [trusted && visits.claim(text(secret))];
+          },
+        },
         ForgetCopied: {
           in: "u",
           out: "b",
@@ -134,6 +181,32 @@ export async function serveDesktop(
             const mine = pid > 0 && pid === focus.focusedPid();
             if (mine) focus.forgetCopied(Math.min(number(seconds), LONGEST_COPY_S) * 1000);
             return [mine];
+          },
+        },
+        // While a program of the user's shows a secret, or asks for one; and
+        // whether it takes that away when it is told to.
+        KeepPrivate: {
+          in: "bb",
+          out: "",
+          call([on, cancels], { sender }) {
+            if (!sender) return undefined;
+            const before = keeping.get(sender);
+            const mayCancel = cancels === true;
+            if (on !== true) letGo(sender);
+            else if (before?.cancels !== mayCancel) {
+              const cancel = () => {
+                bus.emit(DESKTOP_PATH, DESKTOP_BUS, "PrivateCancelled", {
+                  signature: "s",
+                  body: [sender],
+                });
+              };
+              keeping.set(sender, {
+                cancels: mayCancel,
+                release: parts.keepPrivate(mayCancel ? cancel : undefined),
+              });
+              before?.release();
+            }
+            return undefined;
           },
         },
         Lock: {
@@ -178,7 +251,7 @@ export async function serveDesktop(
           in: "",
           out: "",
           call() {
-            restart();
+            parts.restart();
             return undefined;
           },
         },
@@ -209,6 +282,11 @@ export async function serveDesktop(
       },
     },
   ]);
+  const stop = () => {
+    unserve();
+    unfollow();
+    for (const name of Array.from(keeping.keys())) letGo(name);
+  };
   if (!(await bus.own(DESKTOP_BUS))) {
     stop();
     throw new Error("Another Yore desktop runs in this session");

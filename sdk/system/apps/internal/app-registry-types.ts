@@ -190,7 +190,12 @@ export interface AppManifest {
   formerLabels?: string[];
   /** What it is called, and says of itself, as a program of the Linux desktop,
    *  where it does something else there. */
-  linux?: Partial<Pick<AppManifest, "label" | "description" | "keywords">>;
+  linux?: Partial<Pick<AppManifest, "label" | "description" | "keywords">> & {
+    /** Programs it uses that offer to open the same files by themselves, by
+     *  their `.desktop` file's name, and the MIME types they are no longer
+     *  offered for: what this app asks or shuts off would be passed by. */
+    insteadOf?: Readonly<Record<string, readonly string[]>>;
+  };
   kind: string;
   category?: string;
   /** Omit this app from the Start menu while keeping its VFS entry and launch routes. */
@@ -235,10 +240,16 @@ export interface AppManifest {
   trayIds?: string[];
   help?: string;
   packages?: (string | AppPackageSpec)[];
+  /** What differs where the app is a Linux program of its own: there it can
+   *  use other components, and need no disc for them. */
+  onLinux?: Pick<AppManifest, "credits" | "packages">;
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
   contextItems?: () => readonly AppContextItem[];
+  /** A saver made from a user's file: whether it may start, asking the user
+   *  when `ask`. Absent: there is nothing to ask. */
+  mayStart?: (ask: boolean) => Promise<boolean>;
   scriptClass?: string;
   /** The app's own Wren module, named after its id (`import "buzz" for
    *  Chat`): the source of what the app's script VMs import. Editors read

@@ -1,8 +1,10 @@
 // `yore-updates`: the one part of Yore that runs as root. The system bus
-// starts it for the user's desktop, and it does two things, once polkit says
-// that the user may: bring the whole computer up to date (`pacman -Syu`), and
-// put the previous version of Yore back. A caller names no package, no file
-// and no option. It ends when it has nothing to do.
+// starts it for the user's desktop, and it does three things, once polkit says
+// that the user may: bring the whole computer up to date (`pacman -Syu`), put
+// the previous version of Yore back, and install software an app of Yore's
+// stands on. A caller names no file and no option, and a package only of the
+// list this process was built with (`OPTIONAL_PACKAGES`). It ends when it has
+// nothing to do.
 //
 // The update replaces the files this process was started from. All of its code
 // is read by then: nothing is imported, and no file of Yore's opened, after it
@@ -30,6 +32,7 @@ import {
   YORE_PACKAGE,
 } from "../../../sdk/platform/native/linux/kept-packages.ts";
 import {
+  hasOutdated,
   PACMAN_ENVIRONMENT,
   PROCEED,
   type PacmanReport,
@@ -39,6 +42,7 @@ import {
   UPDATE_ACTIONS,
   UPDATES_ERROR,
 } from "../../../sdk/platform/native/linux/updates-bus.ts";
+import { isOptionalPackage } from "../../../sdk/platform/optional-packages.ts";
 import type { UpdateRun } from "../../../sdk/platform/system-updates.ts";
 import { startTransaction, type Stopped, type Transaction } from "./transaction.ts";
 
@@ -273,7 +277,10 @@ export async function runUpdatesDaemon(options: {
   };
   type Ended = Awaited<ReturnType<typeof pacman>>;
 
-  const update = async (): Promise<Ended> => {
+  /** Updates everything, and installs `names` with it. */
+  const update = async (names: readonly string[] = []): Promise<Ended> => {
+    // What is here already is not installed again.
+    const wanted = names.length ? ["--needed", ...names] : [];
     const before = installedVersion(database);
     if (before && !keepPackage(before, caches, kept))
       said += `There is no package of Yore ${before} to go back to: pacman has none in its cache.\n\n`;
@@ -291,9 +298,13 @@ export async function runUpdatesDaemon(options: {
             encoding: "utf8",
           }).stdout,
         );
-        ended = await pacman("-Su", ...(offered === past ? [`--ignore=${YORE_PACKAGE}`] : []));
+        ended = await pacman(
+          "-Su",
+          ...(offered === past ? [`--ignore=${YORE_PACKAGE}`] : []),
+          ...wanted,
+        );
       }
-    } else ended = await pacman("-Syu");
+    } else ended = await pacman("-Syu", ...wanted);
     const after = installedVersion(database);
     if (after && after !== before) {
       if (past) setPassedOver(null, kept);
@@ -303,6 +314,17 @@ export async function runUpdatesDaemon(options: {
       if (previous) keepOnly([previous, after], kept);
     }
     return ended;
+  };
+  const install = (names: readonly string[], withUpdate: boolean): Promise<Ended> => {
+    if (withUpdate) return update(names);
+    // Its databases are ahead of what is installed: what came from them now
+    // may need newer libraries than there are.
+    const { stdout } = spawnSync("pacman", ["-Qu"], {
+      env: { ...PACMAN_ENVIRONMENT },
+      encoding: "utf8",
+    });
+    if (hasOutdated(stdout)) throw failed("This computer has to be brought up to date first.");
+    return pacman("-S", "--needed", ...names);
   };
   const goBack = async (): Promise<Ended> => {
     const from = installedVersion(database);
@@ -333,71 +355,91 @@ export async function runUpdatesDaemon(options: {
     owner = sender;
   };
 
+  /** Begins `work` for `sender`, once polkit says that they may. */
+  const begin = async (
+    kind: UpdateRun["kind"],
+    sender: string,
+    work: () => Promise<Ended>,
+    ready = () => {},
+  ) => {
+    const busy = () => {
+      if (running) throw failed("Software is already being installed.");
+    };
+    busy();
+    asking++;
+    clearTimeout(idle);
+    let user: number;
+    try {
+      user = await userOf(bus, sender);
+      if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind])))
+        throw refused("It was not allowed. Nothing was changed.");
+    } finally {
+      asking--;
+      rest();
+    }
+    // Another may have begun while the password was typed. From here on nobody
+    // comes between.
+    busy();
+    const locked = lockedBy(database.replace(/\/+$/, ""));
+    if (locked) throw failed(locked);
+    ready();
+    running = true;
+    clearTimeout(idle);
+    owner = sender;
+    ownerUser = user;
+    said = "";
+    stopped = null;
+    declined = false;
+    wayBack = "";
+    run = {
+      kind,
+      phase: "preparing",
+      step: "",
+      done: 0,
+      total: 0,
+      packages: [],
+      question: null,
+      outcome: null,
+      error: "",
+    };
+    Promise.resolve()
+      .then(work)
+      .then(
+        (ended) => endingOf(ended, stopped, declined),
+        (error: unknown): Pick<UpdateRun, "outcome" | "error"> => ({
+          outcome: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .then((ending) => {
+        running = false;
+        transaction = null;
+        if (run) run = { ...run, question: null, ...ending };
+        served?.changed();
+        console.log(`[yore-updates] ${kind}: ${String(ending.outcome)} ${ending.error}`);
+        rest();
+      })
+      .catch((error: unknown) => {
+        console.error("[yore-updates]", error);
+        done();
+      });
+    served?.changed();
+  };
+
   const served = await serveUpdates(bus, {
     read: () => run,
-    async start(kind, sender) {
-      const busy = () => {
-        if (running) throw failed("An update is already going on.");
-      };
-      busy();
-      asking++;
-      clearTimeout(idle);
-      let user: number;
-      try {
-        user = await userOf(bus, sender);
-        if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind])))
-          throw refused("It was not allowed. Nothing was changed.");
-      } finally {
-        asking--;
-        rest();
-      }
-      // Another may have begun while the password was typed. From here on nobody
-      // comes between.
-      busy();
-      const locked = lockedBy(database.replace(/\/+$/, ""));
-      if (locked) throw failed(locked);
-      if (kind === "go-back" && !previousPackage(installedVersion(database), kept))
-        throw failed("No earlier version of Yore is kept on this computer.");
-      running = true;
-      clearTimeout(idle);
-      owner = sender;
-      ownerUser = user;
-      said = "";
-      stopped = null;
-      declined = false;
-      wayBack = "";
-      run = {
-        kind,
-        phase: "preparing",
-        step: "",
-        done: 0,
-        total: 0,
-        packages: [],
-        question: null,
-        outcome: null,
-        error: "",
-      };
-      (kind === "update" ? update() : goBack())
-        .then(
-          (ended) => endingOf(ended, stopped, declined),
-          (error: unknown): Pick<UpdateRun, "outcome" | "error"> => ({
-            outcome: "failed",
-            error: error instanceof Error ? error.message : String(error),
+    start: (kind, sender) =>
+      kind === "update"
+        ? begin(kind, sender, () => update())
+        : begin(kind, sender, goBack, () => {
+            if (!previousPackage(installedVersion(database), kept))
+              throw failed("No earlier version of Yore is kept on this computer.");
           }),
-        )
-        .then((ending) => {
-          running = false;
-          transaction = null;
-          if (run) run = { ...run, question: null, ...ending };
-          served?.changed();
-          console.log(`[yore-updates] ${kind}: ${String(ending.outcome)} ${ending.error}`);
-          rest();
-        })
-        .catch((error: unknown) => {
-          console.error("[yore-updates]", error);
-          done();
-        });
-      served?.changed();
+    async install(names, withUpdate, sender) {
+      const strange = names.find((name) => !isOptionalPackage(name));
+      if (strange !== undefined || !names.length)
+        throw refused(`Yore does not install ${strange ?? "nothing"}.`);
+      await begin("install", sender, () => install([...new Set(names)], withUpdate));
     },
     async answer(question, answer, sender) {
       await admit(sender);

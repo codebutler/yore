@@ -6,14 +6,12 @@ import {
   accentColor as accent,
   Box,
   type Button,
-  Color,
   computed,
   effect,
   foregroundColor as fg,
   signal,
   Text,
   type ReadSignal,
-  windowColor,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { widgetKernel } from "../../../sdk/gui/internal/widget-kernel-access.ts";
@@ -22,6 +20,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
+  logOnFrame,
   logOnName,
   logOnNote,
   logOnOk,
@@ -94,21 +93,7 @@ export function openLockScreen(
             state.get().focus === "answer" && !isBusy.get() && written.get().caretFirst === first,
         ),
       );
-  const field = ringed(
-    new Box()
-      .flexRow()
-      .items("center")
-      .h(24)
-      .grow()
-      .minW(0)
-      .padX(6)
-      .clip()
-      .border(accent(0.4))
-      .bindBackground(
-        computed(() => (state.get().focus === "answer" ? windowColor() : Color.input)),
-      ),
-    "answer",
-  )
+  const field = ringed(logOnFrame(), "answer")
     .bindAriaLabel(computed(() => state.get().question?.text ?? "Password"))
     .bindOpacity(computed(() => (isBusy.get() ? 0.6 : 1)))
     .children([text(0), caret(true), text(1).background(accent(0.3)), caret(false), text(2)]);
@@ -156,7 +141,7 @@ export function openLockScreen(
     title: "Yore Is Locked",
     z: Z_LAYERS.lock,
     rows: [
-      logOnRow("User name:", logOnName().text(user)),
+      logOnRow("User name:", logOnName(user)),
       ...logOnQuestion(
         computed(() => state.get().question),
         field,

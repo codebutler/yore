@@ -25,12 +25,15 @@ import {
   type SkiaTree,
 } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import { createAudioMedia } from "../../../sdk/platform/media.ts";
+import { boundVideoMedia } from "../../../sdk/platform/video-media.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { readWebAsset } from "../../../sdk/platform/native/web-asset.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
@@ -69,6 +72,7 @@ import { pathToFileURL } from "node:url";
 import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import type { PrintDocument } from "../../../sdk/platform/renderer/document-pages.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
 import {
   createNativeWindowHost,
@@ -560,6 +564,8 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** Prints for a window, where the OS has no print panel. */
+  readonly print?: (win: Window) => PrintDocument;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   /** Whose editing keys text fields answer to ("mac" when absent). */
@@ -578,9 +584,15 @@ export interface StandaloneAppSpec {
   /** The app's files are the machine's own, at their own paths (Linux): what
    *  is dragged between programs is the files, not copies of them. */
   readonly sharesFiles?: boolean;
+  /** Its bindings bring what an AudioPlayer and a VideoPlayer play with
+   *  (Linux). Without, a window that has one is refused by name. */
+  readonly playsMedia?: boolean;
   /** The native library wakes an idle loop when input arrives, on any
    *  runtime (Linux); the loop then does not poll for it. */
   readonly inputWakes?: boolean;
+  /** Canvases that show pictures made elsewhere in this process (a web
+   *  engine's), beside those a worker draws. */
+  readonly pictures?: MadePictures;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
    *  `preferences` is the appearance the windows paint with, `text` the text
@@ -635,11 +647,16 @@ export async function runStandaloneApp(
   const preferences = createAppearancePreferences(spec.storage, app.status());
   let environment: UiEnvironment | undefined;
   // An engine's worker draws in software and its pixels come here.
-  const workerSurfaces = createNativePixelWorkerSurfaces(native.kit);
+  const pixels = createNativePixelWorkerSurfaces(native.kit);
+  const workerSurfaces =
+    spec.pictures?.over(pixels, (handle) => native.adoptImage(handle)) ?? pixels;
   const render = createSkiaWindowRenderer({
     ...(spec.atSpi ? { atSpi: true } : {}),
     kit: native.kit,
     workerSurfaces,
+    ...(spec.playsMedia
+      ? { audioMedia: createAudioMedia, videoMedia: boundVideoMedia(native.kit) }
+      : {}),
     text,
     layout,
     keyboard,
@@ -659,6 +676,7 @@ export async function runStandaloneApp(
     cursor: (value) => {
       cursor.apply(value);
     },
+    ...(spec.print ? { print: spec.print } : {}),
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
     // Files dropped where no window takes them open as if dropped on the
     // app's Dock icon.
@@ -1086,7 +1104,7 @@ export async function runStandaloneApp(
         stopTicker();
         stopRepaint();
         preferences.dispose();
-        workerSurfaces.dispose();
+        pixels.dispose();
         host.dispose(session?.quit() ?? false);
         app.dispose();
         scheduler.dispose();

@@ -71,6 +71,7 @@ import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import * as toolkitWindows from "../../sdk/system/windows/toolkit-app.ts";
 import * as windows from "../../sdk/system/windows.ts";
+import * as gate from "./may-start.ts";
 import * as drivers from "./wine-worker-shell.ts";
 import * as settings from "./settings.ts";
 import type { WineCallbacks, WineDriver } from "./wine-common.ts";
@@ -108,7 +109,12 @@ for (const shutdownAlreadySettled of [false, true])
     pe[0x81] = 0x45;
     const mocks = [
       spyOn(files, "readBlob").mockResolvedValue(new Blob([pe])),
-      spyOn(files, "list").mockResolvedValue([]),
+      spyOn(gate, "mayStart").mockResolvedValue({
+        access: "own",
+
+        dir: "/Home",
+        siblings: [],
+      }),
       spyOn(files, "isWritablePath").mockReturnValue(false),
       spyOn(settings, "wineDecorations").mockReturnValue("managed"),
       spyOn(toolkitWindows, "mountToolkitInstanceWindow").mockImplementation(mount),

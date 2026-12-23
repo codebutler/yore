@@ -33,6 +33,7 @@ import type { RichTextSelection as U_RichTextSelection } from "../../../../platf
 import type { StyledDocument as U_StyledDocument } from "../../../../gui/styled-document.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/color-contract.ts";
 import { membersWidget } from "../toolkit/host.ts";
+import { wrapNotice } from "../status/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
@@ -489,6 +490,13 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
         const r = o.getResources();
         return r.map((x) => x);
       },
+      pictureBar: (_a, _c) => {
+        const r = o.pictureBar();
+        return wrapNotice.wrap(r);
+      },
+      documentFrom: (a, _c) => {
+        o.documentFrom(a.key, a.name);
+      },
       embed: (a, _c) => {
         o.embed(a.key, a.widget == null ? null : wrapWidget.unwrap(a.widget));
       },
@@ -719,6 +727,13 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
     props: { ...base.props },
     methods: {
       ...base.methods,
+      pictureBar: (_a, _c) => {
+        const r = o.pictureBar();
+        return wrapNotice.wrap(r);
+      },
+      documentFrom: (a, _c) => {
+        o.documentFrom(a.key, a.name);
+      },
       source: (a, _c) => {
         o.source(nul(a.value));
       },

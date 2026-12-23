@@ -1,7 +1,7 @@
 // tools-discs.ts — the upstream Windows-guest tools ISOs offered directly from
 // the running VM's "Insert CD" indicator (issue #641). Each row names a disc
 // package (sdk/system/packages/internal/registry.ts) mirrored into R2 from its upstream: the
-// manager fetches it on first insert via ensurePackageBlob (Setup wizard →
+// manager fetches it on first insert via ensurePackageFile (Setup wizard →
 // verify → persist under /Home/Library/packages/Discs), then hot-inserts the raw .iso
 // bytes into the guest's optical drive on any backend that exposes insertCd. A
 // Windows guest mounts virtio-win to install the qxl / virtio-net / virtio-blk

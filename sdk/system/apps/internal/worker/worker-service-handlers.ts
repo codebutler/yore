@@ -29,6 +29,7 @@ import type {
   WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
+  WorkerPeerStanding,
   WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerVnetState,
@@ -262,6 +263,7 @@ export interface DesktopWorkerStateEmitter {
   pushIdentity(identity: WorkerPublicIdentity | null): void;
   pushMailPeers(peers: readonly WorkerMailPeer[]): void;
   pushRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  pushRoomProof(roomId: number, peerId: string, proof: WorkerPeerStanding): void;
   pushRoomMessage(
     roomId: number,
     channel: string,
@@ -606,6 +608,10 @@ export function createWorkerServiceHandlers(
     "screensaver.activate": async (id) => {
       const { activateSaver } = await import("../../../screensaver/internal/policy.ts");
       activateSaver(id as string);
+    },
+    "screensaver.allow": async (id, ask) => {
+      const { allowSaver } = await import("../../../screensaver/internal/policy.ts");
+      return allowSaver(id as string, ask as boolean);
     },
     "screensaver.lock": async () => {
       const { lockScreen } = await import("../../../screensaver/internal/policy.ts");

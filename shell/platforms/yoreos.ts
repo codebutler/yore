@@ -3,6 +3,7 @@ import type { DesktopPresentation } from "./desktop-presentation.ts";
 export { PLAIN_DESKTOP_PRESENTATION, type DesktopPresentation } from "./desktop-presentation.ts";
 import { bindFilePanelHost, type FilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { bindSeam } from "./seams.ts";
+import { bindWebEngines } from "./engines/all.ts";
 import { shellViewport } from "../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../sdk/platform/window-stack.ts";
 import {
@@ -160,6 +161,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     // Shared folders are followed in the background, whichever app joined them.
     cleanup.unshift(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: true })));
     cleanup.unshift(installLinkOpener());
+    cleanup.unshift(bindWebEngines());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
       subscribe: (listener) => options.environment.services.geometry.subscribe(listener),

@@ -729,7 +729,7 @@ than 200 stops, does nothing.
 ### Sharing live
 
 **YoreLink…** shares the trip live: copy the invite and send it. Whoever opens
-it gets a window on the same trip, and every stop, option, pushpin,
+it is asked whether to join, and then gets a window on the same trip, and every stop, option, pushpin,
 measurement and annotation either of you changes shows up in the other's.
 Opening the same invite again brings that window forward.
 

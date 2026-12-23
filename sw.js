@@ -57,7 +57,14 @@ function withIsolationHeaders(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+// The one path that fetches what is elsewhere. What decides whether an address
+// is on the web knows it (sdk/platform/web-address.ts), so no other does.
+const MEDIA_PROXY = new URL("./media-proxy", self.location.href).pathname;
+
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
+// What media may be loaded as: read with fetch(), shown or played. Never a
+// page, a frame, a script, a style or anything else.
+const MEDIA_USES = new Set(["", "image", "audio", "video", "track"]);
 // Bound concurrent upstream fetches so cold/cached loads stay within HTTP/3
 // QUIC stream windows and retry transient connection drops (e.g. Cloudflare
 // HTTP/3 APPLICATION_CLOSE / NSURLErrorDomain -1005) before poisoning ESM.
@@ -145,14 +152,19 @@ self.addEventListener("fetch", (event) => {
   // allowed under require-corp. Keep stamping documents and worker scripts.
   if (req.destination === "" && url.pathname.endsWith(".wasm")) return;
 
-  if (url.pathname.endsWith("/media-proxy") || url.pathname.endsWith("media-proxy")) {
-    event.respondWith(mediaProxy(url));
+  const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
+  const proxied = url.pathname === MEDIA_PROXY;
+  if ((mediaMatch || proxied) && !MEDIA_USES.has(req.destination)) {
+    event.respondWith(new Response("not media", { status: 403 }));
+    return;
+  }
+  if (proxied) {
+    event.respondWith(mediaProxy(url).then(asMedia));
     return;
   }
   // Serve locally uploaded blobs (content-addressed).
-  const mediaMatch = url.pathname.match(/\/media\/([0-9a-f]{64})$/i);
   if (mediaMatch) {
-    event.respondWith(mediaServe(mediaMatch[1]));
+    event.respondWith(mediaServe(mediaMatch[1]).then(asMedia));
     return;
   }
   if (url.pathname.endsWith(".ts") || url.pathname.endsWith(".tsx")) {
@@ -240,6 +252,16 @@ async function mediaServe(sha) {
   } catch (e) {
     return new Response(String(e && e.message ? e.message : e), { status: 500 });
   }
+}
+
+// Media is somebody else's bytes at an address of ours, of whatever type they
+// were given. Were it ever opened as a page, it would run no scripts and have
+// an origin of its own; a picture or a player is not affected.
+function asMedia(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Content-Security-Policy", "sandbox");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(res.body, { status: res.status, headers });
 }
 
 async function mediaProxy(reqUrl) {

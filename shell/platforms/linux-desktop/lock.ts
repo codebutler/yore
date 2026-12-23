@@ -13,6 +13,7 @@ import { dirname } from "node:path";
 import { latinKey } from "../../../sdk/platform/native/latin-keys.ts";
 import { nativeShortcutModifiers } from "../../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { KeyInput } from "../../../sdk/platform/keyboard.ts";
 import { EMPTY_LINE, editLine, selectAll, selected, typeInto } from "./typed-line.ts";
 import type { Typing } from "./typing.ts";
 import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
@@ -79,6 +80,17 @@ export interface ScreenLock {
   take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
   dispose(): void;
 }
+
+/** Super+L, which locks the screen on every desktop. A panel or launcher that
+ *  has the keyboard to itself keeps it. */
+export const isLockKey = (key: KeyInput): boolean =>
+  key.kind === "down" &&
+  !key.repeat &&
+  key.meta &&
+  !key.ctrl &&
+  !key.alt &&
+  !key.shift &&
+  key.key.toLowerCase() === "l";
 
 export function createScreenLock(options: {
   /** The file that says the screen is locked. */

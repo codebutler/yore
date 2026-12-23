@@ -46,6 +46,8 @@ import { clearFilerWindowState, filerWindowState } from "./window-state.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
 import {
+  connectServer,
+  connectsServers,
   createNav,
   createTreeStore,
   recoverPath,
@@ -699,6 +701,17 @@ export async function openFiler(
             if (dest && tab && live()) await tab.nav.navigate(dest);
           });
         },
+        ...(connectsServers()
+          ? {
+              onConnectServer: () => {
+                launch(async () => {
+                  const dest = await connectServer(currentWindow());
+                  const tab = current();
+                  if (dest && tab && live()) await tab.nav.navigate(dest);
+                });
+              },
+            }
+          : {}),
         onTreeToggle: (id, expanded) => {
           launch(() => tree.toggle(id, expanded));
         },

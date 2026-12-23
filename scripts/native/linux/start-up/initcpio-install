@@ -1,0 +1,19 @@
+#!/bin/bash
+# Yore's start-up picture (yore-start-up)
+# The words of a long disk check (disk-check), and the way to start without the
+# picture where systemd is not in the image (initcpio-hook).
+
+build() {
+  # Such an image checks the disk itself and tells nobody how far it is.
+  if ! command -v add_systemd_unit >/dev/null; then
+    add_runscript
+    return
+  fi
+  add_file /usr/lib/yore/start-up/disk-check
+  map add_systemd_unit yore-disk-check.socket yore-disk-check@.service
+  add_symlink /usr/lib/systemd/system/sysinit.target.wants/yore-disk-check.socket ../yore-disk-check.socket
+}
+
+help() {
+  echo "This hook belongs to Yore's start-up picture: how far a disk check is, and a start without it."
+}

@@ -333,7 +333,7 @@ export function createExecutorDriver(
 
   function startMacTcpServicer(sab: SharedArrayBuffer, ringAddr: number): void {
     if (!ringAddr) return; // wasm predates #711
-    macTcpServicer = createMacTcpServicer(getSharedNetProvider().backend, {
+    macTcpServicer = createMacTcpServicer(getSharedNetProvider("emulated").backend, {
       ring: {
         buffer: sab,
         byteOffset: ringAddr,

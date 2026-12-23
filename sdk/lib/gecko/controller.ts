@@ -29,7 +29,7 @@ export function createGeckoController(owner: () => Window | null): GeckoSurfaceC
       return { wasm, data };
     },
     connect: async (host, port, scopeIndex) =>
-      (await import("../../system/vnet.ts")).hostConnect(host, port, scopeIndex),
+      (await import("../../system/vnet.ts")).hostConnect(host, port, "browser", scopeIndex),
     async scopeCatalog() {
       const { getHostScopes } = await import("../../system/vnet.ts");
       return createScopeIndexLookup(getHostScopes);

@@ -88,7 +88,7 @@ import {
   type WineDriver,
 } from "./wine-common.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import type * as SocketModule from "../../sdk/net/socket.ts";
+import type * as VirtualNetwork from "../../sdk/system/vnet.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -252,7 +252,8 @@ export function createWineWorkerDriver(
   let unsubHostCache: vfs.FileWatch | null = null;
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
-  const uplinkStreams = new Map<number, SocketModule.Connection | null>();
+  type UplinkStream = Awaited<ReturnType<typeof VirtualNetwork.hostConnect>>;
+  const uplinkStreams = new Map<number, UplinkStream | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
   const trayPrefix = `berrrywine:${String(nextTrayDriver++)}:`;
   const trayIds = new Set<string>();
@@ -1470,7 +1471,7 @@ export function createWineWorkerDriver(
   }
 
   /** Carry one guest stream out of its virtual LAN room over Yore's shared
-   *  vnet host-socket seam (sdk/net/socket's hostConnect). Wine apps are treated as
+   *  vnet host-socket seam (hostConnect). Wine apps are treated as
    *  Yore apps: their sockets originate from Yore's network identity (the
    *  gateway) and route centrally — LAN-local destinations reach other guests
    *  over the bridge, everything else egresses via the SAME Wisp uplink the
@@ -1479,7 +1480,7 @@ export function createWineWorkerDriver(
    *  connect so launching Wine doesn't eagerly pull the whole network stack
    *  into its module graph; a resolve/uplink failure refuses the guest's
    *  connect rather than failing the boot. */
-  let vnetSeam: Promise<typeof SocketModule> | null = null;
+  let vnetSeam: Promise<typeof VirtualNetwork> | null = null;
   function onUplinkRequest(m: UplinkRequest): void {
     const reply = (kind: "open" | "data" | "end" | "error", bytes?: Uint8Array): void => {
       if (bytes) post({ type: "uplink-event", id: m.id, kind, bytes }, [bytes.buffer]);
@@ -1488,9 +1489,9 @@ export function createWineWorkerDriver(
     switch (m.type) {
       case "uplink-open": {
         uplinkStreams.set(m.id, null);
-        vnetSeam ??= import("../../sdk/net/socket.ts");
+        vnetSeam ??= import("../../sdk/system/vnet.ts");
         void vnetSeam
-          .then(({ connect }) => connect(m.host, m.port))
+          .then(({ hostConnect }) => hostConnect(m.host, m.port, "emulated"))
           .then(
             (stream) => {
               if (!uplinkStreams.has(m.id) || tornDown) {
@@ -1498,14 +1499,14 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
-              stream.onData(({ bytes }) => {
+              stream.onData = (bytes) => {
                 reply("data", bytes.slice());
-              });
-              stream.onClose(({ error }) => {
+              };
+              stream.onClose = (error) => {
                 // A close of our own (uplink-close, teardown) is not news to the guest.
                 if (tornDown || !uplinkStreams.delete(m.id)) return;
                 reply(error ? "error" : "end");
-              });
+              };
               reply("open");
             },
             (err: unknown) => {

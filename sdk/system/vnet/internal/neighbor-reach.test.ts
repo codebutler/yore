@@ -319,7 +319,7 @@ async function neighborEchoes(): Promise<void> {
 test("answers to this computer's own connections arrive", async () => {
   await neighborEchoes();
   for (const at of [NEIGHBOR_NODE, NEIGHBOR_GATEWAY]) {
-    const conn = await vnet.hostConnect(at, 7);
+    const conn = await vnet.hostConnect(at, 7, "program");
     const echoed = new Promise<string>((resolve) => {
       conn.onData = (data) => {
         resolve(text(data));
@@ -329,7 +329,7 @@ test("answers to this computer's own connections arrive", async () => {
     expect(await echoed).toBe("over and back");
     conn.close();
 
-    const datagrams = await vnet.hostUdpConnect(at, 9);
+    const datagrams = await vnet.hostUdpConnect(at, 9, "program");
     const back = new Promise<string>((resolve) => {
       datagrams.onData = (data) => {
         resolve(text(data));
@@ -391,7 +391,7 @@ for (const address of ["10.0.2.1", MY_NODE])
 
 test("this computer reaches its own services", async () => {
   for (const host of ["127.0.0.1", "10.0.2.1", MY_NODE, MY_GATEWAY]) {
-    const conn = await vnet.hostConnect(host, 17001);
+    const conn = await vnet.hostConnect(host, 17001, "program");
     const hello = await new Promise<string>((resolve) => {
       conn.onData = (data) => {
         resolve(text(data));
@@ -403,4 +403,168 @@ test("this computer reaches its own services", async () => {
     expect([host, hello]).toEqual([host, "hello from a program"]);
     conn.close();
   }
+});
+
+/** This computer's own addresses and names, all of which lead to its listeners. */
+const OWN_ADDRESSES = [
+  "10.0.2.1",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  MY_NODE,
+  MY_GATEWAY,
+  "localhost",
+  "localhost.",
+  "gateway.internal",
+  "mail.internal",
+];
+/** Forms that lead nowhere today; were one to, the listener would still ask. */
+const DARK_ADDRESSES = [
+  "127.0.0.2",
+  "0.0.0.0",
+  "::",
+  "::ffff:10.0.2.1",
+  "::ffff:127.0.0.1",
+  "10.0.2.255",
+  "255.255.255.255",
+  "224.0.0.1",
+  "ff02::1",
+  "fe80::5054:ff:fecb:1",
+  "fe80::5054:ff:fecb:1%1",
+  "::ffff:a00:201",
+];
+
+/** What the gateway and the ports of the LAN made of their MACs. */
+const LINK_ADDRESSES = ["fe80::5054:ff:fecb:1", "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
+
+/** Who may reach each port, when this computer opens the connection itself. */
+const SITE = ["terminal", "browser"];
+const CHAT = ["terminal", "emulated"];
+const SHELL = ["terminal", "shipped"];
+const ALL = ["terminal", "desktop", "browser", "emulated", "shipped", "program"] as const;
+const ANSWERED: Record<number, readonly string[]> = {
+  22: SHELL,
+  23: SHELL,
+  25: [],
+  80: SITE,
+  139: [],
+  143: [],
+  443: SITE,
+  445: [],
+  564: [],
+  587: [],
+  1024: [],
+  1080: [],
+  5190: CHAT,
+  5640: [],
+  6667: CHAT,
+  17001: ALL,
+};
+
+test("a connection of this computer's own reaches a listener by who opened it", async () => {
+  // Each listener says it was reached instead of serving.
+  const reached = new Set<number>();
+  const ports = services
+    .listServices()
+    .filter((s) => s.protocol === "tcp")
+    .map((s) => s.port);
+  expect(ports.sort((a, b) => a - b)).toEqual(Object.keys(ANSWERED).map(Number));
+  for (const port of ports)
+    services.setServiceHandler(port, (conn) => {
+      reached.add(port);
+      conn.writable.close().catch(() => {});
+    });
+
+  const reachedBy = async (
+    host: string,
+    opener: (typeof ALL)[number],
+    which: number[],
+    scope?: number,
+  ) => {
+    reached.clear();
+    // A few at a time: the stack drops connections made to itself in a burst.
+    for (let i = 0; i < which.length; i += 4) {
+      const conns = await Promise.all(
+        which
+          .slice(i, i + 4)
+          .map((port) =>
+            Promise.race([
+              vnet.hostConnect(host, port, opener, scope).catch(() => null),
+              sleep(500).then(() => null),
+            ]),
+          ),
+      );
+      await sleep(10);
+      for (const conn of conns) conn?.close();
+    }
+    return [...reached].sort((a, b) => a - b);
+  };
+  for (const host of OWN_ADDRESSES)
+    for (const opener of ALL)
+      expect([host, opener, await reachedBy(host, opener, ports)]).toEqual([
+        host,
+        opener,
+        ports.filter((port) => ANSWERED[port]?.includes(opener)),
+      ]);
+  for (const host of DARK_ADDRESSES)
+    expect([host, await reachedBy(host, "program", [564, 1024])]).toEqual([host, []]);
+  // The addresses its interfaces gave themselves, on every interface.
+  let led = 0;
+  for (const { index } of vnet.getHostScopes())
+    for (const host of LINK_ADDRESSES) {
+      const at = [index, host];
+      expect([...at, await reachedBy(host, "program", [564, 1024], index)]).toEqual([...at, []]);
+      led += (await reachedBy(host, "terminal", [80], index)).length;
+    }
+  // They do lead here: the gateway's does.
+  expect(led).toBeGreaterThan(0);
+}, 60_000);
+
+test("a datagram of this computer's own reaches a listener by who sent it", async () => {
+  const heard: string[] = [];
+  const socket = Socket.listenUdp(17003);
+  socket.onDatagram((d) => {
+    heard.push(text(d.bytes));
+  });
+  const smbHeard: string[] = [];
+  const probe = services.registerUdpService({
+    port: 17004,
+    label: "for guests",
+    service: "smb",
+    onDatagram: (d) => {
+      smbHeard.push(text(d.data));
+    },
+  });
+  await sleep(50);
+  for (const host of [
+    "10.0.2.1",
+    "127.0.0.1",
+    "::1",
+    "0.0.0.0",
+    "10.0.2.255",
+    "255.255.255.255",
+    "224.0.0.1",
+    "ff02::1",
+    "fe80::5054:ff:fecb:1",
+    "::ffff:10.0.2.1",
+    MY_GATEWAY,
+    MY_NODE,
+  ])
+    for (const opener of ALL)
+      for (const port of [17003, 17004]) {
+        const sender = await vnet.hostUdpConnect(host, port, opener).catch(() => null);
+        sender?.send(bytes(`${opener} at ${host}`));
+        await sleep(5);
+        sender?.close();
+      }
+  // A program's own listener is no way round it either.
+  await socket.send("10.0.2.1", 17004, bytes("from a listener")).catch(() => {});
+  const from = await guest.udp.open();
+  await from.writable.getWriter().write({ host: "10.0.2.1", port: 17004, data: bytes("a guest") });
+  await sleep(100);
+  expect(smbHeard).toEqual(["a guest"]);
+  for (const opener of ALL) expect(heard).toContain(`${opener} at 127.0.0.1`);
+  await from.close();
+  probe.unregister();
+  socket.close();
 });

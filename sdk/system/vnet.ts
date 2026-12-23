@@ -78,7 +78,8 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
-import { inOwnNetworks, ownSide } from "./vnet/internal/own-side.ts";
+import { heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
+import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
 import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
@@ -86,7 +87,12 @@ import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
 // The pinned lwIP connection also owns full-duplex shutdown.
-type TcpConnection = StreamPair & { close(): Promise<void> };
+type TcpConnection = StreamPair & {
+  close(): Promise<void>;
+  /** This side's end and the other's. */
+  readonly local?: { address: string; port: number };
+  readonly remote?: { address: string; port: number };
+};
 
 interface NetworkInterface {
   readonly addresses: readonly string[];
@@ -148,6 +154,7 @@ interface UdpDatagram {
 }
 
 interface UdpSocket {
+  readonly local: { address: string; port: number };
   readonly readable: ReadableStream<UdpDatagram>;
   readonly writable: WritableStream<UdpDatagram>;
   close(): Promise<void>;
@@ -717,14 +724,7 @@ async function enableNow(generation: number) {
   }
   checkCurrent();
   try {
-    await services.attachAll(
-      netStack,
-      ownSide({
-        pubkey: identityPubkeySync,
-        gatewayCidr: config.gatewayCidr,
-        gatewayCidr6: cidr6Text,
-      }),
-    );
+    await services.attachAll(netStack, isOwnAddress);
   } catch (err) {
     console.warn("vnet: host services failed to attach:", err);
   }
@@ -860,7 +860,8 @@ async function maybeOfferDefaultGateway(name: string) {
 export function dnsQueryOverStack(
   name: string,
   timeoutMs = 5000,
-  connect: (host: string, port: number) => Promise<HostSocket> = hostConnect,
+  connect: (host: string, port: number) => Promise<HostSocket> = (host, port) =>
+    hostConnect(host, port, "desktop"),
   qtype: number = DNS_TYPE_A,
 ): Promise<Uint8Array | null> {
   return connect(WAN_DNS_UPSTREAM, 53).then(
@@ -936,7 +937,7 @@ async function forwardUpstream(
   if (!hasDefaultGateway()) return null;
   try {
     dbg("dns forward (tcp, via stack)", name, "type", qtype, "→", WAN_DNS_UPSTREAM);
-    const resp = await dnsQueryOverStack(name, 5000, hostConnect, qtype);
+    const resp = await dnsQueryOverStack(name, 5000, undefined, qtype);
     const answer =
       qtype === DNS_TYPE_AAAA
         ? resp
@@ -1092,6 +1093,7 @@ export function addPort(
   // re-pipes an already-locked stream. learn() bails immediately on non-IP
   // ethertypes, so the hot path stays cheap.
   const learner = createAddrLearner();
+  const wayIn = services.openWayIn("guest");
   const learned = {
     readable: stream.readable.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
@@ -1101,6 +1103,9 @@ export function addPort(
           } catch {
             /* learning must never break the frame path */
           }
+          // Noted before the stack has it, and only while the machine is here:
+          // the listeners know a guest by this.
+          wayIn.frame(frame);
           if (frameDebugOn()) logFrame(id, frame);
           controller.enqueue(frame);
         },
@@ -1123,6 +1128,7 @@ export function addPort(
       // reused by the next guest — starting with any port queued on pool
       // exhaustion (#434).
       detachFromSlot(p);
+      wayIn.close();
       ports.delete(id);
       pumpWaiting();
       announce();
@@ -1456,6 +1462,13 @@ export function hostAddress(): string | null {
  *  Flynn's default 10s ULP timeout so a healthy connect still wins. */
 const HOST_CONNECT_MS = 15_000;
 
+/** Whether the live stack holds this address itself: its loopback, those of its
+ *  interfaces, and the one the LAN interface gave itself. */
+const isOwnAddress = heldAddress(() => [
+  linkLocalOf(GW_MAC),
+  ...(hostScopes?.interfaces() ?? []).flatMap((netInterface) => netInterface.addresses),
+]);
+
 /** Names persist across rebuilds; indexes do not. A removed uplink has no index. */
 export function getHostScopes(): readonly {
   name: "lan" | "yorenet" | "wan0";
@@ -1469,9 +1482,15 @@ export function getHostScopes(): readonly {
   );
 }
 
+/**
+ * Opens a TCP connection from this computer. `opener` says for whom (reach.ts):
+ * this computer's own listeners answer by it, so a caller that runs somebody
+ * else's program says so.
+ */
 export async function hostConnect(
   host: string,
   port: number,
+  opener: Opener,
   scopeIndex?: number,
 ): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
@@ -1529,24 +1548,16 @@ export async function hostConnect(
       : ip;
   // tcpip.js leaves a host-originated connect to an unbound local port pending
   // until our 15-second timeout. Refuse it before opening a half-open PCB:
-  // all host TCP listeners on this stack are registered through services.
-  const gateway4 = parseCidr(config.gatewayCidr).ip;
-  const gateway6 = parseCidr6(activeCidr6()).addr;
-  const localDestination =
-    connectIp === gateway4 ||
-    connectIp === "127.0.0.1" ||
-    connectIp === "::1" ||
-    (connectIp.includes(":") &&
-      parseIpv6Text(connectIp).every((byte, index) => byte === gateway6[index]));
-  if (
-    localDestination &&
-    !services.listServices().some((service) => service.protocol === "tcp" && service.port === port)
-  ) {
+  // all host TCP listeners on this stack are registered through services. One
+  // that does not answer this opener is refused the same way; the listener
+  // checks for itself, whatever address led to it.
+  if (isOwnAddress(connectIp) && !services.answersOnTcp(port, opener)) {
     throw Object.assign(new Error(`vnet: connection refused at ${ip}:${String(port)}`), {
       code: "ECONNREFUSED",
     });
   }
   const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
+  services.trackOpener(liveStack, opener, duplexP);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = await Promise.race([
     duplexP.then((d) => ({ ok: true as const, d })),
@@ -1579,7 +1590,12 @@ export async function hostConnect(
   return adaptByteStream(timedOut.d);
 }
 
-export async function hostUdpConnect(host: string, port: number): Promise<HostSocket> {
+/** Opens a UDP socket from this computer to one host. `opener`: as hostConnect(). */
+export async function hostUdpConnect(
+  host: string,
+  port: number,
+  opener: Opener,
+): Promise<HostSocket> {
   if (!enabled || !stack) throw new Error("vnet: network is down");
   const ip = await hostResolve(host);
   if (!ip) throw new Error(`vnet: cannot resolve ${host}`);
@@ -1591,6 +1607,7 @@ export async function hostUdpConnect(host: string, port: number): Promise<HostSo
     if (!liveStack?.routes.lookup(ip)) throw new Error(`vnet: no route to ${ip}`);
   }
   const raw = await liveStack.udp.open();
+  services.noteUdpOpener(raw.local.port, opener);
   const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;

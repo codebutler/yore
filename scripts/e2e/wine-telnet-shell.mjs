@@ -64,7 +64,7 @@ const prep = await page.evaluate(async () => {
   if (!vnet.isEnabled()) await vnet.enable();
   await new Promise((r) => setTimeout(r, 200));
   // Direct seam (same as Wine):
-  const sock = await sockets.hostConnect("10.0.2.1", 23);
+  const sock = await sockets.hostConnect("10.0.2.1", 23, "terminal");
   let got = [];
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => {

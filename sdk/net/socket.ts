@@ -13,7 +13,8 @@
  * A connection carries bytes both ways; text is bytes too (a Wren String
  * is its bytes). Everything a program opens is closed when it ends. The
  * network must be on (Settings ▸ Network); without it, `connect` fails
- * with "vnet: network is down".
+ * with "vnet: network is down". This computer's own services (its mail, chat,
+ * files and the like) are for its guests: a program is refused there.
  *
  * @example
  * ```wren
@@ -31,7 +32,9 @@
  * @wren-service
  */
 
+import { programSpec, type Program } from "../system/program/internal/program.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
+import type { Opener } from "../system/vnet/internal/reach.ts";
 import {
   registerService,
   registerUdpService,
@@ -42,6 +45,9 @@ import {
 export interface SocketOptions {
   /** Closes the socket when aborted (its program ended). */
   readonly signal?: AbortSignal;
+  /** The program connecting (the caller supplies it): this computer's own
+   *  services answer by it. Without one it counts as any program. */
+  readonly program?: Program;
 }
 
 /** How to listen on a port. */
@@ -82,6 +88,11 @@ export interface Datagram {
   readonly port: number;
   /** The datagram's bytes. */
   readonly bytes: Uint8Array;
+}
+
+/** Who asks: only a program that came with Yore is told from the others. */
+function openerFor(program: Program | undefined): Opener {
+  return program && programSpec(program).shipped === true ? "shipped" : "program";
 }
 
 /** The stack, loaded on the first connect: importing Socket (every Wren VM's
@@ -218,6 +229,7 @@ export class Listener {
     const { unregister } = registerService({
       port,
       label: options.label ?? "",
+      service: "program",
       onConnection: (conn) => {
         const connection = makeConnection(adaptByteStream(conn), this.#signal);
         for (const fn of this.#onConnection) fn({ connection });
@@ -286,6 +298,7 @@ export class UdpListener {
     const { unregister } = registerUdpService({
       port,
       label: options.label ?? "",
+      service: "program",
       onDatagram: (d: UdpServiceDatagram) => {
         this.#replies.set(`${d.host}:${String(d.port)}`, (bytes) => d.reply(bytes));
         for (const fn of this.#onDatagram) fn({ host: d.host, port: d.port, bytes: d.data });
@@ -357,7 +370,7 @@ export async function connect(
   options: SocketOptions = {},
 ): Promise<Connection> {
   const { hostConnect } = await stack();
-  return makeConnection(await hostConnect(host, port), options.signal);
+  return makeConnection(await hostConnect(host, port, openerFor(options.program)), options.signal);
 }
 
 /**
@@ -371,7 +384,10 @@ export async function connectUdp(
   options: SocketOptions = {},
 ): Promise<Connection> {
   const { hostUdpConnect } = await stack();
-  return makeConnection(await hostUdpConnect(host, port), options.signal);
+  return makeConnection(
+    await hostUdpConnect(host, port, openerFor(options.program)),
+    options.signal,
+  );
 }
 
 /**

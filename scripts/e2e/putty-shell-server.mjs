@@ -51,7 +51,7 @@ const prep = await page.evaluate(async () => {
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();
   await new Promise((r) => setTimeout(r, 300));
-  const sock = await sockets.hostConnect("10.0.2.1", 23);
+  const sock = await sockets.hostConnect("10.0.2.1", 23, "terminal");
   const bytes = await new Promise((resolve, reject) => {
     const t = setTimeout(() => {
       reject(new Error("no greeting"));

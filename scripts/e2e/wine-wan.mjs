@@ -145,7 +145,7 @@ const hostProbe = await page.evaluate(
         ...(await import("/sdk/system/vnet.ts")),
         ...(await import("/sdk/system/vnet/internal/services.ts")),
       };
-      const sock = await sockets.hostConnect("example.com", 80);
+      const sock = await sockets.hostConnect("example.com", 80, "emulated");
       return await new Promise((resolve) => {
         let got = "";
         sock.onData = (d) => {

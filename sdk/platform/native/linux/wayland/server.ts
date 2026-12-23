@@ -53,6 +53,13 @@ export interface WaylandSize {
   readonly height: number;
 }
 
+export interface WaylandHold {
+  /** The pointer stays where it is; else it stays in `area`. */
+  readonly locked: boolean;
+  /** In the window's coordinates. */
+  readonly area: { readonly x: number; readonly y: number } & WaylandSize;
+}
+
 /** What a client did. `id` names one of its windows or popups. */
 export type WaylandServerEvent =
   /** A toplevel that has something to show; its content follows. */
@@ -97,6 +104,9 @@ export type WaylandServerEvent =
       readonly bottom: number;
     }
   | { readonly type: "destroyed"; readonly id: number }
+  /** A program has the pointer: locked in place, or confined to `area` of
+   *  window `id`; null: it is free again. */
+  | { readonly type: "pointer-held"; readonly id: number; readonly hold: WaylandHold | null }
   | { readonly type: "cursor"; readonly name: string }
   | ({
       readonly type: "cursor-image";
@@ -183,6 +193,10 @@ export interface WaylandServer {
   dispatch(): number;
   events(): WaylandServerEvent[];
   motion(id: number, x: number, y: number): void;
+  /** The mouse went this far, whether or not the pointer could follow. */
+  went(dx: number, dy: number): void;
+  /** Whether a program that asks may hold the pointer ("pointer-held"). */
+  allowHold(allowed: boolean): void;
   button(button: 0 | 1 | 2 | 3 | 4, released: boolean): void;
   leave(): void;
   /** `steps` in 120ths of a wheel's click; none for a touchpad. */
@@ -263,6 +277,8 @@ const COMMAND = {
   activeNow: 18,
   keepAwake: 19,
   copy: 20,
+  went: 21,
+  hold: 22,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -369,6 +385,14 @@ export function decodeWaylandEvent(
         keys: LAYER_KEYS[v(11)] ?? "none",
         size: { width: v(12), height: v(13) },
       };
+    case 29:
+      return {
+        type: "pointer-held",
+        id,
+        hold: v(4)
+          ? { locked: v(4) === 1, area: { x: v(5), y: v(6), width: v(7), height: v(8) } }
+          : null,
+      };
     case 24:
       return { type: "inhibit", id, on: v(4) !== 0 };
     case 25:
@@ -431,6 +455,12 @@ export function startWaylandServer(
     },
     motion(id, x, y) {
       command(COMMAND.motion, id, x, y);
+    },
+    went(dx, dy) {
+      command(COMMAND.went, 0, dx, dy);
+    },
+    allowHold(allowed) {
+      command(COMMAND.hold, 0, allowed ? 1 : 0);
     },
     button(button, released) {
       command(COMMAND.button, 0, button, released ? 1 : 0);

@@ -99,6 +99,16 @@ shadow, past its window. How far it takes the pointer there is its input
 region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
 (`inputMargins`), and everything beyond is what lies behind.
 
+**A program may hold the pointer** (`zwp_pointer_constraints_v1`: in place, as a
+3D game turns with the mouse, or inside its window) and is told how far the
+mouse went (`zwp_relative_pointer_v1`; `server/pointer.rs`). It has the pointer
+only while its window has the keyboard and the pointer is on it. A key the
+desktop keeps (the Start menu's, one that switches windows) and the lock screen
+free the pointer until the user presses on the window or comes back to it.
+Pointer acceleration is always in what is told, and the place a program would
+like the pointer at afterwards is ignored. When Yore is a window of another
+desktop, a program can hold the pointer still but not keep it inside.
+
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps

@@ -667,6 +667,20 @@ pub fn set_relative(on: bool) {
     });
 }
 
+/// Keeps the pointer in a rectangle of the desktop, in logical pixels, or
+/// (no width) lets it go anywhere.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_confine(x: f64, y: f64, width: f64, height: f64) -> c_int {
+    main_boundary(-1, || {
+        required(|display| {
+            // The last pixel is inside, the edge itself is not.
+            display.state.input.confined =
+                (width > 0.0).then(|| [x, y, x + width - 1.0, y + height - 1.0]);
+            Ok(1)
+        })
+    })
+}
+
 /// Gives the seat, the GPU and the devices back.
 pub fn close() {
     DISPLAY.with_borrow_mut(Option::take);

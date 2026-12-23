@@ -20,6 +20,7 @@ mod handlers;
 mod idle;
 mod ime;
 mod layers;
+mod pointer;
 mod surfaces;
 mod x11;
 
@@ -59,7 +60,9 @@ use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
 use smithay::wayland::idle_notify::IdleNotifierState;
 use smithay::wayland::input_method::{InputMethodManagerState, PopupSurface as CandidatesSurface};
 use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
 use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
@@ -153,6 +156,9 @@ enum Kind {
     /// toplevel takes the pointer: the edges a client resizes by are in the
     /// shadow it draws.
     Reach = 28,
+    /// A program has the pointer: `[4]` 1 it stays in place, 2 it stays in the
+    /// part `[5..9]` of the window, 0 it is free (`pointer.rs`).
+    Held = 29,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -177,6 +183,8 @@ mod command {
     pub const ACTIVE_NOW: i32 = 18;
     pub const KEEP_AWAKE: i32 = 19;
     pub const COPY: i32 = 20;
+    pub const WENT: i32 = 21;
+    pub const HOLD: i32 = 22;
 }
 
 struct Event {
@@ -286,6 +294,7 @@ pub struct State {
     seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
     pointer: PointerHandle<State>,
+    hold: pointer::Hold,
     drag: drag::Drag,
     /// The list of the files last dragged from the desktop.
     dragged: Vec<u8>,
@@ -401,6 +410,8 @@ impl Server {
         SinglePixelBufferState::new::<State>(&dh);
         FractionalScaleManagerState::new::<State>(&dh);
         CursorShapeManagerState::new::<State>(&dh);
+        PointerConstraintsState::new::<State>(&dh);
+        RelativePointerManagerState::new::<State>(&dh);
         PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
         SecurityContextState::new::<State, _>(&dh, unsandboxed);
         TextInputManagerState::new::<State>(&dh);
@@ -433,6 +444,7 @@ impl Server {
             seat,
             keyboard,
             pointer,
+            hold: pointer::Hold::default(),
             drag: drag::Drag::default(),
             dragged: Vec::new(),
             x11,
@@ -477,6 +489,7 @@ impl Server {
             .dispatch(Some(Duration::ZERO), &mut self.state)
             .map_err(|error| error.to_string())?;
         self.state.look_after_clipboard();
+        self.state.look_after_hold();
         self.flush();
         Ok(())
     }
@@ -651,6 +664,9 @@ impl State {
     }
 
     fn motion(&mut self, id: u32, x: f64, y: f64) {
+        if self.hold.locked_by(id) {
+            return;
+        }
         let Some(shown) = self.shown.get(&id) else {
             return;
         };
@@ -664,6 +680,9 @@ impl State {
         )
         .map(|(surface, at)| (surface, at.to_f64()))
         .filter(|_| !self.drag.forged());
+        if let Some((_, start)) = &under {
+            self.hold.moved(location, *start);
+        }
         let event = MotionEvent {
             location,
             serial: SERIAL_COUNTER.next_serial(),
@@ -917,9 +936,12 @@ impl State {
             command::ACTIVE_NOW => self.active_now(),
             command::COPY => self.copy(),
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
+            command::WENT => self.went(a, b),
+            command::HOLD => self.allow_hold(a != 0.0),
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
+        self.look_after_hold();
         Ok(())
     }
 }

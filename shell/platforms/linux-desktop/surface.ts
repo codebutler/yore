@@ -81,7 +81,10 @@ export interface LinuxSurfaceSession {
   key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
   press(route: () => void): void;
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
-  moved(at: { readonly x: number; readonly y: number }): void;
+  moved(
+    at: { readonly x: number; readonly y: number },
+    by?: { readonly x: number; readonly y: number },
+  ): void;
   /** Hands files dragged over a program on to it. */
   dragPaths(paths: readonly string[], x: number, y: number): boolean;
   /** Whether something is dragged between programs. */
@@ -461,7 +464,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       const route = () => {
         input.dispatch(event);
       };
-      if (kind === 2) running.moved(pointer);
+      if (kind === 2) running.moved(pointer, { x: value(6), y: value(7) });
       if (kind === 3) running.press(route);
       else if (kind === 4) running.release({ x: pointer.x, y: pointer.y }, route);
       else if (kind === 6 || kind === 7) running.key(value(13), kind === 6, value(9) !== 0, route);

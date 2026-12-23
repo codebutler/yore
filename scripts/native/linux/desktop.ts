@@ -507,6 +507,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              clients?.freePointer();
             },
           });
           releases.push(() => {
@@ -682,6 +683,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             screen: primaryScreen,
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
+            holdPointer(hold) {
+              surface.peer.relativeMouse(hold === "locked");
+              options.display?.confinePointer(hold === "locked" ? null : hold);
+            },
             reserve: (edge, size) => reserveStrut({ edge, size }),
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
@@ -871,8 +876,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             release: (at, route) => {
               made.release(at, route);
             },
-            moved: (at) => {
-              made.moved(at);
+            moved: (at, by) => {
+              made.moved(at, by);
             },
             dragPaths: (paths, x, y) => made.covers(x, y) && made.dragFiles(paths),
             dragging: () => made.dragging(),

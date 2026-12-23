@@ -105,6 +105,9 @@ export interface LinuxClientsOptions {
   bare(): boolean;
   /** Whether the active window covers the whole screen the taskbar is on. */
   readonly covers?: (on: boolean) => void;
+  /** A program has the pointer: it stays where it is, or in a part of the
+   *  desktop; null: it is free. */
+  holdPointer(hold: "locked" | WaylandRect | null): void;
   /** Keeps room at an edge of that screen, for a panel. */
   reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
@@ -248,6 +251,11 @@ export function pathsOf(list: string): string[] {
 /** How long a program brought forward may take to open its window. */
 const RAISE_MS = 10_000;
 
+interface Place {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface LinuxClients {
   /** Handles what clients did since the last call. */
   pump(): void;
@@ -259,8 +267,12 @@ export interface LinuxClients {
   /** Runs `route`, which hands a release at a place to the desktop: what is
    *  dragged is let go there when no program is under it. */
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
-  /** The pointer moved: what is dragged goes with it. */
-  moved(at: { readonly x: number; readonly y: number }): void;
+  /** The pointer is at a place, and what is dragged goes with it; a mouse
+   *  went `by`, though a program may hold the pointer still. */
+  moved(at: Place, by?: Place): void;
+  /** Takes the pointer from the program that holds it, until the user presses
+   *  on its window or comes back to it. */
+  freePointer(): void;
   /** Whether a program's window, not its frame, is at a place. */
   covers(x: number, y: number): boolean;
   /** Whether something is dragged between programs. */
@@ -329,6 +341,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** Where the pointer last was over a program's surface. */
   const pointer = { x: 0, y: 0 };
   let hovered = 0;
+  /** A program holds the pointer. */
+  let holding = false;
   let cursor: WaylandCursor = { name: "default" };
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
@@ -402,6 +416,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return true;
   }
 
+  function freePointer() {
+    if (holding) server.allowHold(false);
+  }
+
   function wirePointer(
     id: number,
     view: Pick<
@@ -445,6 +463,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           button,
         };
         capturing = { view, pointerId: sample.pointerId };
+        server.allowHold(true);
         focus?.();
         view.capturePointer(sample.pointerId);
       } else if (sample.phase === "up" || sample.phase === "cancel") {
@@ -788,6 +807,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const active = (on: boolean) => {
       if (on) {
+        server.allowHold(true);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
         if (dialog)
@@ -1184,6 +1204,17 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         if (keyed === event.id && event.keys === "none") giveKeys(0);
         return;
       }
+      case "pointer-held": {
+        const rect = event.hold && rectOf(event.id);
+        holding = !!rect;
+        if (!event.hold || !rect) options.holdPointer(null);
+        else if (event.hold.locked) options.holdPointer("locked");
+        else {
+          const { x, y, width, height } = event.hold.area;
+          options.holdPointer({ left: rect.left + x, top: rect.top + y, width, height });
+        }
+        return;
+      }
       case "inhibit":
         if (event.on) inhibitors.add(event.id);
         else inhibitors.delete(event.id);
@@ -1425,9 +1456,10 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       }
       server.button(0, true);
     },
-    moved(at) {
+    moved(at, by) {
       pointer.x = at.x;
       pointer.y = at.y;
+      if (by && hovered && !dragging && !grab) server.went(by.x, by.y);
       if (!dragging || droppedAt) return;
       const id = programAt(at.x, at.y);
       const rect = id ? rectOf(id) : null;
@@ -1436,6 +1468,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const icon = popups.get(dragIcon);
       if (icon) place(icon);
     },
+    freePointer,
     covers: (x, y) => programAt(x, y) !== 0,
     dragging: () => dragging !== null,
     dragFiles(paths) {
@@ -1455,6 +1488,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       if (!repeat && evdev > 0) server.key(evdev, down, heard || its);
+      // A key of the desktop's own: what it opens is there to be pointed at.
+      if (down && !repeat && !heard) freePointer();
     },
     programs: () =>
       [...toplevels.values()].flatMap((top) =>
@@ -1502,6 +1537,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     dispose() {
       disposed = true;
+      if (holding) options.holdPointer(null);
       for (const id of [...popups.keys(), ...toplevels.keys(), ...layers.keys()]) destroy(id);
     },
   };

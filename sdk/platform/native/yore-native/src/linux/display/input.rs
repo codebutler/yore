@@ -75,6 +75,10 @@ pub struct Input {
     pub y: f64,
     /// A program holds the pointer still and hears only its movement.
     pub relative: bool,
+    /// A program keeps the pointer in here: left, top, right and bottom.
+    pub confined: Option<[f64; 4]>,
+    /// Where a tablet last was: it tells places, not movement.
+    tablet: Option<(f64, f64)>,
     pinch: f64,
 }
 
@@ -126,6 +130,8 @@ impl Input {
             x: 0.0,
             y: 0.0,
             relative: false,
+            confined: None,
+            tablet: None,
             pinch: 1.0,
         })
     }
@@ -320,6 +326,10 @@ impl Input {
     fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
         if !self.relative {
             (self.x, self.y) = clamp(places, to.0, to.1);
+            if let Some([left, top, right, bottom]) = self.confined {
+                self.x = self.x.min(right).max(left);
+                self.y = self.y.min(bottom).max(top);
+            }
         }
         let mut out = self.at_pointer(2.0, time, 0);
         out.values[5] = f64::from(self.buttons);
@@ -381,7 +391,8 @@ impl Input {
                     motion.absolute_x_transformed(wide),
                     motion.absolute_y_transformed(high),
                 );
-                let by = (to.0 - self.x, to.1 - self.y);
+                let last = self.tablet.replace(to).unwrap_or(to);
+                let by = (to.0 - last.0, to.1 - last.1);
                 out.push(self.motion(places, to, by, time));
                 return Some(Asked::Pointer);
             }

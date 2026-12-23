@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
 import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type {
+  WaylandKeySample,
   WaylandMountedWindow,
   WaylandPointerSample,
   WaylandPopupView,
@@ -49,12 +50,15 @@ function rig() {
       pacer: WindowFramePacer | null;
     }
   >();
+  const keys = new Map<string, (sample: WaylandKeySample) => boolean>();
   const pointers = new Map<string, (sample: WaylandPointerSample) => void>();
   const nothing = () => {};
   /** How each window shows its picture. */
   const held = new Map<string, string>();
   /** The sizes programs' pictures gave their windows. */
   const framed: string[] = [];
+  /** What is said about who has the pointer. */
+  const pointing: string[] = [];
 
   type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
   function place(body: Body, frame: Body["frame"]) {
@@ -116,7 +120,7 @@ function rig() {
       releasePointer: nothing,
       setCursor: nothing,
       onWheel: nothing,
-      onKey: nothing,
+      onKey: (handler) => keys.set(key, handler),
       focus: nothing,
       setBacking: nothing,
     });
@@ -134,6 +138,9 @@ function rig() {
         calls.push(`size ${String(id)} ${String(width)}x${String(height)}${now ? " so far" : ""}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
       leave: () => calls.push("over nothing"),
+      went: (dx, dy) => pointing.push(`went ${String(dx)},${String(dy)}`),
+      allowHold: (allowed) => pointing.push(allowed ? "may be held" : "may not be held"),
+      key: nothing,
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
@@ -195,6 +202,12 @@ function rig() {
     screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
     free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
     bare: () => active === null,
+    holdPointer: (hold) =>
+      pointing.push(
+        typeof hold === "object" && hold
+          ? `in ${[hold.left, hold.top, hold.width, hold.height].join()}`
+          : (hold ?? "free"),
+      ),
     covers: (on) => calls.push(on ? "covers the taskbar" : "shows the taskbar"),
     reserve(edge, size) {
       calls.push(`keep ${edge} ${String(size)}`);
@@ -293,6 +306,8 @@ function rig() {
     make,
     clients,
     pointers,
+    keys,
+    pointing,
     resizing,
     morphing,
     held,
@@ -495,6 +510,48 @@ test("a program's files are asked for before the drop is told, and land where th
     "asked for the files",
     "dropped /a b 300,10 copy",
   ]);
+});
+
+test("a program holds the pointer until the desktop keeps a key, and again from a press on it", async () => {
+  const { pointing, pointers, keys, say, appear, make, clients } = rig();
+  appear(1);
+  await make();
+  const sample = {
+    clientX: 10,
+    clientY: 10,
+    pointerId: 1,
+    button: -1,
+    buttons: 0,
+  } as WaylandPointerSample;
+  const [point] = [...pointers.values()];
+  point?.({ ...sample, phase: "move" });
+  pointing.length = 0;
+  const area = { x: 5, y: 6, width: 50, height: 40 };
+  say({ type: "pointer-held", id: 1, hold: { locked: true, area } });
+  clients.moved({ x: 10, y: 10 }, { x: 3, y: -4 });
+  expect(pointing).toEqual(["locked", "went 3,-4"]);
+  pointing.length = 0;
+
+  const [onKey] = [...keys.values()];
+  const plain = { ctrl: false, alt: false, shift: false, meta: false };
+  const press = (key: string, modifiers: typeof plain) => {
+    clients.key(30, true, false, () => onKey?.({ key, modifiers } as WaylandKeySample));
+  };
+  // The program's own key, then one of the desktop's.
+  press("a", plain);
+  expect(pointing).toEqual([]);
+  press("Meta", { ...plain, meta: true });
+  say({ type: "pointer-held", id: 0, hold: null });
+  // It is not taken a second time from nobody.
+  press("Meta", { ...plain, meta: true });
+  expect(pointing).toEqual(["may not be held", "free"]);
+  pointing.length = 0;
+  point?.({ ...sample, phase: "down", button: 0 });
+  say({ type: "pointer-held", id: 1, hold: { locked: false, area } });
+  expect(pointing).toEqual(["may be held", "in 5,6,50,40"]);
+  pointing.length = 0;
+  clients.dispose();
+  expect(pointing).toEqual(["free"]);
 });
 
 test("a drop nothing came of does not keep the next drag from ending", async () => {

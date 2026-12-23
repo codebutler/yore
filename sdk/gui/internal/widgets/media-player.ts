@@ -47,6 +47,11 @@ export class MediaPlayer extends Widget {
     });
   }
 
+  // The film fits itself to its room: Fill may be smaller than it is.
+  protected override fillsWithoutContentFloor(): boolean {
+    return true;
+  }
+
   /**
    * Plays from this address (null: nothing loaded).
    *

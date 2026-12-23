@@ -39,6 +39,8 @@ export function pdfPageSlices(
   const ratio = (page.width - page.margin * 2) / Math.max(1, width);
   const sliceMax = Math.max(1, Math.floor((page.height - page.margin * 2) / ratio));
   const slices: { top: number; height: number }[] = [];
+  const spans = [...unbreakable].sort((a, b) => a.top - b.top);
+  let next = 0;
   for (let top = 0; top < height; ) {
     const end = Math.min(height, ...breaks.filter((at) => at > top));
     let bottom = Math.min(end, top + sliceMax);
@@ -46,13 +48,17 @@ export function pdfPageSlices(
     // span starts on this page's top: one taller than a page is cut anyway.
     // Rows are whole pixels: a span that crosses the row by under a pixel
     // (the line above one moved to) is not cut.
+    while ((spans[next]?.top ?? Infinity) <= top) next++;
     for (let moved = true; moved && bottom < end; ) {
       moved = false;
-      for (const span of unbreakable)
-        if (span.top < bottom && span.bottom - bottom > 1 && span.top > top) {
+      for (let at = next; at < spans.length; at++) {
+        const span = spans[at];
+        if (!span || span.top >= bottom) break;
+        if (span.bottom - bottom > 1) {
           bottom = Math.floor(span.top);
           moved = true;
         }
+      }
     }
     if (bottom <= top) bottom = Math.min(end, top + sliceMax);
     slices.push({ top, height: bottom - top });

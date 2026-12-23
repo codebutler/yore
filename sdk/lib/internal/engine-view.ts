@@ -69,6 +69,47 @@ export function enginePads(held: number): EnginePad[] {
   return pads;
 }
 
+/** What an engine plays, as it says it. */
+export function createEngineSound(): {
+  play(rate: number, channels: number, samples: Int16Array<ArrayBuffer>): void;
+  mute(muted: boolean): void;
+  close(): void;
+} {
+  let muted = false;
+  let closed = false;
+  let pcm: { readonly stream: PcmStream; readonly rate: number; readonly channels: number } | null =
+    null;
+  return {
+    play(rate, channels, samples) {
+      if (muted || closed || !channels) return;
+      if (pcm?.rate !== rate || pcm.channels !== channels) {
+        pcm?.stream.close();
+        pcm = { stream: createPcmStream(), rate, channels };
+      }
+      const waits = pcm.stream.queuedFrames?.();
+      if (waits !== undefined && waits > rate * SOUND_MOST) return;
+      const silence = waits === 0 ? Math.round(rate * SOUND_AHEAD) : 0;
+      const frames = samples.length / channels;
+      pcm.stream.play(
+        rate,
+        Array.from({ length: channels }, (_, channel) => {
+          const one = new Float32Array(silence + frames);
+          for (let at = 0; at < frames; at++)
+            one[silence + at] = (samples[at * channels + channel] ?? 0) / 32768;
+          return one;
+        }),
+      );
+    },
+    mute(value) {
+      muted = value;
+    },
+    close() {
+      closed = true;
+      pcm?.stream.close();
+    },
+  };
+}
+
 export function showEngine(
   canvas: Canvas,
   start: StartEngine,
@@ -77,10 +118,10 @@ export function showEngine(
   onFailure: (message: string) => void,
 ): EngineView {
   const blit = canvasBlitTarget(canvas);
+  const sound = createEngineSound();
   let shown: EnginePicture | null = null;
   let size = { width: 0, height: 0 };
   let place = { left: 0, top: 0, width: 1, height: 1 };
-  let muted = false;
   let held = 0;
   let running = false;
   let disposed: Promise<void> | null = null;
@@ -121,29 +162,6 @@ export function showEngine(
     draw();
   };
 
-  let pcm: { readonly stream: PcmStream; readonly rate: number; readonly channels: number } | null =
-    null;
-  const sound = (rate: number, channels: number, samples: Int16Array<ArrayBuffer>) => {
-    if (muted || disposed || !channels) return;
-    if (pcm?.rate !== rate || pcm.channels !== channels) {
-      pcm?.stream.close();
-      pcm = { stream: createPcmStream(), rate, channels };
-    }
-    const waits = pcm.stream.queuedFrames?.();
-    if (waits !== undefined && waits > rate * SOUND_MOST) return;
-    const silence = waits === 0 ? Math.round(rate * SOUND_AHEAD) : 0;
-    const frames = samples.length / channels;
-    pcm.stream.play(
-      rate,
-      Array.from({ length: channels }, (_, channel) => {
-        const one = new Float32Array(silence + frames);
-        for (let at = 0; at < frames; at++)
-          one[silence + at] = (samples[at * channels + channel] ?? 0) / 32768;
-        return one;
-      }),
-    );
-  };
-
   const engine = start({
     ...launch,
     ready() {
@@ -156,7 +174,7 @@ export function showEngine(
       shown = picture;
       draw();
     },
-    sound,
+    sound: sound.play,
     ended(trouble) {
       settle?.reject(new Error(trouble ?? "It was ended"));
       if (trouble !== null && running) onFailure(trouble);
@@ -185,7 +203,7 @@ export function showEngine(
       look();
     },
     setMuted(value) {
-      muted = value;
+      sound.mute(value);
     },
     place(x, y) {
       const box = canvas.measure();
@@ -198,7 +216,7 @@ export function showEngine(
     dispose: () =>
       (disposed ??= (async () => {
         clearInterval(looking);
-        pcm?.stream.close();
+        sound.close();
         await engine.end();
         shown = null;
       })()),

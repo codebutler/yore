@@ -14,7 +14,8 @@
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
 #                           system's FFmpeg (ffmpeg/media.c)
 #   build-natives.sh engines  the engines' programs, into engines/: a game
-#                           console (engine/libretro.c) and Doom (engine/doom)
+#                           console (engine/libretro.c), Doom (engine/doom)
+#                           and WASM-4 on Wasmtime (engine/wasm4.c)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -142,6 +143,14 @@ engines() {
     "$source/engine.c" "$source/libretro.c" -lm
   mv "$out/libretro.tmp" "$out/libretro"
   doom "$source" "$out"
+  wasm4 "$source" "$out"
+}
+
+# fetched <url> <sha256> <file>: a file of somebody's, as it was when it was pinned.
+fetched() {
+  mkdir -p "$(dirname "$3")"
+  [ -f "$3" ] || curl -fsSL "$1" -o "$3"
+  echo "$2  $3" | sha256sum -c --quiet -
 }
 
 # Doom, from the source its WebAssembly is built from (vendor/doom/SOURCE.md),
@@ -151,8 +160,8 @@ doom() {
   local archive="$cache/dl/doom-wasm-$revision.tar.gz" game="$native/src/doom-wasm-$revision"
   local objects="$native/doom-build" left_out unit
   mkdir -p "$cache/dl" "$native/src"
-  [ -f "$archive" ] || curl -fsSL "https://codeload.github.com/cloudflare/doom-wasm/tar.gz/$revision" -o "$archive"
-  echo "9be6e02bb1f4f4b00f73d21b0c1ba4f2b8087e3c6cb1f477435baa390b3aa482  $archive" | sha256sum -c -
+  fetched "https://codeload.github.com/cloudflare/doom-wasm/tar.gz/$revision" \
+    9be6e02bb1f4f4b00f73d21b0c1ba4f2b8087e3c6cb1f477435baa390b3aa482 "$archive"
   rm -rf "$game" "$objects"
   mkdir -p "$objects"
   tar -xzf "$archive" -C "$native/src"
@@ -167,6 +176,49 @@ doom() {
   cc "${flags[@]}" -Wall -Wextra -Werror -isystem "$game/src" -pie -Wl,-z,relro,-z,now -o "$2/doom.tmp" \
     "$1/engine.c" "$port"/{doom,screen,sound}.c "$objects"/*.o -lm
   mv "$2/doom.tmp" "$2/doom"
+}
+
+# WASM-4: the console's own drawing and sound, and Wasmtime as its makers build
+# it, in one program.
+wasm4() {
+  local version=52.0.1 machine arch digest file
+  machine="$(uname -m)"
+  case "$machine" in
+    aarch64) digest=5d4362d027f65428c39c2b79fd1f59c757770efdff33dacd6e419c56efad6bc3 ;;
+    x86_64) digest=a700878350b2bd6ac51396504acb7c5ef89817dd8e72f9e8a7be5888396c65e2 ;;
+    *) echo "no Wasmtime for $machine" >&2; return 1 ;;
+  esac
+  arch="wasmtime-v$version-$machine-linux-c-api"
+  fetched "https://github.com/bytecodealliance/wasmtime/releases/download/v$version/$arch.tar.xz" \
+    "$digest" "$cache/dl/$arch.tar.xz"
+  [ -d "$native/src/$arch" ] || {
+    rm -rf "$native/src/$arch.tmp"
+    mkdir -p "$native/src/$arch.tmp"
+    tar -xJf "$cache/dl/$arch.tar.xz" -C "$native/src/$arch.tmp" "$arch/include" "$arch/lib/libwasmtime.a"
+    mv "$native/src/$arch.tmp/$arch" "$native/src/$arch"
+    rmdir "$native/src/$arch.tmp"
+  }
+  local console="$cache/dl/wasm4-a79314df03c7"
+  while read -r digest file; do
+    fetched "https://raw.githubusercontent.com/aduros/wasm4/a79314df03c7c859239f81a3958152c09c3aeaf9/runtimes/native/src/$file" \
+      "$digest" "$console/$file"
+  done <<FILES
+779bbecbed05df9ea0a0ccaae85da1263731778acc35cba868f68d7f7e7b9646 apu.c
+d474dc7b91d9b2c65d2205e77fa61e33a3c1d7ca2be4b927ab749a48cfb44b50 apu.h
+2f05f98dbafba09bdfbc88b108d232c7eab69f8ed5c0ca48bd4e810fc22d3a6f framebuffer.c
+48d541203b38a79ca63031c40f9f485637ac556ff3341b6e07df1af9aadc3fe7 framebuffer.h
+7b84e97bab5232ec2588b822905cc8168a11f7812d5c67c642281bbbd840eefb util.c
+6b3d1e47e1071eafcadce8bf322c875d9412249f0de712b3ac3f52a66d315566 util.h
+FILES
+  # Numbers of a cartridge's go round where they are too large.
+  local flags=(-std=gnu17 -O2 -fwrapv -fPIE -D_GNU_SOURCE) objects="$native/wasm4-build"
+  rm -rf "$objects"
+  mkdir -p "$objects"
+  (cd "$objects" && cc "${flags[@]}" -w -c "$console"/{framebuffer,util}.c)
+  cc "${flags[@]}" -Wall -Wextra -Werror -isystem "$console" -isystem "$native/src/$arch/include" \
+    -pie -Wl,-z,relro,-z,now -Wl,--gc-sections -o "$2/wasm4.tmp" "$1/engine.c" "$1/wasm4.c" "$objects"/*.o \
+    "$native/src/$arch/lib/libwasmtime.a" -lm
+  mv "$2/wasm4.tmp" "$2/wasm4"
 }
 
 for step in "$@"; do

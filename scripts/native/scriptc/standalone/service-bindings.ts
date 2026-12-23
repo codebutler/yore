@@ -31,6 +31,8 @@
 // | beginFileExports                | file-exports                          |
 // | the `previews` host service     | letter-cards (Calendar's and Atlas's; |
 // |                                 |   Bun builds only)                    |
+// | the version store of its own    | file-versions (the user's files, in a |
+// |   disk                          |   store all apps share; Bun only)     |
 // | bindFileHost                    | file-host (the host's Open panel)     |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
@@ -169,6 +171,10 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: `${SERVICES}/file-exports.ts`,
   },
   { service: "sdk/platform/files.ts", binding: `${SERVICES}/file-host.ts` },
+  // Any app with files keeps their versions; the content of a large one is cut
+  // into chunks in a worker.
+  { service: "sdk/system/files.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/system/files.ts", binding: `${SERVICES}/file-versions.ts`, bunOnly: true },
   // A Wrench program's `Preview`.
   {
     service: "sdk/wren/generated/gui/content/host.ts",

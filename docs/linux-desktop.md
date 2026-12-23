@@ -46,7 +46,14 @@ There is no Yore filesystem here. `/Home` is the user's home folder, the Trash
 is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed on
 another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores and
 empties those too. A move never replaces another file unasked, and one to
-another volume is a whole copy first. Settings that every program reads are in
+another volume is a whole copy first. Yore keeps older versions of the files its
+own apps save, in `versions.sqlite3` in its data folder: one store for all
+programs, by what the file is and not where, so a rename or a save that replaces
+the file keeps them. A change another program made is kept when Yore sees it.
+They take 2 GB at most: the oldest unnamed ones go first, a file's only one last,
+one the user named never, and the History panel says so. A save never waits for
+them. A file of 64 MB or more has none, nor one on a volume without birth times
+(`sdk/system/files/internal/real-file-history.ts`). Settings that every program reads are in
 `~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
@@ -314,8 +321,6 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 **Desktop and files**
 - New documents from the right-click menu. Apps' own right-click actions
   (Extract, Subscribe). Choosing which program always opens a type of file.
-- Older versions of a file: Version History, Revert to, the Saved half of the
-  History panel.
 - Shut Down, Restart and Sleep. Screens that turn off when nobody is there:
   `ys_display_sleep` can, and nothing calls it yet. In a virtual machine with a
   virtio GPU the picture does not come back after the machine sleeps, the text

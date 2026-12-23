@@ -33,6 +33,7 @@ import {
   restoreVersionById,
   deleteVersionById,
 } from "../../sdk/system/files.ts";
+import { versionsNotice } from "../../sdk/system/files/internal/real-file-versions.ts";
 import { promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import {
@@ -75,7 +76,11 @@ export async function openVersionHistory(
     .background(tk.inputColor());
   const status = new Text().minH(18).mT(6).size(13).foreground(tk.foregroundColor(0.65));
   const body = new Box().flexCol().grow().minH(0).minW(0);
-  body.child(list).child(status);
+  // What is true of all its versions: older ones were let go, new ones are
+  // not kept.
+  const notice = new Text().mT(6).size(13).foreground(tk.warningColor(1));
+  notice.setHidden(true);
+  body.child(list).child(notice).child(status);
 
   function clearList() {
     list.clearChildren();
@@ -206,6 +211,8 @@ export async function openVersionHistory(
       listVersionsById(entry.id),
       listSessionsById(entry.id),
     ]);
+    const said = await versionsNotice(entry.id);
+    notice.text(said ?? "").setHidden(said === null);
     if (versions.length === 0) {
       list.child(
         new Text()

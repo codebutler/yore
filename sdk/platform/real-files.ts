@@ -39,6 +39,9 @@ export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt
 export interface RealFileHold {
   /** The held file now, with its link count; null once closed. */
   stat(): (RealStat & { readonly links: number }) | null;
+  /** Up to `count` of its bytes from `at`, though another file may have its
+   *  name by now; fewer at its end. */
+  read(at: number, count: number): Promise<Uint8Array>;
   close(): void;
 }
 

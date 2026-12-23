@@ -1,0 +1,410 @@
+// The versions of real files in one SQLite database, which every Yore program
+// of this user opens (version-store.ts is the contract).
+//
+// A version's content is a list of chunks (chunk-codec.ts); a chunk is stored
+// once, whichever versions of whichever files have it, and goes with the last
+// of them. A version is made first and its content is written after, in small
+// transactions, so no program waits long for another: until the last of it is
+// there the row carries its program (`owner`) and is not listed.
+
+import { createSqliteOwner } from "./sqlite-owner.ts";
+import type { SqliteDatabase, SqliteFileHost, SqliteRow, SqliteValue } from "./sqlite-host.ts";
+import type { EncodedChunk } from "../chunk-codec.ts";
+import type { LedgerRecord, LedgerVersion } from "../version-ledger.ts";
+import type { ChunkRef } from "../version-pack.ts";
+import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "../version-store.ts";
+import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
+
+const SCHEMA_VERSION = 1;
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY, path TEXT NOT NULL, signature TEXT NOT NULL, let_go REAL);
+CREATE INDEX IF NOT EXISTS files_path ON files(path);
+CREATE TABLE IF NOT EXISTS versions (
+  vid INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, ts REAL NOT NULL,
+  size INTEGER NOT NULL, snapshot TEXT NOT NULL, session TEXT, reason TEXT, label TEXT, owner TEXT);
+CREATE INDEX IF NOT EXISTS versions_record ON versions(record_id);
+CREATE TABLE IF NOT EXISTS version_chunks (
+  vid INTEGER NOT NULL, n INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (vid, n)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS version_chunks_hash ON version_chunks(hash);
+CREATE TABLE IF NOT EXISTS chunks (
+  hash TEXT PRIMARY KEY, bytes INTEGER NOT NULL, enc TEXT NOT NULL, data BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS chunks_bytes ON chunks(bytes);
+CREATE TABLE IF NOT EXISTS version_state (record_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sessions (
+  sid TEXT PRIMARY KEY, record_id TEXT NOT NULL, ended INTEGER NOT NULL, payload TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS sessions_record ON sessions(record_id);`;
+
+/** How long a transaction waits for another program's, in all. */
+const BUSY_MS = 10_000;
+
+const text = (value: SqliteValue | undefined): string => (typeof value === "string" ? value : "");
+const textOrNull = (value: SqliteValue | undefined): string | null =>
+  typeof value === "string" ? value : null;
+
+function fileOf(row: SqliteRow): VersionedFile {
+  return {
+    id: text(row.id),
+    path: text(row.path),
+    signature: text(row.signature),
+    letGoAt: row.let_go === null ? null : Number(row.let_go),
+  };
+}
+
+function versionOf(row: SqliteRow): LedgerVersion {
+  return {
+    vid: Number(row.vid),
+    recordId: text(row.record_id),
+    ts: Number(row.ts),
+    size: Number(row.size),
+    snapshot: JSON.parse(text(row.snapshot)) as LedgerRecord,
+    session: textOrNull(row.session),
+    reason: textOrNull(row.reason) ?? "legacy",
+    label: textOrNull(row.label),
+  };
+}
+
+function sessionOf(row: SqliteRow): SessionRow {
+  // The file may have another id since (`rename`): the column says which.
+  return { ...(JSON.parse(text(row.payload)) as SessionRow), recordId: text(row.record_id) };
+}
+
+/** The paths at `path` and in it, as a WHERE clause and its bindings. */
+function under(path: string): [string, SqliteValue[]] {
+  const prefix = `${path}/`;
+  return ["(path = ? OR substr(path, 1, ?) = ?)", [path, prefix.length, prefix]];
+}
+
+function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
+  const added: number[] = [];
+  const run = (statement: string, ...bindings: SqliteValue[]) =>
+    sql.query(statement).run(...bindings);
+  const all = (statement: string, ...bindings: SqliteValue[]) =>
+    sql.query(statement).all(...bindings);
+  const get = (statement: string, ...bindings: SqliteValue[]) =>
+    sql.query(statement).get(...bindings);
+
+  function stateOf(recordId: string): RecordVersionState | undefined {
+    const row = get("SELECT payload FROM version_state WHERE record_id = ?", recordId);
+    // The file may have another id since (`rename`): the column says which.
+    return row ? { ...(JSON.parse(text(row.payload)) as RecordVersionState), recordId } : undefined;
+  }
+
+  function putState(state: RecordVersionState): void {
+    run(
+      "INSERT OR REPLACE INTO version_state (record_id, payload) VALUES (?, ?)",
+      state.recordId,
+      JSON.stringify(state),
+    );
+  }
+
+  /** The bytes only `vid` has are freed with it. */
+  function deleteVersion(vid: number): number {
+    const freed = get(
+      `SELECT COALESCE(SUM(bytes), 0) AS bytes FROM chunks
+       WHERE hash IN (SELECT hash FROM version_chunks WHERE vid = ?)
+       AND NOT EXISTS (SELECT 1 FROM version_chunks other
+                       WHERE other.hash = chunks.hash AND other.vid <> ?)`,
+      vid,
+      vid,
+    );
+    // The file as it is may be this version: it is no longer kept.
+    const recordId = text(get("SELECT record_id FROM versions WHERE vid = ?", vid)?.record_id);
+    const state = stateOf(recordId);
+    if (state?.capturedVid === vid) putState({ ...state, capturedVid: null, capturedRev: -1 });
+    run(
+      `DELETE FROM chunks WHERE hash IN (SELECT hash FROM version_chunks WHERE vid = ?)
+       AND NOT EXISTS (SELECT 1 FROM version_chunks other
+                       WHERE other.hash = chunks.hash AND other.vid <> ?)`,
+      vid,
+      vid,
+    );
+    run("DELETE FROM version_chunks WHERE vid = ?", vid);
+    run("DELETE FROM versions WHERE vid = ?", vid);
+    return Number(freed?.bytes);
+  }
+
+  return {
+    added,
+    newId: () => crypto.randomUUID(),
+    getState: (recordId) => Promise.resolve(stateOf(recordId)),
+    putState(state) {
+      putState(state);
+      return Promise.resolve();
+    },
+    addVersion(row) {
+      const { blob: _bytes, ...snapshot } = row.snapshot;
+      const { lastInsertRowid } = run(
+        `INSERT INTO versions (record_id, ts, size, snapshot, session, reason, label, owner)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        row.recordId,
+        row.ts,
+        row.size,
+        JSON.stringify(snapshot),
+        row.session ?? null,
+        row.reason ?? null,
+        row.label ?? null,
+        owner,
+      );
+      added.push(Number(lastInsertRowid));
+      return Promise.resolve(Number(lastInsertRowid));
+    },
+    getVersion(vid) {
+      const row = get("SELECT * FROM versions WHERE vid = ?", vid);
+      return Promise.resolve(row ? versionOf(row) : undefined);
+    },
+    putVersion(row) {
+      // Only what can change: its name.
+      run("UPDATE versions SET label = ? WHERE vid = ?", row.label ?? null, row.vid);
+      return Promise.resolve();
+    },
+    deleteVersion(vid) {
+      deleteVersion(vid);
+      return Promise.resolve();
+    },
+    versionMeta(recordId) {
+      const parts = new Map<number, ChunkRef[]>();
+      for (const row of all(
+        `SELECT part.vid, part.hash, chunks.bytes FROM version_chunks part
+         JOIN versions ON versions.vid = part.vid JOIN chunks ON chunks.hash = part.hash
+         WHERE versions.record_id = ?`,
+        recordId,
+      )) {
+        const vid = Number(row.vid);
+        const list = parts.get(vid) ?? [];
+        list.push({ hash: text(row.hash), bytes: Number(row.bytes) });
+        parts.set(vid, list);
+      }
+      return Promise.resolve(
+        all(
+          "SELECT vid, ts, size, session, label, owner FROM versions WHERE record_id = ?",
+          recordId,
+        ).map(
+          (row): PruneRow => ({
+            vid: Number(row.vid),
+            ts: Number(row.ts),
+            size: Number(row.size),
+            session: textOrNull(row.session),
+            label: textOrNull(row.label),
+            parts: parts.get(Number(row.vid)) ?? [],
+            pending: row.owner !== null,
+          }),
+        ),
+      );
+    },
+    getSession(sid) {
+      const row = get("SELECT record_id, payload FROM sessions WHERE sid = ?", sid);
+      return Promise.resolve(row ? sessionOf(row) : undefined);
+    },
+    putSession(row) {
+      run(
+        "INSERT OR REPLACE INTO sessions (sid, record_id, ended, payload) VALUES (?, ?, ?, ?)",
+        row.sid,
+        row.recordId,
+        row.endedAt === null ? 0 : 1,
+        JSON.stringify(row),
+      );
+      return Promise.resolve();
+    },
+    deleteSession(sid) {
+      run("DELETE FROM sessions WHERE sid = ?", sid);
+      return Promise.resolve();
+    },
+    sessionsOf: (recordId) =>
+      Promise.resolve(
+        all("SELECT record_id, payload FROM sessions WHERE record_id = ?", recordId).map(sessionOf),
+      ),
+
+    file(id) {
+      const row = get("SELECT * FROM files WHERE id = ?", id);
+      return row ? fileOf(row) : null;
+    },
+    filesAt: (path) => all("SELECT * FROM files WHERE path = ?", path).map(fileOf),
+    putFile(id, path, signature) {
+      run(
+        `INSERT INTO files (id, path, signature) VALUES (?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET path = excluded.path, signature = excluded.signature`,
+        id,
+        path,
+        signature,
+      );
+    },
+    movePaths(from, to) {
+      const [where, bindings] = under(from);
+      run(
+        `UPDATE files SET path = ? || substr(path, ?) WHERE ${where}`,
+        to,
+        from.length + 1,
+        ...bindings,
+      );
+    },
+    forgetPath(path) {
+      const [where, bindings] = under(path);
+      for (const { id } of all(`SELECT id FROM files WHERE ${where}`, ...bindings)) {
+        const file = text(id);
+        for (const { vid } of all("SELECT vid FROM versions WHERE record_id = ?", file))
+          deleteVersion(Number(vid));
+        run("DELETE FROM sessions WHERE record_id = ?", file);
+        run("DELETE FROM version_state WHERE record_id = ?", file);
+        run("DELETE FROM files WHERE id = ?", file);
+      }
+    },
+    rename(from, to) {
+      run("UPDATE versions SET record_id = ? WHERE record_id = ?", to, from);
+      run("UPDATE sessions SET record_id = ? WHERE record_id = ?", to, from);
+      run("UPDATE OR REPLACE version_state SET record_id = ? WHERE record_id = ?", to, from);
+      run("UPDATE OR REPLACE files SET id = ? WHERE id = ?", to, from);
+    },
+    listVersions: (id) =>
+      all("SELECT * FROM versions WHERE record_id = ? AND owner IS NULL", id).map(versionOf),
+    hasContent: (vid) =>
+      get("SELECT 1 AS there FROM versions WHERE vid = ? AND owner IS NULL", vid) !== null,
+    putContent(vid, at, chunks, last) {
+      if (!get("SELECT 1 AS there FROM versions WHERE vid = ?", vid)) return false;
+      chunks.forEach((chunk, i) => {
+        run(
+          "INSERT OR IGNORE INTO chunks (hash, bytes, enc, data) VALUES (?, ?, ?, ?)",
+          chunk.hash,
+          chunk.data.byteLength,
+          chunk.enc,
+          new Uint8Array(chunk.data),
+        );
+        run("INSERT INTO version_chunks (vid, n, hash) VALUES (?, ?, ?)", vid, at + i, chunk.hash);
+      });
+      if (last) run("UPDATE versions SET owner = NULL WHERE vid = ?", vid);
+      return true;
+    },
+    contentOf: (vid) =>
+      all("SELECT hash FROM version_chunks WHERE vid = ? ORDER BY n", vid).map((row) =>
+        text(row.hash),
+      ),
+    chunk(hash) {
+      const row = get("SELECT enc, data FROM chunks WHERE hash = ?", hash);
+      if (!row || !(row.data instanceof Uint8Array)) return null;
+      const enc: EncodedChunk["enc"] = row.enc === "deflate-raw" ? "deflate-raw" : "raw";
+      return { enc, data: row.data.slice().buffer };
+    },
+    storedBytes: () => Number(get("SELECT COALESCE(SUM(bytes), 0) AS bytes FROM chunks")?.bytes),
+    capRows: () =>
+      all("SELECT vid, record_id, ts, label FROM versions WHERE owner IS NULL").map((row) => ({
+        vid: Number(row.vid),
+        recordId: text(row.record_id),
+        ts: Number(row.ts),
+        label: textOrNull(row.label),
+      })),
+    letGo(vid, now) {
+      run(
+        "UPDATE files SET let_go = ? WHERE id = (SELECT record_id FROM versions WHERE vid = ?)",
+        now,
+        vid,
+      );
+      return deleteVersion(vid);
+    },
+    isFull: () => get("SELECT 1 AS there FROM notes WHERE name = 'full'") !== null,
+    setFull(full) {
+      run(full ? "INSERT OR IGNORE INTO notes VALUES ('full')" : "DELETE FROM notes");
+    },
+    openSessions: () =>
+      all("SELECT record_id, payload FROM sessions WHERE ended = 0").map(sessionOf),
+    quietFiles: (ts, most) =>
+      all(
+        `SELECT * FROM files WHERE NOT EXISTS
+           (SELECT 1 FROM versions WHERE record_id = files.id AND ts >= ?)
+         ORDER BY RANDOM() LIMIT ?`,
+        ts,
+        most,
+      ).map(fileOf),
+    unfinished: () =>
+      all("SELECT vid, owner FROM versions WHERE owner IS NOT NULL").map((row) => ({
+        vid: Number(row.vid),
+        owner: text(row.owner),
+      })),
+  };
+}
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The store in the database at `path`, opened by its first operation. */
+export function createSqliteVersionStore(path: string, host: SqliteFileHost): RealFileVersionStore {
+  const owner = createSqliteOwner(path, host);
+  let database: SqliteDatabase | null = null;
+  let tail: Promise<unknown> = Promise.resolve();
+  let disposed: Promise<void> | null = null;
+
+  /** `attempt`, again while another program is in the way. */
+  async function patiently<T>(attempt: () => T): Promise<T> {
+    const until = performance.now() + BUSY_MS;
+    for (let wait = 10; ; wait = Math.min(wait * 2, 250)) {
+      try {
+        return attempt();
+      } catch (error) {
+        if (!host.isBusy(error) || performance.now() > until) throw error;
+      }
+      await pause(wait);
+    }
+  }
+
+  async function open(): Promise<SqliteDatabase> {
+    if (database) return database;
+    const opened = await patiently(() => host.open(path, { create: true }));
+    try {
+      // This program does other work while it waits (`patiently`).
+      opened.exec("PRAGMA busy_timeout=0");
+      await patiently(() => {
+        opened.query("PRAGMA journal_mode=WAL").get();
+        opened.exec("PRAGMA synchronous=NORMAL");
+      });
+      await patiently(() => {
+        const version = Number(opened.query("PRAGMA user_version").get()?.user_version);
+        if (version === SCHEMA_VERSION) return;
+        if (version > SCHEMA_VERSION)
+          throw new Error(`${path} is from a later Yore (version ${String(version)})`);
+        opened.exec(
+          `BEGIN IMMEDIATE;${SCHEMA}PRAGMA user_version=${String(SCHEMA_VERSION)};COMMIT;`,
+        );
+      });
+      owner.acquire();
+    } catch (error) {
+      opened.close();
+      throw error;
+    }
+    database = opened;
+    return opened;
+  }
+
+  return {
+    owner: owner.id,
+    run<T>(operation: (transaction: VersionTransaction) => Promise<T> | T): Promise<T> {
+      if (disposed) return Promise.reject(new Error("The version store is closed"));
+      const result = tail.then(async () => {
+        const sql = await open();
+        await patiently(() => {
+          sql.exec("BEGIN IMMEDIATE");
+        });
+        try {
+          const answer = await operation(transactionOf(sql, owner.id));
+          sql.exec("COMMIT");
+          return answer;
+        } catch (error) {
+          try {
+            sql.exec("ROLLBACK");
+          } catch {
+            // SQLite rolled back already (a full disk).
+          }
+          throw error;
+        }
+      });
+      tail = result.catch(() => undefined);
+      return result;
+    },
+    alive: (owners) => owner.alive(owners),
+    dispose: () =>
+      (disposed ??= (async () => {
+        await tail;
+        database?.close();
+        database = null;
+        await owner.dispose();
+      })()),
+  };
+}

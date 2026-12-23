@@ -99,6 +99,9 @@ export interface HistoryPanelOptions {
   /** The file keeps no saved versions (its filesystem has none): Saved says
    *  so and Name This Version… is not offered. */
   readonly versionsUnavailable?: ReadSignal<boolean>;
+  /** What to say of the saved versions as a whole (older ones were let go,
+   *  new ones are not kept), or null. */
+  readonly versionsNotice?: ReadSignal<string | null>;
 }
 
 /** The label of the state a history starts from. */
@@ -264,6 +267,15 @@ export class HistoryPanel extends Widget {
     const noVersions = note("Version history isn't available for this file").bindVisible(
       computed(() => unavailable.get()),
     );
+    const versionsNotice = opts.versionsNotice ?? signal(null);
+    const noticed = new Notice()
+      .padX(8)
+      .padY(4)
+      .mL(6)
+      .mR(6)
+      .size(13)
+      .bindText(computed(() => versionsNotice.get() ?? ""))
+      .bindVisible(computed(() => versionsNotice.get() !== null));
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
     const off = new Notice()
@@ -299,6 +311,7 @@ export class HistoryPanel extends Widget {
         cleared,
         dropped,
         new Text("Saved").style("section").padX(10).padT(8),
+        noticed,
         savedList,
         noSaved,
         noVersions,

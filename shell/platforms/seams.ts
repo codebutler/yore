@@ -615,14 +615,15 @@ export const SEAMS = [
   {
     seam: "bindCompressionHost",
     module: "sdk/platform/compression.ts",
+    // An app that keeps its files' versions stores them compressed
+    // (macos-app/services/file-versions.ts).
     owner: {
       yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindDesktopCapture",
@@ -1021,6 +1022,20 @@ export const SEAMS = [
     // (build-app.ts `companionApps`), over the real files' disc mounts.
     owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared", "linux-app": "shared" },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindRealFileVersions",
+    module: "sdk/system/files/internal/real-file-versions.ts",
+    // Where the user's files are the computer's own, their versions are in a
+    // store beside them: an app's binding (macos-app/services/file-versions.ts),
+    // or the Linux desktop's. Yore's own disk has its versions in itself.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
   },
   {
     seam: "bindRealFileOperations",

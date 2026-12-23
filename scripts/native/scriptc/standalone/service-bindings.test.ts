@@ -53,6 +53,16 @@ test("an app that exports to PDF is given the exporter", async () => {
   );
 });
 
+test("an app with files keeps their versions, and cuts large ones up in a worker", async () => {
+  const text = named(await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS));
+  expect(text).toContain("file-versions.ts");
+  expect(text).toContain("workers.ts");
+  const scriptc = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: false });
+  expect(named(await reachedBindings("apps/text/manifest.ts", scriptc))).not.toContain(
+    "file-versions.ts",
+  );
+});
+
 test("Filer is given the thumbnail engine and the workers it draws in", async () => {
   const filer = named(await reachedBindings("apps/filer/manifest.ts", SERVICE_BINDINGS));
   expect(filer).toContain("thumbnails.ts");
@@ -187,13 +197,13 @@ test("every module that makes a link reaches the link opener's binding", async (
   }
 });
 
-test("an app whose services start workers is given the worker host; Glyphs is not", async () => {
+test("an app whose services start workers is given the worker host; one with none is not", async () => {
   expect(named(await reachedBindings("apps/atlas/manifest.ts", SERVICE_BINDINGS))).toContain(
     "workers.ts",
   );
-  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
-    "workers.ts",
-  );
+  expect(
+    named(await reachedBindings(`${FIXTURES}/typed-speech-app.ts`, SERVICE_BINDINGS)),
+  ).not.toContain("workers.ts");
 });
 
 test("an app that speaks is given the speech synthesis worker", async () => {

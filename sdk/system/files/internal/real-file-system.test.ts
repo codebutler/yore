@@ -458,7 +458,7 @@ test("mutations made through the backend notify its watchers", async () => {
   expect(events.some((e) => e.path.endsWith("c.txt"))).toBe(false);
 });
 
-test("history, sessions, mounts and the Trash are not this backend's", async () => {
+test("history and sessions are the host's to keep; mounts and the Trash are not this backend's", async () => {
   const path = `${home}/Documents/a.txt`;
   const id = (await fs.writeText(path, "a")).id ?? "";
   for (const call of [

@@ -62,6 +62,11 @@ import {
 } from "../../../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindSessionHost, type SessionAction } from "../../../sdk/platform/session.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import { bunSqliteFileHost } from "../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
+import { createSqliteVersionStore } from "../../../sdk/system/files/internal/backends/sqlite-versions.ts";
+import { createRealFileVersions } from "../../../sdk/system/files/internal/real-file-history.ts";
+import { bindRealFileVersions } from "../../../sdk/system/files/internal/real-file-versions.ts";
+import { identityParticipants } from "../../../sdk/system/files/internal/session-participants.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
 import { bindThumbnailEngine } from "../../../sdk/platform/thumbnails.ts";
@@ -304,6 +309,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       ...root.present?.files,
     });
     push(bindFileSystem(files));
+    push(
+      bindRealFileVersions(
+        createRealFileVersions({
+          store: createSqliteVersionStore(`${root.appData}/versions.sqlite3`, bunSqliteFileHost),
+          participants: identityParticipants,
+        }),
+      ),
+    );
 
     const assets: AssetReader = (path) => platform.readAsset(path);
     if (platform.readAssetNow) assets.now = platform.readAssetNow.bind(platform);

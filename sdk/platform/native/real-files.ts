@@ -1,7 +1,14 @@
 // The real filesystem over Bun's `node:fs`: portable to any host Bun runs on.
 // Only resolving an inode to its path is per-host (macOS: `/.vol`), so the
 // root composing this passes it in.
-import { closeSync, fstatSync, openAsBlob, openSync, watch as watchPath } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  openAsBlob,
+  openSync,
+  read as readDescriptor,
+  watch as watchPath,
+} from "node:fs";
 import {
   access,
   appendFile,
@@ -394,6 +401,28 @@ export function bunRealFileOperations(
           } catch {
             return null;
           }
+        },
+        async read(at, count) {
+          const bytes = new Uint8Array(count);
+          let length = 0;
+          while (length < count && !closed) {
+            const read = await new Promise<number>((resolve, reject) => {
+              readDescriptor(
+                held.fd,
+                bytes,
+                length,
+                count - length,
+                at + length,
+                (error, bytesRead) => {
+                  if (error) reject(error);
+                  else resolve(bytesRead);
+                },
+              );
+            });
+            if (!read) break;
+            length += read;
+          }
+          return bytes.subarray(0, length);
         },
         close() {
           if (closed) return;

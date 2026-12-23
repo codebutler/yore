@@ -80,6 +80,7 @@ function setup() {
   const selectedSession = signal<string | null>(null);
   const canRestore = signal(true);
   const versionsUnavailable = signal(false);
+  const versionsNotice = signal<string | null>(null);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
@@ -88,6 +89,7 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
     onJump: (n) => {
       log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
@@ -138,6 +140,7 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
     log,
     panel,
     renderer,
@@ -334,4 +337,16 @@ test("a file that keeps no versions says so and offers no Name This Version…",
   expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
   expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
   expect(widgetKernel(footer).state.layout.hidden).toBe(true);
+});
+
+test("what is true of all saved versions is said above them", () => {
+  const { panel, versionsNotice, text } = setup();
+  expect(all(panel).some((n) => widgetKernel(n).state.content.text?.startsWith("Older"))).toBe(
+    false,
+  );
+  versionsNotice.set("Older versions were let go.");
+  const notice = text("Older versions were let go.");
+  expect(widgetKernel(notice).state.layout.hidden).toBe(false);
+  versionsNotice.set(null);
+  expect(widgetKernel(notice).state.layout.hidden).toBe(true);
 });

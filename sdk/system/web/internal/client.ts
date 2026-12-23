@@ -23,6 +23,7 @@ import {
   KIND_HEAD,
   KIND_POST,
   PROTOCOL_VERSION,
+  PAGE_FAILED,
   REQ_TIMEOUT_MS,
   newReqId,
   type WebReqBody,
@@ -184,9 +185,7 @@ function pageError(what: string, pubkey: string, resp: WebResp & { ok: false }):
   if (resp.error !== "ERENDER") return new YoreError(what, resp.error || "EIO");
   const mine = pubkey === getIdentitySync()?.pubkey;
   return new YoreError(
-    mine && resp.why
-      ? `The script in this page did not run. ${resp.why}.`
-      : "The computer that serves this page could not make it.",
+    mine && resp.why ? `The script in this page did not run. ${resp.why}.` : PAGE_FAILED,
     resp.error,
   );
 }

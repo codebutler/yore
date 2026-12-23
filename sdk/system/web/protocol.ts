@@ -142,6 +142,10 @@ export type WebResp =
   | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
+/** What a page that could not be made (ERENDER) answers to whoever may not be
+ *  the site's owner. Why is in the owner's request log. */
+export const PAGE_FAILED = "The computer that serves this page could not make it.";
+
 // Host-enforced limits.
 export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)
 export const REQ_TIMEOUT_MS = 8000;

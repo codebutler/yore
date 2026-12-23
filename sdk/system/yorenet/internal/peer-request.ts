@@ -6,6 +6,7 @@
 // dialog takes no keys (an Enter they were already typing cannot approve it).
 
 import { messageDialog } from "../../dialog.ts";
+import { shownName } from "../../../std/shown-name.ts";
 import { notify } from "../../notify.ts";
 import type { PeerPolicy } from "./peer-policy.ts";
 
@@ -37,7 +38,8 @@ const ALWAYS_ALLOW = "Always Allow";
 const BLOCK = "Block";
 
 export async function askPeer(policy: PeerPolicy, request: PeerRequest): Promise<PeerAnswer> {
-  const who = `${request.name || "Someone"} (${request.pubkey.slice(0, 12)}…)`;
+  const name = shownName(request.name);
+  const who = `${name || "Someone"} (${request.pubkey.slice(0, 12)}…)`;
   const decision = policy.decide(request.pubkey, request.grant);
   if (decision === "blocked") return "block";
   if (decision === "trusted") {
@@ -61,12 +63,12 @@ export async function askPeer(policy: PeerPolicy, request: PeerRequest): Promise
   if (request.signal?.aborted) return null;
   if (answer === ALWAYS_ALLOW) {
     for (const grant of request.trustGrants ?? [request.grant])
-      policy.trust(request.pubkey, request.name, grant);
+      policy.trust(request.pubkey, name, grant);
     return "allow";
   }
   if (answer === ALLOW_ONCE) return "allow";
   if (answer === BLOCK) {
-    policy.block(request.pubkey, request.name);
+    policy.block(request.pubkey, name);
     return "block";
   }
   return "deny";

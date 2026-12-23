@@ -40,6 +40,38 @@ test("hostResolve routes classic OSCAR names to the gateway", async () => {
 });
 
 test(
+  "connections the other end closes do not use the stack up",
+  async () => {
+    await vnet.enable({ persist: false });
+    const port = 17942;
+    const handle = sockets.registerService({
+      port,
+      service: "program",
+      label: "closes first",
+      onConnection(conn) {
+        const writer = conn.writable.getWriter();
+        void writer.write(new Uint8Array([1])).then(() => writer.close());
+      },
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // As a web page's connections: nobody closes this end of them.
+      for (let i = 0; i < 200; i++) {
+        const socket = await vnet.hostConnect("10.0.2.1", port, "program");
+        await new Promise<void>((resolve) => {
+          socket.onClose = () => {
+            resolve();
+          };
+        });
+      }
+    } finally {
+      handle.unregister();
+    }
+  },
+  { timeout: 15_000 },
+);
+
+test(
   "hostConnect promptly refuses an unbound gateway port and leaves services reachable",
   async () => {
     await vnet.enable({ persist: false });

@@ -10,6 +10,7 @@ record EngineFile {
 
 record EngineSurfaceLoad {
   url as String
+  opened as Num or Null
   pubkey as String or Null
   zone as String or Null
   arguments as List(of String) or Null
@@ -56,8 +57,8 @@ class EngineSurface is Widget {
   getEngine() as String
 
   // Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or
-  // a web or YoreNet page for Gecko. The first load starts the engine. DOOM
-  // runs once: a later load is ignored.
+  // a web or YoreNet page for a browser engine. The first load starts the
+  // engine. DOOM runs once: a later load is ignored.
   load(options as EngineSurfaceLoad) as EngineSurface
 
   // The note shown while it has no program ("" shows none).
@@ -72,13 +73,13 @@ class EngineSurface is Widget {
   // Loads the current address again.
   reload() as EngineSurface
 
-  // Goes back a page (Gecko).
+  // Goes back a page (a browser engine).
   back() as EngineSurface
 
-  // Goes forward a page (Gecko).
+  // Goes forward a page (a browser engine).
   forward() as EngineSurface
 
-  // Evaluate JavaScript in the current page (Gecko).
+  // Evaluate JavaScript in the current page (a browser engine).
   evaluate(js as String) as String
 
   // Hides the surface and pauses its drawing; the engine keeps its state.
@@ -95,16 +96,23 @@ class EngineSurface is Widget {
   // each run in a worker of their own, so none reports it.
   onBusy(fn as Fn(EngineSurfaceBusySample))
 
-  // The page's location changed (Gecko).
+  // The page's location changed (a browser engine).
   onLocation(fn as Fn(EngineSurfaceLocationSample))
 
-  // The page's title changed (Gecko).
+  // The page's title changed (a browser engine).
   onTitle(fn as Fn(EngineSurfaceTitleEvent))
 
-  // The page asked for a new window with this address (Gecko).
+  // The page asked for a new window with this address (a browser engine).
+  // `opened`, where it is not null, is the page the engine made for it
+  // already: another surface's `load` with it shows that page, which can talk
+  // to the one that opened it (a sign-in window).
   onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))
 
-  // Page console messages and engine diagnostics (Gecko).
+  // The page closed itself, as a sign-in window does when it is done (a
+  // browser engine).
+  onPageClose(fn as Fn(EngineSurfacePageCloseEvent))
+
+  // Page console messages and engine diagnostics (a browser engine).
   onConsole(fn as Fn(EngineSurfaceConsoleEvent))
 }
 
@@ -343,9 +351,10 @@ class TerminalKeySample(of T as TerminalSurface) {
 }
 
 // Where an engine's page is: a YoreNet site (`yore`), a desktop file
-// (`file`), the web (`http`) or something else (`unknown`).
+// (`file`), the web (`http`), something else, shown as it is (`other`:
+// about:, blob:), or a place the engine cannot name yet (`unknown`).
 class EngineSurfaceLocation {
-  // What kind of place it is: "yore", "file", "http" or "unknown".
+  // What kind of place it is: "yore", "file", "http", "other" or "unknown".
   kind as String
 
   // The address as the desktop writes it.
@@ -373,7 +382,7 @@ class EngineSurfaceStatusEvent(of T as EngineSurface) {
 
 // What a EngineSurface's Title event carries.
 class EngineSurfaceTitleEvent(of T as EngineSurface) {
-  // The page's title changed (Gecko).
+  // The page's title changed (a browser engine).
   title as String
 
   // The object the event happened to: the one whose handler or block it is.
@@ -382,19 +391,34 @@ class EngineSurfaceTitleEvent(of T as EngineSurface) {
 
 // What a EngineSurface's NewWindow event carries.
 class EngineSurfaceNewWindowEvent(of T as EngineSurface) {
-  // The page asked for a new window with this address (Gecko).
+  // The page asked for a new window with this address (a browser engine).
+  // `opened`, where it is not null, is the page the engine made for it
+  // already: another surface's `load` with it shows that page, which can talk
+  // to the one that opened it (a sign-in window).
   url as String
 
+  // The page asked for a new window with this address (a browser engine).
+  // `opened`, where it is not null, is the page the engine made for it
+  // already: another surface's `load` with it shows that page, which can talk
+  // to the one that opened it (a sign-in window).
+  opened as Num or Null
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a EngineSurface's PageClose event carries.
+class EngineSurfacePageCloseEvent(of T as EngineSurface) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }
 
 // What a EngineSurface's Console event carries.
 class EngineSurfaceConsoleEvent(of T as EngineSurface) {
-  // Page console messages and engine diagnostics (Gecko).
+  // Page console messages and engine diagnostics (a browser engine).
   level as "log" or "error"
 
-  // Page console messages and engine diagnostics (Gecko).
+  // Page console messages and engine diagnostics (a browser engine).
   text as String
 
   // The object the event happened to: the one whose handler or block it is.

@@ -28,6 +28,9 @@ import { bindAudioMedia } from "../../../sdk/platform/media.ts";
 import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
 import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
 import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
+import { bindVideoMedia } from "../../../sdk/platform/video-media.ts";
+import { openApartFilm, openApartSound } from "../../../sdk/platform/native/linux/apart.ts";
+import { linuxVideoMedia } from "../../../sdk/platform/native/linux/video-media.ts";
 import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
@@ -35,6 +38,7 @@ import { createNativeImageScaling } from "../../../sdk/platform/native/image-sca
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
+import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
@@ -82,10 +86,15 @@ import {
   unregisterProvidedApp,
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
+import { bindPrivateContentHost } from "../../../sdk/platform/private-content.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
 import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
-import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
+import {
+  createScreenLock,
+  isLockKey,
+  wasLocked,
+} from "../../../shell/platforms/linux-desktop/lock.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
 import { createStrangers } from "../../../shell/platforms/linux-desktop/strangers.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
@@ -142,6 +151,15 @@ import {
   createCapture,
   type CaptureWindow,
 } from "../../../shell/platforms/linux-desktop/capture.ts";
+import { createRemoteInput } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import {
+  openVisitPort,
+  type VisitPort,
+} from "../../../shell/platforms/linux-desktop/visit-port.ts";
+import { askAboutVisit } from "../../../shell/platforms/linux-desktop/visit-question.ts";
+import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -400,14 +418,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         audio.dispose();
       });
       const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
+      const read = async (path: string) => new Uint8Array(await platform.readAsset(path));
       push(bindAudioHost(audio.output));
-      push(
-        bindAudioMedia(
-          nativeAudioMedia(audio.output, {
-            read: async (path) => new Uint8Array(await platform.readAsset(path)),
-          }),
-        ),
-      );
+      // What is in a sound or a film is no concern of this process: if it
+      // falls, everything on the screen goes with it.
+      push(bindAudioMedia(nativeAudioMedia(audio.output, { read }, openApartSound)));
+      push(bindVideoMedia(linuxVideoMedia(read, openApartFilm)));
       const tasks = nativeAudioTasks(audio.output, resources);
       push(() => tasks.dispose());
       push(bindAudioTasks(tasks.create));
@@ -433,7 +449,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
     // The desktop folder's icons show their files' content.
-    const thumbnails = createNativeThumbnails(options.library);
+    const thumbnails = createNativeThumbnails(options.library, { films: openApartFilm });
     push(() => thumbnails.dispose());
     push(bindThumbnailEngine(thumbnails.engine));
     const pdf = createPdfiumEngine();
@@ -545,6 +561,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         });
         try {
           releases.push(bindPreferences(surface.preferences));
+          if (options.display) {
+            const leave = () => {
+              const { colorScheme } = surface.preferences.read();
+              leaveLoginLook(colorScheme === "dark" ? "dark" : "light");
+            };
+            leave();
+            releases.push(surface.preferences.subscribe(leave));
+          }
           releases.push(
             bindLifecycleHost({
               onUnhandledRejection(callback) {
@@ -683,6 +707,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               dumpsHeld = locked ? keepOutOfDumps() : null;
               tellLogin?.(locked);
               screen?.lockChanged(locked);
+              gate.changed();
               // Whoever let a keyboard in there may not have been the user.
               if (!locked) strangers?.forgetGuests();
             },
@@ -692,7 +717,40 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           releases.push(() => {
             lock.dispose();
           });
-          releases.push(bindScreenLockHost(lock));
+          releases.push(
+            bindScreenLockHost(lock),
+            surface.environment.services.keyboard.push("lock-screen", (key) => {
+              if (!isLockKey(key)) return false;
+              lock.lock();
+              return true;
+            }),
+          );
+          /** Another session has the screens. */
+          let elsewhere = false;
+          const gate = createVisitorGate({
+            away: () => elsewhere || lock.locked() || screensaverActive.get(),
+          });
+          releases.push(bindPrivateContentHost({ keep: (cancel) => gate.keepPrivate(cancel) }));
+          const unfollowSaver = screensaverActive.on(() => {
+            gate.changed();
+          });
+          releases.push(() => {
+            unfollowSaver();
+          });
+          let visits: VisitPort | null = null;
+          const visitor = createRemoteInput({
+            gate,
+            area: primaryScreen,
+            wake: () => {
+              surface.wake();
+            },
+            ended() {
+              visits?.ended();
+            },
+          });
+          releases.push(() => {
+            visitor.dispose();
+          });
           const icons = createIconTheme({
             dataFolders: [folders.data, ...folders.dataDirs],
             home: folders.home,
@@ -987,17 +1045,42 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             place: () => win.rect(),
             open: () => win.lifecycle === "mounted",
           });
-          const capture = createCapture({
-            pixels: createScreenPixels({
-              kit: native.kit,
-              renderer: surface.desktop.renderer,
-              scale: () => surface.geometry().geometry.scale,
-              onFrame: (listener) => surface.onFrame(listener),
-              drawFrame: () => {
-                surface.drawFrame();
+          const pixels = createScreenPixels({
+            kit: native.kit,
+            renderer: surface.desktop.renderer,
+            scale: () => surface.geometry().geometry.scale,
+            onFrame: (listener) => surface.onFrame(listener),
+            drawFrame: () => {
+              surface.drawFrame();
+            },
+            pointer: () => surface.pointer(),
+          });
+          /** What `yore-netd` has a visitor's picture and input over. Without
+           *  it nobody visits. */
+          const beginVisits = async () => {
+            const port = await openVisitPort({
+              path: visitSocket(runtime),
+              gate,
+              remote: visitor,
+              pixels,
+              tray,
+              ask: askAboutVisit,
+              notify(text) {
+                notify(text, { title: "YoreNet" });
               },
-              pointer: () => surface.pointer(),
-            }),
+              area: primaryScreen,
+            });
+            if (end.signal.aborted) {
+              port.dispose();
+              return;
+            }
+            visits = port;
+            releases.push(() => {
+              port.dispose();
+            });
+          };
+          const capture = createCapture({
+            pixels,
             folder: join(folders.user.pictures, "Screenshots"),
             screens: () =>
               options.display
@@ -1047,12 +1130,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               return unknown ? null : label;
             },
             portal: {
-              more: (bus) =>
-                capturePortal(bus, {
-                  capture,
-                  nameOf,
-                  confirm: ({ message, ...asked }) => confirmDialog(message, asked),
-                }),
+              more: [
+                (bus) =>
+                  capturePortal(bus, {
+                    capture,
+                    nameOf,
+                    confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                  }),
+              ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
@@ -1061,6 +1146,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               },
               onLook: (changed) => surface.preferences.subscribe(changed),
             },
+            askPrint: (request, asker, closed) => apps.askPrint(request, asker, closed),
+            library: options.library,
             icons: named,
             decode,
             activationToken: () => tokens.make(),
@@ -1084,10 +1171,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             lock,
             screen: watched,
+            visits: { claim: (secret) => visits?.claim(secret) ?? false },
+            owned() {
+              beginVisits().catch((error: unknown) => {
+                console.warn("[linux-desktop] nobody can visit:", String(error));
+              });
+            },
+            keepPrivate: (cancel) => gate.keepPrivate(cancel),
             restart: () => {
               void sessionEnd.ask("restart");
             },
             cache: folders.cache,
+            config: folders.config,
             dataFolder: folders.data,
             keyring: {
               runtime,
@@ -1143,7 +1238,27 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             pump: () => {
               made.pump();
             },
-            take: (event) => watched.take(event) || (strangers?.take(event) ?? false),
+            take(event) {
+              const [kind] = event.values;
+              // In a window of another desktop's these say that one is in front.
+              if (options.display && (kind === 10 || kind === 11)) {
+                elsewhere = kind === 10;
+                gate.changed();
+              }
+              return watched.take(event) || (strangers?.take(event) ?? false);
+            },
+            visitor,
+            letGo() {
+              made.letGo();
+              // What only watches the input forgets the press too.
+              observed.event({ values: Float64Array.of(10) });
+            },
+            placePointer: (x, y) => {
+              options.display?.placePointer(x, y);
+            },
+            write: (text) => {
+              made.write(text);
+            },
             typing: () => lock.locked(),
             flush: () => {
               made.flush();

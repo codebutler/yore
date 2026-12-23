@@ -99,8 +99,9 @@ export const SEAMS = [
   {
     seam: "bindShareKeeping",
     module: "sdk/system/sync/internal/keeping.ts",
-    // YoreOS follows its shared folders in the background (folder-sync); no
-    // process of the packaged apps does yet, and they say so.
+    // YoreOS follows its shared folders in the background (folder-sync), as
+    // `yore-netd` does on Linux; no process of the other packaged apps does
+    // yet, and they say so.
     owner: {
       yoreos: "shared",
       "macos-app": "platform",
@@ -171,6 +172,31 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindFileServersHost",
+    module: "sdk/platform/file-servers.ts",
+    // yore-mounts', as Filer's Places and the Chooser show them.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindComputersHost",
+    module: "sdk/platform/computers.ts",
+    // yore-netd's, as the Chooser lists them. Elsewhere Neighbors, Surf,
+    // Porthole and Terminal each look for their own.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindYoreNetServiceHost",
     module: "sdk/platform/yorenet-service.ts",
     // yore-netd's, as Settings ▸ YoreNet reads it.
@@ -222,6 +248,19 @@ export const SEAMS = [
     seam: "bindBluetoothHost",
     module: "sdk/platform/bluetooth.ts",
     // The Linux desktop's (its tray) and its apps'.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindPrintingHost",
+    module: "sdk/platform/printing.ts",
+    // Its apps' (the Chooser, the print queue, what prints): the desktop only
+    // watches. Elsewhere the system prints with a dialog of its own.
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",
@@ -335,6 +374,41 @@ export const SEAMS = [
   {
     seam: "bindScreenHoldersHost",
     module: "sdk/platform/screen-holders.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindPrivateContentHost",
+    module: "sdk/platform/private-content.ts",
+    // The Linux desktop's, which others may look at, and its apps'.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindFolderSharingHost",
+    module: "sdk/platform/folder-sharing.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindMachineHost",
+    module: "sdk/platform/machine-host.ts",
     owner: {
       yoreos: "unavailable",
       "macos-app": "unavailable",
@@ -605,7 +679,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-camera.ts", BUN_DESKTOP],
     unbound: QUIET,
@@ -676,6 +750,21 @@ export const SEAMS = [
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
+    seam: "bindVideoMedia",
+    module: "sdk/platform/video-media.ts",
+    // The system's FFmpeg, for an app whose code reaches a VideoPlayer
+    // (linux-app/services/video.ts) and for the Linux desktop. The browser's
+    // renderers play films with the page's own media elements.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
     seam: "bindAudioTasks",
     module: "sdk/platform/audio-task.ts",
     // Bound for an app whose code reaches it (macos-app/services/audio-tasks.ts,
@@ -742,14 +831,14 @@ export const SEAMS = [
   {
     seam: "bindDesktopImageDecoder",
     module: "sdk/platform/desktop-image.ts",
+    // Given to an app that views another desktop (macos-app/services/desktop-image.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_DOM_UI, BROWSER_SKIA_UI, BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindDesktopRemoteInput",
@@ -819,7 +908,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: QUIET,
@@ -843,7 +932,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,

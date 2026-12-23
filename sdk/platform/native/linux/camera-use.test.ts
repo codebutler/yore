@@ -11,6 +11,7 @@ import {
 import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CameraReader } from "./camera-graph.ts";
 import {
   followCameraUse,
   mountDevices,
@@ -68,7 +69,10 @@ async function says(...programs: string[]) {
   expect(said).toEqual(programs);
 }
 
-function follow(shownMs: number) {
+function follow(
+  shownMs: number,
+  readers: (pid: number) => readonly CameraReader[] | null = () => null,
+) {
   stop = followCameraUse(
     (programs) => {
       said = programs;
@@ -76,6 +80,7 @@ function follow(shownMs: number) {
     (pid) => (pid === 7 ? "Meeting" : null),
     {
       lookMs: 5,
+      unreadMs: 400,
       shownMs,
       againMs: 20,
       nodeOf: async (path) => {
@@ -83,6 +88,8 @@ function follow(shownMs: number) {
         if (!path.startsWith(join(root, "dev"))) return new Promise(() => {});
         return { ino: (await stat(path)).ino, dev: 5 };
       },
+      readers: async (pid) => readers(pid),
+      nameOf: (app) => (app === "org.example.Studio" ? "Studio" : app),
       same: (one, other) => shared.includes(one.pid) && shared.includes(other.pid),
       roots: {
         dev: join(root, "dev"),
@@ -120,6 +127,36 @@ test("a program that uses the camera is named, until it lets go", async () => {
   ends(8);
   did("closed");
   await says("Meeting");
+});
+
+test("those that PipeWire has the camera open for are named, and it is not", async () => {
+  runs(5, "pipewire", video());
+  runs(7, "helper", null);
+  runs(8, "cheese", null);
+  let readers: readonly CameraReader[] | null = [{ pid: 7 }];
+  follow(0, (pid) => (pid === 5 ? readers : null));
+  await says("Meeting");
+  // Nothing is opened for another.
+  readers = [{ pid: 7 }, { pid: 8 }, { app: "org.example.Studio" }];
+  await says("Meeting", "cheese", "Studio");
+  readers = [{ pid: 7 }, null];
+  await says("Meeting", "A program");
+  // Open for a moment longer than anybody looks, and then for somebody.
+  readers = [];
+  await says();
+  await says("A program");
+  readers = [{ pid: 8 }];
+  await says("cheese");
+  readers = null;
+  await says("pipewire");
+});
+
+test("of two that have a camera open for others, one was not asked", async () => {
+  runs(5, "pipewire", video());
+  runs(6, "pipewire", video());
+  runs(8, "cheese", null);
+  follow(0, (pid) => (pid === 8 ? null : [{ pid: 8 }]));
+  await says("cheese", "A program");
 });
 
 test("one that is not found is still said to be there, beside one that is", async () => {

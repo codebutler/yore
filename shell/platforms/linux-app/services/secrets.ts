@@ -60,6 +60,10 @@ const bindSecrets: SingleAppBinding = () =>
             }),
           forgetCopied: (seconds) =>
             askDesktop(bus, "ForgetCopied", "u", [seconds]).catch(() => false),
+          // Another desktop does not know of it, and lets nobody look.
+          async keepPrivate(on) {
+            await askDesktop(bus, "KeepPrivate", "bb", [on, false]).catch(() => false);
+          },
           dispose() {
             service.dispose();
             release();

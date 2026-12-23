@@ -1304,8 +1304,8 @@ export function createWineWorkerDriver(
         }
         break;
       case "open-url":
-        // Guest ShellExecute: a web page, never an app's own scheme.
-        // An address can carry data out, as a connection can.
+        // Guest ShellExecute: a web page, never an app's own scheme. An address
+        // can carry data out, as a connection can.
         if (access === "files") void openWebUrl(m.url);
         break;
       case "audio-ops":

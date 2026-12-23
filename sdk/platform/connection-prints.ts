@@ -47,6 +47,10 @@ function note(connection: object, end: End, sdp: string | null | undefined): voi
   }
 }
 
+/** A host's class of connections, for code that is compiled without the DOM's
+ *  names. */
+export type PeerConnectionClass = typeof RTCPeerConnection;
+
 /** `Base`, with every connection made of it watched. */
 export function watchedPeerConnection(Base: typeof RTCPeerConnection): typeof RTCPeerConnection {
   const known = classes.get(Base);

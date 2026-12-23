@@ -12,6 +12,8 @@ export interface NativeAudioDecoder extends AudioFormat {
 }
 export type AudioDecoderRequest =
   | { id: number; operation: "open"; bytes: ArrayBuffer }
+  /** The file at a path, read as it is decoded (blob-files.ts). */
+  | { id: number; operation: "open"; file: string }
   | { id: number; operation: "read"; frames: number }
   | { id: number; operation: "seek"; seconds: number }
   | { id: number; operation: "close" };

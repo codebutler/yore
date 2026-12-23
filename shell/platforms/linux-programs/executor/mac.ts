@@ -4,11 +4,11 @@
 //
 // Its disk is one folder and all it sees of the files. "own": a sandbox whose
 // disk holds the program's folder and a System Folder, and with no network.
-// "files": the disk holds the home folder besides, as it is but for what Yore
-// keeps there; the rest of the computer the engine reaches as any program of
+// "files": the disk holds the home folder besides, without what Yore keeps
+// there and without its hidden files; the rest of the computer the engine reaches as any program of
 // the user's does, and gives the Mac none of it.
 import { closeSync, mkdirSync } from "node:fs";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { emptyApplication } from "../../../../apps/executor/empty-application.ts";
 import type { MacStart } from "../../../../apps/executor/may-start.ts";
@@ -57,7 +57,7 @@ export interface MacOptions {
   /** The Mac disk of the Browser. */
   readonly disk: string;
   readonly home: string;
-  /** What no program sees of the user's files. */
+  /** `privatePlaces`. */
   readonly hidden: readonly string[];
   /** The looks the engine can wear, as files for a System Folder. */
   readonly looks: string;
@@ -77,11 +77,30 @@ export interface MacCommand {
   over(): Promise<void>;
 }
 
-const isThere = (path: string) =>
-  stat(path).then(
-    () => true,
-    () => false,
+/** What no Mac program sees of the user's files, by where it really is: Yore's
+ *  folders (`library`), and the hidden files of the home folder with what they
+ *  are links to. A place of the system's behind one stays: everybody may read
+ *  it, and the engine needs it. */
+export async function privatePlaces(home: string, library: readonly string[]): Promise<string[]> {
+  const names = (await readdir(home)).filter((name) => name.startsWith("."));
+  const hidden = await Promise.all(
+    names.map(async (name) => {
+      const path = await realpath(join(home, name)).catch(() => null);
+      // A link to all of the home folder hides itself and no more.
+      if (path === null || isIn(path, home)) return [];
+      return (await stat(path)).uid === process.getuid?.() ? [path] : [];
+    }),
   );
+  const own = await Promise.all(library.map((path) => realpath(path).catch(() => path)));
+  return [...new Set([...own, ...hidden.flat()])];
+}
+
+/** What puts nothing in the place of what is at `path`. */
+const cover = async (path: string): Promise<((at: string) => string[])[]> => {
+  const info = await stat(path).catch(() => null);
+  if (!info) return [];
+  return [(at) => (info.isDirectory() ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at])];
+};
 
 /** What the engine is told of where its things are, by the names it reads. */
 export function engineFolders(disk: string, settings: string, images: string) {
@@ -237,18 +256,21 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const known = inHome(folder, home, hidden);
   const on = known ?? folderOnDisk(folder, true);
   const held = holdFolder(folder);
-  const covers = (await Promise.all(hidden.map(async (it) => ((await isThere(it)) ? [it] : []))))
-    .flat()
-    // A folder in one that is covered is with it.
-    .filter((it, _, all) => !all.some((other) => it !== other && it.startsWith(`${other}/`)));
+  const covers = await Promise.all(
+    hidden
+      // What is in a folder that is covered is with it.
+      .filter((it) => !hidden.some((other) => it !== other && isIn(other, it)))
+      .map(async (it) => ({ it, empty: await cover(it) })),
+  );
   return {
     command: played([
       ...["bwrap", "--dev-bind", "/", "/", "--tmpfs", ROOM],
       ...["--bind", home, `${room.disk}/Home`],
       // Links in the home folder lead to where they are, not to the disk.
-      ...covers.flatMap((it) => {
+      ...covers.flatMap(({ it, empty }) => {
         const there = inHome(it, home, []);
-        return ["--tmpfs", it, ...(there ? ["--tmpfs", `${room.disk}/${there}`] : [])];
+        const places = [it, ...(there ? [`${room.disk}/${there}`] : [])];
+        return empty.flatMap((covered) => places.flatMap(covered));
       }),
       ...["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
       ...["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],

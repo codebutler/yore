@@ -87,6 +87,7 @@ test("every listener names its service", () => {
 test("every connection this computer opens says for whom", () => {
   expect(found(/\bhost(?:Udp)?Connect\((?!\s*host: )([^;]*?)\)/g)).toEqual([
     'apps/berrrywine/wine-worker-shell.ts: host, port, "emulated"',
+    'sdk/lib/gecko/controller.ts: gateway, port, "browser"',
     'sdk/lib/gecko/controller.ts: host, port, "browser", scopeIndex',
     'sdk/lib/gecko/transport.ts: host, port, "browser"',
     "sdk/net/socket.ts: host, port, openerFor(options.program",

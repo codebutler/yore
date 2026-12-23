@@ -34,6 +34,7 @@ import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import type { SingleAppBinding } from "./runtime.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import { broughtSettingsFolder, withBroughtSettings } from "./brought-settings.ts";
 import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
 
 /** What a toolchain gives the packaged app. */
@@ -276,7 +277,11 @@ export function openPackagedStorage(
     throw error;
   }
   try {
-    const own = platform.storage(profile);
+    const own = withBroughtSettings(
+      platform.storage(profile),
+      broughtSettingsFolder(appDataRoot),
+      (folder) => platform.storage(folder),
+    );
     try {
       const storage = withSharedPreferences(own, shared);
       return {

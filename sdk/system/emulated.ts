@@ -128,7 +128,7 @@ export function ownFolder(path: string, programs: string): string | null {
   if (shared.some((it) => within(folded(it), folded(dir)))) return null;
   if (/^\/Neighbors\/[^/]+(?:\/[^/]+)?$/.test(dir)) return null;
   if (dir.startsWith(`${programs}/`)) return dir;
-  return inLibrary(dir) ? null : dir;
+  return isPrivate(dir) ? null : dir;
 }
 
 /** One spelling of a path, whatever case or Unicode form a disk lets through. */
@@ -148,52 +148,99 @@ export const libraryFolders = (): string[] => [
   ...yoreFolders(),
 ];
 
-/** Whether a path is the Library or in it. */
-export function inLibrary(path: string): boolean {
-  return libraryFolders().some((library) => within(folded(path), folded(library)));
+/** Whether a path (`folded`) is a hidden file of `home`, or in a hidden folder
+ *  there: at its top, where the keys and the settings of everything else are. */
+const isDotFile = (path: string, home: string) => path.startsWith(`${home}/.`);
+
+/** Whether a path is one no emulated program sees among the user's files: the
+ *  Library, or a hidden file or folder of the home folder. */
+export function isPrivate(path: string): boolean {
+  return (
+    isDotFile(folded(path), folded(folder("home"))) ||
+    libraryFolders().some((library) => within(folded(path), folded(library)))
+  );
 }
 
 /**
  * What an emulated program sees of a folder it is given. Every drive and volume
  * of both engines is made of this and nothing else. Nothing outside the folder
  * is there (the folders on the way to it are, so that it can be a drive's
- * content), and of the home folder all but the Library: a folder in the Library
- * is only given by itself, by the engine that keeps it for the program.
+ * content), and of the home folder all but what is private (`isPrivate`): a
+ * folder in the Library is only given by itself, by the engine that keeps it for
+ * the program.
  *
  * A path that is not spelled out, or leads elsewhere through a link, is not
  * there, and neither is one of which the disk cannot say where it leads.
  */
 export function programView<F extends DriveFiles>(files: F, dir: string): F {
-  const kept = inLibrary(dir);
+  const kept = isPrivate(dir);
   const realPath = files.realPath?.bind(files) ?? realPathOf;
   /** Where a path leads; one with nothing there, where it would be. */
   const leads = async (path: string): Promise<string> =>
     (await realPath(path)) ??
     `${await leads(parentOf(path) || "/")}${path.slice(path.lastIndexOf("/"))}`;
+  /** Where the Library is, and what the hidden files of the home folder are links
+   *  to, which is as private. Fails when any of it cannot be told. */
+  const readPrivatePlaces = async (): Promise<string[]> => {
+    const home = folder("home");
+    const [top, entries, ...found] = await Promise.all([
+      leads(home).then(folded),
+      files.list(home),
+      ...libraryFolders().map((it) => leads(it).then(folded)),
+    ]);
+    const behind = await Promise.all(
+      entries
+        .map(({ name = "" }) => name)
+        .filter((name) => name.startsWith("."))
+        .map((name) => leads(`${home}/${name}`).then(folded)),
+    );
+    // A link to all of the home folder hides itself and no more.
+    return [...found, ...behind.filter((it) => !within(top, it))];
+  };
+  let lastRead: { at: number; places: Promise<string[]> } | null = null;
+  /** Read again before anything is changed, and otherwise when what is known is a
+   *  second old. A reading that failed is not kept. */
+  const privatePlaces = (again = false): Promise<string[]> => {
+    if (!again && lastRead && performance.now() - lastRead.at < 1000) return lastRead.places;
+    const read = { at: performance.now(), places: readPrivatePlaces() };
+    lastRead = read;
+    read.places.catch(() => {
+      if (lastRead === read) lastRead = null;
+    });
+    return read.places;
+  };
   const spelledOut = (path: string) =>
     path === "/" || /^(?:\/(?!\.{1,2}(?:\/|$))[^/]+)+$/.test(path);
-  const inside = async (path: string): Promise<boolean> => {
-    if (!spelledOut(path) || !within(path, dir) || (!kept && inLibrary(path))) return false;
+  const inside = async (path: string, toChange = false): Promise<boolean> => {
+    if (!spelledOut(path) || !within(path, dir) || (!kept && isPrivate(path))) return false;
     try {
-      const [at, top, ...hidden] = await Promise.all(
-        [path, dir, ...(kept ? [] : libraryFolders())].map((it) => leads(it).then(folded)),
+      const [at = "", top = "", home = ""] = await Promise.all(
+        [path, dir, folder("home")].map((it) => leads(it).then(folded)),
       );
-      return within(at ?? "", top ?? "") && !hidden.some((library) => within(at ?? "", library));
+      if (!within(at, top)) return false;
+      if (kept) return true;
+      const places = await privatePlaces(toChange);
+      return !isDotFile(at, home) && !places.some((it) => within(at, it));
     } catch {
       return false;
     }
   };
   const above = (path: string) => dir.startsWith(path === "/" ? path : `${path}/`);
-  const holdsLibrary = (path: string) =>
-    libraryFolders().some((library) => within(folded(library), folded(path)));
   const only =
-    <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
+    <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>, toChange = false) =>
     async (path: string, ...rest: A): Promise<R> => {
-      if (!(await inside(path))) throw notThere(path);
+      if (!(await inside(path, toChange))) throw notThere(path);
       return does(path, ...rest);
     };
-  const mayMove = (path: string) => {
-    if (!kept && holdsLibrary(path)) throw new YoreError(`not to be moved: ${path}`, "EPERM");
+  const change = <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
+    only(does, true);
+  /** Not what holds something private: elsewhere that would be in sight. */
+  const mayMove = async (path: string) => {
+    if (kept) return;
+    const at = folded(await leads(path));
+    const places = [...libraryFolders().map(folded), ...(await privatePlaces())];
+    if (places.some((it) => within(it, folded(path)) || within(it, at)))
+      throw new YoreError(`not to be moved: ${path}`, "EPERM");
   };
   return {
     ...files,
@@ -210,20 +257,20 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       return entries.filter((_, index) => there[index]);
     },
     readBlob: only((path) => files.readBlob(path)),
-    write: only((path, record: object) => files.write(path, record)),
-    mkdir: only((path) => files.mkdir(path)),
-    remove: only(async (path) => {
-      mayMove(path);
+    write: change((path, record: object) => files.write(path, record)),
+    mkdir: change((path) => files.mkdir(path)),
+    remove: change(async (path) => {
+      await mayMove(path);
       return removeOne(files, path);
     }),
-    move: only(async (from: string, to: string, opts?: { readonly overwrite: boolean }) => {
+    move: change(async (from: string, to: string, opts?: { readonly overwrite: boolean }) => {
       if (!(await inside(to))) throw notThere(to);
-      mayMove(from);
-      mayMove(to);
+      await mayMove(from);
+      await mayMove(to);
       return moveOne(files, from, to, opts);
     }),
     ...(files.patch && {
-      patch: only(async (path: string, fields: object) => files.patch?.(path, fields)),
+      patch: change(async (path: string, fields: object) => files.patch?.(path, fields)),
     }),
     ...(files.readFork && {
       readFork: only(async (path: string, name: string) => files.readFork?.(path, name) ?? null),
@@ -302,7 +349,7 @@ async function askAccess({
             (native
               ? "do whatever you can: read and change all your files, record the screen and the " +
                 "microphone, and send anything over the network. "
-              : "read and change everything in your home folder, use the clipboard and the " +
+              : "read and change what is in your home folder, use the clipboard and the " +
                 "network, and chat as you. ") +
             "So can whatever it opens or starts: choose that only for a program you trust.",
         ),
@@ -322,7 +369,7 @@ async function askAccess({
         ).dialogNote(),
       ),
     // Nothing is chosen: an Enter typed as it appears answers nothing.
-    defaultButton: false,
+    defaultButton: "none",
     okLabel: "Run",
     extraButtons: [{ label: "Run with My Files", value: "files" }],
   });

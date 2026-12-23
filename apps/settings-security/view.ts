@@ -46,7 +46,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   const perms = signal<AppDecision[]>([]);
   const programs = signal<ProgramDecision[]>([]);
   const activeTab = signal<SecurityTab>("permissions");
-  const profileTab = buildProfileTransferTab();
+  const profileTab = buildProfileTransferTab(cx.window);
   const historyTab = buildFileHistoryTab(cx.window);
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──

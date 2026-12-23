@@ -1,4 +1,5 @@
 /** Attended Remote Desktop discovery and viewing over YoreNet. */
+import { shownName } from "../std/shown-name.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
@@ -57,6 +58,8 @@ import {
   parseDisplayResizeResult,
   parseHello,
   parseHostCaps,
+  parseHostGone,
+  parseHostWaits,
   parseDecision,
   parseFrameMeta,
   parsePointerLockMessage,
@@ -65,10 +68,12 @@ import {
   type DisplayResizeResult,
   type FrameMeta,
   type HostCaps,
+  type HostGone,
+  type HostWaits,
   type Request,
   type SessionBinding,
 } from "./remote-desktop/internal/protocol.ts";
-export type { DisplayResizeResult, HostCaps } from "./remote-desktop/internal/protocol.ts";
+export type { DisplayResizeResult, HostCaps, HostWaits } from "./remote-desktop/internal/protocol.ts";
 
 export interface RemoteAudioFrame {
   readonly sampleRate: number;
@@ -83,6 +88,8 @@ export interface RemoteDesktopConnectionExtensions {
   readonly onResizeResult?: (result: DisplayResizeResult) => void;
   readonly onPointerLockRequest?: (locked: boolean) => void;
   readonly onAudio?: (frame: RemoteAudioFrame) => void;
+  /** The host asks its user something that is not shown, or no longer does. */
+  readonly onWaits?: (waits: HostWaits) => void;
 }
 
 export interface RemoteHost {
@@ -233,6 +240,11 @@ export class RemoteDesktopConnection {
       if (!result) return;
       this.#extensions?.onResizeResult?.(result);
     });
+    room.channel("private").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const waits = parseHostWaits(data, this.#sid);
+      if (waits) this.#extensions?.onWaits?.(waits);
+    });
     room.channel("ptrlock").onMessage(({ from, data }) => {
       if (from !== this.#peer || this.#isClosed()) return;
       const msg = parsePointerLockMessage(data, this.#sid);
@@ -276,7 +288,10 @@ export class RemoteDesktopConnection {
       if (peerId === this.#peer) this.close("Host disconnected");
     });
     room.channel("close").onMessage(({ from, data }) => {
-      if (from === this.#peer && data === this.#sid) this.close("Host ended sharing");
+      if (from !== this.#peer) return;
+      const why = parseHostGone(data, this.#sid);
+      if (why) this.close(GONE[why]);
+      else if (data === this.#sid) this.close("Host ended sharing");
     });
     room.channel("pong").onMessage(({ from, data }) => {
       if (from === this.#peer && data === this.#sid && !this.#isClosed()) {
@@ -293,6 +308,7 @@ export class RemoteDesktopConnection {
           "resize",
           "pointer-lock",
           ...(this.#extensions?.onAudio ? ["audio"] : []),
+          ...(this.#extensions?.onWaits ? ["private"] : []),
           ...(codecs.length > 0 ? ["video"] : []),
         ];
         room.channel("caps").send(
@@ -395,6 +411,15 @@ export class RemoteDesktopConnection {
       },
       this.#peer,
     );
+    return true;
+  }
+
+  /** Has the host's question taken away, unanswered (`onWaits`). */
+  dismiss(question: number): boolean {
+    if (this.#isClosed() || !this.#control || !this.#controlLease) return false;
+    this.#room
+      .channel("private")
+      .send({ v: VERSION, sid: this.#sid, lease: this.#controlLease, question }, this.#peer);
     return true;
   }
 
@@ -717,6 +742,12 @@ export class RemoteDesktopConnection {
   }
 }
 
+/** What the visitor reads when a visit ends that nobody ended. */
+const GONE: Readonly<Record<HostGone, string>> = {
+  away: "That desktop cannot be seen now. A visit ends when the screen there locks.",
+  failed: "A picture of that desktop could not be sent.",
+};
+
 /** A discovery room can be leased by a picker or one or more viewer widgets. */
 export class RemoteDesktopDirectory {
   readonly #room: Room;
@@ -859,7 +890,7 @@ export class RemoteDesktopDirectory {
     )
       return;
     this.#hosts.set(sender, {
-      name: hello.name,
+      name: shownName(hello.name),
       pubkey: hello.pubkey,
       peerId: hello.peerId,
       lastSeen: Date.now(),

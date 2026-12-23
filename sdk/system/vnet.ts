@@ -1553,20 +1553,11 @@ export async function hostConnect(
   ]);
   if (timer) clearTimeout(timer);
   if (!timedOut.ok) {
-    // Best-effort abort of the still-pending connect so it doesn't leak a
-    // half-open stream if lwIP eventually answers.
+    // Best-effort abort of the still-pending connect: one lwIP makes after all
+    // is closed at once, so that it takes no place among the connections.
     duplexP
       .then((d) => {
-        try {
-          void d.readable.cancel();
-        } catch {
-          /* ignore */
-        }
-        try {
-          void d.writable.close();
-        } catch {
-          /* ignore */
-        }
+        adaptByteStream(d).close();
       })
       .catch(() => {});
     throw new Error(`vnet: connect to ${ip}:${String(port)} timed out`);

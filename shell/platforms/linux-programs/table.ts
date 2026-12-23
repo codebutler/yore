@@ -9,6 +9,8 @@ import { manifest as chooser } from "./chooser/manifest.ts";
 import { manifest as dosbox } from "./dosbox/manifest.ts";
 import { manifest as executor } from "./executor/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
+import { manifest as printDialog } from "./print-dialog/manifest.ts";
+import { manifest as printing } from "./printing/manifest.ts";
 import { manifest as pumpkin } from "./pumpkin/manifest.ts";
 import { manifest as scummvm } from "./scummvm/manifest.ts";
 import { manifest as settingsDisplays } from "./settings-displays/manifest.ts";
@@ -28,6 +30,8 @@ export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   dosbox,
   executor,
   "file-picker": filePicker,
+  "print-dialog": printDialog,
+  printing,
   pumpkin,
   scummvm,
   "settings-displays": settingsDisplays,

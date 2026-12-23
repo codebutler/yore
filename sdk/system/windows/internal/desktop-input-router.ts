@@ -1,3 +1,4 @@
+import { pointerButtonBit } from "../../../platform/pointer-buttons.ts";
 import { contextMenuShielded, requestDesktopContextMenu } from "../../../platform/input.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -107,15 +108,11 @@ function validateKey(
     throw new Error("Desktop key modifiers must be boolean");
 }
 
-function buttonMask(button: number | undefined): number {
-  return button === 2 ? 2 : button === 1 ? 4 : 1;
-}
-
 function nextButtons(sample: DesktopPointerSample, previous: number): number {
   if (sample.buttons !== undefined) return sample.buttons;
   if (sample.type === "cancel") return 0;
-  if (sample.type === "down") return previous | buttonMask(sample.button);
-  if (sample.type === "up") return previous & ~buttonMask(sample.button);
+  if (sample.type === "down") return previous | pointerButtonBit(sample.button);
+  if (sample.type === "up") return previous & ~pointerButtonBit(sample.button);
   return previous;
 }
 

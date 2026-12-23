@@ -51,7 +51,7 @@ import {
   valueGraph,
 } from "../scriptc/standalone/module-urls.ts";
 import { repository } from "../scriptc/standalone/build.ts";
-import { bundleManifest, shippedProjects } from "../scriptc/standalone/bundle.ts";
+import { bundleManifest, manifestOnLinux, shippedProjects } from "../scriptc/standalone/bundle.ts";
 import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
 import {
   appDesktopFile,
@@ -77,17 +77,16 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   classicube: "its engine draws with WebGL, which a standalone app has none of",
   tuxracer: "its engine draws with WebGL, which a standalone app has none of",
   butler: "its models run on WebGPU, which a standalone app has none of",
-  cam: "no camera is read yet",
 };
 
-/** Schemes an app's manifest claims that it cannot open on Linux yet, and why:
- *  the system must not hand it their links. */
+/** Schemes an app's manifest claims that it does not claim on Linux yet, and
+ *  why: the system must not hand it their links. */
 export const NOT_CLAIMED: Readonly<
   Record<string, { readonly schemes: readonly string[]; readonly reason: string }>
 > = {
   surf: {
     schemes: ["http", "https"],
-    reason: "it has no page engine here: a web link is the system's browser's",
+    reason: "its page engine has not run on a GPU yet: a web link is the system's browser's",
   },
 };
 
@@ -117,7 +116,8 @@ export function declarationsOf(id: string): Record<string, unknown> | null {
 }
 
 export function linuxManifest(id: string): LinuxManifest {
-  const manifest = APP_TABLE[id];
+  const listed = APP_TABLE[id];
+  const manifest = listed && manifestOnLinux(listed);
   const { schemes, ...bundled } = bundleManifest(id, true);
   const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
   const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };

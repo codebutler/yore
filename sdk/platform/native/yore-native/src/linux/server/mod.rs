@@ -1376,12 +1376,6 @@ pub unsafe extern "C" fn ys_wl_layers(id: u32, out: *mut f64, bytes: usize) -> c
     })
 }
 
-unsafe extern "C" fn release_picture(picture: *mut c_void) {
-    if !picture.is_null() {
-        unsafe { drop(std::rc::Rc::from_raw(picture.cast::<Picture>())) };
-    }
-}
-
 /// A layer's picture as an image of `host`'s Skia context.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
@@ -1393,27 +1387,7 @@ pub extern "C" fn ys_wl_image(host: u32, picture: u32, opaque: c_int) -> u32 {
                 .get(&picture)
                 .and_then(Weak::upgrade)
                 .ok_or_else(|| "the client picture is gone".to_string())?;
-            let (texture, format) = (picture.texture, picture.format);
-            let (width, height) = (picture.width, picture.height);
-            let image = unsafe {
-                yore_skia_borrow_gl_texture(
-                    host,
-                    texture,
-                    super::gl::TEXTURE_2D,
-                    format,
-                    width,
-                    height,
-                    opaque,
-                    0,
-                    Some(release_picture),
-                    std::rc::Rc::into_raw(picture) as *mut c_void,
-                )
-            };
-            if image == 0 {
-                Err(last_error_already_set())
-            } else {
-                Ok(image)
-            }
+            super::shared::image_of(host, picture, opaque)
         })
     })
 }
@@ -1460,6 +1434,21 @@ pub unsafe extern "C" fn ys_wl_drag(list: *const u8, bytes: usize) -> c_int {
             server.state.drag_files(list);
             Ok(1)
         })
+    })
+}
+
+/// Writes text no key makes in the text field the keyboard is on; 0 when the
+/// program there has not said that it has one.
+///
+/// # Safety
+/// `text` must be valid for `bytes` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_wl_write(text: *const u8, bytes: usize) -> c_int {
+    main_boundary(-1, || {
+        require(!text.is_null() && bytes > 0, "nothing to write")?;
+        let text = unsafe { std::slice::from_raw_parts(text, bytes) };
+        let text = std::str::from_utf8(text).map_err(|error| error.to_string())?;
+        with_server(|server| Ok(c_int::from(server.state.write_text(text))))
     })
 }
 

@@ -11,6 +11,7 @@
 // Neighbors shares held mounted for them, and the sync status of shared
 // calendars.
 
+import { shownName } from "../../../std/shown-name.ts";
 import { now } from "../../../std/time.ts";
 import { on as busOn } from "../../../system/bus.ts";
 import {
@@ -465,7 +466,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
         };
       await loadAll();
       return {
-        name: parsed.name || "Subscribed Calendar",
+        name: shownName(parsed.name) || "Subscribed Calendar",
         from,
         problem: "",
         already: listCalendars().some((item) => item.subscription?.source === path),

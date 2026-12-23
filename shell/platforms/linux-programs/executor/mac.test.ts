@@ -1,5 +1,28 @@
-import { expect, test } from "bun:test";
-import { engineFolders, folderOnDisk, inHome } from "./mac.ts";
+import { afterAll, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { engineFolders, folderOnDisk, inHome, privatePlaces } from "./mac.ts";
+
+const at = realpathSync(mkdtempSync(join(tmpdir(), "yore-mac-")));
+afterAll(() => {
+  rmSync(at, { recursive: true });
+});
+
+test("hidden files, and what they are links to, are private", async () => {
+  const home = join(at, "home");
+  for (const it of ["home/.ssh", "home/Games", "home/setup/config", "data/yore"])
+    mkdirSync(join(at, it), { recursive: true });
+  symlinkSync("setup/config", join(home, ".config"));
+  symlinkSync("nowhere", join(home, ".gone"));
+  symlinkSync(".", join(home, ".all"));
+  symlinkSync("/usr", join(home, ".usr"));
+  expect((await privatePlaces(home, [join(at, "data/yore")])).sort()).toEqual([
+    join(at, "data/yore"),
+    join(home, ".ssh"),
+    join(home, "setup/config"),
+  ]);
+});
 
 test("the home folder is on the disk, but for what is hidden", () => {
   const hidden = ["/home/ann/.local/share/yore"];

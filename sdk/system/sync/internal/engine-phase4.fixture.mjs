@@ -581,6 +581,19 @@ if (mode === "syncignore") {
     );
     assert.ok((relay.manifests.get("room-blossom")?.length ?? 0) >= 1);
 
+    // A file that is another one by now goes out once sync has looked at it.
+    const noted = aliceShare.synced["offline-note.txt"];
+    if (!noted) throw new Error("expected the note");
+    const { blobRef } = noted;
+    delete noted.blobRef;
+    putFile(`${root}/offline-note.txt`, "something else");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
+    assert.equal(relay.blobs.size, 1);
+    assert.equal(noted.blobRef, undefined);
+    if (blobRef) noted.blobRef = blobRef;
+    putFile(`${root}/offline-note.txt`, "delivered via encrypted blossom relay!");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
+
     // Alice goes offline before Bob starts!
     await engine.stopSession(aliceShare.id);
 

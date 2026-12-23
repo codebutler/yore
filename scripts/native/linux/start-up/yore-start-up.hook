@@ -1,0 +1,14 @@
+# While the start-up picture is on, each kernel has an entry in the boot menu that
+# starts without it. A kernel that came gets one, and that of one that went goes.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/modules/*/pkgbase
+
+[Action]
+Description = Looking after the boot entries without Yore's picture...
+When = PostTransaction
+Exec = /usr/bin/yore-start-up renew

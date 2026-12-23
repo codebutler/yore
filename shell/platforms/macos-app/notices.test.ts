@@ -40,7 +40,7 @@ function app() {
   return {
     notices,
     said,
-    window() {
+    window: () => {
       visible = true;
       shown();
     },

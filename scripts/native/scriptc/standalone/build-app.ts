@@ -20,7 +20,13 @@ import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleManifest, bundleVersion, packagedApp } from "./bundle.ts";
+import {
+  bundleApp,
+  bundleManifest,
+  bundleVersion,
+  manifestOnLinux,
+  packagedApp,
+} from "./bundle.ts";
 import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
@@ -291,6 +297,8 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
+    const differs = linux && manifest.onLinux !== undefined;
+    const here = differs ? manifestOnLinux(manifest) : manifest;
     const companions = await companionApps([path], [INSTALLING, WREN_LIBRARY]);
     const beside = companionSource(companions);
     writeFileSync(
@@ -302,13 +310,13 @@ export async function writeAppPackage(
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
         `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
-          `${JSON.stringify(id)}: manifest`,
+          `${JSON.stringify(id)}: ${differs ? "{ ...manifest, ...manifest.onLinux }" : "manifest"}`,
           ...beside.rows,
         ].join(", ")}}};`,
         "",
       ].join("\n"),
     );
-    const carried = [manifest, ...companions.map((companion) => APP_TABLE[companion])];
+    const carried = [here, ...companions.map((companion) => APP_TABLE[companion])];
     const assets = [
       ...new Set([
         ...carried.flatMap((each) =>

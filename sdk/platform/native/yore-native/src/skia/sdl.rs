@@ -609,6 +609,8 @@ unsafe extern "C" {
         instance_id: SDL_CameraID,
         spec: *const SDL_CameraSpec,
     ) -> *mut SDL_Camera;
+    /// 1 allowed, 0 not decided, -1 refused.
+    pub fn SDL_GetCameraPermissionState(camera: *mut SDL_Camera) -> c_int;
     pub fn SDL_CloseCamera(camera: *mut SDL_Camera);
     pub fn SDL_AcquireCameraFrame(
         camera: *mut SDL_Camera,

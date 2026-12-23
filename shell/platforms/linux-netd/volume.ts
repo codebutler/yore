@@ -46,11 +46,14 @@ function named<T>(items: Iterable<readonly [string, T]>, other: (item: T) => str
 
 const isFolder = (entry: NetFsProxyEntry) => entry.type === "folder";
 
+/** The neighbors that proved their key, each by its folder's name. */
+export const neighborFolders = (files: NetFsProxyFacade) =>
+  named(buildNeighborDirectoryMap(files), (peer) => peer.pubkey.slice(0, 8));
+
 export function neighborsVolume(files: NeighborFiles): FuseVolume {
   const parts = new Map<string, Promise<Uint8Array | null>>();
 
-  const neighbors = () =>
-    named(buildNeighborDirectoryMap(files), (peer) => peer.pubkey.slice(0, 8));
+  const neighbors = () => neighborFolders(files);
   /** The folders of those that cannot be used, each with the one note in it. */
   const notes = () => {
     const taken = neighbors();
@@ -64,9 +67,20 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
     }
     return out;
   };
+  /** None from one that is here and does not share: it says so as if it were
+   *  not here. */
+  const shared = async (pubkey: string) => {
+    try {
+      return await files.list(pubkey, "/");
+    } catch (error) {
+      const isHere = [...neighbors().values()].some((peer) => peer.pubkey === pubkey);
+      if (isHere && (error as { code?: unknown }).code === "EOFFLINE") return [];
+      throw error;
+    }
+  };
   const shares = async (pubkey: string) =>
     named(
-      (await files.list(pubkey, "/")).map((share) => [share.name, share] as const),
+      (await shared(pubkey)).map((share) => [share.name, share] as const),
       (share) => share.path.slice(1),
     );
 

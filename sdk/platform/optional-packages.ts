@@ -17,6 +17,17 @@ export interface OptionalPackage {
  *  be installed by any program of a user who has the password. */
 export const OPTIONAL_PACKAGES = {
   bubblewrap: { label: "Bubblewrap", files: ["/usr/bin/bwrap"] },
+  "libretro-gambatte": {
+    label: "Gambatte",
+    files: ["/usr/lib/libretro/gambatte_libretro.so"],
+  },
+  "libretro-genesis-plus-gx": {
+    label: "Genesis Plus GX",
+    files: ["/usr/lib/libretro/genesis_plus_gx_libretro.so"],
+  },
+  "libretro-mgba": { label: "mGBA", files: ["/usr/lib/libretro/mgba_libretro.so"] },
+  "libretro-nestopia": { label: "Nestopia", files: ["/usr/lib/libretro/nestopia_libretro.so"] },
+  "libretro-snes9x": { label: "Snes9x", files: ["/usr/lib/libretro/snes9x_libretro.so"] },
   dosbox: { label: "DOSBox", files: ["/usr/bin/dosbox"] },
   // Unpacks what old Macs packed.
   unarchiver: { label: "The Unarchiver", files: ["/usr/bin/unar"] },

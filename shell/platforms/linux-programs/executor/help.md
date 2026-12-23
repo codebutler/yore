@@ -33,7 +33,8 @@ A program that did not come with Yore is asked about before it first runs:
 - **Run** gives it its own folder and nothing else: no other files, and no
   network.
 - **Run with My Files** gives it your home folder, without what Yore keeps
-  there for itself, and the network.
+  there for itself and without hidden files, whose names start with a dot, and
+  the network.
 
 Programs you start in the Browser have the Mac disk, and nothing else.
 **Settings ▸ Security** lists your answers.

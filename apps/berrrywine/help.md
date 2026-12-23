@@ -42,7 +42,8 @@ in Downloads), a new folder with a copy of it under
 nothing. Paste into it with Ctrl+V: the Paste of its own menus gives only what
 was last copied or pasted there. To work on one of your files with it, put a
 copy into its folder. **Run with My Files** gives it everything: your home folder as
-drive `Z:` (without its Library folder, where the apps keep their data), the clipboard
+drive `Z:` (without its Library folder, where the apps keep their data, and without
+hidden files, whose names start with a dot), the clipboard
 and the network. Either way it has a registry of its own. The answer is remembered, also
 for the programs and libraries beside it, and you can change it in
 **Settings ▸ Security**.

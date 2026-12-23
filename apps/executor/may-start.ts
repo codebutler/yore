@@ -28,7 +28,7 @@ import {
   emulatedAccess,
   emulatedAnswer,
   keptFolder,
-  inLibrary,
+  isPrivate,
   ownFolder,
   TakenFolder,
   programView,
@@ -130,9 +130,10 @@ const profileOf = (access: EmulatedAccess, digest: string): string => {
   const name = profileName(access, digest);
   return keptProfiles().find(([it]) => it === name)?.[1] ?? name;
 };
-function keepProfile(access: EmulatedAccess, from: string, to: string): void {
-  const name = profileName(access, to);
-  const others = keptProfiles().filter(([it]) => it !== name);
+/** `gone`: nothing is left of what it was. */
+function keepProfile(access: EmulatedAccess, from: string, to: string, gone: boolean): void {
+  const [before, name] = [profileName(access, from), profileName(access, to)];
+  const others = keptProfiles().filter(([it]) => it !== name && !(gone && it === before));
   storage.setJson(PROFILES_KEY, [...others, [name, profileOf(access, from)]].slice(-MAX_PROFILES));
 }
 
@@ -243,7 +244,7 @@ export function createMacGate(
     // One with the user's files is found among them, unless it has a folder that
     // is not.
     const inHome =
-      access === "files" && within(folder.path, places.home()) && !inLibrary(folder.path);
+      access === "files" && within(folder.path, places.home()) && !isPrivate(folder.path);
     const prefix = access === "own" || inHome ? MAC_ROOT : "/program";
     /** What is there now, seen as it was when it was asked about. */
     const live = native ? folder.over(files) : files;
@@ -265,15 +266,17 @@ export function createMacGate(
         if (copy && access === "own") return; // asked about by the original
         // What was taken with what it wrote, and what is there.
         const mine = await known(folder.over(files), path, true);
-        const there = await known(live, path, true);
+        const there = await known((await take(path)).over(files), path, true);
         if (!mine || mine.ours || mine.digest !== there?.digest || mine.digest === it.digest)
           return;
         const before = it.ours ? null : it.digest;
-        keepProfile(access, it.digest, mine.digest);
+        const gone = !copy || before !== original;
+        // One of Yore's that changed starts anew once: it is another program now.
+        if (before) keepProfile(access, before, mine.digest, gone);
         // Nobody can say who wrote what is there now. It was the program, unless
         // there is other code than its own, or others write there too.
         if (native && access === "files" && (mine.rest !== it.rest || others(path))) return;
-        await carryAnswer(access, before, mine.digest, nameOf(path), !copy || before !== original);
+        await carryAnswer(access, before, mine.digest, nameOf(path), gone);
       },
     };
   }

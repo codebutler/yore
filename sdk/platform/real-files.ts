@@ -152,9 +152,6 @@ export interface RealFileOperations {
    *  volume records. */
   readonly pathNeedsHold?: boolean;
   isWritable(path: string): Promise<boolean>;
-  /** Where `path` leads with every symbolic link followed, or null when it
-   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
-  realPath?(path: string): Promise<string | null>;
   /** The user's home folder. */
   homeDirectory(): string;
   /** Reports every changed path under `path` — recursively, or with
@@ -162,7 +159,12 @@ export interface RealFileOperations {
   watch(
     path: string,
     onChange: (path: string) => void,
-    options?: { readonly recursive?: boolean },
+    options?: {
+      readonly recursive?: boolean;
+      /** Not everything could be told: what is in `path` has to be looked at.
+       *  A host that cannot say so never calls it. */
+      readonly onLost?: () => void;
+    },
   ): () => void;
 }
 

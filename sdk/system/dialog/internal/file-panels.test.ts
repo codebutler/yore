@@ -10,6 +10,7 @@ import {
   openFolderDialog,
   pickPath,
   saveFileDialog,
+  shownFolderAnswer,
   yoreFilePanelHost,
 } from "./file-picker.ts";
 
@@ -80,4 +81,10 @@ test("a cancelled panel answers null, and a second pick still runs", async () =>
 test("binding a second set of file panels throws", () => {
   fakePanels(null);
   expect(() => bindFilePanelHost(yoreFilePanelHost)).toThrow("File panels are already bound");
+});
+
+test("a folder picker with no row chosen answers the folder it shows, but not the root", () => {
+  expect(shownFolderAnswer("/Home/Documents")).toBe("/Home/Documents");
+  expect(shownFolderAnswer("/Neighbors/ada/Shared")).toBe("/Neighbors/ada/Shared");
+  expect(shownFolderAnswer("/")).toBeNull();
 });

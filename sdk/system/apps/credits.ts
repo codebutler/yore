@@ -495,6 +495,16 @@ export const CREDITS = {
     note: "Source code for this Mozilla Public License 2.0 component and its WebAssembly embedding modifications is available at the source repository.",
     licenseFiles: ["vendor/gecko/LICENSE"],
   },
+  webkit: {
+    name: "WPE WebKit",
+    description: "Web engine, used as the system's own shared library.",
+    license: "LGPL-2.1-or-later",
+    copyright: "Copyright Apple Inc., Igalia S.L. and the other WebKit contributors",
+    url: "https://wpewebkit.org/",
+    sourceUrl: "https://wpewebkit.org/release/",
+    note: "Not part of Yore: the system's own package. Parts of it are under BSD licenses.",
+    licenseFiles: ["vendor/berrry-wine/fonts/Wine-LGPL-2.1.txt"],
+  },
   wispJs: {
     name: "wisp-js",
     description: "Wisp multiplexed network proxy transport client.",
@@ -862,6 +872,15 @@ export const CREDITS = {
     copyright: "Copyright (C) FCEUX / FCEUmm contributors",
     url: "https://github.com/libretro/libretro-fceumm",
     note: "Distributed under the GNU General Public License v2.0 with no warranty.",
+    licenseFiles: ["vendor/emulatorjs/cores/fceumm/license.txt"],
+  },
+  coreNestopia: {
+    name: "Nestopia UE (libretro)",
+    description: "Nintendo Entertainment System (NES) emulator core, used on Linux.",
+    license: "GPL-2.0-or-later",
+    copyright: "Copyright (C) Martin Freij, R. Belmont, R. Danbrook and the Nestopia UE contributors",
+    url: "https://github.com/libretro/nestopia",
+    note: "Not part of Yore: the system's own package.",
     licenseFiles: ["vendor/emulatorjs/cores/fceumm/license.txt"],
   },
   coreSnes9x: {

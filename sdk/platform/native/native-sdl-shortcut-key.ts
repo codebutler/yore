@@ -438,3 +438,50 @@ export function mapSdlShortcutKey(
   });
   return Object.freeze({ status: "mapped", value });
 }
+
+interface KeyTables {
+  readonly codes: ReadonlyMap<
+    string,
+    { readonly scancode: number; readonly location: KeyLocation }
+  >;
+  readonly names: ReadonlyMap<string, number>;
+}
+let tables: KeyTables | null = null;
+/** Every key this vocabulary has, by what a browser calls it. */
+function readTables(): KeyTables {
+  const codes = new Map<string, { scancode: number; location: KeyLocation }>();
+  const names = new Map<string, number>();
+  for (const keycode of [8, 9, 13, 27, 127]) names.set(reportedKey(keycode) ?? "", keycode);
+  for (let scancode = 0; scancode <= 231; scancode++) {
+    const physical = physicalKey(scancode);
+    if (!physical) continue;
+    codes.set(physical.code, { scancode, location: physical.location });
+    const name = namedKey(scancodeKeycode(scancode));
+    // A keypad's characters are typed by the other keys too.
+    if (name && name.length > 1 && !names.has(name)) names.set(name, scancodeKeycode(scancode));
+  }
+  return { codes, names };
+}
+
+/** A key as a browser names it, in SDL's numbers: what `mapSdlShortcutKey`
+ *  reads back as the same key. Null for a place no key here has. */
+export function sdlKeyOf(
+  code: string,
+  key: string,
+): Readonly<{ scancode: number; keycode: number; location: KeyLocation }> | null {
+  tables ??= readTables();
+  const physical = tables.codes.get(code);
+  if (!physical) return null;
+  const typed = Array.from(key).length === 1 ? key.codePointAt(0) : tables.names.get(key);
+  // A keypad's keys are themselves, whatever they type.
+  const keycode =
+    physical.location === 3 || typed === undefined ? scancodeKeycode(physical.scancode) : typed;
+  return Object.freeze({ ...physical, keycode });
+}
+
+/** The USB usage number of a physical key ("KeyA"), which is what SDL numbers
+ *  keys by; null for one it does not know. */
+export function usageOfCode(code: string): number | null {
+  tables ??= readTables();
+  return tables.codes.get(code)?.scancode ?? null;
+}

@@ -8,7 +8,7 @@ import { neighborsMayReach } from "../../vnet/internal/services.ts";
 import { formatIp } from "../../vnet/internal/wan/codecs.ts";
 import { injectYoreNetPacket, setYoreNetOutbound } from "../../vnet/internal/yorenet-tun.ts";
 import { getIdentitySync } from "../identity.ts";
-import { getActions, getReachable } from "./lobby.ts";
+import { getActions, getRoster } from "./lobby.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 
 let started = false;
@@ -20,7 +20,7 @@ function dbg(message: string, ...details: unknown[]): void {
 
 const transport = createOverlayTransport({
   ownPubkey: () => getIdentitySync()?.pubkey ?? null,
-  peers: () => getReachable().map((peer) => ({ peerId: peer.peerId, pubkey: peer.pubkey })),
+  peers: () => getRoster().map((peer) => ({ peerId: peer.peerId, pubkey: peer.pubkey })),
   send(packet, peerId) {
     return getActions()?.sendIp6(packet, peerId);
   },

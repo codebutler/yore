@@ -56,6 +56,11 @@ import {
   type Voice,
 } from "../../sdk/system/speech.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import {
+  notableParticipants,
+  peerReadOnlyBanner,
+  type LinkParticipant,
+} from "../../sdk/net/yorelink/collab.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import {
@@ -735,7 +740,8 @@ export function create() {
     memberCount: number;
     hostName: string;
     hostDocName: string;
-    participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
+    hostProblem: string;
+    participants?: readonly LinkParticipant[];
   }
 
   // Drive window from a session status update. Host stays editable; a peer is
@@ -748,10 +754,7 @@ export function create() {
     entry.shareInfo?.update(s);
     // The file's history records who took part in this editing session.
     if (role === "host" && s.participants?.length) {
-      noteDocumentParticipants(
-        entry.win,
-        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
-      );
+      noteDocumentParticipants(entry.win, notableParticipants(s.participants));
     }
     if (role !== "peer") return;
     if (hostDocName && entry.path !== hostDocName) {
@@ -762,13 +765,7 @@ export function create() {
     }
     const editable = state === "connected";
     entry.view.editor.readOnly(!editable);
-    entry.view.setBanner(
-      state === "connected"
-        ? null
-        : state === "connecting"
-          ? "Connecting to host…"
-          : "Host disconnected — this session is read only.",
-    );
+    entry.view.setBanner(peerReadOnlyBanner(state, s.hostProblem));
   }
 
   function onShareStopped(entry: TextEntry): void {
@@ -918,11 +915,10 @@ export function create() {
       }
     }
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(u);
-    if (!params) return;
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(u, "Text");
+    if (!invite || invite === "declined") return;
+    await mountPeerWindow(invite);
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────

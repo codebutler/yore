@@ -78,7 +78,7 @@ test("two answers, no default, and Cancel saves nothing", async () => {
     {
       title: "Run “Game”?",
       okLabel: "Run",
-      defaultButton: false,
+      defaultButton: "none",
       extraButtons: [{ label: "Run with My Files", value: "files" }],
     },
   ]);
@@ -276,7 +276,7 @@ test("a program with the user’s files sees the home folder without its Library
   const view = programView(files, "/Home");
   await closed(view, "/Home/.config/yore/settings.sqlite", done);
   expect(await namesIn(view, "/")).toEqual(["Home"]);
-  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents", ".config"]);
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents"]);
   // Only the one in the home folder is the Library.
   expect(await namesIn(view, "/Home/Documents/Library")).toEqual(["mine"]);
   for (const path of [
@@ -298,6 +298,83 @@ test("a program with the user’s files sees the home folder without its Library
     "/Homework",
   ])
     await closed(view, path, done);
+});
+
+test("nor does it see the hidden files at the top of the home folder", async () => {
+  const { files, done } = diskOf(
+    [
+      "/Home/a.txt",
+      "/Home/.ssh/id",
+      "/Home/.profile",
+      "/Home/.all/a.txt",
+      "/Home/Documents/.draft",
+      "/Home/Setup/profile",
+      "/Home/Setup/notes",
+      "/Home/link/id",
+    ],
+    {
+      "/Home/link": "/Home/.ssh",
+      "/Home/.profile": "/Home/Setup/profile",
+      "/Home/.all": "/Home",
+    },
+  );
+  const view = programView(files, "/Home");
+  expect(await namesIn(view, "/Home")).toEqual(["a.txt", "Documents", "Setup"]);
+  // Deeper down they are files like others.
+  expect(await namesIn(view, "/Home/Documents")).toEqual([".draft"]);
+  // What a hidden one is a link to is as private.
+  expect(await namesIn(view, "/Home/Setup")).toEqual(["notes"]);
+  for (const path of [
+    "/Home/.ssh",
+    "/Home/.ssh/id",
+    "/Home/.SSH/id",
+    "/Home/\u2024ssh/id",
+    "/Home/.new",
+    "/Home/.all/a.txt",
+    "/Home/link/id",
+    "/Home/Setup/profile",
+  ])
+    await closed(view, path, done);
+  // Nor is what holds it moved to where it would be seen.
+  expect(await Promise.allSettled([view.move("/Home/Setup", "/Home/Other")])).toMatchObject([
+    { status: "rejected" },
+  ]);
+  expect(done).toEqual([]);
+  // By itself such a folder is nobody's own.
+  expect(ownFolder("/Home/.config/app/x.exe", "/Home/Library/berrrywine/Programs")).toBeNull();
+});
+
+test("when it cannot be told what is hidden, nothing is there", async () => {
+  const links: Record<string, string> = { "/Home/.odd": "" };
+  const { files, done } = diskOf(["/Home/a.txt", "/Home/b", "/Home/.odd"], links);
+  const view = programView(files, "/Home");
+  await closed(view, "/Home/a.txt", done, "/Home/b");
+  // What failed is asked again.
+  links["/Home/.odd"] = "/Home/b";
+  expect(await view.stat("/Home/a.txt")).not.toBeNull();
+  expect(await view.stat("/Home/b")).toBeNull();
+  const unlisted = programView(
+    { ...files, list: () => Promise.reject(new Error("EACCES")) },
+    "/Home",
+  );
+  expect(await unlisted.stat("/Home/a.txt")).toBeNull();
+});
+
+test("a hidden file made while the program runs is known before anything is changed", async () => {
+  const paths = ["/Home/a.txt", "/Home/Setup/profile"];
+  const links: Record<string, string> = {};
+  const { files, done } = diskOf(paths, links);
+  const view = programView(files, "/Home");
+  expect(await view.stat("/Home/Setup/profile")).not.toBeNull();
+  paths.push("/Home/.profile");
+  links["/Home/.profile"] = "/Home/Setup/profile";
+  for (const change of [
+    () => view.write("/Home/Setup/profile", {}),
+    () => view.move("/Home/Setup", "/Home/Other"),
+  ])
+    expect((await Promise.allSettled([change()]))[0].status).toBe("rejected");
+  expect(done).toEqual([]);
+  expect(await view.stat("/Home/Setup/profile")).toBeNull();
 });
 
 test("the Library stays where it is", async () => {

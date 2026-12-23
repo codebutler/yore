@@ -3,6 +3,7 @@
 // computer's is (`yore-netd`), whatever apps run.
 import {
   yoreNetServiceHost,
+  type YoreNetAway,
   type YoreNetOffer,
   type YoreNetServiceState,
 } from "../platform/yorenet-service.ts";
@@ -53,6 +54,10 @@ export function yoreNetConnection(): YoreNetConnection {
     disconnect,
   };
 }
+
+/** Whether sync and the web site go on after logging out, where that can be
+ *  set; null where it cannot. */
+export const yoreNetAway = (): YoreNetAway | null => yoreNetServiceHost()?.away ?? null;
 
 /** Whether this computer can offer neighbors `what` at all. */
 export const canOffer = (what: YoreNetOffer): boolean =>

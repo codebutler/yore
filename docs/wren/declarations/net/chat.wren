@@ -144,6 +144,12 @@ class ChatMember(of T as ChatRoom) {
   // Their screen name.
   screenName as String
 
+  // Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or
+  // "": their computer has proven it, or still has time to. A guest another
+  // desktop hosts (from IRC, say) is known as its guest while this one is
+  // signed on to chat.
+  unproven as String
+
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

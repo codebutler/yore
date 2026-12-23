@@ -74,7 +74,7 @@ import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.t
 import { isIn } from "../shelf/folders.ts";
 import { freeId } from "../shelf/items.ts";
 import { heldFiles, makeFolder } from "./held-files.ts";
-import { macCommand } from "./mac.ts";
+import { macCommand, privatePlaces } from "./mac.ts";
 import {
   copyImage,
   copyMacFile,
@@ -324,6 +324,7 @@ export function create() {
       const bus = await connectDBus(sessionBusAddress()).catch(() => null);
       const token = bus ? await requestActivationToken(bus) : "";
       bus?.close();
+      const home = await realpath(files.folder("home"));
       const command = await macCommand({
         start,
         id: entryId(APP, id),
@@ -332,8 +333,8 @@ export function create() {
         sound: prefs.sound,
         at: join(data, "Systems", start.profile ?? BROWSER),
         disk: mac,
-        home: await realpath(files.folder("home")),
-        hidden: await Promise.all(libraryFolders().map((path) => realpath(path).catch(() => path))),
+        home,
+        hidden: await privatePlaces(home, libraryFolders()),
         looks: join(assets, "vendor/executor/appearance"),
         runtime,
         mark: randomBytes(4).toString("hex"),

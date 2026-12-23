@@ -9,11 +9,19 @@ export const SessionMember = defineValue("SessionMember", {
   wire: "net/yorelink.SessionMember",
   description: "Someone in a session.",
   docs: "",
-  fields: { name: t.string, pubkey: t.optional(t.string), role: t.string, isSelf: t.bool },
+  fields: {
+    name: t.string,
+    pubkey: t.optional(t.string),
+    role: t.string,
+    isSelf: t.bool,
+    unproven: t.string,
+  },
   fieldDocs: {
     name: "Their screen name.",
-    pubkey: "Their public key, or null when they have not said.",
+    pubkey: "Their public key, or null while they have not proven it.",
     role: '"host" or "peer".',
     isSelf: "Whether this is the user.",
+    unproven:
+      'What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "".',
   },
 });

@@ -268,7 +268,7 @@ export interface OpenFolderOptions {
  * The desktop's folder picker; returns the chosen folder's path, or null.
  *
  * Only folders can be picked: a single click chooses one, a double click
- * goes into it.
+ * goes into it. With none chosen, OK answers the folder being shown.
  *
  * @example
  * ```wren
@@ -407,6 +407,12 @@ export const yoreFilePanelHost: FilePanelHost = {
   },
 };
 
+/** What a folder picker answers with no row chosen: the folder it shows, or
+ *  null at the computer's root, which holds volumes and is no folder. */
+export function shownFolderAnswer(path: string): string | null {
+  return path === "/" ? null : path;
+}
+
 async function yorePickPath({
   description,
   title,
@@ -443,8 +449,16 @@ async function yorePickPath({
   // the temporarily-null value here is never actually read.
   let primaryCtl: { setEnabled: (v: boolean) => void; accept: () => void } | null = null;
 
+  // The folder being shown, told by `onNavigate` before the view moves.
+  // `updatePrimary` reads it; the answer itself asks the view, whose column
+  // mode opens folders without navigating.
+  let shownFolder = startPath || "/";
   function updatePrimary() {
-    const enabled = mode === "save" ? !!nameInput?.getValue().trim() : selectedPaths.size > 0;
+    const enabled =
+      mode === "save"
+        ? !!nameInput?.getValue().trim()
+        : selectedPaths.size > 0 ||
+          (mode === "directory" && shownFolderAnswer(shownFolder) !== null);
     primaryCtl?.setEnabled(enabled);
   }
 
@@ -503,7 +517,8 @@ async function yorePickPath({
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
     fileAccept,
-    onNavigate: () => {
+    onNavigate: (path) => {
+      shownFolder = path;
       selectedPaths = new Set();
       lastSelectedEntry = null;
       updatePrimary();
@@ -635,9 +650,13 @@ async function yorePickPath({
     edgeToEdge: true,
     // The shared frame and resize grip consume the same size and floors.
     resize: { width: 600, height: 460, minWidth: 480, minHeight: 340 },
-    // Seed the OK button's initial state — nothing selected yet, unless a
-    // save-mode default name is already present.
-    primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
+    // Seed the OK button's initial state: a save needs its default name, a
+    // folder picker can answer the folder it opens on, and a file picker has
+    // nothing selected yet.
+    primaryEnabled:
+      mode === "save"
+        ? !!defaultName.trim()
+        : mode === "directory" && shownFolderAnswer(shownFolder) !== null,
   });
   pickerDialog = dlg;
   // The dialog is live the instant `customDialog(...)` returns — every
@@ -662,19 +681,22 @@ async function yorePickPath({
   signal?.removeEventListener("abort", withdrawn);
   offKeyNav();
   // Read before destroy() drops the column stack.
-  const saveFolder = view.browsedFolder();
+  const browsedFolder = view.browsedFolder();
   view.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when
-  // our primary button is disabled. Treat no-selection as cancel.
+  // our primary button is disabled. Treat having no answer as cancel.
   if (!ok) return null;
   if (mode === "save") {
     const fname = (nameInput?.getValue() || "").trim();
     if (!fname || fname.includes("/")) return null;
-    const dir = saveFolder === "/" ? "" : saveFolder;
+    const dir = browsedFolder === "/" ? "" : browsedFolder;
     return `${dir}/${fname}`;
   }
-  if (selectedPaths.size === 0) return null;
+  if (selectedPaths.size === 0) {
+    const shown = mode === "directory" ? shownFolderAnswer(browsedFolder) : null;
+    return shown !== null && multi ? [shown] : shown;
+  }
   if (multi) return [...selectedPaths];
   // Cast: TS's flow analysis can't see the closure assignments above and
   // narrows the initial null; the declared type is the truth here.

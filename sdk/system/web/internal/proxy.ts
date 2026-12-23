@@ -26,7 +26,7 @@ import {
   resolveGatewayCidr6,
   DEFAULT_CONFIG,
 } from "../../vnet/internal/config.ts";
-import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX, WEB_ASSET_ROOT } from "../document.ts";
+import { WEB_ASSET_ROOT } from "../document.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getLocalCaPem, LOCAL_CA_HTTP_PATH } from "../../vnet/internal/proxy/local-ca.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
@@ -41,7 +41,7 @@ import {
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
 import { isSameLocalOrigin, matchLocalFileHost } from "./local-gateway-host.ts";
-import { signPost } from "../post-signature.ts";
+import { answerLocalFile, answerPeerPage, type PeerPages } from "./answers.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
@@ -124,10 +124,6 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
   return null;
 }
 
-function bodyToPostFields(body: Uint8Array): Record<string, string> {
-  return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
-}
-
 /** App links are handled by the host, without navigating the Gecko tab. */
 let appLinkHandlerOverride: ((url: string) => Promise<unknown>) | null = null;
 export function setAppLinkHandlerForTests(handler: ((url: string) => Promise<unknown>) | null) {
@@ -174,20 +170,8 @@ async function handleAppLink(
 }
 
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
-interface NetWebFacade {
+interface NetWebFacade extends PeerPages {
   ensureNetworkForBrowse(): void | Promise<void>;
-  fetchPage(
-    pubkey: string,
-    path: string,
-    query: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchPost(
-    pubkey: string,
-    path: string,
-    body: Record<string, string>,
-    query?: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
   getServers(): DirectoryServer[];
 }
 
@@ -308,32 +292,15 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       return;
     }
     if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
-    const { serveLocalFileRequest } = await import("./local-gateway.ts");
-    const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
-    const auth = post
-      ? await signPost(
-          (await (await import("../config.ts")).getWebIdentity()).pubkey,
-          req.path,
-          req.query,
-          post,
-        )
-      : undefined;
-    const local = await serveLocalFileRequest({
-      path: req.path,
-      method: req.method,
-      query: req.query,
-      post,
-      auth,
-      host: effectiveHost,
-      origin: req.headers.origin,
-      referer: req.headers.referer,
-    });
+    const local = await answerLocalFile(req);
     if (
       req.method !== "HEAD" &&
       typeof local.body === "string" &&
       local.headers?.["content-type"]?.startsWith("text/html")
     ) {
-      local.body = await webDocumentHost().rewriteLinks(local.body);
+      const body = await webDocumentHost().rewriteLinks(local.body);
+      await writeHttpResponse(conn.socket.writable, { ...local, body });
+      return;
     }
     await writeHttpResponse(conn.socket.writable, local);
     return;
@@ -423,37 +390,13 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     /* best-effort */
   }
 
-  try {
-    const page =
-      req.method === "POST"
-        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body), req.query)
-        : req.method === "HEAD"
-          ? await nw.fetchHead(key, req.path)
-          : await nw.fetchPage(key, req.path, req.query);
-    const html =
-      req.method === "HEAD"
-        ? ""
-        : documentRendererOverride
-          ? documentRendererOverride(page.body ?? "")
-          : await webDocumentHost().prepare(page.body ?? "");
-    await writeHttpResponse(conn.socket.writable, {
-      status: 200,
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy": `${WEB_DOCUMENT_CSP}; sandbox ${WEB_DOCUMENT_SANDBOX}`,
-      },
-      body: html,
-    });
-  } catch (err) {
-    const code =
-      (err as { code?: string } | null | undefined)?.code ||
-      (err instanceof Error ? err.message : String(err));
-    const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
-    await writeHttpResponse(conn.socket.writable, {
-      status,
-      body: code,
-    });
-  }
+  const render = documentRendererOverride;
+  await writeHttpResponse(
+    conn.socket.writable,
+    await answerPeerPage(nw, key, req, (html) =>
+      render ? render(html) : webDocumentHost().prepare(html),
+    ),
+  );
 }
 
 /**

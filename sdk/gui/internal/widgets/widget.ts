@@ -4130,20 +4130,21 @@ export class Widget extends WidgetNode {
     this.onVisibilityEvent((event) => {
       show(event.visible);
     });
-    this.#takenOut.push(() => {
+    (this.#takenOut ??= []).push(() => {
       if (shown) show(false);
     });
     return this.interactions({ visibility: { root: root.id, marginPx } });
   }
 
   /** Run once the widget is out of the window, unless it is moved or gone. */
-  readonly #takenOut: (() => void)[] = [];
+  #takenOut: (() => void)[] | null = null;
 
   override _publishLifecycle(): void {
     super._publishLifecycle();
-    if (this.lifecycle !== "detached" || !this.#takenOut.length) return;
+    const takenOut = this.#takenOut;
+    if (this.lifecycle !== "detached" || !takenOut) return;
     queueMicrotask(() => {
-      if (this.lifecycle === "detached") for (const run of this.#takenOut) run();
+      if (this.lifecycle === "detached") for (const run of takenOut) run();
     });
   }
 

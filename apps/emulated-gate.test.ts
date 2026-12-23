@@ -39,7 +39,7 @@ test("each engine is started in one place", () => {
     "apps/executor/executor-window.ts: ./executor-worker.ts",
   ]);
   expect(found(/(?<!function )\b(createExecutorDriver|createWineWorkerDriver)\(/g)).toEqual([
-    "apps/berrrywine/index.ts: createWineWorkerDriver",
+    "apps/berrrywine/engine.ts: createWineWorkerDriver",
     "apps/executor/index.ts: createExecutorDriver",
     "apps/executor/index.ts: createExecutorDriver",
   ]);

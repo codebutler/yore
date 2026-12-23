@@ -1,55 +1,33 @@
 import { archiveErrorText } from "./archive-error.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 // Archiver's per-window session state — open archive, current folder,
-// selection, and the preview overlay. DOM-free (webworker lib): Blob/File/
-// URL.createObjectURL are all webworker-legal, and the archive engine
-// (engine.js) only touches Worker/Blob, never the document. `openFileDialog`/
-// `alertDialog`/`promptDialog` are UI-primitive service modules (App SDK
-// surface), not DOM element construction, so they're fine to call from
-// here too — same as any other `js/` service import.
+// selection, and the preview overlay. sdk/lib/archive.ts opens, reads and
+// extracts the archive; this decides what is shown and what the user is told.
 //
 // view.ts reads these signals and renders widgets; index.ts wires window
 // lifecycle (title, instance key) on top of `loadArchive`/`openFile`.
 
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
-import { stat as vfsStat, readBlob, mkdir, uniqueName, folder } from "../../sdk/system/files.ts";
-import { writeImportedRecord as vfsWrite } from "../../sdk/system/files/import.ts";
+import { stat as vfsStat, mkdir, uniqueName, folder } from "../../sdk/system/files.ts";
 import { alertDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { open as openArchive } from "../../sdk/lib/archive.ts";
+import { openFile, type ArchiveReader } from "../../sdk/lib/archive.ts";
 import {
   childrenOf,
   segs,
   summarize,
   formatSize,
-  formatDate,
-  typeLabel,
-  entryVisual,
   baseNameNoExt,
   type ArchiveEntry,
-  type MacForkInfo,
 } from "./tree.ts";
-import {
-  type ArchiveHandle,
-  extractFile,
-  joinPath,
-  ensureDirChain,
-  buildExtractRecord,
-  listWithPassword,
-  unlockedExtract,
-} from "./extract.ts";
+import { withPassword } from "./extract.ts";
 
 // A rendered glyph for one entry: a `px-*` class string, or a raster icon
 // decoded from the entry's bytes ({ fileImg } — the same shape paintGlyph / the
 // toolkit Glyph widget accept). Real icons (classic-Mac forks, Windows PE, …)
-// come from the shared VFS detection chain — see resolveEntryIcons.
+// come from the archive library — see resolveEntryIcons.
 export type IconSpec = string | { fileImg: string };
-
-// Don't pull a whole file just to read an icon: a plugin that needs the data
-// fork (Windows PE) reads the entire executable, so cap what we'll extract for
-// icon detection. Resource forks (classic Mac) are small and always extracted.
-const MAX_ICON_DATA_BYTES = 64 * 1024 * 1024;
 
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac"]);
@@ -92,9 +70,6 @@ function extOf(name: string): string {
   const m = /\.([^.]+)$/.exec(name || "");
   return m?.[1]?.toLowerCase() ?? "";
 }
-
-export { formatSize, formatDate, typeLabel, entryVisual };
-export type { MacForkInfo };
 
 // One entry of a folder in the archive. A folder carries its whole path
 // inside the archive, so a row stays meaningful when it is chosen from a
@@ -177,7 +152,7 @@ export interface ArchiverStore {
 // open" alerts and the encrypted-archive password prompt are about the archive
 // THIS window has open, so they show as sheets on it.
 export function createArchiverStore(win: Window | null): ArchiverStore {
-  let handle: ArchiveHandle | null = null;
+  let handle: ArchiveReader | null = null;
   let entries: ArchiveEntry[] = [];
 
   const archiveOpen = signal(false);
@@ -204,15 +179,6 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   const entryIcons = new Map<string, string>();
   let iconGen = 0;
 
-  let previewUrl: string | null = null;
-
-  function revokePreviewUrl(): void {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-    }
-  }
-
   function rowsAt(at: string[]): ArcRow[] {
     if (!archiveOpen.get()) return [];
     const key = at.join("/");
@@ -233,68 +199,21 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   }
 
   // The Name-column glyph for one file: its real embedded icon once decoded,
-  // otherwise the extension/OSType-derived type glyph (entryVisual).
+  // otherwise the glyph for its kind of file.
   function iconSpecFor(entry: ArchiveEntry): IconSpec {
     const url = entryIcons.get(entry.path);
     if (url) return { fileImg: url };
-    return entryVisual(entry).icon;
+    return entry.glyph ?? "file";
   }
 
-  // Ask the shared VFS detection chain for one entry's REAL icon (classic-Mac
-  // fork icon, Windows PE icon, or a mime-family raster) by feeding it the
-  // entry's bytes: its resource fork (extracted up front — small) and a lazy
-  // data-fork reader (only pulled if a plugin like pe-icons actually needs it,
-  // and skipped past the size cap). Returns a data URL, or null when nothing
-  // yields an embedded icon.
-  async function decodeEntryIcon(entry: ArchiveEntry): Promise<string | null> {
-    if (!handle) return null;
-    const mac = entry.mac;
-    let rsrc: Blob | null = null;
-    if (mac && mac.rsrcLen) {
-      const forkBytes = await handle.resourceFork(entry.path);
-      if (forkBytes && forkBytes.length) rsrc = new Blob([new Uint8Array(forkBytes)]);
-    }
-    const { detectBytes } = await import("../../sdk/system/files/detect.ts");
-    const det = await detectBytes({
-      name: entry.name,
-      size: entry.size || 0,
-      macType: mac?.type,
-      macCreator: mac?.creator,
-      finderFlags: mac?.finderFlags,
-      rsrc,
-      readData: async () => {
-        if (!handle || (entry.size || 0) > MAX_ICON_DATA_BYTES) return null;
-        return extractFile(handle, entry);
-      },
-    });
-    const icon = det?.icon;
-    return icon && typeof icon === "object" && typeof icon.fileImg === "string"
-      ? icon.fileImg
-      : null;
-  }
-
-  // After an archive lists, resolve the real icon for every entry an icon
-  // plugin claims (Mac forks, Windows PE, …) and bump `iconVersion` so the
-  // table swaps its placeholder glyph. Runs in the background (icons pop in);
-  // a newer archive load cancels it via `iconGen`. Gating on `pluginsClaiming`
-  // keeps this a single codepath — a future icon plugin auto-applies here with
-  // no change to Archiver, and non-claimed entries keep their instant glyph.
-  async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
+  // After an archive lists, find each entry's real icon and bump `iconVersion`
+  // so the table swaps its placeholder glyph. Runs in the background (icons pop
+  // in); a newer archive load cancels it via `iconGen`.
+  async function resolveEntryIcons(archive: ArchiveReader, list: ArchiveEntry[]): Promise<void> {
     const gen = ++iconGen;
-    const { pluginsClaiming } = await import("../../sdk/system/files/plugins.ts");
     for (const e of list) {
       if (entryIcons.has(e.path)) continue;
-      // The cheap claims gate (name/extension + macType) decides whether any
-      // icon plugin wants this entry, using the SAME registry as the VFS — so
-      // a future plugin auto-applies and unclaimed entries keep their glyph.
-      const claimEntry = { type: "file", name: e.name, origName: e.name, macType: e.mac?.type };
-      if (!pluginsClaiming(claimEntry).length) continue;
-      let url: string | null = null;
-      try {
-        url = await decodeEntryIcon(e);
-      } catch {
-        url = null;
-      }
+      const url = await archive.icon(e.path).catch(() => null);
       if (gen !== iconGen) return; // a different archive loaded meanwhile
       if (url) {
         entryIcons.set(e.path, url);
@@ -372,17 +291,6 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     const name = entry.name || "archive";
     archiveName.set(name);
     transientStatus.set("Opening…");
-    let blob: Blob;
-    try {
-      blob = await readBlob(path);
-    } catch (err) {
-      await alertDialog(`Can't read "${name}" — ${archiveErrorText(err, "read failed")}.`, {
-        parent: win,
-        title: "Archiver",
-      });
-      transientStatus.set(null);
-      return;
-    }
     closePreview();
     if (handle) handle.close();
     handle = null;
@@ -396,8 +304,10 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     selected.set(null);
     archiveOpen.set(false);
     try {
-      handle = await openArchive(blob);
-      entries = await listWithPassword(handle, win);
+      const archive = await openFile(path);
+      handle = archive;
+      entries = await withPassword(archive, win, () => archive.entries());
+      void resolveEntryIcons(archive, entries);
     } catch (err) {
       console.warn("[archiver] open failed", err);
       await alertDialog(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
@@ -410,28 +320,19 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     archiveOpen.set(true);
     transientStatus.set(null);
     show([]);
-    // Decode real classic-Mac icons in the background — rows are already up;
-    // each icon swaps in as it resolves.
-    void resolveEntryIcons(entries);
   }
 
   async function doExtract(): Promise<void> {
-    if (!handle) return;
+    const archive = handle;
+    if (!archive || !entries.length) return;
     const sel = selected.get();
-    let toExtract: ArchiveEntry[];
-    switch (sel?.kind) {
-      case "folder": {
-        const prefix = sel.path.join("/") + "/";
-        toExtract = entries.filter((e) => e.path.startsWith(prefix));
-        break;
-      }
-      case "file":
-        toExtract = [sel.entry];
-        break;
-      default:
-        toExtract = entries;
-    }
-    if (!toExtract.length) return;
+    // The selected file or folder, or everything.
+    const paths =
+      sel?.kind === "folder"
+        ? [sel.path.join("/")]
+        : sel?.kind === "file"
+          ? [sel.entry.path]
+          : undefined;
 
     const dest = await openFolderDialog({
       title: "Extract to folder",
@@ -443,7 +344,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     // Extract into a fresh <archive-name>/ subfolder so we never clobber
     // existing files (WinRAR's "extract to <name>\" default).
     const folderName = await uniqueName(dest, baseNameNoExt(archiveName.get()));
-    const root = joinPath(dest, folderName);
+    const root = `${dest === "/" ? "" : dest}/${folderName}`;
     try {
       await mkdir(root);
     } catch (err) {
@@ -454,20 +355,21 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
       return;
     }
 
-    let done = 0;
-    let failed = 0;
-    for (const e of toExtract) {
-      try {
-        const file = await unlockedExtract(handle, e, win);
-        const dirAbs = await ensureDirChain(root, segs(e.dir));
-        const record = await buildExtractRecord(handle, e, file);
-        await vfsWrite(joinPath(dirAbs, e.name), record);
-        done += 1;
-      } catch (err) {
-        console.warn("[archiver] extract failed for", e.path, err);
-        failed += 1;
-      }
-      transientStatus.set(`Extracting… ${String(done + failed)}/${String(toExtract.length)}`);
+    let done: number;
+    let failed: number;
+    try {
+      ({ extracted: done, failed } = await withPassword(archive, win, () =>
+        archive.extract(root, paths ? { paths } : {}, (progress) => {
+          transientStatus.set(`Extracting… ${String(progress.done)}/${String(progress.total)}`);
+        }),
+      ));
+    } catch (err) {
+      await alertDialog(
+        `Can't extract "${archiveName.get()}" — ${archiveErrorText(err, "write failed")}`,
+        { parent: win, title: "Archiver" },
+      );
+      transientStatus.set(null);
+      return;
     }
     transientStatus.set(
       `Extracted ${String(done)} file${done === 1 ? "" : "s"} to ${root}${failed ? ` (${String(failed)} failed)` : ""}`,
@@ -475,43 +377,47 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   }
 
   async function openView(entry: ArchiveEntry): Promise<void> {
-    if (!handle) return;
+    const archive = handle;
+    if (!archive) return;
     transientStatus.set(`Reading ${entry.name}…`);
-    let file: File;
+    const ext = extOf(entry.name);
+    const media: PreviewKind | null = IMAGE_EXTS.has(ext)
+      ? "image"
+      : AUDIO_EXTS.has(ext)
+        ? "audio"
+        : VIDEO_EXTS.has(ext)
+          ? "video"
+          : ext === "pdf"
+            ? "pdf"
+            : null;
+    const { name, path } = entry;
+    const size = entry.size ?? 0;
+    let next: PreviewState;
     try {
-      file = await unlockedExtract(handle, entry, win);
+      if (media) {
+        const url = await withPassword(archive, win, () => archive.url(path));
+        next = { kind: media, name, url, text: "", size };
+      } else {
+        const bytes = await withPassword(archive, win, () => archive.read(path));
+        next =
+          TEXT_EXTS.has(ext) || bytes.length < 256 * 1024
+            ? { kind: "text", name, url: null, text: new TextDecoder().decode(bytes), size }
+            : { kind: "unsupported", name, url: null, text: "", size: bytes.length };
+      }
     } catch (err) {
-      await alertDialog(
-        `Can't read "${entry.name}" — ${archiveErrorText(err, "extract failed")}.`,
-        { parent: win, title: "Archiver" },
-      );
+      await alertDialog(`Can't read "${name}" — ${archiveErrorText(err, "extract failed")}`, {
+        parent: win,
+        title: "Archiver",
+      });
       transientStatus.set(null);
       return;
     }
-    closePreview();
-    const ext = extOf(entry.name);
-    if (IMAGE_EXTS.has(ext) || AUDIO_EXTS.has(ext) || VIDEO_EXTS.has(ext) || ext === "pdf") {
-      previewUrl = URL.createObjectURL(file);
-      const kind: PreviewKind = IMAGE_EXTS.has(ext)
-        ? "image"
-        : AUDIO_EXTS.has(ext)
-          ? "audio"
-          : VIDEO_EXTS.has(ext)
-            ? "video"
-            : "pdf";
-      preview.set({ kind, name: entry.name, url: previewUrl, text: "", size: file.size });
-    } else if (TEXT_EXTS.has(ext) || file.size < 256 * 1024) {
-      const text = await file.text();
-      preview.set({ kind: "text", name: entry.name, url: null, text, size: file.size });
-    } else {
-      preview.set({ kind: "unsupported", name: entry.name, url: null, text: "", size: file.size });
-    }
+    preview.set(next);
     transientStatus.set(null);
   }
 
   function closePreview(): void {
     preview.set(EMPTY_PREVIEW);
-    revokePreviewUrl();
   }
 
   function dispose(): void {

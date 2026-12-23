@@ -16,6 +16,8 @@ export const ArchiveEntry = defineValue("ArchiveEntry", {
     mtime: t.num,
     dir: t.string,
     path: t.string,
+    glyph: t.string,
+    typeName: t.string,
     mac: t.optional(t.value(MacFileInfo)),
   },
   fieldDocs: {
@@ -24,6 +26,9 @@ export const ArchiveEntry = defineValue("ArchiveEntry", {
     mtime: "When it was last changed, in milliseconds since 1970 (0: unknown).",
     dir: 'The folder it is in, inside the archive ("" at the top, "src/lib" below).',
     path: "Its path inside the archive: `dir` and `name` together.",
+    glyph: 'The pixel icon for its kind of file ("image", "file-text", "file").',
+    typeName:
+      'Its kind of file, for people ("PNG File", or "Application" from a Mac file\'s type).',
     mac: "Mac Finder information, for a StuffIt file that has it.",
   },
 });

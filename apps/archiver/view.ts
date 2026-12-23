@@ -46,7 +46,7 @@ import {
   type ArchiverViewMode,
   type ArcRow,
 } from "./store.ts";
-import { formatSize, entryVisual, formatDate } from "./tree.ts";
+import { formatSize, formatDate } from "./tree.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -237,7 +237,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
       const rows = store.rows.get();
       remember(rows);
       return rows.map((r) => {
-        const type = r.kind === "folder" ? "Folder" : entryVisual(r.entry).type;
+        const type = r.kind === "folder" ? "Folder" : (r.entry.typeName ?? "File");
         return {
           id: rowKey(r),
           cells: [

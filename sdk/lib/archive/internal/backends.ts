@@ -1,14 +1,15 @@
 // The two archive backends behind sdk/lib/archive.ts: the vendored
 // libarchive.js WASM port (vendor/libarchive/: zip, tar, 7z, rar, …) and the
 // StuffIt decoder (sdk/platform/vendors/stuffit/). Each turns a Blob into a
-// flat list of leaf entries whose bytes are pulled on demand. Browser-only
-// (a Worker + WASM + Blob), so it can't run under `bun test`.
+// flat list of leaf entries whose bytes are pulled on demand. Each runs its
+// wasm in a module worker.
 //
 // libarchive.js spawns a module worker (worker-bundle.js) that loads
 // libarchive.wasm — both resolve sibling-relative to the vendored
 // libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
 // here and everything stays same-origin under COOP/COEP isolation.
 
+import { YoreError } from "../../../std/errors.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { Archive } from "../../../../vendor/libarchive/libarchive.mjs";
 import {
@@ -16,6 +17,7 @@ import {
   isStuffit,
   macTimeToMillis,
 } from "../../../platform/vendors/stuffit/index.ts";
+import { isRealOsType } from "./entry-type.ts";
 
 /** Classic Mac metadata a StuffIt entry carries. */
 export interface MacInfo {
@@ -42,14 +44,25 @@ export interface Backend {
   extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>>;
   resourceFork(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer> | null>;
   hasEncryptedData(): Promise<boolean>;
-  usePassword(password: string): Promise<void>;
+  /** The password later reads use; null forgets it. */
+  usePassword(password: string | null): Promise<void>;
   close(): void;
 }
 
-// A four-character OSType that is really set (not blank or "????"); the
-// same test as Archiver's tree.ts.
-function isRealOsType(code: string | undefined): boolean {
-  return !!code && code !== "????" && code.trim() !== "";
+/** libarchive's own words for a password it lacks ("Passphrase required for
+ *  this entry") or that is wrong ("Incorrect passphrase"), as the error code a
+ *  program tests. Anything else is passed on, encryption libarchive cannot
+ *  read (7z, rar) included: no password helps there. */
+function readError(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : "";
+  if (!/passphrase/i.test(message)) return error;
+  return new YoreError(
+    /incorrect/i.test(message)
+      ? "The archive's password is not right."
+      : "The archive needs its password.",
+    "ENCRYPTED",
+    { cause: error },
+  );
 }
 
 let inited = false;
@@ -85,7 +98,7 @@ export async function openBackend(blob: Blob): Promise<Backend> {
   }
   ensureInit();
   const archive = await Archive.open(blob);
-  return makeHandle(archive);
+  return makeHandle(archive, blob.size);
 }
 
 type SitHandle = Awaited<ReturnType<typeof openStuffit>>;
@@ -152,7 +165,7 @@ function makeStuffitHandle(sit: SitHandle): Backend {
     resourceFork,
     hasEncryptedData: () => promiseFrom(() => false),
     usePassword() {
-      return promiseFrom(() => {
+      return promiseFrom((): void => {
         throw new Error("Encrypted StuffIt archives aren’t supported");
       });
     },
@@ -180,12 +193,16 @@ type ArchiveRawEntry = {
   path?: string;
 };
 
-function makeHandle(archive: {
-  getFilesArray: () => Promise<ArchiveRawEntry[]>;
-  hasEncryptedData: () => Promise<boolean>;
-  usePassword: (password: string) => Promise<void>;
-  close: () => void;
-}): Backend {
+function makeHandle(
+  archive: {
+    getFilesArray: () => Promise<ArchiveRawEntry[]>;
+    // null: libarchive cannot tell for this format.
+    hasEncryptedData: () => Promise<boolean | null>;
+    usePassword: (password: string | null) => Promise<void>;
+    close: () => void;
+  },
+  size: number,
+): Backend {
   let entries: BackendEntry[] | null = null;
 
   // Flat leaf list: one row per file in the archive. `dir` is the
@@ -194,7 +211,13 @@ function makeHandle(archive: {
   // libarchive CompressedFile whose .extract() yields a real File.
   async function list(): Promise<BackendEntry[]> {
     if (entries) return entries;
-    const raw = await archive.getFilesArray();
+    let raw: ArchiveRawEntry[];
+    try {
+      raw = await archive.getFilesArray();
+    } catch (error) {
+      throw readError(error);
+    }
+    if (!raw.length) await refuseUnreadable();
     entries = raw.map(({ file, path }) => {
       // Normalize the folder path: drop "." segments and a leading "./"
       // (tar archives commonly prefix every entry with "./", which would
@@ -219,22 +242,42 @@ function makeHandle(archive: {
     return entries;
   }
 
+  // libarchive lists no files both for an empty archive and for one it cannot
+  // read. Only the next question tells them apart: it fails when the bytes are
+  // no archive, and is true when the listing itself is encrypted (7z).
+  async function refuseUnreadable(): Promise<void> {
+    let locked: boolean | null = null;
+    let recognised = size > 0;
+    try {
+      locked = await archive.hasEncryptedData();
+    } catch {
+      recognised = false;
+    }
+    if (!recognised) throw new YoreError("This is not an archive that can be read.", "UNSUPPORTED");
+    if (locked)
+      throw new YoreError("This archive is encrypted in a way that cannot be read.", "UNSUPPORTED");
+  }
+
   // Extract one listed entry's bytes (pulled on demand).
   async function extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>> {
     const ref = entry.ref as ArchiveFileRef | null;
     if (!ref) throw new Error("Nothing to extract");
-    return new Uint8Array(await (await ref.extract()).arrayBuffer());
+    try {
+      return new Uint8Array(await (await ref.extract()).arrayBuffer());
+    } catch (error) {
+      throw readError(error);
+    }
   }
 
   async function hasEncryptedData(): Promise<boolean> {
     try {
-      return await archive.hasEncryptedData();
+      return (await archive.hasEncryptedData()) === true;
     } catch {
       return false;
     }
   }
 
-  async function usePassword(pw: string): Promise<void> {
+  async function usePassword(pw: string | null): Promise<void> {
     await archive.usePassword(pw);
     entries = null; // re-list once unlocked
   }

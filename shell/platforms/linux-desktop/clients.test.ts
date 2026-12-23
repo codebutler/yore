@@ -59,6 +59,9 @@ function rig() {
   const framed: string[] = [];
   /** What is said about who has the pointer. */
   const pointing: string[] = [];
+  /** The lock screen, or a saver, is over everything. */
+  let shut = false;
+  let layerPointer: ((sample: WaylandPointerSample) => void) | null = null;
 
   type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
   function place(body: Body, frame: Body["frame"]) {
@@ -139,7 +142,7 @@ function rig() {
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
       leave: () => calls.push("over nothing"),
       went: (dx, dy) => pointing.push(`went ${String(dx)},${String(dy)}`),
-      allowHold: (allowed) => pointing.push(allowed ? "may be held" : "may not be held"),
+      allowHold: (id) => pointing.push(`${String(id)} may hold`),
       key: nothing,
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
@@ -153,7 +156,9 @@ function rig() {
           place: ({ left, top, width, height }) =>
             calls.push(`at ${String(left)},${String(top)} ${String(width)}x${String(height)}`),
           setBacking: nothing,
-          onPointer: nothing,
+          onPointer: (handler) => void (layerPointer = handler),
+          setCursor: nothing,
+          capturePointer: nothing,
           onWheel: nothing,
           dispose: () => calls.push("layer gone"),
         });
@@ -202,6 +207,7 @@ function rig() {
     screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
     free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
     bare: () => active === null,
+    shut: () => shut,
     holdPointer: (hold) =>
       pointing.push(
         typeof hold === "object" && hold
@@ -308,6 +314,23 @@ function rig() {
     pointers,
     keys,
     pointing,
+    shut: (on: boolean) => void (shut = on),
+    pressLayer() {
+      clients.press(() =>
+        layerPointer?.({
+          phase: "down",
+          clientX: 5,
+          clientY: 5,
+          pointerId: 1,
+          button: 0,
+          buttons: 1,
+        } as WaylandPointerSample),
+      );
+    },
+    windowOf(id: number): WaylandWindow {
+      for (const [window, key] of names) if (key === `wayland-${String(id)}`) return window;
+      throw new Error(`the test has no window ${String(id)}`);
+    },
     resizing,
     morphing,
     held,
@@ -512,46 +535,147 @@ test("a program's files are asked for before the drop is told, and land where th
   ]);
 });
 
-test("a program holds the pointer until the desktop keeps a key, and again from a press on it", async () => {
-  const { pointing, pointers, keys, say, appear, make, clients } = rig();
-  appear(1);
-  await make();
-  const sample = {
-    clientX: 10,
-    clientY: 10,
-    pointerId: 1,
-    button: -1,
-    buttons: 0,
-  } as WaylandPointerSample;
-  const [point] = [...pointers.values()];
-  point?.({ ...sample, phase: "move" });
-  pointing.length = 0;
+/** A desktop with window 1 of one program and 2 of another, and what is done
+ *  to them. */
+async function pointed() {
+  const r = rig();
+  for (const id of [1, 2]) {
+    r.appear(id, id);
+    await r.make();
+  }
   const area = { x: 5, y: 6, width: 50, height: 40 };
-  say({ type: "pointer-held", id: 1, hold: { locked: true, area } });
-  clients.moved({ x: 10, y: 10 }, { x: 3, y: -4 });
-  expect(pointing).toEqual(["locked", "went 3,-4"]);
-  pointing.length = 0;
-
-  const [onKey] = [...keys.values()];
+  const sample = { clientX: 10, clientY: 10, pointerId: 1, buttons: 0 };
   const plain = { ctrl: false, alt: false, shift: false, meta: false };
-  const press = (key: string, modifiers: typeof plain) => {
-    clients.key(30, true, false, () => onKey?.({ key, modifiers } as WaylandKeySample));
+  const tell = (window: number, phase: "move" | "down", button: number) =>
+    r.pointers.get(`wayland-${String(window)}`)?.({
+      ...sample,
+      phase,
+      button,
+    } as WaylandPointerSample);
+  r.pointing.length = 0;
+  return {
+    ...r,
+    over: (window: number) => tell(window, "move", -1),
+    press: (window: number) => {
+      r.clients.press(() => tell(window, "down", 0));
+    },
+    asks: (id: number, locked = true) => {
+      r.say({ type: "pointer-held", id, hold: { locked, area } });
+    },
+    key: (window: number, key: string, own: Partial<typeof plain> = {}, does = () => {}) => {
+      r.clients.key(30, true, false, () => {
+        does();
+        r.keys.get(`wayland-${String(window)}`)?.({
+          key,
+          modifiers: { ...plain, ...own },
+        } as WaylandKeySample);
+      });
+    },
+    /** What was said since the last call. */
+    said: () => r.pointing.splice(0),
   };
+}
+
+test("a program holds the pointer from a press on its window until the desktop keeps a key", async () => {
+  const d = await pointed();
+  d.over(1);
+  d.press(1);
+  d.asks(1);
+  d.clients.moved({ x: 10, y: 10 }, { x: 3, y: -4 });
+  expect(d.said()).toEqual(["1 may hold", "locked", "went 3,-4"]);
   // The program's own key, then one of the desktop's.
-  press("a", plain);
-  expect(pointing).toEqual([]);
-  press("Meta", { ...plain, meta: true });
-  say({ type: "pointer-held", id: 0, hold: null });
-  // It is not taken a second time from nobody.
-  press("Meta", { ...plain, meta: true });
-  expect(pointing).toEqual(["may not be held", "free"]);
-  pointing.length = 0;
-  point?.({ ...sample, phase: "down", button: 0 });
-  say({ type: "pointer-held", id: 1, hold: { locked: false, area } });
-  expect(pointing).toEqual(["may be held", "in 5,6,50,40"]);
-  pointing.length = 0;
-  clients.dispose();
-  expect(pointing).toEqual(["free"]);
+  d.key(1, "a");
+  expect(d.said()).toEqual([]);
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold", "free"]);
+  d.press(1);
+  d.asks(1, false);
+  expect(d.said()).toEqual(["1 may hold", "in 5,6,50,40"]);
+  d.clients.dispose();
+  expect(d.said()).toEqual(["free"]);
+});
+
+test("a hold granted but not told of yet goes with the desktop's key too", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.said();
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold"]);
+  // Its word comes after the user's.
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+});
+
+test("no program gets the pointer under the lock screen or a saver, nor by itself after", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.asks(1);
+  d.said();
+  d.shut(true);
+  d.clients.freePointer();
+  expect(d.said()).toEqual(["0 may hold", "free"]);
+  d.press(1);
+  d.clients.press(() => {
+    d.windowOf(2).activate();
+  });
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+  d.shut(false);
+  d.windowOf(1).activate();
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+  d.press(1);
+  expect(d.said()).toEqual(["1 may hold"]);
+});
+
+test("a window that comes forward on its own may not hold the pointer, one the user picks may", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.key(1, "Meta", { meta: true });
+  d.windowOf(2).activate();
+  d.said();
+  // A program, or its other window, puts itself in front again.
+  d.windowOf(1).activate();
+  d.say({ type: "focus-requested", id: 2 });
+  d.asks(2);
+  expect(d.said()).toEqual(["0 may hold"]);
+  // The taskbar, and a chord that switches windows.
+  d.clients.press(() => {
+    d.windowOf(1).activate();
+  });
+  expect(d.said()).toEqual(["1 may hold"]);
+  d.key(1, "Tab", { alt: true, ctrl: true }, () => {
+    d.windowOf(2).activate();
+  });
+  expect(d.said()).toEqual(["2 may hold"]);
+});
+
+test("a panel with the keyboard never holds the pointer", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.said();
+  d.say({
+    type: "layer",
+    id: 9,
+    pid: 9,
+    level: "top",
+    edges: { top: true, bottom: false, left: false, right: false },
+    zone: 0,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    keys: "always",
+    size: { width: 50, height: 20 },
+  });
+  d.draw(9, 50, 20);
+  d.asks(9);
+  expect(d.said()).toEqual(["1 may hold"]);
+  d.pressLayer();
+  d.asks(9);
+  expect(d.said()).toEqual(["0 may hold", "0 may hold"]);
+  d.press(1);
+  d.said();
+  // A key frees the pointer though the panel has the keyboard.
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold"]);
 });
 
 test("a drop nothing came of does not keep the next drag from ending", async () => {

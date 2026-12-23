@@ -937,7 +937,7 @@ impl State {
             command::COPY => self.copy(),
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
             command::WENT => self.went(a, b),
-            command::HOLD => self.allow_hold(a != 0.0),
+            command::HOLD => self.allow_hold(id),
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }

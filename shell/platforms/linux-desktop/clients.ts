@@ -105,6 +105,9 @@ export interface LinuxClientsOptions {
   bare(): boolean;
   /** Whether the active window covers the whole screen the taskbar is on. */
   readonly covers?: (on: boolean) => void;
+  /** Whether something of the desktop's is over every window: the lock screen
+   *  or a saver. No program gets the pointer then. */
+  shut(): boolean;
   /** A program has the pointer: it stays where it is, or in a part of the
    *  desktop; null: it is free. */
   holdPointer(hold: "locked" | WaylandRect | null): void;
@@ -270,8 +273,8 @@ export interface LinuxClients {
   /** The pointer is at a place, and what is dragged goes with it; a mouse
    *  went `by`, though a program may hold the pointer still. */
   moved(at: Place, by?: Place): void;
-  /** Takes the pointer from the program that holds it, until the user presses
-   *  on its window or comes back to it. */
+  /** Takes the pointer from any program, until the user presses on a window or
+   *  switches to it. */
   freePointer(): void;
   /** Whether a program's window, not its frame, is at a place. */
   covers(x: number, y: number): boolean;
@@ -343,6 +346,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let hovered = 0;
   /** A program holds the pointer. */
   let holding = false;
+  /** The window that may hold it: the last one the user pressed on or switched
+   *  to, unless they took the pointer back since (0). What a program does
+   *  never changes it, or one could keep the pointer from them. */
+  let mayHold = 0;
+  /** The user's own press or key is being handled. */
+  let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
@@ -416,8 +425,36 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return true;
   }
 
+  /** The user turned to window `id`. */
+  function turnedTo(id: number) {
+    if (options.shut()) return;
+    mayHold = id;
+    server.allowHold(id);
+  }
+
   function freePointer() {
-    if (holding) server.allowHold(false);
+    mayHold = 0;
+    server.allowHold(0);
+    if (!holding) return;
+    holding = false;
+    options.holdPointer(null);
+  }
+
+  /** Runs `route`, what the desktop does with the user's press or key. */
+  function asUser(route: () => void) {
+    byUser = true;
+    try {
+      route();
+    } finally {
+      byUser = false;
+    }
+  }
+
+  /** The window surface `id` is of; 0 for one outside any window. */
+  function windowOf(id: number): number {
+    const popup = popups.get(id);
+    if (popup) return windowOf(popup.parent);
+    return toplevels.has(id) ? id : 0;
   }
 
   function wirePointer(
@@ -463,7 +500,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
           button,
         };
         capturing = { view, pointerId: sample.pointerId };
-        server.allowHold(true);
+        turnedTo(windowOf(id));
         focus?.();
         view.capturePointer(sample.pointerId);
       } else if (sample.phase === "up" || sample.phase === "cancel") {
@@ -807,7 +844,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
     const active = (on: boolean) => {
       if (on) {
-        server.allowHold(true);
+        if (byUser) turnedTo(top.id);
         // The keyboard is no use to it: the dialog has it.
         const dialog = waitsFor(top)?.win;
         if (dialog)
@@ -1205,6 +1242,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       }
       case "pointer-held": {
+        // Its word may be older than the user's.
+        if (event.hold && options.shut()) mayHold = 0;
+        if (event.hold && event.id !== mayHold) {
+          server.allowHold(mayHold);
+          return;
+        }
         const rect = event.hold && rectOf(event.id);
         holding = !!rect;
         if (!event.hold || !rect) options.holdPointer(null);
@@ -1438,12 +1481,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     press(route) {
       lastInput = performance.now();
       pressed = 0;
-      route();
+      asUser(route);
       if (keyed && pressed !== keyed && layers.get(keyed)?.asked?.keys !== "always") giveKeys(0);
       if (popups.size) server.dismissPopups(pressed);
     },
     release(at, route) {
-      route();
+      asUser(route);
       if (!dragging || droppedAt) return;
       if (!programAt(at.x, at.y)) {
         // On the desktop, or on a window of its own.
@@ -1481,15 +1524,18 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
+        if (down && !repeat) freePointer();
         if (!repeat && evdev > 0) server.key(evdev, down, true);
         return;
       }
-      route();
+      const before = mayHold;
+      asUser(route);
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
       if (!repeat && evdev > 0) server.key(evdev, down, heard || its);
-      // A key of the desktop's own: what it opens is there to be pointed at.
-      if (down && !repeat && !heard) freePointer();
+      // A key of the desktop's own: what it opens is there to be pointed at,
+      // unless that is a window.
+      if (down && !repeat && !heard && mayHold === before) freePointer();
     },
     programs: () =>
       [...toplevels.values()].flatMap((top) =>

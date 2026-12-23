@@ -36,6 +36,8 @@ export interface ScreenOptions {
     keepAwake(on: boolean): void;
     /** Whether one that shows asks for the screen to stay on. */
     ask(): boolean;
+    /** Takes the pointer from a program that holds it. */
+    freePointer(): void;
   };
   readonly now?: () => number;
 }
@@ -81,6 +83,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const unfollow = screensaverActive.on((playing) => {
     clearTimeout(lockTimer);
     travelled = 0;
+    if (playing) clients.freePointer();
     if (playing && !lock.locked() && getConfig().locks)
       lockTimer = setTimeout(() => {
         if (screensaverActive.get()) lock.lock();
@@ -157,6 +160,7 @@ export function createScreen(options: ScreenOptions): Screen {
       return lock.take(event);
     },
     lockChanged(locked) {
+      if (locked) clients.freePointer();
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     dispose() {

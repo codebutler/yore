@@ -195,8 +195,9 @@ export interface WaylandServer {
   motion(id: number, x: number, y: number): void;
   /** The mouse went this far, whether or not the pointer could follow. */
   went(dx: number, dy: number): void;
-  /** Whether a program that asks may hold the pointer ("pointer-held"). */
-  allowHold(allowed: boolean): void;
+  /** The one window that may hold the pointer when its program asks
+   *  ("pointer-held"); 0: none, and one that has it loses it now. */
+  allowHold(id: number): void;
   button(button: 0 | 1 | 2 | 3 | 4, released: boolean): void;
   leave(): void;
   /** `steps` in 120ths of a wheel's click; none for a touchpad. */
@@ -459,8 +460,8 @@ export function startWaylandServer(
     went(dx, dy) {
       command(COMMAND.went, 0, dx, dy);
     },
-    allowHold(allowed) {
-      command(COMMAND.hold, 0, allowed ? 1 : 0);
+    allowHold(id) {
+      command(COMMAND.hold, id);
     },
     button(button, released) {
       command(COMMAND.button, 0, button, released ? 1 : 0);

@@ -3,9 +3,9 @@
 //! `zwp_relative_pointer_v1` tells how far the mouse went meanwhile.
 //!
 //! A program only asks. It has the pointer while the pointer is on its surface,
-//! that window has the keyboard, and the desktop allows it: the desktop takes
-//! the pointer back for the user's sake (a key of its own, the lock screen)
-//! and gives it again when they press on the window.
+//! that window has the keyboard, and the desktop allows that window: it does so
+//! when the user presses on it or switches to it, and takes the pointer back
+//! for their sake (a key of its own, the lock screen).
 
 use smithay::input::pointer::{PointerHandle, RelativeMotionEvent};
 use smithay::reexports::wayland_server::Resource;
@@ -36,24 +36,15 @@ struct Held {
     area: Rectangle<i32, Logical>,
 }
 
+#[derive(Default)]
 pub struct Hold {
-    allowed: bool,
+    /// The one window that may; 0: none.
+    allowed: u32,
     /// Where the pointer is in the window it is over, and where the surface
     /// under it starts.
     at: Point<f64, Logical>,
     origin: Point<f64, Logical>,
     held: Option<Held>,
-}
-
-impl Default for Hold {
-    fn default() -> Self {
-        Self {
-            allowed: true,
-            at: Point::default(),
-            origin: Point::default(),
-            held: None,
-        }
-    }
 }
 
 impl Hold {
@@ -85,15 +76,12 @@ impl State {
     /// What the program under the pointer is to have now, and whether it has
     /// been told.
     fn wished_hold(&self) -> Option<(Held, bool)> {
-        if !self.hold.allowed {
-            return None;
-        }
         let surface = self.pointer.current_focus()?;
         let root = root_of(&surface);
         if self.keyboard.current_focus().map(|focus| root_of(&focus)) != Some(root.clone()) {
             return None;
         }
-        let id = self.id_of(&root)?;
+        let id = self.id_of(&root).filter(|&id| id == self.hold.allowed)?;
         let window = Rectangle::from_size(surfaces::geometry(&root).size);
         let Hold { at, origin, .. } = self.hold;
         with_pointer_constraint(&surface, &self.pointer, |constraint| {
@@ -161,8 +149,8 @@ impl State {
         self.hold.held = next;
     }
 
-    pub(super) fn allow_hold(&mut self, allowed: bool) {
-        self.hold.allowed = allowed;
+    pub(super) fn allow_hold(&mut self, id: u32) {
+        self.hold.allowed = id;
     }
 
     /// How far the mouse went, wherever the pointer could go. (The desktop

@@ -40,6 +40,7 @@ beforeEach(() => {
       activeNow: () => calls.push("active"),
       keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
       ask: () => asked,
+      freePointer: () => calls.push("pointer free"),
     },
     now: () => 0,
   });
@@ -61,6 +62,15 @@ test("a saver that has played a minute locks the screen, and one touched before 
   expect(calls).toContain("lock");
 });
 
+test("a saver and the lock screen take the pointer from the program that holds it", () => {
+  screensaverActive.set(true);
+  expect(calls).toEqual(["pointer free"]);
+  screensaverActive.set(false);
+  screen.lockChanged(true);
+  screen.lockChanged(false);
+  expect(calls).toEqual(["pointer free", "pointer free"]);
+});
+
 test("over a locked screen the first key only takes the saver away", () => {
   locked = true;
   screensaverActive.set(true);
@@ -68,10 +78,17 @@ test("over a locked screen the first key only takes the saver away", () => {
   screensaverActive.set(false);
   // The letter that key made is not part of the password.
   expect(screen.take(event(8))).toBe(true);
-  expect(calls).toEqual(["active", "touched"]);
+  expect(calls).toEqual(["pointer free", "active", "touched"]);
   screen.take(event(6));
   screen.take(event(8));
-  expect(calls).toEqual(["active", "touched", "touched", "password 6", "password 8"]);
+  expect(calls).toEqual([
+    "pointer free",
+    "active",
+    "touched",
+    "touched",
+    "password 6",
+    "password 8",
+  ]);
 });
 
 test("what is typed on a locked screen is told to nobody", () => {

@@ -101,10 +101,12 @@ region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
 
 **A program may hold the pointer** (`zwp_pointer_constraints_v1`: in place, as a
 3D game turns with the mouse, or inside its window) and is told how far the
-mouse went (`zwp_relative_pointer_v1`; `server/pointer.rs`). It has the pointer
-only while its window has the keyboard and the pointer is on it. A key the
-desktop keeps (the Start menu's, one that switches windows) and the lock screen
-free the pointer until the user presses on the window or comes back to it.
+mouse went (`zwp_relative_pointer_v1`; `server/pointer.rs`). Only the
+window the user last pressed on or switched to can have the pointer, while it
+has the keyboard and the pointer is on it; a window that opens or comes forward
+on its own waits for a press. A key the desktop keeps (the Start menu's, one that
+switches windows), a saver and the lock screen free the pointer until the next
+press or switch, whatever the program does. Panels and launchers never have it.
 Pointer acceleration is always in what is told, and the place a program would
 like the pointer at afterwards is ignored. When Yore is a window of another
 desktop, a program can hold the pointer still but not keep it inside.

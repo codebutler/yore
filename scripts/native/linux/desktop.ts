@@ -507,7 +507,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);
-              clients?.freePointer();
             },
           });
           releases.push(() => {
@@ -683,6 +682,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             screen: primaryScreen,
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
+            shut: () => screen?.active() ?? lock.locked(),
             holdPointer(hold) {
               surface.peer.relativeMouse(hold === "locked");
               options.display?.confinePointer(hold === "locked" ? null : hold);
@@ -714,6 +714,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 running().keepAwake(on);
               },
               ask: () => made.keepsAwake(),
+              freePointer: () => {
+                made.freePointer();
+              },
             },
           });
           screen = watched;

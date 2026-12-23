@@ -41,7 +41,7 @@ enum Event {
   EV_EVALUATED,     // the result or why not; n0: the request's number, n1: it worked
   EV_REQUEST,       // address, method, headers, whose the page that is there is, then the body;
                     // n0: the request's number, n1: bytes before the body, n2: it is for the next page itself
-  EV_DOWNLOADED,    // path, why not
+  EV_DOWNLOADED,    // path, why not, and where it is when it is to replace the file there
   EV_GONE,          // the page's process ended; n0: enum WebKitWebProcessTerminationReason
   EV_FULLSCREEN,    // n0: an element covers the page
   EV_CLOSED,        // the page closed its window
@@ -680,19 +680,32 @@ static void answer(const Message *m, const char **fields) {
     }
     case ASK_SAVE: {
       WebKitDownload *download = WEBKIT_DOWNLOAD(q->object);
-      // Only the file the user said to replace is: one that came to be there
-      // since stays. The name is taken here, as WebKit, told not to replace
-      // what is there, removes it.
+      // Only the file the user said to replace is, once there is all of the
+      // new one: until then that is beside it. One that came to be there since
+      // stays. The name is taken here, as WebKit, told not to replace what is
+      // there, removes it.
       bool replace = yes > 0 && fields[1] && *fields[1];
-      int made = yes > 0 && !replace ? open(fields[0], O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666) : -1;
-      if (made >= 0) close(made);
-      if (replace || made >= 0) {
+      char *path = NULL;
+      int made = -1;
+      for (int i = 1; yes > 0 && made < 0 && i < 100; i++) {
+        g_free(path);
+        path = !replace  ? g_strdup(fields[0])
+               : i == 1 ? g_strdup_printf("%s.part", fields[0])
+                        : g_strdup_printf("%s.part%d", fields[0], i);
+        made = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (!replace || errno != EEXIST) break;
+      }
+      if (made >= 0) {
+        close(made);
+        if (replace) g_object_set_data_full(G_OBJECT(download), "yore-replaces", g_strdup(fields[0]), g_free);
         webkit_download_set_allow_overwrite(download, TRUE);
-        webkit_download_set_destination(download, fields[0]);
+        webkit_download_set_destination(download, path);
+        g_free(path);
         break;
       }
       if (yes > 0) {
         const char *why = g_strerror(errno);
+        g_free(path);
         Message *no = message_new(EV_DOWNLOADED, q->view);
         field(no, fields[0]);
         field(no, why);
@@ -1150,15 +1163,19 @@ static gboolean on_destination(WebKitDownload *download, const char *name, gpoin
 static void downloaded(WebKitDownload *download, const char *why) {
   WebKitWebView *web = webkit_download_get_web_view(download);
   Page *page = web ? g_object_get_data(G_OBJECT(web), "yore-page") : NULL;
+  const char *made = webkit_download_get_destination(download);
+  const char *replaces = g_object_get_data(G_OBJECT(download), "yore-replaces");
   Message *m = message_new(EV_DOWNLOADED, page ? page->id : 0);
-  field(m, webkit_download_get_destination(download));
+  field(m, replaces ? replaces : made);
   field(m, why);
+  field(m, replaces && !why ? made : NULL);
   emit(m);
 }
 
 static void on_download_failed(WebKitDownload *download, GError *error, gpointer data) {
   (void)data;
   g_object_set_data(G_OBJECT(download), "yore-failed", download);
+  if (g_object_get_data(G_OBJECT(download), "yore-replaces")) unlink(webkit_download_get_destination(download));
   if (!g_error_matches(error, WEBKIT_DOWNLOAD_ERROR, WEBKIT_DOWNLOAD_ERROR_CANCELLED_BY_USER))
     downloaded(download, error->message);
 }

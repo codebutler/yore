@@ -337,6 +337,10 @@ export interface WebEngineOptions {
   request(request: WebRequest): Promise<WebAnswer>;
   /** Text a page put on the clipboard. */
   copied(text: string): void;
+  /** The user had a download replace the file at `path`, and all of it is at
+   *  `made`, beside that. Puts it there; false when it could not, of which it
+   *  told the user. The page may be gone. */
+  replace(made: string, path: string): Promise<boolean>;
 }
 
 const encoder = new TextEncoder();
@@ -466,7 +470,7 @@ export function webPageEvent(
         active: n(0) !== 0,
         caret: { x: n(2), y: n(3), width: n(4), height: n(5) },
       };
-    case 17:
+    case DOWNLOADED:
       return { type: "downloaded", path: first, why: second };
     case 18:
       return { type: "gone", why: GONE[n(0)] ?? "it ended" };
@@ -486,6 +490,7 @@ export function webPageEvent(
 const COPIED = 14;
 const EVALUATED = 15;
 const REQUEST = 16;
+const DOWNLOADED = 17;
 const VALUES = 10;
 const FORMATS = 1024;
 /** How long events are read before the app has its turn again. */
@@ -601,6 +606,20 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
     }
     const event = webPageEvent(kind, n, fields);
     if (!event) return;
+    const [path = "", , made] = fields;
+    if (kind === DOWNLOADED && made) {
+      options.replace(made, path).then(
+        (done) => {
+          if (done) tell(id, event);
+        },
+        (error: unknown) => {
+          console.error("[web] a download was not put in its place:", error);
+        },
+      );
+    } else tell(id, event);
+  }
+
+  function tell(id: number, event: WebPageEvent): void {
     // A page another opened says things before the app has heard of it.
     if (event.type === "new-window" && event.opened !== null && !pages.has(event.opened))
       pages.set(event.opened, blank());

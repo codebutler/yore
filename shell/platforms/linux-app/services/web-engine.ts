@@ -66,6 +66,8 @@ async function start(
         clipboard.writeSystemClipboardRaw(text),
       );
     },
+    replace: async (made, path) =>
+      (await import("../../../../sdk/lib/webkit/downloads.ts")).replaceByDownload(made, path),
   });
   const theme = () => {
     const { colorScheme, reducedMotion } = preferences().read();

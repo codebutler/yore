@@ -4,9 +4,9 @@
 // pressed; one with "lie" or "claim" is a page process that has been taken over
 // (linux-web-liar.c). Fails, naming the rule, when one is gone.
 //   bun scripts/e2e/linux-web.ts <folder of libyore-web.so and web/> <libyore-skia.so> [<cases>]
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
 import {
@@ -95,8 +95,34 @@ const server = Bun.serve({
     if (pathname === "/to") return new Response("", { status: 302, headers: { location: PIXEL } });
     if (pathname === "/on")
       return new Response("", { status: 302, headers: { location: "/?do=on" } });
+    if (pathname === "/broken") {
+      let sent = 0;
+      return new Response(
+        new ReadableStream({
+          async pull(stream) {
+            await wait(20);
+            if (++sent > 10) stream.error(new Error("broken off"));
+            else stream.enqueue(new Uint8Array(4096));
+          },
+        }),
+        { headers: { "content-disposition": "attachment", "content-length": "1000000" } },
+      );
+    }
     if (pathname === "/small")
       return new Response("small", { headers: { "content-disposition": "attachment" } });
+    if (pathname === "/slow") {
+      let sent = 0;
+      return new Response(
+        new ReadableStream({
+          async pull(stream) {
+            await wait(20);
+            stream.enqueue(new Uint8Array(4096));
+            if (++sent === 50) stream.close();
+          },
+        }),
+        { headers: { "content-disposition": "attachment" } },
+      );
+    }
     if (pathname === "/file") {
       given++;
       return new Response(
@@ -175,6 +201,8 @@ console.error = (...values: unknown[]) => {
   if (!String(values[0]).includes("picture cannot be shown")) error(...values);
 };
 const kept = mkdtempSync(join(tmpdir(), "yore-web-"));
+/** The names downloads had until they came in the place of a file. */
+const replaced: string[] = [];
 const engine = startWebEngine({
   library: join(library, "libyore-web.so"),
   graphics,
@@ -184,6 +212,11 @@ const engine = startWebEngine({
   languages: ["en-US"],
   request: (request) => Promise.resolve(answer(request)),
   copied() {},
+  replace(made, path) {
+    replaced.push(basename(made));
+    renameSync(made, path);
+    return Promise.resolve(true);
+  },
 });
 
 class Tab {
@@ -605,9 +638,9 @@ cases["close"] = async () => {
 };
 cases["save"] = async () => {
   const tab = await new Tab().to(`${WEB}/`);
-  const save = async (path: string, ...how: string[]) => {
+  const save = async (path: string, how: readonly string[] = [], from = "/small") => {
     const before = tab.heard("asked").length;
-    tab.page.download(`${WEB}/small`);
+    tab.page.download(`${WEB}${from}`);
     await until(() => tab.heard("asked").length > before);
     const question = tab.heard("asked").at(-1);
     if (question?.type === "asked") tab.page.answer(question.question, true, path, ...how);
@@ -623,8 +656,33 @@ cases["save"] = async () => {
     path,
     why: "File exists",
   });
-  holds("but where the user says so", await save(path, "replace"), "small");
+  holds("but where the user says so", await save(path, ["replace"]), "small");
+  holds("once there is all of it", replaced, ["small.txt.part"]);
+  const beside = () => readdirSync(kept).filter((name) => name.startsWith("small.txt"));
+  holds("and nothing is left beside it", beside(), ["small.txt"]);
+  writeFileSync(path, "mine");
+  holds("one that breaks off replaces nothing", await save(path, ["replace"], "/broken"), "mine");
+  const said = tab.heard("downloaded").at(-1);
+  holds("which is said too", said?.type === "downloaded" && [said.path, said.why !== ""], [
+    path,
+    true,
+  ]);
+  holds("and leaves nothing", beside(), ["small.txt"]);
+  writeFileSync(`${path}.part`, "another's");
+  holds("a file of that name stays", await save(path, ["replace"]), "small");
+  holds("as it is", readFileSync(`${path}.part`, "utf8"), "another's");
+  // Its page goes before it is there.
+  writeFileSync(path, "mine");
+  const before = tab.heard("asked").length;
+  tab.page.download(`${WEB}/slow`);
+  await until(() => tab.heard("asked").length > before);
+  const question = tab.heard("asked").at(-1);
+  if (question?.type === "asked") tab.page.answer(question.question, true, path, "replace");
+  await wait(200);
   tab.close();
+  holds("the old file stays meanwhile", readFileSync(path, "utf8"), "mine");
+  await wait(2000);
+  holds("a download outlives its page", readFileSync(path).length, 50 * 4096);
 };
 cases["private"] = async () => {
   const one = await new Tab({ private: true, content: true }).to(`${WEB}/one`);

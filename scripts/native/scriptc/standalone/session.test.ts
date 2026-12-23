@@ -71,6 +71,7 @@ function recordedOps(root: string, home: string) {
     move: at(ops.move.bind(ops)),
     copy: at(ops.copy.bind(ops)),
     remove: at(ops.remove.bind(ops)),
+    placeOf: at(ops.placeOf.bind(ops)),
     pathOfInode: ops.pathOfInode.bind(ops),
     isWritable: at(ops.isWritable.bind(ops)),
     homeDirectory: () => home,

@@ -127,6 +127,30 @@ test("a decoder that dies, or says what cannot be, is the end of the film and no
   expect(await refusal(none.made(5000))).toContain("ENOENT");
 });
 
+test("a decoder that is gone is noticed by who wants a picture, not by who shows the last", async () => {
+  const film = openApartFilm(
+    FILM,
+    helper("goes", `tell(1, [1, 1, 9, 0]); tell(2, [1, 1, 4, 0, 1, 0], ${picture(1)}); process.exit(3);`),
+  );
+  expect(await film.made(5000).catch(() => false)).toBeBoolean();
+  const gone = () => {
+    try {
+      film.over();
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  for (const end = Date.now() + 5000; !gone() && Date.now() < end; ) await Bun.sleep(5);
+  film.fit(40, 20, false);
+  film.seek(3);
+  expect(() => film.take(3)).toThrow("stopped");
+  film.close();
+  expect(() => {
+    film.fit(40, 20, false);
+  }).toThrow("closed");
+});
+
 test("a sound is read in the order it was asked for", async () => {
   const sound = openApartSound(
     new Uint8Array([1]).buffer,

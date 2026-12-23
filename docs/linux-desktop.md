@@ -11,6 +11,7 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 | Process | What it is | Code |
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
+| `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
@@ -161,6 +162,21 @@ chose so (Power settings). A program that keeps the screen on puts all of it
 off, and what lights the screen does nothing else. Another user's session at the
 screens is left alone.
 
+**What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
+keyboards and mice are one model: kinds, the things found of each, and what can be
+done with one (connect, answer, cancel, disconnect, forget). It stands on
+NetworkManager and BlueZ (`network-manager.ts`, `bluez.ts`), and a kind the
+computer cannot have is not listed. Pairing questions come to an agent of our own
+(`org.bluez.Agent1`), which answers only for a device the user is connecting.
+
+**The login screen** (`yore-greeter`, a shell script) must never be what keeps
+someone out, so it trusts nothing the compositor says but files that change. One
+that crashes, shows no first picture in 30 seconds or stops for 15 is ended, and a
+second fault with no login between gives the screen to tuigreet, or to greetd's
+own `agreety`. Ctrl+Alt+Backspace does so at once. PAM's questions are asked one
+after another, as greetd passes them on. It is installed and not switched on, and
+today it has a plain view for tests.
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's
@@ -246,6 +262,21 @@ processor).
 On Arch: `cd packaging/arch && makepkg -si`, then choose Yore at the login
 screen.
 
+### The login screen
+
+Keep a root shell open on another console the first time (Ctrl+Alt+F3), and
+`greetd-tuigreet` installed. Then, in `/etc/greetd/config.toml`:
+
+```toml
+[default_session]
+command = "yore-greeter"
+user = "greeter"
+```
+
+`systemctl restart greetd` ends the session that is on it. Its log is
+`/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text
+until the computer restarts or `/run/yore-greeter/faults` is deleted.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
@@ -280,6 +311,11 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 - Video in Yore's own player (there is no decoder bound; it says so), the apps
   in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
+- Wi-Fi with a company's login (802.1X) or a hidden name.
+- Bluetooth that was switched off is on again after a restart of the computer:
+  that is BlueZ's `AutoEnable`.
+- The login screen does not turn idle screens off, offers no X11 session, and
+  starts again to change the keyboard's layout.
 - `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
 - A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not

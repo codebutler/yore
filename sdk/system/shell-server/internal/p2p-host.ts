@@ -240,6 +240,8 @@ async function acceptP2pSession(opts: {
     },
     onClose(cb) {
       onClose = cb;
+      // The caller went while its shell was being opened.
+      if (closed) cb();
     },
     write(bytes) {
       if (closed || !isProven(opts.peerId, opts.pubkey)) return;
@@ -272,4 +274,5 @@ async function acceptP2pSession(opts: {
       });
     },
   });
+  if (!hostLive.has(opts.sid)) throw new Error("the shell ended while it was opened");
 }

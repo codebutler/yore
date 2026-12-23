@@ -157,6 +157,9 @@ export interface RendezvousDeps {
   defaultTimeoutMs?: number;
 }
 
+/** Hears an answer, and the key the computer that gave it has proven. */
+export type ResponseListener = (payload: unknown, pubkey: string) => void;
+
 export interface VerifiedRendezvousTarget {
   peerId: string;
   actions: NetWebActions;
@@ -214,11 +217,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
   let hostPubkey: string | null = null;
 
   const dialed = new Map<string, DialedRoomState>();
-  const responseListeners = new Set<(payload: unknown) => void>();
-
-  function emitResponse(payload: unknown): void {
-    for (const fn of responseListeners) fn(payload);
-  }
+  const responseListeners = new Set<ResponseListener>();
 
   function closeDialed(pubkey: string): void {
     const entry = dialed.get(pubkey);
@@ -421,7 +420,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
         recvResp((payload, peerId) => {
           noteActivity("rx");
           if (typeof peerId === "string" && state.proof.keyOf(peerId) === key)
-            emitResponse(payload);
+            for (const fn of responseListeners) fn(payload, key);
         });
         state.proof.onChange(() => {
           const peerId = state.closed ? null : provenPeer(state);
@@ -483,7 +482,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     });
   }
 
-  function onResponse(fn: (payload: unknown) => void): () => void {
+  function onResponse(fn: ResponseListener): () => void {
     responseListeners.add(fn);
     return () => {
       responseListeners.delete(fn);
@@ -560,7 +559,7 @@ export function dialRendezvous(
   return liveManager.dial(pubkey, opts);
 }
 
-export function onRendezvousResponse(fn: (payload: unknown) => void): () => void {
+export function onRendezvousResponse(fn: ResponseListener): () => void {
   return liveManager.onResponse(fn);
 }
 

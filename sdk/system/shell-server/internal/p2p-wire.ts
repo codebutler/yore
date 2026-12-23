@@ -86,11 +86,14 @@ function fromBoundPeer(
   return false;
 }
 
-/** Ends every session with `peerId`: it is not proven any more whose it is. */
-export function hangUpPeer(peerId: string): void {
-  for (const row of hostLive.values()) if (row.peerId === peerId) row.hangup();
+/** Ends the sessions of `peerId` with a computer it is not proven to be any more,
+ *  whether it has proven another key since or none. */
+export function hangUpUnproven(peerId: string): void {
+  const over = (row: { peerId: string; pubkey: string }) =>
+    row.peerId === peerId && !isProven(peerId, row.pubkey);
+  for (const row of hostLive.values()) if (over(row)) row.hangup();
   for (const row of clientLive.values())
-    if (row.peerId === peerId) row.hangup("The connection to this computer has ended.");
+    if (over(row)) row.hangup("The connection to this computer has ended.");
 }
 
 export function onOffer(handler: OfferHandler): () => void {

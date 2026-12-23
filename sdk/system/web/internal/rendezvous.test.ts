@@ -7,6 +7,7 @@ import {
   type RendezvousCrypto,
   type RendezvousRoom,
   type RendezvousTransport,
+  type VerifiedRendezvousTarget,
 } from "./rendezvous.ts";
 import {
   get as clientGet,
@@ -286,6 +287,37 @@ describe("net-web pubkey rendezvous (M8.3)", () => {
       hostMgr.stopAll();
       clientMgr.stopAll();
     }
+  });
+
+  test("a site's answer is taken from that site alone", async () => {
+    let answer: (payload: unknown, pubkey: string) => void = () => {};
+    let asked = "";
+    const target = {
+      peerId: "peer-alice",
+      pubkey: KEY_ALICE,
+      actions: { sendReq: (req: WebReqPayload) => (asked = req.reqId) },
+    } as unknown as VerifiedRendezvousTarget;
+    setRendezvousResolverForTests({
+      getVerified: () => target,
+      dial: () => Promise.resolve(target),
+      onResponse: (fn) => {
+        answer = fn;
+        return () => {};
+      },
+    });
+    startClient();
+    const page = clientGet(KEY_ALICE, "/", null);
+    for (let i = 0; i < 100 && !asked; i++) await Bun.sleep(1);
+    const from = (hostname: string) => ({
+      v: PROTOCOL_VERSION,
+      reqId: asked,
+      ok: true,
+      data: { type: "webpage", name: "index", path: "/", body: "", hostname },
+    });
+    // Bob's computer has proven that it is Bob's, and was not asked.
+    answer(from("Bob"), KEY_BOB);
+    answer(from("Alice"), KEY_ALICE);
+    expect((await page).hostname).toBe("Alice");
   });
 
   test("impostor peer in rendezvous room is ignored; dial times out cleanly", async () => {

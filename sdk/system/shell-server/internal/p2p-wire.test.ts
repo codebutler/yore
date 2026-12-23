@@ -12,7 +12,13 @@
 
 import { expect, test } from "bun:test";
 import { PROTOCOL_VERSION, type DataMeta } from "./protocol.ts";
-import { wireP2pRecv, hangUpPeer, hostLive, clientLive, resetP2pWireForTests } from "./p2p-wire.ts";
+import {
+  wireP2pRecv,
+  hangUpUnproven,
+  hostLive,
+  clientLive,
+  resetP2pWireForTests,
+} from "./p2p-wire.ts";
 import type { ShellActions } from "./lobby.ts";
 
 const proven = new Map([
@@ -198,8 +204,21 @@ test("session frames are accepted only from the peer bound on each side", () => 
   data(bytes, "bob", meta);
   expect(host).toEqual({ data: 1, resize: 1, hangup: 1 });
   expect(client).toEqual({ data: 1, hangup: 1 });
-  hangUpPeer("bob");
+  hangUpUnproven("bob");
   expect(host.hangup).toBe(1);
   expect(client.hangup).toBe(2);
+  // Alice's connection has proven another key: what the first one opened ends,
+  // and nothing else.
+  let second = 0;
+  hostLive.set("second", {
+    peerId: "alice",
+    pubkey: "other-key",
+    push() {},
+    resize() {},
+    hangup: () => second++,
+  });
+  hangUpUnproven("alice");
+  expect(host.hangup).toBe(2);
+  expect(second).toBe(0);
   resetP2pWireForTests();
 });

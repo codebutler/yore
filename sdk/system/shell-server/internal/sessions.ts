@@ -99,12 +99,16 @@ export async function acceptConnection(opts: {
   let surface = opts.surface;
   if (opts.wrapSurface) surface = await opts.wrapSurface(surface, session);
 
+  const other = { gone: false };
   const bridge = bridgeSession(session, surface, {
     onClose: () => {
+      other.gone = true;
       if (sessions.delete(id)) emit(TOPIC_SHELL_SESSIONS);
     },
   });
 
+  // The other side may have gone while the session was opened.
+  if (other.gone) return id;
   sessions.set(id, { info, bridge, session });
   emit(TOPIC_SHELL_SESSIONS);
   return id;

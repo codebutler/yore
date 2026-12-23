@@ -1,11 +1,12 @@
 // Packages an app needs, installed by pacman (`OptionalPackagesHost`): what it
 // would take is asked of the system's own databases, as the user; the work is
 // `yore-updates`'.
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import {
   isOptionalPackage,
   OPTIONAL_PACKAGES,
+  type OptionalPackage,
   type OptionalPackagesHost,
   type PackageInstallEnd,
   type PackagePlan,
@@ -49,6 +50,25 @@ export function isOutdated(error: string): boolean {
   );
 }
 
+/** Whether `said`, what a program says of its version, is of one before
+ *  `version`. One that says nothing is taken for old: it does not run. */
+export function isBefore(said: string, version: string): boolean {
+  const [is, wanted] = [/\d+(?:\.\d+)+/.exec(said)?.[0] ?? "0", version].map((it) =>
+    it.split(".").map(Number),
+  ) as [number[], number[]];
+  for (const [at, part] of wanted.entries())
+    if ((is[at] ?? 0) !== part) return (is[at] ?? 0) < part;
+  return false;
+}
+
+const isHere = ({ files }: OptionalPackage) => files.every((file) => existsSync(file));
+
+function isTooOld({ since }: OptionalPackage): boolean {
+  if (!since) return false;
+  const { stdout } = spawnSync(since.said, ["--version"], { encoding: "utf8", timeout: LOOK_MS });
+  return isBefore(stdout, since.version);
+}
+
 const run = (args: readonly string[]) =>
   new Promise<{ status: number; out: string; err: string }>((resolve) => {
     execFile(
@@ -72,7 +92,11 @@ export function linuxOptionalPackages(options: {
   const { pacman = "/usr/bin/pacman" } = options;
   return {
     missing: (names) =>
-      names.filter((name) => !OPTIONAL_PACKAGES[name].files.every((file) => existsSync(file))),
+      names.filter((name) => {
+        const wanted = OPTIONAL_PACKAGES[name];
+        return !isHere(wanted) || isTooOld(wanted);
+      }),
+    isOld: (name) => isHere(OPTIONAL_PACKAGES[name]) && isTooOld(OPTIONAL_PACKAGES[name]),
     async plan(names) {
       if (!existsSync(pacman)) return { state: "by-hand" };
       const [printed, outdated] = await Promise.all([

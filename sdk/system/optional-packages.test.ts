@@ -21,6 +21,7 @@ afterEach(() => {
 const bind = (missing: OptionalPackagesHost["missing"]) => {
   unbind = bindOptionalPackagesHost({
     missing,
+    isOld: () => false,
     plan: () => Promise.reject(new Error("Nobody asked what it takes")),
     install: () => Promise.reject(new Error("Nobody asked for it")),
   });
@@ -51,5 +52,8 @@ test("the question says what is missing, what for, and what it takes", () => {
   expect(said).toStartWith("DOSBox is not installed on this computer. DOS programs run in it.");
   expect(said).toContain("2 packages");
   expect(installQuestion(["A", "B"], "", { state: "with-update" })).toContain("every update");
+  expect(installQuestion(["a newer Bubblewrap"], "", { state: "with-update" })).toStartWith(
+    "A newer Bubblewrap is not installed on this computer.",
+  );
   expect(listed(["A", "B", "C"])).toBe("A, B and C");
 });

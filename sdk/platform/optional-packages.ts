@@ -10,13 +10,21 @@ export interface OptionalPackage {
   /** What an app needs of it. It is there when all of these are, whoever put
    *  them there. */
   readonly files: readonly string[];
+  /** The first version that will do, and the program that says which one is
+   *  there. */
+  readonly since?: { readonly version: string; readonly said: string };
 }
 
 /** All that can be asked for, by the packages' names. The service that
  *  installs, which runs as root, takes no other name: what is added here can
  *  be installed by any program of a user who has the password. */
 export const OPTIONAL_PACKAGES = {
-  bubblewrap: { label: "Bubblewrap", files: ["/usr/bin/bwrap"] },
+  // The sandbox. By 0.10 it takes open folders, by 0.11 it lays one over another.
+  bubblewrap: {
+    label: "Bubblewrap",
+    files: ["/usr/bin/bwrap"],
+    since: { version: "0.11.0", said: "/usr/bin/bwrap" },
+  },
   "libretro-gambatte": {
     label: "Gambatte",
     files: ["/usr/lib/libretro/gambatte_libretro.so"],
@@ -81,8 +89,10 @@ export interface PackageInstallOptions {
 }
 
 export interface OptionalPackagesHost {
-  /** Those of `names` that are not here. Looked up each time. */
+  /** Those of `names` that are not here, or too old. Looked up each time. */
   missing(names: readonly OptionalPackageName[]): OptionalPackageName[];
+  /** Whether it is here, and too old. */
+  isOld(name: OptionalPackageName): boolean;
   plan(names: readonly OptionalPackageName[]): Promise<PackagePlan>;
   /** Installs them as `plan` says: the user has agreed to that. Rejects with
    *  why it could not be done. */

@@ -25,6 +25,12 @@ export function isRangePackagePath(path) {
   return [...RANGE_PACKAGES, PACMAN].some((id) => path.startsWith("/packages/" + id + "/"));
 }
 
+/** Where `path` is kept. What pacman installs has a bucket of its own, with keys
+ *  no other workflow has (docs/linux-desktop.md, "The repository"). */
+export function packageBucket(env, path) {
+  return path.startsWith("/packages/" + PACMAN + "/") ? env.PACMAN : env.PACKAGES;
+}
+
 function isVersioned(key) {
   return key.startsWith(PACMAN + "/")
     ? /\.pkg\.tar(\.[a-z0-9]+)?$/.test(key.replace(/\.sig$/, ""))

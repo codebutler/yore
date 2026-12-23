@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isRangePackagePath, serveLinuxPackage } from "./package-route.js";
+import { isRangePackagePath, packageBucket, serveLinuxPackage } from "./package-route.js";
 
 function fakeBucket(bytes = "0123456789") {
   const calls = [];
@@ -179,6 +179,13 @@ test("routes every remote-image package and nothing else", () => {
   expect(isRangePackagePath("/packages/arch/aarch64/yore.db")).toBe(true);
   expect(isRangePackagePath("/packages/omnia/3.iso")).toBe(false);
   expect(isRangePackagePath("/packages/champagne-rooted/x")).toBe(false);
+});
+
+test("pacman's packages come from a bucket of their own, or from none", () => {
+  const env = { PACKAGES: "packages", PACMAN: "pacman" };
+  expect(packageBucket(env, "/packages/arch/aarch64/yore.db")).toBe("pacman");
+  expect(packageBucket(env, "/packages/champagne-root/latest.json")).toBe("packages");
+  expect(packageBucket({ PACKAGES: "packages" }, "/packages/arch/aarch64/yore.db")).toBeUndefined();
 });
 
 test("serves a champagne-root piece range as immutable", async () => {

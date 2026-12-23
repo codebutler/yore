@@ -43,7 +43,7 @@ use std::time::{Duration, Instant};
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
-use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -293,6 +293,9 @@ pub struct State {
     input: VecDeque<(Serial, u32)>,
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
+    /// A key that was not sent changed the modifiers: the program in front
+    /// hears of them before the next that is.
+    modifiers_unsent: bool,
     cursor: Option<WlSurface>,
     pace: pace::Pace,
 
@@ -449,6 +452,7 @@ impl Server {
             active: None,
             input: VecDeque::new(),
             pressed: HashSet::new(),
+            modifiers_unsent: false,
             cursor: None,
             pace,
             output,
@@ -814,8 +818,16 @@ impl State {
         let time = self.time();
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
+        let modifiers = keyboard.modifier_state();
         if forward {
-            self.sent_input(serial, keyboard.current_focus());
+            let focus = keyboard.current_focus();
+            if std::mem::take(&mut self.modifiers_unsent)
+                && let Some(surface) = &focus
+            {
+                let seat = self.seat.clone();
+                surface.modifiers(&seat, self, modifiers, serial);
+            }
+            self.sent_input(serial, focus);
         }
         keyboard.input::<(), _>(
             self,
@@ -835,6 +847,7 @@ impl State {
                 }
             },
         );
+        self.modifiers_unsent |= !forward && keyboard.modifier_state() != modifiers;
     }
 
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {

@@ -508,3 +508,37 @@ fn a_surface_that_is_not_shown_goes_on_at_a_displays_pace() {
     }
     assert!((1..=14).contains(&frames), "{frames} frames in 200 ms");
 }
+
+#[test]
+fn caps_lock_pressed_unheard_is_on_in_the_next_key_that_is_heard() {
+    const KEY: u16 = 3;
+    const MODIFIERS: u16 = 4;
+    const CAPS_LOCK: u32 = 58;
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let keyboard = program.wire.id();
+    program.wire.say(program.seat, 1, &[Object(keyboard)]);
+    let (_, _, window) = program.window(&mut server);
+    server.state.activate(Some(window));
+    program.wire.talk(&mut server);
+    program.wire.heard.clear();
+    // As over the lock screen.
+    server.state.key(CAPS_LOCK, true, false);
+    server.state.key(CAPS_LOCK, false, false);
+    program.wire.talk(&mut server);
+    assert!(program.wire.heard.is_empty());
+    server.state.key(30, true, true);
+    server.state.key(30, false, true);
+    program.wire.talk(&mut server);
+    let heard: Vec<(u16, u32)> = program
+        .wire
+        .heard
+        .iter()
+        .filter(|heard| heard.object == keyboard)
+        .map(|heard| {
+            let locked = heard.opcode == MODIFIERS;
+            (heard.opcode, if locked { heard.number(3) } else { 0 })
+        })
+        .collect();
+    assert_eq!(heard, [(MODIFIERS, 2), (KEY, 0), (KEY, 0)]);
+}

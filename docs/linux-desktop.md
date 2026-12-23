@@ -110,6 +110,22 @@ other dialog is the window its program made: centred over its parent, above it,
 and with the keyboard while it is modal. GTK 3 says modal only through
 `gtk_shell1`, so that much of it is served.
 
+The first login adds what a new Yore home has: the music, games, documents and
+sticky note, the desktop's icons, Quick Launch's pins and the startup items
+(`shell/system-defaults.ts`, `kept`). Each is added once, beside what is there:
+nothing is replaced, and what is deleted stays deleted.
+
+A Yore alias here is a symbolic link, to a folder, a file or a program's
+`.desktop` file, and a web shortcut is a `.desktop` file of type Link. A
+`.desktop` file from anywhere starts only an installed program, and opens only a
+web address; an app's own scheme (`tips:startup`) counts only in Yore's own data
+folder.
+
+A program that is starting has a dashed button in the taskbar, and the pointer
+says so, until its first window is there. One that a fault, an error or the
+kernel's want of memory ended is named in a dialog that can open it again
+(`shell/platforms/linux-desktop/program-watch.ts`).
+
 ## Try it
 
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):

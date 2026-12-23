@@ -541,7 +541,7 @@ test("picking from a list of suggestions leaves the focus with the field they ar
     const floater = widgetKernel(new Box().child(list)).interactions({ keysWithOpener });
     const mounted = widgetKernel(floater).mount(renderer, "suggestions");
     list.flush();
-    const { inputs } = renderer.mounts[0];
+    const inputs = renderer.mounts[0].inputs;
     const row = requiredFixtureValue(list.childNodes.at(0), "the row");
     inputs.event({ type: "pointer", id: row.id, phase: "down", ...sample(true) } as never);
     inputs.event({ type: "press", id: row.id, clickCount: 1, ...sample(false) } as never);

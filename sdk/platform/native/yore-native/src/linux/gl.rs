@@ -399,3 +399,26 @@ pub fn swap_with_damage() -> Option<SwapWithDamage> {
         None
     })
 }
+
+type QuerySurface = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, *mut c_int) -> u32;
+
+/// The size of the buffer EGL draws the surface into now.
+///
+/// # Safety
+/// `display` and `surface` must be EGL's, and live.
+pub unsafe fn buffer_size(display: *mut c_void, surface: *mut c_void) -> Option<(c_int, c_int)> {
+    const HEIGHT: c_int = 0x3056;
+    const WIDTH: c_int = 0x3057;
+    static QUERY: OnceLock<Option<QuerySurface>> = OnceLock::new();
+    let query = (*QUERY.get_or_init(|| {
+        let pointer = proc_address(c"eglQuerySurface");
+        (!pointer.is_null())
+            .then(|| unsafe { std::mem::transmute::<*mut c_void, QuerySurface>(pointer) })
+    }))?;
+    let (mut width, mut height) = (0, 0);
+    let known = unsafe {
+        query(display, surface, WIDTH, &mut width) != 0
+            && query(display, surface, HEIGHT, &mut height) != 0
+    };
+    known.then_some((width, height))
+}

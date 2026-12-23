@@ -134,12 +134,6 @@ and the build says so for a file of the shipped list only
 (`SHIPPED_WRAP_PROJECTS`). Whatever `yore-wap` opens is asked, a copy of a
 shipped app too.
 
-**A held key** is repeated by the program that hears it, as Wayland has it, and
-by the desktop for its own fields (`display/held.rs`). A desktop that stalls for
-longer than the delay between a press and its release has a program type the
-letter again; `wl_keyboard` 10, where the desktop repeats, would end that
-(Smithay 0.7 has 9).
-
 **The lock screen** takes every key and press before anything else hears them
 (`lock.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.

@@ -43,7 +43,7 @@ import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
 import { claimEditingKeys, isEditingChord } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { deferKeyDefault, type KeyDeferral, type KeyVerdict } from "./key-hold.ts";
-import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import { applyTextKey, editorKeyDefault, richTextKeyDefault, textKeyDefault } from "./text-keys.ts";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import {
   evaluateRichTextPastePolicy,
@@ -250,10 +250,17 @@ class ShadowNode extends Widget {
       return !sample.ctrl && !sample.meta && !sample.alt && sample.key === "Enter"
         ? "replay"
         : "none";
+    if (this.kind === "code-editor") return editorKeyDefault(sample);
+    if (this.kind === "rich-text-editor") return richTextKeyDefault(sample);
     return super._keyDefault(sample);
   }
 
   override _replayKey(sample: KeyInput): void {
+    if (this.kind === "code-editor") {
+      const action = { type: "type-text", text: sample.key } as const;
+      this._root?.command({ type: "code-editor", id: this.id, action });
+      return;
+    }
     if (this.kind === "text-field" || this.kind === "text-area") {
       if (this.state.control.readOnly === true) return;
       const was = this.state.control.value ?? "";
@@ -938,7 +945,7 @@ export class ShadowTree {
         break;
       case "content":
         if (node instanceof WebView) this.#applyEngineWebViewContent(node, patch.changes);
-        else kernel.content(patch.changes);
+        else kernel.content(this.#keepTypedText(node, patch.changes));
         break;
       case "semantics":
         kernel.semantics(this.#translateSemantics(patch.changes));
@@ -982,6 +989,30 @@ export class ShadowTree {
     this.#sentControl.set(workerId, sent);
   }
 
+  /** Main's editing session owns a code editor's text, and its breakpoints,
+   *  which follow the text. The worker sends the editor's state whole
+   *  (completions, colours, marks), with the text and lines it had last heard
+   *  of: older than main's while the user types. Only what the program wrote
+   *  replaces main's; for a copy main keeps its own. */
+  #keepTypedText(node: WidgetNode, changes: Partial<ContentState>): Partial<ContentState> {
+    const sent = changes.codeEditor;
+    const live = widgetKernel(node).state.content.codeEditor;
+    if (!sent || !live || sent.documentWrites !== live.documentWrites) return changes;
+    if (sent.document !== live.document)
+      flagLog(
+        APP_WORKER_DEBUG,
+        "apps-worker",
+        "older editor text not taken",
+        node.id,
+        sent.document.length,
+        "for",
+        live.document.length,
+      );
+    const breakpoints =
+      sent.breakpointWrites === live.breakpointWrites ? live.breakpoints : sent.breakpoints;
+    return { ...changes, codeEditor: { ...sent, document: live.document, breakpoints } };
+  }
+
   /** Bring an allocated node to its snapshot. A new node takes every area;
    *  a kept node (a move, a reorder, a reattach) takes what differs — a
    *  widget edited while detached has no root to patch through, so its
@@ -1009,7 +1040,7 @@ export class ShadowTree {
     const content = diff("content");
     if (content) {
       if (node instanceof WebView) this.#applyEngineWebViewContent(node, content);
-      else kernel.content(content);
+      else kernel.content(this.#keepTypedText(node, content));
     }
     const semantics = diff("semantics");
     if (semantics) kernel.semantics(this.#translateSemantics(semantics));
@@ -1316,6 +1347,16 @@ export class ShadowTree {
       };
     else if (relayed.type === "rich-text-error") {
       relayed = { ...relayed, error: cloneSafeError(relayed.error) };
+    } else if (relayed.type === "code-editor-change") {
+      const writes = node && widgetKernel(node).state.content.codeEditor?.documentWrites;
+      relayed = { ...relayed, documentWrites: writes };
+    } else if (relayed.type === "code-editor-breakpoints-moved") {
+      const live = node && widgetKernel(node).state.content.codeEditor;
+      if (live) {
+        widgetKernel(node).content({ codeEditor: { ...live, breakpoints: relayed.lines } });
+        const { documentWrites, breakpointWrites } = live;
+        relayed = { ...relayed, documentWrites, breakpointWrites };
+      }
     } else if (relayed.type === "code-editor-chrome") {
       const session = relayed.chrome.session;
       let token = this.#editingSessionTokens.get(session);

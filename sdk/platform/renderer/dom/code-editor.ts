@@ -4,7 +4,7 @@ import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
 import { caretDebug } from "../caret-debug.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
-import { editorClipboardChord, editorKey } from "../editor-key.ts";
+import { editorClipboardChord, editorKey, editorTypesText } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
 import { EditingNavigationCancelled } from "../editing-contract.ts";
 import type { EditingPointerRun } from "../editing-contract.ts";
@@ -1020,6 +1020,12 @@ export class CodeEditorSurface {
     // Clipboard remains a browser event so the OS grants access to its data:
     // the chord the session would recognize goes to the browser instead.
     if (editorClipboardChord(event.key, modifiers, this.#keyboardPlatform)) return;
+    // A character pressed while earlier input waits (an arrow still finding
+    // where the caret goes) is left to the browser, whose text input follows
+    // and takes its place in the queue. Claimed here it was lost: its turn as
+    // a key types nothing.
+    if (this.#inputQueue.pending && editorTypesText(event.key, modifiers, this.#keyboardPlatform))
+      return;
     let preparedRevision = -1;
     let cancelled = false;
     const geometry = {

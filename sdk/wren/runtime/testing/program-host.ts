@@ -112,6 +112,7 @@ import {
 import { endSandbox, runSandbox } from "./sandbox.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { answeringMeasures } from "../../../gui/internal/sandbox-environment.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { WidgetEvent } from "../../../platform/renderer/types.ts";
 import type { RefuseUnfaked } from "../../types.ts";
@@ -783,6 +784,12 @@ export async function startProgramHost(
           for (const child of childrenOf(node)) walk(child);
         };
         walk(root);
+        // A control the form offered to its toolbar is in the window's frame,
+        // beside the content, while the toolbar shows it.
+        for (const item of root.toolbarItems()) {
+          const content = item.getContent();
+          if (content?.parent) walk(content);
+        }
       }
       // A control code took off its form (this.remove) is on none.
       for (const c of Map.prototype.values.call(all) as MapIterator<TestControl>)
@@ -1464,6 +1471,9 @@ export async function startProgramHost(
   const teardown = () => session.dispose();
   const contains = (root: WidgetNode, id: number): boolean =>
     root.id === id || root.childNodes.some((c) => contains(c, id));
+  /** Whether a window shows the widget: in its content, or in its frame, as
+   *  a control on its toolbar is. */
+  const shows = (window: Window, id: number): boolean => contains(windowFrameNode(window), id);
   const BUTTONS: Record<string, number> = { left: 0, middle: 1, right: 2 };
   const BOUNDS = { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 };
   /** Send what the user would do into a control's widget; false when the
@@ -2319,11 +2329,11 @@ export async function startProgramHost(
     windows,
     environment: sandbox,
     async emit(event) {
-      const shown = windows.find((w) => contains(w.window, event.id));
+      const shown = windows.find((w) => shows(w.window, event.id));
       // Or a form's controls, in its mounted box.
       const onForm = shown
         ? null
-        : [...formHosts].find(([id, root]) => trees.has(id) && contains(root, event.id));
+        : [...formHosts].find(([id, root]) => trees.has(id) && shows(root, event.id));
       if (!shown && !onForm)
         throw new Error(`no shown window or form holds widget ${String(event.id)}`);
       if (shown) shown.renderer.emit(event);
@@ -2347,12 +2357,12 @@ export async function startProgramHost(
               .instance.widget
           : target;
       touch(byWidget.get(widget as Widget));
-      const shown = windows.find((w) => contains(w.window, widget.id));
+      const shown = windows.find((w) => shows(w.window, widget.id));
       // A form's control: its form's tree (a row's control is in its
       // Repeater's form).
       const onForm = shown
         ? null
-        : [...formHosts].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+        : [...formHosts].find(([id, root]) => trees.has(id) && shows(root, widget.id));
       // Or a floating surface the sandbox opened (an open drop-down's row).
       const floating = shown || onForm ? null : floatingWith(widget);
       if (!shown && !onForm && !floating)
@@ -2558,10 +2568,10 @@ export async function startProgramHost(
       touch(control);
       control.instance.set("value", text);
       const widget = control.instance.widget;
-      const shown = windows.find((w) => contains(w.window, widget.id));
+      const shown = windows.find((w) => shows(w.window, widget.id));
       const onForm = shown
         ? null
-        : [...formHosts].find(([id, root]) => trees.has(id) && contains(root, widget.id));
+        : [...formHosts].find(([id, root]) => trees.has(id) && shows(root, widget.id));
       if (!shown && !onForm)
         throw new Error(`no shown window or form holds widget ${String(widget.id)}`);
       const event = { type: "input" as const, id: widget.id, value: text };

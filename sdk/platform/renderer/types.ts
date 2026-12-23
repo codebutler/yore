@@ -1355,6 +1355,9 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly document: string;
       readonly userEdit: boolean;
+      /** Set on the way to an app worker: the `documentWrites` the edit was
+       *  made on. */
+      readonly documentWrites?: number;
     }
   | {
       readonly type: "code-editor-selection";
@@ -1374,6 +1377,9 @@ export type WidgetEvent =
       readonly type: "code-editor-breakpoints-moved";
       readonly id: WidgetId;
       readonly lines: readonly number[];
+      /** Set on the way to an app worker, as for `code-editor-change`. */
+      readonly documentWrites?: number;
+      readonly breakpointWrites?: number;
     }
   /** With dataTips on: the pointer rests on an expression, or left it (null). */
   | {

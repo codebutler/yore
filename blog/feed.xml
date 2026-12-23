@@ -5,7 +5,41 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-23T00:25:00Z</updated>
+  <updated>2026-12-23T16:00:00Z</updated>
+  <entry>
+    <title>The editor that kept putting back the past</title>
+    <id>2026-12-23-the-editor-that-kept-putting-back-the-past</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-editor-that-kept-putting-back-the-past.md"/>
+    <published>2026-12-23T16:00:00Z</published>
+    <updated>2026-12-23T16:00:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="gui"/>
+    <category term="workers"/>
+    <category term="editors"/>
+    <category term="scribe"/>
+    <category term="debugging"/>
+    <summary>Typing at 80 ms a key into Scribe lost about 158 letters of 168. The driver was the first suspect and was innocent: the app&#39;s worker was sending back its own, older copy of the text. Chasing the last few letters turned up three more bugs, among them every space vanishing inside a call&#39;s parentheses.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2974" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-editor-that-kept-putting-back-the-past.md"/>
+  </entry>
+  <entry>
+    <title>The archiver that asked the library</title>
+    <id>2026-12-23-the-archiver-that-asked-the-library</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-archiver-that-asked-the-library.md"/>
+    <published>2026-12-23T10:05:00Z</published>
+    <updated>2026-12-23T10:05:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wrench"/>
+    <category term="archiver"/>
+    <category term="wren"/>
+    <category term="layout"/>
+    <category term="security"/>
+    <summary>Archiver is now a Wrench .wap. The app itself was the easy part: first the archive work had to move into a library, documents had to learn to be view-only, and three widgets had to learn that &quot;fill&quot; does not mean &quot;at least as big as the picture inside&quot;.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2971" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-archiver-that-asked-the-library.md"/>
+  </entry>
   <entry>
     <title>Two frames, then a promise nobody kept</title>
     <id>2026-12-23-two-frames-and-a-promise</id>

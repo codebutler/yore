@@ -56,7 +56,6 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   "settings-yorenet": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   "settings-sync": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   filer: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
-  archiver: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   retro: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   classicube: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   doom: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

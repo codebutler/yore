@@ -2298,6 +2298,10 @@ export class TextEditingSession {
       case "insert-at-cursor":
         if (!readOnly) this.#replace(action.text, "Insert");
         break;
+      case "type-text":
+        if (!readOnly) this.#replace(action.text, "Typing", true);
+        userEdit = true;
+        break;
       case "insert-at-end":
         if (!readOnly) {
           const end = this.#document.length;

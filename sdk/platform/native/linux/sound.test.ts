@@ -79,7 +79,7 @@ function pipewire() {
     sound,
     inUse,
     following: () => say !== null,
-    changedElsewhere(id: string) {
+    changedElsewhere: (id: string) => {
       chosen = id;
       say?.("Event 'change' on server #4294967295");
     },

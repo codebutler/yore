@@ -105,7 +105,7 @@ interface Try {
   why: string | null;
   unreachable: boolean;
   /** How the thing was found when the try was over. */
-  then?: { readonly state: NearbyState; readonly heard: boolean };
+  ended?: { readonly state: NearbyState; readonly heard: boolean };
 }
 
 /** What a thing is without what is being tried with it. */
@@ -237,11 +237,11 @@ export function openNearby(
     const base = { inUse: false, wired: false, builtIn: false, ...found };
     let tried = tries.get(key);
     if (tried && !tried.running) {
-      tried.then ??= { state: found.state, heard: found.signal !== null };
+      tried.ended ??= { state: found.state, heard: found.signal !== null };
       // It is forgotten once the thing got there by itself, or is heard again.
       if (
-        (found.state === "connected" && tried.then.state !== "connected") ||
-        (tried.unreachable && !tried.then.heard && found.signal !== null)
+        (found.state === "connected" && tried.ended.state !== "connected") ||
+        (tried.unreachable && !tried.ended.heard && found.signal !== null)
       ) {
         tries.delete(key);
         tried = undefined;

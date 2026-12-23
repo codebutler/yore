@@ -13,7 +13,7 @@ import { joinWithPassword } from "../../../sdk/system/dialog/wifi-password.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { openNearby, type NearbyThing } from "../../../sdk/system/nearby.ts";
 import { add, onClick, remove, update } from "../../../sdk/system/tray.ts";
-import { effect } from "../../../sdk/std/signal.ts";
+import { effect, untrack } from "../../../sdk/std/signal.ts";
 
 const NETWORK = "system-network";
 const BLUETOOTH = "system-bluetooth";
@@ -173,7 +173,10 @@ export function showBluetooth(ended: AbortSignal): void {
       );
     // The menu is closed by the time something fails.
     const tell = (key: string, why: string | null, title: string) => {
-      if (why !== null && said.get(key) !== why) notify(why, { title });
+      if (why !== null && said.get(key) !== why)
+        untrack(() => {
+          notify(why, { title });
+        });
       if (why === null) said.delete(key);
       else said.set(key, why);
     };

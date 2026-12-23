@@ -7,6 +7,7 @@ import {
   type DBusInterface,
   type DBusMatch,
 } from "./connection.ts";
+import { text } from "./objects.ts";
 import {
   decodeMessage,
   encodeMessage,
@@ -28,14 +29,14 @@ export function createMemoryBus(): { connect(): DBusConnection } {
   const objects = new Map<string, Map<string, readonly DBusInterface[]>>();
   const subscriptions = new Set<{
     readonly match: DBusMatch;
-    hear(message: DBusMessage): void;
+    readonly hear: (message: DBusMessage) => void;
   }>();
   let programs = 0;
   const ownerOf = (name: string) => (name.startsWith(":") ? name : owners.get(name));
 
   const signal = (sender: string, message: Omit<DBusMessage, "serial" | "type">) => {
     const heard = carried({ ...message, sender, type: MESSAGE.signal });
-    for (const { match, hear } of [...subscriptions])
+    for (const { match, hear } of subscriptions)
       if (
         match.interface === heard.interface &&
         (match.member === undefined || match.member === heard.member) &&
@@ -56,7 +57,7 @@ export function createMemoryBus(): { connect(): DBusConnection } {
     if (!interfaces) throw new DBusError(`${BUS}.Error.UnknownObject`, `No ${path}`);
     if (message.interface === `${BUS}.Properties`) {
       const found = interfaces.find(({ name }) => name === body[0])?.properties;
-      if (!found) throw new DBusError(`${BUS}.Error.UnknownInterface`, String(body[0]));
+      if (!found) throw new DBusError(`${BUS}.Error.UnknownInterface`, text(body[0]));
       if (member === "GetAll")
         return {
           signature: "a{sv}",
@@ -69,11 +70,11 @@ export function createMemoryBus(): { connect(): DBusConnection } {
             ),
           ],
         };
-      const property = found[String(body[1])];
-      if (!property) throw new DBusError(`${BUS}.Error.UnknownProperty`, String(body[1]));
+      const property = found[text(body[1])];
+      if (!property) throw new DBusError(`${BUS}.Error.UnknownProperty`, text(body[1]));
       if (member === "Get")
         return { signature: "v", body: [new Variant(property.signature, property.read())] };
-      if (!property.write) throw new DBusError(`${BUS}.Error.PropertyReadOnly`, String(body[1]));
+      if (!property.write) throw new DBusError(`${BUS}.Error.PropertyReadOnly`, text(body[1]));
       property.write((body[2] as Variant).value);
       return { signature: "", body: [] };
     }
@@ -107,7 +108,7 @@ export function createMemoryBus(): { connect(): DBusConnection } {
         name,
         async call({ destination, timeout: _timeout, interactive: _interactive, ...asked }) {
           if (destination === BUS && asked.member === "GetNameOwner") {
-            const owner = ownerOf(String(asked.body?.[0]));
+            const owner = ownerOf(text(asked.body?.[0]));
             if (!owner) throw new DBusError(`${BUS}.Error.NameHasNoOwner`, "Nobody has it");
             return [owner];
           }
@@ -149,8 +150,8 @@ export function createMemoryBus(): { connect(): DBusConnection } {
         disown,
         onLost() {},
         close() {
-          for (const [wanted, owner] of [...owners]) if (owner === name) disown(wanted);
-          for (const stop of [...mine]) stop();
+          for (const [wanted, owner] of owners) if (owner === name) disown(wanted);
+          for (const stop of mine) stop();
           objects.delete(name);
         },
       };

@@ -29,7 +29,7 @@ function followed<T>(value: T) {
       value = next;
       for (const listener of listeners) listener();
     },
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -234,14 +234,14 @@ test("pairing shows its questions, and new headphones play once their sound is t
     bluetooth: { on: true, devices: [buds] },
   });
   const answers: (string | null)[] = [];
-  does.connect = async ({ ask }) => {
+  does.connect = async (help) => {
     const over = new AbortController();
-    void ask({ kind: "type-there", code: "008206", typed: 1 }, over.signal).then((given) =>
-      answers.push(given),
-    );
+    void help
+      .ask({ kind: "type-there", code: "008206", typed: 1 }, over.signal)
+      .then((given) => answers.push(given));
     await Bun.sleep(5);
     over.abort();
-    answers.push(await ask({ kind: "same-code", code: "42" }, new AbortController().signal));
+    answers.push(await help.ask({ kind: "same-code", code: "42" }, new AbortController().signal));
   };
   nearby.connect("sound", BUDS);
   await Bun.sleep(0);
@@ -307,7 +307,7 @@ test("with the radio off, what is known stays, and what was only found goes", as
     bluetooth: { on: true, devices: [mouse, { ...mouse, id: "n", name: "New", paired: false }] },
   });
   expect(kind("input")?.things.map((each) => each.label)).toEqual(["Keyboard", "Mouse", "New"]);
-  radio.set({ ...radio.read()!, on: false });
+  radio.set({ on: false, devices: radio.read()?.devices ?? [] });
   expect(kind("input")?.things.map((each) => [each.label, each.can])).toEqual([
     ["Keyboard", []],
     ["Mouse", ["forget"]],
@@ -325,7 +325,8 @@ test("a thing that did not change stays the same object", () => {
   const { nearby, network, thing } = computer({ wifi: wifi(home, { ...home, name: "Work" }) });
   const before = thing("wifi", "Home");
   network.set({ ...network.read(), wifi: wifi(home, { ...home, name: "Work", strength: 20 }) });
-  expect(thing("wifi", "Home")).toBe(before!);
+  expect(before).toBeDefined();
+  expect(thing("wifi", "Home") === before).toBe(true);
   expect(nearby.kinds.get()[0]?.things[1]?.signal).toBe(20);
 });
 

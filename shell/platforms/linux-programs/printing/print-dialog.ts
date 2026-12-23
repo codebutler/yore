@@ -146,6 +146,9 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     ranges.get().trim() ? parsePages(ranges.get(), count.get() ?? Number.MAX_SAFE_INTEGER) : null,
   );
 
+  const isLeftOut = (index: number) =>
+    chosen.get()?.every(({ first, last }) => index + 1 < first || index + 1 > last) ?? false;
+
   const desk = new Box()
     .w(VIEW.width + 26)
     .h(VIEW.height + 26)
@@ -170,16 +173,13 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
         return;
       }
       const width = Math.round(Math.min(VIEW.width, VIEW.height * document.shape));
-      const isLeftOut =
-        chosen.get()?.every(({ first: from, last }) => index + 1 < from || index + 1 > last) ??
-        false;
       desk.replaceChildren([
         new Box()
           .w(width)
           .h(Math.round(width / document.shape))
           .background(Color.hex("#ffffff"))
           .shadow(Color.hex("#000000").withOpacity(0.3), 3, 3, 0)
-          .opacity(isLeftOut ? 0.35 : 1)
+          .opacity(isLeftOut(index) ? 0.35 : 1)
           .child(document.picture(index, width)),
       ]);
     }),
@@ -268,6 +268,9 @@ export async function askHowToPrint(options: PrintDialogOptions): Promise<PrintC
     .ariaLabel("Pages")
     .onInput((text) => {
       ranges.set(text);
+      // The page shown is one that is printed.
+      const [first] = chosen.get() ?? [];
+      if (first && isLeftOut(at.get())) at.set(first.first - 1);
     });
   const form = new Box()
     .flexCol()

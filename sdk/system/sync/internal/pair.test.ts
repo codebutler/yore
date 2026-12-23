@@ -603,6 +603,59 @@ test(
 );
 
 test(
+  "older texts on another disk are no changes, with every file there or not",
+  async () => {
+    for (const lacks of [false, true]) {
+      const files = { "Letter.txt": "first", "keep.txt": "keep" };
+      const pair = await together(files);
+      const { a, b } = pair;
+      await a.write("Letter.txt", "second");
+      await pair.rest();
+      await b.write("Letter.txt", "third");
+      await pair.rest();
+      await a.ask("stop");
+      await pair.part();
+      await rename(a.root, join(a.home, "away"));
+      await mkdir(a.root);
+      await Bun.sleep(20);
+      await writeFile(join(a.root, "Letter.txt"), "first");
+      if (!lacks) await writeFile(join(a.root, "keep.txt"), "keep");
+      await a.ask("start");
+      const asked = await stopOf(a);
+      expect(asked?.why).toBe(lacks ? "other" : undefined);
+      if (asked) {
+        // What was found there is not noted before that is answered.
+        expect((await a.share()).synced["Letter.txt"]?.past).toHaveLength(2);
+        await a.ask("answer", { answer: "keep", question: asked.question });
+      }
+      await pair.connect();
+      const last = { ...files, "Letter.txt": "third" };
+      expect([await a.files(), await b.files()]).toEqual([last, last]);
+    }
+  },
+  LIMIT,
+);
+
+test(
+  "a file that is wanted back comes back, though another is like it",
+  async () => {
+    const files: Record<string, string> = { ...many(25), "one.txt": "same", "two.txt": "same" };
+    const pair = await together(files);
+    const { a, b } = pair;
+    await a.ask("stop");
+    await pair.part();
+    for (const name of Object.keys(files)) if (name !== "two.txt") await rm(join(a.root, name));
+    await a.ask("start");
+    const asked = await stopOf(a);
+    expect(asked).toMatchObject({ why: "many", files: 25, known: 27 });
+    await a.ask("answer", { answer: "keep", question: asked?.question });
+    await pair.connect();
+    expect([await a.files(), await b.files()]).toEqual([files, files]);
+  },
+  LIMIT,
+);
+
+test(
   "half of the folder gone at once, and twenty files or more, is asked about",
   async () => {
     const files = many(40);

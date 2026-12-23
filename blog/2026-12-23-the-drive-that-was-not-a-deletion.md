@@ -102,8 +102,6 @@ a folder that may be another one, "delete" is not offered at all.
   they are named.
 - Between the last look at a file and the moment the new one takes its name
   there is still an instant in which a change could be overwritten.
-- If the folder is exchanged for an older copy of itself with every file
-  present, the older files look like changes, and are told as such.
 - On macOS, symbolic links and other drives mounted inside the folder are
   followed as before.
 - Where a disk gives files no lasting identity, the folder counts as another

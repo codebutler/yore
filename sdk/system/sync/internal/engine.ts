@@ -590,6 +590,14 @@ async function applyRemoteEntries(
   const { share } = session;
   if (share.paused || peer.role === "read-only") return;
   if (!(await rootHolds(session))) return;
+  const { held } = session;
+  if (held?.from.pubkey === peer.pubkey) {
+    // Who had deleted them has them again: there is less to ask, or nothing.
+    const { size } = held.entries;
+    for (const { path, deleted } of entries) if (!deleted) held.entries.delete(path);
+    if (!held.entries.size) session.held = null;
+    if (held.entries.size < size) publishShares();
+  }
   const taken = entries.filter(
     (entry) =>
       sanitizeRelPath(entry.path) === entry.path &&
@@ -1351,7 +1359,14 @@ interface LocalScan {
 
 /** Notes what changed in the folder since it was last looked at, and which
  *  files are not there. Nothing is told, and nothing is deleted yet. */
-async function scanLocal(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise<LocalScan | null> {
+/** Everything there is in the folder. In another folder than the one that was
+ *  in step (`same` false) what differs from what was noted was not made from it:
+ *  it takes the place of nothing, and older texts there are no changes. */
+async function scanLocal(
+  share: ShareRecord,
+  ignore: SyncIgnoreMatcher,
+  same = true,
+): Promise<LocalScan | null> {
   const self = me();
   const scan = await walkLocalTree(
     share.localRoot,
@@ -1368,7 +1383,9 @@ async function scanLocal(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise
   for (const [rel, found] of scan.entries) {
     const noted = propertyAt(share.synced, rel) ?? null;
     const { type, hash, size, mtime } = found;
-    const here = localVersion(rel, noted, { at: "there", type, hash, size, mtime }, self, mtime);
+    const like = noted && !noted.deleted && versionOf(noted) === versionOf(found);
+    const from = same || like ? noted : null;
+    const here = localVersion(rel, from, { at: "there", type, hash, size, mtime }, self, mtime);
     delete share.missing?.[rel];
     if (here && here !== noted) changed.push(noteOwn({ share }, here));
   }
@@ -1701,6 +1718,10 @@ export async function answerStop(
   question: number,
   answer: StopAnswer,
 ): Promise<void> {
+  // A share that stopped looks again by itself now and then; what that finds is
+  // no answer, and must not swallow one.
+  for (let look = starting.get(shareId); look; look = starting.get(shareId))
+    await look.catch(() => {});
   const session = sessions.get(shareId);
   if (session?.held) {
     if (answer !== "again") await inTurn(session, () => answerHeld(session, question, answer));
@@ -1781,8 +1802,14 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
   let notSeen: string[] | undefined;
+  const { synced, missing: missed } = share;
+  if (!sameRoot) {
+    // What is found in another folder is this share's only once it is taken.
+    share.synced = { ...synced };
+    share.missing = { ...missed };
+  }
   if (localRole === "read-write") {
-    const scan = await scanLocal(share, ignore);
+    const scan = await scanLocal(share, ignore, sameRoot);
     if (!scan) return stopShare(share, "unreadable");
     ({ changed, problems } = scan);
     if (!sameRoot) {
@@ -1815,6 +1842,9 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
   } else if (answer === "keep") {
     forget(share, paths);
   } else if (paths.length && !sameRoot) {
+    share.synced = synced;
+    if (missed) share.missing = missed;
+    else delete share.missing;
     return stopShare(share, "other", missing, root.id);
   } else if (stop) {
     return stopShare(share, stop, missing, root.id);

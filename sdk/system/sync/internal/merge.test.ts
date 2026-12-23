@@ -138,6 +138,14 @@ describe("folder-sync merge", () => {
     expect(op(second, succeed(second, gone(second)))).toEqual({ op: "delete-local" });
   });
 
+  test("two that each replaced the other's went apart, unless one is later", () => {
+    const one = { ...file("one"), rev: 3, past: ["two"] };
+    const two = { ...file("two"), rev: 3, past: ["one"] };
+    expect([relate(one, two, unsure), relate(two, one, unsure)]).toEqual(["apart", "apart"]);
+    const later = { ...two, rev: 4 };
+    expect([relate(one, later, unsure), relate(later, one, unsure)]).toEqual(["newer", "older"]);
+  });
+
   test("both stay when both changed, and both sides agree which has the name", () => {
     const other = succeed(first, file("other", 3));
     expect(op(second, other)).toEqual({ op: "conflict", remoteWins: true });

@@ -13,11 +13,19 @@ import { customDialog } from "../../../sdk/system/dialog.ts";
 /** Of the caller's words, in pixels; more of them scrolls. */
 const WORDS_HEIGHT = 150;
 
+/** A program's path, cut in the middle: its folder and its name both show. */
+function shortPath(path: string): string {
+  const all = Array.from(plainText(path, 4096));
+  return all.length > 120
+    ? `${all.slice(0, 60).join("")}…${all.slice(-60).join("")}`
+    : all.join("");
+}
+
 /** What is known of who asks. The program that made the keyring ask is not:
  *  the bus does not say, and it could say anything itself. */
 export function askedBy({ keyring, program }: SecretAsker): string {
   if (keyring) return "The password keyring asks.";
-  const who = plainText(program, 120) || "A program that is not known";
+  const who = shortPath(program) || "A program that is not known";
   return `${who} asks. It is not known to be the password keyring.`;
 }
 

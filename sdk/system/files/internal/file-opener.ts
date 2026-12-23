@@ -291,7 +291,9 @@ export async function openEntry(
   // 5. Shortcuts: URLs go through the scheme dispatcher (including web
   // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
-    if (!entry.target) {
+    // A listing from another computer tells no targets: the file itself does.
+    const target = entry.target || (entry.path && (await vfsStat(entry.path))?.target);
+    if (!target) {
       showOpenError(
         `Can’t open “${entryName(entry)}” — it does not say what it opens.`,
         entry,
@@ -300,13 +302,13 @@ export async function openEntry(
       return;
     }
     const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
-    const parsed = parseSchemeUrl(entry.target);
+    const parsed = parseSchemeUrl(target);
     if (parsed && hasScheme(parsed.scheme)) {
-      await dispatchUrl(entry.target);
+      await dispatchUrl(target);
       return;
     }
-    if (!(await readyNeighborTarget(entry.target, parent))) return;
-    const resolved = await vfsStat(entry.target);
+    if (!(await readyNeighborTarget(target, parent))) return;
+    const resolved = await vfsStat(target);
     if (resolved) return openEntry(resolved, parent);
     return;
   }

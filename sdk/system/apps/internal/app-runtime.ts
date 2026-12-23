@@ -871,6 +871,7 @@ export function createAppRuntime({
         ...(verbs ? { verbs } : {}),
         ...(manifest.events ? { events: manifest.events } : {}),
         dynamic: manifest._dynamic === true,
+        ...(manifest.shipped === true ? { shipped: true } : {}),
       };
     });
 

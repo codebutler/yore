@@ -28,3 +28,15 @@ test("common validation rules round-trip through visual conditions", () => {
 test("complex conditions remain custom instead of being rewritten", () => {
   expect(parseRecordCondition('text.value.startsWith("a")')).toBeNull();
 });
+
+test("a condition's text is written for Wren and read back", () => {
+  const types = new Map([["text", "String"]]);
+  for (const value of ["50% off", '%(System.print("ran"))', 'a "quoted" \\ slash', "\\%"]) {
+    for (const check of ["contains", "equals"] as const) {
+      const group = { join: "any" as const, conditions: [{ field: "text", check, value }] };
+      const when = formatRecordCondition(group, types);
+      expect(when).not.toMatch(/(?<!\\)%/);
+      expect(parseRecordCondition(when)).toEqual(group);
+    }
+  }
+});

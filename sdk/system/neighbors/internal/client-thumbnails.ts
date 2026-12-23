@@ -3,7 +3,7 @@
 // for, and an answer that is looked at before it is decoded. The neighbor may
 // be anyone, so nothing in an answer is taken at its word.
 
-import { imageSize } from "../../../platform/drawing/image-size.ts";
+import { decodedSize } from "../../../platform/drawing/picture-structure.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { base64ToBytes } from "../../../std/internal/base64.ts";
 import { mayHaveThumbnail, type ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
@@ -51,7 +51,7 @@ export function offeredSize(px: number): number {
 
 /** The picture in an answer for a `px` square, or null when there is none or
  *  it is not what was asked for: one JPEG, short, and no larger than the
- *  square by its own header. */
+ *  square whichever way it is read. */
 export function pictureIn(data: unknown, px: number): Blob | null {
   if (!data || typeof data !== "object") return null;
   const { type, bytes: text } = data as { type?: unknown; bytes?: unknown };
@@ -60,7 +60,7 @@ export function pictureIn(data: unknown, px: number): Blob | null {
   try {
     const bytes = base64ToBytes(text);
     if (bytes.length > MAX_THUMBNAIL_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-    const size = imageSize(bytes);
+    const size = decodedSize(bytes);
     if (!size || size.width < 1 || size.height < 1 || size.width > px || size.height > px)
       return null;
     return new Blob([bytes], { type: THUMBNAIL_TYPE });

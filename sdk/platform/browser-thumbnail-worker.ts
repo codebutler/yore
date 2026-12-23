@@ -5,6 +5,7 @@
 // `{ id, pixels: null }` when the content does not decode, `{ id, error }`
 // when drawing failed.
 
+import { unpacksSmall } from "./drawing/unpacks-small.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { pageLines } from "./page-text.ts";
 import {
@@ -26,6 +27,7 @@ export interface ThumbnailWorkerRequest {
   readonly id: number;
   readonly size: number;
   readonly source: WorkerThumbnailSource;
+  readonly untrusted: boolean;
 }
 
 type Context = OffscreenCanvasRenderingContext2D;
@@ -110,9 +112,14 @@ function text(lines: readonly string[], size: number): CanvasPixels {
   return read(ctx, width, height);
 }
 
-async function render(source: WorkerThumbnailSource, size: number): Promise<CanvasPixels | null> {
+async function render({
+  source,
+  size,
+  untrusted,
+}: ThumbnailWorkerRequest): Promise<CanvasPixels | null> {
   switch (source.kind) {
     case "image": {
+      if (!(await unpacksSmall(source.bytes, untrusted))) return null;
       let bitmap: ImageBitmap;
       try {
         bitmap = await createImageBitmap(source.bytes);
@@ -141,10 +148,10 @@ async function render(source: WorkerThumbnailSource, size: number): Promise<Canv
 }
 
 self.onmessage = async ({ data }: MessageEvent<ThumbnailWorkerRequest>) => {
-  const { id, size, source } = data;
+  const { id } = data;
   self.postMessage({ id, started: true });
   try {
-    const pixels = await render(source, size);
+    const pixels = await render(data);
     if (pixels) self.postMessage({ id, pixels }, { transfer: [pixels.data.buffer] });
     else self.postMessage({ id, pixels: null });
   } catch (error) {

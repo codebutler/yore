@@ -28,17 +28,19 @@ const release = bindModuleWorkerFactory(() => {
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++) await Promise.resolve();
 };
-const draw = () =>
+const draw = (untrusted = false) =>
   browserThumbnails
-    .render({ kind: "text", bytes: new Blob([]) }, 24)
+    .render({ kind: "text", bytes: new Blob([]) }, 24, { untrusted })
     .catch((error: unknown) => error);
 
 beforeEach(async () => {
   jest.useFakeTimers();
-  // Whatever worker the last test left goes.
-  void draw();
-  await settle();
-  workers.at(-1)?.onerror?.({ message: "over" });
+  // Whatever workers the last test left go.
+  for (const untrusted of [false, true]) {
+    void draw(untrusted);
+    await settle();
+  }
+  for (const one of workers) one.onerror?.({ message: "over" });
   await settle();
   workers = [];
 });
@@ -76,6 +78,31 @@ test("the time a worker takes to start is not the drawing's", async () => {
   workers[0]?.say({ started: true });
   workers[0]?.say({ pixels: null });
   expect(await one).toBeNull();
+});
+
+test("a worker that dies without a word is given up", async () => {
+  const one = draw();
+  const after = draw();
+  await settle();
+  jest.advanceTimersByTime(60_000);
+  expect(await one).toEqual(new Error("The thumbnail worker does not answer"));
+  expect(workers[0]?.ended).toBe(true);
+  workers[1]?.say({ pixels: null });
+  expect(await after).toBeNull();
+});
+
+test("the user's own files never wait for one that may be made to take long", async () => {
+  const theirs = draw(true);
+  await settle();
+  workers[0]?.say({ started: true });
+  const own = draw();
+  await settle();
+  expect(workers).toHaveLength(2);
+  workers[1]?.say({ pixels: null });
+  expect(await own).toBeNull();
+  jest.advanceTimersByTime(DRAWING_LIMIT_MS);
+  expect(await theirs).toBeInstanceOf(DrawingOverrun);
+  expect(workers.map((one) => one.ended)).toEqual([true, false]);
 });
 
 test("a worker that dies fails what it was drawing, and only that", async () => {

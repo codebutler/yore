@@ -86,6 +86,7 @@ function jpeg(width: number, height: number, length = 40): Uint8Array<ArrayBuffe
   const bytes = new Uint8Array(length);
   bytes.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8]);
   bytes.set([height >> 8, height & 255, width >> 8, width & 255, 3], 7);
+  bytes.set([0xff, 0xda], 21);
   return bytes;
 }
 const square = (px: number): CanvasPixels => ({
@@ -95,6 +96,7 @@ const square = (px: number): CanvasPixels => ({
 });
 
 let drawn: ThumbnailSource[] = [];
+let trusted: boolean[] = [];
 let drawing: (() => Promise<unknown>) | null = null;
 let atOnce = 0;
 let most = 0;
@@ -114,8 +116,9 @@ beforeAll(async () => {
     if (!(await stat(home + name))) await mkdir(home + name);
   undo.push(
     bindThumbnailEngine({
-      async render(source, px) {
+      async render(source, px, options) {
         drawn.push(source);
+        trusted.push(!options?.untrusted);
         most = Math.max(most, ++atOnce);
         await drawing?.();
         atOnce--;
@@ -149,6 +152,7 @@ beforeEach(() => {
   answered.length = 0;
   instead = null;
   drawn = [];
+  trusted = [];
   drawing = null;
   most = 0;
   length = 40;
@@ -195,7 +199,7 @@ test("notes have one, an alias, a folder and a missing file have none", async ()
   const note = await put("/Shared/note", { type: "note", body: "Milk\nBread" });
   expect(await client.thumbnail(BOB, "/Shared/note", note)).not.toBeNull();
   const [milk] = drawn;
-  expect(milk).toMatchObject({ kind: "text", page: false });
+  expect(milk?.kind).toBe("text");
   expect(milk?.kind === "text" && (await milk.bytes.text())).toBe("Milk\nBread");
   // The client asks for no such type; a host that is asked anyway answers none.
   await put("/Private/secret.png", image());
@@ -362,6 +366,7 @@ test("an answer is a short JPEG that fits, or it is nothing", () => {
     answer(jpeg(0, 40)),
     answer(jpeg(64, 40, 64 * 1024 + 1)), // over the length allowed
     answer(jpeg(64, 40).slice(0, 9)), // cut off
+    answer(jpeg(64, 40).map((byte, i) => (i === 22 ? 0xc0 : byte))), // two sizes
     answer(png), // another format under a JPEG's name
     answer(png, "image/png"),
     answer(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"), "image/svg+xml"),
@@ -376,15 +381,13 @@ test("a picture too long to send is none", async () => {
   expect(await client.thumbnail(BOB, "/Shared/long.png", ask)).toBeNull();
 });
 
-test("a picture that is too much to unpack is not drawn", async () => {
+test("whatever is drawn for a neighbor is drawn as nothing to trust", async () => {
   for (const [name, record] of [
     ["huge.png", image(20_000, 20_000)],
-    ["unsaid.png", { type: "image", blob: new Blob(["what is this"]) }],
-  ] as const) {
-    const ask = await put(`/Shared/${name}`, record);
-    expect(await client.thumbnail(BOB, `/Shared/${name}`, ask)).toBeNull();
-  }
-  expect(drawn).toEqual([]);
+    ["words", { type: "note", body: "Milk" }],
+  ] as const)
+    await client.thumbnail(BOB, `/Shared/${name}`, await put(`/Shared/${name}`, record));
+  expect(trusted).toEqual([false, false]);
 });
 
 test("a changed file has a new picture", async () => {

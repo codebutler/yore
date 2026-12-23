@@ -12,6 +12,7 @@ import { thumbnailForNeighbor, thumbnailGlyph } from "./thumbnails.ts";
 let makes: (path: string, ask: ThumbnailAsk) => Promise<Blob | null | undefined>;
 let read: string[] = [];
 let drawn: ThumbnailSource[] = [];
+let trusted: boolean[] = [];
 let fails: Error | null = null;
 
 function png(width: number, height: number): Blob {
@@ -35,8 +36,9 @@ const undo = [
     resolveAlias: () => Promise.resolve({ type: "image", id: "target", path: "/Home/target" }),
   } as unknown as FileSystemHost),
   bindThumbnailEngine({
-    render(source, px) {
+    render(source, px, options) {
       drawn.push(source);
+      trusted.push(!options?.untrusted);
       if (fails) return Promise.reject(fails);
       return Promise.resolve({ width: px, height: px, data: new Uint8ClampedArray(px * px * 4) });
     },
@@ -48,6 +50,7 @@ afterAll(() => {
 beforeEach(() => {
   read = [];
   drawn = [];
+  trusted = [];
   fails = null;
   content = png(10, 10);
   makes = () => Promise.resolve(undefined);
@@ -66,10 +69,27 @@ test("a file here is read and drawn once", async () => {
   expect(drawn).toHaveLength(1);
 });
 
-test("a picture too large to unpack keeps its glyph", async () => {
-  content = png(30_000, 30_000);
-  expect(await thumbnailGlyph(file(), 24)).toBeNull();
-  expect(drawn).toEqual([]);
+test("what a file is drawn from for a neighbor is told by its first bytes", async () => {
+  const kind = async (type: string, bytes: Blob) => {
+    content = bytes;
+    drawn = [];
+    await thumbnailForNeighbor(file(type), 64);
+    return drawn[0]?.kind ?? null;
+  };
+  const movie = new Blob(["\0\0\0\x20ftypisom", new Uint8Array(5000)]);
+  expect(await kind("file", png(9, 9))).toBe("image");
+  expect(await kind("movie", png(9, 9))).toBe("image");
+  expect(await kind("file", movie)).toBe("video");
+  expect(await kind("image", movie)).toBe("video");
+  expect(await kind("file", new Blob(["Milk, ", "é".repeat(4000)]))).toBe("text");
+  expect(await kind("page", new Blob(["<p>".repeat(9000)]))).toBe("text");
+  expect(drawn[0]?.kind === "text" && drawn[0].bytes.size).toBe(8192);
+  // The engine is told that these are not to be trusted: it refuses what it
+  // cannot measure, and a playlist is no movie.
+  expect(await kind("movie", new Blob(["#EXTM3U\nhttp://example.invalid/a.ts"]))).toBe("image");
+  expect(await kind("file", new Blob(["<svg xmlns='http://www.w3.org/2000/svg'/>"]))).toBe("image");
+  expect(await kind("file", new Blob([png(9, 9), new Uint8Array(20 * 1024 * 1024)]))).toBeNull();
+  expect(trusted.some(Boolean)).toBe(false);
 });
 
 test("a file elsewhere is never read: its own picture, or none", async () => {
@@ -77,6 +97,7 @@ test("a file elsewhere is never read: its own picture, or none", async () => {
   makes = () => Promise.resolve(made);
   expect(await thumbnailGlyph(file(), 24)).toMatchObject({ pixels: { width: 24 } });
   expect(drawn).toEqual([{ kind: "image", bytes: made, finished: true }]);
+  expect(trusted).toEqual([false]);
   makes = () => Promise.resolve(null);
   expect(await thumbnailGlyph(file(), 24)).toBeNull();
   makes = () => Promise.reject(new Error("busy"));
@@ -147,8 +168,14 @@ test("a drawing that took too long is not tried again until the file changes", a
   expect(await thumbnailGlyph(one, 24)).toBeNull();
   // Nor at another size, nor for a neighbor.
   expect(await thumbnailGlyph(one, 48)).toBeNull();
-  expect(await thumbnailForNeighbor({ ...one, size: undefined }, 64)).toBeNull();
+  expect(await thumbnailForNeighbor(one, 64)).toBeNull();
   expect(drawn).toHaveLength(1);
+  // One a neighbor asked for tells who asked, once.
+  const two = file();
+  expect(await thumbnailForNeighbor(two, 64).catch((error: unknown) => error)).toBe(fails);
+  expect(await thumbnailForNeighbor(two, 64)).toBeNull();
+  expect(await thumbnailGlyph(two, 24)).toBeNull();
+  expect(drawn).toHaveLength(2);
   fails = null;
   expect(await thumbnailGlyph({ ...one, modifiedAt: 2 }, 24)).not.toBeNull();
 });

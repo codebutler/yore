@@ -45,11 +45,23 @@ export class DrawingOverrun extends Error {
   }
 }
 
+export interface RenderOptions {
+  /** The file may be made to do harm (somebody else left it here, or wants to
+   *  see it). A picture is unpacked only once its whole structure says how
+   *  large it is: PNG, JPEG, GIF and WebP, no other kind. And it is drawn in
+   *  a line of its own, so that the user's own files never wait for it. */
+  readonly untrusted?: boolean;
+}
+
 export interface ThumbnailEngine {
   /** The thumbnail of `source` in a `size`×`size` device-pixel square, or
    *  null when the content cannot be decoded. One that takes longer than
    *  DRAWING_LIMIT_MS is ended, and fails with a DrawingOverrun. */
-  render(source: ThumbnailSource, size: number): Promise<CanvasPixels | null>;
+  render(
+    source: ThumbnailSource,
+    size: number,
+    options?: RenderOptions,
+  ): Promise<CanvasPixels | null>;
 }
 
 let bound: ThumbnailEngine | null = null;

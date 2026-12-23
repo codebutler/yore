@@ -71,3 +71,14 @@ test("a page that takes too long ends its engine, and the next has a new one", a
   expect(made).toHaveLength(3);
   jest.advanceTimersByTime(60_000);
 });
+
+test("the user's own page never waits for one a neighbor may have made", async () => {
+  const theirs = pdfCover(new Uint8Array([1]), 24, true).catch((error: unknown) => error);
+  await settle();
+  expect(await cover(2)).toBe(page);
+  expect(made).toHaveLength(2);
+  jest.advanceTimersByTime(DRAWING_LIMIT_MS);
+  expect(await theirs).toBeInstanceOf(DrawingOverrun);
+  expect(made.map((one) => one.ended)).toEqual([true, false]);
+  jest.advanceTimersByTime(60_000);
+});

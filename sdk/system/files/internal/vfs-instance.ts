@@ -44,7 +44,7 @@ import {
   type OpenWriteOpts,
   type FileWriter,
 } from "./open-write.ts";
-import { contentOf } from "./written-content.ts";
+import { checkContent, contentOf } from "./written-content.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -617,12 +617,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // binary as a no-op shell script and "succeeded"). Redirect the common binary
   // shapes to the `blob:` field (what the caller meant); reject anything else
   // loudly rather than storing an empty file.
-  // `contentOf` knows the forms; `blob` and `blobs` are checked with it.
+  // `blob` and `blobs` are checked with it.
   function normalizeWriteRecord<R extends object>(record: R): R {
-    const content = contentOf(record);
+    checkContent(record);
     const { body, ...rest } = record as { body?: unknown };
     if (body == null || typeof body === "string") return record;
-    return { ...rest, blob: content } as unknown as R;
+    return { ...rest, blob: contentOf({ body }) } as unknown as R;
   }
 
   // Preserve metadata extensions on record literals without imposing an index signature.

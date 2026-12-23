@@ -10,7 +10,6 @@ interface Forms {
   readonly blobs?: unknown;
   readonly blob?: unknown;
   readonly body?: unknown;
-  readonly mime?: unknown;
 }
 
 function unknownForm(name: string, value: unknown): never {
@@ -22,20 +21,35 @@ function unknownForm(name: string, value: unknown): never {
   );
 }
 
-/** What a record holds: a Blob, text, or null where it has no content. */
-export function contentOf(record: object): Blob | string | null {
-  const { blobs, blob, body, mime } = record as Forms;
+/** Throws unless a record's content is in a form that is known here. */
+export function checkContent(record: object): void {
+  const { blobs, blob, body } = record as Forms;
   if (blobs != null && !(Array.isArray(blobs) && blobs.every((part) => part instanceof Blob)))
     unknownForm("blobs", blobs);
   if (blob != null && !(blob instanceof Blob)) unknownForm("blob", blob);
-  const parts: Blob[] | null | undefined = blobs;
-  if (parts && (parts.length > 0 || !blob))
-    return coalesceBlob(parts, typeof mime === "string" ? mime : undefined);
+  const known =
+    body == null ||
+    typeof body === "string" ||
+    body instanceof Blob ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body);
+  if (!known) unknownForm("body", body);
+}
+
+/** What a record holds: a Blob, text, or null where it has no content. */
+export function contentOf(record: object): Blob | string | null {
+  checkContent(record);
+  const { blobs, blob, body, mime } = record as {
+    blobs?: Blob[] | null;
+    blob?: Blob | null;
+    body?: string | Blob | ArrayBuffer | ArrayBufferView | null;
+    mime?: unknown;
+  };
+  if (blobs && (blobs.length > 0 || !blob))
+    return coalesceBlob(blobs, typeof mime === "string" ? mime : undefined);
   if (blob) return blob;
   if (body == null || typeof body === "string") return body ?? null;
-  if (body instanceof Blob) return body;
-  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return new Blob([body as BlobPart]);
-  return unknownForm("body", body);
+  return body instanceof Blob ? body : new Blob([body as BlobPart]);
 }
 
 /** The record to send to another computer: its content is its `blob` or its

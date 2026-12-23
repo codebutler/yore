@@ -434,6 +434,61 @@ describe("Yore's files and a share, through the VFS", () => {
   });
 });
 
+test("a name with a backslash is not sent: there it would be a file in a folder", async () => {
+  for (const wanted of [445, 139]) {
+    const guest = makeGuestServer();
+    let sent = 0;
+    const source = new SmbNeighbors({
+      guestIpv4s: () => ["10.0.2.100"],
+      selfIp: () => "10.0.2.1",
+      ownNames: () => new Set(["YORE"]),
+      connectTcp: (_host, port) => {
+        if (port !== wanted) return Promise.reject(new Error("ECONNREFUSED"));
+        const stream = guest.dial(wanted);
+        const send = stream.send.bind(stream);
+        stream.send = (bytes) => {
+          sent++;
+          send(bytes);
+        };
+        return Promise.resolve(stream);
+      },
+      udpRoundTrip: () => Promise.resolve(null),
+    });
+    const host = "10.0.2.100";
+    source.recordAnnouncement({
+      ip: host,
+      serverName: "WINXP",
+      workgroup: "WORKGROUP",
+      comment: "",
+      serverType: SV_TYPE.SERVER,
+    });
+    expect(await source.connect(host, { method: "guest" })).toEqual({ ok: true });
+    expect(await source.mountVolume(host, "Public")).toEqual({ ok: true });
+    const { fs } = source;
+    const name = "/Public/dir\\q.txt";
+    const before = sent;
+    const acts: (() => unknown)[] = [
+      () => fs.list(host, name),
+      () => fs.stat(host, name),
+      () => fs.readBlob?.(host, name),
+      () => fs.openReadSource?.(host, name),
+      () => fs.write?.(host, name, { body: "x" }),
+      () => fs.mkdir?.(host, name),
+      () => fs.move?.(host, name, "/Public/b"),
+      () => fs.move?.(host, "/Public/Welcome.txt", name),
+      () => fs.remove?.(host, name),
+    ];
+    for (const act of acts) {
+      const failure = await Promise.resolve()
+        .then(act)
+        .catch((error: unknown) => error);
+      expect(failure).toMatchObject({ code: "EINVAL" });
+    }
+    expect(sent).toBe(before);
+    await source.closeAll();
+  }
+});
+
 test("a file is read whole, or not at all", async () => {
   const share = (size: number, gives: number[]) => ({
     stat: () => Promise.resolve({ size } as never),

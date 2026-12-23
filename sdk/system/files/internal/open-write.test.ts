@@ -334,4 +334,9 @@ test("a file that is made once is saved whole, when it is closed", async () => {
   await writer.close();
   await (await write("/b")).close(); // an empty one is a file too
   expect(saved).toEqual(["one two", ""]);
+  // Given up, it is not sent: a part would be taken for the file.
+  const given = await write("/c");
+  await given.write(new Blob(["part"]));
+  await given.abort();
+  expect(saved).toHaveLength(2);
 });

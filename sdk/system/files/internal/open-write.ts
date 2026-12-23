@@ -301,7 +301,8 @@ export async function createWriter(
       if (closed) return;
       closed = true;
       try {
-        await persistIfDirty();
+        // Part of a file that is made once would be taken for all of it.
+        if (!once) await persistIfDirty();
       } catch (error) {
         closed = false;
         throw error;

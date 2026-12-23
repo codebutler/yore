@@ -68,9 +68,28 @@ longer than a minute between the failed copy and the removal of the original.
 Now a file is kept when it has the same size as one that could not be saved,
 once. An unrelated file of the same size costs its owner one error message.
 
-This is a stopgap. Linux does pass on the error of a write. When each piece
-goes to the share as it is written, a full share fails there, `mv` stops, and
-none of this is needed.
+Reading had the same fault the other way round. The server that answers Linux
+turned a file it could not read into an empty one, so `mv` copied nothing and
+removed the original. A file of which any read failed now stays as well, once:
+a copy is made of many reads, and a good one after a bad one does not mend it.
+And when a second program opened the copy while its save failed, the lost start
+was filled with zeros and the next save succeeded. A write that would leave
+such a hole is refused now.
+
+All of this makes `mv` from Linux safer. It does not make it safe: a move from
+the Linux machine's own disk to a full Home never asks us before it removes
+anything, and `cp` can still leave an empty copy of a file it could not read.
+Linux does pass on the error of a write. Only when each piece goes to the
+share as it is written, and a failed read is told as one, is none of this
+needed.
+
+## A name that became another
+
+Windows 95 has one byte for a letter in a file name. Other letters were cut to
+fit, so "日.txt" became "å.txt", and removing the first removed the second.
+Nobody had reported it; it came up while checking what else the old protocol
+does with a name. Where a server takes Unicode, names go as Unicode now.
+Elsewhere a name that does not fit is refused, whatever is asked for it.
 
 ## What a neighbor still cannot take
 

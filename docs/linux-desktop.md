@@ -110,6 +110,14 @@ other dialog is the window its program made: centred over its parent, above it,
 and with the keyboard while it is modal. GTK 3 says modal only through
 `gtk_shell1`, so that much of it is served.
 
+**Popups and panels.** A Yore app's menus, popovers and tooltips are popup
+windows of the window they were opened from. So is what an `Overlay` with a
+backdrop holds (Quick Look): there is no desktop in an app's window to cover,
+so its panel is a window of its own over the middle of the one it was opened
+from, as large as it needs, with its shadow drawn in it and nothing dimmed. Its
+keys are that window's. A press in that window, or another window coming to the
+front, dismisses it as a press on the backdrop does.
+
 The first login adds what a new Yore home has: the music, games, documents and
 sticky note, the desktop's icons, Quick Launch's pins and the startup items
 (`shell/system-defaults.ts`, `kept`). Each is added once, beside what is there:

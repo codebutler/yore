@@ -589,6 +589,13 @@ YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                              size_t n, const uint8_t *html,
                                              size_t m) YORE_NOEXCEPT;
+/* NUL-terminated text, with a password manager's hint that nobody keeps it. */
+YORE_EXPORT int ys_host_clipboard_write_secret(uint32_t h, const uint8_t *text,
+                                               size_t n) YORE_NOEXCEPT;
+/* Takes that text off the clipboard, unless something else was copied since. */
+YORE_EXPORT int ys_host_clipboard_forget_secret(uint32_t h) YORE_NOEXCEPT;
+/* 1 while the clipboard's content, whoever copied it, has that hint. */
+YORE_EXPORT int ys_host_clipboard_holds_secret(uint32_t h) YORE_NOEXCEPT;
 
 /* out: window number, left, top (screen points), title byte length; the
    OS window's title goes to `title` when it fits. */

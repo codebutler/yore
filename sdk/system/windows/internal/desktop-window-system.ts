@@ -429,8 +429,10 @@ export class DesktopWindowSystem {
     // Tool windows are part of their owner: the owner and its tool windows
     // are active together, whichever of them is raised.
     const tools = new Set(this.#toolFamilies(ordered));
-    const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
+    const raiseUnder = this.#familyUnder(win).filter(
+      (each) => !orderedSet.has(each) && !raiseOver.includes(each),
+    );
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const item of this.windows()) {
       if (!ownsOperation()) return null;
@@ -552,6 +554,7 @@ export class DesktopWindowSystem {
       if (!candidate._presentationAlive()) continue;
       const state = windowSystem(candidate).frameState();
       if (state.pinned || state.offDesktop || state.minimized) continue;
+      if (this.#ownerAway(candidate)) continue;
       const zIndex = windowSystem(candidate).authoredGeometry().zIndex ?? 0;
       if (!ownsOperation()) return;
       visible.push({ window: candidate, zIndex });
@@ -625,7 +628,12 @@ export class DesktopWindowSystem {
         !windowSystem(candidate).frameState().closed,
     );
     return (
-      all.find((candidate) => !windowSystem(candidate).frameState().minimized) ?? all.at(-1) ?? null
+      all.find(
+        (candidate) =>
+          !windowSystem(candidate).frameState().minimized && !this.#ownerAway(candidate),
+      ) ??
+      all.filter((candidate) => !this.#ownerAway(candidate)).at(-1) ??
+      null
     );
   }
 
@@ -1148,6 +1156,38 @@ export class DesktopWindowSystem {
       out.push(...next);
       frontier = next;
     }
+    return out;
+  }
+
+  /** Whether a window `win` belongs to is minimized or rolled up: `win` is out
+   *  of sight with it. */
+  #ownerAway(win: Window): boolean {
+    return this.#ownerChain(win).some((owner) => {
+      const { minimized, collapsed } = windowSystem(owner).frameState();
+      return minimized || collapsed;
+    });
+  }
+
+  /** What `win` is raised over: its owners, and what else they own, which
+   *  stays above them. From the bottom, each over its own owner, otherwise in
+   *  the order they are in. */
+  #familyUnder(win: Window): Window[] {
+    const chain = this.#ownerChain(win);
+    const [root] = chain;
+    if (!root) return [];
+    const line = new Set([...chain, win]);
+    const z = (each: Window) => windowSystem(each).authoredGeometry().zIndex ?? 0;
+    const family = this.#ownedDescendants(root);
+    const out: Window[] = [];
+    const add = (each: Window) => {
+      if (out.includes(each) || each === win) return;
+      out.push(each);
+      family
+        .filter((owned) => this.#ownerFor(owned) === each)
+        .sort((a, b) => Number(line.has(a)) - Number(line.has(b)) || z(a) - z(b))
+        .forEach(add);
+    };
+    add(root);
     return out;
   }
 

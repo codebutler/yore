@@ -40,6 +40,8 @@ import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.t
 import { listLayouts } from "../../../sdk/platform/native/linux/keyboard-layouts.ts";
 import { onPointerSettingsChange, pointerSettings } from "../../../sdk/system/input.ts";
 import { followKeyboard, ownKeyboard } from "../../../shell/platforms/linux-desktop/typing.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { makeUserFolders, type XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
   startWaylandServer,
@@ -79,7 +81,7 @@ import {
 } from "../../../sdk/system/apps.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import { bindScreenLockHost } from "../../../sdk/platform/screen-lock.ts";
-import { checkPassword } from "../../../sdk/platform/native/linux/pam.ts";
+import { checkPassword, uncounted } from "../../../sdk/platform/native/linux/pam.ts";
 import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
@@ -124,6 +126,7 @@ import {
   type DesktopWorkerFactories,
 } from "../../../shell/desktop-worker-factories.ts";
 import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-presentation.ts";
+import { linuxYoreFolders } from "../../../shell/platforms/linux-app/folders.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
@@ -324,6 +327,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
   let told = false;
   let ending = "leaving the loop";
   try {
+    // The services' own (mail, chat), from before they were closed to others.
+    privateFolder(linuxYoreFolders(folders).records);
     const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
     push(() => {
       stored.dispose();
@@ -634,15 +639,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
           const marker = join(runtime, "yore/locked");
+          /** Ends when no password is typed at the lock any more. */
+          let dumpsHeld: (() => void) | null = null;
           // One started again after a crash finds its programs running.
           const firstOfLogin = !existsSync(begun);
           mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
           writeFileSync(begun, "");
+          const helper = join(dirname(process.execPath), "yore-pam-helper");
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
             check: (password, help) =>
-              checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, {
+              checkPassword(helper, password, {
                 signal: AbortSignal.any([end.signal, help.signal]),
                 ask: (question, secret) => help.ask(question, secret),
                 say(message) {
@@ -667,6 +675,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 dismissTooltip(surface.environment);
                 closeAllMenus(surface.environment);
               }
+              dumpsHeld?.();
+              dumpsHeld = locked ? keepOutOfDumps() : null;
               tellLogin?.(locked);
               screen?.lockChanged(locked);
               // Whoever let a keyboard in there may not have been the user.
@@ -1055,6 +1065,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               activationToken: () => tokens.make(),
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
+              forgetCopied: (ms) => {
+                clipboard.forget(ms);
+              },
               group: (pid, title, place, covered) => {
                 made.group(pid, title, place, covered);
               },
@@ -1071,6 +1084,16 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               void sessionEnd.ask("restart");
             },
             cache: folders.cache,
+            dataFolder: folders.data,
+            keyring: {
+              runtime,
+              atLogin: firstOfLogin,
+              // An old keyring's password is no failed login.
+              checkLogin: (password, given) =>
+                checkPassword(uncounted(helper), password, {
+                  signal: AbortSignal.any([end.signal, given]),
+                }),
+            },
             shown: () => surface.shown(),
           });
           somebodyIsHere = () => {

@@ -560,6 +560,8 @@ impl LinuxApp {
             {
                 out.values[0] = 40.0;
             }
+            // xdg-toplevel's `suspended`: nobody can see it. EXPOSED ends it.
+            SDL_EVENT_WINDOW_OCCLUDED if self.wayland => out.values[0] = 41.0,
             SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED => out.values[0] = 34.0,
             _ => return Ok(None),
         }

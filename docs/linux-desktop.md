@@ -50,7 +50,9 @@ is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed on
 another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores and
 empties those too. A move never replaces another file unasked, and one to
 another volume is a whole copy first. Settings that every program reads are in
-`~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
+`~/.config/yore`, what programs keep for themselves in `~/.local/share/yore`:
+folders and databases that only the user can open (`private-folder.ts`,
+`bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
 page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
@@ -169,6 +171,128 @@ Where the user has several keyboard layouts it shows the one in use beside the
 password; a press on it or Ctrl+Alt+Space goes to the next. Where none of them
 can type Latin letters, the login's own (or the US one) is there too while it is
 locked.
+
+**Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
+Service that libsecret speaks), a package Yore's depends
+on. It comes with no file by which the bus could start it, so the desktop has
+systemd start `oo7-daemon.service` for the user (`startKeyring`, `keyring.ts`).
+Whoever owns the name on the bus keeps it, GNOME Keyring and KWallet too. oo7
+copies the files of those two when it starts and when it is unlocked (it deletes
+none, and leaves a `.migrated` beside each), so where the user has such files
+that are not copied yet the desktop does not start it. No program can save a
+password then, which one notification says, once; its Copy Them does what
+`systemctl --user enable --now oo7-daemon` does.
+
+*The login password unlocks it*, through oo7's PAM module, in two files that are
+Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
+(`session/yore-login.pam`) is greetd's own login with the module after it, and
+greetd uses it (`service`, under `[general]`) while Yore's login screen is
+switched on. greetd does not start when the file it is told of is missing, so
+that is switched off before the package is removed. `/etc/pam.d/yore` is the
+lock screen's. The module takes the password with the check there, and does
+nothing with it until the session after it, which the helper opens only once it
+has said that the password was right: a keyring that hangs does not hold the
+lock (`yore-pam-helper.c`). A finger that unlocks the screen gives no password,
+and the keyring stays as it was.
+
+The module's lines are optional, come after all that decides who gets in, and
+are passed over where the module is missing. A login on the text console or
+through another login manager (SDDM, GDM, LightDM) does not have them. Whoever
+wants them there adds these at the end of that service's file in `/etc/pam.d`,
+`login` for the console:
+
+    -auth optional pam_oo7.so
+    -session optional pam_oo7.so auto_start
+
+*If nobody can log in any more*, the module may be what ends it: optional lines
+do not help against one that crashes (a bad update), since it runs in the login's
+own process. The text console has no such line: press Ctrl+Alt+F3, log in, and
+take the two lines with `pam_oo7.so` out of `/etc/pam.d/yore-login` for the login
+screen, or out of `/etc/pam.d/yore` for the lock screen. The package says so too
+when it is installed (`yore-desktop.install`).
+
+*What a login leaves locked is asked about once*, when the session starts and
+only if the keyring holds something (`keyring-login.ts`): an automatic login
+gives no password, and after `passwd` the keyring still has the old one. In
+that second case the dialog says that the login password does not open it, and
+once the old one has, offers to give the keyring the new one. Where oo7 runs
+before the desktop (its unit is enabled), what the login gave cannot be seen any
+more: the dialog fits both cases, and the change is offered if the password that
+opened the keyring is not the login's. When a change fails, oo7 is started again
+(it would go on with a password in memory that is not in its file), both
+passwords are tried, and a dialog says which one opens the keyring now. After Not Now, a
+program that needs a password asks for itself. With
+`-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
+changes with the login's; a password that root sets for a user never reaches it.
+
+*A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
+(`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
+desktop's own (`keyring-dialog.ts`), over every window and with the keyboard;
+another program's virtual keyboard does not reach it. One question is up at a
+time, those for an administrator's password (`polkit.ts`) included. What is
+typed crosses the bus encrypted, and is in no log. The first line says who asks,
+which the desktop finds out itself: "the password keyring" is the process that
+owns `org.freedesktop.secrets` and runs the file a package installed, looked at
+again before it gets the answer. The question at login goes the same way: its
+passwords are sent to that process's own name on the bus, which no other can
+take. Anyone else is named by the path of its
+program, and is said not to be the keyring. Which program wanted the password
+the keyring does not say, so neither does the dialog. A caller's own words stand
+below that line, without control or direction characters, cut to a length and in
+a box that scrolls.
+
+*What this does not protect from* is a program of the same user that means
+harm. It can put itself into the keyring's process (`LD_PRELOAD` in an override
+of the unit, a debugger), read any password once the keyring is unlocked, or
+ask oo7's login helper for the login password in the two minutes that it keeps
+it for the daemon (at every login, also where no daemon comes because of old
+keyrings). It can take `org.freedesktop.secrets` or
+`org.gnome.keyring.SystemPrompter` before the desktop does and be given the
+passwords itself, or draw a dialog that looks like the desktop's.
+
+*What is left of a password.* The buffers it was in are wiped, and one kept for
+the question behind ours goes after use, or after ten seconds. The text of the
+field it was typed in is JavaScript's: it stays in memory until that is collected
+and written over. While one is typed or kept, and while the screen is locked, a
+crash writes no private memory to the disk (`core-dumps.ts`, `coredump_filter`);
+a crash later can still hold such a leftover, in `/var/lib/systemd/coredump`,
+which the user and root can read. `Storage=none` in
+`/etc/systemd/coredump.conf` keeps none. The password itself is in no log, but
+oo7's module writes its length to the system journal at each login and unlocking
+("Captured authentication token of length …").
+
+`secret-service.ts` is the client: collections and items, searching, reading,
+writing, unlocking, locking and changing the password. oo7 and GNOME Keyring
+also take a password directly (`unlockWith`), with no question of their own.
+
+*The Secrets panel* (`linux-programs/settings-secrets/`) shows what is kept,
+over `sdk/platform/secrets.ts`, which only a Linux app has
+(`linux-app/services/secrets.ts`). A password is read only when it is shown or
+copied, after the login password, which is then good for five minutes: that is
+for somebody at the user's computer, and stops no program. A wrong one is no
+failed login (`yore-pam-helper check`, `/etc/pam.d/yore-check`): three of those
+lock the account for ten minutes where `pam_faillock` counts them, as on Arch,
+and the lock screen with it. Any program may ask as much of `unix_chkpwd`,
+uncounted. Where logins are checked by LDAP or a domain, that module has to be
+added to `yore-check`. One that is shown goes after a minute, when the panel is
+minimized, and 15 seconds after the user went elsewhere or locked the screen.
+One that is copied is offered with `x-kde-passwordManagerHint`
+(`writeClipboardSecret`), so a clipboard's history leaves it out, Yore's desktop
+keeps no copy, and no guest is given it when its window comes to the front
+(`clipboardHoldsSecret`, `sdk/lib/emulator/clipboard.ts`). The panel takes it
+back after 45 seconds, and at once when it is closed; Yore's desktop clears it
+too (`ForgetCopied`, `clipboard.ts`), should the panel not answer. Neither
+touches what somebody else copied since. Another desktop may keep a copy of its
+own, which nobody can take back: GNOME's Mutter offers it again when the first
+is gone, hint or not, and the panel says that it may stay. Unlocking and a new
+password are the panel's own questions, since oo7 0.7.1 asks no more after a No
+and calls a change that failed a No. Only a locked keyring tells a right
+password from a wrong one, so the current password is first held against the
+login's, which the default keyring mostly has: a typing error locks nothing. One
+that the user says is another goes to the keyring, and if it is wrong the
+question comes back until the right one opens it. A keyring that is not known
+asks for itself, and its password cannot be changed here. Adding one and editing
+its value are not there: a program does that.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
@@ -292,6 +416,23 @@ sheet (`transient-window-presentation.ts`); the app dims its own window. Every
 other dialog is the window its program made: centred over its parent, above it,
 and with the keyboard while it is modal. GTK 3 says modal only through
 `gtk_shell1`, so that much of it is served.
+
+**Windows that belong to another.** A window with a parent (`xdg_toplevel`'s
+`set_parent`), whatever program it is of, goes with that one
+(`owned-windows.ts`): out of sight while it is minimized, rolled up or on
+another desktop, and back in its own place with it; moved to another desktop,
+and brought to the front, with the whole family. Only the owner has a taskbar
+button, held down while any of its family is active; one that was minimized by
+itself has a button too, so that it can be found. A new one whose owner is out
+of sight waits with it, and the owner's button asks for attention. Who owns it
+is worked out in `clients.ts`: the nearest parent that has a window, or nobody
+where windows are each other's parents. When the owner goes, its windows go to
+the owner's own. If the user closed it, those left over a second later are asked
+to close too: they belong to nothing, and their program has no other window. The
+owner is really gone by then, since its program may ask about unsaved work
+first. A window of an X11 program is never asked this way: one that cannot be
+asked is closed by ending its program. A program that draws its own close button
+closes its own palettes; the desktop does not see that press.
 
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a
@@ -717,7 +858,11 @@ they saved with what was typed.
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
 - Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
-- Clipboard history. Users, date, language, updates.
+- Clipboard history. Users, date, language.
+- Yore's own secrets are not in the keyring:
+  the identity key, sync invites, a TURN password and the like are in its own
+  files, which only the user can read. The identity key stays there: YoreNet
+  works with a locked keyring.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.
 
@@ -735,6 +880,15 @@ they saved with what was typed.
 - SDL takes another program's copy, announced as one is made here, for the later
   one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
   app itself cannot until something is copied again.
+- With a locked keyring (an automatic login), a program that only looks a
+  password up is told that there is none: oo7 0.7.1 asks for the keyring's
+  password when something is stored or a program has it unlocked, not on a search.
+- Once the user has cancelled oo7 0.7.1's question, it asks no more until it is
+  started again (`systemctl --user restart oo7-daemon`), and `secret-tool store`
+  can hang on the refusal. After five wrong passwords it stops asking. Mended
+  upstream since; 0.7.1 is the newest release, so the one after it has that. Not
+  Now on the desktop's own question at login does not set it off.
+- A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.

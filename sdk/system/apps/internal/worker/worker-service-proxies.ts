@@ -257,6 +257,7 @@ export function installWorkerServiceProxies(options: {
       readImage: () => call<Uint8Array | null>("clipboard", "readImage", []),
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
       readData: () => call<ClipboardData | null>("clipboard", "readData", []),
+      holdsSecret: () => call<boolean>("clipboard", "holdsSecret", []),
       writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
     }),
   );

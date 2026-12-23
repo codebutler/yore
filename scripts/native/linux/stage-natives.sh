@@ -16,4 +16,6 @@ strip --strip-unneeded "$lib"/*.so*
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here/yore-launch.c"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-pam-helper" "$here/yore-pam-helper.c" -lpam
 install -Dm 644 "$here/session/yore.pam" "$root/etc/pam.d/yore"
+install -Dm 644 "$here/session/yore-login.pam" "$root/etc/pam.d/yore-login"
+install -Dm 644 "$here/session/yore-check.pam" "$root/etc/pam.d/yore-check"
 ls -la "$lib"

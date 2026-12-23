@@ -18,6 +18,7 @@ import {
   setWindowRevealHook,
   TOPIC_WINDOWS_CHANGED,
 } from "./windows/internal/index.ts";
+import { familyLead } from "./windows/internal/owned-windows.ts";
 import { emit as busEmit } from "./bus.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import { desktopEffects } from "../platform/renderer/desktop-effects.ts";
@@ -67,7 +68,11 @@ export function windowDesktop(win: Window): number {
 }
 
 function workspaceOf(win: Window) {
-  return workspaces.get(win) ?? current;
+  const lead = familyLead(win);
+  const own = workspaces.get(lead) ?? current;
+  // Kept for when it no longer goes with that one.
+  if (lead !== win) workspaces.set(win, own);
+  return own;
 }
 
 // Windows with no explicit workspace stick to whatever desktop is current —
@@ -99,10 +104,15 @@ export function isDesktopSwitching() {
   return animating;
 }
 
-// Move a window to another desktop (used by the window context menu / drag).
+// Move a window to another desktop (used by the window context menu / drag),
+// with all that goes with it.
 export function moveWindowToDesktop(win: Window, index: number) {
-  workspaces.set(win, index);
-  windowSystem(win).applyFrameState({ offDesktop: index !== current });
+  const lead = familyLead(win);
+  for (const each of new Set([win, ...listSemanticWindows()])) {
+    if (each !== win && familyLead(each) !== lead) continue;
+    workspaces.set(each, index);
+    windowSystem(each).applyFrameState({ offDesktop: index !== current });
+  }
   bumpPlacement();
   busEmit(TOPIC_WINDOWS_CHANGED);
 }

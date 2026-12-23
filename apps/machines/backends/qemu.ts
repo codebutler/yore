@@ -47,7 +47,8 @@ import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import { onGlobalKeys, type KeySample } from "../../../sdk/system/environment/host.ts";
 import type { Dispose } from "../../../sdk/system/lifecycle.ts";
-import { readSystemClipboard, writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
+import { readClipboardForGuest } from "../../../sdk/lib/emulator/clipboard.ts";
+import { writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
 import type {
   Backend,
   ImageAsset,
@@ -762,7 +763,7 @@ export const qemuBackend: Backend = {
       const syncClipboardToGuest = () => {
         if (!lifetime.isActive() || !config.clipboard) return;
         lifetime.own(
-          readSystemClipboard().then((text) => {
+          readClipboardForGuest().then((text) => {
             if (lifetime.isActive() && text && text !== lastClip) {
               lastClip = text;
               worker.postMessage({ type: "clip-in", text });

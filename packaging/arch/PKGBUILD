@@ -41,6 +41,7 @@ depends=(
   libwayland-client.so
   libxkbcommon.so
   mesa
+  oo7
   pacman
   pam
   pipewire-pulse
@@ -83,7 +84,7 @@ optdepends=(
 )
 # Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
 options=(!strip !debug)
-backup=(etc/pam.d/yore)
+backup=(etc/pam.d/yore etc/pam.d/yore-check etc/pam.d/yore-login)
 install=yore-desktop.install
 
 _repository="$(cd "$startdir/../.." && pwd)"

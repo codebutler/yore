@@ -43,6 +43,8 @@ import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sd
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
+import { createTurns } from "../../../sdk/platform/native/linux/turns.ts";
+import { serveKeyring, type KeyringSession } from "./keyring-session.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { noticeSettings, showsNotice } from "../../../sdk/system/notices.ts";
 import { createNoticeLog } from "./notice-log.ts";
@@ -116,6 +118,9 @@ export interface BusServicesOptions {
   restart(): void;
   /** The user's cache. */
   readonly cache: string;
+  /** Where the user's programs keep their data. */
+  readonly dataFolder: string;
+  readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -225,8 +230,19 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     }),
   );
+  const turns = createTurns();
+  start("keyring", session, (bus) =>
+    serveKeyring(bus, {
+      ...options.keyring,
+      data: options.dataFolder,
+      turns,
+      locked: () => options.lock.locked(),
+      signal: ended.signal,
+    }),
+  );
   start("permission", system, (bus) =>
     servePolkitAgent(bus, {
+      turns,
       session: process.env["XDG_SESSION_ID"] ?? "",
       uid: userInfo().uid,
       userName,

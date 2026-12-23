@@ -15,7 +15,7 @@
 // control itself around, is refused.
 
 import { findClass, outline, tokenize } from "../../sdk/wren/runtime/code-model.ts";
-import { WREN_KEYWORDS } from "../../sdk/wren/language/symbols.ts";
+import { WREN_KEYWORDS } from "../../sdk/std/wren-literal.ts";
 import { PLACED_MEMBERS } from "../../sdk/wren/runtime/prelude.ts";
 import {
   CLASS_NAME_RE,

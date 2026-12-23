@@ -33,7 +33,10 @@ import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { peerConnectionClass } from "../../../platform/webrtc-host.ts";
-import { watchedPeerConnection } from "../../../platform/connection-prints.ts";
+import {
+  type PeerConnectionClass,
+  watchedPeerConnection,
+} from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
 import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
@@ -355,7 +358,7 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
   };
-  const host = (given.rtcPolyfill as typeof RTCPeerConnection | undefined) ?? peerConnectionClass();
+  const host = (given.rtcPolyfill as PeerConnectionClass | undefined) ?? peerConnectionClass();
   // Watched, so that a peer can prove its key on the connection itself
   // (peer-proof.ts).
   const rtcPolyfill = host ? watchedPeerConnection(host) : undefined;

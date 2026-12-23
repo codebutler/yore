@@ -110,7 +110,7 @@ export function pageSize(canvas: Canvas): WebSize {
 /** Whether the window around the page has a command on this key: a browser's
  *  own chords (a new tab, the address) work while its page has the keys. */
 export function windowTakes(win: Pick<Window, "commands"> | null, key: KeyStrokeSample): boolean {
-  if (!win || !(key.ctrl || key.meta)) return false;
+  if (!win || !(key.ctrl || key.meta || key.alt || /^F\d+$/.test(key.key))) return false;
   return win.commands().some((command) =>
     availableShortcuts(command.getShortcuts()).some((chord) => {
       const parsed = parseChord(chord);

@@ -39,4 +39,15 @@ test("a chord the window has a command on is the window's, a plain key the page'
   expect(windowTakes(window, key({ key: "c", code: "KeyC" }))).toBe(false);
   expect(windowTakes(window, key({ ctrl: false }))).toBe(false);
   expect(windowTakes(null, key({}))).toBe(false);
+  const others = {
+    commands: () => [
+      new Command("a", "A").shortcut("alt+arrowleft", "f5"),
+      new Command("b", "B").shortcut("t"),
+    ],
+  };
+  const plain = { ctrl: false };
+  expect(windowTakes(others, key({ ...plain, alt: true, key: "ArrowLeft" }))).toBe(true);
+  expect(windowTakes(others, key({ ...plain, key: "F5" }))).toBe(true);
+  expect(windowTakes(others, key({ ...plain, key: "F6" }))).toBe(false);
+  expect(windowTakes(others, key(plain))).toBe(false);
 });

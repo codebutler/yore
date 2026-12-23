@@ -106,6 +106,9 @@ const downloadRuns = new WeakMap<DownloadState, TransferRun>();
 const partialOwners = new Map<string, DownloadState>();
 const partialWrites = new WeakMap<DownloadState, Set<Promise<void>>>();
 const partialRemovals = new WeakMap<DownloadState, Promise<void>>();
+/** The earlier requests whose bytes a download goes on from. Their parts on disk
+ *  stay until its own is written whole. */
+const partialsBefore = new WeakMap<DownloadState, DownloadState[]>();
 function isCurrent(run: TransferRun): boolean {
   return run.active && currentRun === run;
 }
@@ -582,8 +585,11 @@ function askedAgain(old: DownloadState, run: TransferRun, goesOn: boolean): Down
   if (old.peerId && isSource(old, old.peerId)) sendErr(old.reqId, old.peerId, "ECANCELLED");
   downloads.delete(old.reqId);
   claimDownload(dl, run);
-  const moved = kept ? persistPartial(dl, run) : Promise.resolve();
-  run.retirement.own(moved.then(() => removePartial(old)));
+  if (kept) {
+    partialsBefore.set(dl, [old, ...(partialsBefore.get(old) ?? [])]);
+    partialsBefore.delete(old);
+    run.retirement.own(persistPartial(dl, run));
+  } else run.retirement.own(removePartial(old));
   return dl;
 }
 
@@ -853,7 +859,10 @@ export function cancelDownload(reqId: string) {
 function removePartial(dl: DownloadState): Promise<void> {
   const existing = partialRemovals.get(dl);
   if (existing) return existing;
-  const completion = removeStoredPartial(dl);
+  const own = removeStoredPartial(dl);
+  const before = partialsBefore.get(dl);
+  partialsBefore.delete(dl);
+  const completion = before ? Promise.all([own, ...before.map(removePartial)]).then(() => {}) : own;
   partialRemovals.set(dl, completion);
   const release = () => {
     partialRemovals.delete(dl);
@@ -960,8 +969,19 @@ export function clearCompleted() {
 
 // ── Resume ─────────────────────────────────────────────────────────
 
+/** Lets go of the parts `dl` goes on from, once its own has their bytes on disk. */
+async function dropPartialsBefore(dl: DownloadState, size: number): Promise<void> {
+  if (!partialsBefore.has(dl)) return;
+  const stored = await partialsDb.get(dl.reqId).catch(() => null);
+  const before = partialsBefore.get(dl);
+  if (!before || !stored || stored.blob.size < size) return;
+  partialsBefore.delete(dl);
+  await Promise.all(before.map(removePartial));
+}
+
 async function persistPartial(dl: DownloadState, run: TransferRun) {
   if (!isCurrentDownload(dl, run) || dl.status === "complete") return;
+  const size = dl.accumulatedBytes;
   try {
     // Snapshot current bytes into a Blob.
     const blob = new Blob([joined(dl)]);
@@ -999,7 +1019,9 @@ async function persistPartial(dl: DownloadState, run: TransferRun) {
     await write;
   } catch (e) {
     console.warn("[wire/transfer] persist failed", e);
+    return;
   }
+  await dropPartialsBefore(dl, size);
 }
 
 // Called once on bootstrap to surface incomplete downloads from a

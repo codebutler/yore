@@ -40,6 +40,8 @@ let native: FakeRoom;
 let asked: string[];
 let answer: boolean;
 let store: ReturnType<typeof createWireStore>;
+/** The kept parts on disk. */
+let disk: Map<string, partials.WirePartialRecord>;
 
 beforeEach(async () => {
   native = new FakeRoom();
@@ -47,6 +49,7 @@ beforeEach(async () => {
   proof = decidedProof(proven);
   asked = [];
   answer = false;
+  disk = new Map();
   const end = native;
   const under = {
     makeAction: (name: string) => end.makeAction(name),
@@ -67,8 +70,15 @@ beforeEach(async () => {
     spyOn(rooms, "join").mockResolvedValue(room),
     spyOn(identity, "publicIdentity").mockResolvedValue(me),
     spyOn(identity, "currentIdentity").mockReturnValue(me),
-    spyOn(partials, "put").mockResolvedValue(undefined),
-    spyOn(partials, "remove").mockResolvedValue(undefined),
+    spyOn(partials, "put").mockImplementation((part) => {
+      disk.set(part.reqId, part);
+      return Promise.resolve();
+    }),
+    spyOn(partials, "get").mockImplementation((reqId) => Promise.resolve(disk.get(reqId) ?? null)),
+    spyOn(partials, "remove").mockImplementation((reqId) => {
+      disk.delete(reqId);
+      return Promise.resolve();
+    }),
     spyOn(net, "ping").mockResolvedValue(null),
     spyOn(settings, "getHotList").mockReturnValue([{ pubkey: BOB, screenName: "Bob" }]),
   ];
@@ -280,6 +290,51 @@ test("chunks that an earlier request brings late are not part of the file", asyn
     expect.objectContaining({ reqId: again.reqId, receivedBytes: 2 }),
   );
   expect(partials.remove).toHaveBeenCalledWith(reqId);
+});
+
+test("a kept part stays on disk until all of it is written under the new number", async () => {
+  hello("bob", BOB);
+  proves("bob", BOB);
+  store.downloadFrom(BOB, "song.mp3");
+  const again = async () => {
+    pause();
+    store.resumeDownload(row().reqId);
+    await drain();
+  };
+  // Eight chunks: that many are written at a time.
+  const chunks = (count: number) => {
+    for (let seq = 0; seq < count; seq++) sends("bob", seq, 99, seq);
+  };
+  chunks(8);
+  await drain();
+  const first = row().reqId;
+  const put = required(spyOn(partials, "put").getMockImplementation(), "put");
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  mocks.push(warning);
+  const full = () => Promise.reject(new Error("ENOSPC"));
+  spyOn(partials, "put").mockImplementation(full);
+  await again();
+  const second = row().reqId;
+  await again();
+  expect(new Set([first, second, row().reqId]).size).toBe(3);
+  expect([...disk.keys()]).toEqual([first]);
+  // Written, but not whole.
+  spyOn(partials, "put").mockImplementation((part) =>
+    put({ ...part, blob: part.blob.slice(0, 3) }),
+  );
+  chunks(8);
+  await drain();
+  expect([...disk.keys()]).toEqual([first, row().reqId]);
+  spyOn(partials, "put").mockImplementation(put);
+  await again();
+  expect([...disk.entries()].map(([id, { blob }]) => [id, blob.size])).toEqual([[row().reqId, 16]]);
+  // A download that is cancelled leaves nothing.
+  spyOn(partials, "put").mockImplementation(full);
+  await again();
+  expect(disk.size).toBe(1);
+  transfer.cancelDownload(row().reqId);
+  await drain();
+  expect(disk.size).toBe(0);
 });
 
 test("a file begins anew when it goes from an unproven computer to a proven one", async () => {

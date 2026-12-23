@@ -170,8 +170,8 @@ test("a page at the other host is sent to its own", async () => {
   for (const from of [site, "yore-file://site/home/u/Site/", "yore-file://site/home/u/Site"]) {
     expect([from, await readable(near, from)]).toEqual([from, "yore-file://site"]);
     const headers = { origin: "yore-file://site" };
-    const page = { page: from, next: true };
-    expect([from, (await ask(site, "POST", headers, page)).status]).not.toEqual([from, 403]);
+    const post = { address: site, method: "POST", headers, body: new Uint8Array() };
+    expect([from, refused({ ...post, page: from, next: true })]).toEqual([from, null]);
   }
   expect(await readable(near, page)).toBeUndefined();
   expect(await readable("yore-file://site/home/u/near.js", site)).toBeUndefined();

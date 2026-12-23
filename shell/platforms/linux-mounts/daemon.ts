@@ -186,7 +186,7 @@ function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, go
       return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent);
     },
     dispose() {
-      for (const node of [...watches.keys()]) forget(node);
+      for (const node of watches.keys()) forget(node);
     },
   };
 }
@@ -219,11 +219,11 @@ export async function runMounts(options: {
   const isOver = new Promise<void>((done) => {
     over = done;
   });
-  let idle: ReturnType<typeof setTimeout> | null = null;
+  let idle: ReturnType<typeof setTimeout> | undefined;
   let calls = 0;
   const rest = () => {
-    if (idle) clearTimeout(idle);
-    idle = calls || !servers.isIdle() ? null : setTimeout(over, IDLE_MS);
+    clearTimeout(idle);
+    idle = calls || !servers.isIdle() ? undefined : setTimeout(over, IDLE_MS);
   };
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
@@ -297,7 +297,7 @@ export async function runMounts(options: {
     ended.addEventListener("abort", over);
     await isOver;
   } finally {
-    if (idle) clearTimeout(idle);
+    clearTimeout(idle);
     served?.stop();
     devices.dispose();
     await servers.dispose();

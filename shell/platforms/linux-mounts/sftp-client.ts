@@ -103,6 +103,9 @@ class Reader {
   constructor(readonly held: Uint8Array) {
     this.#view = new DataView(held.buffer, held.byteOffset, held.length);
   }
+  get isAtEnd(): boolean {
+    return this.#at >= this.held.length;
+  }
   u32(): number {
     const value = this.#view.getUint32(this.#at);
     this.#at += 4;
@@ -243,9 +246,10 @@ export class SftpClient {
     if (type === SAY.version) {
       if (body.u32() < 3) throw new RangeError("it is too old");
       try {
-        for (;;) this.#can.add(`${loose.decode(body.bytes())} ${loose.decode(body.bytes())}`);
+        while (!body.isAtEnd)
+          this.#can.add(`${loose.decode(body.bytes())} ${loose.decode(body.bytes())}`);
       } catch {
-        // That was the last of them.
+        // Cut off: what came before it counts.
       }
       this.#started?.resolve();
       this.#started = null;
@@ -257,7 +261,7 @@ export class SftpClient {
   async #ask(type: number, body: Writer): Promise<Answer> {
     while (this.#waiting.size >= MOST_AT_ONCE && !this.#ended)
       await new Promise<void>((go) => this.#turns.push(go));
-    if (this.#ended) throw this.#ended as Error;
+    if (this.#ended) throw this.#ended;
     const id = this.#next;
     this.#next = id === 0xffffffff ? 1 : id + 1;
     const since = Date.now();

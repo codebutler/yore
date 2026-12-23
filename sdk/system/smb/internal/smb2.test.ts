@@ -493,7 +493,9 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
 
 test("a listing whose entries lie in one another is refused", () => {
   const entry = (name: string, next: number) => {
-    const letters = new Uint8Array(new Uint16Array([...name].map((c) => c.charCodeAt(0))).buffer);
+    const letters = new Uint8Array(
+      Uint16Array.from({ length: name.length }, (_, at) => name.charCodeAt(at)).buffer,
+    );
     const bytes = new Uint8Array(Math.max(next, 104 + letters.length));
     const view = new DataView(bytes.buffer);
     view.setUint32(0, next, true);

@@ -156,6 +156,7 @@ test("the network is read from NetworkManager's objects", () => {
       { name: "Café", strength: 80, secure: false, active: false, known: false },
       { name: "Home", strength: 71, secure: true, active: false, known: true },
     ],
+    remembered: ["Home"],
   });
   expect(readNetwork(new Map(), [])).toBeNull();
 });

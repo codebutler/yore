@@ -111,6 +111,9 @@ export function readNetwork(
               b.strength - a.strength ||
               a.name.localeCompare(b.name),
           ),
+          remembered: [...new Set(saved.map((each) => each.wifi).filter(Boolean))].sort((a, b) =>
+            a.localeCompare(b),
+          ),
         }
       : null,
   };
@@ -192,11 +195,17 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
   const radio = () =>
     devicePath((_device, wireless) => !!wireless && number(wireless["Mode"]) !== HOTSPOT);
 
-  /** Resolves when `device` is connected; rejects when it gives up. */
-  const settled = (device: string) => {
+  /** Resolves when `device` is connected; rejects when it gives up, or is
+   *  called off. */
+  const settled = (device: string, calledOff?: AbortSignal) => {
     let timer: ReturnType<typeof setTimeout>;
     let quiet: () => void = () => {};
+    let stopped: () => void = () => {};
     return new Promise<void>((resolve, reject) => {
+      stopped = () => {
+        reject(calledOff?.reason instanceof Error ? calledOff.reason : new Error("Called off"));
+      };
+      calledOff?.addEventListener("abort", stopped, { once: true });
       timer = setTimeout(() => {
         reject(new Error("It did not connect in time."));
       }, JOIN_TIMEOUT_MS);
@@ -217,6 +226,7 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
     }).finally(() => {
       clearTimeout(timer);
       quiet();
+      calledOff?.removeEventListener("abort", stopped);
     });
   };
 
@@ -234,7 +244,8 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
       call(radio(), `${NM}.Device.Wireless`, "RequestScan", "a{sv}", [new Map()]).catch(() => {});
     },
     setWifi: (on) => writeProperty(bus, NM, ROOT, NM, "WirelessEnabled", new Variant("b", on)),
-    async join(network, password) {
+    async join(network, password, calledOff) {
+      calledOff?.throwIfAborted();
       const device = radio();
       const point =
         list(objects.get(device)?.[`${NM}.Device.Wireless`]?.["AccessPoints"])
@@ -242,12 +253,26 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
           .find((path) => ssid(objects.get(path)?.[`${NM}.AccessPoint`]?.["Ssid"]) === network) ??
         "/";
       const known = [...saved.values()].find((each) => each.wifi === network);
-      const done = settled(device);
+      const done = settled(device, calledOff);
       // Heard below: the call itself may be what fails.
       done.catch(() => {});
+      /** Waits for `active` to connect; called off, it is taken down. */
+      const connected = async (active: DBusValue | undefined) => {
+        try {
+          await done;
+        } catch (error) {
+          if (calledOff?.aborted)
+            await call(ROOT, NM, "DeactivateConnection", "o", [text(active)]).catch(() => {});
+          throw error;
+        }
+      };
       if (known && password === undefined) {
-        await call(ROOT, NM, "ActivateConnection", "ooo", [known.path, device, point]);
-        await done;
+        const [active] = await call(ROOT, NM, "ActivateConnection", "ooo", [
+          known.path,
+          device,
+          point,
+        ]);
+        await connected(active);
         return;
       }
       // One that cannot be read is no reason not to join.
@@ -255,14 +280,14 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
       const add = (settings: Settings) =>
         call(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", [settings, device, point]);
       const plain = password === undefined ? new Map() : withPassword(undefined, password);
-      const [made] =
+      const [made, active] =
         kept instanceof Map && password !== undefined
           ? // Settings it does not take back are not worth a network that
             // cannot be joined.
             await add(withPassword(kept, password)).catch(() => add(plain))
           : await add(plain);
       try {
-        await done;
+        await connected(active);
       } catch (error) {
         // Kept, it would be tried again with the same wrong password.
         await call(text(made), SETTING, "Delete").catch(() => {});

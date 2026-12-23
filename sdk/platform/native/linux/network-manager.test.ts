@@ -29,6 +29,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       ]),
     ],
   ]);
+  const down: (DBusValue | undefined)[] = [];
   const listeners = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   const state = (...body: number[]) => {
     for (const { match, listener } of listeners)
@@ -60,6 +61,7 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       if (member === "GetManagedObjects") return Promise.resolve([objects()]);
       if (member === "GetSettings") return Promise.resolve([saved.get(path)]);
       if (member === "Delete") saved.delete(path);
+      if (member === "DeactivateConnection") down.push(body[0]);
       if (member === "AddAndActivateConnection") {
         if (!adds) return Promise.reject(new Error("not authorized"));
         const settings = body[0] as Groups;
@@ -67,6 +69,8 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
           return Promise.reject(new Error("ipv4.method: invalid"));
         saved.set("/saved/2", settings);
         const given = settings.get("802-11-wireless-security")?.get("psk")?.value;
+        // One nobody answers for goes on until it is called off.
+        if (given === "waits") return Promise.resolve(["/saved/2", "/active"]);
         setTimeout(() => {
           if (given === right) state(100, 90, 0);
           else state(120, 60, 7);
@@ -76,15 +80,15 @@ function networkManager(right: string, adds: boolean | "plain" = true) {
       return Promise.resolve([]);
     },
   } as unknown as DBusConnection;
-  return { bus, saved };
+  return { bus, saved, down };
 }
 
 async function opened(right: string, adds: boolean | "plain" = true) {
-  const { bus, saved } = networkManager(right, adds);
+  const { bus, saved, down } = networkManager(right, adds);
   const network = openNetworkManager(bus);
   for (let i = 0; i < 200 && !network.read(); i++) await Bun.sleep(5);
   expect(network.read()?.wifi?.networks[0]).toMatchObject({ name: "Home", known: true });
-  return { network, saved };
+  return { network, saved, down };
 }
 
 test("a password that is refused leaves the saved network as it was", async () => {
@@ -120,5 +124,20 @@ test("settings that are not taken back do not keep the user off the network", as
   await network.join("Home", "right");
   expect([...saved.keys()]).toEqual(["/saved/2"]);
   expect([...(saved.get("/saved/2")?.keys() ?? [])]).toEqual(["802-11-wireless-security"]);
+  network.dispose();
+});
+
+test("one that is called off is taken down, and the saved network stays", async () => {
+  const { network, saved, down } = await opened("right");
+  const calledOff = new AbortController();
+  const tried = network
+    .join("Home", "waits", calledOff.signal)
+    .catch((error: unknown) => (error as Error).name);
+  await Bun.sleep(5);
+  calledOff.abort();
+  expect(await tried).toBe("AbortError");
+  expect(down).toEqual(["/active"]);
+  expect([...saved.keys()]).toEqual(["/saved/1"]);
+  expect(network.read()?.wifi?.remembered).toEqual(["Home"]);
   network.dispose();
 });

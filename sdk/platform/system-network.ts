@@ -31,7 +31,13 @@ export interface SystemNetworkState {
   readonly reach: "none" | "connecting" | "limited" | "full";
   readonly devices: readonly NetworkDevice[];
   /** Null on a computer with no Wi-Fi. */
-  readonly wifi: { readonly on: boolean; readonly networks: readonly WifiNetwork[] } | null;
+  readonly wifi: {
+    readonly on: boolean;
+    /** Those in reach. */
+    readonly networks: readonly WifiNetwork[];
+    /** The names of all that the computer knows, in reach or not. */
+    readonly remembered: readonly string[];
+  } | null;
 }
 
 /** A Wi-Fi network needs a password, or refused the one it was given. */
@@ -46,8 +52,9 @@ export interface SystemNetworkHost {
   /** Looks for Wi-Fi networks again. */
   scan(): void;
   setWifi(on: boolean): Promise<void>;
-  /** Joins a Wi-Fi network; resolves once on it, and rejects with why not. */
-  join(network: string, password?: string): Promise<void>;
+  /** Joins a Wi-Fi network; resolves once on it, and rejects with why not.
+   *  `calledOff` stops it. */
+  join(network: string, password?: string, calledOff?: AbortSignal): Promise<void>;
   /** Connects a device, or disconnects it. */
   setConnected(device: string, connected: boolean): Promise<void>;
   /** Forgets a Wi-Fi network and its password. */

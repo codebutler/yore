@@ -123,7 +123,7 @@ function lazyNetwork(
       manager?.scan();
     },
     setWifi: async (on) => (await open()).setWifi(on),
-    join: async (network, password) => (await open()).join(network, password),
+    join: async (...asked) => (await open()).join(...asked),
     setConnected: async (device, connected) => (await open()).setConnected(device, connected),
     forget: async (network) => (await open()).forget(network),
     dispose() {

@@ -43,9 +43,14 @@ export function setWifi(on: boolean): Promise<void> {
 }
 
 /** Joins a Wi-Fi network; resolves once on it, rejects with why not
- *  (a `WifiPasswordError` when the password was refused). */
-export function joinWifi(network: string, password?: string): Promise<void> {
-  return host().join(network, password);
+ *  (a `WifiPasswordError` when the password was refused). `calledOff` stops
+ *  it. */
+export function joinWifi(
+  network: string,
+  password?: string,
+  calledOff?: AbortSignal,
+): Promise<void> {
+  return host().join(network, password, calledOff);
 }
 
 export function forgetWifi(network: string): Promise<void> {

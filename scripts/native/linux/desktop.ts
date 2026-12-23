@@ -648,7 +648,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 await installed().openAddress(url);
                 return Object.freeze({ disposition: "delegated", target: "external-os" });
               },
-              desktop: PLAIN_DESKTOP_PRESENTATION,
+              // In a window of another desktop, Alt+Tab is that one's.
+              desktop: { ...PLAIN_DESKTOP_PRESENTATION, ownsAltTab: options.display !== null },
             },
             onSuspend: (callback) => surface.onSuspend(callback),
           });

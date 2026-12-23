@@ -111,6 +111,10 @@ Pointer acceleration is always in what is told, and the place a program would
 like the pointer at afterwards is ignored. When Yore is a window of another
 desktop, a program can hold the pointer still but not keep it inside.
 
+**Alt+Tab switches windows**, the programs' too: the desktop's window switcher
+(`shell/window-switcher.ts`), before any program hears the key. In a window of
+another desktop it is that desktop's.
+
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
 calling by process, never by a name it was given. Scripting between apps

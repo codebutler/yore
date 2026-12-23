@@ -1,71 +1,92 @@
 // Renderer-private link/form interception for WebView previews, such as Spin.
 // The srcdoc document has no navigable URL, so its owner handles navigation.
-//
-// Listeners re-attach on every iframe `load` because each srcdoc swap gives
-// us a fresh document; the old listeners go away with the old document.
 
-/**
- * @param {HTMLIFrameElement} iframe
- * @param {{
- *   onPost?: (fields: Record<string, string>, action: string) => void,
- *   onGet?:  (fields: Record<string, string>, action: string) => void,
- *   onLink?: (href: string) => void,
- * }} handlers
- * @returns {() => void} teardown — removes the load listener
- */
+/** A link followed or a form submitted in a page. */
+export type PageNavigation =
+  | { readonly type: "link"; readonly href: string }
+  | {
+      readonly type: "form";
+      readonly verb: "GET" | "POST";
+      readonly fields: Readonly<Record<string, string>>;
+      readonly action: string;
+    };
+
+/** The property a page with an origin of its own reports a navigation under. */
+export const NAVIGATION_REPORT = "yore:web-view-navigation";
+
+/** Reports `doc`'s links and forms instead of letting them navigate. Its
+ *  source text also runs inside a page (withNavigationReports), so it uses
+ *  nothing from this module. */
+export function reportNavigation(
+  doc: Document,
+  report: (navigation: PageNavigation) => void,
+): void {
+  // The page's elements are of its own realm: `instanceof Element` is false.
+  const closest = (target: EventTarget | null, selector: string) =>
+    target && "closest" in target ? (target as Element).closest(selector) : null;
+  const follow = (event: MouseEvent) => {
+    const href = closest(event.target, "a[href]")?.getAttribute("href");
+    if (typeof href !== "string") return;
+    event.preventDefault();
+    if (href) report({ type: "link", href });
+  };
+  doc.addEventListener("click", follow);
+  // A middle click would open the link in a browser window of its own.
+  doc.addEventListener("auxclick", (event) => {
+    if (event.button === 1) follow(event);
+  });
+  doc.addEventListener("submit", (event) => {
+    const form = closest(event.target, "form") as HTMLFormElement | null;
+    if (!form) return;
+    event.preventDefault();
+    const submitter = event.submitter;
+    const fields: Record<string, string> = {};
+    for (const [name, value] of new FormData(form, submitter))
+      fields[name] = typeof value === "string" ? value : "";
+    const said = (name: string) =>
+      submitter?.getAttribute(`form${name}`) || form.getAttribute(name);
+    report({
+      type: "form",
+      verb: said("method")?.toUpperCase() === "POST" ? "POST" : "GET",
+      fields,
+      action: said("action") || "",
+    });
+  });
+}
+
+/** Whether a message from a page is a navigation it reports, and which. */
+export function reportedNavigation(data: unknown): PageNavigation | null {
+  if (typeof data !== "object" || data === null || !(NAVIGATION_REPORT in data)) return null;
+  const said = data[NAVIGATION_REPORT] as Partial<Record<string, unknown>> | null;
+  if (typeof said !== "object" || said === null) return null;
+  if (said.type === "link" && typeof said.href === "string")
+    return { type: "link", href: said.href };
+  const { verb, fields, action } = said;
+  if (
+    said.type !== "form" ||
+    (verb !== "GET" && verb !== "POST") ||
+    typeof action !== "string" ||
+    typeof fields !== "object" ||
+    fields === null
+  )
+    return null;
+  const values = Object.entries(fields).filter(
+    (field): field is [string, string] => typeof field[1] === "string",
+  );
+  return { type: "form", verb, fields: Object.fromEntries(values), action };
+}
+
+/** Listens in the frame's page after each load, where the desktop can reach
+ *  into it (a page with no scripts); each load is a fresh document. Returns
+ *  the teardown. */
 export function wireIframeNav(
   iframe: HTMLIFrameElement,
-  {
-    onPost,
-    onGet,
-    onLink,
-  }: {
-    onPost?: (fields: Record<string, string>, action: string) => void;
-    onGet?: (fields: Record<string, string>, action: string) => void;
-    onLink?: (href: string) => void;
-  } = {},
+  report: (navigation: PageNavigation) => void,
 ): () => void {
-  function attach() {
-    let doc;
-    try {
-      doc = iframe.contentDocument;
-    } catch {
-      return;
-    }
-    if (!doc) return;
-    if (onLink) {
-      doc.addEventListener("click", (e) => {
-        const t = e.target;
-        const a = t instanceof Element ? t.closest("a[href]") : null;
-        if (!a) return;
-        e.preventDefault();
-        const href = a.getAttribute("href");
-        if (href) onLink(href);
-      });
-    }
-    if (onPost || onGet) {
-      doc.addEventListener("submit", (e) => {
-        const t = e.target;
-        const form = t instanceof Element ? t.closest("form") : null;
-        if (!form) return;
-        e.preventDefault();
-        /** @type {Record<string, string>} */
-        const fields: Record<string, string> = {};
-        const submitter = e.submitter as HTMLButtonElement | HTMLInputElement | null;
-        for (const [k, v] of new FormData(form, submitter)) {
-          fields[k] = typeof v === "string" ? v : "";
-        }
-        const method = (
-          submitter?.getAttribute("formmethod") ||
-          form.getAttribute("method") ||
-          "GET"
-        ).toUpperCase();
-        const action = submitter?.getAttribute("formaction") || form.getAttribute("action") || "";
-        if (method === "POST") onPost?.(fields, action);
-        else onGet?.(fields, action);
-      });
-    }
-  }
+  const attach = () => {
+    const doc = iframe.contentDocument;
+    if (doc) reportNavigation(doc, report);
+  };
   iframe.addEventListener("load", attach);
   return () => {
     iframe.removeEventListener("load", attach);

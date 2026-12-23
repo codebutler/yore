@@ -32,6 +32,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FolderName, MkdirOptions, MoveOptions, FileBase, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -1803,9 +1804,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held !== undefined) return held;
-      const url = URL.createObjectURL(await readBlob(path));
-      urls.set(id, url);
-      return url;
+      const made = createReadUrl(await readBlob(path));
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, made.url);
+      return made.url;
     },
     readFork: () => Promise.resolve(null),
     // Permissions are the host's: a write that is refused rejects with its error.

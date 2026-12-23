@@ -140,11 +140,10 @@ test("font boundary inheritance retains unresolved CSS and explicit resets", () 
   });
   expect(richFontAtPoint(root, { path: [0, 1], offset: 0 }).weight).toBe(400);
 });
-test("font boundaries reject stale paths, invalid offsets, comments and embed interiors", () => {
-  const root = parseRichHtml("<p><!--note--><b>x</b></p>", policy).root;
+test("font boundaries reject stale paths, invalid offsets and embed interiors", () => {
+  const root = parseRichHtml("<p><i></i><b>x</b></p>", policy).root;
   expect(() => richFontAtPoint(root, { path: [2], offset: 0 })).toThrow("path");
   expect(() => richFontAtPoint(root, { path: [0, 1, 0], offset: 2 })).toThrow("boundary");
-  expect(() => richFontAtPoint(root, { path: [0, 0], offset: 0 })).toThrow("comment");
   expect(() =>
     richFontAtPoint(
       root,

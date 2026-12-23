@@ -40,6 +40,8 @@ import {
   groupHistory,
   type SavedVersionView,
 } from "../../sdk/system/documents/internal/version-groups.ts";
+import { askToClearHistory } from "../../sdk/system/documents/internal/clear-history.ts";
+import { restoreOrAsk } from "../../sdk/system/documents/internal/restore-version.ts";
 import { appFaceOf } from "../../sdk/system/documents/internal/app-face.ts";
 import { fillVersionPreview } from "../../sdk/system/documents/internal/version-preview.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
@@ -74,13 +76,22 @@ export async function openVersionHistory(
     .scrollY()
     .border(tk.foregroundColor(0.25))
     .background(tk.inputColor());
-  const status = new Text().minH(18).mT(6).size(13).foreground(tk.foregroundColor(0.65));
+  const status = new Text().minH(18).size(13).foreground(tk.foregroundColor(0.65));
   const body = new Box().flexCol().grow().minH(0).minW(0);
   // What is true of all its versions: older ones were let go, new ones are
   // not kept.
   const notice = new Text().mT(6).size(13).foreground(tk.warningColor(1));
   notice.setHidden(true);
-  body.child(list).child(notice).child(status);
+  const clear = new Button("Clear History…").minW(0).flexNone();
+  clear.onClick(async () => {
+    if (!(await askToClearHistory(entry.id, parent))) return;
+    status.text("Cleared the history.");
+    await refresh();
+  });
+  body
+    .child(list)
+    .child(notice)
+    .child(new Box().flexRow().items("center").gap(8).mT(6).child(status.grow()).child(clear));
 
   function clearList() {
     list.clearChildren();
@@ -162,8 +173,11 @@ export async function openVersionHistory(
 
   async function restore(vid: number, what: string) {
     try {
-      await restoreVersionById(entry.id, vid);
-      status.text("Restored " + what + ".");
+      const done = await restoreOrAsk(
+        (options) => restoreVersionById(entry.id, vid, options),
+        parent,
+      );
+      if (done) status.text("Restored " + what + ".");
     } catch (err) {
       console.error("[version-history] restore failed:", err);
       status.text("Restore failed.");
@@ -213,6 +227,7 @@ export async function openVersionHistory(
     ]);
     const said = await versionsNotice(entry.id);
     notice.text(said ?? "").setHidden(said === null);
+    clear.setHidden(versions.length === 0);
     if (versions.length === 0) {
       list.child(
         new Text()

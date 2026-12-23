@@ -96,6 +96,8 @@ export interface HistoryPanelOptions {
   readonly onNameVersion?: (id: number) => void;
   /** Name the document as it is now (keep it as a named version). */
   readonly onNameCurrent?: () => void;
+  /** Delete every saved version of the file. */
+  readonly onClear?: () => void;
   /** The file keeps no saved versions (its filesystem has none): Saved says
    *  so and Name This Version… is not offered. */
   readonly versionsUnavailable?: ReadSignal<boolean>;
@@ -264,7 +266,7 @@ export class HistoryPanel extends Widget {
     const noSaved = note("No saved versions yet.").bindVisible(
       computed(() => savedRows.get().length === 0 && !unavailable.get()),
     );
-    const noVersions = note("Version history isn't available for this file").bindVisible(
+    const noVersions = note("No versions are kept here.").bindVisible(
       computed(() => unavailable.get()),
     );
     const versionsNotice = opts.versionsNotice ?? signal(null);
@@ -298,6 +300,13 @@ export class HistoryPanel extends Widget {
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
 
+    const clear = new Button()
+      .look("icon")
+      .icon("trash", "Clear History…")
+      .flexNone()
+      .bindVisible(computed(() => !!opts.onClear && savedRows.get().length > 0))
+      .onClick(() => opts.onClear?.());
+
     const lists = new Box()
       .flexCol()
       .grow()
@@ -310,7 +319,13 @@ export class HistoryPanel extends Widget {
         stepList,
         cleared,
         dropped,
-        new Text("Saved").style("section").padX(10).padT(8),
+        new Box()
+          .flexRow()
+          .items("center")
+          .padL(10)
+          .padR(6)
+          .padT(4)
+          .children([new Text("Saved").style("section").grow(), clear]),
         noticed,
         savedList,
         noSaved,

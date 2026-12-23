@@ -326,7 +326,7 @@ test("a reset names where the history now starts; a limit reports drops; empty S
 test("a file that keeps no versions says so and offers no Name This Version…", () => {
   const { panel, saved, versionsUnavailable, text, button } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  const unavailable = text("Version history isn't available for this file");
+  const unavailable = text("No versions are kept here.");
   const footer = requiredFixtureValue(
     all(panel).find((n) => n.childNodes.includes(button("Name This Version…"))),
     "history-panel.test.ts: the Name This Version… footer",

@@ -3,9 +3,11 @@
 // computer whose programs can work in them (Linux); elsewhere there are none.
 // (YoreNet's neighbors are another thing: neighbors/.)
 
-/** How a server is spoken to, with the port it has if none is said. */
+/** How a server is spoken to, with the port it has if none is
+ *  said, and what a user knows it by. */
 export const SERVER_KINDS = {
-  smb: { port: 445, label: "Windows, Samba or a NAS (SMB)" },
+  smb: { port: 445, word: "Windows sharing" },
+  sftp: { port: 22, word: "SSH" },
 } as const;
 export type ServerKind = keyof typeof SERVER_KINDS;
 
@@ -26,7 +28,8 @@ const isKind = (word: string): word is ServerKind => Object.hasOwn(SERVER_KINDS,
 export function parseServerAddress(typed: string): ServerAddress | null {
   const words = typed.trim().replaceAll("\\", "/").replace(/^\/\//, "smb://");
   const [, scheme = "smb", rest = ""] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(.*)$/i.exec(words) ?? [];
-  const kind = scheme.toLowerCase();
+  // `ssh://` is how some write it.
+  const kind = scheme.toLowerCase().replace(/^ssh$/, "sftp");
   if (!isKind(kind)) return null;
   const [, user = "", host = "", port = "", path = ""] =
     /^(?:([^/@]*)@)?(\[[0-9a-f:.]+\]|[^/:@\s]+)(?::(\d{1,5}))?(?:\/(.*))?$/i.exec(rest) ?? [];
@@ -76,17 +79,37 @@ export interface FileServer {
   readonly path: string | null;
 }
 
+/** One that says on the network that it is there. */
+export interface FoundServer {
+  /** What it calls itself. */
+  readonly name: string;
+  readonly kind: ServerKind;
+  /** Its address, with none of its folders. */
+  readonly address: string;
+}
+
 export interface ServerLogin {
   readonly user: string;
   readonly password: string;
   /** Has the keyring keep the password. */
   readonly remember: boolean;
+  /** The fingerprint of a server nobody here was on before, which the user
+   *  has said yes to. */
+  readonly trust?: string;
 }
+
+/** The code of a refusal because nobody here was on that server before. The
+ *  message is the fingerprint of its key, for the user to say yes to
+ *  (`ServerLogin.trust`). */
+export const UNKNOWN_SERVER = "EUNKNOWNSERVER";
 
 export interface FileServersHost {
   /** Those the user connected to and did not forget. */
   read(): readonly FileServer[];
   subscribe(listener: () => void): () => void;
+  /** Tells `listener` of the servers on this network until the returned function
+   *  runs. */
+  look(listener: (found: readonly FoundServer[]) => void): () => void;
   /** The folders the server at `address` has for `login`; as a guest without
    *  one. */
   folders(address: string, login: ServerLogin | null): Promise<readonly string[]>;

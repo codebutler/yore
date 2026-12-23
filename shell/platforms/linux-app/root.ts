@@ -335,7 +335,11 @@ export function bindLinuxAppSeams(options: {
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
   const yoreNet = linuxYoreNetService(sessionBus);
-  const servers = linuxFileServers({ bus: sessionBus, config: options.folders.config });
+  const servers = linuxFileServers({
+    bus: sessionBus,
+    systemBus: system,
+    config: options.folders.config,
+  });
   const releases = [
     useComputerCalendar(),
     setNotifyWorkerTransport(busNotices(sessionBus, options.app)),

@@ -4,11 +4,16 @@
 // hold up nothing else of Yore's. The bus starts it with the first server that
 // is connected, and it ends when there is none.
 import { spawnSync } from "node:child_process";
+import { lookup } from "node:dns/promises";
 import { mkdirSync, readdirSync } from "node:fs";
+import { isIP } from "node:net";
 import { join } from "node:path";
+import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
 import {
   connectDBus,
   sessionBusAddress,
+  systemBusAddress,
+  type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import {
   keptServersFile,
@@ -22,11 +27,13 @@ import {
   openSecretService,
   type SecretService,
 } from "../../../sdk/platform/native/linux/secret-service.ts";
+import type { ServerAddress } from "../../../sdk/platform/file-servers.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serversFolder } from "../linux-app/folders.ts";
 import { keyringPasswords } from "./passwords.ts";
-import { createServers, type Protocol } from "./servers.ts";
-import { openSmbShare, smbShares } from "./smb.ts";
+import { createServers, type Login, type Protocol } from "./servers.ts";
+import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
+import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
 import { connectTcp } from "./tcp.ts";
 
 /** How long it stays with nothing to do: whoever asked for a server's folders
@@ -36,10 +43,49 @@ const IDLE_MS = 60_000;
 /** An address's own computer; one of numbers stands in brackets there. */
 const hostOf = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
 
-const smb: Protocol = {
-  open: ({ host, port, folder }, login) =>
-    openSmbShare({ host: hostOf(host), port, login }, folder, connectTcp),
-  folders: ({ host, port }, login) => smbShares({ host: hostOf(host), port, login }, connectTcp),
+/** The address of a computer that only Avahi knows by its name; null for one
+ *  that is found as every program finds it, or not at all. */
+type FindName = (host: string) => Promise<string | null>;
+
+const findName =
+  (system: () => Promise<DBusConnection>): FindName =>
+  async (host) => {
+    // `nas` is `nas.local` where no name server knows it.
+    const name = host.includes(".") ? host : `${host}.local`;
+    if (isIP(host) || !name.endsWith(".local")) return null;
+    try {
+      await lookup(host);
+      return null;
+    } catch {
+      return addressOfName(await system(), name).catch(() => null);
+    }
+  };
+
+const smb = (find: FindName): Protocol => {
+  const tcp: ConnectTcp = async (host, port) => connectTcp((await find(host)) ?? host, port);
+  return {
+    open: ({ host, port, folder }, login) =>
+      openSmbShare({ host: hostOf(host), port, login }, folder, tcp),
+    folders: ({ host, port }, login) => smbShares({ host: hostOf(host), port, login }, tcp),
+  };
+};
+
+/** `asks`: a folder that only this user can enter. */
+const sftp = (asks: string, find: FindName): Protocol => {
+  const server = ({ host, port, user }: ServerAddress, login: Login): SftpServer => ({
+    host: hostOf(host),
+    address: () => find(host),
+    port,
+    user: login?.user || user,
+    // (A login may be only a yes to the server's key.)
+    password: login?.password || null,
+    trust: login?.trust ?? "",
+  });
+  return {
+    hasKeys: true,
+    open: (address, login) => openSftpFolder(server(address, login), address.folder, asks),
+    folders: (address, login) => sftpFolders(server(address, login), asks),
+  };
 };
 
 /** Runs until `ended` aborts, or nothing is left to do. */
@@ -71,8 +117,10 @@ export async function runMounts(options: {
     if (idle) clearTimeout(idle);
     idle = calls || !servers.isIdle() ? null : setTimeout(over, IDLE_MS);
   };
+  let systemBus: Promise<DBusConnection> | null = null;
+  const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
   const servers = createServers({
-    protocols: { smb },
+    protocols: { smb: smb(find), sftp: sftp(folder, find) },
     passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
     folder,
     mount: (path, name, serve) => mountFuse(path, name, serve, options.library),
@@ -114,6 +162,8 @@ export async function runMounts(options: {
     await servers.dispose();
     (secrets as SecretService | null)?.dispose();
     bus.close();
+    const system = await (systemBus as Promise<DBusConnection> | null)?.catch(() => null);
+    system?.close();
   }
 }
 

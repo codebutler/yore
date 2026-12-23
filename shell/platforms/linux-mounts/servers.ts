@@ -34,6 +34,8 @@ export interface RemoteFolder {
 
 /** One way of speaking to servers. */
 export interface Protocol {
+  /** It may know the user without a password. */
+  readonly hasKeys?: boolean;
   open(address: ServerAddress, login: Login): RemoteFolder;
   /** What folders a server has. */
   folders(address: ServerAddress, login: Login): Promise<readonly string[]>;
@@ -89,14 +91,17 @@ export function createServers(options: ServersOptions): FileServersService & {
     return address;
   };
 
-  /** Who to be there: as asked, as the last time, or a guest. */
+  /** Who to be there: as asked, as the last time, or a guest. A name without a
+   *  password counts with the one that is kept. */
   const loginFor = async (address: ServerAddress, id: string, asked: Login): Promise<Login> => {
-    if (asked) return asked;
-    const user = address.user || options.readKept().find((each) => each.id === id)?.user;
-    if (!user) return null;
+    if (asked?.password) return asked;
+    const user =
+      asked?.user || address.user || options.readKept().find((each) => each.id === id)?.user;
+    if (!user) return asked;
     const password = await options.passwords.find(address, user);
-    if (password === null) throw new YoreError(`The password of ${user} is needed`, "EACCES");
-    return { user, password };
+    if (password === null && !options.protocols[address.kind].hasKeys)
+      throw new YoreError(`The password of ${user} is needed`, "EACCES");
+    return { user, password: password ?? "", trust: asked?.trust ?? "" };
   };
 
   const freePath = (label: string) => {
@@ -150,7 +155,7 @@ export function createServers(options: ServersOptions): FileServersService & {
       ...options.readKept().filter((other) => other.id !== id),
       { id, user: each.user },
     ]);
-    if (asked?.remember)
+    if (asked?.remember && asked.password)
       await options.passwords.keep(address, asked.user, asked.password).catch((error: unknown) => {
         // The folder is there all the same; the next time it is asked for.
         console.warn("[yore-mounts] the password is not kept:", String(error));

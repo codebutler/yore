@@ -9,10 +9,14 @@ import { YoreError } from "../../../std/errors.ts";
 import {
   parseServerAddress,
   serverLabel,
+  writeServerAddress,
   type FileServer,
   type FileServersHost,
+  type FoundServer,
   type ServerLogin,
 } from "../../file-servers.ts";
+import { plainName } from "../../../std/plain-name.ts";
+import { hearServices } from "./avahi.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
@@ -79,9 +83,17 @@ export async function serveFileServers(
 ): Promise<{ changed(): void; stop(): void } | null> {
   const wire = () =>
     service.read().map(({ id, label, user, state, path }) => [id, label, user, state, path ?? ""]);
-  const loginOf = (user: DBusValue | undefined, password: DBusValue | undefined, keep: unknown) =>
-    text(user) || text(password)
-      ? { user: text(user), password: text(password), remember: keep === true }
+  const loginOf = (
+    [user, password, trust]: readonly (DBusValue | undefined)[],
+    keep: unknown,
+  ): ServerLogin | null =>
+    text(user) || text(password) || text(trust)
+      ? {
+          user: text(user),
+          password: text(password),
+          remember: keep === true,
+          ...(text(trust) && { trust: text(trust) }),
+        }
       : null;
   const doing = async (work: () => Promise<DBusValue[] | undefined>) => {
     try {
@@ -95,19 +107,17 @@ export async function serveFileServers(
       name: FILE_SERVERS_BUS_NAME,
       methods: {
         Folders: {
-          in: "sss",
+          in: "ssss",
           out: "as",
-          call: ([address, user, password]) =>
-            doing(async () => [
-              [...(await service.folders(text(address), loginOf(user, password, false)))],
-            ]),
+          call: ([address, ...login]) =>
+            doing(async () => [[...(await service.folders(text(address), loginOf(login, false)))]]),
         },
         Connect: {
-          in: "sssb",
+          in: "ssssb",
           out: "s",
-          call: ([address, user, password, keep]) =>
+          call: ([address, user, password, trust, keep]) =>
             doing(async () => [
-              await service.connect(text(address), loginOf(user, password, keep)),
+              await service.connect(text(address), loginOf([user, password, trust], keep)),
             ]),
         },
         Disconnect: {
@@ -166,9 +176,14 @@ function readServers(said: DBusValue | undefined): FileServer[] {
   });
 }
 
+/** What servers call themselves on the network. */
+const TYPES = { "_smb._tcp": "smb", "_sftp-ssh._tcp": "sftp" } as const;
+const isType = (type: string): type is keyof typeof TYPES => Object.hasOwn(TYPES, type);
+
 /** The file servers as an app sees them. */
 export function linuxFileServers(options: {
   readonly bus: () => Promise<DBusConnection>;
+  readonly systemBus: () => Promise<DBusConnection>;
   readonly config: string;
 }): FileServersHost & { dispose(): void } {
   const file = keptServersFile(options.config);
@@ -258,7 +273,11 @@ export function linuxFileServers(options: {
       throw fromBusError(error);
     }
   };
-  const said = (login: ServerLogin | null) => [login?.user ?? "", login?.password ?? ""];
+  const said = (login: ServerLogin | null) => [
+    login?.user ?? "",
+    login?.password ?? "",
+    login?.trust ?? "",
+  ];
   return {
     read() {
       follow();
@@ -280,12 +299,45 @@ export function linuxFileServers(options: {
         listeners.delete(listener);
       };
     },
+    look(listener) {
+      let stop: (() => void) | null = null;
+      let isOver = false;
+      // Then nobody is found, and an address can still be typed.
+      const deaf = (error: unknown) => {
+        console.warn("[file-servers] nobody looks for them:", String(error));
+      };
+      options.systemBus().then((bus) => {
+        if (isOver) return;
+        stop = hearServices(
+          bus,
+          Object.keys(TYPES),
+          (services) => {
+            listener(
+              services.flatMap(({ name, type, host, port, isLocal }): FoundServer[] => {
+                if (isLocal || !isType(type)) return [];
+                const kind = TYPES[type];
+                // (What it says is a stranger's word.)
+                const address = parseServerAddress(`${kind}://${host}:${String(port)}`);
+                return address
+                  ? [{ name: plainName(name), kind, address: writeServerAddress(address) }]
+                  : [];
+              }),
+            );
+          },
+          deaf,
+        );
+      }, deaf);
+      return () => {
+        isOver = true;
+        stop?.();
+      };
+    },
     async folders(address, login) {
-      const [all] = await ask("Folders", "sss", [address, ...said(login)]);
+      const [all] = await ask("Folders", "ssss", [address, ...said(login)]);
       return list(all).map(text);
     },
     async connect(address, login) {
-      const [path] = await ask("Connect", "sssb", [
+      const [path] = await ask("Connect", "ssssb", [
         address,
         ...said(login),
         login?.remember ?? false,

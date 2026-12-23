@@ -1,8 +1,4 @@
 // A folder that a server shares over SMB (Windows, Samba, a NAS), as files.
-//
-// Connected when something is first asked of it, and again after the connection
-// was lost: reading goes on then, but a file that was being written cannot be
-// taken up again, and its program is told at its next write.
 import { randomUUID } from "node:crypto";
 import type {
   FileFacts,
@@ -16,9 +12,9 @@ import {
   type SmbByteStream,
   type SmbClientSession,
   type SmbCredentials,
-  type SmbOpenFile,
   type SmbShareClient,
 } from "../../../sdk/system/smb/internal/smb-client.ts";
+import { keepLink, keepOpen, type Place } from "./link.ts";
 import { SmbStatusError, type SmbFileStat } from "../../../sdk/system/smb/internal/shares.ts";
 import { FILE_ATTR, NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 
@@ -160,25 +156,13 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
   const [name = "", ...inside] = folder.split("/");
   const pathToServer = (path: string) =>
     [...inside, ...path.split("/").filter(Boolean)].map(toServer).join("\\");
-  interface Link {
+  interface Connected {
     readonly session: SmbClientSession;
     readonly share: SmbShareClient;
   }
-  let link: Promise<Link> | null = null;
-  let isClosed = false;
-  /** The files our programs have open, by where they are now. */
-  const opened = new Set<{ path: string; isGone: boolean }>();
-
-  const linked = async (): Promise<Link> => {
-    if (isClosed) throw new YoreError("It is not connected any more", "ENOTCONN");
-    const now = await link?.catch(() => null);
-    if (now && !now.session.isOver?.()) return now;
-    // (Another caller may have begun meanwhile.)
-    if (link) {
-      const other = await link.catch(() => null);
-      if (other && !other.session.isOver?.()) return other;
-    }
-    const made = (async () => {
+  const isOver = ({ session }: Connected) => session.isOver?.() ?? false;
+  const link = keepLink<Connected>({
+    async connect() {
       const session = await connect(server, tcp);
       try {
         return { session, share: await session.connectShare(name) };
@@ -186,28 +170,15 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
         void session.close().catch(() => {});
         throw error;
       }
-    })();
-    link = made;
-    made.catch(() => {
-      if (link === made) link = null;
-    });
-    return made;
-  };
-  /** Asks the share. `again`: asking twice does no harm, so that a connection
-   *  that turns out to be lost is made anew at once. */
-  const ask = async <T>(work: (share: SmbShareClient) => Promise<T>, again = false): Promise<T> => {
-    const { session, share } = await linked().catch((error: unknown) => {
-      throw smbError(error);
-    });
-    try {
-      return await work(share);
-    } catch (error) {
-      if (again && session.isOver?.() && !isLate(error)) return ask(work);
-      throw smbError(error);
-    }
-  };
-  const isLate = (error: unknown) =>
-    error instanceof SmbStatusError && error.status === NTSTATUS.CANCELLED;
+    },
+    isOver,
+    end: ({ session }) => session.close(),
+    meaning: smbError,
+  });
+  const ask = <T>(work: (share: SmbShareClient) => Promise<T>, again = false): Promise<T> =>
+    link.ask(({ share }) => work(share), again);
+  /** The files our programs have open. */
+  const opened = new Set<Place>();
 
   const need = <K extends "openFile" | "setModified" | "space">(share: SmbShareClient, what: K) => {
     const has = share[what];
@@ -230,55 +201,17 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
   };
 
   async function open(path: string, ways: OpenWays): Promise<OpenedFile> {
-    const at = pathToServer(path);
-    const make = (share: SmbShareClient, how: OpenWays) => need(share, "openFile")(at, how);
-    let file = await ask((share) => make(share, ways), ways.create !== "new");
-    let session = (await linked()).session;
-    const entry = { path, isGone: false };
-    opened.add(entry);
-    /** The file, opened anew where the connection was lost. */
-    const held = async (): Promise<SmbOpenFile> => {
-      if (!session.isOver?.()) return file;
-      if (ways.write || entry.isGone)
-        throw new YoreError("The connection was lost while the file was open", "EIO");
-      const now = await linked();
-      const again = await need(now.share, "openFile")(pathToServer(entry.path), {
-        read: true,
-        write: false,
-      });
-      const { size, modifiedMs } = file.stat;
-      if (again.stat.size !== size || again.stat.modifiedMs !== modifiedMs) {
-        void again.close().catch(() => {});
-        throw new YoreError("The file is another one by now", "ESTALE");
-      }
-      [file, session] = [again, now.session];
-      return file;
-    };
-    const doing = async <T>(work: (file: SmbOpenFile) => Promise<T>): Promise<T> => {
-      try {
-        return await work(await held());
-      } catch (error) {
-        throw smbError(error);
-      }
-    };
+    const place = { path, isGone: false };
+    const file = await keepOpen(link, isOver, smbError, place, ways, async ({ share }, at, how) => {
+      const made = await need(share, "openFile")(pathToServer(at), how);
+      return { ...made, size: made.stat.size, modifiedAt: made.stat.modifiedMs };
+    });
+    opened.add(place);
     return {
-      size: file.stat.size,
-      read: (from, count) => doing((each) => each.read(from, count)),
-      write: (to, bytes) => doing((each) => each.write(to, bytes)),
-      resize: (length) => doing((each) => each.resize(length)),
-      // What was written is on the server; only who asks waits for its disk.
-      settle: (asked) => (asked ? doing((each) => each.flush()) : Promise.resolve()),
-      setModified: (when) => doing((each) => each.setModified(when)),
-      async close() {
-        opened.delete(entry);
-        // With its connection it was closed, too.
-        if (session.isOver?.()) {
-          if (ways.write) throw new YoreError("The connection was lost", "EIO");
-          return;
-        }
-        await file.close().catch((error: unknown) => {
-          throw smbError(error);
-        });
+      ...file,
+      close(signal) {
+        opened.delete(place);
+        return file.close(signal);
       },
     };
   }
@@ -335,10 +268,6 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
       const root = await ask((share) => share.stat(pathToServer("/")), true);
       if (!root?.isDir) throw new YoreError("There is no such folder on the server", "ENOENT");
     },
-    async close() {
-      isClosed = true;
-      const now = await link?.catch(() => null);
-      if (now && !now.session.isOver?.()) await now.session.close();
-    },
+    close: () => link.close(),
   };
 }

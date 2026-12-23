@@ -1,11 +1,13 @@
 // Opening a folder of a file server: its address, which of its folders, and a
 // name and password where it wants one. What is typed goes to the service that
 // connects (sdk/platform/file-servers.ts), and is dropped here.
+import type { ListKey } from "../../sdk/gui/lists.ts";
 import {
   Box,
   Checkbox,
   Icon,
   Input,
+  ListView,
   Notice,
   Select,
   Text,
@@ -15,6 +17,8 @@ import {
 import {
   fileServersHost,
   parseServerAddress,
+  SERVER_KINDS,
+  UNKNOWN_SERVER,
   writeServerAddress,
   type ServerAddress,
   type ServerLogin,
@@ -22,8 +26,8 @@ import {
 import { YoreError } from "../../sdk/std/errors.ts";
 import {
   alertDialog,
+  confirmDialog,
   customDialog,
-  promptDialog,
   type DialogParent,
 } from "../../sdk/system/dialog.ts";
 
@@ -79,6 +83,13 @@ async function askLogin(
   };
 }
 
+/** Whether the server that says it is `host` is the right one. */
+const askTrust = (host: string, fingerprint: string, parent: DialogParent): Promise<boolean> =>
+  confirmDialog(
+    `This computer was never on ${host} before. The key it shows is\n\n${fingerprint}\n\nWhoever looks after it can tell you whether that is right. Connect?`,
+    { title: `Connect to ${host}`, okLabel: "Connect", parent },
+  );
+
 /** Has one of a server's folders chosen; null when it is called off. */
 async function askFolder(
   host: string,
@@ -113,17 +124,61 @@ async function askFolder(
   return (await dialog.result()) && folders.length ? which.getValue() : null;
 }
 
-/** Asks for a server's address, as somebody knows it. */
+/** Asks for a server: one of those that are found, or an address. */
 async function askServerAddress(parent: DialogParent): Promise<string | null> {
-  for (let typed = ""; ; ) {
-    const next = await promptDialog(
-      "The other computer's name or address, with a folder if you know one (nas, or smb://nas/photos):",
-      { title: "Connect to File Server", okLabel: "Connect", defaultValue: typed, parent },
+  const servers = fileServersHost();
+  if (!servers) return null;
+  const list = new ListView<string>().ariaLabel("File servers").h(132).bordered(true);
+  const none = new Text("Looking for file servers on this network…")
+    .foreground(foregroundColor(0.65))
+    .p(8);
+  const address = new Input().ariaLabel("Address").placeholder("nas, or sftp://ada@nas/home/ada");
+  const dialog = customDialog({
+    parent,
+    title: "Connect to File Server",
+    body: new Box()
+      .flexCol()
+      .gap(8)
+      .w(400)
+      .child(new Text("Choose a file server, or type the name or address of one:"))
+      .child(new Box().relative().child(list).child(none.absolute().top(0).left(0)))
+      .child(address),
+    okLabel: "Connect",
+    cancelLabel: "Cancel",
+    primaryEnabled: false,
+    initialFocus: address,
+  });
+  const check = () => {
+    dialog.setPrimaryEnabled(parseServerAddress(address.getValue()) !== null);
+  };
+  const pick = (id: ListKey) => {
+    address.value(String(id));
+    list.value(id);
+    check();
+  };
+  address.onInput(() => {
+    list.value(null);
+    check();
+  });
+  list.onChange(pick).onItemDoubleClick((id) => {
+    pick(id);
+    dialog.accept();
+  });
+  const stop = servers.look((found) => {
+    none.visible(!found.length);
+    list.rows(
+      found.map(({ name, kind, address: id }) => ({
+        id,
+        label: name,
+        detail: SERVER_KINDS[kind].word,
+        leading: new Icon("px-server"),
+      })),
     );
-    if (next === null) return null;
-    if (parseServerAddress(next)) return next;
-    typed = next;
-    await alertDialog("That is no address of a file server.", { parent });
+  });
+  try {
+    return (await dialog.result()) ? address.getValue() : null;
+  } finally {
+    stop();
   }
 }
 
@@ -140,7 +195,11 @@ export async function openFileServer(
   if (!servers || !address) return null;
   const { host } = address;
   let name = address.user || user;
-  let login: ServerLogin | null = null;
+  let login: ServerLogin | null = address.user
+    ? { user: address.user, password: "", remember: false }
+    : null;
+  let wasAsked = false;
+  let trust = "";
   try {
     for (;;)
       try {
@@ -155,10 +214,19 @@ export async function openFileServer(
         }
         return await servers.connect(writeServerAddress(address), login);
       } catch (error) {
+        if (error instanceof YoreError && error.code === UNKNOWN_SERVER) {
+          // (Said yes to already, it would be another one by now.)
+          if (trust || !(await askTrust(host, error.message, parent))) return null;
+          trust = error.message;
+          login = { ...(login ?? { user: name, password: "", remember: false }), trust };
+          continue;
+        }
         if (!isWanted(error)) throw error;
-        login = await askLogin(host, name, login !== null, parent);
-        if (!login) return null;
-        name = login.user;
+        const typed = await askLogin(host, name, wasAsked, parent);
+        if (!typed) return null;
+        wasAsked = true;
+        name = typed.user;
+        login = { ...typed, ...(trust ? { trust } : {}) };
       }
   } catch (error) {
     await alertDialog(`${said(error)}.`.replace(/([.!?])\.$/, "$1"), {

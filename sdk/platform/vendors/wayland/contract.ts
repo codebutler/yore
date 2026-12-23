@@ -204,8 +204,9 @@ export interface WaylandWindowHost {
   /** Whether the window covers its whole screen: it is then not kept in the
    *  room beside the taskbar. */
   readonly setCoversScreen: (window: WaylandWindow, on: boolean) => void;
-  /** Keeps a dialog with the window it belongs to: above it, brought forward
-   *  and hidden with it; null: with none. */
+  /** Keeps a dialog with the window it belongs to: above it, brought forward,
+   *  hidden and moved to another desktop with it, and without a taskbar button
+   *  of its own while it is not minimized by itself; null: with none. */
   readonly setOwner: (window: WaylandWindow, owner: WaylandWindow | null) => void;
   readonly setTaskButtonHidden: (window: WaylandWindow, hidden: boolean) => void;
   /** Set or withdraw a request to pulse this exact window's taskbar item. */

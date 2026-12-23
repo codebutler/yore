@@ -291,6 +291,19 @@ other dialog is the window its program made: centred over its parent, above it,
 and with the keyboard while it is modal. GTK 3 says modal only through
 `gtk_shell1`, so that much of it is served.
 
+**Windows that belong to another.** A window with a parent (`xdg_toplevel`'s
+`set_parent`), whatever program it is of, goes with that one
+(`owned-windows.ts`): out of sight while it is minimized, rolled up or on
+another desktop, and back in its own place with it; moved to another desktop,
+and brought to the front, with the whole family. Only the owner has a taskbar
+button, held down while any of its family is active; one that was minimized by
+itself has a button too, so that it can be found. A new one whose owner is out
+of sight waits with it, and the owner's button asks for attention. Who owns it
+is worked out in `clients.ts`: the nearest parent that has a window, or nobody
+where windows are each other's parents. When the owner goes, its windows go to
+the owner's own; if the user closed it, they are asked to close too, once it is
+really gone, since its program may ask about unsaved work first.
+
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a
 backdrop holds (Quick Look): there is no desktop in an app's window to cover,

@@ -147,7 +147,13 @@ interface Toplevel extends WaylandReframeRecord<WaylandWindow> {
   appId: string;
   /** The desktop's id for the app it is of, once it has a window. */
   app?: string;
+  /** The window it said it belongs to; 0: to none. `ownerOf` is the one that
+   *  is there. */
   parent: number;
+  /** The window it was made to belong to. */
+  owner?: WaylandWindow | null;
+  /** It was asked to close. */
+  closing?: boolean;
   /** Its parent waits for it. */
   modal: boolean;
   /** The window it is a sheet on; 0: it is a window of its own. */
@@ -734,11 +740,36 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
-  /** A dialog goes where its window goes, and has no taskbar button. */
-  function belong(top: Toplevel) {
-    if (!top.win) return;
-    host.setOwner(top.win, toplevels.get(top.parent)?.win ?? null);
-    host.setTaskButtonHidden(top.win, top.parent !== 0);
+  /** The window `top` goes with: the nearest it belongs to that shows. None
+   *  where they belong to each other, which no window may be lost for. */
+  function ownerOf(top: Toplevel): Toplevel | null {
+    let owner: Toplevel | null = null;
+    const seen = new Set<Toplevel>();
+    for (let at = toplevels.get(top.parent); at && !seen.has(at); at = toplevels.get(at.parent)) {
+      if (at === top) return null;
+      seen.add(at);
+      if (at.win) owner ??= at;
+    }
+    return owner;
+  }
+
+  /** Dialogs and palettes go where their window goes, and have no taskbar
+   *  button. */
+  function belong() {
+    const changed = [...toplevels.values()].flatMap((top) => {
+      const owner = ownerOf(top)?.win ?? null;
+      return top.win && !top.sheetOn && owner !== (top.owner ?? null) ? [{ top, owner }] : [];
+    });
+    // Those that belong to none first: one may own what owned it.
+    changed.sort((a, b) => Number(a.owner !== null) - Number(b.owner !== null));
+    for (const { top, owner } of changed) {
+      if (!top.win) continue;
+      top.owner = owner;
+      host.setOwner(top.win, owner);
+      if (owner) continue;
+      const label = top.title.trim() || options.identify(top.appId, top.pid).label;
+      host.setTaskButtonHidden(top.win, hideFromTaskbar(label));
+    }
   }
 
   /** What is over a window's own content: the last sheet on it, or it. */
@@ -785,6 +816,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.stop();
     top.stop = () => {};
     top.win = null;
+    top.owner = null;
     top.surface = null;
     top.bound = false;
     top.mounting = false;
@@ -833,7 +865,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       title: title || identity.label,
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
-      hideFromTaskbar: hideFromTaskbar(title || identity.label) || top.parent !== 0,
+      hideFromTaskbar: hideFromTaskbar(title || identity.label) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
       ...(sheet ? { sheet } : {}),
     });
@@ -850,10 +882,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.surface = surface;
     win.setContentSizeLimits(top.limits);
     if (top.reach) win.setInputMargins(top.reach);
-    const parent = toplevels.get(top.parent)?.win;
-    if (parent && !sheet) belong(top);
-    for (const child of toplevels.values())
-      if (child.parent === top.id && !child.sheetOn) belong(child);
+    const parent = ownerOf(top)?.win;
+    belong();
     if (parent && !sheet) {
       const over = parent.frame();
       const own = win.frame();
@@ -871,6 +901,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       return true;
     });
     host.setCloseAction(win, () => {
+      top.closing = true;
       server.close(top.id);
     });
     const active = (on: boolean) => {
@@ -958,6 +989,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       (start && !parent && start.at > lastInput)
     )
       win.activate();
+    else if (parent && !sheet && !host.isPresented(parent)) {
+      // It is out of sight with its window: that one's button says so.
+      let lead = top;
+      for (let owner = ownerOf(lead); owner; owner = ownerOf(lead)) lead = owner;
+      if (lead.win) host.setAttention(lead.win, true);
+    }
     for (const event of top.asked.splice(0)) handle(event);
     tellState(top);
   }
@@ -1380,7 +1417,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "parent":
         top.parent = event.parent;
-        if (!top.sheetOn) belong(top);
+        belong();
         return;
       case "modal":
         // How it is shown is settled as it appears.
@@ -1481,12 +1518,16 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     top.destroying = true;
     clearTimeout(top.settle);
     top.stop();
-    // Its dialogs are their program's to close: they are its own window's now.
+    // What belonged to it is its own window's now. Where the user closed it,
+    // that is asked to close too: its program may still say no.
     for (const child of toplevels.values())
       if (child.parent === id) {
         child.parent = toplevels.has(top.parent) ? top.parent : 0;
-        belong(child);
+        if (!top.closing || child.closing) continue;
+        child.closing = true;
+        server.close(child.id);
       }
+    belong();
     if (!top.win) return;
     const under = toplevels.get(top.sheetOn);
     const hadKeys = [top, under].some((each) => each?.win && host.frameState(each.win).active);
@@ -1614,7 +1655,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
                 pid: top.pid,
                 label: options.identify(top.appId, top.pid).label || top.title || "A program",
                 own: isYores(top),
-                child: top.parent !== 0,
+                child: ownerOf(top) !== null,
               },
             ]
           : [],

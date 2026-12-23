@@ -40,6 +40,7 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
+import { goesWith, ownersOf } from "./owned-windows.ts";
 import { addHistoryCommand } from "./history-command.ts";
 import { bindProgramHistory } from "./program-history.ts";
 import {
@@ -396,7 +397,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   /** Minimize every currently visible desktop window for the Show Desktop verb. */
   function minimizeAllWindows(): void {
     for (const win of windowSystem.windows().filter((win) => win.lifecycle === "mounted")) {
-      if (!frameSystem(win).frameState().minimized) minimizeWindow(win);
+      if (!goesWith(win) && !frameSystem(win).frameState().minimized) minimizeWindow(win);
+    }
+  }
+
+  /** Brings back what `win` goes with, where that is out of sight: it cannot
+   *  be shown without. */
+  function showOwners(win: Window): void {
+    for (const owner of [...ownersOf(win)].reverse()) {
+      const { minimized, collapsed } = frameSystem(owner).frameState();
+      if (collapsed) setWindowCollapsed(owner, false);
+      if (minimized) restoreWindow(owner);
     }
   }
 
@@ -409,6 +420,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
             .find((candidate) => minimizeId(candidate) === value)
         : value;
     if (!win || animating(win)) return;
+    showOwners(win);
     busEmit(TOPIC_WINDOW_RESTORED, win);
     {
       const host = effects();
@@ -674,6 +686,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     minimizeWindow,
     minimizeAllWindows,
     restoreWindow,
+    showOwners,
     setWindowCollapsed,
     toggleMaximize,
     maximizeWindow,

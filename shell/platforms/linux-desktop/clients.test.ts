@@ -43,6 +43,10 @@ function rig() {
   /** The windows the desktop resizes by hand, or on their way to a size. */
   const resizing = new Set<string>();
   const morphing = new Set<string>();
+  /** The windows that are out of sight. */
+  const away = new Set<string>();
+  /** What the desktop's own close does to each. */
+  const closing = new Map<string, (() => void) | null>();
   /** Each window's body, and who hears of it. */
   const bodies = new Map<
     string,
@@ -193,13 +197,15 @@ function rig() {
             resolve(makeWindow(instanceKey));
           });
         }),
-      isPresented: () => true,
+      isPresented: (window) => !away.has(name(window)),
+      setAttention: (window, on) => calls.push(`${name(window)} ${on ? "asks" : "is quiet"}`),
       isFrontmostAt: (_window, x, y) => x < 100 && y < 120,
       isResizing: (window) => resizing.has(name(window)),
       isMorphing: (window) => morphing.has(name(window)),
       onPresentationChange: () => nothing,
-      setCloseAction: nothing,
-      setTaskButtonHidden: nothing,
+      setCloseAction: (window, action) => void closing.set(name(window), action),
+      setTaskButtonHidden: (window, hidden) =>
+        calls.push(`${name(window)} ${hidden ? "without" : "with"} a button`),
       setCoversScreen: nothing,
       setOwner: (window, owner) =>
         calls.push(`${name(window)} belongs to ${owner ? name(owner) : "none"}`),
@@ -369,6 +375,8 @@ function rig() {
     },
     resizing,
     morphing,
+    away,
+    closing,
     held,
     framed,
     step,
@@ -469,9 +477,95 @@ test("a dialog has the keyboard when its window had it, and only then", async ()
   say({ type: "destroyed", id: 1 });
   expect(calls).toEqual([
     "wayland-2 belongs to none",
+    "wayland-2 with a button",
     "wayland-3 belongs to none",
+    "wayland-3 with a button",
     "close wayland-1",
   ]);
+});
+
+/** Window `id` belongs to `parent`. */
+const child = (id: number, parent: number) => ({ type: "parent", id, parent }) as const;
+
+test("windows that belong to each other are ordinary ones, until that ends", async () => {
+  const { calls, say, appear, make, clients } = rig();
+  for (const id of [1, 2, 3]) appear(id, id);
+  await make();
+  say(child(2, 1), child(3, 2));
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1", "wayland-3 belongs to wayland-2"]);
+  calls.length = 0;
+  say(child(1, 3));
+  expect([...calls].sort()).toEqual(
+    [2, 3].flatMap((id) => [
+      `wayland-${String(id)} belongs to none`,
+      `wayland-${String(id)} with a button`,
+    ]),
+  );
+  expect(clients.windows().map((each) => each.child)).toEqual([false, false, false]);
+  calls.length = 0;
+  say(child(1, 1));
+  // One that belongs to itself holds up nobody else.
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1", "wayland-3 belongs to wayland-2"]);
+  expect(clients.windows().map((each) => each.child)).toEqual([false, true, true]);
+});
+
+test("a window goes with the nearest one there is", async () => {
+  const { calls, say, appear, draw, make } = rig();
+  appear(1);
+  await make();
+  // Window 2 has nothing to show yet; window 9 is not known.
+  say({ type: "created", id: 2, client: 1, pid: 1 }, child(2, 1));
+  say({ type: "created", id: 3, client: 1, pid: 1 }, child(3, 2));
+  say({ type: "created", id: 4, client: 1, pid: 1 }, child(4, 9));
+  for (const id of [3, 4]) draw(id, 50, 50);
+  await make();
+  expect(calls).toEqual(["wayland-3 belongs to wayland-1"]);
+  calls.length = 0;
+  draw(2, 50, 50);
+  await make();
+  expect(calls).toEqual(["wayland-2 belongs to wayland-1", "wayland-3 belongs to wayland-2"]);
+  calls.length = 0;
+  // Gone by itself, it leaves what it had to its own window.
+  say({ type: "destroyed", id: 2 });
+  expect(calls).toEqual(["wayland-3 belongs to wayland-1", "close wayland-2"]);
+  calls.length = 0;
+  say({ type: "destroyed", id: 1 });
+  expect(calls).toEqual([
+    "wayland-3 belongs to none",
+    "wayland-3 with a button",
+    "close wayland-1",
+  ]);
+});
+
+test("a window the user closes takes what belongs to it along, once it is gone", async () => {
+  const { calls, say, appear, make, closing } = rig();
+  for (const id of [1, 2, 3]) appear(id);
+  await make();
+  say(child(2, 1), child(3, 2));
+  calls.length = 0;
+  closing.get("wayland-1")?.();
+  // It may still ask whether to save.
+  expect(calls).toEqual(["asked 1 to close"]);
+  say({ type: "destroyed", id: 1 });
+  expect(calls.filter((call) => call.startsWith("asked"))).toEqual([
+    "asked 1 to close",
+    "asked 2 to close",
+  ]);
+  say({ type: "destroyed", id: 2 });
+  expect(calls.filter((call) => call.startsWith("asked")).at(-1)).toBe("asked 3 to close");
+});
+
+test("a dialog that comes while its window is out of sight has that one's button ask", async () => {
+  const { calls, say, appear, draw, make, away } = rig();
+  for (const id of [1, 2]) appear(id);
+  await make();
+  say(child(2, 1));
+  calls.length = 0;
+  away.add("wayland-1").add("wayland-2");
+  say({ type: "created", id: 3, client: 1, pid: 1 }, child(3, 2));
+  draw(3, 50, 50);
+  await make();
+  expect(calls).toEqual(["wayland-3 belongs to wayland-2", "wayland-1 asks"]);
 });
 
 test("a Yore app's sheet hangs from its window, which has the keyboard back when it goes", async () => {

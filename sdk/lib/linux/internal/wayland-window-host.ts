@@ -5,6 +5,7 @@ import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/tool
 import {
   closeWindow,
   minimizeWindow,
+  showOwners,
   maximizeWindow,
   unmaximizeWindow,
   requestAttention,
@@ -23,6 +24,8 @@ import {
   closeWindowPresentation,
   hasWindowPresentation,
 } from "../../../system/windows/internal/window-presentation-state.ts";
+import { windowDesktop } from "../../../system/desktops.ts";
+import { follow } from "../../../system/windows/internal/owned-windows.ts";
 import { windowDeparture } from "../../../system/windows/internal/window-departures.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -257,7 +260,10 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
       return { left, top, width, height };
     },
     setFrame: (geometry) => void appWindow.setGeometry(geometry),
-    activate: () => void appWindow.activate(),
+    activate: () => {
+      showOwners(appWindow);
+      appWindow.activate();
+    },
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
     setBacked: (on) => void appWindow.background(on ? windowColor() : null),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
@@ -488,7 +494,11 @@ export const waylandWindowHost: WaylandWindowHost = {
     windowAnimationState(windowOf(frame)).coversScreen = on;
   },
   setOwner: (frame, owner) => {
-    windowOf(frame).owner(owner ? windowOf(owner) : null);
+    const over = owner ? windowOf(owner) : null;
+    // It stays on the desktop its last owner took it to.
+    windowDesktop(windowOf(frame));
+    windowOf(frame).owner(over);
+    follow(windowOf(frame), over);
   },
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });

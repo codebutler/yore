@@ -9,6 +9,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { hiddenWithOwner } from "../../sdk/system/windows/internal/owned-windows.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -22,7 +23,7 @@ function isDesktopWidget(win: Window) {
 
 function isVisible(win: Window) {
   const state = windowSystem(win).frameState();
-  return !state.minimized && !state.closed && !isDesktopWidget(win);
+  return !state.minimized && !state.closed && !hiddenWithOwner(win) && !isDesktopWidget(win);
 }
 
 export function createShowDesktop({

@@ -12,7 +12,9 @@ import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";
 
 export function create(context: AppFactoryContext) {
-  return toolkitApp(
+  /** A link opened the window: it does not turn the camera on. */
+  let linked = false;
+  const app = toolkitApp(
     context,
     {
       app: "cam",
@@ -46,6 +48,7 @@ export function create(context: AppFactoryContext) {
         onDetail: (v) => {
           driver.setDetail(v);
         },
+        onStart: () => driver.start(),
       });
       driver = createCamDriver(view.output, {
         onStatus: (m) => {
@@ -57,12 +60,19 @@ export function create(context: AppFactoryContext) {
         onOverlay: (m) => {
           view.setOverlay(m);
         },
+        onOffer: (on) => {
+          view.setOffer(on);
+        },
       });
 
       return { driver: () => driver };
     },
     {
-      onShow: (inst) => inst.driver().start(),
+      onShow: (inst) => {
+        if (!linked) return inst.driver().start();
+        inst.driver().offer();
+        return undefined;
+      },
       onHide: (inst) => {
         inst.driver().stop();
       },
@@ -71,4 +81,17 @@ export function create(context: AppFactoryContext) {
       },
     },
   );
+  return {
+    ...app,
+    // A link can come from anybody, and a browser that allowed the camera once
+    // does not ask again: the camera waits for a click.
+    async openUrl(): Promise<void> {
+      linked = true;
+      try {
+        await app.show();
+      } finally {
+        linked = false;
+      }
+    },
+  };
 }

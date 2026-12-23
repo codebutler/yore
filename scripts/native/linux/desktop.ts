@@ -164,6 +164,7 @@ import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
 import { provideStartMenuItems } from "../../../shell/taskbar/start-menu.ts";
 import { createDesktopSession } from "../desktop-composition.ts";
 import { nativeFaultHost } from "../faults.ts";
+import { watchEnding, type DesktopEnd } from "./ending.ts";
 
 export interface LinuxDesktopOptions {
   readonly platform: PackagedAppPlatform;
@@ -178,16 +179,6 @@ export interface LinuxDesktopOptions {
   /** That window's size. */
   readonly size: { readonly width: number; readonly height: number };
 }
-
-/** The login must come back whatever happens: a desktop that does not finish
- *  ending says where it stopped, and ends. */
-function watchEnding(where: () => string): void {
-  setTimeout(() => {
-    console.error(`[linux-desktop] did not end: ${where()}`);
-    process.exit(0);
-  }, ENDING_MS).unref();
-}
-const ENDING_MS = 5000;
 
 /** Tells the user's services which display is theirs (a portal, a program the
  *  bus starts), and that the graphical session has begun. */
@@ -261,7 +252,7 @@ function userName(): string {
 }
 
 /** Runs the session; how it ended. */
-export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<SessionAction> {
+export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<DesktopEnd> {
   const { platform, folders } = options;
   makeUserFolders(folders);
   const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
@@ -269,7 +260,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
   const push = (release: () => void | Promise<void>) => {
     cleanups.push(release);
   };
-  let ended: SessionAction = "logoff";
+  let ended: DesktopEnd = "logoff";
+  /** It ends because it was told to. */
+  let told = false;
   let ending = "leaving the loop";
   try {
     const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
@@ -416,7 +409,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           if (action === "reset")
             return Promise.reject(new Error("The home folder is yours: there is nothing to reset"));
           ended = action;
-          if (!end.signal.aborted) watchEnding(() => ending);
+          told = true;
+          if (!end.signal.aborted) watchEnding(action, () => ending);
           end.abort();
           return Promise.resolve();
         };
@@ -895,6 +889,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           throw error;
         }
       },
+    }).catch((error: unknown) => {
+      // What went wrong on its way out does not change how it ends: yore-session
+      // takes a failure for a crash, and would start it again after a log off.
+      if (!told) throw error;
+      console.error("[linux-desktop] the session did not end cleanly:", error);
     });
     return ended;
   } finally {

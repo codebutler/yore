@@ -10,9 +10,7 @@ import { xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { withBunPackagedPlatform } from "../scriptc/standalone/bun-launcher.ts";
 import { nativeSystemWorkerFactories } from "../system-worker-factories.ts";
 import { runLinuxDesktop } from "./desktop.ts";
-
-/** Exit status of a desktop that asks to be started again (yore-session). */
-export const RESTART_STATUS = 75;
+import { END_STATUS, type DesktopEnd } from "./ending.ts";
 
 /** `--size 1280x800`: the nested window's. */
 function windowSize(args: readonly string[]): { width: number; height: number } {
@@ -30,7 +28,7 @@ export async function runLinuxDesktopProcess() {
   if (typeof resources !== "string") throw new Error("The resource root is not set");
   // With no session around it, the desktop takes the display itself.
   const nested = process.env["WAYLAND_DISPLAY"] ?? process.env["DISPLAY"];
-  let ended = "logoff";
+  let ended: DesktopEnd = "logoff";
   await withBunPackagedPlatform(
     {
       library: join(lib, "libyore-skia.so"),
@@ -64,5 +62,5 @@ export async function runLinuxDesktopProcess() {
       });
     },
   );
-  process.exit(ended === "restart" ? RESTART_STATUS : (process.exitCode ?? 0));
+  process.exit(END_STATUS[ended] || (process.exitCode ?? 0));
 }

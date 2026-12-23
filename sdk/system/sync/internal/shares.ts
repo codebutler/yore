@@ -2,8 +2,6 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
-import { YoreError } from "../../../std/errors.ts";
-import { folderPolicyForPath } from "../../files/policy.ts";
 import {
   generateKeypair,
   loadOrCreate,
@@ -11,7 +9,7 @@ import {
 } from "../../identity/internal/keys.ts";
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
-import { defaultSyncRoot } from "./folders.ts";
+import { defaultSyncRoot, syncRoot } from "./folders.ts";
 import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
@@ -53,10 +51,7 @@ export async function createShare(opts: {
 }): Promise<ShareRecord> {
   const id = await loadOrCreate();
   const name = (opts.name || "Sync").trim() || "Sync";
-  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
-  if (!folderPolicyForPath(localRoot).sync) {
-    throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
-  }
+  const localRoot = syncRoot(opts.localRoot || `${defaultSyncRoot()}/${name}`);
   await ensureLocalRoot(localRoot, name);
   const writePair = generateKeypair();
   const writeKey = bytesToHex(writePair.nostrPrivKey);
@@ -117,10 +112,7 @@ export async function joinShare(opts: {
     }
   }
   const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
-  const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
-  if (!folderPolicyForPath(localRoot).sync) {
-    throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
-  }
+  const localRoot = syncRoot(opts.localRoot || `${defaultSyncRoot()}/${name}`);
   await ensureLocalRoot(localRoot, name);
   const rec: ShareRecord = {
     id: newShareId(),

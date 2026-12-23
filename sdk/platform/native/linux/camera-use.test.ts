@@ -80,6 +80,7 @@ function follow(
     (pid) => (pid === 7 ? "Meeting" : null),
     {
       lookMs: 5,
+      unreadMs: 400,
       shownMs,
       againMs: 20,
       nodeOf: async (path) => {
@@ -138,11 +139,24 @@ test("those that PipeWire has the camera open for are named, and it is not", asy
   // Nothing is opened for another.
   readers = [{ pid: 7 }, { pid: 8 }, { app: "org.example.Studio" }];
   await says("Meeting", "cheese", "Studio");
-  // Open for a moment longer than anybody looks.
+  readers = [{ pid: 7 }, null];
+  await says("Meeting", "A program");
+  // Open for a moment longer than anybody looks, and then for somebody.
   readers = [];
   await says();
+  await says("A program");
+  readers = [{ pid: 8 }];
+  await says("cheese");
   readers = null;
   await says("pipewire");
+});
+
+test("of two that have a camera open for others, one was not asked", async () => {
+  runs(5, "pipewire", video());
+  runs(6, "pipewire", video());
+  runs(8, "cheese", null);
+  follow(0, (pid) => (pid === 8 ? null : [{ pid: 8 }]));
+  await says("cheese", "A program");
 });
 
 test("one that is not found is still said to be there, beside one that is", async () => {

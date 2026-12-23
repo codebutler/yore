@@ -1,22 +1,25 @@
 // Who reads a camera that PipeWire has open: `pw-dump` says which streams are
-// linked to it, and whose they are.
+// linked to it, and whose they are. None that is linked is left out: one that
+// cannot be told is a reader nobody knows.
 import { execFile } from "node:child_process";
 import { readlink, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { isRecord } from "../../../std/record.ts";
 
-/** A process, or an app the portal let in, which speaks for it. */
-export type CameraReader = { readonly pid: number } | { readonly app: string };
+/** A process, or an app the portal let in, which speaks for it; null for one
+ *  that cannot be told. */
+export type CameraReader = { readonly pid: number } | { readonly app: string } | null;
 
-/** The programs of PipeWire that open a camera for others. */
-const SERVERS = new Set(["pipewire", "wireplumber"]);
+/** What opens a camera for others. */
+const SERVER = "pipewire";
 const DUMP_LIMIT_MS = 3000;
 const DUMP_BYTES = 32 * 1024 * 1024;
 const PORTAL_APP = "pipewire.access.portal.app_id";
 
 /** The readers of the cameras in what `pw-dump` says. A shared screen is no
- *  camera: no device is behind it. */
-export function cameraReaders(dump: unknown): readonly CameraReader[] {
+ *  camera: no device is behind it. `portal` is the portal's process, or 0:
+ *  only it may say whom it reads for. */
+export function cameraReaders(dump: unknown, portal: number): readonly CameraReader[] {
   interface Part {
     readonly info: Readonly<Record<string, unknown>>;
     readonly props: Readonly<Record<string, unknown>>;
@@ -42,8 +45,9 @@ export function cameraReaders(dump: unknown): readonly CameraReader[] {
     const app = client[PORTAL_APP];
     // By the kernel, and not by what it says of itself.
     const pid = Number(client["pipewire.sec.pid"]);
-    if (typeof app === "string" && app) readers.set(app, { app });
-    else if (pid > 0) readers.set(String(pid), { pid });
+    if (!(pid > 0)) readers.set("", null);
+    else if (pid === portal && typeof app === "string" && app) readers.set(app, { app });
+    else readers.set(String(pid), { pid });
   }
   return [...readers.values()];
 }
@@ -54,7 +58,7 @@ async function isServer(pid: number): Promise<boolean> {
   try {
     const link = `/proc/${String(pid)}/exe`;
     // One that was updated while it runs is "deleted".
-    if (!SERVERS.has(basename(await readlink(link)).replace(/ \(deleted\)$/, ""))) return false;
+    if (basename(await readlink(link)).replace(/ \(deleted\)$/, "") !== SERVER) return false;
     const { uid, mode } = await stat(link);
     return uid === 0 && (mode & 0o022) === 0;
   } catch {
@@ -81,11 +85,15 @@ const dump = (): Promise<unknown> =>
 
 let isTold = false;
 /** Whom process `pid` reads a camera for: null when it is not PipeWire, or
- *  that does not say. */
-export async function pipeWireReaders(pid: number): Promise<readonly CameraReader[] | null> {
+ *  that does not say. `portalPid` finds the portal's process. */
+export async function pipeWireReaders(
+  pid: number,
+  portalPid: () => Promise<number> = () => Promise.resolve(0),
+): Promise<readonly CameraReader[] | null> {
   if (!(await isServer(pid))) return null;
   try {
-    return cameraReaders(await dump());
+    const [said, portal] = await Promise.all([dump(), portalPid().catch(() => 0)]);
+    return cameraReaders(said, portal);
   } catch (error) {
     if (!isTold) console.warn("[camera] PipeWire does not say who reads it:", String(error));
     isTold = true;

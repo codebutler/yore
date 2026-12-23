@@ -2,7 +2,11 @@
 // programs' notifications and tray icons, and shows the network, Bluetooth and
 // battery in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
-import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
+import {
+  DESKTOP_BUS,
+  DESKTOP_PATH,
+  senderPid,
+} from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import {
@@ -31,6 +35,7 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
+import { pipeWireReaders } from "../../../sdk/platform/native/linux/camera-graph.ts";
 import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
@@ -384,7 +389,13 @@ export function startBusServices(options: BusServicesOptions): BusServices {
           watchers.set(programs);
         },
         (pid) => options.programOf(pid),
-        { nameOf: (app) => options.nameOf(app) },
+        {
+          nameOf: (app) => options.nameOf(app),
+          readers: (pid) =>
+            pipeWireReaders(pid, async () =>
+              senderPid(await session, "org.freedesktop.portal.Desktop"),
+            ),
+        },
       ),
     );
   } catch (error) {

@@ -373,7 +373,9 @@ program", until the camera is free. (A driver built into the kernel says
 nothing; then the openings heard without a closing count.) A short use stays
 shown for five seconds. Most programs get the picture through PipeWire, which
 has the device open for them: `pw-dump` says which they are (`camera-graph.ts`),
-by the process the kernel names, or by the app the portal let in. The microphone is said to be muted
+by the process the kernel names, or by the app the portal says it let in. A
+reader that cannot be told, and a camera PipeWire keeps open for nobody it names,
+are "A program" too. The microphone is said to be muted
 only when every one that is heard is.
 
 **The camera** in Yore's own apps (`linux/camera.ts`) is read by SDL, over

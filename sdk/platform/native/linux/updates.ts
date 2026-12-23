@@ -36,11 +36,19 @@ import {
   KEPT_FOLDER,
   YORE_PACKAGE,
 } from "./kept-packages.ts";
-import { PACMAN_ENVIRONMENT, PRINT_FORMAT, PROCEED, readChanges, wasShown } from "./pacman.ts";
+import {
+  PACMAN_ENVIRONMENT,
+  PRINT_FORMAT,
+  PROCEED,
+  readChanges,
+  signatureRefused,
+  wasShown,
+} from "./pacman.ts";
 import { openUpdatesService, UPDATES_ERROR } from "./updates-bus.ts";
 
 const DATABASE = "/var/lib/pacman";
-const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
 /** Packages come and go by the dozen: counted once they are done. */
 const SETTLE_MS = 2000;
 /** A look at the servers that takes longer has hung, or was ended. */
@@ -388,7 +396,9 @@ export function linuxUpdates(options: {
   });
   settle();
   const due = () => {
-    if (Date.now() - (found?.checked ?? 0) >= DAY_MS) void check();
+    // A release that is just being uploaded looks like a wrong signature, too.
+    const wait = signatureRefused(found?.error ?? "") ? HOUR_MS : DAY_MS;
+    if (Date.now() - (found?.checked ?? 0) >= wait) void check();
   };
   // Not while the desktop starts, and by the clock, not by the timer: the
   // computer may have slept.

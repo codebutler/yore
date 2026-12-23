@@ -297,6 +297,41 @@ test("a document from elsewhere that cannot be shown leaves this one as it was, 
   }
 });
 
+test("a tree that cannot be shown goes back though its HTML is the same", async () => {
+  const failure = new Error("host projection failed");
+  const controller = new RichEditingController(
+    () => false,
+    (value) =>
+      fixturePromise(() => {
+        if (value.root.childNodes[0]?.childNodes.length === 2) throw failure;
+        return () => {};
+      }),
+  );
+  try {
+    const opened = await controller.open("<p>mine</p>");
+    const split = structuredClone(opened.current.root);
+    const paragraph = requiredFixtureValue(split.childNodes[0], "paragraph");
+    const text = requiredFixtureValue(paragraph.childNodes[0], "text");
+    const root = {
+      ...split,
+      childNodes: [
+        { ...paragraph, childNodes: ["mi", "ne"].map((data) => ({ ...text, data })) },
+        ...split.childNodes.slice(1),
+      ],
+    };
+    const received = controller.apply({
+      session: controller.session,
+      baseRevision: opened.state.revision,
+      command: { type: "receive-tree", root, adoptEquivalentStructure: true },
+    });
+    expect(await refusal(received)).toBe(failure);
+    await controller.input({ type: "insert-text", text: "!" });
+    expect((await controller.flush()).current.source).toContain("!");
+  } finally {
+    await controller.dispose();
+  }
+});
+
 test("an edit that cannot be shown is taken back, and the ones after it go on", async () => {
   const { controller, failure } = pickyHost(["X"]);
   try {

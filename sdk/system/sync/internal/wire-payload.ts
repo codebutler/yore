@@ -51,7 +51,10 @@ function entry(value: unknown): value is SyncEntry {
     typeof value.seq === "number" &&
     (value.deleted === undefined || typeof value.deleted === "boolean") &&
     (value.deletedAt === undefined || typeof value.deletedAt === "number") &&
-    (value.blobRef === undefined || blobRef(value.blobRef))
+    (value.blobRef === undefined || blobRef(value.blobRef)) &&
+    (value.rev === undefined || (Number.isInteger(value.rev) && Number(value.rev) >= 0)) &&
+    (value.past === undefined ||
+      (Array.isArray(value.past) && value.past.every((version) => typeof version === "string")))
   );
 }
 function entries(value: unknown): value is SyncEntry[] {

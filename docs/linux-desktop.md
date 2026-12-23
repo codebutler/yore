@@ -194,14 +194,29 @@ links to Yore's own pages that the user presses, and the page's console.
   enforced on top of that, and an app never sees more of a page than the
   browser's `WebView` would show it.
 - *Kept.* Surf's cookies and site data are in its folder of the apps' data
-  (`Web`), its cache in `~/.cache/yore/surf/web`. A WebView keeps nothing.
+  (`Web`), its cache in `~/.cache/yore/surf/web`. What a WebView keeps is its
+  own and goes with it.
+- *A WebView's content stays.* No link, form, script, refresh or frame in it
+  takes it elsewhere, only its app does (`on_policy` in `web.c`). WebKit does
+  not say whether a page or a frame in it is about to go, so an address that the
+  content goes to by itself is asked for, and its answer never shown.
 - *YoreNet's sites.* `yore://` and the system's pages are schemes the app
   answers (`addresses.ts`); a site is its key, so its storage stays its own
   under any name. A page of the web gets nothing of a site and leads to one only
   by a link the user presses: anything else would tell the site who visits that
-  page. Surf runs YoreNet's web service itself, as it browses. It serves the
-  user's own site only while it is open, and not the scripts in it: `yore-netd`
-  should do both.
+  page. Surf browses YoreNet itself and serves nobody: it cannot run the scripts
+  in the user's pages, and a page that cannot be made is answered with an error,
+  never with its source. The user's own site opens in Surf, except its scripted
+  pages, which say so.
+- *This computer's files.* Only a page the user opened as a file gets any: those
+  in its folder and below, and elsewhere what pages are made of (`mayReadFile`),
+  but nothing hidden. A page it leads to has the rights of the first.
+- *Left to WebKit's sandbox.* The app holds a request against where it or the
+  user sent the page (`refused` in `addresses.ts`), not against what the page's
+  process says. A process that a page has taken over still knows three things
+  nobody else does: it could say that the user pressed a link to a site, a
+  site's could pass for another site's, and a local page's gets the files above
+  without the page having named them.
 - *Size.* `wpewebkit` is about 155 MB and a dependency of the one package.
   Sound and video in pages need `gst-plugins-good` and `gst-libav`.
 
@@ -277,8 +292,11 @@ bundle, for stock Bun.
 with no screen, in a headless Weston (`scripts/e2e/linux-desktop.ts`), and holds
 that the two frames are the same to the pixel, that a killed app takes nothing
 with it, that what is typed is in the real file, and that no partial frame
-differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
-demand.
+differs from a whole one. Before that it holds web pages to their rules in the
+real WebKit (`scripts/e2e/linux-web.ts`): pages that try to reach a site or a
+file, a page process that has been taken over (`linux-web-liar.c`), WebViews,
+downloads, a page that talks without end. It names each rule that is gone.
+`.github/workflows/linux-desktop.yml` runs it on demand.
 
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
@@ -291,8 +309,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
 - In web pages: drag and drop, rich clipboard, notifications, and going on past
   a doubtful certificate. The desktop's own process has no web engine, so Quick
-  Look from a desktop icon says so. `yore-netd` does not serve the user's site,
-  and Surf shows a scripted page of it as its source.
+  Look from a desktop icon says so.
+- Nobody serves the user's site from Linux: `yore-netd` should, with the scripts
+  in it.
 - `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
 - A panel torn out of a docked group misses the edge it had hidden.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not

@@ -5,6 +5,7 @@
 // thread — and handed to the worker as a scaled bitmap.
 
 import { createModuleWorker } from "./make-worker.ts";
+import { MOVIE_HEAD_BYTES, movieContainer } from "./movie-container.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import type { ThumbnailEngine, ThumbnailSource } from "./thumbnails.ts";
 import type { ThumbnailWorkerRequest, WorkerThumbnailSource } from "./browser-thumbnail-worker.ts";
@@ -91,10 +92,12 @@ function once(target: HTMLVideoElement, event: string): Promise<void> {
 
 /** One frame of a movie, a little way in (past a black lead-in), scaled to
  *  at most twice `size` on its long side. Null when it has no picture (a
- *  sound-only file, or a format the browser does not play); throws when
- *  it failed to decode this time. */
+ *  sound-only file, a playlist, or a format the browser does not play);
+ *  throws when it failed to decode this time. */
 async function movieFrame(bytes: Blob, size: number): Promise<ImageBitmap | null> {
-  const url = URL.createObjectURL(bytes);
+  const type = movieContainer(new Uint8Array(await bytes.slice(0, MOVIE_HEAD_BYTES).arrayBuffer()));
+  if (!type) return null;
+  const url = URL.createObjectURL(bytes.slice(0, bytes.size, type));
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;

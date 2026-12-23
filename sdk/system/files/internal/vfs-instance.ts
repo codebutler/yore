@@ -57,7 +57,6 @@ import {
   type PieceSource,
   type PieceWriter,
 } from "./piece-writer.ts";
-import { mimeForName } from "./mime.ts";
 import { beginCopy } from "./unfinished-copies.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {

@@ -12,7 +12,7 @@ import type { Dispose } from "../../std/signal.ts";
 import { isWebAddress } from "../../platform/web-address.ts";
 import type { NamedPaintStates, PaintState } from "../../platform/renderer/paint-contract.ts";
 import type { ContentState, GlyphState, WebViewSandbox } from "../../platform/renderer/types.ts";
-import { beginsHeld, heldPage, mentionsWebContent } from "./web-page.ts";
+import { beginsHeld, heldPage, mentionsWebContent, withoutLinks } from "./web-page.ts";
 
 /** Whether one program may use the network. Asked about when it first needs it. */
 export class WebAccess {
@@ -137,6 +137,11 @@ export const WEB_PAINT = [
 /** A picture that shows nothing. */
 const NO_PICTURE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
+/** What a view shows in place of a page by its address, after a no. */
+export const REFUSED_PAGE =
+  '<body style="margin: 12px; font: 14px sans-serif; color: rgb(var(--c-fg))">' +
+  "This page is not shown, because the program may not use the network.</body>";
+
 /** A page as it is shown before the program may use the network. Its scripts
  *  could go anywhere, so a page that runs some waits for the answer, as one that
  *  names something on the web does; null: nothing to show meanwhile. */
@@ -145,11 +150,15 @@ export function pageBeforeAccess(
   html: string,
   sandbox: WebViewSandbox | undefined,
 ): { readonly html: string | null; readonly waits: boolean } {
+  // The desktop hears of a link in a page that has its own origin or a script
+  // of the desktop's in it; in any other the link would be followed.
+  const heard = !sandbox || sandbox.scripts === true || sandbox.sameOrigin === true;
+  const held = heard ? heldPage(html) : withoutLinks(heldPage(html));
   // What a view holds back itself (`WebView.pictureBar`) is not asked about.
-  if (beginsHeld(html)) return { html: heldPage(html), waits: false };
+  if (beginsHeld(html)) return { html: held, waits: false };
   const runsScripts = sandbox === undefined || sandbox.scripts === true;
   const waits = runsScripts || mentionsWebContent(html);
-  return { html: waits && access.granted === null ? null : heldPage(html), waits };
+  return { html: waits && access.granted === null ? null : held, waits };
 }
 
 function heldGlyph(glyph: GlyphState): GlyphState {
@@ -175,13 +184,21 @@ export function heldContent(
   };
   if (changes.imageSource && isWebAddress(changes.imageSource)) hold({ imageSource: undefined });
   if (changes.mediaSource && isWebAddress(changes.mediaSource)) hold({ mediaSource: undefined });
-  if (changes.webSource && isWebAddress(changes.webSource)) hold({ webSource: undefined });
+  // A page by its address waits wherever it is, also one that is all in its
+  // address or comes with Yore: what it does there cannot be held back.
+  if (changes.webSource !== undefined)
+    hold({
+      webSource: undefined,
+      ...(access.granted === false ? { webDocument: REFUSED_PAGE, webDesktopChrome: true } : {}),
+    });
   if (changes.glyph) {
     const glyph = heldGlyph(changes.glyph);
     if (glyph !== changes.glyph) hold({ glyph });
   }
-  if (changes.webDocument !== undefined) {
-    const page = pageBeforeAccess(access, changes.webDocument, whole.webSandbox);
+  // What a page may do decides how it is held, so another sandbox is another page.
+  const html = changes.webDocument ?? ("webSandbox" in changes ? whole.webDocument : undefined);
+  if (html !== undefined) {
+    const page = pageBeforeAccess(access, html, whole.webSandbox);
     held = { ...(held ?? changes), webDocument: page.html ?? undefined };
     waits ||= page.waits;
   }

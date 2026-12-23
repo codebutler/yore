@@ -24,7 +24,7 @@ const ASKS_FOR_MORE =
   /(<link rel="stylesheet" href="[\w-][\w./-]*">)|<(?:link|meta|base|iframe|frame|frameset|fencedframe|object|embed)(?=[\s/>])/gi;
 
 /** What a held page begins with, after its doctype. */
-const POLICY = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}">`;
+const POLICY = `<meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; default-src data: blob: 'unsafe-inline' ${FILES.join(" ")}">`;
 
 /** Whether a page begins as `heldPage` makes one. Anybody can write one that
  *  does: it says that nothing in it is to be loaded, not that nothing would be. */
@@ -49,4 +49,10 @@ export function heldPage(html: string): string {
       .slice(doctype.length)
       .replace(ASKS_FOR_MORE, (_tag, ours: string | undefined) => ours ?? "<wbr")
   );
+}
+
+/** The page with its links as plain text. No policy keeps a page from being
+ *  left by a link that nobody hears of. */
+export function withoutLinks(html: string): string {
+  return html.replace(/<(\/?)a(?=[\s/>])/gi, "<$1span").replace(/<area(?=[\s/>])/gi, "<wbr");
 }

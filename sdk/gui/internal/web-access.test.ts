@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { WebAccess, withWebAccess } from "./web-access.ts";
+import { REFUSED_PAGE, WebAccess, withWebAccess } from "./web-access.ts";
 import { heldPage } from "./web-page.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { Box } from "./widgets/box.ts";
@@ -96,6 +96,55 @@ test("a page with nothing from the web and no scripts is not asked about", () =>
   // Scripts can go anywhere.
   page.sandbox({ scripts: true }).document("<script>1</script>");
   expect([shown(page).content.webDocument, asked.times]).toEqual([undefined, 1]);
+});
+
+test.each([
+  "https://pages.example/",
+  "data:text/html,<p>Hello</p>",
+  "blob:https://yore.example/6f1e",
+  "file:///page.html",
+  "about:srcdoc",
+  "javascript:1",
+  "/page.html",
+  "",
+])("a page by its address waits, wherever it is: %p", async (address) => {
+  const { make, asked, answer } = program();
+  const page = make(() => new WebView().source(address));
+  recordingEnvironment().environment.mount(page);
+  const sent = () => {
+    const { webSource, webDocument } = shown(page).content;
+    return [webSource, webDocument];
+  };
+  expect([sent(), asked.times]).toEqual([[undefined, undefined], 1]);
+  await answer("no");
+  expect([sent(), page.getSource()]).toEqual([[undefined, REFUSED_PAGE], address]);
+  page.source(null);
+  expect(sent()).toEqual([undefined, undefined]);
+  page.source(address);
+  expect(sent()).toEqual([undefined, REFUSED_PAGE]);
+  await answer("yes");
+  expect(sent()).toEqual([address, undefined]);
+});
+
+test("a page that is shown while its program may not use the network leads nowhere", async () => {
+  const { make, answer } = program();
+  const html =
+    '<a href="x">one</a><AREA\nhref="x"><svg><a xlink:href="x">two</a></svg>' +
+    '<form action="x"></form><iframe srcdoc="<a href=x>"></iframe>' +
+    '<meta http-equiv="refresh" content="0;x"><abbr>three</abbr>';
+  const page = make(() => new WebView().sandbox({ sameOrigin: true }).document(html));
+  recordingEnvironment().environment.mount(page);
+  await answer("no");
+  const sent = () => shown(page).content.webDocument ?? "";
+  // The desktop hears of these links.
+  expect(sent()).toContain('<a href="x">one</a>');
+  expect(sent()).toContain("form-action 'none'");
+  expect(sent()).not.toMatch(/<(?:iframe|meta http-equiv="refresh)/);
+  // Of these it does not.
+  page.sandbox({ forms: true });
+  expect(sent()).toContain('<span href="x">one</span>');
+  expect(sent()).not.toMatch(/<(?:a|area)[\s>]/i);
+  expect(sent()).toContain("<abbr>three</abbr>");
 });
 
 test("a page of the user's own program is shown whole, with nothing asked", async () => {

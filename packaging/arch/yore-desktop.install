@@ -1,0 +1,8 @@
+# What somebody has to know before they need it.
+post_install() {
+  cat <<'TEXT'
+If logging in or unlocking the screen fails after an update of oo7:
+  Press Ctrl+Alt+F3, log in there, and take the two lines with pam_oo7.so out
+  of /etc/pam.d/yore-login (the login screen) or /etc/pam.d/yore (the lock).
+TEXT
+}

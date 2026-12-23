@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createNativeStorage } from "../native/storage.ts";
 
 const SIZE = { width: 1280, height: 800 };
 const args = process.argv.slice(2);
@@ -231,7 +232,18 @@ async function finish(): Promise<void> {
     hold("the desktop ends when told to", false, String(child.exitCode ?? child.signalCode));
 }
 
+/** The welcome windows of a first login open when the computer gets to them,
+ *  over what is looked at. */
+function skipWelcome(): void {
+  const profile = join(home, ".local/share/yore/apps/Profiles/desktop");
+  mkdirSync(profile, { recursive: true });
+  const storage = createNativeStorage(profile);
+  storage.local.set("yore.welcome.disabled", "1");
+  storage.dispose();
+}
+
 async function check(): Promise<void> {
+  skipWelcome();
   const bus = start(
     "bus",
     "dbus-daemon",

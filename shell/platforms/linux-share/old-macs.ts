@@ -15,6 +15,7 @@ import {
   type ServiceDeps,
 } from "../../../sdk/system/appletalk/internal/service.ts";
 import { NOTHING_SHARED, readDescription, type SharedFolder } from "./description.ts";
+import { putBackKept } from "./kept-files.ts";
 import { macFiles } from "./mac-files.ts";
 import { realFolder } from "./within.ts";
 
@@ -52,6 +53,7 @@ export function withOldMacs(
     wasOn ||= folders.length > 0;
   };
 
+  let ended = false;
   let running: { readonly service: AppleTalkService; unwatch(): void } | null = null;
   function start(): void {
     if (running) return;
@@ -107,7 +109,14 @@ export function withOldMacs(
       stationLingerMs: 0,
     });
     running = { service, unwatch };
-    service.start();
+    // First what a save left that a power cut ended: no Mac may write yet.
+    putBackKept(folders, options.renameNew)
+      .catch((error: unknown) => {
+        console.warn("[old-macs] looking for what was kept:", error);
+      })
+      .finally(() => {
+        if (!ended) service.start();
+      });
   }
 
   return {
@@ -130,6 +139,7 @@ export function withOldMacs(
       },
     },
     async end() {
+      ended = true;
       running?.unwatch();
       await running?.service.dispose();
     },

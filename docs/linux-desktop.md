@@ -875,7 +875,10 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
   app with a port on `yore-machines` of its own, and only while such a Mac runs. A
   file's resource fork, type and creator are in `._<name>` beside it, as macOS
-  writes them.
+  writes them. While a Mac's save writes over a file, the old one is beside it, in a
+  folder `.yore-write-macs-…`. If the power goes meanwhile, the server puts it back
+  when it starts next, where the file is missing or empty; otherwise it leaves both
+  and says in the app's log where the old one is.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot

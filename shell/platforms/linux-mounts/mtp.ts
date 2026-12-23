@@ -1,5 +1,6 @@
 // A phone's or a camera's files as files of this computer. They can be copied
 // off, and new ones on; what was there before is neither changed nor deleted.
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { extname } from "node:path";
 import type {
@@ -12,7 +13,7 @@ import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import { MtpClient, OP, type MtpObject, type MtpStorage, type Pipes } from "./mtp-client.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles } from "./staged.ts";
+import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
 
 /** Sending and fetching whole files; the client ends one that stands still. */
 const WHOLE_MS = 60 * 60_000;
@@ -43,32 +44,61 @@ interface Entry extends MtpObject {
 }
 
 const refuse = (code: string, words: string) => new YoreError(words, code);
+const cutShort = () => refuse("EIO", "Only a part of the file came here");
 const theirs = () => refuse("EACCES", "What is on the device already is not changed from here");
 
 /** The names of a folder's objects as files, each one's own. */
 function named(objects: readonly MtpObject[]): Entry[] {
   const taken = new Set<string>();
+  /** The next number of a name that there are several of. */
+  const next = new Map<string, number>();
   return objects.map((object) => {
     const name = object.name.replaceAll("/", "-") || "Unnamed";
     const end = extname(name);
     let shown = name;
-    for (let nth = 2; taken.has(shown); nth++)
+    let nth = next.get(name) ?? 2;
+    for (; taken.has(shown); nth++)
       shown = `${name.slice(0, name.length - end.length)} (${String(nth)})${end}`;
+    next.set(name, nth);
     taken.add(shown);
     return { ...object, shown };
   });
 }
 
-export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFolder {
+/** Another name for a while, with the same end: a phone tells by it what a file
+ *  is. */
+const asideOf = (name: string) => {
+  const end = extname(name).slice(0, 20);
+  return `${name.slice(0, name.length - end.length).slice(0, 200)}.${randomUUID().slice(0, 8)}${end}`;
+};
+
+/** `scratch` and `keepUnsent`: as for a web folder. */
+export function openMtpDevice(
+  connect: () => Pipes,
+  scratch: string,
+  keepUnsent: KeepUnsent,
+): RemoteFolder {
   let opening: Promise<{ client: MtpClient; storages: ReadonlyMap<string, MtpStorage> }> | null =
     null;
+  let isClosed = false;
   /** What was sent from here since it was connected, which may go again. */
   const ours = new Set<number>();
   const known = new Map<number, MtpObject>();
   const listings = new Map<string, { at: number; entries: Promise<readonly Entry[]> }>();
 
-  const device = () =>
-    (opening ??= (async () => {
+  const device = async () => {
+    if (isClosed) throw refuse("ENOTCONN", "The device was let go");
+    const had = opening;
+    const opened = await had?.catch(() => null);
+    // One that stopped answering is connected anew. (It gives its files other
+    // numbers then, so that none is known to be ours.)
+    if (had && had === opening && (!opened || opened.client.isOver)) {
+      opening = null;
+      ours.clear();
+      known.clear();
+      listings.clear();
+    }
+    return (opening ??= (async () => {
       const client = await MtpClient.open(connect());
       const storages = new Map<string, MtpStorage>();
       for (const storage of await client.storages()) {
@@ -79,6 +109,7 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
       }
       return { client, storages };
     })());
+  };
 
   const listOf = async ({ client, storage, handle }: Folder): Promise<Entry[]> => {
     const handles = await client.handles(storage.id, handle);
@@ -162,16 +193,26 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
     if (found.is === "storages" || handle === null || !ours.has(handle)) throw theirs();
     return { client: found.client, handle };
   };
-  const removeOwn = async (path: string) => {
-    const { client, handle } = await own(path);
-    await client.remove(handle);
+  const forget = (handle: number) => {
     ours.delete(handle);
     known.delete(handle);
     listings.clear();
   };
+  const removeOwn = async (path: string) => {
+    const { client, handle } = await own(path);
+    await client.remove(handle);
+    forget(handle);
+  };
+  const renameTo = async (client: MtpClient, handle: number, name: string) => {
+    await client.rename(handle, name);
+    known.delete(handle);
+    listings.clear();
+  };
+  const canRename = (client: MtpClient) => client.can(OP.setPropertyValue);
 
   const staged = stageFiles({
     scratch,
+    keepUnsent,
     async load(path, file) {
       const found = await find(path);
       if (found?.is !== "file") throw refuse("ENOENT", path);
@@ -179,14 +220,15 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
       const PART = 1024 * 1024;
       if (!client.canReadParts(entry.size)) {
         const all = await client.readAll(entry.handle);
-        await file.write(all, 0, all.length, 0);
+        if (all.length !== entry.size) throw cutShort();
+        await writeAll(file, all, 0);
         return all.length;
       }
       let at = 0;
       while (at < entry.size) {
         const part = await client.readPart(entry.handle, at, Math.min(PART, entry.size - at));
-        if (!part.length) break;
-        await file.write(part, 0, part.length, at);
+        if (!part.length) throw cutShort();
+        await writeAll(file, part, at);
         at += part.length;
       }
       return at;
@@ -194,17 +236,43 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
     async send(path, { name, length, modifiedAt }) {
       if (length > MOST) throw refuse("EFBIG", "A file for the device may have 4 GB at most");
       const { client, storage, handle: folder } = await into(path);
-      // It cannot be written over: the one that is sent again takes its place.
-      if (await find(path)) await removeOwn(path);
-      const handle = await client.make(storage.id, folder, nameOf(path), {
-        length,
-        pieces: length
-          ? (createReadStream(name, { end: length - 1 }) as AsyncIterable<Uint8Array>)
-          : [],
-        modifiedAt: modifiedAt ?? Date.now(),
-      });
+      const room = (await client.storages()).find(({ id }) => id === storage.id);
+      if (room?.total && length > room.free)
+        throw refuse("ENOSPC", "There is not enough room left on the device");
+      // It cannot be written over. The one that is there goes when the new one
+      // is; a device that cannot rename has to be rid of it first.
+      const old = (await find(path)) && (await own(path)).handle;
+      const isAside = old !== null && canRename(client);
+      if (old !== null && !isAside) await removeOwn(path);
+      const handle = await client.make(
+        storage.id,
+        folder,
+        isAside ? asideOf(nameOf(path)) : nameOf(path),
+        {
+          length,
+          pieces: length
+            ? (createReadStream(name, { end: length - 1 }) as AsyncIterable<Uint8Array>)
+            : [],
+          modifiedAt: modifiedAt ?? Date.now(),
+        },
+      );
       ours.add(handle);
       listings.clear();
+      if (old === null || !isAside) return;
+      try {
+        await client.remove(old);
+      } catch (error) {
+        if (!client.isOver)
+          await client
+            .remove(handle)
+            .then(() => {
+              forget(handle);
+            })
+            .catch(() => {});
+        throw error;
+      }
+      forget(old);
+      await renameTo(client, handle, nameOf(path));
     },
   });
 
@@ -274,7 +342,13 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
     },
     async removeFolder(path) {
       const folder = await find(path);
-      if (folder?.is === "folder" && (await entriesOf(folder)).length)
+      // It goes with all that is in it: asked anew, and what the device tells
+      // nothing of counts, too.
+      if (
+        folder?.is === "folder" &&
+        ((await folder.client.handles(folder.storage.id, folder.handle)).length ||
+          staged.paths().some((each) => each.startsWith(`${path}/`)))
+      )
         throw refuse("ENOTEMPTY", path);
       await removeOwn(path);
     },
@@ -290,13 +364,30 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
       const there = await find(to);
       if (there && !replace) throw refuse("EEXIST", to);
       if (there && there.is !== "file") throw refuse("EISDIR", to);
+      const old = there && (await own(to)).handle;
       if (await find(from)) {
         const { client, handle } = await own(from);
-        if (there) await removeOwn(to);
-        await client.rename(handle, nameOf(to));
-        known.delete(handle);
-      } else if (!staged.has(from)) throw refuse("ENOENT", from);
-      else if (there) await removeOwn(to);
+        // The one that is there stays until this one has its name.
+        if (old !== null) await renameTo(client, old, asideOf(nameOf(to)));
+        try {
+          await renameTo(client, handle, nameOf(to));
+        } catch (error) {
+          if (old !== null && !client.isOver)
+            await renameTo(client, old, nameOf(to)).catch(() => {});
+          throw error;
+        }
+        if (old !== null)
+          await client.remove(old).then(
+            () => {
+              forget(old);
+            },
+            (error: unknown) => {
+              console.warn("[yore-mounts] a file that was replaced stays:", String(error));
+            },
+          );
+      }
+      // (One that is still here takes the other's place when it is sent.)
+      else if (!staged.has(from)) throw refuse("ENOENT", from);
       staged.lost(to);
       staged.moved(from, to);
       listings.clear();
@@ -323,6 +414,7 @@ export function openMtpDevice(connect: () => Pipes, scratch: string): RemoteFold
       );
     },
     async close() {
+      isClosed = true;
       const opened = await opening?.catch(() => null);
       await opened?.client.end();
     },

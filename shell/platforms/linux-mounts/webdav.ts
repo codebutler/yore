@@ -12,14 +12,16 @@ import type {
   OpenWays,
 } from "../../../sdk/platform/native/linux/fuse/files.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
+import { plainName } from "../../../sdk/std/plain-name.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles } from "./staged.ts";
+import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
 import {
   changeTime,
   PROPFIND,
   PROPFIND_SPACE,
   readMultistatus,
   type DavEntry,
+  type Multistatus,
 } from "./webdav-xml.ts";
 
 export interface WebServer {
@@ -81,6 +83,14 @@ interface Question {
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string | { readonly file: string; readonly length: number };
   readonly signal?: AbortSignal;
+}
+
+/** What it says of its files. One that breaks off would say that there are
+ *  fewer. */
+function readWhole(xml: string): Multistatus {
+  const said = readMultistatus(xml);
+  if (!said.isWhole) throw new YoreError("The server's answer cannot be read to its end", "EIO");
+  return said;
 }
 
 /** Asks a web server; whatever it answers is given. */
@@ -179,9 +189,11 @@ function webClient(server: WebServer) {
       const answer = await this.ask(question);
       const status = answer.statusCode ?? 0;
       // Of several files, one may have been refused all the same.
-      const said = status === 207 ? readMultistatus(await read(answer)).refused : [];
+      const said = status === 207 ? readWhole(await read(answer)) : null;
       answer.resume();
-      const [wrong] = isGood(status) ? said : [status];
+      const [wrong] = isGood(status)
+        ? [...(said?.refused ?? []), ...(said?.unset ?? [])]
+        : [status];
       if (wrong !== undefined) throw refusal(wrong);
     },
     close() {
@@ -205,6 +217,9 @@ function namesIn(href: string, origin: string): string[] | null {
   }
 }
 
+const isSame = (one: readonly string[] | null, other: readonly string[]) =>
+  one?.length === other.length && other.every((part, i) => part === one[i]);
+
 const factsOf = ({ isFolder, size, modifiedAt }: DavEntry): FileFacts => ({
   kind: isFolder ? "folder" : "file",
   size: isFolder ? 0 : size,
@@ -217,7 +232,7 @@ async function find(
   depth: 0 | 1,
   signal?: AbortSignal,
   body = PROPFIND,
-): Promise<readonly DavEntry[] | null> {
+): Promise<Multistatus | null> {
   const answer = await client.ask({
     method: "PROPFIND",
     path: written(parts) + (depth && parts.length ? "/" : ""),
@@ -226,7 +241,7 @@ async function find(
     ...(signal ? { signal } : {}),
   });
   const status = answer.statusCode ?? 0;
-  if (status === 207) return readMultistatus(await client.read(answer)).entries;
+  if (status === 207) return readWhole(await client.read(answer));
   answer.resume();
   if (status === 404 || status === 410) return null;
   if (status === 401) {
@@ -258,7 +273,7 @@ export async function webFolders(server: WebServer): Promise<readonly string[]> 
   try {
     const all = await find(client, [], 1);
     if (!all) throw refusal(404);
-    const inside = all.flatMap(({ href, isFolder }) => {
+    const inside = all.entries.flatMap(({ href, isFolder }) => {
       const names = namesIn(href, client.origin);
       return isFolder && names?.length === 1 ? names : [];
     });
@@ -268,17 +283,54 @@ export async function webFolders(server: WebServer): Promise<readonly string[]> 
   }
 }
 
-/** `scratch`: where the files that are written to are meanwhile. */
-export function openWebFolder(server: WebServer, folder: string, scratch: string): RemoteFolder {
+/** `scratch`: where the files that are written to are meanwhile; `keepUnsent`:
+ *  where one goes that the server did not take. */
+export function openWebFolder(
+  server: WebServer,
+  folder: string,
+  scratch: string,
+  keepUnsent: KeepUnsent,
+): RemoteFolder {
   const client = webClient(server);
   const top = partsOf(folder);
   const partsAt = (path: string) => [...top, ...partsOf(path)];
-  const stat = async (parts: readonly string[], signal?: AbortSignal) =>
-    (await find(client, parts, 0, signal))?.[0] ?? null;
+  /** Null only when the server says that there is nothing: a new file is made
+   *  then. */
+  const stat = async (parts: readonly string[], signal?: AbortSignal): Promise<DavEntry | null> => {
+    const said = await find(client, parts, 0, signal);
+    if (!said) return null;
+    const { entries } = said;
+    const entry =
+      entries.find(({ href }) => isSame(namesIn(href, client.origin), parts)) ??
+      // (Some write a name in letters of their own.)
+      (entries.length === 1 ? entries[0] : null);
+    if (entry) return entry;
+    const [status] = said.refused;
+    if (status === 404 || status === 410) return null;
+    throw status === undefined
+      ? new YoreError("The server's answer says nothing of it", "EIO")
+      : refusal(status);
+  };
+  /** Whether there is surely nothing in a folder. The server deletes one with
+   *  all that is in it, so whatever it names besides the folder itself counts,
+   *  also what no name can be made of here. */
+  const isEmpty = async (parts: readonly string[], signal?: AbortSignal): Promise<boolean> => {
+    const said = await find(client, parts, 1, signal);
+    if (!said) throw refusal(404);
+    const [itself] = said.entries;
+    return (
+      said.named === 1 && !!itself?.isFolder && isSame(namesIn(itself.href, client.origin), parts)
+    );
+  };
+  const notEmpty = () =>
+    new YoreError(
+      "The folder is not empty, or the server does not say clearly that it is. It would delete all that is in it",
+      "ENOTEMPTY",
+    );
   const list = async (parts: readonly string[], signal?: AbortSignal) => {
     const all = await find(client, parts, 1, signal);
     if (!all) throw refusal(404);
-    return all.flatMap((each) => {
+    return all.entries.flatMap((each) => {
       const names = namesIn(each.href, client.origin);
       const name = names?.at(-1);
       // Only what is in this folder, and not the folder itself.
@@ -307,31 +359,40 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
       body: changeTime(at),
     });
     const status = answer.statusCode ?? 0;
-    const said = status === 207 ? readMultistatus(await client.read(answer)) : null;
+    const said = status === 207 ? readWhole(await client.read(answer)) : null;
     answer.resume();
     if (status === 404) throw refusal(status);
     // Most give a file the time at which it came, and no other.
-    if (!isGood(status) || said?.refused.length)
+    if (!isGood(status) || said?.refused.length || said?.unset.length)
       throw new YoreError("The server keeps its own time of a file", "ENOTSUP");
   };
 
   const staged = stageFiles({
     scratch,
-    async load(path, file) {
+    keepUnsent,
+    async load(path, file, size) {
       const answer = await client.ask({ method: "GET", path: written(partsAt(path)) });
       if (answer.statusCode !== 200) {
         answer.resume();
         throw refusal(answer.statusCode ?? 0);
       }
+      const { "content-length": said, "content-encoding": packed = "identity" } = answer.headers;
+      const length = said === undefined ? size : Number(said);
+      if (packed !== "identity" || length === null) {
+        answer.destroy();
+        throw new YoreError("The server does not say how long the file is", "EIO");
+      }
       let at = 0;
       try {
         for await (const part of answer as AsyncIterable<Uint8Array>) {
-          await file.write(part, 0, part.length, at);
+          await writeAll(file, part, at);
           at += part.length;
         }
       } catch (error) {
         throw unreachable(error instanceof Error ? error : new Error(String(error)));
       }
+      // A part of it, sent back, would take the place of the whole.
+      if (at !== length) throw new YoreError("Only a part of the file came here", "EIO");
       return at;
     },
     send: (path, { name, length, modifiedAt }) =>
@@ -412,7 +473,7 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
     if (!found) throw new YoreError(path, "ENOENT");
     if (found.isFolder) throw new YoreError(path, "EISDIR");
     return ways.write || staged.has(path)
-      ? staged.open(path, found.size ?? -1, isNew ? "made" : "there")
+      ? staged.open(path, found.size, isNew ? "made" : "there")
       : openRemote(parts, found.size);
   }
 
@@ -436,8 +497,7 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
     },
     async removeFolder(path, signal) {
       const parts = partsAt(path);
-      // It would take all that is in it, too.
-      if ((await list(parts, signal)).length) throw new YoreError(path, "ENOTEMPTY");
+      if (!(await isEmpty(parts, signal))) throw notEmpty();
       await client.tell({ method: "DELETE", path: `${written(parts)}/`, signal });
     },
     async remove(path, signal) {
@@ -448,13 +508,13 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
     async rename(from, to, replace, signal) {
       const [old, now] = [partsAt(from), partsAt(to)];
       const there = replace ? await stat(now, signal) : null;
-      // The server would take a full one away with all that is in it.
-      if (there?.isFolder && (await list(now, signal)).length) throw new YoreError(to, "ENOTEMPTY");
+      if (there?.isFolder && !(await isEmpty(now, signal))) throw notEmpty();
       await staged.keep(to);
       await client.tell({
         method: "MOVE",
         path: written(old),
-        headers: { Destination: client.origin + written(now), Overwrite: replace ? "T" : "F" },
+        // (Only what was seen is replaced.)
+        headers: { Destination: client.origin + written(now), Overwrite: there ? "T" : "F" },
         signal,
       });
       staged.lost(to);
@@ -462,7 +522,7 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
     },
     setModified: (path, at) => setTime(partsAt(path), at),
     async space(signal) {
-      const [said] = (await find(client, top, 0, signal, PROPFIND_SPACE)) ?? [];
+      const said = (await find(client, top, 0, signal, PROPFIND_SPACE))?.entries[0];
       if (!said || said.free === null) throw new YoreError("The server does not tell", "ENOSYS");
       return { total: said.free + (said.used ?? 0), free: said.free };
     },
@@ -474,6 +534,12 @@ export function openWebFolder(server: WebServer, folder: string, scratch: string
       guard(server);
       const found = await stat(top);
       if (!found?.isFolder) throw new YoreError("There is no such folder on the server", "ENOENT");
+      // It calls all that is in it by that other name, too.
+      if (!isSame(namesIn(found.href, client.origin), top))
+        throw new YoreError(
+          `The server calls this folder “${plainName(found.href)}”. Connect to that address instead`,
+          "ENOTSUP",
+        );
     },
     close() {
       client.close();

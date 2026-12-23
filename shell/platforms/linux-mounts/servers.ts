@@ -22,6 +22,7 @@ import {
 import type { FuseHost, FuseMount } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import type { FuseServer } from "../../../sdk/platform/native/linux/fuse/wire.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
+import { plainName } from "../../../sdk/std/plain-name.ts";
 
 export type Login = Omit<ServerLogin, "remember"> | null;
 
@@ -87,12 +88,8 @@ interface Held {
 
 /** A name for a folder here, whatever the server's is. */
 const folderName = (label: string) =>
-  // oxlint-disable-next-line no-control-regex -- what no folder's name should have
-  label
-    .replace(/[/\u0000-\u001f\u007f]/g, " ")
-    .replace(/^[.\s]+/, "")
-    .slice(0, 100)
-    .trim() || "Server";
+  plainName(label.replaceAll("/", " ").replace(/^[.\s]+/, "") || "Server").replace(/^[.\s]+/, "") ||
+  "Server";
 
 export function createServers(options: ServersOptions): FileServersService & {
   /** Whether nothing is connected, nor about to be. */

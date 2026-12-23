@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { OpenWays } from "../../../sdk/platform/native/linux/fuse/files.ts";
@@ -45,6 +45,10 @@ function phone(storages: readonly string[], can: readonly number[]) {
     ...values.flatMap(as),
   ];
   const asked: number[] = [];
+  /** Handles it says there are, and tells nothing of. */
+  const secret = new Set<number>();
+  /** Files are not taken. */
+  const mood = { isFull: false };
   let pending = 0;
   const answer = (code: number, says: number[], data: Uint8Array | null) => {
     asked.push(code);
@@ -91,7 +95,7 @@ function phone(storages: readonly string[], can: readonly number[]) {
           ),
         };
       case 0x1008:
-        if (!thing) return { code: 0x2009 };
+        if (!thing || secret.has(a)) return { code: 0x2009 };
         return {
           code: OK,
           data: [
@@ -121,6 +125,7 @@ function phone(storages: readonly string[], can: readonly number[]) {
         });
         return { code: OK, says: [a, b, pending] };
       case 0x100d: {
+        if (mood.isFull) return { code: 0x200c };
         const made = things.get(pending);
         if (made && data) made.bytes = data.slice();
         return { code: OK };
@@ -189,7 +194,12 @@ function phone(storages: readonly string[], can: readonly number[]) {
   };
   const scratch = mkdtempSync(join(tmpdir(), "yore-mtp-"));
   scratches.push(scratch);
-  return { add, things, asked, ...openMtpDevice(pipes, scratch) };
+  const unsent: string[] = [];
+  const device = openMtpDevice(pipes, scratch, (_path, name) => {
+    unsent.push(readFileSync(name, "utf8"));
+    return Promise.resolve();
+  });
+  return { add, things, asked, secret, mood, unsent, ...device };
 }
 const ALL = [0x100b, 0x100c, 0x100d, 0x101b, 0x9804];
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -258,6 +268,35 @@ test("a file goes on to a phone when it is closed, under its last name, and what
   ).rejects.toMatchObject(theirs);
   await volume.remove("/Phone/empty", signal);
   expect(await volume.stat("/Phone/empty", signal)).toBeNull();
+});
+
+test("a file that is sent again takes the first one's place only when it is there", async () => {
+  const { volume, things, mood, unsent } = phone(["Phone"], ALL);
+  const save = async (text: string) => {
+    const file = await volume.open("/a.txt", { read: false, write: true, create: "any" }, signal);
+    await file.resize(0, signal);
+    await file.write(0, bytes(text), signal);
+    await file.close(signal);
+  };
+  const onPhone = () =>
+    Array.from(things.values(), (each) => [each.name, new TextDecoder().decode(each.bytes)]);
+  await save("one");
+  await save("two");
+  expect(onPhone()).toEqual([["a.txt", "two"]]);
+  mood.isFull = true;
+  await expect(save("three")).rejects.toThrow();
+  expect(onPhone()).toEqual([["a.txt", "two"]]);
+  expect(unsent).toEqual(["three"]);
+});
+
+test("a folder with something in it that the phone tells nothing of is not deleted", async () => {
+  const { add, volume, things, secret } = phone(["Phone"], ALL);
+  await volume.makeFolder("/mine", signal);
+  const [folder = 0] = things.keys();
+  secret.add(add({ name: "x", parent: folder }));
+  expect(await volume.list("/mine", signal)).toEqual([]);
+  await expect(volume.removeFolder("/mine", signal)).rejects.toMatchObject({ code: "ENOTEMPTY" });
+  expect(things.size).toBe(2);
 });
 
 test("a phone that is locked says what to do", async () => {

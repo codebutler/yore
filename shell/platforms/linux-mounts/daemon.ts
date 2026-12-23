@@ -1,14 +1,22 @@
 // `yore-mounts`: the folders of other computers, and of phones and cameras, as
-// folders of this one, for every program. A process of its own, because a program that works in
-// such a folder waits for whoever serves it: a server that does not answer must
-// hold up nothing else of Yore's. The bus starts it with the first server that
-// is connected or the first phone that is plugged in, and it ends when there is
-// none.
+// folders of this one, for every program. A process of its own, because a
+// program that works in such a folder waits for whoever serves it: a server that
+// does not answer must hold up nothing else of Yore's. The bus starts it with
+// the first server that is connected or the first phone that is plugged in, and
+// it ends when there is none.
 import { spawnSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
-import { existsSync, mkdirSync, readdirSync, rmSync, watch, type FSWatcher } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  watch,
+  type FSWatcher,
+} from "node:fs";
 import { isIP, type Socket } from "node:net";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
 import {
   connectDBus,
@@ -39,10 +47,12 @@ import { openMtpDevice } from "./mtp.ts";
 import type { ServerAddress } from "../../../sdk/platform/file-servers.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { serversFolder } from "../linux-app/folders.ts";
+import { busNotices } from "../linux-app/notices.ts";
 import { keyringPasswords } from "./passwords.ts";
 import { createServers, type Login, type Protocol, type RemoteFolder } from "./servers.ts";
 import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
 import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
+import { copyInto, type KeepUnsent } from "./staged.ts";
 import { connectTcp } from "./tcp.ts";
 import { openWebFolder, webFolders, type WebServer } from "./webdav.ts";
 
@@ -100,7 +110,7 @@ const sftp = (asks: string, find: FindName): Protocol => {
 };
 
 /** `scratch`: where a file that is written to is until it is sent. */
-const web = (scratch: string, find: FindName): Protocol => {
+const web = (scratch: string, unsent: KeepUnsent, find: FindName): Protocol => {
   const server = ({ kind, host, port }: ServerAddress, login: Login): WebServer => ({
     secure: kind === "davs",
     host: hostOf(host),
@@ -110,7 +120,8 @@ const web = (scratch: string, find: FindName): Protocol => {
   });
   return {
     hasTop: true,
-    open: (address, login) => openWebFolder(server(address, login), address.folder, scratch),
+    open: (address, login) =>
+      openWebFolder(server(address, login), address.folder, scratch, unsent),
     folders: (address, login) => webFolders(server(address, login)),
   };
 };
@@ -141,7 +152,7 @@ function pipesOf(socket: Socket): Pipes {
 }
 
 /** The phones and cameras that are plugged in; `gone` when one is no more. */
-function pluggedDevices(library: string, scratch: string, gone: () => void) {
+function pluggedDevices(library: string, scratch: string, unsent: KeepUnsent, gone: () => void) {
   let devices: readonly FileDevice[] = [];
   const watches = new Map<string, FSWatcher>();
   const forget = (node: string) => {
@@ -172,7 +183,7 @@ function pluggedDevices(library: string, scratch: string, gone: () => void) {
     open(id: string): RemoteFolder {
       const device = devices.find((each) => each.id === id);
       if (!device) throw new YoreError("It was unplugged", "ENODEV");
-      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch);
+      return openMtpDevice(() => pipesOf(openPipes(device, library)), scratch, unsent);
     },
     dispose() {
       for (const node of [...watches.keys()]) forget(node);
@@ -216,7 +227,16 @@ export async function runMounts(options: {
   };
   let systemBus: Promise<DBusConnection> | null = null;
   const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
-  const devices = pluggedDevices(options.usb, scratch, () => {
+  const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "File servers" });
+  const unsent: KeepUnsent = async (path, name, error) => {
+    console.warn("[yore-mounts] a file was not taken:", path, String(error));
+    const kept = await copyInto(folders.user.downloads, basename(path), name);
+    notices.show(`It is kept as ${kept}.`, {
+      title: `“${basename(path)}” could not be put where it was to go`,
+      timeout: 0,
+    });
+  };
+  const devices = pluggedDevices(options.usb, scratch, unsent, () => {
     void servers.lookForDevices().catch(() => {});
   });
   const servers = createServers({
@@ -224,13 +244,22 @@ export async function runMounts(options: {
     protocols: {
       smb: smb(find),
       sftp: sftp(folder, find),
-      davs: web(scratch, find),
-      dav: web(scratch, find),
+      davs: web(scratch, unsent, find),
+      dav: web(scratch, unsent, find),
     },
     passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
     folder,
     mount: (path, name, serve) => mountFuse(path, name, serve, options.library),
-    readKept: () => parseKeptServers(readText(file)),
+    readKept: () => {
+      try {
+        return parseKeptServers(readText(file));
+      } catch (error) {
+        // Nobody can read it. It is begun anew, and this one kept beside it.
+        console.warn(`[yore-mounts] ${file} is damaged:`, String(error));
+        renameSync(file, `${file}.damaged`);
+        return [];
+      }
+    },
     writeKept: (kept) => {
       writeKeptServers(file, kept);
     },

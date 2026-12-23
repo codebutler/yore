@@ -316,6 +316,16 @@ void engine_play(uint32_t rate, uint32_t channels, const int16_t *samples, size_
 
 // ── Shut in ──────────────────────────────────────────────────────────────
 
+/// What of Landlock the kernel has: 0 is nothing of it.
+static int landlock_abi(void) {
+#ifdef ENGINE_TEST_ABI
+  return ENGINE_TEST_ABI;
+#else
+  long abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
+  return abi < 0 ? 0 : (int)abi;
+#endif
+}
+
 /// Lets files below `path` be used as `access` says.
 static bool allow(int ruleset, const char *path, uint64_t access) {
   int folder = path ? open(path, O_PATH | O_DIRECTORY | O_CLOEXEC) : -1;
@@ -328,17 +338,21 @@ static bool allow(int ruleset, const char *path, uint64_t access) {
 }
 
 /// Opens no file from here on, or only those below `readable`, to read, and
-/// below `writable`.
-static bool few_files(const char *readable, const char *writable) {
-  if (syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION) < 1) return false;
+/// below `writable`. A right that is not named here is one it would have, so
+/// all of those the kernel knows are.
+static bool few_files(int abi, const char *readable, const char *writable) {
   const uint64_t reads = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
   const uint64_t writes = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
                           LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_DIR |
-                          LANDLOCK_ACCESS_FS_MAKE_REG;
+                          LANDLOCK_ACCESS_FS_MAKE_REG | (abi >= 3 ? LANDLOCK_ACCESS_FS_TRUNCATE : 0);
   struct landlock_ruleset_attr rules = {
       .handled_access_fs = reads | writes | LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_MAKE_CHAR |
                            LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
-                           LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM,
+                           LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM |
+                           (abi >= 2 ? LANDLOCK_ACCESS_FS_REFER : 0) |
+                           (abi >= 5 ? LANDLOCK_ACCESS_FS_IOCTL_DEV : 0),
+      .handled_access_net = abi >= 4 ? LANDLOCK_ACCESS_NET_BIND_TCP | LANDLOCK_ACCESS_NET_CONNECT_TCP : 0,
+      .scoped = abi >= 6 ? LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL : 0,
   };
   int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
   if (ruleset < 0) return false;
@@ -350,7 +364,18 @@ static bool few_files(const char *readable, const char *writable) {
 
 /// Some that is refused anyway, for one that is not.
 #define UNLESS(allowed, call) ((allowed) ? SYS_openat2 : (call))
-#define DENY(call) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+#define REFUSE BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+#define DENY(call) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1), REFUSE
+/// The rest of `call` goes by its argument, of which only the low word matters.
+#define BY_ARGUMENT(call, which, test, refused, passed) \
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 4), \
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args) + (which) * sizeof(uint64_t)), \
+      BPF_JUMP(BPF_JMP | (test) | BPF_K, refused, passed, !(passed)), REFUSE, \
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+/// Opens nothing to empty it, where `flags` are its argument `which`.
+#define NOT_EMPTIED(call, which, emptied) BY_ARGUMENT(call, which, BPF_JSET, (emptied) ? 0 : O_TRUNC, 0)
+/// Signals nobody but itself, whose number is `self`.
+#define ONLY_ITSELF(call, self) BY_ARGUMENT(call, 0, BPF_JEQ, self, 1)
 
 #if defined __aarch64__
 #define MACHINE AUDIT_ARCH_AARCH64
@@ -363,8 +388,10 @@ static bool few_files(const char *readable, const char *writable) {
 /// No network, no program, no other process, no shorter memory under the app's
 /// feet (which would crash it as it reads a picture), and nothing the kernel
 /// has more trouble with than an engine has use for. `open`: files may be
-/// opened, and with `write` made and removed, as far as the rest lets it.
-static bool few_calls(bool open, bool write) {
+/// opened, with `write` made and removed, and with `empty` opened to be
+/// emptied, as far as the rest lets it.
+static bool few_calls(bool open, bool write, bool empty) {
+  const uint32_t self = (uint32_t)getpid();
   struct sock_filter filter[] = {
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
@@ -377,6 +404,7 @@ static bool few_calls(bool open, bool write) {
       DENY(UNLESS(open, SYS_open)), DENY(UNLESS(write, SYS_creat)), DENY(SYS_fork), DENY(SYS_vfork),
       DENY(UNLESS(write, SYS_unlink)), DENY(UNLESS(write, SYS_rename)), DENY(UNLESS(write, SYS_mkdir)),
       DENY(UNLESS(write, SYS_rmdir)), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mknod),
+      NOT_EMPTIED(SYS_open, 1, empty),
 #endif
       DENY(UNLESS(open, SYS_openat)), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
       DENY(UNLESS(write, SYS_unlinkat)), DENY(UNLESS(write, SYS_renameat)), DENY(UNLESS(write, SYS_renameat2)),
@@ -387,10 +415,12 @@ static bool few_calls(bool open, bool write) {
       DENY(SYS_accept), DENY(SYS_accept4), DENY(SYS_sendmsg), DENY(SYS_sendmmsg), DENY(SYS_sendto),
       DENY(SYS_execve), DENY(SYS_execveat), DENY(SYS_ptrace), DENY(SYS_process_vm_readv),
       DENY(SYS_process_vm_writev), DENY(SYS_pidfd_open), DENY(SYS_pidfd_getfd), DENY(SYS_kill), DENY(SYS_tkill),
+      DENY(SYS_rt_sigqueueinfo), DENY(SYS_rt_tgsigqueueinfo), DENY(SYS_pidfd_send_signal),
       DENY(SYS_unshare), DENY(SYS_setns), DENY(SYS_mount), DENY(SYS_move_mount), DENY(SYS_fsopen),
       DENY(SYS_io_uring_setup), DENY(SYS_bpf), DENY(SYS_perf_event_open), DENY(SYS_userfaultfd),
       DENY(SYS_add_key), DENY(SYS_request_key), DENY(SYS_keyctl), DENY(SYS_memfd_create), DENY(SYS_shmget),
       DENY(SYS_msgget), DENY(SYS_semget),
+      NOT_EMPTIED(SYS_openat, 2, empty), ONLY_ITSELF(SYS_tgkill, self),
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
   };
   struct sock_fprog program = {.len = sizeof filter / sizeof *filter, .filter = filter};
@@ -398,9 +428,14 @@ static bool few_calls(bool open, bool write) {
 }
 
 void engine_shut_in(const char *readable, const char *writable) {
-  bool files = prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && few_files(readable, writable);
-  // With no Landlock in the kernel an engine that only reads some files goes
-  // without. One that has files of its own would be nothing without them.
-  if (!files && writable) fprintf(stderr, "this kernel has no Landlock: it is shut out of the network only\n");
-  if (!few_calls(writable || (readable && files), writable)) engine_fail("it could not be shut in: %s", strerror(errno));
+  int abi = landlock_abi();
+  // Its own folder would be every folder: Landlock is what tells them apart,
+  // and before its third version an engine could empty any file.
+  if (writable && abi < 3)
+    engine_fail("This computer's Linux %s Landlock, without which this could reach all of your files",
+                abi ? "has too old a" : "has no");
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) engine_fail("It could not be shut in: %s", strerror(errno));
+  if (abi && !few_files(abi, readable, writable)) engine_fail("It could not be shut in: %s", strerror(errno));
+  if (!few_calls(abi && (readable || writable), writable, writable))
+    engine_fail("It could not be shut in: %s", strerror(errno));
 }

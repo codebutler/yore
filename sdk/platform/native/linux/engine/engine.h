@@ -65,7 +65,10 @@ struct engine_ears {
 /// Shuts the process in for good, before anything a stranger made is given to
 /// it: no network, no other programs, and no files but those below `readable`,
 /// to read, and below `writable`, its own (either null: none). What it needs is
-/// loaded before. It ends where that cannot be done. Before `engine_open`,
+/// loaded before. It ends, saying why, where that cannot be done: one with a
+/// folder of its own needs a kernel with Landlock (ABI 3, Linux 6.2), and one
+/// that only reads goes without its files on a kernel that has none. Better
+/// than `writable` is to hand the app what is to be kept. Before `engine_open`,
 /// whose thread is shut in with it.
 void engine_shut_in(const char *readable, const char *writable);
 

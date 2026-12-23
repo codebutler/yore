@@ -24,7 +24,7 @@ import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
 import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
-import { createRealFileVersions } from "./real-file-history.ts";
+import { createRealFileVersions, leastFree } from "./real-file-history.ts";
 import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
@@ -663,6 +663,12 @@ test("named versions are beside the limit, and push no others out", async () => 
   expect(usage?.bytes).toBeLessThan(cap);
   expect(usage?.namedBytes).toBeGreaterThan(cap);
   expect(await versionsNotice(await idOf(b))).toBeNull();
+});
+
+test("the space that must stay free is 5 % of the disk, from 1 GB to 10 GB", () => {
+  expect([8, 20, 100, 200, 926, 4000].map((total) => leastFree(total * GB) / GB)).toEqual([
+    1, 1, 5, 10, 10, 10,
+  ]);
 });
 
 test("an almost full disk gets no new versions, and that is said once", async () => {

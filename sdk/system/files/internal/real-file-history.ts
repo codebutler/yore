@@ -88,10 +88,16 @@ const LIST_WAIT_MS = 1000;
 const SWEEP_AFTER_MS = 5000;
 /** The files a sweep asks after, of those with no recent version. */
 const SWEEP_FILES = 50;
-/** No new version is kept with less than this free, … */
-const LEAST_FREE = 1024 ** 3;
-/** … or less than this part of the volume. */
+/** No new version is kept with less than this part of the volume free, … */
 const LEAST_FREE_PART = 0.05;
+/** … which on a large one is no more than this, and on a small one no less. */
+const LEAST_FREE_MOST = 10 * 1024 ** 3;
+const LEAST_FREE = 1024 ** 3;
+
+/** The space that must be free on a volume of `total` bytes. */
+export const leastFree = (total: number): number =>
+  Math.max(LEAST_FREE, Math.min(total * LEAST_FREE_PART, LEAST_FREE_MOST));
+
 /** The saves whose history waits at most: one that never comes to its turn
  *  holds a file open. */
 const WAITING_MOST = 64;
@@ -275,7 +281,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const space = await filesOf()
       .space()
       .catch(() => null);
-    const now = space !== null && space.free < Math.max(LEAST_FREE, space.total * LEAST_FREE_PART);
+    const now = space !== null && space.free < leastFree(space.total);
     if (now !== low) {
       low = now;
       if (await store.run((tx) => tx.note(LOW_NOTE, now))) if (now) options.tell?.(LOW_SPACE);

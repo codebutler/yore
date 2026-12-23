@@ -232,7 +232,8 @@ folder: one store for all programs, which only the user can read
   Settings ▸ Security ▸ File History, to be restored or cleared.
 - **The space.** Versions without a name take 2 GB at most: the oldest go first,
   a file's only one last. Those with a name never go, and are counted beside that.
-  With less than 1 GB or 5 % of the disk free no new ones are made.
+  No new ones are made with less than 5 % of the disk free, or 10 GB on a disk
+  larger than 200 GB; never with less than 1 GB.
 - **What has none:** files of 64 MB or more; keys, keyrings and the stores of
   password managers (`kept-paths.ts`); volumes that say no birth time; and
   volumes other than the home's that are encrypted, can be taken away or are on

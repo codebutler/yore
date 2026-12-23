@@ -24,6 +24,9 @@ name, keep a contact list, and trade messages in real time.
 - A calendar glyph beside someone means they are in a meeting until the shown
   time. The title appears only when they chose to share it.
 - **Rooms** shows group chats you've joined.
+- **Unverified** under a name means that the computer which goes by it has not
+  proven that it is that person's. **Needs a newer Yore** means that it cannot
+  yet: it runs an older Yore, and has to reload.
 
 ## Instant messages
 
@@ -31,6 +34,8 @@ name, keep a contact list, and trade messages in real time.
   window.
 - Format text with **Bold**, **Italic**, **Underline**, a color picker,
   and emoji. Press `Enter` to send.
+- A message to somebody unverified waits until their computer has proven to be
+  theirs. Buzz asks whether to send it anyway.
 - **Get Info** shows a peer's profile and public key; **Warn** raises
   their warning level; **Block** mutes them locally.
 
@@ -86,7 +91,8 @@ With the virtual network enabled, guests can reach Buzz without opening
 this window:
 
 - **IRC** — connect to `irc.buzz.internal:6667` or `10.0.2.1:6667`.
-  `PRIVMSG` nicks are live peers; `JOIN #slug` joins a Buzz room.
+  `PRIVMSG` nicks are live peers; `JOIN #slug` joins a Buzz room. A message to
+  somebody unverified is refused, from IRC and AIM alike.
 - **Classic AIM (OSCAR)** — AIM 5.x on Windows XP: Setup → Connection →
   Host `10.0.2.1`, Port `5190`. Mac OS 8/9 AIM 4.x often cannot set a
   host; the guest DNS hijacks `login.oscar.aol.com` to the gateway.

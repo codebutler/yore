@@ -196,7 +196,19 @@ async function settleBuzzCleanup(
 }
 
 export function create() {
-  const store = createBuzzStore();
+  const store = createBuzzStore({
+    sendUnproven: (buddy) =>
+      confirmDialog(
+        `${buddy.screenName || "This user"}: ${buddy.unproven || "Unverified"}. ` +
+          "The computer that goes by this name has not proven that it is theirs, so somebody else could read your message. " +
+          "It waits until the computer has, unless you send it now.",
+        {
+          parent: imWins.get(buddy.pubkey) ?? null,
+          title: "Unverified Computer",
+          okLabel: "Send Now",
+        },
+      ),
+  });
   let signedOn = false;
   let signingOff = false;
   let autoConnectAttempted = false;
@@ -1345,13 +1357,14 @@ export function create() {
       lastInboundTs = Date.now();
     }
     const myPub = currentIdentity()?.pubkey;
-    const currentSet = new Set(roster.map((p) => p.pubkey).filter(Boolean));
-    for (const pk of currentSet) {
+    const proven = new Set(roster.filter((p) => p.proven).map((p) => p.pubkey));
+    // What waits for somebody goes out once their computer is proven to be theirs.
+    for (const pk of proven) {
       if (pk === myPub || onlineNow.has(pk)) continue;
       onlineNow.add(pk);
       store.flushPendingFor(pk).catch(() => {});
     }
-    for (const pk of onlineNow) if (!currentSet.has(pk)) onlineNow.delete(pk);
+    for (const pk of onlineNow) if (!proven.has(pk)) onlineNow.delete(pk);
   }
 
   // ── sign-on / off lifecycle ────────────────────────────────────────────────

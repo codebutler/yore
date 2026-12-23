@@ -18,6 +18,7 @@ import {
   getRoster,
   getByPubkey,
   findPeerByPubkey,
+  whenProven,
   isProxyPeerId,
 } from "../../sdk/system/presence.ts";
 import {
@@ -83,6 +84,8 @@ export interface RosterRec {
   meetingLabel?: string;
   awayMsg?: string;
   profile?: string;
+  /** What to say of somebody whose computer has not proven to be theirs. */
+  unproven?: string;
 }
 
 export interface BuddyRec {
@@ -103,6 +106,7 @@ export interface ImConvo {
   screenName: Signal<string>;
   messages: Signal<ImMsg[]>;
   typing: Signal<string | null>;
+  lastUnproven: string;
   lastStatus: string;
   pendingRead: Set<string>;
   loaded: boolean;
@@ -215,7 +219,14 @@ export interface BuzzStore {
   revokeAll(): Promise<void>;
 }
 
-export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory } = {}): BuzzStore {
+export function createBuzzStore(
+  options: {
+    readonly joinRoom?: BuzzRoomFactory;
+    /** Whether a message goes to `buddy` although their computer has not proven
+     *  to be theirs. Without an answer it waits until it has. */
+    readonly sendUnproven?: (buddy: RosterRec) => Promise<boolean>;
+  } = {},
+): BuzzStore {
   const joinRoom = options.joinRoom ?? joinChatRoom;
   interface RoomLifetime {
     revoked: boolean;
@@ -352,6 +363,36 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
     return out;
   }
 
+  // ── who a message goes to ───────────────────────────────────────────────
+  /** The computers a message is sent to without a proof, as the user has said. */
+  const agreed = new Set<string>();
+  const isAgreed = (pubkey: string, peerId: string) => agreed.has(`${peerId} ${pubkey}`);
+  const asking = new Map<string, Promise<boolean>>();
+  /** The messages whose sender still waits for that: they go out only once. */
+  const held = new Set<string>();
+  /** Whether what is meant for `pubkey` may go to `peerId` without a question. */
+  function mayReach(pubkey: string, peerId: string): boolean {
+    return getByPubkey(pubkey)?.proven === true || isAgreed(pubkey, peerId);
+  }
+  /** The computer a message to `pubkey` goes to, once it has proven to be
+   *  theirs or the user has said to send it all the same; null while neither. */
+  async function whereTo(pubkey: string): Promise<string | null> {
+    const first = findPeerByPubkey(pubkey);
+    if (!first || !isAgreed(pubkey, first)) await whenProven(pubkey);
+    const buddy = getByPubkey(pubkey);
+    if (!buddy) return null;
+    if (!mayReach(pubkey, buddy.peerId) && options.sendUnproven) {
+      let answer = asking.get(pubkey);
+      if (!answer) {
+        answer = options.sendUnproven(buddy).finally(() => asking.delete(pubkey));
+        asking.set(pubkey, answer);
+      }
+      if (await answer) agreed.add(`${buddy.peerId} ${pubkey}`);
+    }
+    const peerId = findPeerByPubkey(pubkey);
+    return peerId && mayReach(pubkey, peerId) ? peerId : null;
+  }
+
   // ── delivery helpers ────────────────────────────────────────────────────
   async function deliverNow(opts: {
     msgId: string;
@@ -403,7 +444,9 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
     const actions = getLobbyActions();
     if (!actions) return;
     try {
-      await actions.sendIm({ ...payload, sig, proof }, opts.peerId);
+      await actions.sendIm({ ...payload, sig, proof }, opts.peerId, {
+        evenUnproven: isAgreed(opts.toPubkey, opts.peerId),
+      });
     } catch (e) {
       console.warn("[Buzz] im send failed", e);
     }
@@ -492,6 +535,7 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
           messages: signal<ImMsg[]>([]),
           typing: signal<string | null>(null),
           lastStatus: rec?.status || "offline",
+          lastUnproven: "",
           pendingRead: new Set(),
           loaded: false,
           typingHideTimer: null,
@@ -568,11 +612,23 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
         },
       ]);
       if (!peerId) return; // offline: stays pending, flushed on reconnect
+      if (!isSelf) held.add(msgId);
+      const target = isSelf
+        ? peerId
+        : await whereTo(pubkey).finally(() => {
+            held.delete(msgId);
+          });
+      if (!target) {
+        // Waits like one to somebody offline, until their computer proves itself.
+        await updateMessage(sc, ts, { state: "pending" });
+        updateReceiptSignal(convo, msgId, "pending");
+        return;
+      }
       await deliverNow({
         msgId,
         body,
         ts,
-        peerId,
+        peerId: target,
         toPubkey: pubkey,
         proof,
       });
@@ -644,13 +700,16 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
 
     async flushPendingFor(pubkey) {
       const peerId = findPeerByPubkey(pubkey);
-      if (!peerId) return;
+      if (!peerId || !mayReach(pubkey, peerId)) return;
       const id = current();
       if (!id) return;
       const sc = imScope(pubkey);
       const msgs = await messagesFor(sc, { limit: 200 });
       const stuck = msgs.filter(
-        (m) => m.direction === "out" && (m.state === "pending" || m.state === "sending"),
+        (m) =>
+          m.direction === "out" &&
+          (m.state === "pending" || m.state === "sending") &&
+          !held.has(m.msgId),
       );
       if (stuck.length === 0) return;
       for (const m of stuck) {
@@ -676,7 +735,7 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
       const nowTs = Date.now();
       if (convo.lastTypingSentAt && nowTs - convo.lastTypingSentAt < TYPING_THROTTLE_MS) return;
       const peerId = findPeerByPubkey(pubkey);
-      if (!peerId) return;
+      if (!peerId || !mayReach(pubkey, peerId)) return;
       convo.lastTypingSentAt = nowTs;
       const id = current();
       if (!id) return;
@@ -708,7 +767,7 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
       if (!convo || convo.pendingRead.size === 0) return;
       const isSelf = pubkey === id.pubkey;
       const peerId = isSelf ? selfPeerId() : findPeerByPubkey(pubkey);
-      if (!peerId) return;
+      if (!peerId || (!isSelf && !mayReach(pubkey, peerId))) return;
       const msgIds = [...convo.pendingRead];
       convo.pendingRead.clear();
       const payload = { msgIds, ts: Date.now() };
@@ -730,8 +789,13 @@ export function createBuzzStore(options: { readonly joinRoom?: BuzzRoomFactory }
         if (rec && rec.screenName && rec.screenName !== convo.screenName.get()) {
           convo.screenName.set(rec.screenName);
         }
-        if (prev !== next) {
-          const text = `${convo.screenName.get()} ${statusPhrase(next)}.`;
+        const unproven = rec?.unproven ?? "";
+        const news: string[] = [];
+        if (prev !== next) news.push(`${convo.screenName.get()} ${statusPhrase(next)}.`);
+        if (unproven && unproven !== convo.lastUnproven)
+          news.push(`${convo.screenName.get()}: ${unproven}`);
+        convo.lastUnproven = unproven;
+        for (const text of news) {
           convo.messages.set([
             ...convo.messages.get(),
             {

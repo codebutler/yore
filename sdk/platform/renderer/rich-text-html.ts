@@ -12,6 +12,7 @@ import { isRichEmbed } from "./rich-text-embeds.ts";
 import {
   admittedArtAttribute,
   admittedArtElement,
+  admittedArtNamespace,
   admittedAttribute,
   admittedElement,
 } from "./rich-text-admission.ts";
@@ -109,6 +110,14 @@ function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void
   };
   const art = (node: ParsedNode): void => {
     attributes(node, (name, value) => admittedArtAttribute(name, value, vocabulary));
+    node.attrs = node.attrs?.map((attribute) => {
+      const qualified = attributeName(attribute);
+      const namespace = admittedArtNamespace(qualified);
+      if (attribute.namespace === namespace) return attribute;
+      if (!namespace) return { name: qualified, value: attribute.value };
+      const [prefix, name] = qualified.includes(":") ? qualified.split(":") : ["", qualified];
+      return { name: name ?? qualified, value: attribute.value, prefix, namespace };
+    });
     node.childNodes = (node.childNodes ?? []).filter((child) => {
       if (!child.tagName) return true;
       if (child.namespaceURI !== svgNamespace || !admittedArtElement(child.tagName)) return false;
@@ -140,6 +149,8 @@ function admitVocabulary(root: ParsedNode, vocabulary: RichTextVocabulary): void
         node.attrs = [];
         return [node];
       }
+      // Under the name that is on the list, not the one it was found by.
+      node.nodeName = node.tagName = tag.toLowerCase();
       node.attrs = (node.attrs ?? []).filter((attribute) => !attribute.namespace);
       attributes(node, (name, value) => admittedAttribute(tag, name, value, vocabulary));
       delete node.content;
@@ -222,7 +233,7 @@ function lowerRichTree(root: RichHtmlNode): ParsedNode {
       throw new Error("Unsupported rich HTML node");
     if (
       node.nodeType === 1 &&
-      (!/^[a-z][^\s/<>]*$/iu.test(node.tagName ?? "") || node.tagName?.includes("\0"))
+      (!/^[a-zA-Z][^\s/<>]*$/u.test(node.tagName ?? "") || node.tagName?.includes("\0"))
     )
       throw new Error("Invalid rich HTML element name");
     const tag = node.namespace === htmlNamespace ? node.tagName?.toLowerCase() : node.tagName;

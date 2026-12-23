@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { admitRichHtmlTree, parseRichHtml, richInnerHtml } from "./rich-text-html.ts";
-import { admittedArtAttribute } from "./rich-text-admission.ts";
+import { admittedArtAttribute, admittedElement } from "./rich-text-admission.ts";
 import { PAGE_VOCABULARY } from "./rich-page-vocabulary.ts";
 import { parseRichStyle } from "./rich-text-style.ts";
 import { wordProcessorPolicy } from "./rich-text-policy.ts";
@@ -261,4 +261,101 @@ test("every way into a document goes through the list", () => {
     expect(after, command.type).toContain("b");
     expect(after, command.type).not.toMatch(/form|button/);
   }
+});
+
+/** The elements and attributes of a tree, as they are named. */
+function namesOf(node: RichTextTreeNode): string[] {
+  return [
+    ...(node.nodeType === 1
+      ? [node.tagName ?? "", ...Object.keys(node.attributes).map((name) => `@${name}`)]
+      : []),
+    ...node.childNodes.flatMap(namesOf),
+  ];
+}
+test("what a tree is written as reads, with no rules at all, as the tree it is", () => {
+  const none = { dropTags: [], dropAttrPrefixes: [], urlAttrs: [], allowUrl: () => true };
+  const letters = ["\u017f", "\u0131", "\u0130", "\u212a", "\ufb01", "\ufb06"];
+  const spelled = ["small", "strike", "aside", "figure", "blockquote", "main", "script", "style"];
+  // Every name with each of its letters, or pairs, written as a look-alike.
+  const names = spelled.flatMap((name) =>
+    letters.flatMap((letter) =>
+      Array.from({ length: name.length }, (_, at) => at).flatMap((at) =>
+        [1, 2].map((size) => name.slice(0, at) + letter + name.slice(at + size)),
+      ),
+    ),
+  );
+  for (const name of names) {
+    const tree = fragment(
+      node({
+        tagName: "DIV",
+        childNodes: [
+          words("a"),
+          node({ tagName: name, attributes: { title: "t" }, childNodes: [words("b")] }),
+        ],
+      }),
+    );
+    if (!/^[a-z]/u.test(name)) {
+      expect(() => admitRichHtmlTree(tree, policy)).toThrow("Invalid rich HTML element name");
+      continue;
+    }
+    const admitted = admitRichHtmlTree(tree, policy);
+    const written = namesOf(parseRichHtml(admitted.html, none, "fragment").root);
+    expect(written).toEqual(namesOf(admitted.root));
+    expect(admitted.html).toMatch(/^[ -~]*$/u);
+    for (const said of written.filter((one) => !one.startsWith("@")))
+      expect(admittedElement(said, PAGE_VOCABULARY)).toBe("keep");
+  }
+});
+
+test("only art's own names have a namespace, each its own", () => {
+  const xlink = "http://www.w3.org/1999/xlink";
+  const xmlns = "http://www.w3.org/2000/xmlns/";
+  const xml = "http://www.w3.org/XML/1998/namespace";
+  const names = ["xlink:href", "xmlns", "xmlns:xlink", "fill", "width", "id", "class", "style"];
+  const values: Record<string, string> = {
+    "xlink:href": "#a",
+    xmlns: svg,
+    "xmlns:xlink": xlink,
+    fill: "red",
+    width: "1",
+    id: "a",
+    class: "fancytext",
+    style: "color:red",
+  };
+  const own: Record<string, string> = { "xlink:href": xlink, xmlns, "xmlns:xlink": xmlns };
+  for (const given of [undefined, xlink, xmlns, xml, svg, html, "x"])
+    for (const name of names) {
+      const { root } = admitRichHtmlTree(
+        fragment(
+          node({
+            tagName: "svg",
+            namespace: svg,
+            attributes: { class: "fancytext" },
+            childNodes: [
+              node({
+                tagName: "path",
+                namespace: svg,
+                attributes: { [name]: values[name] },
+                attributeNamespaces: given === undefined ? {} : { [name]: given },
+              }),
+            ],
+          }),
+        ),
+        policy,
+      );
+      const path = root.childNodes[0]?.childNodes[0];
+      expect(path?.attributes).toEqual({ [name]: values[name] });
+      expect(path?.attributeNamespaces).toEqual(name in own ? { [name]: own[name] } : {});
+    }
+});
+
+test("an older document keeps its shadows, its columns and how faint its words are", () => {
+  for (const style of [
+    "opacity:.5",
+    "text-shadow:1px 1px 2px red",
+    "column-count:2;column-gap:1em;column-rule:1px solid red",
+    "columns:2 10em;column-fill:balance;column-span:all",
+  ])
+    expect(admit(`<p style="${style}">a</p>`)).toBe(`<p style="${style}">a</p>`);
+  expect(admit(`<p style="text-shadow:1px 1px url(${web})">a</p>`)).toBe("<p>a</p>");
 });

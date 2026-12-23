@@ -61,7 +61,9 @@ const PLAIN_PROPERTIES = words(`
   overflow-wrap word-wrap text-indent text-transform text-align-last text-decoration-color
   text-decoration-style text-decoration-thickness text-underline-offset
   list-style list-style-type list-style-position orphans widows caption-side empty-cells
-  table-layout cursor user-select`);
+  table-layout cursor user-select opacity text-shadow
+  columns column-count column-width column-gap column-fill column-span
+  column-rule column-rule-color column-rule-style column-rule-width`);
 
 /** The functions a value may use: colours and sums, never one that names an
  *  address. */
@@ -238,6 +240,15 @@ const ART_NAMESPACES: ReadonlyMap<string, string> = new Map([
   ["xmlns", "http://www.w3.org/2000/svg"],
   ["xmlns:xlink", "http://www.w3.org/1999/xlink"],
 ]);
+
+/** The namespace of an art attribute that has one. Each belongs to its own
+ *  name; every other name has none. */
+export const admittedArtNamespace = (name: string): string | undefined =>
+  name === "xlink:href"
+    ? "http://www.w3.org/1999/xlink"
+    : ART_NAMESPACES.has(name)
+      ? "http://www.w3.org/2000/xmlns/"
+      : undefined;
 
 function admittedPaint(value: string): string | null {
   const own = /^\s*url\(\s*(["']?)(#[\w.:-]+)\1\s*\)\s*$/u.exec(value)?.[2];

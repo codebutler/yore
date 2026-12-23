@@ -1,7 +1,16 @@
 // What a neighbor is given of a computer's real files, over the wire's own
 // requests.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
@@ -13,6 +22,8 @@ import { MAX_PART_BYTES } from "./protocol.ts";
 
 let home = "";
 let unbind = () => {};
+/** Runs as a file is written, after a neighbor's request was looked at. */
+let meanwhile = async () => {};
 beforeAll(async () => {
   home = await mkdtemp(join(await realpath(tmpdir()), "yore-host-"));
   await mkdir(join(home, "Public/Sub"), { recursive: true });
@@ -22,8 +33,13 @@ beforeAll(async () => {
   await writeFile(join(home, "Public/pic.png"), new Uint8Array([0x89, 0, 0xff, 1]));
   await symlink("../Private", join(home, "Public/out"));
   await symlink("../Private/new", join(home, "Public/dangling"));
+  const real = bunRealFileOperations(() => Promise.resolve(null));
   const ops = {
-    ...bunRealFileOperations(() => Promise.resolve(null)),
+    ...real,
+    async write(path: string, bytes: Uint8Array) {
+      await meanwhile();
+      await real.write(path, bytes);
+    },
     homeDirectory: () => home,
     watch: () => () => {},
   };
@@ -84,4 +100,26 @@ test("a new file is taken as it was sent, and never over another", async () => {
   expect(await ask("write", "/Public/Sub/x", { type: "page", body: "x" })).toMatchObject({
     error: "EROFS",
   });
+});
+
+test("a neighbor leaves files, and nothing that is none", async () => {
+  const before = await readdir(join(home, "Public"));
+  for (const type of ["folder", "alias", "shortcut", "app"])
+    expect(await ask("write", "/Public/made", { type, body: "../Private" })).toMatchObject({
+      error: "EINVAL",
+    });
+  expect(await readdir(join(home, "Public"))).toEqual(before);
+});
+
+test("what took the name while a file came is not written over", async () => {
+  const path = join(home, "Public/later.txt");
+  meanwhile = async () => {
+    meanwhile = async () => {};
+    await writeFile(path, "mine");
+  };
+  expect(await ask("write", "/Public/later.txt", { type: "page", body: "theirs" })).toMatchObject({
+    error: "EEXIST",
+  });
+  expect(await readFile(path, "utf8")).toBe("mine");
+  expect((await readdir(join(home, "Public"))).filter((name) => name.startsWith("."))).toEqual([]);
 });

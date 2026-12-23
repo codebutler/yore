@@ -65,6 +65,7 @@ import {
   type CanvasBlitTarget,
 } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { computed, effect, untrack } from "../../../std/signal.ts";
 
 /** The toolkit's shapes, by the CSS cursor names guests ask for. A name the
  *  toolkit has no shape for shows the default arrow. */
@@ -335,12 +336,26 @@ function layerView(z: number, input = true): WaylandPopupView {
   };
 }
 
+/** Whether anything of what a program draws can be seen. */
+export const windowPresented = (win: Window): boolean =>
+  !win.isSuspended() && !windowSystem(win).frameState().collapsed;
+
+/** Runs `fn` when a window is rolled up or down, however that came: by key, a
+ *  menu or a script there is no frame event. */
+export function onRolledUpChange(win: Window, fn: () => void): () => void {
+  const rolled = computed(() => windowSystem(win).watchFrameState()?.collapsed ?? false);
+  let was = untrack(() => rolled.get());
+  return effect(() => {
+    const now = rolled.get();
+    if (now === was) return;
+    was = now;
+    untrack(fn);
+  });
+}
+
 export const waylandWindowHost: WaylandWindowHost = {
   presentationFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
-  isPresented(frame) {
-    const target = windowOf(frame);
-    return !target.isSuspended() && !windowSystem(target).frameState().collapsed;
-  },
+  isPresented: (frame) => windowPresented(windowOf(frame)),
   isFrontmostAt: (frame, x, y) =>
     frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {
@@ -350,10 +365,12 @@ export const waylandWindowHost: WaylandWindowHost = {
       if (live) fn();
     };
     target.onSuspendedChange(changed);
+    const offRolled = onRolledUpChange(target, changed);
     const offFrame = windowSystem(target).onFrameEvent(changed);
     const off = busOn(TOPIC_WINDOWS_CHANGED, changed);
     return () => {
       live = false;
+      offRolled();
       offFrame();
       off();
     };

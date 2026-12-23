@@ -55,6 +55,7 @@ import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
+import { floatDockPanel } from "../toolkit-app.ts";
 import { alertDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
@@ -2444,6 +2445,43 @@ test("an owned tool window (a dock float) is a utility window parented to its ow
     await s.settle();
     expect(windowSystem(owner).frameState().active).toBe(true);
     expect(windowSystem(float).frameState().active).toBe(true);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a floating panel keeps its place when the desktop puts its owner out of sight", async () => {
+  const s = standalone();
+  try {
+    const { win: owner, os: osOwner } = await placedAt(s, "Burst", 100, 100);
+    const opening = floatDockPanel.open({
+      owner,
+      panel: "tools",
+      title: "Tools",
+      rect: { x: 400, y: 120, width: 200, height: 200 },
+      onClose: () => {},
+    });
+    await s.settle();
+    const float = await opening;
+    await s.settle(600);
+    const osFloat = s.native.windows.find((each) => each.title === "Tools");
+    if (!osFloat) throw new Error("no float window");
+    const [before, asked] = [osFloat.ops.length, osOwner.ops.length];
+    s.native.push(osOwner, 41);
+    await s.settle(600);
+    expect(owner.isSuspended()).toBe(true);
+    s.native.push(osOwner, 40);
+    await s.settle(600);
+    const none = (ops: readonly string[]) =>
+      ops.filter((op) => ["hide", "show", "minimize", "restore", "focus"].includes(op));
+    expect(none(osFloat.ops.slice(before))).toEqual([]);
+    expect(none(osOwner.ops.slice(asked))).toEqual([]);
+
+    // Minimized by the app itself, it takes the panel along.
+    minimizeWindow(owner);
+    await s.settle(600);
+    expect(windowSystem(float).frameState().visible).toBe(false);
+    floatDockPanel.close(float);
   } finally {
     s.dispose();
   }

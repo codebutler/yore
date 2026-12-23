@@ -17,7 +17,7 @@ import {
 } from "../glyph-layout.ts";
 import type { GlyphState, Rect } from "../types.ts";
 import { cssColor as color } from "./css-color.ts";
-import { spinKeyframes } from "./paint-css.ts";
+import { SPIN_KEYFRAMES } from "./paint-css.ts";
 import { paintIconMask } from "./icon-mask.ts";
 
 // glyph-layout's geometry is laid out on a nominal box; Skia runs it on the
@@ -174,7 +174,7 @@ export function paintGlyph(container: HTMLElement, glyph: GlyphState): void {
       webkitMask: mask,
     });
     if (badge.kind === "syncing")
-      mark.style.animation = `${spinKeyframes("z")} ${String(GLYPH_SYNC_PERIOD_MS)}ms linear infinite`;
+      mark.style.animation = `${SPIN_KEYFRAMES} ${String(GLYPH_SYNC_PERIOD_MS)}ms linear infinite`;
     if (badge.kind === "shared") {
       box.style.opacity = mark.style.opacity = "var(--lagoon-original, 1)";
       const sharedArt = document.createElement("span");

@@ -179,7 +179,6 @@ test("one animating spinner repaints only its extent; the rest of the root is re
         .background(Color.rgb(200, 30, 30)),
       {
         kind: "spin",
-        axis: "z",
         durationMs: 1000,
       },
     );
@@ -315,7 +314,6 @@ test("unbounded animating extent falls back to direct with a reason", () => {
         .background(Color.rgb(0, 120, 0)),
       {
         kind: "spin",
-        axis: "z",
         durationMs: 1000,
       },
     );

@@ -1013,21 +1013,6 @@ export const TASKBAR_START_DEFAULTS = {
   semanticPressed: { background: { token: "accent", opacity: 0.18 } },
 } as const satisfies WidgetRecipeDefaults;
 
-/** A Throbber: its glyph turns while it is busy or pointed at
- *  (`THROBBER_SPIN`); the box itself only shows it can be clicked. */
-export const THROBBER_DEFAULTS = {
-  layout: {},
-  paint: { states: { hover: { cursor: "pointer" } } },
-} as const satisfies WidgetRecipeDefaults;
-
-/** The Throbber glyph's turn: a globe seen from slightly above. */
-export const THROBBER_SPIN = {
-  busyMs: 1600,
-  hoverMs: 900,
-  perspective: 80,
-  tiltXDegrees: -12,
-} as const;
-
 /** A paper window's sheet (a sticky note): its paper and ink. */
 export const PAPER_WINDOW_DEFAULTS = {
   layout: { boxSizing: "border-box" },
@@ -1152,7 +1137,6 @@ export const RECIPE_DEFAULTS: Partial<Record<PaintRecipe, WidgetRecipeDefaults>>
   window: WINDOW_DEFAULTS,
   "list-row": LIST_ROW_DEFAULTS,
   "taskbar-start": TASKBAR_START_DEFAULTS,
-  throbber: THROBBER_DEFAULTS,
   "paper-window": PAPER_WINDOW_DEFAULTS,
   "ruled-note": RULED_NOTE_DEFAULTS,
   "empty-state": EMPTY_STATE_DEFAULTS,

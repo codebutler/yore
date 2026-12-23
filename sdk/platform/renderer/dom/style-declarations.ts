@@ -26,7 +26,7 @@ import {
   radialGradient,
   repeatingLinearGradient,
   ruledBackground,
-  spinKeyframes,
+  SPIN_KEYFRAMES,
   transform,
 } from "./paint-css.ts";
 
@@ -381,18 +381,6 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
       animation?.kind === "background-pulse" ? color(animation.to) : undefined,
     ]);
     out.push([
-      "--yore-spin-perspective",
-      animation?.kind === "spin" && animation.axis === "y"
-        ? `${String(animation.perspective)}px`
-        : undefined,
-    ]);
-    out.push([
-      "--yore-spin-tilt",
-      animation?.kind === "spin" && animation.axis === "y"
-        ? `${String(animation.tiltXDegrees)}deg`
-        : undefined,
-    ]);
-    out.push([
       "animation",
       animation?.kind === "marquee"
         ? `yore-retained-marquee ${String(animation.durationMs)}ms steps(${String(animation.steps)}) infinite`
@@ -403,7 +391,7 @@ export function paintDeclarations(changes: Partial<PaintState>): Declaration[] {
             : animation?.kind === "background-pulse"
               ? `yore-widget-background-pulse ${String(animation.durationMs)}ms ease-in-out infinite`
               : animation?.kind === "spin"
-                ? `${spinKeyframes(animation.axis)} ${String(animation.durationMs)}ms linear infinite`
+                ? `${SPIN_KEYFRAMES} ${String(animation.durationMs)}ms linear infinite`
                 : undefined,
     ]);
   }

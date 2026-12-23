@@ -3026,7 +3026,7 @@ class Box is Widget {
   construct new()
 
   // Makes an empty box.
-  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")
+  construct new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")
 
   // Sets how the children are laid out: "free", "row", "column" or "grid".
   flow as "free" or "row" or "column" or "grid"

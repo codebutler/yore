@@ -123,35 +123,14 @@ test("the Start wash follows dark mode", () => {
   }
 });
 
-test("a y spin projects the box in perspective about its centre", () => {
+test("a spin turns the box flat about its centre", () => {
   const rect = { left: 0, top: 0, right: 18, bottom: 18, width: 18, height: 18 };
-  const spin = {
-    kind: "spin",
-    axis: "y",
-    durationMs: 1000,
-    perspective: 80,
-    tiltXDegrees: 0,
-  } as const;
-  const at = (matrix: number[], x: number, y: number) => {
-    const w =
-      requireFixture(matrix[6], "expected perspective x") * x +
-      requireFixture(matrix[7], "expected perspective y") * y +
-      requireFixture(matrix[8], "expected perspective origin");
-    return [
-      (requireFixture(matrix[0], "expected transform xx") * x +
-        requireFixture(matrix[1], "expected transform xy") * y +
-        requireFixture(matrix[2], "expected transform x offset")) /
-        w,
-      (requireFixture(matrix[3], "expected transform yx") * x +
-        requireFixture(matrix[4], "expected transform yy") * y +
-        requireFixture(matrix[5], "expected transform y offset")) /
-        w,
-    ];
+  const at = (turn: number, x: number, y: number) => {
+    const [a, b, c, d, e, f] = spinMatrix(rect, turn);
+    return [a * x + b * y + c, d * x + e * y + f].map((v) => Math.round(v));
   };
-  // At rest it is the identity; a quarter turn folds it onto its axis.
-  expect(at(spinMatrix(spin, rect, 0), 18, 18).map((v) => Math.round(v))).toEqual([18, 18]);
-  expect(at(spinMatrix(spin, rect, 0.25), 18, 9)[0]).toBeCloseTo(9, 5);
-  // A flat spin's half turn swaps opposite corners.
-  const flat = { kind: "spin", axis: "z", durationMs: 1000 } as const;
-  expect(at(spinMatrix(flat, rect, 0.5), 0, 0).map((v) => Math.round(v))).toEqual([18, 18]);
+  expect(at(0, 18, 18)).toEqual([18, 18]);
+  expect(at(0.25, 18, 9)).toEqual([9, 18]);
+  // A half turn swaps opposite corners.
+  expect(at(0.5, 0, 0)).toEqual([18, 18]);
 });

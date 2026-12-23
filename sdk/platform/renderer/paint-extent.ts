@@ -480,10 +480,6 @@ export function animatedRootExtent(
   return extent;
 }
 
-/** Below this the perspective divide of a `y` spin is too close to a pole
- *  to bound usefully. */
-const SPIN_Y_MIN_W = 0.5;
-
 /** Where a looping animation can move `extent` (its node's subtree, still)
  *  over its whole loop, as the painter applies it about `rect` (the node's
  *  box): the animation-frames table's scale and shift, a spin's turn.
@@ -527,18 +523,8 @@ function animationReach(animation: LoopAnimation, rect: Rect, extent: Rect): Pai
       });
     }
     case "spin": {
-      if (animation.axis === "z") {
-        const radius = Math.hypot(a, b);
-        return around(radius, radius);
-      }
-      // spinMatrix: x' = cos θ·u / w, y' = (sin θ·sin t·u + cos t·v) / w,
-      // w = 1 + (sin θ·cos t·u − sin t·v) / p, for |u| ≤ a, |v| ≤ b.
-      const tilt = (animation.tiltXDegrees * Math.PI) / 180;
-      const sinT = Math.abs(Math.sin(tilt)),
-        cosT = Math.abs(Math.cos(tilt));
-      const w = 1 - (a * cosT + b * sinT) / animation.perspective;
-      if (!(w > SPIN_Y_MIN_W)) return null;
-      return around(a / w, (a * sinT + b * cosT) / w);
+      const radius = Math.hypot(a, b);
+      return around(radius, radius);
     }
   }
 }

@@ -36,13 +36,15 @@ export function isUnderRoot(localRoot: string, absPath: string): boolean {
 }
 
 /** What the version of `basename` made on `hostname` is called beside the one
- *  that has the name: "Letter (from Laptop).txt". */
-export function conflictName(basename: string, hostname: string): string {
-  const safeHost = (hostname || "peer").replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").slice(0, 32);
+ *  that has the name: "Letter (from Laptop).txt", and with the `n`th of them
+ *  "Letter (from Laptop 2).txt". */
+export function conflictName(basename: string, hostname: string, n = 1): string {
+  const host = (hostname || "peer").replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").slice(0, 32);
+  const from = n === 1 ? host : `${host} ${String(n)}`;
   const dot = basename.lastIndexOf(".");
   return dot > 0
-    ? `${basename.slice(0, dot)} (from ${safeHost})${basename.slice(dot)}`
-    : `${basename} (from ${safeHost})`;
+    ? `${basename.slice(0, dot)} (from ${from})${basename.slice(dot)}`
+    : `${basename} (from ${from})`;
 }
 
 /** Whether a file is one Yore is just writing (`REAL_WRITE_TEMP_PREFIX`), or

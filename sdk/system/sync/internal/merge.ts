@@ -63,15 +63,9 @@ export function hastyDeletion(entry: SyncEntry): boolean {
 
 export type Relation = "same" | "newer" | "older" | "apart";
 
-export interface RelationHints {
-  /** `ours` was made on this desktop, and nobody else has to have it. */
-  madeHere: boolean;
-  /** Whoever made `remote` is known to have had `ours`. */
-  hadOurs: boolean;
-}
-
-/** What `remote` is to `ours`. */
-export function relate(ours: SyncEntry, remote: SyncEntry, hints: RelationHints): Relation {
+/** What `remote` is to `ours`. `hadOurs`: whoever made `remote` is known to
+ *  have had `ours` before; only a Yore that does not count versions needs it. */
+export function relate(ours: SyncEntry, remote: SyncEntry, hadOurs: boolean): Relation {
   const own = versionOf(ours);
   const theirs = versionOf(remote);
   if (own === theirs) return "same";
@@ -80,11 +74,10 @@ export function relate(ours: SyncEntry, remote: SyncEntry, hints: RelationHints)
   if (covers && covered) return (remote.rev ?? 0) > (ours.rev ?? 0) ? "newer" : "older";
   if (covers) return "newer";
   // A Yore that does not count may have gone back to an earlier text.
-  const later = remote.rev === undefined && hints.hadOurs && remote.mtime > ours.mtime;
+  const later = remote.rev === undefined && hadOurs && remote.mtime > ours.mtime;
   if (covered) return later ? "newer" : "older";
   if (remote.rev !== undefined || remote.deleted || ours.deleted) return "apart";
-  if (hints.madeHere) return hints.hadOurs ? "newer" : "apart";
-  return remote.mtime >= ours.mtime ? "newer" : "apart";
+  return hadOurs ? "newer" : "apart";
 }
 
 /** Which of two versions made apart keeps the name. Every desktop comes to
@@ -111,18 +104,25 @@ export interface MergeInput {
   /** What this desktop has now (`localVersion`); null: never had the path. */
   ours: SyncEntry | null;
   remote: SyncEntry;
-  hints: RelationHints;
+  /** See `relate`. */
+  hadOurs: boolean;
   /** Local share's role (defaults to `"read-write"`). */
   localRole?: ShareRole;
   /** Remote peer's verified role (defaults to `"read-write"`). */
   remoteRole?: ShareRole;
 }
 
-export function decideMerge({ ours, remote, hints, localRole, remoteRole }: MergeInput): MergeOp {
+export function decideMerge({ ours, remote, hadOurs, localRole, remoteRole }: MergeInput): MergeOp {
   // Never accept mutations from a read-only peer.
   if (remoteRole === "read-only") return { op: "noop" };
   if (!ours) return remote.deleted ? { op: "noop" } : { op: "download" };
-  switch (relate(ours, remote, hints)) {
+  const relation = relate(ours, remote, hadOurs);
+  if (ours.type !== remote.type && !ours.deleted && relation !== "older") {
+    // A file and a folder of one name are never versions of each other.
+    if (remote.deleted) return { op: localRole === "read-only" ? "noop" : "keep" };
+    return { op: "conflict", remoteWins: !winsName(ours, remote) };
+  }
+  switch (relation) {
     case "same":
       return { op: "noop", adopt: true };
     case "older":

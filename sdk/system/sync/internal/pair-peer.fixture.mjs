@@ -11,7 +11,7 @@ import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 
 /** @import { PeerInfo, ShareRoomHooks } from "./lobby.ts" */
 /** @import { StopAnswer } from "./status.ts" */
-/** @import { AckPayload, ChgPayload, ChunkMeta, ManPutPayload, NeedPayload } from "./protocol.ts" */
+/** @import { AckPayload, ChgPayload, ChunkMeta, ManPutPayload, NeedPayload, VectorClock } from "./protocol.ts" */
 /** @import { RealFileOperations } from "../../../platform/real-files.ts" */
 /** @import { FileChange } from "../../files.ts" */
 
@@ -48,9 +48,16 @@ const watching = new Set();
 bindFileSystem({
   ...files,
   folder: (which) => (which === "sync" ? join(home, "Sync") : files.folder(which)),
-  watch: (_path, listener) => {
+  // What Yore writes itself is reported too, as on a desktop.
+  watch: (path, listener) => {
     watching.add(listener);
-    return { cancel: () => watching.delete(listener) };
+    const own = files.watch(path, listener);
+    return {
+      cancel: () => {
+        own.cancel();
+        watching.delete(listener);
+      },
+    };
   },
 });
 bindFilePanelHost({
@@ -121,7 +128,11 @@ await mock.module("./lobby.ts", () => ({
 }));
 
 const engine = await import("./engine.ts");
-Object.assign(engine.syncTimes, { deletionConfirmMs: 250, stoppedRetryMs: 300 });
+Object.assign(engine.syncTimes, {
+  deletionConfirmMs: 250,
+  stoppedRetryMs: 300,
+  answerMs: 900,
+});
 const store = await import("./store.ts");
 const status = await import("./status.ts");
 const { wirePayload } = await import("./wire-payload.ts");
@@ -140,6 +151,8 @@ const root = join(home, "Family");
  *   end: string;
  *   what?: string;
  *   answer: StopAnswer;
+ *   question: number;
+ *   clock: VectorClock;
  * }} Args */
 
 /** @type {Record<string, (args: Args) => unknown>} */
@@ -194,12 +207,20 @@ const commands = {
     if (what) refused.set(end, what);
     else refused.delete(end);
   },
-  answer: ({ answer }) => engine.answerStop(SHARE, answer),
+  answer: ({ answer, question }) => engine.answerStop(SHARE, question, answer),
+  know({ clock }) {
+    const share = engine.getSessions()[0]?.share;
+    if (share) share.vectorClock = { ...share.vectorClock, ...clock };
+  },
   /** Whether nothing is under way: no change, no file coming, no second look due. */
   async idle() {
     const session = engine.getSessions()[0];
     await session?.turn;
-    return !session?.downloads.size && !Object.keys(session?.share.missing ?? {}).length;
+    return (
+      !session?.downloads.size &&
+      !session?.hasty.size &&
+      !Object.keys(session?.share.missing ?? {}).length
+    );
   },
   share: () => store.loadShare(SHARE),
   status: () => status.getSnapshot(),

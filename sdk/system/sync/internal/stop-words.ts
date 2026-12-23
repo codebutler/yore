@@ -59,7 +59,7 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
         };
       return {
         text: `${of} are not here, and this may be another folder than the one that was synced. The other computers were not told.`,
-        choices: missing,
+        choices: [LOOK_AGAIN, back],
       };
     case "empty":
       return {

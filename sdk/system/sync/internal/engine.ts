@@ -103,6 +103,8 @@ const RELAY_PEER_PREFIX = "relay:";
 export const syncTimes = {
   deletionConfirmMs: DELETION_CONFIRM_MS,
   stoppedRetryMs: STOPPED_RETRY_MS,
+  /** How long somebody may take over the next piece of a file. */
+  answerMs: REQ_TIMEOUT_MS,
 };
 
 interface DownloadState {
@@ -117,6 +119,7 @@ interface DownloadState {
 
 /** Deletions somebody else told of that wait for the user's word. */
 interface HeldDeletions {
+  question: number;
   from: PeerInfo;
   entries: Map<string, SyncEntry>;
 }
@@ -129,11 +132,13 @@ interface Session {
   downloads: Map<string, DownloadState>;
   uploads: Map<string, TransferRow>;
   peerById: Map<string, PeerInfo>;
-  /** What each peer had when it came: its clock by then. */
-  knownAtMeeting: Map<string, VectorClock>;
-  /** The versions each peer was given (`servedKey`), and how many changes of
-   *  its own it had made by then: only the ones after are of that version. */
-  served: Map<string, number>;
+  /** The versions each peer is known to have had (`hadKey`): it was given
+   *  them, or told of them itself. With how many changes of its own it had
+   *  made by then: only the ones after can be of that version. */
+  had: Map<string, number>;
+  /** Deletions told by a Yore that does not look twice, until they were. */
+  hasty: Map<string, { remote: SyncEntry; from: PeerInfo }>;
+  hastyTimer: ReturnType<typeof setTimeout> | null;
   problems: Map<string, ProblemReason>;
   held: HeldDeletions | null;
   /** The second look at files that are not there. */
@@ -147,6 +152,9 @@ interface Session {
 }
 
 interface StoppedShare extends ShareStop {
+  /** What the question was about: the folder, and what was not in it. */
+  rootId: string | undefined;
+  missing: ReadonlySet<string>;
   tries: number;
   retry: ReturnType<typeof setTimeout> | null;
 }
@@ -155,6 +163,7 @@ const sessions = new Map<string, Session>();
 const starting = new Map<string, Promise<void>>();
 const configuredShares = new Map<string, ShareRecord>();
 const stopped = new Map<string, StoppedShare>();
+let nextQuestion = 1;
 let hostnameCache = "pc";
 
 function roleOf(share: Pick<ShareRecord, "role">): ShareRole {
@@ -287,10 +296,14 @@ function shareViewFor(share: ShareRecord, session?: Session) {
 
 function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop } {
   const stop = stopped.get(share.id);
-  if (stop) return { stopped: { why: stop.why, files: stop.files, known: stop.known } };
+  if (stop) {
+    const { question, why, files, known } = stop;
+    return { stopped: { question, why, files, known } };
+  }
   if (!session?.held) return {};
   return {
     stopped: {
+      question: session.held.question,
       why: "many",
       files: [...session.held.entries.values()].filter((e) => e.type === "file").length,
       known: liveFiles(share, session.ignore),
@@ -305,6 +318,9 @@ function liveFiles(share: ShareRecord, ignore: SyncIgnoreMatcher): number {
     (entry) => entry.type === "file" && !entry.deleted && !ignore.isIgnored(entry.path, false),
   ).length;
 }
+
+/** How many versions of a file can stand beside it, by computer. */
+const COPIES_MAX = 100;
 
 const DELETION_LIMITS = { many: MANY_DELETIONS, part: MANY_DELETIONS_PART };
 
@@ -469,7 +485,7 @@ function me(): string {
   return current()?.signingPubkey ?? "";
 }
 
-const servedKey = (peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">) =>
+const hadKey = (peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">) =>
   [peerClockKey(peer.pubkey, peer.deviceId), entry.hash, entry.path].join(" ");
 
 /** What this desktop has at `rel`; null when the disk does not say. */
@@ -500,26 +516,25 @@ function decide(
   remote: SyncEntry,
   peer: PeerInfo,
 ): MergeOp {
-  const self = me();
-  const knew = session.knownAtMeeting.get(peer.peerId)?.[self] ?? 0;
-  const served = ours ? session.served.get(servedKey(peer, ours)) : undefined;
+  const had = ours ? session.had.get(hadKey(peer, ours)) : undefined;
   const op = decideMerge({
     ours,
     remote,
-    hints: {
-      madeHere: ours?.peer === self,
-      hadOurs:
-        !!ours &&
-        ours.seq > 0 &&
-        ((served !== undefined && remote.seq > served) ||
-          (peer.pubkey !== self && knew >= ours.seq)),
-    },
+    hadOurs: had !== undefined && remote.peer === peer.pubkey && remote.seq > had,
     localRole: roleOf(session.share),
     remoteRole: peer.role === "read-only" ? "read-only" : "read-write",
   });
   if (session.resumeDebug)
     console.debug("[sync-resume] remote merge", { path: remote.path, op, ours, remote });
+  // What a peer tells of, it has.
+  if (ours && !remote.deleted && versionOf(ours) === versionOf(remote))
+    noteHad(session, peer, ours);
   return op;
+}
+
+function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">): void {
+  const key = hadKey(peer, entry);
+  if (!session.had.has(key)) session.had.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
 }
 
 /** Notes that this desktop now has what `remote` says. */
@@ -589,6 +604,7 @@ async function applyRemoteEntries(
       a.type === b.type ? a.path.length - b.path.length : a.type === "folder" ? -1 : 1,
     );
   for (const remote of live) {
+    session.hasty.delete(remote.path);
     try {
       told.push(...(await applyRemoteEntry(session, remote, peer)));
     } catch (error) {
@@ -709,7 +725,8 @@ async function keepBoth(
 }
 
 /** Where the version `entry`, made on `host`, goes beside the one that has its
- *  name; `there` when it is there already. Never over another file. */
+ *  name; `there` when it is there already. Never over another file: when no
+ *  place is known to be free, the file stays as it is and is named. */
 async function copyName(
   localRoot: string,
   entry: SyncEntry,
@@ -717,12 +734,14 @@ async function copyName(
 ): Promise<{ path: string; there: boolean }> {
   const name = basename(entry.path);
   const parent = entry.path.slice(0, entry.path.length - name.length);
-  for (let n = 1; ; n++) {
-    const path = parent + conflictName(name, n === 1 ? host : `${host} ${String(n)}`);
+  for (let n = 1; n <= COPIES_MAX; n++) {
+    const path = parent + conflictName(name, host, n);
     const look = await lookAt(localRoot, path);
     if (look.at === "gone") return { path, there: false };
-    if (look.at === "there" && versionOf(look) === versionOf(entry)) return { path, there: true };
+    if (look.at === "unknown") throw new Error(`cannot look at ${path}: ${look.why}`);
+    if (versionOf(look) === versionOf(entry)) return { path, there: true };
   }
+  throw new Error(`no free name beside ${entry.path}`);
 }
 
 /** Takes the deletions a peer told of. */
@@ -732,30 +751,57 @@ async function applyRemoteDeletions(
   peer: PeerInfo,
 ): Promise<SyncEntry[]> {
   const told: SyncEntry[] = [];
-  let going: { remote: SyncEntry; ours: SyncEntry }[] = [];
+  const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
   for (const remote of deletions) {
     const here = await versionHere(session, remote.path);
     if (!here?.ours) continue;
     const op = decide(session, here.ours, remote, peer);
     if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
     if (op.op === "keep") told.push(noteOwn(session, insist(here.ours, remote)));
-    if (op.op === "delete-local") going.push({ remote, ours: here.ours });
+    if (op.op !== "delete-local") continue;
+    if (hastyDeletion(remote)) session.hasty.set(remote.path, { remote, from: peer });
+    else going.push({ remote, ours: here.ours });
   }
   // A Yore that asks before it tells of many deletions says what it deleted.
-  // From one that does not, a drive that is not there looks like this too.
-  const hasty = going.filter(({ remote }) => hastyDeletion(remote));
-  const files = hasty.filter(({ remote }) => remote.type === "file").length;
-  if (
-    session.held ||
-    manyDeleted(files, liveFiles(session.share, session.ignore), DELETION_LIMITS)
-  ) {
-    const held = (session.held ??= { from: peer, entries: new Map() });
-    for (const { remote } of hasty) held.entries.set(remote.path, remote);
-    going = going.filter(({ remote }) => !held.entries.has(remote.path));
-    publishShares();
+  // From one that does not, a drive that is not there looks like this too,
+  // and comes little by little: they wait until it has said all.
+  if (session.hasty.size) {
+    if (session.hastyTimer) clearTimeout(session.hastyTimer);
+    session.hastyTimer = timer(() => {
+      later(session, () => takeHastyDeletions(session));
+    }, syncTimes.deletionConfirmMs);
   }
   await trashAll(session, going);
   return told;
+}
+
+/** Takes the deletions that waited, or asks the user when they are many. */
+async function takeHastyDeletions(session: Session): Promise<void> {
+  if (!(await rootHolds(session))) return;
+  const { share } = session;
+  const going: { remote: SyncEntry; ours: SyncEntry; from: PeerInfo }[] = [];
+  for (const { remote, from } of session.hasty.values()) {
+    const ours = (await versionHere(session, remote.path))?.ours;
+    // What was changed here while they waited stays, and is told already.
+    if (ours && decide(session, ours, remote, from).op === "delete-local")
+      going.push({ remote, ours, from });
+  }
+  session.hasty.clear();
+  const files = going.filter(({ ours }) => ours.type === "file").length;
+  const first = going[0];
+  if (
+    first &&
+    (session.held || manyDeleted(files, liveFiles(share, session.ignore), DELETION_LIMITS))
+  ) {
+    const entries = new Map(session.held?.entries);
+    for (const { remote } of going) entries.set(remote.path, remote);
+    session.held = { question: nextQuestion++, from: session.held?.from ?? first.from, entries };
+  } else {
+    await trashAll(session, going);
+    await persist(share);
+    publishSyncedPaths(session);
+  }
+  publishShares();
 }
 
 /** Where a file that is deleted under `rel` goes on under a name that differs
@@ -801,12 +847,12 @@ async function trashAll(
     }
   };
   for (const rel of byLength) {
-    if (going.get(rel)?.remote.type !== "folder") continue;
+    if (going.get(rel)?.ours.type !== "folder") continue;
     const inside = await everythingIn(root, rel);
     if (inside?.every((path) => going.has(path))) await trash(rel, inside);
   }
   for (const rel of byLength.reverse()) {
-    if (going.get(rel)?.remote.type === "file") await trash(rel, []);
+    if (going.get(rel)?.ours.type === "file") await trash(rel, []);
   }
 }
 
@@ -902,6 +948,24 @@ async function finalizeDownload(
   return told;
 }
 
+/** Lets go of a file nobody sends (any more): it is asked for again when
+ *  somebody next tells of it, and goes on from the pieces that came. */
+function giveUpLater(session: Session, reqId: string, download: DownloadState): void {
+  timer(
+    () => {
+      if (session.downloads.get(reqId) !== download) return;
+      if (Date.now() - download.at < syncTimes.answerMs) {
+        giveUpLater(session, reqId, download);
+        return;
+      }
+      session.downloads.delete(reqId);
+      void download.receiver.abort().catch(() => {});
+      publishTransfers();
+    },
+    download.at + syncTimes.answerMs - Date.now(),
+  );
+}
+
 async function requestDownload(
   session: Session,
   remote: SyncEntry,
@@ -910,7 +974,7 @@ async function requestDownload(
   // One writer for a path. An answer that never came is asked for again.
   for (const [existingReqId, existing] of session.downloads) {
     if (existing.remote.path !== remote.path) continue;
-    if (existing.remote.hash === remote.hash && Date.now() - existing.at < REQ_TIMEOUT_MS)
+    if (existing.remote.hash === remote.hash && Date.now() - existing.at < syncTimes.answerMs)
       return [];
     await existing.receiver.abort().catch(() => {});
     session.downloads.delete(existingReqId);
@@ -956,14 +1020,16 @@ async function requestDownload(
     bytesTotal: remote.size,
     status: "active",
   };
-  session.downloads.set(reqId, {
+  const download: DownloadState = {
     receiver,
     stagePath: stage,
     row,
     remote,
     peer,
     at: Date.now(),
-  });
+  };
+  session.downloads.set(reqId, download);
+  giveUpLater(session, reqId, download);
   publishTransfers();
 
   try {
@@ -1055,8 +1121,7 @@ async function handleNeed(session: Session, payload: NeedPayload, peerId: string
       },
     });
     row.status = "done";
-    if (peer)
-      session.served.set(servedKey(peer, payload), propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
+    if (peer) noteHad(session, peer, payload);
   } catch (e) {
     row.status = "error";
     console.warn("[folder-sync] upload failed", e);
@@ -1266,7 +1331,6 @@ async function pullFromOfflineRelay(session: Session): Promise<number> {
       ...(snapshot.deviceId ? { deviceId: snapshot.deviceId } : {}),
     };
 
-    session.knownAtMeeting.set(relayPeer.peerId, snapshot.vectorClock);
     await inTurn(session, () => applyRemoteEntries(session, snapshot.entries, relayPeer));
     share.vectorClock = mergeClocks(share.vectorClock, snapshot.vectorClock);
     appliedSnapshots++;
@@ -1323,22 +1387,43 @@ async function scanLocal(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise
 }
 
 /** The files not seen at the last look, and whether they are too many to
- *  tell of without asking. */
+ *  tell of without asking. One that goes on under another name is not lost. */
 function missingFiles(
   share: ShareRecord,
   ignore: SyncIgnoreMatcher,
-): { files: number; known: number; stop: StopReason | null } {
-  const files = Object.keys(share.missing ?? {}).filter((rel) => {
+): { paths: string[]; known: number; stop: StopReason | null } {
+  const missing = share.missing ?? {};
+  const here = new Set<string>();
+  for (const { path, type, hash, deleted } of Object.values(share.synced))
+    if (type === "file" && !deleted && !(path in missing)) here.add(hash);
+  const paths = Object.keys(missing).filter((rel) => {
     const noted = propertyAt(share.synced, rel);
-    return noted?.type === "file" && !noted.deleted && !ignore.isIgnored(rel, false);
-  }).length;
+    if (noted?.type !== "file" || noted.deleted) return false;
+    return !ignore.isIgnored(rel, false) && !here.has(noted.hash);
+  });
   const known = liveFiles(share, ignore);
-  const stop = !manyDeleted(files, known, DELETION_LIMITS)
+  const stop = !manyDeleted(paths.length, known, DELETION_LIMITS)
     ? null
-    : files === known
+    : paths.length === known
       ? "empty"
       : "many";
-  return { files, known, stop };
+  return { paths, known, stop };
+}
+
+/** Forgets `paths` and the folders that went with them: what is not known
+ *  here comes as new from whoever has it. */
+function forget(share: ShareRecord, paths: readonly string[]): void {
+  const back = new Set(paths);
+  for (const path of paths) {
+    const names = path.split("/");
+    for (let depth = 1; depth < names.length; depth++) back.add(names.slice(0, depth).join("/"));
+  }
+  const missing = share.missing ?? {};
+  const goes = (rel: string) => back.has(rel) && rel in missing;
+  const kept = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([rel]) => !goes(rel)));
+  share.synced = kept(share.synced);
+  share.missing = kept(missing);
 }
 
 /** Notes the deletion of every path in `gone`, to be told. */
@@ -1382,9 +1467,9 @@ async function confirmDeletions(session: Session): Promise<void> {
     if (where === "there") back.push(rel);
     if (where === null) session.problems.set(rel, "unreadable");
   }
-  const { files, known, stop } = missingFiles(share, ignore);
+  const { paths, known, stop } = missingFiles(share, ignore);
   if (stop) {
-    await stopShare(share, stop, files, known);
+    await stopShare(share, stop, paths, known);
     return;
   }
   await announce(session, noteDeletions(share, gone));
@@ -1513,8 +1598,6 @@ async function announce(session: Session, entries: SyncEntry[]): Promise<void> {
 function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
   return promiseFrom(async () => {
     session.peerById.set(peer.peerId, peer);
-    if (!session.knownAtMeeting.has(peer.peerId))
-      session.knownAtMeeting.set(peer.peerId, { ...peer.vectorClock });
     const clockChanged = recordPeerClock(
       session.share,
       peer.pubkey,
@@ -1550,8 +1633,24 @@ function allSyncedEntries(session: Session): SyncEntry[] {
 
 /** Ends a share's session, if it has one, and waits: for its folder, or for
  *  the user's word. Nothing is told and nothing taken until then. */
-async function stopShare(share: ShareRecord, why: StopReason, files = 0, known = 0): Promise<void> {
-  const tries = stopped.get(share.id)?.tries ?? 0;
+async function stopShare(
+  share: ShareRecord,
+  why: StopReason,
+  paths: readonly string[] = [],
+  known = 0,
+  rootId = share.rootId,
+): Promise<void> {
+  const before = stopped.get(share.id);
+  const missing = new Set(paths);
+  const same =
+    before?.why === why &&
+    before.rootId === rootId &&
+    before.known === known &&
+    before.missing.size === missing.size &&
+    paths.every((path) => before.missing.has(path));
+  const question = same ? before.question : nextQuestion++;
+  const tries = before?.tries ?? 0;
+  const files = missing.size;
   await persist(share);
   await closeSession(share.id);
   clearStop(share.id);
@@ -1562,7 +1661,16 @@ async function stopShare(share: ShareRecord, why: StopReason, files = 0, known =
       console.warn("[folder-sync] start session failed", share.id, error);
     });
   }, wait);
-  stopped.set(share.id, { why, files, known, tries: tries + 1, retry });
+  stopped.set(share.id, {
+    question,
+    why,
+    files,
+    known,
+    rootId,
+    missing,
+    tries: tries + 1,
+    retry,
+  });
   publishShares();
 }
 
@@ -1572,21 +1680,30 @@ function clearStop(shareId: string): void {
   stopped.delete(shareId);
 }
 
-/** Goes on with a share that stopped, as the user said. */
-export async function answerStop(shareId: string, answer: StopAnswer): Promise<void> {
+/** Goes on with a share that stopped, as the user said to `question`. */
+export async function answerStop(
+  shareId: string,
+  question: number,
+  answer: StopAnswer,
+): Promise<void> {
   const session = sessions.get(shareId);
   if (session?.held) {
-    if (answer !== "again") await inTurn(session, () => answerHeld(session, answer));
+    if (answer !== "again") await inTurn(session, () => answerHeld(session, question, answer));
     return;
   }
   const share = configuredShares.get(shareId);
-  if (!share || !stopped.has(shareId)) return;
-  await startSession(share, answer);
+  const stop = stopped.get(shareId);
+  if (!share || stop?.question !== question) return;
+  await startSession(share, { ...stop, answer });
 }
 
-async function answerHeld(session: Session, answer: "delete" | "keep"): Promise<void> {
+async function answerHeld(
+  session: Session,
+  question: number,
+  answer: "delete" | "keep",
+): Promise<void> {
   const held = session.held;
-  if (!held) return;
+  if (held?.question !== question) return;
   session.held = null;
   const told: SyncEntry[] = [];
   const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
@@ -1606,7 +1723,10 @@ async function answerHeld(session: Session, answer: "delete" | "keep"): Promise<
   await announce(session, told);
 }
 
-async function startSession(share: ShareRecord, answered?: StopAnswer): Promise<void> {
+/** What the user said, and to what. */
+type Answered = StoppedShare & { answer: StopAnswer };
+
+async function startSession(share: ShareRecord, answered?: Answered): Promise<void> {
   configuredShares.set(share.id, share);
   if (sessions.has(share.id)) return;
   const pending = starting.get(share.id);
@@ -1625,7 +1745,7 @@ async function startSession(share: ShareRecord, answered?: StopAnswer): Promise<
   }
 }
 
-async function startSessionImpl(share: ShareRecord, answered?: StopAnswer): Promise<void> {
+async function startSessionImpl(share: ShareRecord, answered?: Answered): Promise<void> {
   // A paused or closed session has no VFS watcher. Reconcile the disk before
   // joining the room so the first manifest exchange includes offline edits.
   let resumeDebug = false;
@@ -1649,31 +1769,33 @@ async function startSessionImpl(share: ShareRecord, answered?: StopAnswer): Prom
     const scan = await scanLocal(share, ignore);
     if (!scan) return stopShare(share, "unreadable");
     ({ changed, problems } = scan);
-    const { files, known, stop } = missingFiles(share, ignore);
-    if (answered === "delete") {
+    const { paths, known, stop } = missingFiles(share, ignore);
+    // The answer is one to what was asked: this folder, and these files.
+    const answer =
+      answered?.rootId === root.id && paths.every((path) => answered?.missing.has(path))
+        ? answered?.answer
+        : undefined;
+    if (answer === "delete" && sameRoot) {
       const at = listedPaths(share.localRoot);
       const gone: string[] = [];
       for (const rel of Object.keys(share.missing ?? {}))
         if ((await at(rel)) === "gone") gone.push(rel);
       changed.push(...noteDeletions(share, gone));
-    } else if (answered === "keep") {
-      // What is forgotten here comes as new from whoever has it.
-      const missing = new Set(Object.keys(share.missing ?? {}));
-      share.synced = Object.fromEntries(
-        Object.entries(share.synced).filter(([rel]) => !missing.has(rel)),
-      );
-      share.missing = {};
-    } else if (stop || (files && !sameRoot)) {
-      return stopShare(share, stop ?? "other", files, known);
+    } else if (answer === "keep") {
+      forget(share, paths);
+    } else if (stop || (paths.length && !sameRoot)) {
+      return stopShare(share, sameRoot && stop ? stop : "other", paths, known, root.id);
     }
-  } else if (!sameRoot && !answered) {
+  } else if (!sameRoot && (answered?.answer !== "keep" || answered.rootId !== root.id)) {
     // Nothing is told from here, but an empty place where the folder's drive
     // belongs is not to be filled either.
     const at = listedPaths(share.localRoot);
-    const files = Object.values(share.synced).filter((e) => e.type === "file" && !e.deleted);
-    const there = await Promise.all(files.map(({ path }) => at(path)));
+    const files = Object.values(share.synced)
+      .filter((entry) => entry.type === "file" && !entry.deleted)
+      .map((entry) => entry.path);
+    const there = await Promise.all(files.map((path) => at(path)));
     if (files.length && !there.includes("there"))
-      return stopShare(share, "other", files.length, files.length);
+      return stopShare(share, "other", files, files.length, root.id);
   }
   if (root.id === undefined) delete share.rootId;
   else share.rootId = root.id;
@@ -1707,7 +1829,6 @@ async function startSessionImpl(share: ShareRecord, answered?: StopAnswer): Prom
       if (!s) return;
       const leavingPeer = s.peerById.get(peerId);
       s.peerById.delete(peerId);
-      s.knownAtMeeting.delete(peerId);
       // Abort in-flight downloads from this peer while keeping staged partial bytes for resume.
       let removedDownloads = false;
       const relayFallbacks: SyncEntry[] = [];
@@ -1856,8 +1977,9 @@ async function startSessionImpl(share: ShareRecord, answered?: StopAnswer): Prom
     downloads: new Map(),
     uploads: new Map(),
     peerById: new Map(),
-    knownAtMeeting: new Map(),
-    served: new Map(),
+    had: new Map(),
+    hasty: new Map(),
+    hastyTimer: null,
     problems,
     held: null,
     confirm: null,
@@ -1898,6 +2020,7 @@ async function closeSession(shareId: string): Promise<void> {
   s.closed = true;
   if (s.debounce) clearTimeout(s.debounce);
   if (s.confirm) clearTimeout(s.confirm);
+  if (s.hastyTimer) clearTimeout(s.hastyTimer);
   try {
     s.unsubVfs.cancel();
   } catch {

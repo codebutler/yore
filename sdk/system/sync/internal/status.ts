@@ -33,6 +33,8 @@ export interface SharePeerView {
 
 /** A share that waits for the user before it goes on. */
 export interface ShareStop {
+  /** Which question this is: an answer is one to this and no other. */
+  question: number;
   why: StopReason;
   /** How many of its files are not there (or were deleted elsewhere). */
   files: number;
@@ -272,7 +274,7 @@ export interface SyncServiceActions {
   setSharePaused(shareId: string, paused: boolean): Promise<void>;
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
-  answerStop?(shareId: string, answer: StopAnswer): Promise<void>;
+  answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
 }
 
 let serviceActions: SyncServiceActions | null = null;
@@ -320,7 +322,11 @@ export async function joinSyncShareFromDevice(
 }
 
 /** Answers a share that stopped (`ShareStatusView.stopped`). */
-export async function answerSyncShareStop(shareId: string, answer: StopAnswer): Promise<void> {
+export async function answerSyncShareStop(
+  shareId: string,
+  question: number,
+  answer: StopAnswer,
+): Promise<void> {
   if (!serviceActions?.answerStop) throw new Error("Folder Sync service is unavailable.");
-  await serviceActions.answerStop(shareId, answer);
+  await serviceActions.answerStop(shareId, question, answer);
 }

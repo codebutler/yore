@@ -10,7 +10,6 @@ import {
   relate,
   succeed,
   winsName,
-  type RelationHints,
 } from "./merge.ts";
 import { PAST_MAX, PROTOCOL_VERSION, TOMBSTONE_TTL_MS, type SyncEntry } from "./protocol.ts";
 import { conflictName, isOwnName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
@@ -46,6 +45,10 @@ describe("folder-sync paths", () => {
     expect(conflictName("Letter.txt", "Laptop")).toBe("Letter (from Laptop).txt");
     expect(conflictName("Makefile", "a/b:c")).toBe("Makefile (from a_b_c)");
     expect(conflictName(".profile", "")).toBe(".profile (from peer)");
+    expect(conflictName("Letter.txt", "Laptop", 2)).toBe("Letter (from Laptop 2).txt");
+    // The number is there however long the computer's name is.
+    const long = "L".repeat(60);
+    expect(conflictName("a", long, 2)).not.toBe(conflictName("a", long, 3));
   });
 
   test("a file Yore is just writing is not one of the user's", () => {
@@ -54,7 +57,8 @@ describe("folder-sync paths", () => {
   });
 });
 
-const apart: RelationHints = { madeHere: false, hadOurs: false };
+/** Nothing is known of what the other one had. */
+const unsure = false;
 const file = (hash: string, mtime = 1) => entry({ path: "a.txt", hash, mtime });
 const gone = (last: SyncEntry): SyncEntry => ({ ...last, deleted: true, deletedAt: 9 });
 /** What a Yore that does not count versions tells of the same. */
@@ -68,30 +72,30 @@ describe("which version is newer", () => {
   const third = succeed(second, file("h3", 3));
 
   test("the one that took the other's place, however long ago", () => {
-    expect(relate(first, second, apart)).toBe("newer");
-    expect(relate(first, third, apart)).toBe("newer");
-    expect(relate(third, first, apart)).toBe("older");
-    expect(relate(second, { ...second, peer: "bob", seq: 9 }, apart)).toBe("same");
+    expect(relate(first, second, unsure)).toBe("newer");
+    expect(relate(first, third, unsure)).toBe("newer");
+    expect(relate(third, first, unsure)).toBe("older");
+    expect(relate(second, { ...second, peer: "bob", seq: 9 }, unsure)).toBe("same");
   });
 
   test("neither, when both took the place of the same one", () => {
-    expect(relate(second, succeed(first, file("other", 9)), apart)).toBe("apart");
+    expect(relate(second, succeed(first, file("other", 9)), unsure)).toBe("apart");
   });
 
   test("a file changed back to what it was is newer than what lies between", () => {
     const back = succeed(second, file("h1", 3));
-    expect(relate(second, back, apart)).toBe("newer");
-    expect(relate(back, second, apart)).toBe("older");
-    expect(relate(back, first, apart)).toBe("same");
+    expect(relate(second, back, unsure)).toBe("newer");
+    expect(relate(back, second, unsure)).toBe("older");
+    expect(relate(back, first, unsure)).toBe("same");
   });
 
   test("a deletion covers the version it deleted, and no other", () => {
     const deleted = succeed(second, gone(second));
-    expect(relate(second, deleted, apart)).toBe("newer");
-    expect(relate(first, deleted, apart)).toBe("newer");
-    expect(relate(third, deleted, apart)).toBe("apart");
-    expect(relate(deleted, first, apart)).toBe("older");
-    expect(relate(deleted, succeed(deleted, file("h1", 9)), apart)).toBe("newer");
+    expect(relate(second, deleted, unsure)).toBe("newer");
+    expect(relate(first, deleted, unsure)).toBe("newer");
+    expect(relate(third, deleted, unsure)).toBe("apart");
+    expect(relate(deleted, first, unsure)).toBe("older");
+    expect(relate(deleted, succeed(deleted, file("h1", 9)), unsure)).toBe("newer");
   });
 
   test("past names the last versions only, never its own", () => {
@@ -103,24 +107,19 @@ describe("which version is newer", () => {
   });
 
   test("an older Yore is behind with a version we replaced", () => {
-    expect(relate(second, plain(first), { madeHere: true, hadOurs: true })).toBe("older");
-    expect(relate(succeed(second, gone(second)), plain(second), apart)).toBe("older");
+    expect(relate(second, plain(first), true)).toBe("older");
+    expect(relate(succeed(second, gone(second)), plain(second), unsure)).toBe("older");
   });
 
   test("an older Yore's change to a file it had from us is newer", () => {
     const edit = file("edited", 5);
-    expect(relate(second, edit, { madeHere: true, hadOurs: true })).toBe("newer");
-    expect(relate(second, edit, { madeHere: true, hadOurs: false })).toBe("apart");
-    // Somebody else made ours: it may have had that one or not.
-    expect(relate(second, edit, apart)).toBe("newer");
-    expect(relate(second, file("edited", 1), apart)).toBe("apart");
+    expect(relate(second, edit, true)).toBe("newer");
+    expect(relate(second, edit, false)).toBe("apart");
   });
 
   test("an older Yore's deletion of another version is not ours", () => {
-    expect(relate(second, gone(plain(second)), apart)).toBe("newer");
-    expect(relate(second, gone(file("unknown", 9)), { madeHere: true, hadOurs: true })).toBe(
-      "apart",
-    );
+    expect(relate(second, gone(plain(second)), unsure)).toBe("newer");
+    expect(relate(second, gone(file("unknown", 9)), true)).toBe("apart");
   });
 });
 
@@ -128,7 +127,7 @@ describe("folder-sync merge", () => {
   const first = succeed(null, file("h1"));
   const second = succeed(first, file("h2", 2));
   const op = (ours: SyncEntry | null, remote: SyncEntry, roles = {}) =>
-    decideMerge({ ours, remote, hints: apart, ...roles });
+    decideMerge({ ours, remote, hadOurs: unsure, ...roles });
 
   test("takes what is new and newer, and nothing it has", () => {
     expect(op(null, first)).toEqual({ op: "download" });
@@ -153,6 +152,18 @@ describe("folder-sync merge", () => {
     const deleted = succeed(first, gone(first));
     expect(op(second, deleted)).toEqual({ op: "keep" });
     expect(op(deleted, second)).toEqual({ op: "download" });
+  });
+
+  test("a file and a folder of one name are never versions of each other", () => {
+    const folder = entry({ path: "a.txt", hash: "", type: "folder" });
+    const wasFile = { ...folder, rev: 9, past: ["h1"] };
+    expect(op(first, gone(wasFile))).toEqual({ op: "keep" });
+    expect(op(folder, { ...gone(second), rev: 9, past: ["folder"] })).toEqual({ op: "keep" });
+    expect(op(first, wasFile)).toEqual({ op: "conflict", remoteWins: true });
+    expect(op(folder, { ...second, rev: 9, past: ["folder"] })).toEqual({
+      op: "conflict",
+      remoteWins: false,
+    });
   });
 
   test("a read-only computer mirrors and tells nothing", () => {

@@ -72,7 +72,8 @@ of a checkout of main, and a change disappeared from the very computer it was
 made on: the old one had fetched a file from us before the message about its own older
 change arrived, and "it has had ours, so what it sends is newer" was wrong.
 The new side now remembers how many changes the other had made when it got the
-file, and only believes what came after. A simulation of an old program is a
+file, and only believes what came after. When it does not know, both versions
+stay, which now and then makes a copy nobody needed. A simulation of an old program is a
 simulation of what one remembers about it.
 
 ## When in doubt, stop
@@ -88,6 +89,13 @@ If the drive is plugged in again before anybody answers, it goes on by itself.
 The same number of deletions coming *from* an older Yore waits here for the
 same question, because from there an unplugged drive still looks like a wish.
 
+The first version of that question had a hole that review found. The answer
+said "delete" and nothing about what. Between the question and the click more
+files could go, or another folder could be mounted, and the click would have
+covered those as well. Now an answer belongs to one question, about one folder
+and one list of files. If anything more is missing by then, it asks again. For
+a folder that may be another one, "delete" is not offered at all.
+
 ## What is still open
 
 - Files over 64 MB are not synced. They used to be skipped in silence; now
@@ -98,6 +106,9 @@ same question, because from there an unplugged drive still looks like a wish.
   present, the older files look like changes, and are told as such.
 - On macOS, symbolic links and other drives mounted inside the folder are
   followed as before.
+- Where a disk gives files no lasting identity, the folder counts as another
+  one after each start. Then even a single missing file is asked about.
+- The question is in the Sync Status window. Settings does not show it yet.
 - An older Yore still has its faults on its own disk.
 
 The lesson worth keeping is about the word "not". *Not there*, *not readable*

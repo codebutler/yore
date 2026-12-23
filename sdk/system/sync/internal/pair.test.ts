@@ -136,9 +136,12 @@ class Pair {
   readonly a: Desktop;
   readonly b: Desktop;
 
-  constructor(readonly folder: string) {
+  constructor(
+    readonly folder: string,
+    laptop = "Laptop",
+  ) {
     this.a = new Desktop("Desk", "a", join(folder, "desk"), this);
-    this.b = new Desktop("Laptop", "b", join(folder, "laptop"), this);
+    this.b = new Desktop(laptop, "b", join(folder, "laptop"), this);
   }
 
   carry(from: Desktop, kind: string, payload: Record<string, unknown>, bytes?: Uint8Array): void {
@@ -165,9 +168,9 @@ class Pair {
   }
 
   /** Both have nothing more to say. */
-  async rest(ms = QUIET_MS): Promise<void> {
+  async rest(): Promise<void> {
     this.#last = Date.now();
-    while (Date.now() - this.#last < ms) {
+    while (Date.now() - this.#last < QUIET_MS) {
       await Bun.sleep(20);
       const idle = await Promise.all([this.a.ask("idle"), this.b.ask("idle")]);
       if (!idle.every(Boolean)) this.#last = Date.now();
@@ -184,8 +187,12 @@ afterEach(async () => {
 });
 
 /** Two desktops with the same files, connected and at rest. */
-async function together(files: Record<string, string>, role?: "read-only"): Promise<Pair> {
-  const pair = new Pair(await realpath(await mkdtemp(join(tmpdir(), "yore-sync-pair-"))));
+async function together(
+  files: Record<string, string>,
+  { role, laptop }: { role?: "read-only"; laptop?: string } = {},
+): Promise<Pair> {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-sync-pair-")));
+  const pair = new Pair(folder, laptop);
   pairs.push(pair);
   const { a, b } = pair;
   await Promise.all([a.ready, b.ready]);
@@ -218,6 +225,16 @@ function older(_kind: string, payload: Record<string, unknown>): Record<string, 
     return rest;
   });
   return { ...payload, entries };
+}
+
+/** A message of the other desktop's that says `entries`. */
+function told(share: ShareRecord, entries: object[]): Record<string, unknown> {
+  const vectorClock = { b: 9 };
+  return { v: 2, shareId: share.roomId, pubkey: "b", sig: "", vectorClock, entries };
+}
+
+async function until(reached: () => boolean): Promise<void> {
+  while (!reached()) await Bun.sleep(20);
 }
 
 async function stopOf(desktop: Desktop) {
@@ -492,8 +509,8 @@ test(
       await a.ask("start");
       await pair.connect();
       expect(a.inRoom).toBe(false);
-      expect(await stopOf(a)).toEqual({ why: "empty", files: 2, known: 2 });
-      await a.ask("answer", { answer });
+      expect(await stopOf(a)).toMatchObject({ why: "empty", files: 2, known: 2 });
+      await a.ask("answer", { answer, question: (await stopOf(a))?.question });
       await pair.connect();
       await pair.rest();
       const left = answer === "keep" ? files : {};
@@ -512,12 +529,11 @@ test(
     await rename(a.root, away);
     await a.ask("changed", { paths: ["Letter.txt"] });
     await pair.rest();
+    await until(() => !a.inRoom);
     expect((await stopOf(a))?.why).toBe("gone");
-    expect(a.inRoom).toBe(false);
     await rename(away, a.root);
-    await pair.rest(1500);
+    await until(() => a.inRoom);
     expect(await stopOf(a)).toBeUndefined();
-    expect(a.inRoom).toBe(true);
     await pair.part();
     await pair.connect();
     expect([await a.files(), await b.files()]).toEqual([letter, letter]);
@@ -538,8 +554,8 @@ test(
     await writeFile(join(a.root, "keep.txt"), "keep");
     await writeFile(join(a.root, "more.txt"), "more");
     await a.ask("start");
-    expect(await stopOf(a)).toEqual({ why: "other", files: 1, known: 3 });
-    await a.ask("answer", { answer: "keep" });
+    expect(await stopOf(a)).toMatchObject({ why: "other", files: 1, known: 3 });
+    await a.ask("answer", { answer: "keep", question: (await stopOf(a))?.question });
     await pair.connect();
     expect([await a.files(), await b.files()]).toEqual([files, files]);
   },
@@ -562,9 +578,9 @@ test(
     for (const name of names.slice(19, 39)) await rm(join(a.root, name));
     await a.ask("changed", { paths: names.slice(19, 39) });
     await pair.rest();
-    expect(await stopOf(a)).toEqual({ why: "many", files: 20, known: 22 });
+    expect(await stopOf(a)).toMatchObject({ why: "many", files: 20, known: 22 });
     expect(Object.keys(await b.files())).toEqual([...names.slice(19), "new.txt"]);
-    await a.ask("answer", { answer: "delete" });
+    await a.ask("answer", { answer: "delete", question: (await stopOf(a))?.question });
     await pair.part();
     await pair.connect();
     // The other one was asked already: here nobody asks again.
@@ -622,20 +638,14 @@ test(
         peer: "b",
         seq: 9,
       }));
-      const payload = {
-        v: 2,
-        shareId: (await a.share()).roomId,
-        pubkey: "b",
-        sig: "",
-        vectorClock: { b: 9 },
-      };
       await a.ask("wire", {
         kind: "chg",
-        payload: older("chg", { ...payload, entries }),
+        payload: older("chg", told(await a.share(), entries)),
       });
+      await pair.rest();
       expect(await a.files()).toEqual({ ...letter, "keep.txt": "keep" });
-      expect(await stopOf(a)).toEqual({ why: "many", files: 2, known: 2, from: "Laptop" });
-      await a.ask("answer", { answer });
+      expect(await stopOf(a)).toMatchObject({ why: "many", files: 2, known: 2, from: "Laptop" });
+      await a.ask("answer", { answer, question: (await stopOf(a))?.question });
       expect(await stopOf(a)).toBeUndefined();
       expect(await a.files()).toEqual(answer === "keep" ? { ...letter, "keep.txt": "keep" } : {});
     }
@@ -646,7 +656,7 @@ test(
 test(
   "a read-only desktop mirrors, and keeps what was changed there beside it",
   async () => {
-    const pair = await together(letter, "read-only");
+    const pair = await together(letter, { role: "read-only" });
     const { a, b } = pair;
     await b.write("Letter.txt", "changed at the reader");
     await a.write("Letter.txt", "Dear all, newer");
@@ -663,18 +673,240 @@ test(
 test(
   "a read-only desktop does not fill the empty place of its folder",
   async () => {
-    const pair = await together(letter, "read-only");
+    const pair = await together(letter, { role: "read-only" });
     const { a, b } = pair;
     await b.ask("stop");
     await pair.part();
     await rename(b.root, join(b.home, "away"));
     await mkdir(b.root);
     await b.ask("start");
-    expect(await stopOf(b)).toEqual({ why: "other", files: 1, known: 1 });
+    expect(await stopOf(b)).toMatchObject({ why: "other", files: 1, known: 1 });
     expect(await b.files()).toEqual({});
-    await b.ask("answer", { answer: "keep" });
+    await b.ask("answer", { answer: "keep", question: (await stopOf(b))?.question });
     await pair.connect();
     expect([await a.files(), await b.files()]).toEqual([letter, letter]);
+  },
+  LIMIT,
+);
+
+test(
+  "a deletion of a file does not take the folder that is there now",
+  async () => {
+    const pair = await together({ thing: "a file", "keep.txt": "keep" });
+    const { a, b } = pair;
+    await pair.part();
+    await rm(join(b.root, "thing"));
+    await b.write("thing/own.txt", "in a folder");
+    await a.remove("thing");
+    await pair.rest();
+    await pair.connect();
+    const files = { "keep.txt": "keep", "thing/own.txt": "in a folder" };
+    expect([await a.files(), await b.files()]).toEqual([files, files]);
+    expect(await readdir(join(b.home, ".Trash")).catch(() => [])).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "a deletion of another kind than what is here deletes nothing",
+  async () => {
+    const pair = await together({ "Trip/plan.txt": "plan", "keep.txt": "keep" });
+    const { a } = pair;
+    const { Trip: folder, "keep.txt": file } = (await a.share()).synced;
+    // As if each had been the other once: both name what is here.
+    const wrong = [
+      { ...folder, type: "file", hash: "0", past: ["folder"] },
+      { ...file, type: "folder", hash: "", past: [file?.hash] },
+    ].map((entry) => ({ ...entry, deleted: true, rev: 9, peer: "b", seq: 9 }));
+    await a.ask("wire", { kind: "chg", payload: told(await a.share(), wrong) });
+    await pair.rest();
+    expect(await a.files()).toEqual({ "Trip/plan.txt": "plan", "keep.txt": "keep" });
+    expect(await readdir(join(a.home, ".Trash")).catch(() => [])).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "a copy finds a free name however long the computer's is",
+  async () => {
+    const pair = await together(letter, { laptop: "L".repeat(60) });
+    const { a, b } = pair;
+    for (const round of ["one", "two", "three"]) {
+      await pair.part();
+      await b.write("Letter.txt", `laptop ${round}`);
+      await Bun.sleep(20);
+      await a.write("Letter.txt", `desk ${round}`);
+      await pair.rest();
+      await pair.connect();
+    }
+    const files = await a.files();
+    expect(Object.values(files).sort()).toEqual([
+      "desk three",
+      "laptop one",
+      "laptop three",
+      "laptop two",
+    ]);
+    expect(await b.files()).toEqual(files);
+  },
+  LIMIT,
+);
+
+test(
+  "when the copy's place cannot be read, that file waits and the others go on",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await pair.part();
+    await a.write("Letter (from Desk).txt", "something else");
+    await a.write("Letter.txt", "from the desk");
+    await Bun.sleep(20);
+    await b.write("Letter.txt", "from the laptop");
+    await b.write("other.txt", "other");
+    await pair.rest();
+    await a.ask("refuse", { end: "Letter (from Desk).txt", what: "read" });
+    // The laptop keeps the desk's version beside its own, and says so: not heard here.
+    b.outgoing = (kind, payload) => (kind === "chg" ? null : payload);
+    await pair.connect();
+    const files = await a.files();
+    expect(files["Letter.txt"]).toBe("from the desk");
+    expect(files["other.txt"]).toBe("other");
+    expect((await a.status()).shares[0]?.problems).toContainEqual({
+      path: "Letter.txt",
+      why: "write",
+    });
+  },
+  LIMIT,
+);
+
+test(
+  "an answer covers what was asked, and no file that went since",
+  async () => {
+    const files = many(40);
+    const pair = await together(files);
+    const { a, b } = pair;
+    const names = Object.keys(files);
+    await a.ask("stop");
+    await pair.part();
+    for (const name of names.slice(0, 20)) await rm(join(a.root, name));
+    await a.ask("start");
+    const asked = await stopOf(a);
+    expect(asked).toMatchObject({ why: "many", files: 20 });
+    await rm(join(a.root, "f20.txt"));
+    await a.ask("answer", { answer: "delete", question: asked?.question });
+    const again = await stopOf(a);
+    expect(again).toMatchObject({ why: "many", files: 21 });
+    expect(again?.question).not.toBe(asked?.question);
+    // An answer to the first question is none to the second.
+    await a.ask("answer", { answer: "delete", question: asked?.question });
+    expect(await stopOf(a)).toEqual(again);
+    expect(a.inRoom).toBe(false);
+    // What is back in the meantime is not deleted.
+    await writeFile(join(a.root, "f00.txt"), "file 0");
+    await a.ask("answer", { answer: "delete", question: again?.question });
+    await pair.connect();
+    const left = ["f00.txt", ...names.slice(21)];
+    expect([Object.keys(await a.files()), Object.keys(await b.files())]).toEqual([left, left]);
+  },
+  LIMIT,
+);
+
+test(
+  "an answer does not reach another folder in the same place",
+  async () => {
+    const pair = await together({ ...letter, "keep.txt": "keep" });
+    const { a, b } = pair;
+    await a.ask("stop");
+    await pair.part();
+    await rm(join(a.root, "Letter.txt"));
+    await rm(join(a.root, "keep.txt"));
+    await a.ask("start");
+    const asked = await stopOf(a);
+    expect(asked?.why).toBe("empty");
+    await rename(a.root, join(a.home, "away"));
+    await mkdir(a.root);
+    await a.ask("answer", { answer: "delete", question: asked?.question });
+    const again = await stopOf(a);
+    expect(again?.why).toBe("other");
+    // Another folder is never a deletion, whatever is said.
+    await a.ask("answer", { answer: "delete", question: again?.question });
+    expect((await stopOf(a))?.why).toBe("other");
+    expect(a.inRoom).toBe(false);
+    expect(await b.files()).toEqual({ ...letter, "keep.txt": "keep" });
+  },
+  LIMIT,
+);
+
+test(
+  "a folder that was only given another name is not asked about",
+  async () => {
+    const files = Object.fromEntries(
+      Object.entries(many(24)).map(([name, text]) => [`Trip/${name}`, text]),
+    );
+    const pair = await together(files);
+    const { a, b } = pair;
+    await rename(join(a.root, "Trip"), join(a.root, "Journey"));
+    await a.ask("changed", { paths: ["Trip", "Journey"] });
+    await pair.rest();
+    expect(await stopOf(a)).toBeUndefined();
+    const renamed = await a.files();
+    expect(Object.keys(renamed)).toHaveLength(24);
+    expect(Object.keys(renamed)[0]).toBe("Journey/f00.txt");
+    expect(await b.files()).toEqual(renamed);
+  },
+  LIMIT,
+);
+
+test(
+  "an older Yore that tells its deletions little by little is asked about too",
+  async () => {
+    const files = many(30);
+    const pair = await together(files);
+    const { a } = pair;
+    const share = await a.share();
+    const entries = Object.values(share.synced).map((entry) => {
+      const { rev: _, past: __, ...rest } = entry;
+      return { ...rest, deleted: true, deletedAt: Date.now(), peer: "b", seq: 9 };
+    });
+    for (let from = 0; from < 24; from += 8)
+      await a.ask("wire", { kind: "chg", payload: told(share, entries.slice(from, from + 8)) });
+    await pair.rest();
+    expect(await a.files()).toEqual(files);
+    expect(await stopOf(a)).toMatchObject({ why: "many", files: 24, known: 30, from: "Laptop" });
+  },
+  LIMIT,
+);
+
+test(
+  "an older Yore that knows of a file is not taken to have had it",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    await pair.part();
+    await a.write("Letter.txt", "from the desk");
+    await b.write("Letter.txt", "from the laptop");
+    await pair.rest();
+    b.outgoing = older;
+    // Its clock has our change: it heard of it, and could not fetch it.
+    await b.ask("know", { clock: (await a.share()).vectorClock });
+    await pair.connect();
+    expect(Object.values(await a.files()).sort()).toEqual(["from the desk", "from the laptop"]);
+  },
+  LIMIT,
+);
+
+test(
+  "a file that never comes is not waited for",
+  async () => {
+    const pair = await together(letter);
+    const { a, b } = pair;
+    a.outgoing = (kind, payload) => (kind === "chunk" ? null : payload);
+    await a.write("Letter.txt", "newer");
+    await pair.rest();
+    expect((await b.status()).transfers).toEqual([]);
+    a.outgoing = (_kind, payload) => payload;
+    await pair.part();
+    await pair.connect();
+    expect(await b.files()).toEqual({ "Letter.txt": "newer" });
   },
   LIMIT,
 );

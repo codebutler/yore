@@ -296,7 +296,11 @@ describe("Sync Status window helpers and actions", () => {
     });
     // A folder that waits for an answer comes before everything else.
     expect(
-      syncTrayState([], [{ ...share, stopped: { why: "empty", files: 3, known: 3 } }], 2),
+      syncTrayState(
+        [],
+        [{ ...share, stopped: { question: 1, why: "empty", files: 3, known: 3 } }],
+        2,
+      ),
     ).toEqual({ label: "Sync — “Docs” stopped", icon: "px-sync", attention: true });
   });
 
@@ -314,7 +318,7 @@ describe("Sync Status window helpers and actions", () => {
       peers: [],
       lastSyncAt: 1000,
       paused: false,
-      stopped: { why: "many", files: 25, known: 40 },
+      stopped: { question: 2, why: "many", files: 25, known: 40 },
       problems: [{ path: "film.mov", why: "large" }],
     };
     const answers: string[] = [];

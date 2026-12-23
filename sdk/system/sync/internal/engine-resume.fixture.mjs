@@ -379,7 +379,7 @@ roomHooks.onManPut(
 );
 await Bun.sleep(20);
 assert.deepEqual(downloadRequests, [], "stale peer entries must not undo offline edits or deletes");
-await Bun.sleep(150);
+while (!share.synced[removed.path].deleted) await Bun.sleep(5);
 assert.equal(share.synced[removed.path].deleted, true);
 assert.equal(share.localSeq, 4);
 if (mode === "tombstone-gc-ack") {

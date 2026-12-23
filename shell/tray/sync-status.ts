@@ -362,7 +362,7 @@ const defaultActions: SyncStatusActions = {
   },
   async answerStop(share, answer) {
     try {
-      await answerSyncShareStop(share.id, answer);
+      if (share.stopped) await answerSyncShareStop(share.id, share.stopped.question, answer);
     } catch (e) {
       console.warn("[sync-status] answer failed", e);
       setNotice("Could not go on with this folder.");

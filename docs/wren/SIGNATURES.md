@@ -4637,7 +4637,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabIndex()` → `gui/toolkit.Widget.tabIndex` — `tabIndex()`. Sets the widget's place in the Tab order; -1 takes it out.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value as Num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `getTabIndex()` → `gui/toolkit.Widget.getTabIndex` — `getTabIndex() as Num or Null`. The widget's place in the Tab order (-1: reachable only by a press), or null where none was set.
-- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.
+- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves, or is taken out of the window (a long list's row scrolled far away).
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
@@ -7384,7 +7384,7 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
 - `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
 - `offerLink(_)` → `lib/calendar.CalendarBook.offerLink` — `offerLink(url as String) as CalendarOffer`. What a calendar share link (`calendar:join?…`) offers.
-- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".
+- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).
 - `offerFile(_)` → `lib/calendar.CalendarBook.offerFile` — `offerFile(path as String) as CalendarOffer`. What subscribing to the calendar file `path` (a `.ics` under /Neighbors) offers.
 - `subscribe(_)` → `lib/calendar.CalendarBook.subscribe` — `subscribe(path as String)`. Subscribes to the calendar file `path`: a read-only calendar that follows the neighbor's changes.
 - `availabilityOn(_,_)` → `lib/calendar.CalendarBook.availabilityOn` — `availabilityOn(day as Num, form as EventForm) as CalendarAvailability`. Find a Time's rows for `day`: the user and everyone `form` invites, with when each is busy (answers asked for with `ask`).
@@ -7897,11 +7897,11 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 
-A verified host advertisement formatted for a picker list.
+A host advertisement formatted for a picker list.
 
-- `key` — `key as String`. The verified public key used to connect to this desktop.
+- `key` — `key as String`. The public key used to connect to this desktop.
 - `name` — `name as String`. The host's advertised display name.
-- `detail` — `detail as String`. A short key hint shown alongside the display name.
+- `detail` — `detail as String`. A short key hint shown alongside the display name, or why this desktop cannot be used: it needs a newer Yore, or did not prove its key.
 
 ## RemoteDesktopDiscoveryHostsEvent (value, import "net/remote-desktop-client")
 
@@ -8872,7 +8872,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path as String) as List(of FileVersion)`. The saved versions of the file at path, newest first.
 - `static readVersionById(_,_)` → `system/files.Files.readVersionById` — `readVersionById(id as String, vid as Num) as FileVersionRecord or Null`. One saved version of the file with id, with the record as it was; null if there is none.
 - `static restoreVersionById(_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
-- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as WriteOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as RestoreOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
 - `static deleteVersionById(_,_)` → `system/files.Files.deleteVersionById` — `deleteVersionById(id as String, vid as Num)`. Forgets one saved version of the file with id.
 - `static checkpointById(_)` → `system/files.Files.checkpointById` — `checkpointById(id as String) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
 - `static checkpointById(_,_)` → `system/files.Files.checkpointById` — `checkpointById(id as String, opts as CheckpointOptions) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.

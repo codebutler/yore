@@ -2,9 +2,10 @@
 // up with everything that listens on it; the neighbor is a second TCP/IP stack
 // of its own, joined to it by the overlay transport as two desktops are.
 
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { bindAppRuntime } from "../../apps.ts";
+import * as dialog from "../../dialog.ts";
 import { hostnameProp, sharedPathsProp } from "../../neighbors/identity.ts";
 import * as vnet from "../../vnet.ts";
 import * as Socket from "../../../net/socket.ts";
@@ -13,7 +14,6 @@ import { startSshTcp, stopSshTcp } from "../../shell-server/internal/ssh.ts";
 import { startTelnetTcp } from "../../shell-server/internal/tcp.ts";
 import { wireSmb } from "../../smb/internal/wiring.ts";
 import {
-  setAppLinkHandlerForTests,
   setDocumentRendererForTests,
   setNetWebForTests,
   setSelfKeyForTests,
@@ -34,6 +34,10 @@ const MY_NODE = toIpv6(IDENTITY_YORE, ME);
 const MY_GATEWAY = hostLanAddress(IDENTITY_YORE, ME);
 const labels = splitPubkeyDnsLabels(ME);
 const MY_SITE = `mypc-${labels.a}.${labels.b}.yore.internal`;
+/** What a browser says of a form in the site's own page. */
+const FROM_MY_SITE = `Origin: http://${MY_SITE}\r\n`;
+/** What it says of a link pressed there. */
+const GOING = `Referer: http://${MY_SITE}/\r\nUpgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n`;
 
 /** The published site. */
 const OPEN = new Set([80, 443]);
@@ -49,6 +53,7 @@ let guest: NetworkStack;
 let createStack: Awaited<ReturnType<typeof loadTcpipTestModule>>["createStack"];
 let guestPort: ReturnType<typeof vnet.addPort>;
 let smb: Awaited<ReturnType<typeof wireSmb>>;
+let question: { mockRestore(): void };
 let releaseApps = () => {};
 /** Whether the overlay's packet gate stands before the listeners. */
 let gate = true;
@@ -97,7 +102,10 @@ beforeAll(async () => {
   vnet.setVnetTestIdentity(ME);
   setSelfKeyForTests(ME);
   setDocumentRendererForTests((html) => html);
-  setAppLinkHandlerForTests((url) => Promise.resolve(void asked.push(`app link ${url}`)));
+  question = spyOn(dialog, "messageDialog").mockImplementation((message) => {
+    asked.push(`question ${message}`);
+    return Promise.resolve(null);
+  });
   setNetWebForTests({
     ensureNetworkForBrowse() {},
     fetchPage: (key, path) => {
@@ -194,7 +202,7 @@ afterAll(async () => {
   await vnet.disable({ persist: false });
   stopSshTcp();
   setNetWebForTests(null);
-  setAppLinkHandlerForTests(null);
+  question.mockRestore();
   setDocumentRendererForTests(null);
   setSelfKeyForTests(null);
   await resetGuestServicesForTests();
@@ -289,12 +297,14 @@ test("a neighbor reads the published site, and only that", async () => {
     for (const [method, host, path, more, body] of [
       ["GET", "local.yore.internal", "/Home/Documents/diary.txt", "", ""],
       ["GET", "local.yore.internal", "/Home/Documents/diary.txt", forged, ""],
+      ["GET", "site.yore.internal", "/Home/Site/book.md", "", ""],
+      ["GET", "site.yore.internal", "/Home/Documents/diary.txt", forged, ""],
       ["POST", "local.yore.internal", "/Home/Site/book.md", forged, "name=me"],
-      ["GET", "local.yore.internal", "/.yore/open/mail%3Acompose", forged, ""],
-      ["GET", MY_SITE, "/.yore/open/mail%3Acompose", "", ""],
+      ["GET", "local.yore.internal", "/.yore/open/buzz%3Ahello", forged, ""],
+      ["GET", MY_SITE, "/.yore/open/buzz%3Ahello", GOING, ""],
       ["GET", "yore.internal", "/.yore/ca.pem", "", ""],
       ["GET", MY_SITE, "/.yore/open/yore%3A%2F%2Fthird%2F", "", ""],
-      ["POST", MY_SITE, "/book", "", "name=me"],
+      ["POST", MY_SITE, "/book", FROM_MY_SITE, "name=me"],
       ["GET", "third", "/", "", ""],
       ["GET", "yore.internal", "/", "", ""],
     ] as const) {
@@ -383,9 +393,8 @@ for (const address of ["10.0.2.1", MY_NODE])
       http("GET", "local.yore.internal", "/Home/Documents/diary.txt"),
     );
     expect(file).toContain("my diary");
-    expect(await ask(guest, address, 80, http("POST", MY_SITE, "/book", "", "name=me"))).toContain(
-      "posted",
-    );
+    const form = http("POST", MY_SITE, "/book", FROM_MY_SITE, "name=me");
+    expect(await ask(guest, address, 80, form)).toContain("posted");
     expect(asked).toEqual([`signed post ${ME} /book`]);
   }, 30_000);
 

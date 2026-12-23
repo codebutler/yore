@@ -142,7 +142,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (invite.meeting) appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
 
-  const orgName = invite.organizer?.name || env?.fromName || "(unknown)";
+  const orgName = env?.fromName || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
   appendRow(
     card,
@@ -212,7 +212,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
       const me = await publicIdentity();
-      await respondToInvite(invite, kind, me, env?.from || "");
+      await respondToInvite(invite, kind, me, env?.from || "", env?.fromName);
       status.text(
         kind === "accepted"
           ? getEvent(invite.eventId)

@@ -1,22 +1,23 @@
 // What the desktop is to the rest of the system, over D-Bus: it shows other
-// programs' notifications and tray icons, and shows the network, Bluetooth and
-// battery in its own tray. Each stands alone: one that cannot start says why in the
+// programs' notifications and tray icons, and shows the network, Bluetooth, the
+// battery and what prints in its own tray. Each stands alone: one that cannot start says why in the
 // log, and the desktop goes on without it.
 import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import {
   connectDBus,
   sessionBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import type { IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import { fileSockets } from "../../../sdk/platform/native/linux/dbus/files.ts";
+import type { NamedIcons } from "./named-icons.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { stat } from "../../../sdk/system/files.ts";
+import type { PrintingHost } from "../../../sdk/platform/printing.ts";
+import { stat, writeBlob } from "../../../sdk/system/files.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import {
   followLoginSession,
@@ -32,16 +33,22 @@ import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-k
 import { openBluez, pairedInputs } from "../../../sdk/platform/native/linux/bluez.ts";
 import { openNetworkManager } from "../../../sdk/platform/native/linux/network-manager.ts";
 import { holdPowerKey, type PowerKey } from "../../../sdk/platform/native/linux/power-key.ts";
+import { openCups } from "../../../sdk/platform/native/linux/cups/cups.ts";
+import { followCups } from "../../../sdk/platform/native/linux/cups/running.ts";
 import { followCameraUse } from "../../../sdk/platform/native/linux/camera-use.ts";
 import { signal } from "../../../sdk/std/signal.ts";
 import { changeBrightness, followOnBattery } from "../../../sdk/platform/native/linux/power.ts";
 import { bindSystemNetworkHost } from "../../../sdk/platform/system-network.ts";
+import { bindSystemUpdatesHost } from "../../../sdk/platform/system-updates.ts";
+import { linuxUpdates } from "../../../sdk/platform/native/linux/updates.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
 import { servePolkitAgent } from "../../../sdk/platform/native/linux/polkit.ts";
+import { createTurns } from "../../../sdk/platform/native/linux/turns.ts";
+import { serveKeyring, type KeyringSession } from "./keyring-session.ts";
 import { permissionPrompt } from "./permission-dialog.ts";
 import { noticeSettings, showsNotice } from "../../../sdk/system/notices.ts";
 import { createNoticeLog } from "./notice-log.ts";
@@ -49,7 +56,10 @@ import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
+import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
+import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
 import { showBattery, showBluetooth, showNetwork } from "./status-tray.ts";
+import { showUpdates } from "./updates-tray.ts";
 
 const TRAY_PICTURE = 32;
 const STEP = 0.05;
@@ -92,7 +102,7 @@ function tellDrives(drives: DriveHost): () => void {
 }
 
 export interface BusServicesOptions {
-  readonly icons: IconTheme;
+  readonly icons: NamedIcons;
   /** A picture file as pixels, at most `size` wide. */
   decode(bytes: Uint8Array, size: number): Promise<CanvasPixels>;
   /** Lets the program answering a notice bring its window forward. */
@@ -100,6 +110,10 @@ export interface BusServicesOptions {
   readonly focus: Parameters<typeof serveDesktop>[1];
   readonly lock: ScreenLock;
   readonly portal: Omit<PortalOptions, "stayAwake" | "keepFromSleep">;
+  /** Has the user say how another program prints. */
+  askPrint: PrintPortalOptions["ask"];
+  /** The native library: files come over a bus through it alone. */
+  readonly library: string;
   readonly screen: DesktopScreen & StayAwake & { sleeping(): void; awake(): void };
   /** The system bus: the computer's own services. */
   readonly system: Promise<DBusConnection>;
@@ -110,6 +124,13 @@ export interface BusServicesOptions {
   nameOf(app: string): string;
   /** That of a process the desktop started; null for any other. */
   programOf(pid: number): string | null;
+  /** Starts the desktop again, once the user's programs have closed. */
+  restart(): void;
+  /** The user's cache. */
+  readonly cache: string;
+  /** Where the user's programs keep their data. */
+  readonly dataFolder: string;
+  readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
 }
@@ -172,7 +193,9 @@ export function startBusServices(options: BusServicesOptions): BusServices {
 
   const notices = createNoticeLog();
   start("desktop", session, async (bus) => {
-    const stop = await serveDesktop(bus, options.focus, options.screen, notices);
+    const stop = await serveDesktop(bus, options.focus, options.screen, notices, () => {
+      options.restart();
+    });
     const stops = [
       options.screen.onHolders(() => {
         bus.emit(DESKTOP_PATH, DESKTOP_BUS, "ScreenHoldersChanged");
@@ -194,9 +217,27 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       log: notices,
     }),
   );
-  start("portal", session, (bus) =>
+  /** The computer's printers, while they are followed. */
+  let printers: PrintingHost | null = null;
+  // What a program prints comes as an open file.
+  const files = open(
+    "portal's",
+    Promise.resolve().then(() => connectDBus(sessionBusAddress(), fileSockets(options.library))),
+  );
+  start("portal", files, (bus) =>
     servePortal(bus, {
       ...options.portal,
+      more: [
+        ...(options.portal.more ?? []),
+        (made) =>
+          printPortal(made, {
+            ask: options.askPrint,
+            nameOf: (app) => options.nameOf(app),
+            printing: () => printers,
+            save: (path, pdf) => writeBlob(path, pdf),
+            failed: tellFailedPrint,
+          }),
+      ],
       stayAwake: (app, why) => options.screen.hold({ who: options.nameOf(app), why }),
       keepFromSleep: (app, why) =>
         options.computer.keepFromSleep({ who: options.nameOf(app), why }),
@@ -205,17 +246,31 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
-      async icon(name, folder) {
-        const file = options.icons.find(name, TRAY_PICTURE, folder);
-        if (!file) return null;
-        return themePicture(file, await readFile(file), (bytes) =>
-          options.decode(bytes, TRAY_PICTURE),
+      async icon(name, folder, program) {
+        const found = await options.icons.read(program, name, TRAY_PICTURE, folder);
+        return (
+          found &&
+          themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, TRAY_PICTURE))
         );
       },
+      gone: (program) => {
+        options.icons.forget(program);
+      },
+    }),
+  );
+  const turns = createTurns();
+  start("keyring", session, (bus) =>
+    serveKeyring(bus, {
+      ...options.keyring,
+      data: options.dataFolder,
+      turns,
+      locked: () => options.lock.locked(),
+      signal: ended.signal,
     }),
   );
   start("permission", system, (bus) =>
     servePolkitAgent(bus, {
+      turns,
       session: process.env["XDG_SESSION_ID"] ?? "",
       uid: userInfo().uid,
       userName,
@@ -281,6 +336,24 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       network.dispose();
     };
   });
+  start("updates", system, () => {
+    const updates = linuxUpdates({
+      system: () => system,
+      session: () => session,
+      cache: options.cache,
+      daily: true,
+    });
+    const unbind = bindSeam("bindSystemUpdatesHost", () => bindSystemUpdatesHost(updates));
+    if (!updates) return unbind;
+    const hide = showUpdates(updates, () => {
+      void openApp("software-update");
+    });
+    return () => {
+      hide();
+      unbind();
+      updates.dispose();
+    };
+  });
   start("bluetooth", system, (bus) => {
     const keyboards = openKeyboardList();
     const bluetooth = openBluez(bus, { keyboards });
@@ -303,6 +376,32 @@ export function startBusServices(options: BusServicesOptions): BusServices {
     return () => {
       unbind();
       bluetooth.dispose();
+    };
+  });
+  start("printing", system, async (bus) => {
+    let tell = (_runs: boolean) => {};
+    let runs = false;
+    const stop = await followCups(bus, (now) => {
+      runs = now;
+      tell(now);
+    });
+    const printing = openCups({
+      bus: () => Promise.resolve(bus),
+      onlyWhile(told) {
+        tell = told;
+        told(runs);
+        return () => {
+          tell = () => {};
+        };
+      },
+      failed: tellNotPrinted,
+    });
+    showPrinting(ended.signal, printing, () => void openApp("printing"));
+    printers = printing;
+    return () => {
+      printers = null;
+      stop();
+      printing.dispose();
     };
   });
   let mountWaiting = () => {};

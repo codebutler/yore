@@ -23,6 +23,8 @@ export interface RealStat {
    *  reliably; absent elsewhere. With `device` and `inode` it tells a file
    *  from a later one given the same inode number. */
   readonly createdAt?: number;
+  /** How many names the file has, when it has more than one. */
+  readonly links?: number;
   /** The symbolic link this was reached by, when `path` itself is one:
    *  everything above says what it leads to. */
   readonly link?: RealLink;
@@ -33,12 +35,24 @@ export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt
   readonly target: string;
 }
 
+/** A volume's space, in bytes. */
+export interface RealSpace {
+  /** What this user may still write. */
+  readonly free: number;
+  readonly total: number;
+}
+
 /** A file kept open. While it is held no other file can have its inode
  *  number, and it says whether the file is still linked (a deleted or
  *  replaced file is not). */
 export interface RealFileHold {
-  /** The held file now, with its link count; null once closed. */
-  stat(): (RealStat & { readonly links: number }) | null;
+  /** The held file now, with its link count and when anything of it last
+   *  changed: its links too, so of a file that has none, when it went. Null
+   *  once closed. */
+  stat(): (RealStat & { readonly links: number; readonly changedAt: number }) | null;
+  /** Up to `count` of its bytes from `at`, though another file may have its
+   *  name by now; fewer at its end. */
+  read(at: number, count: number): Promise<Uint8Array>;
   close(): void;
 }
 
@@ -88,8 +102,17 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
-  /** Up to `count` of its bytes from `at`; fewer at its end. */
-  readRange?(path: string, at: number, count: number): Promise<Uint8Array>;
+  /** Up to `length` bytes from `offset`, without reading the rest: fewer only
+   *  at the file's end. */
+  readAt(path: string, offset: number, length: number): Promise<Uint8Array>;
+  /** The file at `path` as a Blob that reads its bytes when they are asked
+   *  for, and still can when another file has taken its name: a large file
+   *  need not be in memory to be read here and there. The file is held while
+   *  this realm has the Blob or a part of it; whoever hands a copy to a worker
+   *  keeps its own for as long as the worker reads. */
+  openBlob?(path: string, type: string): Promise<Blob>;
+  /** The space of the volume `path` is on, or will be on. */
+  space?(path: string): Promise<RealSpace>;
   /** Where `path` leads with every symbolic link followed, or null when it
    *  has no item. A link that leads nowhere rejects with `ENOENT`. */
   realPath?(path: string): Promise<string | null>;
@@ -103,6 +126,8 @@ export interface RealFileOperations {
   write(path: string, bytes: Uint8Array): Promise<void>;
   /** Appends to the file, creating it when missing. */
   append(path: string, bytes: Uint8Array): Promise<void>;
+  /** Cuts the file to its first `length` bytes, in place. */
+  truncate?(path: string, length: number): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a

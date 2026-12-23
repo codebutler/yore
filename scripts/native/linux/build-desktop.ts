@@ -7,6 +7,7 @@
 //   usr/lib/yore/assets/               what it reads, shared with the apps
 //   usr/bin/yore-compositor            a link to yore-launch
 //   usr/lib/yore/session/netd/         yore-netd, YoreNet's own process
+//   usr/lib/yore/session/updates/      yore-updates, which installs updates (root)
 //   usr/bin/yore-session               the login session around it
 //   usr/bin/yore-greeter               the login screen, for greetd (yore-login-screen on)
 //   usr/share/wayland-sessions/        what a login manager offers
@@ -32,6 +33,7 @@ import {
   bundleBunModuleWorkers,
   bundleBunPainterWorker,
   bundleBunSvgRasterWorker,
+  holdsWebAssembly,
   packagedResourceRootLines,
   sharedUiAssets,
   stageBundleAssets,
@@ -60,13 +62,15 @@ function contentFiles(): string[] {
     );
 }
 
-/** YoreNet's process: one module, and no app, window or renderer in it. */
-async function buildNetd(usr: string, sources?: string): Promise<void> {
-  const out = join(usr, "lib/yore/session/netd");
+/** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
+ *  and no app, window or renderer in it. */
+async function buildService(usr: string, name: string, sources?: string): Promise<void> {
+  const out = join(usr, "lib/yore/session", name);
+  const launcher = join(repository, `scripts/native/linux/${name}-launcher.ts`);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const build = await Bun.build({
-    entrypoints: [join(repository, "scripts/native/linux/netd-launcher.ts")],
+    entrypoints: [launcher],
     target: "bun",
     format: "esm",
     outdir: out,
@@ -77,12 +81,9 @@ async function buildNetd(usr: string, sources?: string): Promise<void> {
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
   if (sources) {
     rmSync(join(out, "main.mjs"));
-    const folder = join(sources, "netd/source");
+    const folder = join(sources, name, "source");
     mkdirSync(folder, { recursive: true });
-    writeFileSync(
-      join(folder, "main.ts"),
-      `import ${JSON.stringify(join(repository, "scripts/native/linux/netd-launcher.ts"))};\n`,
-    );
+    writeFileSync(join(folder, "main.ts"), `import ${JSON.stringify(launcher)};\n`);
     writeProgramSource(folder, {
       entry: "main.ts",
       named: [],
@@ -92,18 +93,18 @@ async function buildNetd(usr: string, sources?: string): Promise<void> {
       webAssembly: [],
     });
   }
-  symlinkSync("../../bun", join(out, "yore-netd"));
+  symlinkSync("../../bun", join(out, `yore-${name}`));
   mkdirSync(join(usr, "bin"), { recursive: true });
-  const command = join(usr, "bin/yore-netd");
+  const command = join(usr, "bin", `yore-${name}`);
   rmSync(command, { force: true });
   symlinkSync("../lib/yore/yore-launch", command);
   const inputs = Object.keys(build.metafile?.inputs ?? {});
   const drawn = inputs.filter((path) =>
     /(?:^|\/)(?:apps\/[^/]+\/(?:index|view)|renderer\/)/.test(path),
   );
-  console.log(`[linux-desktop] yore-netd: ${String(inputs.length)} modules`);
+  console.log(`[linux-desktop] yore-${name}: ${String(inputs.length)} modules`);
   if (drawn.length)
-    console.warn(`[linux-desktop] yore-netd carries ${drawn.slice(0, 5).join(", ")}`);
+    console.warn(`[linux-desktop] yore-${name} carries ${drawn.slice(0, 5).join(", ")}`);
 }
 
 export async function buildLinuxDesktop(root: string, sources?: string): Promise<void> {
@@ -177,7 +178,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
         painters,
         tasks,
         workers: [...workers.keys()],
-        webAssembly: packaged.files.filter((path) => path.endsWith(".wasm")),
+        webAssembly: packaged.files.filter((path) => holdsWebAssembly(path)),
       });
     } else
       for (const name of [...named, ...workers.values()])
@@ -202,11 +203,19 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
+      ["yore-updates.service", "lib/systemd/system/yore-updates.service"],
+      [
+        "computer.yore.Updates.service",
+        "share/dbus-1/system-services/computer.yore.Updates.service",
+      ],
+      ["computer.yore.Updates.conf", "share/dbus-1/system.d/computer.yore.Updates.conf"],
+      ["computer.yore.updates.policy", "share/polkit-1/actions/computer.yore.updates.policy"],
     ] as const) {
       mkdirSync(dirname(join(usr, to)), { recursive: true });
       cpSync(join(session, name), join(usr, to));
     }
-    await buildNetd(usr, sources);
+    await buildService(usr, "netd", sources);
+    await buildService(usr, "updates", sources);
     const inputs = Object.keys(build.metafile?.inputs ?? {});
     const apps = inputs.filter((path) => /(?:^|\/)apps\/[^/]+\/(?:index|view)\.tsx?$/.test(path));
     if (apps.length)

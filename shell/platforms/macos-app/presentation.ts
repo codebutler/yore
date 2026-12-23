@@ -76,6 +76,8 @@ export interface StandaloneRoot {
   readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
+  /** `StandaloneAppSpec.print`. */
+  readonly print?: StandaloneAppSpec["print"];
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
@@ -232,6 +234,7 @@ export async function presentPackage(
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
+        ...(root.print ? { print: root.print } : {}),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
         // A clicked link goes where the app's link opener sends it (its
@@ -240,7 +243,7 @@ export async function presentPackage(
         openLink: (url) => {
           openLink(url);
         },
-        async mount(environment, windowHost, preferences) {
+        async mount(environment, windowHost, preferences, text) {
           host = windowHost;
           const files = createRealFileSystem({
             ops: realFileOperations(),
@@ -250,6 +253,8 @@ export async function presentPackage(
           const suspendListeners = new Set<() => void>();
           const owner = await startPackagedSession(pkg, files, {
             environment,
+            kit: native.kit,
+            text,
             root: windowHost,
             platformName: name,
             platform: {

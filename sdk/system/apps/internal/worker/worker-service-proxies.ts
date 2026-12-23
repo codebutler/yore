@@ -257,6 +257,7 @@ export function installWorkerServiceProxies(options: {
       readImage: () => call<Uint8Array | null>("clipboard", "readImage", []),
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
       readData: () => call<ClipboardData | null>("clipboard", "readData", []),
+      holdsSecret: () => call<boolean>("clipboard", "holdsSecret", []),
       writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
     }),
   );
@@ -270,7 +271,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
-      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      sheet: (sheet) => call<Blob>("pdfExport", "sheet", [sheet]),
       imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
     }),
   );

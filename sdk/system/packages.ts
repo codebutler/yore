@@ -48,6 +48,7 @@ import {
   installPackage,
   ownerLabel,
   performUninstall,
+  runningElsewhere,
   runningOwner,
   stopRunningOwner,
 } from "./packages/internal/manage.ts";
@@ -105,6 +106,13 @@ export async function packages(): Promise<PackageInfo[]> {
   const rows = (await loadPackageRows()).filter((row) =>
     listedHere(row, Boolean(ownerOfPackage(row.pkg.pkgId))),
   );
+  // Removing one asks again, and does not go on without an answer.
+  const elsewhere = await runningElsewhere(rows.map(({ pkg }) => pkg.pkgId)).catch(
+    (error: unknown) => {
+      console.warn("[packages] which other programs run is not known:", error);
+      return new Set<string>();
+    },
+  );
   return rows.map(({ pkg, state, rec, reason }) => ({
     id: pkg.pkgId,
     title: pkg.title,
@@ -120,7 +128,7 @@ export async function packages(): Promise<PackageInfo[]> {
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
     owner: ownerOfPackage(pkg.pkgId) ?? null,
     ownerTitle: ownerLabel(pkg.pkgId),
-    running: runningOwner(pkg.pkgId) !== null,
+    running: elsewhere.has(pkg.pkgId) || runningOwner(pkg.pkgId) !== null,
   }));
 }
 

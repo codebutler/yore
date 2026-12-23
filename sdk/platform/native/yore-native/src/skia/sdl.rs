@@ -112,6 +112,8 @@ pub const SDL_EVENT_WINDOW_FOCUS_GAINED: u32 = 0x20e;
 pub const SDL_EVENT_WINDOW_FOCUS_LOST: u32 = 0x20f;
 pub const SDL_EVENT_WINDOW_CLOSE_REQUESTED: u32 = 0x210;
 pub const SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: u32 = 0x214;
+#[cfg(target_os = "linux")]
+pub const SDL_EVENT_WINDOW_OCCLUDED: u32 = 0x216;
 pub const SDL_EVENT_WINDOW_LAST: u32 = 0x21a;
 pub const SDL_EVENT_KEY_DOWN: u32 = 0x300;
 pub const SDL_EVENT_KEY_UP: u32 = 0x301;
@@ -596,6 +598,7 @@ unsafe extern "C" {
         mime_types: *const *const c_char,
         num_mime_types: usize,
     ) -> bool;
+    pub fn SDL_ClearClipboardData() -> bool;
 
     pub fn SDL_GetCameras(count: *mut c_int) -> *mut SDL_CameraID;
     pub fn SDL_GetCameraSupportedFormats(

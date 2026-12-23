@@ -29,6 +29,7 @@ import {
 } from "../../../sdk/lib/emulator/basilisk.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { readClipboardForGuest } from "../../../sdk/lib/emulator/clipboard.ts";
 import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
@@ -48,10 +49,7 @@ import {
   folder as namedFolder,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/system/audio/device.ts";
-import {
-  getClipboardText as getPcClipboardText,
-  readSystemClipboard,
-} from "../../../sdk/system/clipboard.ts";
+import { getClipboardText as getPcClipboardText } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { ensureDisc } from "../../../sdk/system/packages.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
@@ -411,7 +409,7 @@ export const basiliskiiBackend: Backend = {
       const refreshOsClipboard = () => {
         if (!lifetime.isActive()) return;
         lifetime.own(
-          readSystemClipboard().then((text) => {
+          readClipboardForGuest().then((text) => {
             pushClip(text || "");
           }),
         );

@@ -5,6 +5,7 @@
 
 import {
   clipboardHostBound,
+  clipboardHoldsSecret,
   readClipboardData,
   readClipboardImage,
   readClipboardRich,
@@ -51,6 +52,7 @@ import {
   pdfFromText as hostPdfFromText,
   type PdfImageSource,
 } from "../../../../platform/pdf-export.ts";
+import type { PrintableSheet } from "../../../../platform/printable-sheet.ts";
 import { measureImage } from "../../../../platform/canvas.ts";
 import type { DocumentSourceItem } from "../../../documents/model.ts";
 import { Color } from "../../../../std/color.ts";
@@ -399,6 +401,7 @@ export function createWorkerServiceHandlers(
     "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
     "clipboard.writeData": (data) =>
       clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
+    "clipboard.holdsSecret": () => clipboardHostBound() && clipboardHoldsSecret(),
     "clipboard.copyText": async (text) => {
       const { copyText } = await import("../../../clipboard.ts");
       await copyText(text as string);
@@ -406,8 +409,7 @@ export function createWorkerServiceHandlers(
 
     // ── PDF export & Canvas image host ──────────────────────────────────
     "pdfExport.text": (text) => hostPdfFromText(typeof text === "string" ? text : ""),
-    "pdfExport.sheet": (sheet, opts) =>
-      hostPdfFromSheet(sheet, opts as { readonly background?: string } | undefined),
+    "pdfExport.sheet": (sheet) => hostPdfFromSheet(sheet as PrintableSheet),
     "pdfExport.imageSources": (sources) =>
       hostPdfFromImageSources(Array.isArray(sources) ? (sources as readonly PdfImageSource[]) : []),
     "canvasImage.measureImage": (src) => measureImage(typeof src === "string" ? src : ""),

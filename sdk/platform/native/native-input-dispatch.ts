@@ -45,6 +45,9 @@ export interface NativeInputWindow<Tree> {
    *  on their first move: a host that cannot carry a frame's move to its OS
    *  window (the single-window loop) relies on that. */
   buttons?: number;
+  /** The mouse is held in place (`pointer-lock.ts`): its records say how far
+   *  it went. */
+  readonly relative?: boolean;
   /** Captures the OS pointer (throws when the OS refuses). */
   capture(value: boolean): void;
 }
@@ -150,6 +153,9 @@ export function dispatchNativeInput<Tree>(
       ...(window.buttons === undefined ? {} : { buttons: window.buttons }),
       modifiers: nativeShortcutModifiers(eventValue(v, 8)),
       streamCapture: capture,
+      ...(window.relative && kind === 2
+        ? { movementX: eventValue(v, 6), movementY: eventValue(v, 7) }
+        : {}),
     });
     if (kind === 4) {
       window.pointerOwner = undefined;

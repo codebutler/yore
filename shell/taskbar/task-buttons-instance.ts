@@ -2,6 +2,7 @@ import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
 import type { AppLaunch } from "../../sdk/system/apps/internal/launching.ts";
 import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
+import { familyActive } from "../../sdk/system/windows/internal/owned-windows.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type {
   isPinned,
@@ -210,7 +211,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   function clickButton(win: Window) {
     const state = windowSystem(win).frameState();
     if (state.minimized) restoreWindow(win);
-    else if (state.active) minimizeWindow(win);
+    else if (familyActive(win, listSemanticWindows())) minimizeWindow(win);
     else win.activate();
   }
 
@@ -251,7 +252,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     model.title.set(titleFor(win));
     model.glyph.set(glyphForWindow(win));
     const state = windowSystem(win).frameState();
-    model.pressed.set(state.active && !state.minimized);
+    model.pressed.set(!state.minimized && familyActive(win, listSemanticWindows()));
     model.minimized.set(state.minimized);
     model.attention.set(win.attention());
   }

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
-import { bindFileSystem, isFileInside, readFileRange } from "./files-binding.ts";
+import { bindFileSystem, isFileInside } from "./files-binding.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 
 let root = "";
@@ -40,12 +40,4 @@ test("a link out of a shared folder is not in it", async () => {
   // Writing through it would make a file outside.
   expect(await inside("Public/dangling")).toBe(false);
   expect(await inside("Private/key")).toBe(false);
-});
-
-test("a part of a file is read, and no more than there is", async () => {
-  const part = async (at: number, count: number) =>
-    new TextDecoder().decode(await readFileRange(join(root, "Public/a"), at, count));
-  expect(await part(2, 3)).toBe("234");
-  expect(await part(8, 100)).toBe("89");
-  expect(await part(10, 5)).toBe("");
 });

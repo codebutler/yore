@@ -66,6 +66,8 @@ export interface PackagedAppPlatform {
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
+  /** Large files as Blobs that read them (Linux: `createFileBlobs`). */
+  readonly openBlob?: (path: string, type: string) => Promise<Blob>;
   /** Starts a painter worker, for a canvas's painter program
    *  (`canvasPainterWorker`), where the toolchain built one for the app's
    *  programs; without it, starting one fails saying so (`noPainterWorker`). */
@@ -115,6 +117,7 @@ export async function runPackagedAppOn(
         attributes: platform.attributes,
         renameNew: platform.renameNew ?? null,
         openHeld: platform.openHeld,
+        ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
         ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
       }),
       identity,
@@ -263,7 +266,7 @@ export function openPackagedStorage(
   settings: string = appDataRoot,
 ) {
   const profile = join(appDataRoot, "Profiles", appId);
-  mkdirSync(profile, { recursive: true });
+  mkdirSync(profile, { recursive: true, mode: 0o700 });
   const shared = openSharedYoreStore(appDataRoot, platform.sqlite, settings);
   let files: RealFileRecords;
   try {

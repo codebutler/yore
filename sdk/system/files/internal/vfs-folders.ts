@@ -5,7 +5,8 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { FolderName } from "../../files.ts";
 
-const HOME = "/Home";
+/** Where the user's files are in Yore's own file system. */
+export const HOME = "/Home";
 
 const FOLDERS: Readonly<Record<FolderName, string>> = {
   home: HOME,

@@ -69,6 +69,7 @@ import { pathToFileURL } from "node:url";
 import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import type { PrintDocument } from "../../../sdk/platform/renderer/document-pages.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
 import {
   createNativeWindowHost,
@@ -560,6 +561,8 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** Prints for a window, where the OS has no print panel. */
+  readonly print?: (win: Window) => PrintDocument;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
   /** Whose editing keys text fields answer to ("mac" when absent). */
@@ -581,11 +584,13 @@ export interface StandaloneAppSpec {
   readonly inputWakes?: boolean;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
-   *  `preferences` is the appearance the windows paint with. */
+   *  `preferences` is the appearance the windows paint with, `text` the text
+   *  they draw. */
   mount(
     environment: UiEnvironment,
     root: NativeWindowHost,
     preferences: AppearancePreferences,
+    text: SkiaText,
   ): Promise<StandaloneSession>;
   /** Starts the app's menu bar over its native app and windows: refreshed
    *  after every pump, its chosen items (app event 38) run through it. */
@@ -654,6 +659,7 @@ export async function runStandaloneApp(
     cursor: (value) => {
       cursor.apply(value);
     },
+    ...(spec.print ? { print: spec.print } : {}),
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
     // Files dropped where no window takes them open as if dropped on the
     // app's Dock icon.
@@ -796,7 +802,7 @@ export async function runStandaloneApp(
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
-    session = await spec.mount(environment, host, preferences);
+    session = await spec.mount(environment, host, preferences, text);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
     // `YORE_NATIVE_PERF_DRIVE`: a measuring script's input, one step a pump.

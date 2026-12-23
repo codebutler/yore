@@ -72,6 +72,8 @@ test("a password is not kept, and one copy replaces the other", async () => {
   const clipboard = createLinuxClipboard(() => server);
   clipboard.copied(Object.keys(there));
   await settled();
+  // No guest is given it either.
+  expect(await clipboard.host.holdsSecret?.()).toBe(true);
   clipboard.copied(null);
   expect(server.pasted).toEqual([]);
   expect(server.copied).toEqual([]);
@@ -93,4 +95,46 @@ test("a copied picture is one for other programs too", async () => {
   expect(server.clipboardTypes()).toEqual(["image/png"]);
   expect(clipboard.writeText("x")).toBe(true);
   expect(server.clipboardTypes()).toContain("text/plain;charset=utf-8");
+});
+
+const HINT = "x-kde-passwordManagerHint";
+
+test("a copied secret leaves the clipboard after a while", async () => {
+  for (const order of ["told after it", "told before it", "told before word of it"]) {
+    const there: Record<string, string> = {};
+    const server = fakeServer(there);
+    const clipboard = createLinuxClipboard(() => server);
+    if (order === "told before it") clipboard.forget(30);
+    Object.assign(there, { "text/plain": "hunter2", [HINT]: "secret" });
+    if (order === "told before word of it") clipboard.forget(30);
+    clipboard.copied(Object.keys(there));
+    if (order === "told after it") clipboard.forget(30);
+    expect(clipboard.readText()).toBe("hunter2");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(server.clipboardTypes()).toEqual([]);
+  }
+});
+
+test("only a secret is ever cleared, and what is copied after one stays", async () => {
+  const after = async (first: Record<string, string>, then?: Record<string, string>) => {
+    const there = { ...first };
+    const server = fakeServer(there);
+    const clipboard = createLinuxClipboard(() => server);
+    clipboard.copied(Object.keys(there));
+    clipboard.forget(30);
+    if (then) {
+      // At once: well within the time that word of the secret may take.
+      Reflect.deleteProperty(there, HINT);
+      Object.assign(there, then);
+      clipboard.copied(Object.keys(there));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    // It is kept as anything is, for when its program leaves.
+    clipboard.copied(null);
+    return clipboard.readText();
+  };
+  expect(await after({ "text/plain": "hunter2", [HINT]: "secret" }, { "text/plain": "mine" })).toBe(
+    "mine",
+  );
+  expect(await after({ "text/plain": "another's" })).toBe("another's");
 });

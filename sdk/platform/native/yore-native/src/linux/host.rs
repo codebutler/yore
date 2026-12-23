@@ -560,6 +560,8 @@ impl LinuxApp {
             {
                 out.values[0] = 40.0;
             }
+            // xdg-toplevel's `suspended`: nobody can see it. EXPOSED ends it.
+            SDL_EVENT_WINDOW_OCCLUDED if self.wayland => out.values[0] = 41.0,
             SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED => out.values[0] = 34.0,
             _ => return Ok(None),
         }
@@ -2225,8 +2227,8 @@ pub extern "C" fn ys_host_file_export_pending(h: u32) -> c_int {
     main_boundary(-1, || get_host(h).map(|_| 0))
 }
 
-/// Writes the document to `destination`, or hands it to the print system
-/// (`lp`) when there is none.
+/// Writes the document to `destination`. A printer is the Print dialog's, which
+/// speaks to CUPS itself (shell/platforms/linux-app/print.ts).
 ///
 /// # Safety
 /// Caller must pass valid pointers for the specified byte lengths (or null when empty).
@@ -2235,8 +2237,8 @@ pub unsafe extern "C" fn ys_host_print_pdf(
     h: u32,
     pdf: *const u8,
     pdf_bytes: usize,
-    title: *const u8,
-    title_bytes: usize,
+    _title: *const u8,
+    _title_bytes: usize,
     destination: *const u8,
     destination_bytes: usize,
     _landscape: c_int,
@@ -2258,22 +2260,7 @@ pub unsafe extern "C" fn ys_host_print_pdf(
             std::fs::write(path, document).map_err(|error| error.to_string())?;
             return Ok(1);
         }
-        use std::io::Write;
-        let name = String::from_utf8_lossy(bytes(title, title_bytes));
-        let mut child = std::process::Command::new("lp")
-            .args(["-t", name.trim_end_matches('\0'), "-"])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .map_err(|error| format!("printing needs CUPS (lp): {error}"))?;
-        if let Some(mut input) = child.stdin.take() {
-            input
-                .write_all(document)
-                .map_err(|error| error.to_string())?;
-        }
-        let status = child.wait().map_err(|error| error.to_string())?;
-        require(status.success(), "the print system refused the document")?;
-        Ok(1)
+        elsewhere("Printing")
     })
 }
 

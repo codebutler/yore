@@ -337,6 +337,18 @@ export async function addParticipants(
   await store.putSession({ ...row, participants: list });
 }
 
+/** Drop every version of a record, named ones too, and the sessions that are
+ *  over. What the record is now, and goes on being, is not touched. */
+export async function clearVersions(store: LedgerStore, recordId: string): Promise<void> {
+  for (const { vid } of await store.versionMeta(recordId)) await store.deleteVersion(vid);
+  for (const session of await store.sessionsOf(recordId)) {
+    if (session.endedAt !== null) await store.deleteSession(session.sid);
+    else await store.putSession({ ...session, openVid: null, closeVid: null });
+  }
+  const state = await store.getState(recordId);
+  if (state) await store.putState({ ...state, capturedVid: null, capturedRev: -1 });
+}
+
 /** Name (or, with an empty label, un-name) a version. Returns it. */
 export async function labelVersion(
   store: LedgerStore,

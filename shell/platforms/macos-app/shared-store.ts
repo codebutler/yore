@@ -10,10 +10,10 @@
 // commit by polling `PRAGMA data_version` (it changes only for commits made
 // through other connections), so an accent changed in one app repaints the
 // others within a second.
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createPortableIdentity } from "../../../scripts/native/portable-identity.ts";
 import { createSqliteRecordStore } from "../../../scripts/native/record-store-core.ts";
+import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createNativeStoragePolicy } from "../../../sdk/platform/native/storage.ts";
 import { isSystemPreference } from "../../../sdk/platform/system-preferences.ts";
 import type {
@@ -76,8 +76,8 @@ export function openSharedYoreStore(
   /** Where the settings are, on a host that keeps them apart from data. */
   settings: string = root,
 ): SharedYoreStore {
-  mkdirSync(root, { recursive: true });
-  mkdirSync(settings, { recursive: true });
+  privateFolder(root);
+  privateFolder(settings);
   const settingsDatabases: SqliteDatabase[] = [];
   const records = createSqliteRecordStore<string>({
     path: join(settings, "settings.sqlite3"),

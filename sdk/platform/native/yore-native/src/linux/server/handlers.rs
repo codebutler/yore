@@ -54,6 +54,7 @@ use smithay::wayland::xdg_activation::{
 };
 
 use super::contained::Contained;
+use super::focus::Focus;
 use super::{Client, Kind, Role, State, root_of, surfaces};
 
 /// How many popups may be open from one another: more than any menu has, and
@@ -608,7 +609,7 @@ impl KdeDecorationHandler for State {
 }
 
 impl SeatHandler for State {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = Focus;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -616,8 +617,8 @@ impl SeatHandler for State {
         &mut self.seat_state
     }
 
-    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
-        let client = focused.and_then(|surface| self.display.get_client(surface.id()).ok());
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&Focus>) {
+        let client = focused.and_then(|focus| self.display.get_client(focus.0.id()).ok());
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
     }
@@ -723,7 +724,6 @@ impl OutputHandler for State {}
 smithay::delegate_xdg_shell!(State);
 smithay::delegate_xdg_decoration!(State);
 smithay::delegate_kde_decoration!(State);
-smithay::delegate_seat!(State);
 smithay::delegate_tablet_manager!(State);
 smithay::delegate_cursor_shape!(State);
 smithay::delegate_output!(State);

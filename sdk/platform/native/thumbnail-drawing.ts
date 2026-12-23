@@ -3,19 +3,27 @@
 // looks and sizes are the browser engine's (thumbnail-layout.ts).
 
 import type { CanvasPixels } from "../renderer/canvas-values-contract.ts";
-import { MAX_PICTURE_PIXELS } from "../renderer/picture-limit.ts";
+import { pageLines } from "../page-text.ts";
 import type { SkiaApi, SkiaCanvas, SkiaImage } from "../renderer/skia-api.ts";
-import { fitInside, greekBars, pageSize, THUMBNAIL_COLORS } from "../thumbnail-layout.ts";
+import {
+  fitInside,
+  GREEK_LINES,
+  greekBars,
+  openingLines,
+  pageSize,
+  THUMBNAIL_COLORS,
+} from "../thumbnail-layout.ts";
 
 export type NativeThumbnailSource =
-  | { readonly kind: "image"; readonly bytes: Uint8Array }
+  | { readonly kind: "image"; readonly bytes: Uint8Array<ArrayBuffer>; readonly finished?: boolean }
   | { readonly kind: "page"; readonly pixels: CanvasPixels }
-  | { readonly kind: "text"; readonly lines: readonly string[] };
+  | { readonly kind: "text"; readonly bytes: Uint8Array; readonly page?: boolean };
 
 type Size = { readonly width: number; readonly height: number };
 
 /** The thumbnail of `source` in a `size` square; null when it is no picture
- *  Skia decodes, or too large a one. */
+ *  Skia decodes. (How large a picture may be is unpacks-small.ts's, asked
+ *  before.) */
 export function drawThumbnail(
   kit: SkiaApi,
   source: NativeThumbnailSource,
@@ -26,11 +34,15 @@ export function drawThumbnail(
       const image = kit.MakeImageFromEncoded(source.bytes);
       if (!image) return null;
       try {
-        if (image.width() * image.height() > MAX_PICTURE_PIXELS) return null;
         const area = fitInside(image.width(), image.height(), size);
-        return drawn(kit, area, (canvas) => {
-          scaled(kit, canvas, image, area);
-        });
+        return drawn(
+          kit,
+          area,
+          (canvas) => {
+            scaled(kit, canvas, image, area, source.finished);
+          },
+          !source.finished,
+        );
       } finally {
         image.delete();
       }
@@ -51,9 +63,11 @@ export function drawThumbnail(
     }
     case "text": {
       const area = pageSize(size);
+      const words = new TextDecoder().decode(source.bytes);
+      const lines = source.page ? pageLines(words, GREEK_LINES) : openingLines(words);
       return drawn(kit, area, (canvas) => {
         canvas.clear(kit.parseColorString(THUMBNAIL_COLORS.paper));
-        for (const bar of greekBars(source.lines, area.width, area.height))
+        for (const bar of greekBars(lines, area.width, area.height))
           fill(
             kit,
             canvas,
@@ -73,8 +87,14 @@ const pixelInfo = (kit: SkiaApi, { width, height }: Size) => ({
   colorSpace: kit.ColorSpace.SRGB,
 });
 
-/** What `draw` draws at `area`, with the thin frame every thumbnail has. */
-function drawn(kit: SkiaApi, area: Size, draw: (canvas: SkiaCanvas) => void): CanvasPixels {
+/** What `draw` draws at `area`, with the thin frame every thumbnail has, or
+ *  without where it has one already. */
+function drawn(
+  kit: SkiaApi,
+  area: Size,
+  draw: (canvas: SkiaCanvas) => void,
+  framed = true,
+): CanvasPixels {
   const { width, height } = area;
   const surface = kit.MakeSurface(width, height);
   if (!surface) throw new Error("Could not make a thumbnail's surface");
@@ -82,13 +102,13 @@ function drawn(kit: SkiaApi, area: Size, draw: (canvas: SkiaCanvas) => void): Ca
     const canvas = surface.getCanvas();
     canvas.clear(kit.TRANSPARENT);
     draw(canvas);
-    for (const edge of [
+    const edges = [
       kit.XYWHRect(0, 0, width, 1),
       kit.XYWHRect(0, height - 1, width, 1),
       kit.XYWHRect(0, 1, 1, height - 2),
       kit.XYWHRect(width - 1, 1, 1, height - 2),
-    ])
-      fill(kit, canvas, THUMBNAIL_COLORS.frame, edge);
+    ];
+    for (const edge of framed ? edges : []) fill(kit, canvas, THUMBNAIL_COLORS.frame, edge);
     surface.flush();
     const pixels = canvas.readPixels(0, 0, pixelInfo(kit, area));
     if (!pixels) throw new Error("Could not read a thumbnail's pixels");
@@ -111,8 +131,15 @@ function fill(kit: SkiaApi, canvas: SkiaCanvas, color: string, rect: Float32Arra
 
 /** Draws `image` over the whole of `area`. One smaller than
  *  its square (an icon, pixel art) is enlarged block by block. A larger one
- *  is halved until it is near its size, so every pixel of it counts. */
-function scaled(kit: SkiaApi, canvas: SkiaCanvas, image: SkiaImage, area: Size): void {
+ *  is halved until it is near its size, so every pixel of it counts. `smooth`:
+ *  a thumbnail made already is never enlarged by blocks. */
+function scaled(
+  kit: SkiaApi,
+  canvas: SkiaCanvas,
+  image: SkiaImage,
+  area: Size,
+  smooth = false,
+): void {
   let from = image;
   try {
     while (from.width() >= area.width * 2 && from.height() >= area.height * 2) {
@@ -134,7 +161,7 @@ function scaled(kit: SkiaApi, canvas: SkiaCanvas, image: SkiaImage, area: Size):
         surface.dispose();
       }
     }
-    const enlarged = from.width() < area.width;
+    const enlarged = !smooth && from.width() < area.width;
     stretch(kit, canvas, from, area, enlarged ? kit.FilterMode.Nearest : kit.FilterMode.Linear);
   } finally {
     if (from !== image) from.delete();

@@ -607,10 +607,15 @@ export const v86Backend: Backend = {
       // so wrap the store's composite Blob in a File. Not installed (user
       // cancelled the download, or deleted the store) → the original url config
       // streams exactly as before.
+      // The worker has a copy of each; the file is there for it as long as this
+      // side has its own (readBlob), which the machine keeps until it goes.
+      const images: Blob[] = [];
       for (const { kind, asset } of v86StreamedAssets(bootConfig)) {
         try {
           const blob = await getInstalledImage(asset.url);
-          if (blob) bootConfig[kind] = { buffer: new File([blob], asset.name), async: true };
+          if (!blob) continue;
+          images.push(blob);
+          bootConfig[kind] = { buffer: new File([blob], asset.name), async: true };
         } catch (e) {
           console.warn(`[machines] image store read failed for ${asset.name} — streaming:`, e);
         }
@@ -950,6 +955,7 @@ export const v86Backend: Backend = {
           return new Blob([copy]);
         },
         destroy() {
+          images.length = 0;
           return lifetime.close(teardown);
         },
       };

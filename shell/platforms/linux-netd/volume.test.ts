@@ -41,6 +41,14 @@ function setup(options: { old?: boolean; bytes?: Uint8Array } = {}) {
       parts.push(at);
       return Promise.resolve(options.old ? null : bytes.slice(at, at + count));
     },
+    unusable: () => [
+      {
+        hostname: "Ann·cccc",
+        pubkey: "c".repeat(64),
+        label: "Needs a newer Yore",
+        reason: "Update it, or reload its page.",
+      },
+    ],
     write: (_pubkey, path, record) => {
       written.push([path, record]);
       return Promise.resolve();
@@ -51,7 +59,11 @@ function setup(options: { old?: boolean; bytes?: Uint8Array } = {}) {
 
 test("neighbors and their shares are folders, under names a file can have", async () => {
   const { volume } = setup();
-  expect((await volume.list("/")).map((each) => each.name).sort()).toEqual(["-", "Bob's-PC"]);
+  expect((await volume.list("/")).map((each) => each.name).sort()).toEqual([
+    "-",
+    "Ann·cccc",
+    "Bob's-PC",
+  ]);
   expect((await volume.list("/Bob's-PC")).map((each) => each.name)).toEqual(["Public", "Work"]);
   expect((await volume.list("/Bob's-PC/Work")).map((each) => each.name)).toEqual(["a.bin", "Deep"]);
   expect(await volume.stat("/Bob's-PC/Work")).toMatchObject({ folder: true, takesFiles: true });
@@ -59,6 +71,23 @@ test("neighbors and their shares are folders, under names a file can have", asyn
   expect(await volume.stat("/Bob's-PC/Work/none")).toBeNull();
   expect(await volume.stat("/Bob's-PC/None/x")).toBeNull();
   expect(await volume.stat("/Nobody")).toBeNull();
+});
+
+test("a neighbor that cannot be used is a folder with the reason in it", async () => {
+  const { volume } = setup();
+  const note = "/Ann·cccc/Needs a newer Yore.txt";
+  expect((await volume.list("/Ann·cccc")).map((each) => each.name)).toEqual([
+    "Needs a newer Yore.txt",
+  ]);
+  const said = text.decode(await volume.read(note, 0, 100));
+  expect(said).toBe("Update it, or reload its page.\n");
+  expect(await volume.stat(note)).toMatchObject({ folder: false, size: said.length });
+  expect(await volume.stat("/Ann·cccc")).toMatchObject({ folder: true });
+  expect(await volume.stat("/Ann·cccc/Public")).toBeNull();
+  const refused = await volume
+    .create("/Ann·cccc/mine.txt", new Uint8Array(1))
+    .then(() => null, String);
+  expect(refused).toContain("ENOENT");
 });
 
 test("a file is read in parts, a little ahead of who reads on, each part once", async () => {

@@ -19,7 +19,9 @@ import {
   type NativeSkiaWindow,
 } from "../../../sdk/platform/native/skia/objects.ts";
 import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia-api.ts";
+import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
+import { turnMeterOf } from "./turn-meter.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import type { SkiaWorkerSurfaces } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
@@ -77,8 +79,10 @@ export interface LinuxSurfaceSession {
   take(event: NativeSkiaEvent): boolean;
   /** Whether typed text is wanted with no field focused (the lock's). */
   typing(): boolean;
+  /** What clients were told of the turn's input goes out. */
+  flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
-  key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
+  key(stroke: KeyStroke, route: () => void): void;
   press(route: () => void): void;
   release(at: { readonly x: number; readonly y: number }, route: () => void): void;
   moved(
@@ -476,7 +480,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       if (kind === 2) running.moved(pointer, { x: value(6), y: value(7) });
       if (kind === 3) running.press(route);
       else if (kind === 4) running.release({ x: pointer.x, y: pointer.y }, route);
-      else if (kind === 6 || kind === 7) running.key(value(13), kind === 6, value(9) !== 0, route);
+      else if (kind === 6 || kind === 7)
+        running.key(
+          { evdev: value(13), down: kind === 6, repeat: value(9) !== 0, time: value(1) },
+          route,
+        );
       else route();
     };
     releases.push(
@@ -501,10 +509,12 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     let shown = -1;
     let due = performance.now();
     const meter = process.env["YORE_FRAME_DEBUG"] ? frameMeter() : null;
+    const parts = turnMeterOf(process.env["YORE_TURN_DEBUG"]);
     stopTicker();
     while (!signal.aborted) {
       started();
       let busy = false;
+      parts?.begin(due);
       const next = peer.poll();
       preferences.updateOs(app.status());
       const changed = next.revision !== status.revision;
@@ -519,9 +529,11 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         });
         for (const listener of geometryListeners) listener();
       }
+      parts?.mark("devices");
       // Before the window's events: reading them has the next arrival wake
       // the loop, from a client too.
       running.pump();
+      parts?.mark("programs");
       const editing = focused ? host.renderer.editingTarget() : null;
       peer.textInput(
         editing?.caret ?? null,
@@ -542,10 +554,15 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
         dispatch(event);
       }
+      // Before it draws, which may take a while.
+      if (busy) running.flush();
+      parts?.mark("input");
       const before = performance.now();
       // With the screens another session's, or off, it waits for them.
       if (!status.hidden && status.inFlight < 2 && takeUnshown()) host.drawNow();
+      parts?.mark("drawing");
       advance();
+      parts?.mark("the desktop's own work");
       meter?.turn(performance.now() - before, status.presentedFrame);
       // What was shown lets clients draw again, and may put another cursor
       // under a pointer that has not moved.
@@ -569,9 +586,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
               : shape),
         );
       }
+      parts?.mark("the pointer's picture");
       // Answers written this turn go out before the loop sleeps.
       running.pump();
+      parts?.mark("programs");
       options.turned?.();
+      parts?.mark("the desktop's own work");
+      parts?.end();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
       busy ||= nextDueMs === 0 || (unshown && !status.hidden);

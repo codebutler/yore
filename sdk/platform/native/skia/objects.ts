@@ -669,6 +669,13 @@ export interface NativeSkiaWindow {
   readClipboardHtml(): string | null;
   /** Offer one piece of content as both plain text and HTML. */
   writeClipboardRich(text: string, html: string): boolean;
+  /** Copies a password: nobody is to keep it or to pass it on. */
+  writeClipboardSecret(text: string): boolean;
+  /** Takes that password off the clipboard, unless something else was copied
+   *  since. */
+  forgetClipboardSecret(): void;
+  /** Whether what is on the clipboard, whoever copied it, is a password. */
+  clipboardHoldsSecret(): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
   /** Drags files out of the window as they are, a `text/uri-list`; false
@@ -845,6 +852,9 @@ class NativePictureRecorder extends NativeResource implements API.SkiaPictureRec
     this.#canvas = this.#makeCanvas(this.#context.symbols.ys_recorder_begin(this.handle, r, r));
     return this.#canvas;
   }
+  keepText() {
+    this.#context.status(this.#context.symbols.ys_recorder_keep_text(this.handle));
+  }
   finishRecordingAsPicture() {
     if (!this.#canvas) throw new Error("Recording not begun");
     const canvas = this.#canvas;
@@ -858,6 +868,48 @@ class NativePictureRecorder extends NativeResource implements API.SkiaPictureRec
   override delete() {
     this.#canvas?.delete();
     this.#canvas = null;
+    super.delete();
+  }
+}
+
+class PdfFile extends NativeResource implements API.SkiaPdfFile {
+  override readonly resourceKind = "PdfFile";
+  #context: NativeResourceOwner;
+  #page: NativeOwnedCanvas | null = null;
+  #makeCanvas: (handle: number) => NativeOwnedCanvas;
+  #takeBytes: (handle: number) => Uint8Array;
+  constructor(
+    owner: NativeResourceOwner,
+    title: string,
+    makeCanvas: (handle: number) => NativeOwnedCanvas,
+    takeBytes: (handle: number) => Uint8Array,
+  ) {
+    super(owner, owner.symbols.ys_pdf_create(title));
+    this.#context = owner;
+    this.#makeCanvas = makeCanvas;
+    this.#takeBytes = takeBytes;
+  }
+  beginPage(width: number, height: number) {
+    return (this.#page = this.#makeCanvas(
+      this.#context.symbols.ys_pdf_page(this.handle, width, height),
+    ));
+  }
+  link(bounds: API.InputRect, url: string) {
+    if (url.includes("\0")) throw new Error("Invalid link address");
+    const r = floats(bounds, 4);
+    this.#context.status(this.#context.symbols.ys_pdf_link(this.handle, r, r, url));
+  }
+  endPage() {
+    this.#page?.delete();
+    this.#page = null;
+    this.#context.status(this.#context.symbols.ys_pdf_end_page(this.handle));
+  }
+  finish() {
+    return this.#takeBytes(this.#context.symbols.ys_pdf_finish(this.handle));
+  }
+  override delete() {
+    this.#page?.delete();
+    this.#page = null;
     super.delete();
   }
 }
@@ -1265,15 +1317,7 @@ export function createNativeSkiaFromBindings(
         format?.value === 3
           ? s.ys_image_jpeg(this.handle, Math.round(quality))
           : s.ys_image_png(this.handle);
-      if (!h) return null;
-      const data = new Resource(h);
-      try {
-        const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
-        status(s.ys_bytes_copy(data.handle, bytes, bytes));
-        return bytes;
-      } finally {
-        data.delete();
-      }
+      return h ? takeBytes(h) : null;
     }
   }
   class Canvas extends Resource implements API.SkiaCanvas {
@@ -1464,6 +1508,17 @@ export function createNativeSkiaFromBindings(
   }
   function makeImage(handle: number): API.SkiaImage {
     return new Image(handle);
+  }
+  /** What a native byte result holds, which is then released. */
+  function takeBytes(handle: number): Uint8Array {
+    const data = new Resource(handle);
+    try {
+      const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+      status(s.ys_bytes_copy(data.handle, bytes, bytes));
+      return bytes;
+    } finally {
+      data.delete();
+    }
   }
   function makePicture(handle: number): API.SkiaPicture {
     return new Picture(owner, handle);
@@ -1798,6 +1853,10 @@ export function createNativeSkiaFromBindings(
     MakeSurface(width, height) {
       const h = s.ys_surface_raster(width, height);
       return h ? makeSurface(h) : null;
+    },
+    MakePdf(title) {
+      if (title.includes("\0")) throw new Error("Invalid PDF title");
+      return new PdfFile(owner, title, makeCanvas, takeBytes);
     },
     MakeImage(info, input, stride) {
       imageInfo(info);
@@ -2641,6 +2700,20 @@ export function createNativeSkiaFromBindings(
         const plain = encoder.encode(text + "\0"),
           markup = encoder.encode(html + "\0");
         return status(s.ys_host_clipboard_write_rich(h, plain, plain, markup, markup)) === 1;
+      },
+      writeClipboardSecret(text) {
+        assertWindow();
+        if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
+        const bytes = encoder.encode(text + "\0");
+        return status(s.ys_host_clipboard_write_secret(h, bytes, bytes)) === 1;
+      },
+      forgetClipboardSecret() {
+        assertWindow();
+        status(s.ys_host_clipboard_forget_secret(h));
+      },
+      clipboardHoldsSecret() {
+        assertWindow();
+        return status(s.ys_host_clipboard_holds_secret(h)) === 1;
       },
       capture(value) {
         assertWindow();

@@ -6,6 +6,7 @@
 // crypto.ts, enforcing strict hostile-server bounds (frame size cap, per-call
 // timeout, pagination cap) and never logging credentials or hashes.
 
+import { YoreError } from "../../../std/errors.ts";
 import {
   concatBytes,
   encodeOem,
@@ -96,6 +97,7 @@ import {
   SMB1_FIND_INFO,
   SMB1_FLAGS,
   SMB1_FLAGS2,
+  SMB1_HEADER_SIZE,
   TRANS2_SUB,
   TRANS_NMPIPE_SUB,
 } from "./smb1.ts";
@@ -129,7 +131,7 @@ export interface SmbShareClient {
   listDir(relPath: string): Promise<readonly SmbFileStat[]>;
   stat(relPath: string): Promise<SmbFileStat | null>;
   readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
-  readAll(relPath: string, maxBytes?: number): Promise<Uint8Array>;
+  readAll(relPath: string): Promise<Uint8Array>;
   writeAll(relPath: string, data: Uint8Array, opts?: { readonly mtimeMs?: number }): Promise<void>;
   mkdir(relPath: string): Promise<void>;
   rename(fromRel: string, toRel: string, replaceIfExists?: boolean): Promise<void>;
@@ -150,7 +152,61 @@ export interface SmbClientSession {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const MAX_DIR_PAGES = 256;
+/** How a search that found nothing answers. Windows 95, 98 and ME say it with a
+ *  DOS error (its class in the low byte, its code in the high word). */
+const NOTHING_THERE = new Set<number>([
+  NTSTATUS.NO_SUCH_FILE,
+  NTSTATUS.NO_MORE_FILES,
+  NTSTATUS.OBJECT_NAME_NOT_FOUND,
+  0x00020001, // ERRDOS, ERRbadfile
+  0x00120001, // ERRDOS, ERRnofiles
+]);
+
+/** Whether every letter of a name fits a byte. */
+const fitsBytes = (name: string) => name.split("").every((char) => char.charCodeAt(0) < 256);
+
+/** Letters that every old character set has in the same place. */
+const isPlain = (name: string) => name.split("").every((char) => char.charCodeAt(0) < 128);
+
+const refuseName = (name: string): never => {
+  throw new YoreError(`That computer cannot have a file named “${name}”`, "EINVAL");
+};
+
+/** What one readRange gives at most. */
 const MAX_READ_BYTES = 64 * 1024 * 1024;
+
+/** The largest file held in memory whole. */
+const MAX_WHOLE_BYTES = 1024 * 1024 * 1024;
+
+/** A whole file, in pieces of at most `MAX_READ_BYTES`. As long as the server
+ *  says it is, or an error: never part of one. */
+export async function readWhole(
+  share: Pick<SmbShareClient, "stat" | "readRange">,
+  relPath: string,
+): Promise<Uint8Array[]> {
+  const size = (await share.stat(relPath))?.size;
+  if (size === undefined) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
+  // The size is the server's word, so it is looked at before anything is read.
+  if (!Number.isSafeInteger(size) || size < 0)
+    throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
+  if (size > MAX_WHOLE_BYTES)
+    throw new YoreError(`${relPath} is too large to copy this way (over 1 GB)`, "EFBIG");
+  const pieces: Uint8Array[] = [];
+  let got = 0;
+  while (got < size) {
+    const piece = await share.readRange(relPath, got, Math.min(size - got, MAX_READ_BYTES));
+    if (piece.length === 0) break;
+    pieces.push(piece);
+    got += piece.length;
+    if (got > size) break; // more than was asked for
+  }
+  if (got !== size)
+    throw new YoreError(
+      `Only ${String(got)} of ${String(size)} bytes of ${relPath} could be read`,
+      "EIO",
+    );
+  return pieces;
+}
 
 /** Framed request/response transport over a single TCP stream (:445 or :139). */
 class FramedRpcTransport {
@@ -573,6 +629,15 @@ async function handshakeSmb2(
           };
         };
 
+        /** A server may say only now that what was written has no room. */
+        const closeWritten = async (fileId: Smb2FileId) => {
+          const resp = await sendSigned(
+            buildSmb2CloseRequest({ messageId: nextId(), sessionId, treeId, fileId }),
+          );
+          const status = parseSmb2Header(resp)?.status ?? NTSTATUS.ACCESS_DENIED;
+          if (status !== NTSTATUS.SUCCESS) throw new SmbStatusError(status, "SMB2 close failed");
+        };
+
         const closeFid = async (fileId: Smb2FileId) => {
           await sendSigned(
             buildSmb2CloseRequest({ messageId: nextId(), sessionId, treeId, fileId }),
@@ -689,8 +754,8 @@ async function handshakeSmb2(
 
           readRange,
 
-          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
-            return await readRange(relPath, 0, maxBytes);
+          async readAll(this: SmbShareClient, relPath: string) {
+            return concatBytes(...(await readWhole(this, relPath)));
           },
 
           async writeAll(relPath: string, data: Uint8Array, wOpts) {
@@ -722,7 +787,8 @@ async function handshakeSmb2(
                   );
                 }
                 const count = parseSmb2WriteResponse(resp) ?? slice.length;
-                pos += Math.max(1, count);
+                if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
+                pos += count;
               }
               if (wOpts?.mtimeMs !== undefined) {
                 const basic = new Uint8Array(40);
@@ -739,9 +805,11 @@ async function handshakeSmb2(
                   }),
                 ).catch(() => {});
               }
-            } finally {
+            } catch (error) {
               await closeFid(fileId);
+              throw error;
             }
+            await closeWritten(fileId);
           },
 
           async mkdir(relPath: string) {
@@ -902,6 +970,29 @@ async function handshakeSmb1(
     const serverCaps = negDv ? negDv.getUint32(19, true) : 0;
     const useExtSec = (serverCaps & SMB1_CAP.EXTENDED_SECURITY) !== 0;
 
+    // Names go as Unicode where the server takes them so. Windows 95, 98 and ME
+    // have one byte for a letter, in a character set that they do not name: a
+    // name from their listing goes back as it came, and one that they could only
+    // take for another is refused.
+    const unicodeNames = (serverCaps & SMB1_CAP.UNICODE) !== 0;
+    const nameFlags = unicodeNames ? SMB1_FLAGS2.UNICODE : 0;
+    /** A name as this server takes it, `offset` bytes into the request. */
+    const nameBytes = (name: string, offset: number): Uint8Array => {
+      if (unicodeNames)
+        return concatBytes(new Uint8Array(offset % 2), encodeUtf16Le(name), new Uint8Array(2));
+      if (!fitsBytes(name)) refuseName(name);
+      return concatBytes(encodeOem(name), new Uint8Array(1));
+    };
+    /** The same for one file or folder: these letters would mean several, or a
+     *  part of one. */
+    const pathBytes = (path: string, offset: number): Uint8Array =>
+      /[*?"<>|:]/.test(path) ? refuseName(path) : nameBytes(path, offset);
+    /** Whether a new file or folder would get another name. */
+    const getsAnotherName = (path: string) =>
+      !unicodeNames && !isPlain(path.slice(path.lastIndexOf("\\") + 1));
+    /** Where a request's bytes begin, behind its words. */
+    const bytesAt = (words: Uint8Array) => SMB1_HEADER_SIZE + 1 + words.length + 2;
+
     // 2. SMB_COM_SESSION_SETUP_ANDX:
     //    [MS-SMB] Section 2.2.4.6.1 (Extended Security SPNEGO + NTLMv2) when
     //    CAP_EXTENDED_SECURITY is set by the server, or [MS-CIFS] §2.2.4.53.1
@@ -917,6 +1008,7 @@ async function handshakeSmb1(
           sessionKey: serverSessionKey,
           securityBlob: negBlob,
           unicode: false,
+          unicodeNames,
         }),
       );
       const leg1 = parseSmb1ExtSessionSetupResponse(leg1Resp);
@@ -961,6 +1053,7 @@ async function handshakeSmb1(
           sessionKey: serverSessionKey,
           securityBlob: outToken,
           unicode: false,
+          unicodeNames,
         }),
       );
       const leg2 = parseSmb1ExtSessionSetupResponse(leg2Resp);
@@ -984,6 +1077,7 @@ async function handshakeSmb1(
           primaryDomain: domain,
           ansiPassword: pwBytes,
           unicode: false,
+          unicodeNames,
         }),
       );
       const ssHdr = parseSmb1Header(ssResp);
@@ -1163,13 +1257,14 @@ async function handshakeSmb1(
         const pw = sharePassword
           ? concatBytes(encodeOem(sharePassword), Uint8Array.from([0]))
           : Uint8Array.from([0]);
+        if (!unicodeNames && !fitsBytes(shareName)) refuseName(shareName);
         const tcResp = await transport.roundTrip(
           buildSmb1TreeConnectRequest({
             uid,
             mid: mid(),
             path: `\\\\${targetName}\\${shareName}`,
             password: pw,
-            unicode: false,
+            unicode: unicodeNames,
           }),
         );
         const tcHdr = parseSmb1Header(tcResp);
@@ -1188,6 +1283,9 @@ async function handshakeSmb1(
         ): Promise<number> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           const w = new Uint8Array(30);
+          const path = pathBytes(clean, bytesAt(w));
+          // Under a name that its listing has, the file is there already.
+          if (create && getsAnotherName(clean) && !(await stat(relPath))) refuseName(clean);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
           dv.setUint16(6, writeMode ? 2 : 0, true); // AccessMode: 0=R, 2=RW
@@ -1197,13 +1295,13 @@ async function handshakeSmb1(
               encodeSmb1Header({
                 command: SMB1_CMD.OPEN_ANDX,
                 flags: SMB1_FLAGS.CASE_INSENSITIVE,
-                flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS,
+                flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
                 uid,
                 tid,
                 mid: mid(),
               }),
               w,
-              concatBytes(encodeOem(clean), Uint8Array.from([0])),
+              path,
             ),
           );
           const hdr = parseSmb1Header(resp);
@@ -1216,24 +1314,27 @@ async function handshakeSmb1(
           return new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
         };
 
-        const closeFid = async (fid: number) => {
+        /** A server may say only now that what was written has no room. */
+        const closeWritten = async (fid: number) => {
           const w = new Uint8Array(6);
           new DataView(w.buffer).setUint16(0, fid, true);
-          await transport
-            .roundTrip(
-              buildSmb1Packet(
-                encodeSmb1Header({ command: SMB1_CMD.CLOSE, uid, tid, mid: mid() }),
-                w,
-                new Uint8Array(0),
-              ),
-            )
-            .catch(() => {});
+          const resp = await transport.roundTrip(
+            buildSmb1Packet(
+              encodeSmb1Header({ command: SMB1_CMD.CLOSE, uid, tid, mid: mid() }),
+              w,
+              new Uint8Array(0),
+            ),
+          );
+          const status = parseSmb1Header(resp)?.status ?? NTSTATUS.ACCESS_DENIED;
+          if (status !== NTSTATUS.SUCCESS) throw new SmbStatusError(status, "SMB1 close failed");
         };
 
-        const listDir = async (relPath: string): Promise<readonly SmbFileStat[]> => {
+        const closeFid = (fid: number) => closeWritten(fid).catch(() => {});
+
+        const listDir = async (relPath: string, name = "*"): Promise<readonly SmbFileStat[]> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-          const pat = clean ? `\\${clean}\\*` : "\\*";
-          const patBytes = concatBytes(encodeOem(pat), Uint8Array.from([0]));
+          const pat = clean ? `\\${clean}\\${name}` : `\\${name}`;
+          const patBytes = nameBytes(pat, 0); // the parameters begin at an even place
           const params = new Uint8Array(12 + patBytes.length);
           const dv = new DataView(params.buffer);
           dv.setUint16(0, 0x16, true); // SearchAttributes (hidden|sys|dir)
@@ -1249,13 +1350,12 @@ async function handshakeSmb1(
               mid: mid(),
               subcommand: TRANS2_SUB.FIND_FIRST2,
               params,
-              unicode: false,
+              unicode: unicodeNames,
             }),
           );
           const hdr = parseSmb1Header(resp);
           if (!hdr) return [];
-          if (hdr.status === NTSTATUS.NO_SUCH_FILE || hdr.status === NTSTATUS.NO_MORE_FILES)
-            return [];
+          if (NOTHING_THERE.has(hdr.status)) return [];
           if (hdr.status !== NTSTATUS.SUCCESS) {
             throw new SmbStatusError(hdr.status, "SMB1 FIND_FIRST2 failed");
           }
@@ -1267,6 +1367,29 @@ async function handshakeSmb1(
             tx.data,
             respUnicode,
           ).filter((e) => e.name !== "." && e.name !== "..");
+        };
+
+        const stat = async (relPath: string): Promise<SmbFileStat | null> => {
+          const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          if (!clean) {
+            return {
+              name: shareName,
+              isDir: true,
+              size: 0,
+              allocationSize: 0,
+              attributes: FILE_ATTR.DIRECTORY,
+              createdMs: Date.now(),
+              modifiedMs: Date.now(),
+              indexNumber: 0n,
+            };
+          }
+          const lastSlash = clean.lastIndexOf("\\");
+          const parent = lastSlash >= 0 ? clean.slice(0, lastSlash) : "";
+          const leaf = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
+          if (/[*?"<>|:]/.test(clean) || !(unicodeNames || fitsBytes(clean))) return null;
+          // By its name: a large folder's listing may end before it.
+          const siblings = await listDir(parent, leaf);
+          return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
         };
 
         const readRange = async (
@@ -1320,33 +1443,14 @@ async function handshakeSmb1(
 
         return {
           shareName,
-          listDir,
+          listDir: (relPath) => listDir(relPath),
 
-          async stat(relPath: string) {
-            const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-            if (!clean) {
-              return {
-                name: shareName,
-                isDir: true,
-                size: 0,
-                allocationSize: 0,
-                attributes: FILE_ATTR.DIRECTORY,
-                createdMs: Date.now(),
-                modifiedMs: Date.now(),
-                indexNumber: 0n,
-              };
-            }
-            const lastSlash = clean.lastIndexOf("\\");
-            const parent = lastSlash >= 0 ? clean.slice(0, lastSlash) : "";
-            const leaf = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
-            const siblings = await listDir(parent);
-            return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
-          },
+          stat,
 
           readRange,
 
-          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
-            return await readRange(relPath, 0, maxBytes);
+          async readAll(this: SmbShareClient, relPath: string) {
+            return concatBytes(...(await readWhole(this, relPath)));
           },
 
           async writeAll(relPath: string, data: Uint8Array) {
@@ -1383,26 +1487,34 @@ async function handshakeSmb1(
                     "SMB1 write failed",
                   );
                 }
-                pos += slice.length;
+                // How much of it was taken: all, unless the disk is full.
+                const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+                if (count === 0) throw new YoreError("The server stopped taking the file", "EIO");
+                pos += count;
               }
-            } finally {
+            } catch (error) {
               await closeFid(fid);
+              throw error;
             }
+            await closeWritten(fid);
           },
 
           async mkdir(relPath: string) {
             const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const w = new Uint8Array(0);
+            const path = pathBytes(clean, bytesAt(w) + 1);
+            if (getsAnotherName(clean)) refuseName(clean);
             const resp = await transport.roundTrip(
               buildSmb1Packet(
                 encodeSmb1Header({
                   command: SMB1_CMD.CREATE_DIRECTORY,
-                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
                   uid,
                   tid,
                   mid: mid(),
                 }),
-                new Uint8Array(0),
-                concatBytes(Uint8Array.from([0x04]), encodeOem(clean), Uint8Array.from([0])),
+                w,
+                concatBytes(Uint8Array.from([0x04]), path),
               ),
             );
             const hdr = parseSmb1Header(resp);
@@ -1416,23 +1528,20 @@ async function handshakeSmb1(
             const toClean = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
             const w = new Uint8Array(2);
             new DataView(w.buffer).setUint16(0, 0x16, true);
+            const from = pathBytes(fromClean, bytesAt(w) + 1);
+            const to = pathBytes(toClean, bytesAt(w) + 1 + from.length + 1);
+            if (getsAnotherName(toClean)) refuseName(toClean);
             const resp = await transport.roundTrip(
               buildSmb1Packet(
                 encodeSmb1Header({
                   command: SMB1_CMD.RENAME,
-                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
                   uid,
                   tid,
                   mid: mid(),
                 }),
                 w,
-                concatBytes(
-                  Uint8Array.from([0x04]),
-                  encodeOem(fromClean),
-                  Uint8Array.from([0, 0x04]),
-                  encodeOem(toClean),
-                  Uint8Array.from([0]),
-                ),
+                concatBytes(Uint8Array.from([0x04]), from, Uint8Array.from([0x04]), to),
               ),
             );
             const hdr = parseSmb1Header(resp);
@@ -1445,17 +1554,18 @@ async function handshakeSmb1(
             const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
             const cmd = isDir ? SMB1_CMD.DELETE_DIRECTORY : SMB1_CMD.DELETE;
             const w = isDir ? new Uint8Array(0) : Uint8Array.from([0x06, 0x00]);
+            const path = pathBytes(clean, bytesAt(w) + 1);
             const resp = await transport.roundTrip(
               buildSmb1Packet(
                 encodeSmb1Header({
                   command: cmd,
-                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
                   uid,
                   tid,
                   mid: mid(),
                 }),
                 w,
-                concatBytes(Uint8Array.from([0x04]), encodeOem(clean), Uint8Array.from([0])),
+                concatBytes(Uint8Array.from([0x04]), path),
               ),
             );
             const hdr = parseSmb1Header(resp);

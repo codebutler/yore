@@ -106,30 +106,13 @@ describe("native SQLite userFS codec", () => {
         });
       });
 
-      {
-        expect(
-          storage.importVersionSnapshot({
-            vid: 41,
-            recordId: live.id,
-            ts: 101,
-            size: 4,
-            snapshot: { ...historic, body: "oops" },
-          }),
-        ).rejects.toThrow();
-        await Promise.resolve();
-      }
-      {
-        expect(
-          storage.importVersionSnapshot({
-            vid: 42,
-            recordId: live.id,
-            ts: 101,
-            size: 4,
-            snapshot: { ...historic, id: "wrong" },
-          }),
-        ).rejects.toThrow("does not match");
-        await Promise.resolve();
-      }
+      const refusal = (vid: number, snapshot: typeof historic) =>
+        storage.importVersionSnapshot({ vid, recordId: live.id, ts: 101, size: 4, snapshot }).then(
+          () => "taken",
+          (error: unknown) => String(error),
+        );
+      expect(await refusal(41, { ...historic, body: "oops" })).not.toBe("taken");
+      expect(await refusal(42, { ...historic, id: "wrong" })).toContain("does not match");
     } finally {
       await storage.dispose();
     }

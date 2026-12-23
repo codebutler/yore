@@ -1,10 +1,20 @@
 // Against a real bus where the machine has one to run (`dbus-daemon`).
 import { afterAll, expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectDBus, sessionBusAddress, socketPath, type DBusConnection } from "./connection.ts";
-import { Variant, type DBusValue } from "./wire.ts";
+import {
+  decodeMessage,
+  encodeMessage,
+  MESSAGE,
+  messageSize,
+  Variant,
+  type DBusMessage,
+  type DBusValue,
+} from "./wire.ts";
 
 test("the bus's address is read from what the session gives", () => {
   expect(socketPath("tcp:host=x;unix:path=/run/user/1000/bus,guid=ab")).toBe("/run/user/1000/bus");
@@ -12,6 +22,74 @@ test("the bus's address is read from what the session gives", () => {
   expect(sessionBusAddress({ XDG_RUNTIME_DIR: "/run/user/7" })).toBe("unix:path=/run/user/7/bus");
   expect(() => sessionBusAddress({})).toThrow();
   expect(() => socketPath("tcp:host=x")).toThrow();
+});
+
+test("what a service says as soon as it is asked is heard", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "bus-"));
+  // A bus that is busy: it answers nothing until `Go`, and then all at once,
+  // with the signal behind.
+  const server = createServer((socket) => {
+    let bytes = Buffer.alloc(0);
+    let isIn = false;
+    const out: Uint8Array[] = [];
+    let serial = 0;
+    const say = (message: Omit<DBusMessage, "serial">) =>
+      out.push(encodeMessage({ ...message, serial: ++serial }));
+    socket.on("error", () => {});
+    socket.on("data", (more: Buffer) => {
+      bytes = Buffer.concat([bytes, more]);
+      if (!isIn) {
+        const begin = bytes.indexOf("BEGIN\r\n");
+        if (begin < 0) {
+          socket.write("OK 00\r\n");
+          return;
+        }
+        isIn = true;
+        bytes = bytes.subarray(begin + 7);
+      }
+      for (let size; (size = messageSize(bytes)) !== null && bytes.length >= size; ) {
+        const { member, serial: asked } = decodeMessage(bytes.subarray(0, size));
+        bytes = bytes.subarray(size);
+        const answer = member === "Hello" ? ":1.7" : member === "GetNameOwner" ? ":1.4" : undefined;
+        say({
+          type: MESSAGE.reply,
+          sender: "org.freedesktop.DBus",
+          replySerial: asked,
+          ...(answer && { signature: "s", body: [answer] }),
+        });
+        if (member === "Go")
+          for (const sender of [":1.4", ":1.5"])
+            say({
+              type: MESSAGE.signal,
+              path: "/",
+              interface: "org.x.Service",
+              member: "Came",
+              sender,
+              signature: "s",
+              body: [sender],
+            });
+        if (member === "Hello" || member === "Go") socket.write(Buffer.concat(out.splice(0)));
+      }
+    });
+  });
+  const path = join(folder, "bus");
+  await new Promise<void>((resolve) => server.listen(path, resolve));
+  const bus = await connectDBus(`unix:path=${path}`);
+  const heard: DBusValue[] = [];
+  bus.subscribe({ sender: "org.x.Service", interface: "org.x.Service" }, ({ body = [] }) => {
+    heard.push(body[0] ?? "");
+  });
+  await bus.call({
+    destination: "org.x.Service",
+    path: "/",
+    interface: "org.x.Service",
+    member: "Go",
+  });
+  // And nobody else is.
+  expect(heard).toEqual([":1.4"]);
+  bus.close();
+  server.close();
+  rmSync(folder, { recursive: true });
 });
 
 let daemon: ChildProcess | null = null;

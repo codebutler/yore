@@ -7,15 +7,20 @@
 //
 // Protocol: the host posts `{ blob, sliceBytes? }`; the worker replies with
 // `{ type: "progress", done, total }` messages, then a terminal
-// `{ type: "done", hex }` or `{ type: "error", message }`.
+// `{ type: "done", hex }` or `{ type: "error", message }`. Content that is no
+// Blob comes as `{ piece }` messages, each answered `{ type: "next" }`, and
+// ends with `{ piece: null }`.
 import type { Sha256WorkerRequest, Sha256WorkerReply } from "./sha256-protocol.ts";
-import { sha256HexOfBlob } from "./verify.ts";
+import { Sha256, sha256HexOfBlob } from "./verify.ts";
 
 const post = (message: Sha256WorkerReply) => {
   self.postMessage(message);
 };
 
-async function hash({ blob, sliceBytes }: Sha256WorkerRequest): Promise<void> {
+async function hash({
+  blob,
+  sliceBytes,
+}: Extract<Sha256WorkerRequest, { blob: Blob }>): Promise<void> {
   try {
     const hex = await sha256HexOfBlob(blob, {
       sliceBytes,
@@ -33,6 +38,16 @@ async function hash({ blob, sliceBytes }: Sha256WorkerRequest): Promise<void> {
   }
 }
 
+const pieces = new Sha256();
+
 self.onmessage = (e: MessageEvent<Sha256WorkerRequest>) => {
-  void hash(e.data);
+  if ("blob" in e.data) {
+    void hash(e.data);
+    return;
+  }
+  const { piece } = e.data;
+  if (piece) {
+    pieces.update(piece);
+    post({ type: "next" });
+  } else post({ type: "done", hex: pieces.digest() });
 };

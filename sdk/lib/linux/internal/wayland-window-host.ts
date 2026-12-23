@@ -5,6 +5,7 @@ import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/tool
 import {
   closeWindow,
   minimizeWindow,
+  showOwners,
   maximizeWindow,
   unmaximizeWindow,
   requestAttention,
@@ -23,6 +24,8 @@ import {
   closeWindowPresentation,
   hasWindowPresentation,
 } from "../../../system/windows/internal/window-presentation-state.ts";
+import { windowDesktop } from "../../../system/desktops.ts";
+import { follow } from "../../../system/windows/internal/owned-windows.ts";
 import { windowDeparture } from "../../../system/windows/internal/window-departures.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
@@ -37,6 +40,7 @@ import {
 import {
   prepareCopiedRichText,
   prepareCopiedText,
+  clipboardHoldsSecret,
   readClipboardData,
   writeClipboardData,
 } from "../../../platform/clipboard.ts";
@@ -64,6 +68,7 @@ import {
   type CanvasBlitTarget,
 } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { computed, effect, untrack } from "../../../std/signal.ts";
 
 /** The toolkit's shapes, by the CSS cursor names guests ask for. A name the
  *  toolkit has no shape for shows the default arrow. */
@@ -255,7 +260,10 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
       return { left, top, width, height };
     },
     setFrame: (geometry) => void appWindow.setGeometry(geometry),
-    activate: () => void appWindow.activate(),
+    activate: () => {
+      showOwners(appWindow);
+      appWindow.activate();
+    },
     setClientDecorated: (on) => void appWindow.appearance({ clientDecorated: on }),
     setBacked: (on) => void appWindow.background(on ? windowColor() : null),
     setContentSizeLimits: (limits) => void appWindow.appearance({ contentSizeLimits: limits }),
@@ -334,12 +342,26 @@ function layerView(z: number, input = true): WaylandPopupView {
   };
 }
 
+/** Whether anything of what a program draws can be seen. */
+export const windowPresented = (win: Window): boolean =>
+  !win.isSuspended() && !windowSystem(win).frameState().collapsed;
+
+/** Runs `fn` when a window is rolled up or down, however that came: by key, a
+ *  menu or a script there is no frame event. */
+export function onRolledUpChange(win: Window, fn: () => void): () => void {
+  const rolled = computed(() => windowSystem(win).watchFrameState()?.collapsed ?? false);
+  let was = untrack(() => rolled.get());
+  return effect(() => {
+    const now = rolled.get();
+    if (now === was) return;
+    was = now;
+    untrack(fn);
+  });
+}
+
 export const waylandWindowHost: WaylandWindowHost = {
   presentationFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
-  isPresented(frame) {
-    const target = windowOf(frame);
-    return !target.isSuspended() && !windowSystem(target).frameState().collapsed;
-  },
+  isPresented: (frame) => windowPresented(windowOf(frame)),
   isFrontmostAt: (frame, x, y) =>
     frontmostWindowAt(x, y) === String(windowSystem(windowOf(frame)).frameId()),
   onPresentationChange(frame, fn) {
@@ -349,10 +371,12 @@ export const waylandWindowHost: WaylandWindowHost = {
       if (live) fn();
     };
     target.onSuspendedChange(changed);
+    const offRolled = onRolledUpChange(target, changed);
     const offFrame = windowSystem(target).onFrameEvent(changed);
     const off = busOn(TOPIC_WINDOWS_CHANGED, changed);
     return () => {
       live = false;
+      offRolled();
       offFrame();
       off();
     };
@@ -474,7 +498,11 @@ export const waylandWindowHost: WaylandWindowHost = {
     windowAnimationState(windowOf(frame)).coversScreen = on;
   },
   setOwner: (frame, owner) => {
-    windowOf(frame).owner(owner ? windowOf(owner) : null);
+    const over = owner ? windowOf(owner) : null;
+    // It stays on the desktop its last owner took it to.
+    windowDesktop(windowOf(frame));
+    windowOf(frame).owner(over);
+    follow(windowOf(frame), over);
   },
   setTaskButtonHidden: (frame, hidden) => {
     windowSystem(windowOf(frame)).applyFrameState({ taskButtonHidden: hidden });
@@ -513,7 +541,12 @@ export const waylandWindowHost: WaylandWindowHost = {
 /** Reads the desktop's multi-MIME clipboard snapshot for a focused Linux guest,
  *  falling back to the desktop's last copied snapshot when system read fails. */
 export async function readHostWaylandClipboard(): Promise<WaylandClipboardData | null> {
+  // The guest is given it by itself, as its window comes to the front.
+  const secret = () => clipboardHoldsSecret().catch(() => false);
+  if (await secret()) return null;
   const fromSystem = sanitizeClipboardData(await readClipboardData().catch(() => null));
+  // One may have been copied while it was read.
+  if (await secret()) return null;
   if (fromSystem) return fromSystem;
   return sanitizeClipboardData(lastCopiedData());
 }

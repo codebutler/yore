@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPassword } from "./pam.ts";
+import { checkPassword, uncounted } from "./pam.ts";
 
 function helper(script: string): string {
   const path = join(mkdtempSync(join(tmpdir(), "yore-pam-")), "helper");
@@ -24,6 +24,24 @@ test("what the system says of a refusal is kept", async () => {
   expect(
     await check(`${ASK}; echo 'PAM_ERROR_MSG Locked for 10 minutes'; echo FAILURE`, "x"),
   ).toEqual({ right: false, message: "Locked for 10 minutes" });
+});
+
+test("a question that is no login says so to the helper, and the lock screen does not", async () => {
+  const which = helper(`${ASK}; echo "PAM_TEXT_INFO [$*]"; echo FAILURE`);
+  const { signal } = new AbortController();
+  expect((await checkPassword(uncounted(which), "x", signal)).message).toBe("[check]");
+  expect((await checkPassword(which, "x", signal)).message).toBe("[]");
+});
+
+test("what is no login has no part in locking the account", () => {
+  const service = (name: string) =>
+    readFileSync(
+      new URL(`../../../../scripts/native/linux/session/${name}.pam`, import.meta.url),
+      "utf8",
+    ).replace(/^#.*$/gm, "");
+  // An include would bring in the system's own count of failed logins.
+  expect(service("yore-check")).not.toMatch(/include|substack|faillock|oo7/);
+  expect(service("yore")).toContain("auth include system-local-login");
 });
 
 test("a helper that dies, asks twice or is not there lets nobody in", async () => {
@@ -58,4 +76,17 @@ test("what else the system asks and says goes to the user", async () => {
   // Nothing was typed: the password is asked for only now.
   expect(await more("", "sesame", "7")).toEqual({ right: true });
   expect(heard).toEqual(["Place your finger", "Password: secret", "Code: plain"]);
+});
+
+test("one that was convinced goes on, and nobody waits for it", async () => {
+  const marks = mkdtempSync(join(tmpdir(), "yore-pam-"));
+  const script = (say: string, mark: string) =>
+    `${ASK}; echo ${say}; sleep 1; : > "${marks}/${mark}"`;
+  const begun = performance.now();
+  expect(await check(script("SUCCESS", "right"), "x")).toEqual({ right: true });
+  expect(performance.now() - begun).toBeLessThan(900);
+  expect(await check(script("FAILURE", "wrong"), "x")).toEqual({ right: false });
+  await Bun.sleep(2000);
+  expect(existsSync(join(marks, "right"))).toBe(true);
+  expect(existsSync(join(marks, "wrong"))).toBe(false);
 });

@@ -29,6 +29,11 @@ import { curtainBackdrop } from "../boot-curtain.ts";
 
 const LABEL_WIDTH = 96;
 
+/** The login's window with its four rows and nothing else to say. Every
+ *  window has the upper edge that one has in the middle of the screen, and
+ *  grows downwards: a word under the password moves nothing that is there. */
+export const LOG_ON_HEIGHT = 307;
+
 /** The strip across the top: whose computer this is, and the time. */
 function banner(time: ReadSignal<Date>): Widget {
   const white = rgb(255, 255, 255);
@@ -161,6 +166,63 @@ export interface LogOnScreen {
   close(): void;
 }
 
+/** The dialog on a screen: no lower than its place, and as high as it has to
+ *  be, up to the whole screen; what is over scrolls between the banner and the
+ *  buttons. */
+export function logOnPlace(options: {
+  readonly title: string;
+  readonly banner: Widget;
+  readonly rows: readonly Widget[];
+  readonly buttons: readonly Widget[];
+}): {
+  readonly place: Box;
+  readonly dialog: Widget;
+  readonly fit: (width: number, height: number) => void;
+} {
+  const body = new Box()
+    .flexCol()
+    .w(430)
+    .size(17)
+    .lineHeight(1.3)
+    .children([
+      options.banner.flexNone(),
+      new Box()
+        .flexCol()
+        .minH(0)
+        .scrollY()
+        .gap(10)
+        .padX(20)
+        .padT(18)
+        .padB(8)
+        .children(options.rows.map((row) => row.flexNone())),
+      new Box()
+        .flexRow()
+        .flexNone()
+        .items("center")
+        .gap(8)
+        .padX(20)
+        .padT(6)
+        .padB(16)
+        .children(options.buttons),
+    ]);
+  const dialog = makeWindowFramePreview(body)
+    .look({ title: options.title, border: "dialog", close: false })
+    .role("dialog")
+    .ariaLabel(options.title);
+  const above = new Box().minH(0).shrink();
+  const place = new Box().absolute().flexCol().items("center").children([above, dialog]);
+  return {
+    place,
+    dialog,
+    fit(width, height) {
+      const { top, bottom } = dialog.getInsets();
+      body.maxH(height - top - bottom);
+      above.h(Math.max(0, Math.floor((height - LOG_ON_HEIGHT) / 2)));
+      place.w(width).h(height);
+    },
+  };
+}
+
 /** Puts the dialog up on the primary screen, over all of them. */
 export function openLogOnScreen(
   environment: UiEnvironment,
@@ -178,31 +240,17 @@ export function openLogOnScreen(
   const clock = setInterval(() => {
     time.set(new Date(now()));
   }, 1000);
-  const body = new Box()
-    .flexCol()
-    .w(430)
-    .size(17)
-    .lineHeight(1.3)
-    .children([
-      banner(time),
-      new Box().flexCol().gap(10).padX(20).padT(18).padB(8).children(options.rows),
-      new Box()
-        .flexRow()
-        .items("center")
-        .gap(8)
-        .padX(20)
-        .padT(6)
-        .padB(16)
-        .children([...options.actions, new Box().grow(), options.ok]),
-    ]);
-  const dialog = makeWindowFramePreview(body)
-    .look({ title: options.title, border: "dialog", close: false })
-    .role("dialog")
-    .ariaLabel(options.title);
-  const place = new Box().absolute().flexCol().items("center").justify("center").child(dialog);
+  const { place, fit } = logOnPlace({
+    title: options.title,
+    banner: banner(time),
+    rows: options.rows,
+    buttons: [...options.actions, new Box().grow(), options.ok],
+  });
   const follow = () => {
     const [main] = screens();
-    if (main) place.left(main.left).top(main.top).w(main.width).h(main.height);
+    if (!main) return;
+    place.left(main.left).top(main.top);
+    fit(main.width, main.height);
   };
   follow();
   const unfollow = onScreensChange(follow);

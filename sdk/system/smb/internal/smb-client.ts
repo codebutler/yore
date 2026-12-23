@@ -151,6 +151,19 @@ export interface SmbClientSession {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_FRAME_BYTES = 1024 * 1024;
 const MAX_DIR_PAGES = 256;
+/** How a search that found nothing answers. Windows 95, 98 and ME say it with a
+ *  DOS error (its class in the low byte, its code in the high word). */
+const NOTHING_THERE = new Set<number>([
+  NTSTATUS.NO_SUCH_FILE,
+  NTSTATUS.NO_MORE_FILES,
+  NTSTATUS.OBJECT_NAME_NOT_FOUND,
+  0x00020001, // ERRDOS, ERRbadfile
+  0x00120001, // ERRDOS, ERRnofiles
+]);
+
+/** Whether SMB1 can say this name: it has one byte for a character. */
+const isOemName = (name: string) => name.split("").every((char) => char.charCodeAt(0) < 256);
+
 /** What one readRange gives at most. */
 const MAX_READ_BYTES = 64 * 1024 * 1024;
 
@@ -1223,6 +1236,9 @@ async function handshakeSmb1(
           create: boolean,
         ): Promise<number> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          // Any other would be another file's.
+          if (!isOemName(clean))
+            throw new YoreError(`That computer cannot keep a file named “${clean}”`, "EINVAL");
           const w = new Uint8Array(30);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
@@ -1290,8 +1306,7 @@ async function handshakeSmb1(
           );
           const hdr = parseSmb1Header(resp);
           if (!hdr) return [];
-          if (hdr.status === NTSTATUS.NO_SUCH_FILE || hdr.status === NTSTATUS.NO_MORE_FILES)
-            return [];
+          if (NOTHING_THERE.has(hdr.status)) return [];
           if (hdr.status !== NTSTATUS.SUCCESS) {
             throw new SmbStatusError(hdr.status, "SMB1 FIND_FIRST2 failed");
           }
@@ -1375,6 +1390,7 @@ async function handshakeSmb1(
             const lastSlash = clean.lastIndexOf("\\");
             const parent = lastSlash >= 0 ? clean.slice(0, lastSlash) : "";
             const leaf = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
+            if (!isOemName(clean)) return null;
             // By its name: a large folder's listing may end before it.
             const siblings = await listDir(parent, leaf);
             return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;

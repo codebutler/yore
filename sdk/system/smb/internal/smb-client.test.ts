@@ -252,6 +252,47 @@ describe("Unified SMB Client <-> Server loopback", () => {
     await client.close();
   });
 
+  test("Windows 95's word for a file that is not there is not an error", async () => {
+    const { backend } = makeTestBackend();
+    let dos = 0;
+    const client = await connectSmbClient({
+      host: "10.0.2.100",
+      serverName: "YORE",
+      credentials: { kind: "guest" },
+      connectTcp: (_host, port) => {
+        if (port === 445) return Promise.reject(new Error("ECONNREFUSED"));
+        let stream: SmbByteStream | null = null;
+        const mux = new SmbConnectionMux({
+          directTcp: false,
+          backend,
+          connId: "loop-dos",
+          send: (sent) => {
+            const bytes = sent.slice();
+            const view = new DataView(bytes.buffer);
+            // A search's answer (TRANSACTION2), after the four bytes of NetBIOS.
+            const failed = bytes[4] === 0xff && bytes[8] === 0x32 && view.getUint32(9, true) !== 0;
+            if (failed && dos) view.setUint32(9, dos, true);
+            queueMicrotask(() => {
+              stream?.onData?.(bytes);
+            });
+          },
+        });
+        stream = makeLoopbackPair(mux);
+        return Promise.resolve(stream);
+      },
+    });
+    const share = await client.connectShare("Shared");
+    for (dos of [0, 0x00020001, 0x00120001]) expect(await share.stat("new.txt")).toBeNull();
+    dos = 0x00050001; // ERRnoaccess
+    expect(await share.stat("new.txt").catch(() => "refused")).toBe("refused");
+    // A name it has no letters for is another file's.
+    dos = 0;
+    expect(await share.stat("\u65e5.txt")).toBeNull();
+    const failure = await share.writeAll("\u65e5.txt", enc.encode("x")).catch((e: unknown) => e);
+    expect(failure).toMatchObject({ code: "EINVAL" });
+    await client.close();
+  });
+
   test("Hostile server sending oversized frame fails cleanly without hanging", async () => {
     let failed = false;
     try {

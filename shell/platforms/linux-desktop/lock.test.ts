@@ -66,6 +66,8 @@ function open(
   ];
   return { lock, marker, shown, event, press, screens: () => screens };
 }
+/** As the key events have them (yore-native's input.rs). */
+const [ALT, CTRL, CAPS_LOCK] = [1 << 1, 1 << 2, 1 << 4];
 const settle = () => Bun.sleep(1);
 
 test("every press and key is the lock's while it is up, and nobody's else", () => {
@@ -349,8 +351,11 @@ test("locked under Russian, it is switched to type a Latin password", async () =
   expect(it.shown.at(-1)).toMatchObject({ keyboard: "Russian" });
   // Ctrl+Alt+Space, held a while.
   for (const repeat of [0, 1])
-    expect(it.event(6, { 6: 32, 7: 44, 8: 0x140, 9: repeat })).toBe(true);
+    expect(it.event(6, { 6: 32, 7: 44, 8: CTRL | ALT, 9: repeat })).toBe(true);
   expect(it.shown.at(-1)).toMatchObject({ keyboard: "English (US)", typed: 0 });
+  // Caps Lock is said as well.
+  it.event(6, { 6: 65, 7: 4, 8: CAPS_LOCK });
+  expect(it.shown.at(-1)).toMatchObject({ capsLock: true, typed: 0 });
   // By the pointer, and back again.
   for (let times = 0; times < 2; times++) {
     it.event(3, { 2: 30, 4: 1 });

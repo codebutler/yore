@@ -21,6 +21,8 @@ export const ICON_ASSETS = {
   hdd: "img/icons/pixelarticons-pro/hard-drive.picon",
   wifi: "img/icons/pixelarticons/wifi.svg",
   bluetooth: "img/icons/pixelarticons/v1/bluetooth.svg",
+  headphone: "img/icons/pixelarticons/headphone.svg",
+  keyboard: "img/icons/pixelarticons/v1/keyboard.svg",
   battery: "img/icons/pixelarticons/battery.svg",
   "battery-low": "img/icons/pixelarticons/battery-low.svg",
   "battery-medium": "img/icons/pixelarticons/battery-medium.svg",

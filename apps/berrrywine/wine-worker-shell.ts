@@ -1499,6 +1499,8 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
+              // First: what the server has said already comes with the handlers.
+              reply("open");
               stream.onData = (bytes) => {
                 reply("data", bytes.slice());
               };
@@ -1507,7 +1509,6 @@ export function createWineWorkerDriver(
                 if (tornDown || !uplinkStreams.delete(m.id)) return;
                 reply(error ? "error" : "end");
               };
-              reply("open");
             },
             (err: unknown) => {
               if (!uplinkStreams.delete(m.id)) return;

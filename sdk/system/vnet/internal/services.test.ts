@@ -489,6 +489,10 @@ describe("the way a connection came in", () => {
     // With a guest's address it is a neighbor all the same.
     expect(await arrive("fdcb:0:0:2::50", 45001)).toBe(false);
     expect(at.served).toEqual(["neighbor", "neighbor"]);
+    // Of two ways in for one flow, the last counts, whichever was opened first.
+    at.card.frame(tcpFrame("fdcb:a000::9", 45002, "fdcb:a000::1", PORT));
+    expect(await arrive("fdcb:a000::9", 45002)).toBe(false);
+    expect(at.served).toEqual(["neighbor", "neighbor", "neighbor"]);
     yoreNet.close();
     at.close();
   });

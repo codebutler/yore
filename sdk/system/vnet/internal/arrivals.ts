@@ -101,9 +101,12 @@ function askedOf(packet: Uint8Array): Asked | null {
   return null;
 }
 
+/** Counts what came in, over all the ways. */
+let came = 0;
+
 /** One way into this computer: a machine's network card, or YoreNet. */
 export class Arrivals {
-  readonly #flows = new RecentMap<true>(MAX_FLOWS);
+  readonly #flows = new RecentMap<number>(MAX_FLOWS);
 
   /** `wanted` says what is worth remembering: nothing listens elsewhere. */
   constructor(
@@ -123,13 +126,13 @@ export class Arrivals {
     const { protocol, from, fromPort, to, toPort } = asked;
     this.#flows.set(
       protocol === "tcp" ? tcpKey(from, fromPort, to, toPort) : udpKey(from, fromPort, toPort),
-      true,
+      ++came,
     );
   }
 
-  /** Whether this flow came in here. */
-  brought(key: string): boolean {
-    return this.#flows.get(key) === true;
+  /** When this flow came in here, as a count; 0: it did not. */
+  brought(key: string): number {
+    return this.#flows.get(key) ?? 0;
   }
 
   forget(): void {

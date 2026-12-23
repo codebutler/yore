@@ -407,10 +407,15 @@ export function openWayIn(opener: "guest" | "neighbor"): Arrivals & { close(): v
   });
 }
 
-/** Who came in with this flow; null: nobody. */
+/** Who came in with this flow, by the way it came in last; null: nobody. */
 function broughtBy(key: string): Opener | null {
-  for (const [arrivals, opener] of waysIn) if (arrivals.brought(key)) return opener;
-  return null;
+  let last = 0;
+  let who: Opener | null = null;
+  for (const [arrivals, opener] of waysIn) {
+    const at = arrivals.brought(key);
+    if (at > last) [last, who] = [at, opener];
+  }
+  return who;
 }
 
 /**

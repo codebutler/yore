@@ -71,6 +71,7 @@ import { readLocalStorage, writeLocalStorage } from "../../../../sdk/system/pref
 import { hideWindowGroup, showWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.ts";
+import { isIn } from "../shelf/folders.ts";
 import { freeId } from "../shelf/items.ts";
 import { heldFiles, makeFolder } from "./held-files.ts";
 import { macCommand } from "./mac.ts";
@@ -299,9 +300,8 @@ export function create() {
    *  other that may do more is started from there, or the other way round. */
   function claim(id: string, start: MacStart): void {
     const folder = start.folder ?? mac;
-    const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
     for (const { folder: used, access } of inUse.values())
-      if (access !== start.access && (within(folder, used) || within(used, folder)))
+      if (access !== start.access && (isIn(used, folder) || isIn(folder, used)))
         throw new Error(
           "Another program runs from the same folder, and one of the two may do more than the other. End it first.",
         );

@@ -10,7 +10,7 @@ import { appDataFolder, folder as userFolder } from "../../../../sdk/system/file
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { isFolder, unpack } from "../shelf/folders.ts";
+import { isFolder, isIn, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
@@ -91,7 +91,7 @@ export function create(context: AppFactoryContext) {
   /** Adds the game in `folder`; throws when there is none. */
   const addFolder = async (folder: string): Promise<string> => {
     // A game writes to its disk, and new games are unpacked in there.
-    if (`${await realpath(games()).catch(games)}/`.startsWith(`${await realpath(folder)}/`))
+    if (isIn(await realpath(folder), await realpath(games()).catch(games)))
       throw new Error("All your games are in there. Choose the folder of one.");
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`There is no DOS program in ${folder}.`);

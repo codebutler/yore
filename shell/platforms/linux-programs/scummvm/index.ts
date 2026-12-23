@@ -23,7 +23,7 @@ import {
   SETTINGS,
   withoutGame,
 } from "./configuration.ts";
-import { besides, shownOf } from "./room.ts";
+import { roomIn } from "./room.ts";
 
 const APP = "scummvm";
 const LAUNCHER = "launcher";
@@ -51,10 +51,10 @@ export function create(context: AppFactoryContext) {
     fixed: [{ id: LAUNCHER, name: "ScummVM’s Own Window", place: "", menu: false, values: {} }],
     async start(item, names) {
       const home = userFolder("home");
-      const shown = await shownOf(home, libraryFolders());
-      const elsewhere = async (place: string) => (await besides(place, shown)) ?? [];
+      const { shown, besides } = await roomIn(home, libraryFolders());
+      const elsewhere = async (place: string) => (await besides(place)) ?? [];
       const others = [shipped, ...shelf.items.get().flatMap(({ place }) => place || [])];
-      if (item.place && !(await besides(item.place, shown)))
+      if (item.place && !(await besides(item.place)))
         throw new Error(
           `ScummVM is not shown ${item.place}. Move the game to a folder of yours and add it again.`,
         );

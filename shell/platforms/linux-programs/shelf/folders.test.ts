@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { link, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { onlyFiles, unpack, wayOut } from "./folders.ts";
+import { isIn, onlyFiles, unpack, wayOut } from "./folders.ts";
 
 async function inFolder(work: (top: string, game: string) => Promise<void>) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "yore-shelf-")));
@@ -62,3 +62,11 @@ test.if(Bun.which("bsdtar") !== null)("an archive with a link is unpacked withou
     expect(await readFile(join(folder, "PLAY.EXE"), "utf8")).toBe("MZ");
   }),
 );
+
+test("everything is in the root folder, and a longer name is not in a shorter one", () => {
+  expect(isIn("/", "/home/ann")).toBe(true);
+  expect(isIn("/", "/")).toBe(true);
+  expect(isIn("/home/ann", "/home/ann/Games")).toBe(true);
+  expect(isIn("/home/ann", "/home/anna")).toBe(false);
+  expect(isIn("/home/ann", "/")).toBe(false);
+});

@@ -28,6 +28,7 @@ import {
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
 import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
 import { doubleName } from "../../../../sdk/system/files/classic-mac.ts";
+import { isIn } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 
 const ENGINE = "/usr/lib/yore/executor/executor";
@@ -105,8 +106,7 @@ export function folderOnDisk(path: string, hidden: boolean): string {
 
 /** Where a folder in the home folder is on the disk, or null. */
 export function inHome(path: string, home: string, hidden: readonly string[]): string | null {
-  const within = (it: string, folder: string) => it === folder || it.startsWith(`${folder}/`);
-  if (!within(path, home) || hidden.some((folder) => within(path, folder))) return null;
+  if (!isIn(home, path) || hidden.some((folder) => isIn(folder, path))) return null;
   return `Home${path.slice(home.length)}`;
 }
 

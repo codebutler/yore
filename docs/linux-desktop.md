@@ -974,7 +974,9 @@ they saved with what was typed.
 - What DOSBox loses against the browser's: saved states, smooth scaling and the
   network.
 - ScummVM's games outside the user's folders are found only under `/usr`, `/opt`,
-  `/srv`, `/mnt`, `/media` and `/run/media`.
+  `/srv`, `/mnt`, `/media` and `/run/media`. It can read a hidden folder deeper down,
+  such as `Documents/project/.git`, with the folder it is in. It has no network,
+  and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - Windows programs: Windows draws their title bars, not Yore. One that was told

@@ -19,7 +19,9 @@ export async function freshFolder(parent: string, name: string): Promise<string>
   }
 }
 
-const isIn = (folder: string, path: string) => path === folder || path.startsWith(`${folder}/`);
+/** Whether `path` is `folder` or in it. */
+export const isIn = (folder: string, path: string) =>
+  path === folder || path.startsWith(folder === "/" ? folder : `${folder}/`);
 
 /** Everything in `folder` and the folders in it; no link is followed. */
 async function* allIn(folder: string): AsyncGenerator<string> {

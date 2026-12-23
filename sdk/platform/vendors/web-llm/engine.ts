@@ -1,15 +1,9 @@
-// Thin wrapper over @browser-ai/web-llm's AI-SDK provider. The
-// `webLLM(modelId)` factory returns a LanguageModelV2-compatible
-// instance that Vercel AI SDK's streamText() drives directly — no
-// hand-rolled worker / RPC layer needed (WebLLM spawns its own
-// Web Worker internally).
-//
-// We expose load/unload + isLoaded/currentModel + getModel so the
-// rest of Butler can keep its current vocabulary; streamReply in
-// index.js calls streamText(getModel(), …) when it wants to chat.
+// Thin wrapper over @browser-ai/web-llm's AI-SDK provider: load and unload a
+// model, and the engine that answers with it (host.ts asks it, through
+// WebLLM's OpenAI-style API). The inference runs in a worker (worker.ts).
 
-import type { webLLM, prebuiltAppConfig } from "../../vendor/web-llm/web-llm.mjs";
-import { createModuleWorker } from "../../sdk/lib/workers.ts";
+import type { webLLM, prebuiltAppConfig } from "../../../../vendor/web-llm/web-llm.mjs";
+import { createModuleWorker } from "../../make-worker.ts";
 import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@mlc-ai/web-llm";
 
 // Build an appConfig whose target model record carries a larger
@@ -25,7 +19,7 @@ import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@m
 // The knob lives in the model record's `overrides`, NOT on engineConfig
 // or as a bare getEngine() arg — the @browser-ai/web-llm provider never
 // forwards a chatOpts to reload(), so appConfig is the only override seam.
-/** The WebLLM engine, loaded with the first model rather than with Butler:
+/** The WebLLM engine, loaded with the first model rather than with the desktop:
  *  importing it runs Emscripten environment detection, which crashes where
  *  there is no document or location (the native desktop). It needs WebGPU,
  *  so a computer without it is told so before anything loads. */
@@ -41,7 +35,7 @@ export function modelUnavailableReason(): string | null {
 function loadWebLlm(): Promise<WebLlm> {
   const unavailable = modelUnavailableReason();
   if (unavailable) return Promise.reject(new Error(unavailable));
-  return (webLlm ??= import("../../vendor/web-llm/web-llm.mjs"));
+  return (webLlm ??= import("../../../../vendor/web-llm/web-llm.mjs"));
 }
 
 function appConfigWithContext(
@@ -64,8 +58,7 @@ let loadedModelId: string | null = null;
 // loadModel's same-id early-return.
 let loadedContextWindow: number | undefined;
 // Serialize load/unload so a settings toggle can't dispose an in-flight
-// engine out from under a concurrent loadModel (→ "Object has already been
-// disposed" on the next streamText).
+// engine out from under a concurrent loadModel.
 let lifecycleGate: Promise<void> = Promise.resolve();
 
 function enqueueLifecycle<T>(fn: () => Promise<T>): Promise<T> {
@@ -79,10 +72,9 @@ function enqueueLifecycle<T>(fn: () => Promise<T>): Promise<T> {
 
 // WebLLMLanguageModel (from @browser-ai/web-llm) keeps `engine` and
 // `getEngine` typed private — preloading the engine (and unloading it in
-// unload() below) via these is nonetheless the supported lifecycle hook (see
-// the getModel() doc comment below). This structural view captures exactly
-// the two private members this file reaches for, in place of a bare `any`
-// escape hatch.
+// unload() below) via these is nonetheless the supported lifecycle hook. This
+// structural view captures exactly the two private members this file reaches
+// for, in place of a bare `any` escape hatch.
 interface WebLLMInternals {
   engine?: MLCEngineInterface;
   getEngine(
@@ -94,44 +86,25 @@ function internals(m: NonNullable<typeof model>): WebLLMInternals {
   return m as unknown as WebLLMInternals;
 }
 
-export function isLoaded() {
-  return loadedModelId !== null;
-}
-
-export function currentModel() {
-  return loadedModelId;
-}
-
-export function getModel() {
-  return model;
-}
-
-// The raw (WebWorker)MLCEngine behind the AI-SDK provider wrapper, for
-// paths that must drive WebLLM's OpenAI-style API directly — Butler's
-// native tool-calling loop (see tool-protocol.js) bypasses the provider's
-// text-fence tool protocol entirely. Null until loadModel resolves.
+// The raw (WebWorker)MLCEngine behind the AI-SDK provider wrapper. Null until
+// loadModel resolves.
 export function getRawEngine(): MLCEngineInterface | null {
   return model ? (internals(model).engine ?? null) : null;
 }
 
 // Build the WebLLM provider's LanguageModelV2 instance for `modelId`
-// and eagerly init its engine. Eagerness matters for UX: without it,
-// the engine init runs lazily during the first streamText() call —
-// by which point Butler's status label has already flipped from
-// "Loading" to "Thinking", so the user never sees the load progress.
-// getEngine() builds + caches the engine on the model instance so the
-// subsequent streamText() reuses it. (createSessionWithProgress is
-// the other option but it DISPOSES after warmup, breaking streamText
-// with "Object has already been disposed".)
+// and eagerly init its engine: getEngine() builds + caches it on the model
+// instance. (createSessionWithProgress is the other option but it DISPOSES
+// after warmup.)
 let worker: Worker | null = null;
 
 function ensureWorker() {
   if (worker) return worker;
   worker = createModuleWorker(new URL("./worker.ts", import.meta.url));
   worker.addEventListener("error", (e) => {
-    console.error("[butler] worker error:", e.message, e);
+    console.error("[web-llm] worker error:", e.message, e);
   });
-  console.log("[butler] inference worker spawned");
+  console.log("[web-llm] inference worker spawned");
   return worker;
 }
 
@@ -177,7 +150,7 @@ async function unloadUnlocked() {
   try {
     await internals(model).engine?.unload();
   } catch (e) {
-    console.warn("[butler] unload error", e);
+    console.warn("[web-llm] unload error", e);
   }
   model = null;
   loadedModelId = null;

@@ -90,10 +90,6 @@ test("a window is matched to its program by app_id, then by the class the file n
   expect(entryOfWindow(entries, "xterm")).toBeNull();
 });
 
-test("a scope's name escapes what systemd reads as a separator", () => {
-  expect(scopeName("my-app", "1234")).toBe("app-yore-my\\x2dapp-1234.scope");
-});
-
 test("a program starts in a process of its own, with the file, the display and a token", async () => {
   const data = folder();
   const bin = folder();

@@ -298,6 +298,18 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/secrets.ts",
     linuxOnly: true,
   },
+  // Packages that are files of their own (Butler's models), in a folder.
+  {
+    service: "sdk/system/packages/internal/file-store.ts",
+    binding: "shell/platforms/linux-app/services/package-files.ts",
+    linuxOnly: true,
+  },
+  // The language models a program of its own runs, and Ollama's.
+  {
+    service: "sdk/platform/language-models.ts",
+    binding: "shell/platforms/linux-app/services/language-models.ts",
+    linuxOnly: true,
+  },
   // The computers yore-netd finds, and what they offer.
   {
     service: "sdk/platform/computers.ts",

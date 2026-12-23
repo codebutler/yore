@@ -383,6 +383,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindLanguageModelHost",
+    module: "sdk/platform/language-models.ts",
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: ["shell/bootstrap-language-models.ts"],
+    unbound: PROBED,
+  },
+  {
     seam: "bindPrivateContentHost",
     module: "sdk/platform/private-content.ts",
     // The Linux desktop's, which others may look at, and its apps'.
@@ -1136,7 +1148,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-packages.ts"],
     unbound: PROBED,

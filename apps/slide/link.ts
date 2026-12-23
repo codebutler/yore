@@ -41,8 +41,8 @@ export async function executeLink(win: SlideWin, link: SlideLink | null | undefi
     return;
   }
   if (link.kind === "url" && link.url) {
-    const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-    await dispatchUrl(link.url);
+    const { openLinkUrl } = await import("../../sdk/system/urls.ts");
+    await openLinkUrl(link.url);
     return;
   }
   if (link.kind === "file" && link.path) {

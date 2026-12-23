@@ -296,7 +296,8 @@ function fakeDesktop() {
     versions.set(path, [v, ...(versions.get(path) ?? [])]);
     return v;
   };
-  const move = (from: string, to: string) => {
+  const move = (from: string, to: string, overwrite = false) => {
+    if (to !== from && entries.has(to) && !overwrite) throw new Error(`EEXIST: ${to}`);
     const e = get(from);
     entries.delete(from);
     const moved = { ...e, path: to, name: to.slice(to.lastIndexOf("/") + 1), parent: parentOf(to) };
@@ -372,8 +373,8 @@ function fakeDesktop() {
       const e = get(srcPath);
       return view(put(dstPath, { type: e.type, body: e.body, bytes: e.bytes }));
     },
-    move: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
-    rename: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    move: ({ srcPath, dstPath, opts }) => view(move(srcPath, dstPath, opts?.overwrite)),
+    rename: ({ srcPath, dstPath, opts }) => view(move(srcPath, dstPath, opts?.overwrite)),
     readBlob: ({ path }) => bytesOf(get(path)),
     size: ({ path }) => bytesOf(get(path)).length,
     readText: ({ path }) => {

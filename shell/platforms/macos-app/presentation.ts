@@ -72,6 +72,8 @@ export interface StandaloneRoot {
   readonly menuBar: boolean;
   /** `StandaloneAppSpec.osFrameGestures`. */
   readonly osFrameGestures?: boolean;
+  /** `StandaloneAppSpec.seeThroughPopups`. */
+  readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
   /** Where the named folders are, and the Trash's own operations. */
@@ -79,6 +81,8 @@ export interface StandaloneRoot {
     RealFileSystemOptions,
     "folders" | "trash" | "launcher" | "shortcut" | "neighbors"
   >;
+  /** Opens a web address (the OS's own opener when absent). */
+  openWeb?(url: string): Promise<void>;
   /** Whether the app's windows are hidden, where the root says. */
   readonly visibility?: PackagedSessionOptions["visibility"];
   /** Runs while a session does (a second launch's hand-off, a signal that
@@ -226,6 +230,7 @@ export async function presentPackage(
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
+        ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
@@ -256,9 +261,10 @@ export async function presentPackage(
               }),
               launchLink: () => null,
               desktop: PLAIN_DESKTOP_PRESENTATION,
-              openHttp(url) {
-                links.open(url);
-                return Promise.resolve({ disposition: "delegated", target: "external-os" });
+              async openHttp(url) {
+                if (root.openWeb) await root.openWeb(url);
+                else links.open(url);
+                return { disposition: "delegated", target: "external-os" };
               },
             },
             bindings,

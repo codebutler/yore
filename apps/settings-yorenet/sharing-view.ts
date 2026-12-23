@@ -7,6 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
@@ -510,7 +511,7 @@ export function buildSharingTabs(): SharingTabsHandle {
                 notify("Remote Desktop invite copied. Viewing still needs your approval.");
               })
               .catch((error: unknown) => {
-                notify(String(error));
+                notify(errorText(error));
               });
           }),
         )

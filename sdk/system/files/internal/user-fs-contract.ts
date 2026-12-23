@@ -87,7 +87,13 @@ export interface UserFsBackend {
     ctx?: WriteCtx,
   ): Promise<UserRecord & { path: string | null }>;
   remove(subPath: string): Promise<void>;
-  move(srcSubPath: string, dstSubPath: string): Promise<UserRecord & { path: string | null }>;
+  /** Rejects with EEXIST where another record is at `dstSubPath`, unless
+   *  `overwrite` says to replace it. */
+  move(
+    srcSubPath: string,
+    dstSubPath: string,
+    options?: { readonly overwrite?: boolean },
+  ): Promise<UserRecord & { path: string | null }>;
   statById(id: string): Promise<(UserRecord & { path: string | null }) | null>;
   readById(id: string): Promise<UserRecord & { path: string | null }>;
   writeById(
@@ -102,6 +108,7 @@ export interface UserFsBackend {
   ): Promise<UserRecord & { path: string | null }>;
   removeById(id: string): Promise<void>;
   pathFor(id: string): Promise<string | null>;
+  /** As `move`: another record that has the name is replaced only on request. */
   renameById(
     id: string,
     options?: { parentId?: string | null; name?: string; overwrite?: boolean },

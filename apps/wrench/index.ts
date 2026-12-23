@@ -29,7 +29,7 @@ import * as verbs from "./verbs.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
+import { errorText, YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
 import { bootPreview } from "./live-preview.ts";
 import { editableInstalledCopy, snapshotLibraries } from "../../sdk/wren/runtime/libraries.ts";
@@ -1191,7 +1191,7 @@ export function create() {
       const blob = await vfsReadBlob(path);
       return await blob.text();
     } catch (error) {
-      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${String(error)}`, {
+      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${errorText(error)}`, {
         title: "Insert File",
         parent,
       });
@@ -1229,7 +1229,7 @@ export function create() {
       if (refused) throw new Error(refused);
       entry.store.openResource(name);
     } catch (error) {
-      await alertDialog(String(error), { title: "Add Resource", parent: entry.win });
+      await alertDialog(errorText(error), { title: "Add Resource", parent: entry.win });
     }
   }
 
@@ -2220,7 +2220,10 @@ export function create() {
         });
       })().catch((error: unknown) => {
         entry.runState.set("idle");
-        entry.view.output({ kind: "error", text: `The terminal could not open: ${String(error)}` });
+        entry.view.output({
+          kind: "error",
+          text: `The terminal could not open: ${errorText(error)}`,
+        });
       });
       return;
     }

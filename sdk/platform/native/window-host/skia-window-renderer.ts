@@ -41,7 +41,8 @@ import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts"
 import { createNativeTextAccessibility } from "../text-accessibility.ts";
 import { skiaAccessibleRevision, skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
 import type { PaintState, PrintOptions } from "../../renderer/types.ts";
-import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
+import type { ShadowState } from "../../renderer/paint-contract.ts";
+import type { FloatingArea, UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
 
 /** Where a window's frame is on the desktop: the place of its OS window. */
@@ -135,13 +136,16 @@ export interface NativeWindowRenderer {
   /** Popup root `root`'s window is about to close. */
   releasePopup(root: WidgetNode): void;
   /** Mounts a floating root (a menu, a popover, a tooltip) that a popup OS
-   *  window shows: it lies in `base`'s coordinates, where it was opened. */
+   *  window shows: it lies in `base`'s coordinates, where it was opened.
+   *  `panel`: an overlay over the whole desktop, whose popup window shows
+   *  only what it holds, in the middle of `base`'s window. */
   mountPopup(
     widget: WidgetNode,
     environment: UiEnvironment,
     options: WidgetMountOptions | undefined,
     base: Window,
     takesKeyboard: boolean,
+    panel?: PanelPopup,
   ): UiMount;
   /** Mounts a root that is not an app window over `over`'s window, drawn
    *  in its surface (a modal's backdrop, the dock's drag guides). */
@@ -161,6 +165,16 @@ export interface NativeWindowRenderer {
   popupInput(root: WidgetNode, event: NativeSkiaAppEvent): void;
   /** Draws popup root `root`'s window if anything in it changed. */
   drawPopup(root: WidgetNode): boolean;
+}
+
+/** How an overlay's panel is shown in a popup window of its own. */
+export interface PanelPopup {
+  /** The window system shows what is behind the popup where it draws nothing
+   *  and gives it no shadow: the panel's own is drawn in it. */
+  readonly seeThrough: boolean;
+  /** Where it may lie, in its base window's coordinates; null when the window
+   *  system keeps it on the screen itself. */
+  area(): FloatingArea | null;
 }
 
 /** A popup root's place in its base window's coordinates, points. */
@@ -340,6 +354,7 @@ interface PopupView {
   revision: number;
   /** It holds its base window's keyboard while it is open (a menu). */
   readonly takesKeyboard: boolean;
+  readonly panel: PanelPopup | undefined;
   dirty: boolean;
   /** As `WindowView.hidden`. */
   hidden: boolean;
@@ -816,6 +831,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     mountOptions: WidgetMountOptions | undefined,
     base: Window,
     takesKeyboard: boolean,
+    panel?: PanelPopup,
   ) {
     const view = viewOf(base);
     let popup: PopupView | undefined;
@@ -848,9 +864,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       origin: { left: 0, top: 0, width: 0, height: 0 },
       // Until it has a window: the base window's scale, a placeholder pixel.
       scale: view.target.scale,
-      frame: frameState(),
+      frame: frameState(panel?.seeThrough),
       revision: -1,
       takesKeyboard,
+      panel,
       dirty: true,
       hidden: false,
       refused: false,
@@ -875,11 +892,62 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return mounted;
   }
 
+  /** An overlay covers the desktop, and its base window with it (a press
+   *  there is its backdrop's), but only what it holds is shown: that goes to
+   *  the middle of the window, as far as `area` lets it. */
+  function panelBounds(
+    tree: SkiaTree,
+    base: WindowView,
+    panel: PanelPopup,
+  ): NativePopupBounds | null {
+    const frame = frameTree(base);
+    const held = tree.scene
+      .get(tree.scene.rootId)
+      .children.map((id) => ({ rect: tree.rect(id), paint: tree.scene.get(id).state.paint }))
+      .filter(({ rect }) => rect.width > 0 && rect.height > 0);
+    if (!frame || !held.length) return null;
+    const left = Math.min(...held.map(({ rect }) => rect.left));
+    const top = Math.min(...held.map(({ rect }) => rect.top));
+    const width = Math.max(...held.map(({ rect }) => rect.right)) - left;
+    const height = Math.max(...held.map(({ rect }) => rect.bottom)) - top;
+    const around = frame.rect(frame.scene.rootId);
+    const area = panel.area();
+    const middle = (length: number, size: number, start?: number, room?: number) => {
+      const at = Math.round((length - size) / 2);
+      if (start === undefined || room === undefined) return at;
+      return Math.max(Math.ceil(start), Math.min(at, Math.floor(start + room - size)));
+    };
+    const x = middle(around.width, width, area?.left, area?.width);
+    const y = middle(around.height, height, area?.top, area?.height);
+    tree.moveTo(tree.left + x - left, tree.top + y - top);
+    // How far the shadows reach past each side.
+    const reach = (side: (shadow: ShadowState) => number) =>
+      panel.seeThrough
+        ? Math.max(
+            0,
+            ...held.flatMap(({ paint }) =>
+              (paint.shadows ?? [])
+                .filter(({ inset }) => !inset)
+                .map((shadow) => Math.ceil(shadow.blur + shadow.spread + side(shadow))),
+            ),
+          )
+        : 0;
+    const west = reach(({ offsetX }) => -offsetX);
+    const north = reach(({ offsetY }) => -offsetY);
+    return {
+      left: x - west,
+      top: y - north,
+      width: width + west + reach(({ offsetX }) => offsetX),
+      height: height + north + reach(({ offsetY }) => offsetY),
+    };
+  }
+
   function popupBounds(root: WidgetNode): NativePopupBounds | null {
-    const tree = popupOf(root).tree;
+    const { tree, base, panel } = popupOf(root);
     if (!tree || tree.stopped) return null;
     root.flush();
     tree.flush();
+    if (panel) return panelBounds(tree, base, panel);
     const rect = tree.rect(tree.scene.rootId);
     if (!(rect.width > 0 && rect.height > 0)) return null;
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };

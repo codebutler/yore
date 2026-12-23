@@ -155,3 +155,80 @@ System.print("after")
     await vm.dispose();
   }
 }, 20_000);
+
+test("a Paint for a canvas let go meanwhile draws to nothing; another's canvas is still refused", async () => {
+  // A Click handler takes an animated canvas out of its window and then
+  // waits on the host: the page lets the surface go at once, with a Paint
+  // already queued behind the handler, or half way through its own wait.
+  const parked = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<string>();
+  const frames: number[] = [];
+  let letGo = () => {};
+  const vm = await createTestVM({
+    thread: "worker",
+    stdlib: true,
+    methods: {
+      "test.park": () => {
+        parked.resolve(undefined);
+        return release.promise;
+      },
+      "test.letGo": () => {
+        letGo();
+        return "";
+      },
+    },
+  });
+  try {
+    const drawing = requireFixture(vm.drawing, "expected worker drawing");
+    const attach = () =>
+      drawing.attach(
+        { type: "drawing-command-stream", displayPaced: true },
+        { width: 20, height: 10, density: 1 },
+        { colorScheme: "light", palette: themePalette("light") },
+        { picture: (picture) => frames.push(picture.picture.length), committed() {}, idle() {} },
+      );
+    const painter = (surface: number, frame: number) =>
+      `Painter.fromMap_({"width":20,"height":10,"density":1,"surface":${String(surface)},"frame":${String(frame)}})`;
+    const errors = () => vm.errors().map((e) => e.message);
+    expect(await vm.interpret('import "gui/drawing" for Painter')).toBe(0);
+
+    // Queued behind the handler. Text still has a size: a layout that steps
+    // by it must not step by nothing.
+    const queued = attach();
+    const click = vm.interpret('Host.call("test.park", "")');
+    await parked.promise;
+    const paint = vm.interpret(`var a = ${painter(queued, 1)}
+a.clear()
+System.print(a.measureText("wide") > 0)`);
+    drawing.detach(queued);
+    release.resolve("");
+    await Promise.all([click, paint]);
+    expect(errors()).toEqual([]);
+    expect(vm.output()).toBe("true\n");
+
+    // Half way through the Paint.
+    const painting = attach();
+    letGo = () => {
+      drawing.detach(painting);
+    };
+    await vm.interpret(`var b = ${painter(painting, 1)}
+b.clear()
+Host.call("test.letGo", "")
+b.clear()`);
+    expect(errors()).toEqual([]);
+
+    // One a test run records is let go the same way.
+    const recorded = requireFixture(drawing.record?.(), "expected recording");
+    drawing.detach(recorded);
+    await vm.interpret(`${painter(recorded, 1)}.clear()`);
+    expect(errors()).toEqual([]);
+    expect(frames).toEqual([]);
+
+    // A canvas this program never held.
+    await vm.interpret(`${painter(9999, 1)}.clear()`);
+    expect(errors()[0]).toContain("this canvas is not drawn here");
+  } finally {
+    release.resolve("");
+    await vm.dispose();
+  }
+}, 20_000);

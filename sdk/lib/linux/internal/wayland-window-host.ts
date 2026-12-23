@@ -1,4 +1,4 @@
-import { joinWindowGroup } from "../../../system/windows/cluster.ts";
+import { joinWindowGroup, leaveWindowGroup } from "../../../system/windows/cluster.ts";
 import { environmentOf } from "../../../gui/environment.ts";
 import { mountWindow } from "../../../system/windows/mount.ts";
 import { Canvas, Surface, px, windowColor, type Window } from "../../../gui/toolkit.ts";
@@ -435,6 +435,7 @@ export const waylandWindowHost: WaylandWindowHost = {
   },
   close: (frame) => {
     const win = windowOf(frame);
+    leaveWindowGroup(win);
     const { retirement } = environmentOf(win);
     // A sheet goes back under its titlebar.
     if (hasWindowPresentation(win)) {

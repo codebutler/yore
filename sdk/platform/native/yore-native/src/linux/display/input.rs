@@ -12,15 +12,11 @@ use smithay::reexports::input::event::EventTrait;
 use smithay::reexports::input::event::gesture::{
     GestureEvent, GesturePinchEvent, GesturePinchEventTrait,
 };
-use smithay::reexports::input::event::keyboard::{
-    KeyState, KeyboardEvent, KeyboardEventTrait,
-};
+use smithay::reexports::input::event::keyboard::{KeyState, KeyboardEvent, KeyboardEventTrait};
 use smithay::reexports::input::event::pointer::{
     Axis, ButtonState, PointerEvent, PointerScrollEvent,
 };
-use smithay::reexports::input::event::touch::{
-    TouchEvent, TouchEventPosition, TouchEventSlot,
-};
+use smithay::reexports::input::event::touch::{TouchEvent, TouchEventPosition, TouchEventSlot};
 
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
@@ -75,6 +71,10 @@ pub struct Input {
     pub y: f64,
     /// A program holds the pointer still and hears only its movement.
     pub relative: bool,
+    /// A program keeps the pointer in here: left, top, right and bottom.
+    pub confined: Option<[f64; 4]>,
+    /// Where a tablet last was: it tells places, not movement.
+    tablet: Option<(f64, f64)>,
     pinch: f64,
 }
 
@@ -126,6 +126,8 @@ impl Input {
             x: 0.0,
             y: 0.0,
             relative: false,
+            confined: None,
+            tablet: None,
             pinch: 1.0,
         })
     }
@@ -149,7 +151,10 @@ impl Input {
                 _ => 0,
             };
         }
-        for (name, bit) in [(xkb::MOD_NAME_CAPS, KMOD_CAPS), (xkb::MOD_NAME_NUM, KMOD_NUM)] {
+        for (name, bit) in [
+            (xkb::MOD_NAME_CAPS, KMOD_CAPS),
+            (xkb::MOD_NAME_NUM, KMOD_NUM),
+        ] {
             if self.state.mod_name_is_active(name, xkb::STATE_MODS_LOCKED) {
                 out |= bit;
             }
@@ -320,6 +325,10 @@ impl Input {
     fn motion(&mut self, places: &[Place], to: (f64, f64), by: (f64, f64), time: f64) -> Event {
         if !self.relative {
             (self.x, self.y) = clamp(places, to.0, to.1);
+            if let Some([left, top, right, bottom]) = self.confined {
+                self.x = self.x.min(right).max(left);
+                self.y = self.y.min(bottom).max(top);
+            }
         }
         let mut out = self.at_pointer(2.0, time, 0);
         out.values[5] = f64::from(self.buttons);
@@ -356,9 +365,17 @@ impl Input {
         time: f64,
         out: &mut Vec<Event>,
     ) -> Option<Asked> {
-        let first = places.first()?;
-        let on_first = |x: f64, y: f64| (f64::from(first.x) + x, f64::from(first.y) + y);
-        let (wide, high) = (first.width as u32, first.height as u32);
+        let (wide, high) = match places.first() {
+            Some(first) => (first.width as u32, first.height as u32),
+            // With no screen the pointer is nowhere; keys, what is let go and
+            // a device that is added are heard all the same.
+            None if says_where(&device) => return None,
+            None => (0, 0),
+        };
+        let on_first = |x: f64, y: f64| {
+            let (left, top) = places.first().map_or((0, 0), |first| (first.x, first.y));
+            (f64::from(left) + x, f64::from(top) + y)
+        };
         match device {
             Device::Device(DeviceEvent::Added(added)) => {
                 let mut device = added.device();
@@ -381,7 +398,8 @@ impl Input {
                     motion.absolute_x_transformed(wide),
                     motion.absolute_y_transformed(high),
                 );
-                let by = (to.0 - self.x, to.1 - self.y);
+                let last = self.tablet.replace(to).unwrap_or(to);
+                let by = (to.0 - last.0, to.1 - last.1);
                 out.push(self.motion(places, to, by, time));
                 return Some(Asked::Pointer);
             }
@@ -443,29 +461,35 @@ impl Input {
                 }
                 _ => {}
             },
-            Device::Touch(touch) => {
-                match touch {
-                    TouchEvent::Down(down) => {
-                        (self.x, self.y) =
-                            on_first(down.x_transformed(wide), down.y_transformed(high));
-                        out.push(self.finger(1.0, down.seat_slot(), time));
-                    }
-                    TouchEvent::Motion(motion) => {
-                        (self.x, self.y) =
-                            on_first(motion.x_transformed(wide), motion.y_transformed(high));
-                        out.push(self.finger(2.0, motion.seat_slot(), time));
-                    }
-                    TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
-                    TouchEvent::Cancel(cancel) => {
-                        out.push(self.finger(4.0, cancel.seat_slot(), time));
-                    }
-                    _ => {}
+            Device::Touch(touch) => match touch {
+                TouchEvent::Down(down) => {
+                    (self.x, self.y) = on_first(down.x_transformed(wide), down.y_transformed(high));
+                    out.push(self.finger(1.0, down.seat_slot(), time));
                 }
-            }
+                TouchEvent::Motion(motion) => {
+                    (self.x, self.y) =
+                        on_first(motion.x_transformed(wide), motion.y_transformed(high));
+                    out.push(self.finger(2.0, motion.seat_slot(), time));
+                }
+                TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
+                TouchEvent::Cancel(cancel) => {
+                    out.push(self.finger(4.0, cancel.seat_slot(), time));
+                }
+                _ => {}
+            },
             _ => {}
         }
         None
     }
+}
+
+/// Whether an event is about a place on a screen.
+fn says_where(device: &Device) -> bool {
+    matches!(
+        device,
+        Device::Pointer(PointerEvent::Motion(_) | PointerEvent::MotionAbsolute(_))
+            | Device::Touch(TouchEvent::Down(_) | TouchEvent::Motion(_))
+    )
 }
 
 #[cfg(test)]

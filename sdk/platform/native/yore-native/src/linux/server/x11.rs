@@ -28,6 +28,9 @@ const SETTLED: Duration = Duration::from_secs(5);
 /// An X11 display's number, its lock file and its sockets.
 pub struct X11 {
     pub number: u32,
+    /// The process that speaks for X11 programs: the one all their windows are
+    /// of. 0 while there is none.
+    pub speaker: u32,
     lock: PathBuf,
     socket: PathBuf,
     listeners: Vec<UnixListener>,
@@ -97,9 +100,15 @@ fn listen(number: u32) -> std::io::Result<(PathBuf, Vec<UnixListener>, OwnedFd)>
     }
     let listener = UnixListener::bind(&path)?;
     // For the user alone, whoever else can see the folder.
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    let held = hold_abstract(path.to_string_lossy().as_bytes())?;
-    Ok((path, vec![listener], held))
+    let held = fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
+        .and_then(|()| hold_abstract(path.to_string_lossy().as_bytes()));
+    match held {
+        Ok(held) => Ok((path, vec![listener], held)),
+        Err(error) => {
+            let _ = fs::remove_file(&path);
+            Err(error)
+        }
+    }
 }
 
 /// Takes the display's abstract name and answers nobody there. Programs then
@@ -162,6 +171,7 @@ impl X11 {
                 Ok((socket, listeners, held)) => {
                     return Some(Self {
                         number,
+                        speaker: 0,
                         lock,
                         socket,
                         listeners,
@@ -181,7 +191,7 @@ impl X11 {
         None
     }
 
-    fn run(&self) -> std::io::Result<()> {
+    fn run(&mut self) -> std::io::Result<()> {
         let sockets = self
             .listeners
             .iter()
@@ -210,6 +220,7 @@ impl X11 {
         }
         let began = Instant::now();
         let mut child = command.spawn()?;
+        self.speaker = child.id();
         drop(sockets);
         let ended = self.ended.clone();
         std::thread::spawn(move || {
@@ -237,6 +248,7 @@ impl State {
         let Some(x11) = &mut self.x11 else {
             return;
         };
+        x11.speaker = 0;
         for listener in &x11.listeners {
             let Ok(listener) = listener.try_clone() else {
                 continue;
@@ -291,5 +303,19 @@ mod tests {
         fs::write(&path, "nonsense").unwrap();
         assert!(!take_lock(&path).unwrap());
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_number_that_is_not_had_leaves_no_socket() {
+        // A display nobody has.
+        let number = 4_000_000 + std::process::id();
+        let path = format!("{FOLDER}/X{number}");
+        let others = hold_abstract(path.as_bytes()).unwrap();
+        assert!(listen(number).is_err());
+        assert!(!Path::new(&path).exists());
+        drop(others);
+        let (made, ..) = listen(number).unwrap();
+        assert!(made.exists());
+        fs::remove_file(made).unwrap();
     }
 }

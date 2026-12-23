@@ -8,7 +8,7 @@ import {
   Image,
   SearchField,
   Text,
-  Throbber,
+  Progress,
   Toolbar,
   hexColor,
   rgbColor,
@@ -204,7 +204,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .foreground(hexColor("#94b0c2"))
     .bindHidden(computed(() => store.mode.get() !== "loading" && store.mode.get() !== "error"))
     .children([
-      new Throbber("wasm4").bindHidden(computed(() => store.mode.get() !== "loading")),
+      new Progress().w(180).bindHidden(computed(() => store.mode.get() !== "loading")),
       new Icon("info-box")
         .w(32)
         .h(32)

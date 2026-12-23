@@ -1082,6 +1082,8 @@ export type MainMessage =
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** The error's `code`, when it has one (`EEXIST`). */
+      readonly errorCode?: string;
     }
   /** Main's answer to a worker `claim-drawing-target` request (concrete host adapter attaches native transferables). */
   | {

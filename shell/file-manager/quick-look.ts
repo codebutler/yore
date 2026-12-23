@@ -11,7 +11,9 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // repaints the panel.
 //
 // Dismiss: Space, Escape, or click on the dimmed backdrop (anywhere
-// outside the panel).
+// outside the panel). In a standalone app the panel is an OS window of its
+// own with nothing dimmed: a press in the app's window, or another window
+// coming to the front, dismisses it.
 //
 // Renderers are per-type and resolve lazily (readById for docs/images,
 // fetch() for pages, vfsList for folders). Generic `file` entries are
@@ -221,9 +223,7 @@ function buildShell(tk: Engine): Promise<Shell> {
       .flexCol()
       .items("center")
       .justify("center")
-      .onBackdropPress(() => {
-        closeQuickLook();
-      })
+      .onDismiss(closeQuickLook)
       .open(environment);
 
     const panel = new Box()

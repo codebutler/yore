@@ -1,14 +1,17 @@
-// The packaged GPU program seed: whole, written by the Skia this tree pins, and
-// carried by every packaged app.
+// The GPU program seed: whole, written by the Skia this tree pins, and linked
+// into every native library.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import {
   mergeProgramFiles,
   PROGRAM_FILE_FORMAT,
   PROGRAM_FILE_HEADER,
+  PROGRAM_SEED,
   readProgramFile,
 } from "./program-seed.ts";
-import { PROGRAM_SEED, sharedUiAssets } from "./scriptc/standalone/build-app.ts";
+import { templateSourceFiles } from "./bun-ios/template-stamp.ts";
+import { sharedUiAssets } from "./scriptc/standalone/build-app.ts";
 
 const repository = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, repository));
@@ -31,8 +34,14 @@ test("the seed is this Skia's, whole, with each program once", () => {
   expect(keys.size).toBe(seed.programs.length);
 });
 
-test("every packaged app carries the seed", () => {
-  expect(sharedUiAssets()).toContain(PROGRAM_SEED);
+test("the seed is linked in, once, and a new one makes a library stale", () => {
+  const metal = "sdk/platform/native/yore-native/src/skia/metal.rs";
+  const included = /include_bytes!\("([^"]+)"\)/.exec(read(metal).toString())?.[1];
+  expect(posix.join(posix.dirname(metal), included ?? "")).toBe(PROGRAM_SEED);
+  expect(templateSourceFiles()).toContain(PROGRAM_SEED);
+  expect(read("scripts/native/build-skia-ffi.mjs").toString()).toContain('"programs.bin"');
+  // Native code cannot open a single executable's embedded files (#2960).
+  expect(sharedUiAssets()).not.toContain(PROGRAM_SEED);
 });
 
 test("program files merge in order, each program once, from one Skia only", () => {

@@ -3,7 +3,7 @@
 //! the pointer reaches whatever is under it, and may take or give files.
 
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -22,6 +22,7 @@ use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, ServerDndGrabHandler, SourceMetadata, start_dnd, with_source_metadata,
 };
 
+use super::clipboard::give;
 use super::{Kind, Role, State, unsandboxed};
 
 const FILES: &str = "text/uri-list";
@@ -253,11 +254,7 @@ impl ServerDndGrabHandler for State {
         if mime_type != FILES {
             return;
         }
-        let list = self.dragged.clone();
-        // A program may be slow to read what it asked for.
-        std::thread::spawn(move || {
-            let _ = File::from(fd).write_all(&list);
-        });
+        give(self.dragged.as_slice().into(), fd);
     }
 
     fn dropped(&mut self, _seat: Seat<Self>) {

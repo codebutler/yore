@@ -153,7 +153,10 @@ export function createHostFs({
       await call(() => access.remove(grant, sub));
     },
 
-    async move(source: string, destination: string) {
+    async move(source: string, destination: string, { overwrite }: { overwrite?: boolean } = {}) {
+      // (The browser's folder access has no rename that replaces nothing.)
+      if (!overwrite && destination !== source && (await fs.stat(destination)))
+        throw new YoreError(`Already exists: ${destination}`, "EEXIST");
       await call(() => access.move(grant, source, destination));
       const rec = await fs.stat(destination);
       if (!rec) throw new YoreError(`No such path: ${destination}`, "ENOENT");
@@ -200,7 +203,7 @@ export function createHostFs({
       {
         name,
         parentId,
-        overwrite = true,
+        overwrite,
       }: { name?: string; parentId?: string | null; overwrite?: boolean } = {},
     ) {
       const sub = subFor(id);
@@ -209,9 +212,7 @@ export function createHostFs({
       if (parentSub == null) throw new YoreError(`No such id: ${String(parentId)}`, "ENOENT");
       const nextName = name || basenameOf(sub);
       const destination = (parentSub === "/" ? "" : parentSub) + "/" + nextName;
-      if (!overwrite && destination !== sub && (await fs.stat(destination)))
-        throw new YoreError(`Already exists: ${destination}`, "EEXIST");
-      return fs.move(sub, destination);
+      return fs.move(sub, destination, { overwrite: overwrite === true });
     },
   };
 

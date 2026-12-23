@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { ARRIVE_MS, LATE_MS, STALL_MS } from "./pace.ts";
 import type { WindowFramePacer } from "../../../sdk/platform/renderer/window-frame-contract.ts";
 import type {
+  WaylandKeySample,
   WaylandMountedWindow,
   WaylandPointerSample,
   WaylandPopupView,
@@ -27,6 +28,9 @@ function partial<T extends object>(name: string, given: Partial<T>): T {
 
 /** A desktop whose windows are made only when the test says so, as the real
  *  one makes them some time after a program's first picture. */
+/** The process X11 programs' windows are of. */
+const X11 = 600;
+
 function rig() {
   const queue: WaylandServerEvent[] = [];
   const calls: string[] = [];
@@ -49,12 +53,22 @@ function rig() {
       pacer: WindowFramePacer | null;
     }
   >();
+  const keys = new Map<string, (sample: WaylandKeySample) => boolean>();
   const pointers = new Map<string, (sample: WaylandPointerSample) => void>();
   const nothing = () => {};
   /** How each window shows its picture. */
   const held = new Map<string, string>();
   /** The sizes programs' pictures gave their windows. */
   const framed: string[] = [];
+  /** What is said about who has the pointer. */
+  const pointing: string[] = [];
+  /** The lock screen, or a saver, is over everything. */
+  let shut = false;
+  /** The app each window is of. */
+  const apps = new Map<string, string>();
+  /** The programs that were started, and wait for their window. */
+  const starts: { id: string; label: string; at: number }[] = [];
+  let layerPointer: ((sample: WaylandPointerSample) => void) | null = null;
 
   type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
   function place(body: Body, frame: Body["frame"]) {
@@ -116,7 +130,7 @@ function rig() {
       releasePointer: nothing,
       setCursor: nothing,
       onWheel: nothing,
-      onKey: nothing,
+      onKey: (handler) => keys.set(key, handler),
       focus: nothing,
       setBacking: nothing,
     });
@@ -134,25 +148,43 @@ function rig() {
         calls.push(`size ${String(id)} ${String(width)}x${String(height)}${now ? " so far" : ""}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
       leave: () => calls.push("over nothing"),
+      went: (dx, dy) => pointing.push(`went ${String(dx)},${String(dy)}`),
+      allowHold: (id) => pointing.push(`${String(id)} may hold`),
+      key: nothing,
+      close: (id) => calls.push(`asked ${String(id)} to close`),
+      placePopup: (id) => calls.push(`placed ${String(id)}`),
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
       dropHere: () => calls.push("asked for the files"),
+      x11Speaker: () => X11,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
     surfaces: { claim: nothing, drawn: nothing },
     host: partial<WaylandWindowHost>("host", {
+      mountPopup: () =>
+        partial<WaylandPopupView>("popup", {
+          place: ({ left, top }) => calls.push(`popup at ${String(left)},${String(top)}`),
+          onPointer: nothing,
+          onWheel: nothing,
+          setBacking: nothing,
+          setCursor: nothing,
+          dispose: () => calls.push("popup gone"),
+        }),
       mountLayer: ({ input }) => {
         calls.push(`layer${input ? "" : " without input"}`);
         return partial<WaylandPopupView>("layer", {
           place: ({ left, top, width, height }) =>
             calls.push(`at ${String(left)},${String(top)} ${String(width)}x${String(height)}`),
           setBacking: nothing,
-          onPointer: nothing,
+          onPointer: (handler) => void (layerPointer = handler),
+          setCursor: nothing,
+          capturePointer: nothing,
           onWheel: nothing,
           dispose: () => calls.push("layer gone"),
         });
       },
-      mountToplevel: ({ instanceKey, sheet }) =>
+      mountToplevel: ({ instanceKey, sheet, app }) =>
         new Promise((resolve) => {
+          apps.set(instanceKey, app);
           if (sheet)
             calls.push(
               `${instanceKey} is a sheet on ${name(sheet.on)} under ${String(sheet.titlebar)}`,
@@ -198,12 +230,23 @@ function rig() {
     screen: () => ({ left: 0, top: 0, width: 1000, height: 700 }),
     free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
     bare: () => active === null,
+    shut: () => shut,
+    holdPointer: (hold) =>
+      pointing.push(
+        typeof hold === "object" && hold
+          ? `in ${[hold.left, hold.top, hold.width, hold.height].join()}`
+          : (hold ?? "free"),
+      ),
     covers: (on) => calls.push(on ? "covers the taskbar" : "shows the taskbar"),
     reserve(edge, size) {
       calls.push(`keep ${edge} ${String(size)}`);
       return nothing;
     },
-    identify: () => ({ app: "program", label: "Program" }),
+    identify: (appId) =>
+      appId.startsWith("Unheard of")
+        ? { app: appId, label: appId, unknown: true }
+        : { app: appId || "program", label: "Program" },
+    starting: (app) => starts.find((each) => app === null || each.id === app) ?? null,
     dropped: (paths, at, own) =>
       calls.push(`dropped ${paths.join()} ${String(at.x)},${String(at.y)} ${own ? "own" : "copy"}`),
   });
@@ -285,6 +328,12 @@ function rig() {
     const { left, top, width, height } = first().frame;
     return `${String(width)}x${String(height)} at ${String(left)},${String(top)}, ${held.get("wayland-1") ?? ""}`;
   };
+  /** Popup `id` shows something, 10 right of and under `parent`. */
+  const popup = (id: number, parent: number) => {
+    const size = { width: 50, height: 50 };
+    const geometry = { x: 0, y: 0, ...size };
+    say({ type: "content", id, parent, dx: 10, dy: 10, ...size, geometry, buffer: size });
+  };
   const settled = () => bodies.get("wayland-1")?.settled();
   return {
     calls,
@@ -293,9 +342,31 @@ function rig() {
     appear,
     dialog,
     draw,
+    popup,
     make,
     clients,
     pointers,
+    keys,
+    pointing,
+    apps,
+    starts,
+    shut: (on: boolean) => void (shut = on),
+    pressLayer() {
+      clients.press(() =>
+        layerPointer?.({
+          phase: "down",
+          clientX: 5,
+          clientY: 5,
+          pointerId: 1,
+          button: 0,
+          buttons: 1,
+        } as WaylandPointerSample),
+      );
+    },
+    windowOf(id: number): WaylandWindow {
+      for (const [window, key] of names) if (key === `wayland-${String(id)}`) return window;
+      throw new Error(`the test has no window ${String(id)}`);
+    },
     resizing,
     morphing,
     held,
@@ -341,6 +412,30 @@ test("a program's next window has the keyboard when its last one had it", async 
   appear(3);
   await make();
   expect(calls).toContain("keyboard 3");
+});
+
+test("an X11 window is of the program the user started, and has the keyboard if they waited", async () => {
+  const x11 = async (appId: string, waited: boolean, starting = true) => {
+    const { calls, say, appear, draw, make, clients, apps, starts } = rig();
+    appear(1);
+    await make();
+    say({ type: "focus-requested", id: 1 });
+    clients.press(() => {});
+    await Bun.sleep(2);
+    if (starting) starts.push({ id: "tux", label: "Tux", at: performance.now() });
+    await Bun.sleep(2);
+    if (!waited) clients.press(() => {});
+    say({ type: "created", id: 2, client: X11, pid: X11 }, { type: "app-id", id: 2, appId });
+    draw(2, 100, 100);
+    await make();
+    return [apps.get("wayland-2"), calls.includes("keyboard 2")];
+  };
+  expect(await x11("Unheard of 0.8", true)).toEqual(["tux", true]);
+  expect(await x11("tux", true)).toEqual(["tux", true]);
+  expect(await x11("Unheard of 0.8", false)).toEqual(["tux", false]);
+  // It is another program's, or nothing was started.
+  expect(await x11("xterm", true)).toEqual(["xterm", false]);
+  expect(await x11("Unheard of 0.8", true, false)).toEqual(["Unheard of 0.8", false]);
 });
 
 test("a dialog has the keyboard when its window had it, and only then", async () => {
@@ -498,6 +593,149 @@ test("a program's files are asked for before the drop is told, and land where th
     "asked for the files",
     "dropped /a b 300,10 copy",
   ]);
+});
+
+/** A desktop with window 1 of one program and 2 of another, and what is done
+ *  to them. */
+async function pointed() {
+  const r = rig();
+  for (const id of [1, 2]) {
+    r.appear(id, id);
+    await r.make();
+  }
+  const area = { x: 5, y: 6, width: 50, height: 40 };
+  const sample = { clientX: 10, clientY: 10, pointerId: 1, buttons: 0 };
+  const plain = { ctrl: false, alt: false, shift: false, meta: false };
+  const tell = (window: number, phase: "move" | "down", button: number) =>
+    r.pointers.get(`wayland-${String(window)}`)?.({
+      ...sample,
+      phase,
+      button,
+    } as WaylandPointerSample);
+  r.pointing.length = 0;
+  return {
+    ...r,
+    over: (window: number) => tell(window, "move", -1),
+    press: (window: number) => {
+      r.clients.press(() => tell(window, "down", 0));
+    },
+    asks: (id: number, locked = true) => {
+      r.say({ type: "pointer-held", id, hold: { locked, area } });
+    },
+    key: (window: number, key: string, own: Partial<typeof plain> = {}, does = () => {}) => {
+      r.clients.key(30, true, false, () => {
+        does();
+        r.keys.get(`wayland-${String(window)}`)?.({
+          key,
+          modifiers: { ...plain, ...own },
+        } as WaylandKeySample);
+      });
+    },
+    /** What was said since the last call. */
+    said: () => r.pointing.splice(0),
+  };
+}
+
+test("a program holds the pointer from a press on its window until the desktop keeps a key", async () => {
+  const d = await pointed();
+  d.over(1);
+  d.press(1);
+  d.asks(1);
+  d.clients.moved({ x: 10, y: 10 }, { x: 3, y: -4 });
+  expect(d.said()).toEqual(["1 may hold", "locked", "went 3,-4"]);
+  // The program's own key, then one of the desktop's.
+  d.key(1, "a");
+  expect(d.said()).toEqual([]);
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold", "free"]);
+  d.press(1);
+  d.asks(1, false);
+  expect(d.said()).toEqual(["1 may hold", "in 5,6,50,40"]);
+  d.clients.dispose();
+  expect(d.said()).toEqual(["free"]);
+});
+
+test("a hold granted but not told of yet goes with the desktop's key too", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.said();
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold"]);
+  // Its word comes after the user's.
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+});
+
+test("no program gets the pointer under the lock screen or a saver, nor by itself after", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.asks(1);
+  d.said();
+  d.shut(true);
+  d.clients.freePointer();
+  expect(d.said()).toEqual(["0 may hold", "free"]);
+  d.press(1);
+  d.clients.press(() => {
+    d.windowOf(2).activate();
+  });
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+  d.shut(false);
+  d.windowOf(1).activate();
+  d.asks(1);
+  expect(d.said()).toEqual(["0 may hold"]);
+  d.press(1);
+  expect(d.said()).toEqual(["1 may hold"]);
+});
+
+test("a window that comes forward on its own may not hold the pointer, one the user picks may", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.key(1, "Meta", { meta: true });
+  d.windowOf(2).activate();
+  d.said();
+  // A program, or its other window, puts itself in front again.
+  d.windowOf(1).activate();
+  d.say({ type: "focus-requested", id: 2 });
+  d.asks(2);
+  expect(d.said()).toEqual(["0 may hold"]);
+  // The taskbar, and a chord that switches windows.
+  d.clients.press(() => {
+    d.windowOf(1).activate();
+  });
+  expect(d.said()).toEqual(["1 may hold"]);
+  d.key(1, "Tab", { alt: true, ctrl: true }, () => {
+    d.windowOf(2).activate();
+  });
+  expect(d.said()).toEqual(["2 may hold"]);
+});
+
+test("a panel with the keyboard never holds the pointer", async () => {
+  const d = await pointed();
+  d.press(1);
+  d.said();
+  d.say({
+    type: "layer",
+    id: 9,
+    pid: 9,
+    level: "top",
+    edges: { top: true, bottom: false, left: false, right: false },
+    zone: 0,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    keys: "always",
+    size: { width: 50, height: 20 },
+  });
+  d.draw(9, 50, 20);
+  d.asks(9);
+  expect(d.said()).toEqual(["1 may hold"]);
+  d.pressLayer();
+  d.asks(9);
+  expect(d.said()).toEqual(["0 may hold", "0 may hold"]);
+  d.press(1);
+  d.said();
+  // A key frees the pointer though the panel has the keyboard.
+  d.key(1, "Meta", { meta: true });
+  expect(d.said()).toEqual(["0 may hold"]);
 });
 
 test("a drop nothing came of does not keep the next drag from ending", async () => {
@@ -862,4 +1100,69 @@ test("a window pulled by its left or top edge keeps the others where they are", 
   pull({ top: -20, height: 120 }, { x: 0, y: -1 });
   draw(1, 150, 120);
   expect(shown()).toBe("150x120 at -50,-20, 150x120 bottom left");
+});
+
+test("the open windows are told with whose they are, and can be asked to close", async () => {
+  const { clients, appear, dialog, make, calls, say } = rig();
+  appear(1);
+  say({ type: "app-id", id: 1, appId: "computer.yore.Text" });
+  appear(2, 7);
+  await make();
+  dialog(3, 2, false, "org.gimp");
+  await make();
+  // One whose window is not made yet is none the user knows of.
+  appear(4, 9);
+  expect(clients.windows().map(({ id, pid, own, child }) => [id, pid, own, child])).toEqual([
+    [1, 1, true, false],
+    [2, 7, false, false],
+    [3, 1, false, true],
+  ]);
+  expect(clients.windows()[1]?.label).toBe("Program");
+  clients.close(2);
+  expect(calls.at(-1)).toBe("asked 2 to close");
+});
+
+test("a popup that cannot be placed costs itself, never the desktop or its window", async () => {
+  const { calls, appear, make, popup, say } = rig();
+  appear(1);
+  await make();
+  popup(2, 1);
+  popup(3, 2);
+  expect(calls).toEqual(["popup at 10,10", "popup at 20,20"]);
+  calls.length = 0;
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // Each opened from the other: there is no end to placing them.
+    popup(2, 3);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(calls.slice(-2)).toEqual(["asked 2 to close", "popup gone"]);
+    // What its program still says of it is not heard, until it lets go.
+    calls.length = 0;
+    popup(2, 3);
+    say({ type: "destroyed", id: 2 });
+    expect(calls).toEqual([]);
+    expect(logged).toHaveBeenCalledTimes(1);
+  } finally {
+    logged.mockRestore();
+  }
+  // The rest goes on.
+  say({ type: "maximize", id: 1, on: true });
+  expect(calls).toContain("maximize wayland-1");
+});
+
+test("a window something goes wrong with keeps showing", async () => {
+  const { calls, appear, make, say } = rig();
+  appear(1);
+  await make();
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // The test's window has no `unmaximize`.
+    say({ type: "maximize", id: 1, on: true }, { type: "maximize", id: 1, on: false });
+    expect(logged).toHaveBeenCalledTimes(1);
+  } finally {
+    logged.mockRestore();
+  }
+  say({ type: "minimize", id: 1 });
+  expect(calls).toContain("minimize wayland-1");
+  expect(calls).not.toContain("asked 1 to close");
 });

@@ -10,7 +10,7 @@
 // for itself (YoreNet, mail, the virtual network, disc packages) is not here.
 import { dirname, join } from "node:path";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { networkInterfaces, userInfo } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -154,6 +154,7 @@ import {
 import {
   startLinuxPrograms,
   type LinuxPrograms,
+  isRunning,
 } from "../../../shell/platforms/linux-desktop/programs.ts";
 import { linuxStartMenuItems } from "../../../shell/platforms/linux-desktop/start-menu.ts";
 import {
@@ -169,6 +170,12 @@ import type { AssetReader } from "../../../shell/platforms/macos-app/window.ts";
 import { provideStartMenuItems } from "../../../shell/taskbar/start-menu.ts";
 import { createDesktopSession } from "../desktop-composition.ts";
 import { nativeFaultHost } from "../faults.ts";
+import {
+  createSessionEnd,
+  type DesktopEnd,
+} from "../../../shell/platforms/linux-desktop/session-end.ts";
+import { askToLeave } from "../../../shell/platforms/linux-desktop/session-end-view.ts";
+import { watchEnding } from "./ending.ts";
 
 export interface LinuxDesktopOptions {
   readonly platform: PackagedAppPlatform;
@@ -183,16 +190,6 @@ export interface LinuxDesktopOptions {
   /** That window's size. */
   readonly size: { readonly width: number; readonly height: number };
 }
-
-/** The login must come back whatever happens: a desktop that does not finish
- *  ending says where it stopped, and ends. */
-function watchEnding(where: () => string): void {
-  setTimeout(() => {
-    console.error(`[linux-desktop] did not end: ${where()}`);
-    process.exit(0);
-  }, ENDING_MS).unref();
-}
-const ENDING_MS = 5000;
 
 /** Tells the user's services which display is theirs (a portal, a program the
  *  bus starts), and that the graphical session has begun. */
@@ -266,7 +263,7 @@ function userName(): string {
 }
 
 /** Runs the session; how it ended. */
-export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<SessionAction> {
+export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<DesktopEnd> {
   const { platform, folders } = options;
   makeUserFolders(folders);
   const root = linuxAppRoot(folders, process.getuid?.() ?? 0);
@@ -274,7 +271,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
   const push = (release: () => void | Promise<void>) => {
     cleanups.push(release);
   };
-  let ended: SessionAction = "logoff";
+  let ended: DesktopEnd = "logoff";
+  /** It ends because it was told to. */
+  let told = false;
   let ending = "leaving the loop";
   try {
     const stored = openPackagedStorage(root.appData, "desktop", platform, root.settings);
@@ -293,6 +292,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
 
     const ops = bunRealFileOperations(platform.inodePath, {
       attributes: platform.attributes,
+      renameNew: platform.renameNew ?? null,
       openHeld: platform.openHeld,
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
@@ -415,6 +415,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
         const releases: Array<() => void | Promise<void>> = [];
         const end = new AbortController();
         const release = async () => {
+          // A fault nobody asked for must not leave a still picture either.
+          if (!told) watchEnding("fault", () => ending);
           const failures: unknown[] = [];
           for (const stop of releases.splice(0).reverse())
             try {
@@ -427,14 +429,35 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           if (failures.length)
             throw new AggregateError(failures, "Linux desktop session cleanup failed");
         };
-        const endSession = (action: SessionAction): Promise<void> => {
-          if (action === "reset")
-            return Promise.reject(new Error("The home folder is yours: there is nothing to reset"));
-          ended = action;
-          if (!end.signal.aborted) watchEnding(() => ending);
-          end.abort();
-          return Promise.resolve();
-        };
+        let clients: LinuxClients | null = null;
+        let programs: LinuxPrograms | null = null;
+        const runtime =
+          process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`;
+        /** Says that this login's startup items have run. */
+        const begun = join(runtime, "yore/begun");
+        const sessionEnd = createSessionEnd({
+          windows: () => clients?.windows() ?? [],
+          close: (id) => clients?.close(id),
+          quit(pid) {
+            try {
+              if (pid > 1) process.kill(pid, "SIGTERM");
+            } catch {
+              // It just ended.
+            }
+          },
+          isRunning,
+          // In another desktop's window, that one's programs are not this one's.
+          stopPrograms: () => programs?.stopAll(options.display !== null) ?? Promise.resolve(),
+          ask: askToLeave,
+          end(how) {
+            // The programs ended: the next desktop starts them as a login does.
+            rmSync(begun, { force: true });
+            ended = how;
+            told = true;
+            watchEnding(how, () => ending);
+            end.abort();
+          },
+        });
         try {
           releases.push(bindPreferences(surface.preferences));
           releases.push(
@@ -461,7 +484,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               controlBounds: (id) => skiaControlBounds(surface.desktop, id),
             }),
           );
-          releases.push(bindSessionHost({ endSession }));
+          releases.push(
+            bindSessionHost({
+              canReset: false,
+              endSession: (action: SessionAction) =>
+                action === "reset"
+                  ? Promise.reject(new Error("The home folder is yours: there is nothing to reset"))
+                  : sessionEnd.ask(action),
+            }),
+          );
           releases.push(
             bindComputerNameHost(linuxComputerName(() => connectDBus(systemBusAddress()))),
           );
@@ -498,15 +529,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             inText: typing,
           });
           releases.push(bindInputObservers(observed.observers));
-          let clients: LinuxClients | null = null;
           let screen: ReturnType<typeof createScreen> | null = null;
           let tellLogin: ((locked: boolean) => void) | null = null;
-          const marker = join(
-            process.env["XDG_RUNTIME_DIR"] ?? `/run/user/${String(process.getuid?.() ?? 0)}`,
-            "yore/locked",
-          );
+          const marker = join(runtime, "yore/locked");
           // One started again after a crash finds its programs running.
-          const begun = join(dirname(marker), "begun");
           const firstOfLogin = !existsSync(begun);
           mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
           writeFileSync(begun, "");
@@ -550,7 +576,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           const watch = createProgramWatch({
             begin: beginLaunch,
             vmstat: () => readFileSync("/proc/vmstat", "utf8"),
-            ending: () => end.signal.aborted,
+            ending: () => sessionEnd.ending(),
             crashed(entry, why, again) {
               confirmDialog(why, {
                 title: `${entry.name} quit unexpectedly`,
@@ -574,18 +600,17 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             heard();
             watch.dispose();
           });
-          let programs: LinuxPrograms | null = null;
           const installed = () => {
             if (!programs) throw new Error("The programs have not been read yet");
             return programs;
           };
           const environment = (): Record<string, string> => {
             const env: Record<string, string> = {};
+            // The desktop's own display and name are not its programs': an SDL
+            // game would call its windows the desktop's.
+            const own = new Set(["DISPLAY", "SDL_VIDEODRIVER", "SDL_APP_ID", "YORE_APP"]);
             for (const [key, value] of Object.entries(process.env))
-              if (value !== undefined) env[key] = value;
-            // The desktop's own display is not its programs'.
-            delete env["DISPLAY"];
-            delete env["SDL_VIDEODRIVER"];
+              if (value !== undefined && !own.has(key)) env[key] = value;
             return {
               ...env,
               WAYLAND_DISPLAY: running().socket,
@@ -654,15 +679,16 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               portableLinkBase: "https://yore.computer/",
               filePanels: root.present?.filePanels(() => null) ?? never(),
               faults: nativeFaultHost(() => {
-                void endSession("restart");
+                void sessionEnd.now("fault");
               }),
               launchLink: () => null,
               // A web address goes to the program that opens them.
               openHttp: async (url) => {
-                await openWeb(installed(), url);
+                await installed().openAddress(url);
                 return Object.freeze({ disposition: "delegated", target: "external-os" });
               },
-              desktop: PLAIN_DESKTOP_PRESENTATION,
+              // In a window of another desktop, Alt+Tab is that one's.
+              desktop: { ...PLAIN_DESKTOP_PRESENTATION, ownsAltTab: options.display !== null },
             },
             onSuspend: (callback) => surface.onSuspend(callback),
           });
@@ -697,9 +723,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             screen: primaryScreen,
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
+            shut: () => screen?.active() ?? lock.locked(),
+            holdPointer(hold) {
+              surface.peer.relativeMouse(hold === "locked");
+              options.display?.confinePointer(hold === "locked" ? null : hold);
+            },
             reserve: (edge, size) => reserveStrut({ edge, size }),
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
+            starting: (app) => watch.waiting(app),
             dropped: (paths, at, own) => {
               surface.drop(paths, at, own);
             },
@@ -724,6 +756,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                 running().keepAwake(on);
               },
               ask: () => made.keepsAwake(),
+              freePointer: () => {
+                made.freePointer();
+              },
+              keyTaken: (evdev, down) => {
+                running().key(evdev, down, false);
+              },
             },
           });
           screen = watched;
@@ -806,8 +844,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
                     (app ? installed().identify(app, 0).label : "") || "Another program",
                   confirm: ({ message, ...asked }) => confirmDialog(message, asked),
                 }),
-              pick: (request, asker) => apps.pick(request, asker),
-              cancel: (id) => apps.cancel(id),
+              pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
                 const { colorScheme, accent } = surface.preferences.read();
                 const swatch = ACCENT_SWATCHES.find((each) => each.id === accent);
@@ -845,7 +882,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           });
           const printKeys = createPrintKeys();
           const terminate = () => {
-            void endSession("logoff");
+            void sessionEnd.now("logoff");
           };
           for (const name of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
             process.on(name, terminate);
@@ -889,8 +926,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
             release: (at, route) => {
               made.release(at, route);
             },
-            moved: (at) => {
-              made.moved(at);
+            moved: (at, by) => {
+              made.moved(at, by);
             },
             dragPaths: (paths, x, y) => made.covers(x, y) && made.dragFiles(paths),
             dragging: () => made.dragging(),
@@ -905,6 +942,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
           throw error;
         }
       },
+    }).catch((error: unknown) => {
+      // What went wrong on its way out does not change how it ends: yore-session
+      // takes a failure for a crash, and would start it again after a log off.
+      if (!told) throw error;
+      console.error("[linux-desktop] the session did not end cleanly:", error);
     });
     return ended;
   } finally {
@@ -953,12 +995,4 @@ function createPrintKeys() {
 
 function never(): never {
   throw new Error("The Linux root has no file panels");
-}
-
-/** Opens a web address in the program that takes them: Surf where it is
- *  installed, else the first that says it does. */
-async function openWeb(programs: LinuxPrograms, url: string): Promise<void> {
-  const id = programs.opener("x-scheme-handler/https");
-  if (!id) throw new Error("No web browser is installed.");
-  await programs.start(id, { urls: [url] });
 }

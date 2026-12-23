@@ -72,6 +72,7 @@ async function cluster(scale: number) {
     treeOf,
     mount: (options: Omit<Parameters<typeof mounts.mountWindow>[0], "body">) =>
       mounts.mountWindow({ ...options, body: new Box() }, null),
+    system,
     lead,
     member,
     id,
@@ -233,6 +234,19 @@ test("a window whose neighbor is torn off draws the edge that was its neighbor's
   }
 });
 
+test("a window whose neighbor left the group draws the edge that was its neighbor's", async () => {
+  const c = await cluster(1);
+  try {
+    const { left } = await besideBoth(c);
+    expect(left()).toMatchObject({ width: 0 });
+    const { leaveWindowGroup } = await import("./cluster.ts");
+    leaveWindowGroup(c.member);
+    expect(left()).toBeUndefined();
+  } finally {
+    c.dispose();
+  }
+});
+
 test("a closed neighbor covers no edge", async () => {
   const c = await cluster(1);
   try {
@@ -242,6 +256,36 @@ test("a closed neighbor covers no edge", async () => {
     const { reflowCluster } = await import("./cluster.ts");
     reflowCluster("probe");
     expect(left()).toBeUndefined();
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a window that joins the active one's group looks active with it, and leaves it on its own", async () => {
+  const c = await cluster(1);
+  const { joinWindowGroup, leaveWindowGroup } = await import("./cluster.ts");
+  try {
+    const active = () => [c.lead, c.member].map((win) => frameSystem(win).frameState().active);
+    for (const win of [c.lead, c.member]) leaveWindowGroup(win);
+    c.system.bringToFront(c.member);
+    expect(active()).toEqual([false, true]);
+    const place = {
+      group: "other",
+      side: "bottom",
+      align: "start",
+      fitHeight: false,
+      fitWidth: true,
+    } as const;
+    const covered = () => {};
+    joinWindowGroup(c.member, { ...place, name: "Tools", lead: false, dockTo: "Lead" }, covered);
+    joinWindowGroup(c.lead, { ...place, name: "Lead", lead: true, dockTo: null }, covered);
+    expect(active()).toEqual([true, true]);
+    expect(c.system.inputLead()).toBe(c.member);
+    // Its program is gone: the others neither go with it nor hold it back.
+    leaveWindowGroup(c.lead);
+    const closing = c.system.prepareDetach(c.lead);
+    expect(closing).not.toBeNull();
+    expect(frameSystem(c.member).frameState().closed).toBe(false);
   } finally {
     c.dispose();
   }

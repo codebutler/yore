@@ -160,7 +160,7 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
         if (target.type === TYPE_DIR && (await list(dst)).length)
           throw new YoreError("Directory not empty", "ENOTEMPTY");
       }
-      await vfs.move(src, dst);
+      await vfs.move(src, dst, { overwrite: true });
     },
     async remove(path: string) {
       await vfs.remove(path);

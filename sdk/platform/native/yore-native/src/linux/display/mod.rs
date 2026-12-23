@@ -15,8 +15,10 @@ mod layout;
 mod pointer;
 mod scancodes;
 mod screen;
+mod trouble;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{c_int, c_void};
 use std::os::fd::{AsRawFd, RawFd};
 use std::ptr;
@@ -47,6 +49,7 @@ use self::layout::{
 };
 use self::pointer::{Cursor, Painter};
 use self::screen::{Monitor, News, Screen, refresh};
+use self::trouble::Answer;
 use super::gl::Output;
 use super::host::{Event, now_ms};
 
@@ -64,8 +67,9 @@ pub struct Geometry {
 }
 
 impl Geometry {
+    /// The picture's size, with room for all of it.
     pub fn pixels(&self) -> (c_int, c_int) {
-        let pixels = |size: c_int| (f64::from(size) * self.scale).round() as c_int;
+        let pixels = |size: c_int| (f64::from(size) * self.scale - 1e-6).ceil() as c_int;
         (pixels(self.width), pixels(self.height))
     }
 }
@@ -89,6 +93,10 @@ struct State {
     /// Connected screens the user turned off, or no CRTC is left for.
     dark: Vec<Monitor>,
     choices: Choices,
+    /// The modes the hardware refused, by the screen's name, and the last one
+    /// it took.
+    refused: HashMap<String, Vec<DrmMode>>,
+    worked: HashMap<String, DrmMode>,
     found: Option<Found>,
     /// When the connectors were last asked what is on them.
     asked: Option<Instant>,
@@ -188,13 +196,16 @@ impl Display {
 
         let gpu_id = drm.device_id();
         handle
-            .insert_source(UdevBackend::new(&name).map_err(text)?, move |event, (), state| {
-                if let UdevEvent::Changed { device_id } = event
-                    && device_id == gpu_id
-                {
-                    state.changed();
-                }
-            })
+            .insert_source(
+                UdevBackend::new(&name).map_err(text)?,
+                move |event, (), state| {
+                    if let UdevEvent::Changed { device_id } = event
+                        && device_id == gpu_id
+                    {
+                        state.changed();
+                    }
+                },
+            )
             .map_err(text)?;
 
         let held = Rc::new(HeldKey::new().map_err(text)?);
@@ -225,6 +236,8 @@ impl Display {
             },
             dark: Vec::new(),
             choices: Choices::new(),
+            refused: HashMap::new(),
+            worked: HashMap::new(),
             found: None,
             asked: None,
             input: Input::new()?,
@@ -376,9 +389,7 @@ impl State {
                     Some(known)
                 }
             })
-            .filter(|info| {
-                info.state() == connector::State::Connected && !info.modes().is_empty()
-            })
+            .filter(|info| info.state() == connector::State::Connected && !info.modes().is_empty())
             .map(|info| {
                 let monitor = Monitor::read(&device, &info);
                 (info, monitor)
@@ -399,17 +410,21 @@ impl State {
             return;
         }
         self.found = Some(found);
+        // Another screen may be on the connector by the time it is back.
+        let is_there = |name: &str| connected.iter().any(|(_, monitor)| monitor.name == name);
+        self.refused.retain(|name, _| is_there(name));
+        self.worked.retain(|name, _| is_there(name));
 
         self.dark.clear();
         let mut wanted = Vec::new();
         // One screen always stays lit, whatever was chosen for the others.
-        let all_off = connected.iter().all(|(_, monitor)| {
-            self.choice(&monitor.name).enabled == Some(false)
-        });
+        let all_off = connected
+            .iter()
+            .all(|(_, monitor)| self.choice(&monitor.name).enabled == Some(false));
         for (index, (info, monitor)) in connected.into_iter().enumerate() {
             let choice = self.choice(&monitor.name);
             let on = choice.enabled != Some(false) || (all_off && index == 0);
-            match monitor.mode(&choice).filter(|_| on) {
+            match self.mode(&monitor, &choice).filter(|_| on) {
                 Some(mode) => wanted.push((info, monitor, mode, choice)),
                 None => self.dark.push(monitor),
             }
@@ -452,13 +467,10 @@ impl State {
             &lit.iter()
                 .map(|((_, monitor, mode, choice), _)| {
                     let pixels = (u32::from(mode.size().0), u32::from(mode.size().1));
-                    let scale = choice
-                        .scale
-                        .filter(|scale| scale.is_finite())
-                        .map_or_else(
-                            || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
-                            |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
-                        );
+                    let scale = choice.scale.filter(|scale| scale.is_finite()).map_or_else(
+                        || named.unwrap_or_else(|| default_scale(pixels, monitor.millimetres)),
+                        |scale| scale.clamp(MIN_SCALE, MAX_SCALE),
+                    );
                     (pixels, scale, choice.x.zip(choice.y))
                 })
                 .collect::<Vec<_>>(),
@@ -470,7 +482,9 @@ impl State {
                 screen.connector == info.handle() && screen.crtc == *crtc && screen.mode == *mode
             })
         });
+        let mut again = false;
         for (((info, monitor, mode, choice), crtc), place) in lit.into_iter().zip(places) {
+            let name = monitor.name.clone();
             let kept = before
                 .iter()
                 .position(|screen| screen.connector == info.handle())
@@ -492,10 +506,31 @@ impl State {
                     screen.use_vrr(choice.vrr == Some(true));
                     self.gpu.screens.push(screen);
                 }
-                Err(error) => eprintln!("[display] {error}"),
+                Err(error) => {
+                    eprintln!("[display] {error}");
+                    let refused = self.refused.entry(name).or_default();
+                    if !refused.contains(&mode) {
+                        refused.push(mode);
+                        again = true;
+                    }
+                }
             }
         }
+        if again {
+            // With another mode for what could not be lit.
+            self.found = None;
+            self.scan(false);
+            return;
+        }
         self.measure();
+    }
+
+    fn mode(&self, monitor: &Monitor, choice: &Choice) -> Option<DrmMode> {
+        let refused = self
+            .refused
+            .get(&monitor.name)
+            .map_or(&[][..], Vec::as_slice);
+        monitor.mode(choice, self.worked.get(&monitor.name), refused)
     }
 
     fn choice(&self, name: &str) -> Choice {
@@ -559,10 +594,11 @@ impl State {
         }
     }
 
-    /// Sends every screen that is free what it is owed.
+    /// Sends every screen that is free what it is owed; false when one refused
+    /// it, and has to be sent a new picture.
     fn show_due(&mut self, picture: &Output) -> Result<bool, String> {
         if !self.gpu.screens.iter().any(|screen| screen.flips.is_due()) {
-            return Ok(false);
+            return Ok(true);
         }
         self.gpu.egl.make_current(None)?;
         let cursor = self
@@ -580,26 +616,77 @@ impl State {
         let pointer = painter
             .zip(cursor)
             .map(|(painter, cursor)| (painter, cursor, (self.input.x, self.input.y)));
-        let mut shown = false;
-        let mut failed = None;
+        let mut failed = Vec::new();
         for screen in &mut self.gpu.screens {
             if !screen.flips.is_due() {
                 continue;
             }
             match screen.show(&self.gpu.egl, picture, self.geometry.scale, pointer) {
-                Ok(()) => shown = true,
-                Err(error) => failed = Some(error),
+                Ok(()) => {
+                    if screen.trouble.over() {
+                        self.worked.insert(screen.monitor.name.clone(), screen.mode);
+                    }
+                }
+                Err(error) => failed.push((screen.crtc, error)),
             }
         }
         self.gpu.egl.make_current(None)?;
-        match failed {
-            Some(error) if !shown => Err(error),
-            Some(error) => {
-                eprintln!("[display] {error}");
-                Ok(true)
+        let taken = failed.is_empty();
+        self.answer(failed)?;
+        Ok(taken)
+    }
+
+    /// Sees to the screens that refused a frame (`trouble.rs`); an error only
+    /// when there is nothing left to try.
+    fn answer(&mut self, failed: Vec<(crtc::Handle, String)>) -> Result<(), String> {
+        let now = Instant::now();
+        let mut scan = false;
+        for (crtc, error) in failed {
+            let screens = &self.gpu.screens;
+            let Some(index) = screens.iter().position(|screen| screen.crtc == crtc) else {
+                continue;
+            };
+            let (monitor, mode) = (screens[index].monitor.clone(), screens[index].mode);
+            let mut refused = self.refused.get(&monitor.name).cloned().unwrap_or_default();
+            refused.push(mode);
+            let choice = self.choice(&monitor.name);
+            let other = monitor.mode(&choice, self.worked.get(&monitor.name), &refused);
+            let screen = &mut self.gpu.screens[index];
+            let answer = screen
+                .trouble
+                .refused(now, screen.mode_refused, other != Some(mode));
+            match answer {
+                Answer::OtherMode => {
+                    let (width, height) = mode.size();
+                    eprintln!("[display] {error}: {width}x{height} makes way for another mode");
+                    self.refused.insert(monitor.name, refused);
+                    scan = true;
+                }
+                Answer::Again { news: true } => {
+                    eprintln!("[display] {error}; the frame is drawn again");
+                }
+                Answer::GiveUp => {
+                    if self
+                        .gpu
+                        .screens
+                        .iter()
+                        .all(|screen| !screen.trouble.is_over())
+                    {
+                        return Err(error);
+                    }
+                    eprintln!("[display] {error}; the other screens go on without it");
+                    self.gpu.screens.remove(index);
+                    self.dark.push(monitor);
+                    self.measure();
+                }
+                Answer::Again { news: false } => {}
             }
-            None => Ok(shown),
         }
+        if scan {
+            self.found = None;
+            self.scan(false);
+        }
+        Ok(())
     }
 
     fn present(&mut self, picture: &Rc<Output>, context: *mut c_void) -> Result<bool, String> {
@@ -615,8 +702,7 @@ impl State {
                 taken = true;
             }
         }
-        self.show_due(picture)?;
-        Ok(taken)
+        Ok(self.show_due(picture)? && taken)
     }
 
     /// Shows the last picture again where it is owed: the pointer moved over
@@ -631,7 +717,11 @@ impl State {
         let shown = self.show_due(&picture);
         // Safety: the picture was drawn with the context, which outlives it.
         unsafe { yore_skia_gl_reset_state(self.context) };
-        shown.map(|_| ())
+        if !shown? {
+            // Nobody waits for this one: the desktop is to draw.
+            self.events.push(event(40.0));
+        }
+        Ok(())
     }
 }
 
@@ -678,9 +768,13 @@ pub(super) fn dispatch() -> Result<Vec<Event>, String> {
     required(Display::dispatch)
 }
 
-/// Whether the seat is this session's and its screens are on.
+/// Whether the seat is this session's and it has screens that are on.
 pub fn is_shown() -> bool {
-    with(|display| display.state.active && !display.state.asleep).unwrap_or(false)
+    with(|display| {
+        let state = &display.state;
+        state.active && !state.asleep && !state.gpu.screens.is_empty()
+    })
+    .unwrap_or(false)
 }
 
 /// Whether a screen has yet to show the last frame.
@@ -727,6 +821,20 @@ pub fn set_relative(on: bool) {
         display.state.input.relative = on;
         display.state.point();
     });
+}
+
+/// Keeps the pointer in a rectangle of the desktop, in logical pixels, or
+/// (no width) lets it go anywhere.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_confine(x: f64, y: f64, width: f64, height: f64) -> c_int {
+    main_boundary(-1, || {
+        required(|display| {
+            // The last pixel is inside, the edge itself is not.
+            display.state.input.confined =
+                (width > 0.0).then(|| [x, y, x + width - 1.0, y + height - 1.0]);
+            Ok(1)
+        })
+    })
 }
 
 /// Gives the seat, the GPU and the devices back.
@@ -852,8 +960,13 @@ pub unsafe extern "C" fn ys_display_configure(json: *const u8, bytes: usize) -> 
             serde_json::from_slice(unsafe { std::slice::from_raw_parts(json, bytes) })
                 .map_err(text)?;
         required(|display| {
-            display.state.choices = choices;
-            display.state.scan(false);
+            let state = &mut display.state;
+            // What was refused may be tried again once something else is chosen.
+            state
+                .refused
+                .retain(|name, _| state.choices.get(name) == choices.get(name));
+            state.choices = choices;
+            state.scan(false);
             Ok(1)
         })
     })
@@ -881,6 +994,7 @@ pub extern "C" fn ys_display_sleep(asleep: c_int) -> c_int {
                 if asleep {
                     state.gpu.screens.iter_mut().for_each(Screen::darken);
                 } else {
+                    state.gpu.screens.iter_mut().for_each(Screen::wake);
                     state.revision += 1;
                     state.events.push(event(12.0));
                 }

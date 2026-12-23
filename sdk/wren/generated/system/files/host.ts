@@ -166,9 +166,19 @@ export const bindings: readonly ServiceBinding[] = [
           window: c.window,
         },
       ),
-    rename: async (a, _c) => await M.rename(a.srcPath, a.dstPath),
+    rename: async (a, _c) =>
+      await M.rename(
+        a.srcPath,
+        a.dstPath,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      ),
     copy: async (a, _c) => await M.copy(a.srcPath, a.dstPath),
-    move: async (a, _c) => await M.move(a.srcPath, a.dstPath),
+    move: async (a, _c) =>
+      await M.move(
+        a.srcPath,
+        a.dstPath,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+      ),
     readBlob: async (a, _c) => {
       const r = await M.readBlob(a.path);
       return await bytesOf(r);

@@ -28,6 +28,7 @@
 // widgets — no HTML, no stylesheet. Links return as href values. Wren and
 // TypeScript examples are embeds the view fills with read-only CodeEditors.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import {
   AddressField,
   Box,
@@ -61,7 +62,7 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
+import { openWebUrl } from "../../sdk/system/urls.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
@@ -238,13 +239,13 @@ function helpView(
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in Surf. onLink consumes every link, so a page's links never
+  // links open in the browser. onLink consumes every link, so a page's links never
   // reach the desktop's default opener.
   const article = new MarkdownView().onLink((href) => {
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
-      ownNavigation(() => Surf.openTab({ url: href }));
+      ownNavigation(() => openWebUrl(href));
     }
   });
   const articlePane = new Box()
@@ -295,7 +296,7 @@ function helpView(
     try {
       md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren, readText);
     } catch (err) {
-      md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
+      md = `# Couldn't load this page\n\n\`\`\`\n${errorText(err)}\n\`\`\``;
     }
     // Stale-guard: a faster click (or a language switch) may have moved on
     // while we awaited, or the window closed.

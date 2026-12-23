@@ -37,7 +37,9 @@ function key(kind: "down" | "up") {
   } as const;
 }
 
-test("desktop recovery fail-closes a same-widget key reacquired by real renderer cleanup", async () => {
+/** A desktop with one window on a real renderer, its button having the
+ *  keyboard. */
+async function desktopWithButton() {
   const servicesOwner = recordingEnvironment(160);
   const { geometry: _geometry, ...services } = servicesOwner.environment.services;
   const surface = requireFixture(kit.MakeSurface(160, 100), "Skia surface");
@@ -84,6 +86,30 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
       noResize: true,
     },
   }).child(button);
+  const mount = host.environment.mount(window);
+  window.reveal(false).selectInputLead(true);
+  button.focus();
+  return {
+    host,
+    router,
+    servicesOwner,
+    button,
+    tree: host.renderer.tree(window.frameId()),
+    dispose() {
+      router.dispose();
+      mount.dispose();
+      windows.dispose();
+      host.dispose();
+      text.dispose();
+      surface.dispose();
+      servicesOwner.environment.dispose();
+    },
+  };
+}
+
+test("desktop recovery fail-closes a same-widget key reacquired by real renderer cleanup", async () => {
+  const desktop = await desktopWithButton();
+  const { host, router, servicesOwner, button, tree } = desktop;
   const focus: boolean[] = [];
   let reacquire = false;
   button.onFocusEvent((event) => {
@@ -93,12 +119,8 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
       servicesOwner.keyboard.dispatch(key("down"));
     }
   });
-  const mount = host.environment.mount(window);
   try {
-    window.reveal(false).selectInputLead(true);
-    button.focus();
     servicesOwner.keyboard.dispatch(key("down"));
-    const tree = host.renderer.tree(window.frameId());
     const originalOperation = tree.inputs.heldKeyOperations(button.id)[0].operation;
 
     // DesktopInputRoots.snapshot is a callback-free identity/order capture.
@@ -111,7 +133,7 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
 
     // Renderer-cleanup acquisitions are deliberately canceled before the old
     // broker finisher. No live sequence may retain its retired operation.
-    expect(focus).toEqual([true, false, true]);
+    expect(focus).toEqual([false, true]);
     expect(tree.focus).toBe(button.id);
     expect(tree.keyPressed).toBeNull();
     expect(tree.inputs.heldKeyOperations(button.id)).toEqual([]);
@@ -126,12 +148,35 @@ test("desktop recovery fail-closes a same-widget key reacquired by real renderer
     servicesOwner.keyboard.dispatch(key("up"));
     expect(servicesOwner.keyboard.activeSequenceCount).toBe(0);
   } finally {
-    router.dispose();
-    mount.dispose();
-    windows.dispose();
-    host.dispose();
-    text.dispose();
-    surface.dispose();
-    servicesOwner.environment.dispose();
+    desktop.dispose();
+  }
+});
+
+test("the keyboard stays where it was at a new size, and comes back there with the host's", async () => {
+  const desktop = await desktopWithButton();
+  const { router, servicesOwner, button, tree } = desktop;
+  try {
+    servicesOwner.keyboard.dispatch(key("down"));
+    router.recoverGeometry(() => {
+      // Nothing is given back before the new size is known.
+      expect(tree.focus).toBeNull();
+    });
+    expect(tree.focus).toBe(button.id);
+    // The key that was down is over: what it began does not go on.
+    expect(servicesOwner.keyboard.activeSequenceCount).toBe(0);
+    let pressed = 0;
+    button.onClick(() => pressed++);
+    servicesOwner.keyboard.dispatch(key("down"));
+    servicesOwner.keyboard.dispatch(key("up"));
+    expect(pressed).toBe(1);
+
+    const giveFocusBack = router.blur();
+    expect(tree.focus).toBeNull();
+    router.recoverGeometry(() => {});
+    expect(tree.focus).toBeNull();
+    giveFocusBack();
+    expect(tree.focus).toBe(button.id);
+  } finally {
+    desktop.dispose();
   }
 });

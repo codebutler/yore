@@ -6,6 +6,7 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Overlay } from "../../gui/internal/widgets/overlay.ts";
 import { percent } from "../../gui/internal/widgets/widget.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -21,9 +22,9 @@ const kit = await init({
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 type Pointer = Extract<WidgetEvent, { type: "pointer" }>;
-function fixture(relativeWidth = false) {
-  const root = new Box()
-      .flow("column")
+function fixture(relativeWidth = false, at: Box | Overlay = new Box()) {
+  const root = at
+      .flexCol()
       .w(relativeWidth ? percent(100) : 100)
       .h(100),
     child = new Box().flow("column").w(20).h(20);
@@ -101,6 +102,25 @@ test("inactive windows retain logical focus without painting its frame", () => {
     app.tree.active = true;
     app.tree.flush();
     expect(app.tree.layout.get(app.child.id).paint.outline).toMatchObject({ pattern: "dashed" });
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a press on what an overlay holds is not one on its backdrop", () => {
+  const overlay = new Overlay();
+  let dismissed = 0;
+  overlay.onDismiss(() => dismissed++);
+  const app = fixture(false, overlay);
+  const click = (x: number, y: number) => {
+    app.renderer.pointer(app.tree, { type: "down", x, y });
+    app.renderer.pointer(app.tree, { type: "up", x, y });
+  };
+  try {
+    click(5, 5);
+    expect(dismissed).toBe(0);
+    click(60, 60);
+    expect(dismissed).toBe(1);
   } finally {
     app.dispose();
   }

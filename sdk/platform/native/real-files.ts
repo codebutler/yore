@@ -5,9 +5,6 @@ import { closeSync, fstatSync, openSync, watch as watchPath } from "node:fs";
 import {
   access,
   appendFile,
-  chmod,
-  chown,
-  copyFile,
   lstat,
   open,
   mkdir,
@@ -26,9 +23,8 @@ import {
 } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
-  REAL_WRITE_TEMP_PREFIX,
   type RealFileAttributes,
   type RealFileHold,
   type RealFileOperations,
@@ -36,6 +32,17 @@ import {
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import {
+  copyRealItem,
+  folderOnDisk,
+  handleOnDisk,
+  modeOfCopy,
+  moveRealItem,
+  rewriteInPlace,
+  temporaryIn,
+  type MoveTools,
+  type RenameNew,
+} from "./real-file-move.ts";
 
 // macOS keeps every file's birth time (st_birthtime); on Linux Bun reads it
 // with statx where the filesystem keeps one (ext4, btrfs, xfs, tmpfs), and a
@@ -59,16 +66,21 @@ function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
 
-let sequence = 0;
-
 /** What `path` is, and the link it is reached by when it is one. */
 async function statOf(path: string): Promise<RealStat> {
   const own = await lstat(path);
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
   const target = resolve(dirname(path), await readlink(path));
+  const found = await stat(path).catch((error: unknown) => {
+    // One that leads nowhere, or round to itself.
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)))) throw error;
+    // What it leads to may not be looked at (a closed folder, a server that
+    // is gone). The link is there all the same.
+    return own;
+  });
   return {
-    ...realStat(await stat(path)),
+    ...realStat(found),
     link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
   };
 }
@@ -132,6 +144,10 @@ export interface BunRealFileOptions {
    *  (real-file-attributes.ts); it is injected rather than imported because
    *  this module is also compiled by scriptc, which has no `dlopen`. */
   readonly attributes?: RealFileAttributes | null;
+  /** The rename that replaces nothing. A Bun host passes `bunRenameNew()`
+   *  (real-file-rename.ts), injected for the same reason; without it a move
+   *  claims the new name first. */
+  readonly renameNew?: RenameNew | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   /** `inodePath` finds only files this process holds (RealFileOperations'
@@ -176,6 +192,7 @@ export function bunRealFileOperations(
       };
     });
   const attributes = options.attributes ?? null;
+  const tools: MoveTools = { renameNew: options.renameNew, attributes };
   const openHold = options.openHeld ?? openHeld;
   return {
     ...(attributes ? { attributes } : {}),
@@ -195,9 +212,11 @@ export function bunRealFileOperations(
             return { name, stat: await statOf(join(path, name)) };
           } catch (error) {
             // Gone between readdir and stat, or a link that leads nowhere
-            // or round to itself.
-            if (code(error) === "ENOENT" || code(error) === "ELOOP") return null;
-            throw error;
+            // or round to itself. Or an item nothing can be known of (where
+            // a drive or a server was that is gone): the rest are there.
+            if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
+              console.warn(`[real-files] ${join(path, name)} is left out:`, error);
+            return null;
           }
         }),
       );
@@ -255,29 +274,34 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        await writeFile(target, bytes);
+        await rewriteInPlace(target, before, bytes);
         return;
       }
-      sequence += 1;
-      const temp = join(
-        dirname(target),
-        `${REAL_WRITE_TEMP_PREFIX}${String(process.pid)}-${String(sequence)}-${basename(target)}`,
-      );
+      const temp = temporaryIn(dirname(target));
       try {
-        await writeFile(temp, bytes);
-        if (before) {
-          // The replacement keeps the original's permissions (a private
-          // 0600 note stays private) and, where allowed, its owner. A mode
-          // passed to writeFile would be cut by the umask: chmod is exact.
-          // (chown first: it may clear set-id bits the chmod restores.)
-          await chown(temp, before.uid, before.gid).catch(() => undefined);
-          await chmod(temp, before.mode & 0o7777);
-          // The document keeps its Yore attributes across the
-          // replacement. A failure stops the save: the original stays,
-          // rather than losing them silently.
-          if (attributes) await copyYoreAttributes(attributes, target, temp);
+        // Nobody else reads the replacement of a private file, not even
+        // before it has the original's permissions.
+        const file = await open(temp, "wx", before ? 0o600 : 0o666);
+        try {
+          await file.writeFile(bytes);
+          if (before) {
+            // The document keeps its Yore attributes across the
+            // replacement. A failure stops the save: the original stays,
+            // rather than losing them silently.
+            if (attributes) await copyYoreAttributes(attributes, target, temp);
+            // It keeps the original's permissions (a private 0600 note
+            // stays private) and, where allowed, its owner.
+            await file.chown(before.uid, before.gid).catch(() => undefined);
+            await file.chmod(modeOfCopy(before, await file.stat()));
+          }
+          // On the disk before it has the name: a computer that stops now
+          // has the old document or the new one, and never an empty file.
+          await handleOnDisk(file);
+        } finally {
+          await file.close();
         }
         await rename(temp, target);
+        await folderOnDisk(dirname(target));
       } catch (error) {
         await rm(temp, { force: true });
         throw error;
@@ -290,12 +314,8 @@ export function bunRealFileOperations(
       if (recursive) await mkdir(path, { recursive: true });
       else await mkdir(path);
     },
-    async move(from, to) {
-      await rename(from, to);
-    },
-    async copy(from, to) {
-      await copyFile(from, to);
-    },
+    move: (from, to, how = {}) => moveRealItem(from, to, how, tools),
+    copy: (from, to) => copyRealItem(from, to, tools),
     async link(path, target) {
       await symlink(target, path);
     },

@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <string>
 #include <thread>
 
@@ -40,7 +41,17 @@ struct Drags {
   std::string list;
 } drags;
 
+/// How many programs are being told now, a thread each. One that asks and
+/// never reads has no more than these.
+std::atomic<int> sending = 0;
+constexpr int kMostSending = 32;
+
 void send(int descriptor, const std::string& list) {
+  if (sending.fetch_add(1) >= kMostSending) {
+    sending.fetch_sub(1);
+    close(descriptor);
+    return;
+  }
   // A program may be slow to read, or go away meanwhile.
   std::thread([descriptor, list] {
     sigset_t broken;
@@ -54,6 +65,7 @@ void send(int descriptor, const std::string& list) {
       sent += static_cast<size_t>(part);
     }
     close(descriptor);
+    sending.fetch_sub(1);
   }).detach();
 }
 

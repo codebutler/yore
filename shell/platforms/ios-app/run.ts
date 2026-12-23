@@ -40,6 +40,7 @@ export async function runIosPackagedAppOn(
       storage,
       bunRealFileOperations(platform.inodePath, {
         attributes: platform.attributes,
+        renameNew: platform.renameNew ?? null,
         openHeld: platform.openHeld,
       }),
       identity,

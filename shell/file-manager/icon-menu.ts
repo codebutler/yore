@@ -1,4 +1,5 @@
 import { aliasTarget } from "../../sdk/system/files/internal/alias-entry.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import {
   duplicateFile,
   renameFile,
@@ -94,9 +95,7 @@ export type IconEntry = {
   mounted?: boolean;
 };
 
-function isInTrash(path: string) {
-  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
-}
+const inTheTrash = (path: string | null | undefined) => isInTrash(path, folder("trash"));
 
 // Entry-level writability — read-only-backend entries (apps, wallpapers,
 // savers) and remote netFS entries (anything not in a peer's Drop Box)
@@ -197,7 +196,7 @@ export type EditName = (onCommit: (next: string) => void | Promise<void>) => voi
 /** Whether the user may give `entry` another name here. */
 export function mayRename(entry: IconEntry): boolean {
   if (desktopEnvironment().services.textInput !== true) return false;
-  if (isEjectable(entry.path) || isInTrash(entry.path)) return false;
+  if (isEjectable(entry.path) || inTheTrash(entry.path)) return false;
   // Host folders can't be renamed — the File System Access API has
   // no directory move(); files rename fine.
   return isHostEntryId(entry.id || entry.path) ? entry.type !== "folder" : isWritableEntry(entry);
@@ -278,7 +277,7 @@ export async function openIconMenu(
       .sort((a, b) => b.path.length - a.path.length)[0]?.path;
   const canMoveToTrash = mountFor(entry.path) === mountFor(folder("trash"));
   const writable = isHost ? !isVolumeRoot : isWritableEntry(entry) && !isVolumeRoot;
-  const inTrash = isInTrash(entry.path);
+  const inTrash = inTheTrash(entry.path);
   // Items in the trash get Restore instead of Move to Trash.
   // Aliases / manifest shortcuts have nothing to alias themselves to —
   // skip the row for them. Trash items also opt out.
@@ -515,7 +514,7 @@ export function openFolderMenu(
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   const isHost = isHostEntryId(folderPath);
   const isVolumeRoot = isEjectable(folderPath);
-  const inTrash = folderPath === folder("trash") || isInTrash(folderPath);
+  const inTrash = folderPath === folder("trash") || inTheTrash(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.

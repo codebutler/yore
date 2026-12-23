@@ -13,15 +13,21 @@
 mod capture;
 mod capture_session;
 mod clipboard;
+mod contained;
+mod dialogs;
 mod dmabuf;
 mod drag;
-mod dialogs;
 mod foreign;
+mod guards;
 mod handlers;
 mod idle;
 mod ime;
 mod layers;
+mod pace;
+mod pointer;
 mod surfaces;
+#[cfg(test)]
+mod tests;
 mod x11;
 
 use std::cell::RefCell;
@@ -29,16 +35,17 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::net::UnixStream;
 use std::ptr;
 use std::rc::Weak;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
 use smithay::desktop::utils::{send_frames_surface_tree, under_from_surface_tree};
-use smithay::input::keyboard::{FilterResult, KeyboardHandle, XkbConfig};
+use smithay::input::keyboard::{FilterResult, KeyboardHandle, KeyboardTarget, XkbConfig};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent, PointerHandle};
 use smithay::input::{Seat, SeatState};
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
@@ -60,7 +67,9 @@ use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
 use smithay::wayland::idle_notify::IdleNotifierState;
 use smithay::wayland::input_method::{InputMethodManagerState, PopupSurface as CandidatesSurface};
 use smithay::wayland::output::OutputManagerState;
+use smithay::wayland::pointer_constraints::PointerConstraintsState;
 use smithay::wayland::presentation::PresentationState;
+use smithay::wayland::relative_pointer::RelativePointerManagerState;
 use smithay::wayland::security_context::SecurityContextState;
 use smithay::wayland::selection::data_device::DataDeviceState;
 use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
@@ -74,13 +83,14 @@ use smithay::wayland::shm::ShmState;
 use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
 use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::text_input::TextInputManagerState;
-use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::viewporter::ViewporterState;
+use smithay::wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use smithay::wayland::xdg_activation::XdgActivationState;
 
 use crate::skia::bridge::*;
 
 use super::gl::Picture;
+use contained::Contained;
 use surfaces::Layer;
 
 /// What an event says (its first value). The rest of the values follow it:
@@ -154,6 +164,9 @@ enum Kind {
     /// toplevel takes the pointer: the edges a client resizes by are in the
     /// shadow it draws.
     Reach = 28,
+    /// A program has the pointer: `[4]` 1 it stays in place, 2 it stays in the
+    /// part `[5..9]` of the window, 0 it is free (`pointer.rs`).
+    Held = 29,
 }
 
 /// What the desktop asks (`ys_wl_command`).
@@ -178,6 +191,8 @@ mod command {
     pub const ACTIVE_NOW: i32 = 18;
     pub const KEEP_AWAKE: i32 = 19;
     pub const COPY: i32 = 20;
+    pub const WENT: i32 = 21;
+    pub const HOLD: i32 = 22;
 }
 
 struct Event {
@@ -192,15 +207,20 @@ struct Client {
     /// It came through a sandbox's own socket (`wp_security_context`).
     sandboxed: bool,
     compositor: CompositorClientState,
+    /// Told when it has gone.
+    someone_left: Arc<AtomicBool>,
 }
 
-impl Client {
-    fn new(sandboxed: bool) -> Arc<Self> {
-        Arc::new(Self {
+impl State {
+    /// A program connects.
+    fn admit(&mut self, stream: UnixStream, sandboxed: bool) -> std::io::Result<()> {
+        let client = Arc::new(Client {
             id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
             sandboxed,
             compositor: CompositorClientState::default(),
-        })
+            someone_left: Arc::clone(&self.clipboard.someone_left),
+        });
+        self.display.insert_client(stream, client).map(drop)
     }
 }
 
@@ -218,7 +238,7 @@ const RECENT_INPUT: usize = 16;
 impl ClientData for Client {
     fn initialized(&self, _client: ClientId) {}
     fn disconnected(&self, _client: ClientId, _reason: DisconnectReason) {
-        clipboard::SOMEONE_LEFT.store(true, Ordering::Relaxed);
+        self.someone_left.store(true, Ordering::Relaxed);
     }
 }
 
@@ -280,13 +300,20 @@ pub struct State {
     input: VecDeque<(Serial, u32)>,
     /// Keys whose press went to a client, so its release must too.
     pressed: HashSet<u32>,
+    /// The last key that went to a client.
+    last_pressed: Option<u32>,
+    /// A key that was not sent changed the modifiers: the program in front
+    /// hears of them before the next that is.
+    modifiers_unsent: bool,
     cursor: Option<WlSurface>,
+    pace: pace::Pace,
 
     output: Output,
     output_global: GlobalId,
     seat: Seat<State>,
     keyboard: KeyboardHandle<State>,
     pointer: PointerHandle<State>,
+    hold: pointer::Hold,
     drag: drag::Drag,
     /// The list of the files last dragged from the desktop.
     dragged: Vec<u8>,
@@ -352,19 +379,27 @@ impl Server {
 
         let socket = ListeningSocketSource::new_auto().map_err(|error| error.to_string())?;
         let name = socket.socket_name().to_string_lossy().into_owned();
+        let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
-                if let Err(error) = state.display.insert_client(stream, Client::new(false)) {
+                if let Err(error) = state.admit(stream, false) {
                     eprintln!("[wayland] a client could not connect: {error}");
                 }
             })
             .map_err(|error| error.to_string())?;
+        let mut told = false;
         handle
             .insert_source(
                 Generic::new(display, Interest::READ, Trigger::Level),
-                |_, display, state| {
+                move |_, display, state| {
                     // Safety: the display is not dropped here.
-                    unsafe { display.get_mut().dispatch_clients(state) }?;
+                    let heard = unsafe { display.get_mut().dispatch_clients(state) };
+                    if let Err(error) = &heard
+                        && !told
+                    {
+                        eprintln!("[wayland] programs were not heard: {error}");
+                    }
+                    told = heard.is_err();
                     Ok(PostAction::Continue)
                 },
             )
@@ -402,6 +437,8 @@ impl Server {
         SinglePixelBufferState::new::<State>(&dh);
         FractionalScaleManagerState::new::<State>(&dh);
         CursorShapeManagerState::new::<State>(&dh);
+        PointerConstraintsState::new::<State>(&dh);
+        RelativePointerManagerState::new::<State>(&dh);
         PresentationState::new::<State>(&dh, libc::CLOCK_MONOTONIC as u32);
         SecurityContextState::new::<State, _>(&dh, unsandboxed);
         TextInputManagerState::new::<State>(&dh);
@@ -414,6 +451,7 @@ impl Server {
             .ok();
         let x11 = x11::X11::start(&handle, &name);
         let idle_loop = handle.clone();
+        let pace = pace::Pace::start(&handle)?;
         let mut state = State {
             handle,
             started: Instant::now(),
@@ -428,12 +466,16 @@ impl Server {
             active: None,
             input: VecDeque::new(),
             pressed: HashSet::new(),
+            last_pressed: None,
+            modifiers_unsent: false,
             cursor: None,
+            pace,
             output,
             output_global,
             seat,
             keyboard,
             pointer,
+            hold: pointer::Hold::default(),
             drag: drag::Drag::default(),
             dragged: Vec::new(),
             x11,
@@ -478,6 +520,8 @@ impl Server {
             .dispatch(Some(Duration::ZERO), &mut self.state)
             .map_err(|error| error.to_string())?;
         self.state.look_after_clipboard();
+        self.state.look_after_gpu_buffers();
+        self.state.look_after_hold();
         self.flush();
         Ok(())
     }
@@ -607,7 +651,42 @@ impl State {
         }
     }
 
+    /// Tells the popups holding the keyboard that `ends` picks that they are
+    /// over, the innermost first. The keyboard leaves them at once: their
+    /// programs may be slow to take them down, or never do.
+    fn end_grabs(&mut self, ends: impl Fn(&Self, u32) -> bool) {
+        let (ended, kept): (Vec<u32>, Vec<u32>) = std::mem::take(&mut self.grabs)
+            .into_iter()
+            .partition(|&id| ends(self, id));
+        self.grabs = kept;
+        for id in ended.into_iter().rev() {
+            if let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role) {
+                popup.send_popup_done();
+            }
+        }
+        self.focus_keyboard();
+    }
+
+    /// The window or panel that popup `id` is opened from, through others or
+    /// not.
+    fn opened_from(&self, mut id: u32) -> u32 {
+        while let Some(Role::Popup(popup)) = self.shown.get(&id).map(|shown| &shown.role)
+            && let Some(parent) = popup.get_parent_surface().and_then(|it| self.id_of(&it))
+        {
+            id = parent;
+        }
+        id
+    }
+
+    /// Whether `client` shows a panel: its menus are of no window.
+    fn has_panel(&self, client: u32) -> bool {
+        self.shown
+            .values()
+            .any(|shown| shown.client == client && matches!(shown.role, Role::Layer(_)))
+    }
+
     fn activate(&mut self, id: Option<u32>) {
+        let same = self.active == id;
         self.active = id;
         for (&other, shown) in &self.shown {
             let Role::Toplevel(toplevel) = &shown.role else {
@@ -624,7 +703,13 @@ impl State {
                 toplevel.send_pending_configure();
             }
         }
-        self.focus_keyboard();
+        // A menu of another window would hear what is typed in this one.
+        self.end_grabs(|state, menu| {
+            let client = state.shown.get(&menu).map(|shown| shown.client);
+            !same
+                && Some(state.opened_from(menu)) != id
+                && !client.is_some_and(|client| state.has_panel(client))
+        });
     }
 
     fn sent_input(&mut self, serial: Serial, to: Option<WlSurface>) {
@@ -635,6 +720,24 @@ impl State {
             self.input.pop_front();
         }
         self.input.push_back((serial, client));
+    }
+
+    /// Hands on what a virtual keyboard does. An input method is given every key
+    /// first, and gives back by one what it has no use for: that is the user's
+    /// own input too, under the serials it goes on with.
+    fn typed_back(&mut self, evdev: u32, hand_on: impl FnOnce(&mut Self)) {
+        let focus = (self.pressed.contains(&evdev) || self.last_pressed == Some(evdev))
+            .then(|| self.keyboard.current_focus())
+            .flatten();
+        let before = SERIAL_COUNTER.next_serial();
+        hand_on(self);
+        let after = SERIAL_COUNTER.next_serial();
+        // One for each keyboard its program has.
+        let mut serial = u32::from(before).wrapping_add(1);
+        while focus.is_some() && serial != u32::from(after) {
+            self.sent_input(Serial::from(serial), focus.clone());
+            serial = serial.wrapping_add(1);
+        }
     }
 
     /// Whether `serial` is input the user gave `surface`'s client just now. A
@@ -652,6 +755,9 @@ impl State {
     }
 
     fn motion(&mut self, id: u32, x: f64, y: f64) {
+        if self.hold.locked_by(id) {
+            return;
+        }
         let Some(shown) = self.shown.get(&id) else {
             return;
         };
@@ -665,6 +771,9 @@ impl State {
         )
         .map(|(surface, at)| (surface, at.to_f64()))
         .filter(|_| !self.drag.forged());
+        if let Some((_, start)) = &under {
+            self.hold.moved(location, *start);
+        }
         let event = MotionEvent {
             location,
             serial: SERIAL_COUNTER.next_serial(),
@@ -742,8 +851,19 @@ impl State {
         let time = self.time();
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.keyboard.clone();
+        let modifiers = keyboard.modifier_state();
+        if forward && down {
+            self.last_pressed = Some(evdev);
+        }
         if forward {
-            self.sent_input(serial, keyboard.current_focus());
+            let focus = keyboard.current_focus();
+            if std::mem::take(&mut self.modifiers_unsent)
+                && let Some(surface) = &focus
+            {
+                let seat = self.seat.clone();
+                surface.modifiers(&seat, self, modifiers, serial);
+            }
+            self.sent_input(serial, focus);
         }
         keyboard.input::<(), _>(
             self,
@@ -763,6 +883,7 @@ impl State {
                 }
             },
         );
+        self.modifiers_unsent |= !forward && keyboard.modifier_state() != modifiers;
     }
 
     fn resize(&mut self, id: u32, size: (i32, i32), resizing: bool) {
@@ -822,6 +943,12 @@ impl State {
     fn close(&mut self, id: u32) {
         match self.shown.get(&id).map(|shown| shown.role.clone()) {
             Some(Role::Toplevel(toplevel)) => toplevel.send_close(),
+            Some(Role::Popup(_)) if self.grabs.contains(&id) => {
+                // And the menus opened from it.
+                let from = self.grabs.iter().position(|&menu| menu == id);
+                let ends = self.grabs[from.unwrap_or(0)..].to_vec();
+                self.end_grabs(|_, menu| ends.contains(&menu));
+            }
             Some(Role::Popup(popup)) => popup.send_popup_done(),
             Some(Role::Layer(layer)) => layer.send_close(),
             Some(Role::Candidates(_) | Role::Icon) | None => {}
@@ -872,17 +999,7 @@ impl State {
     /// surface `inside` was pressed: it takes down its own.
     fn dismiss_popups(&mut self, inside: u32) {
         let client = self.shown.get(&inside).map(|shown| shown.client);
-        for id in self.grabs.clone().into_iter().rev() {
-            let Some(shown) = self.shown.get(&id) else {
-                continue;
-            };
-            if Some(shown.client) == client {
-                continue;
-            }
-            if let Role::Popup(popup) = &shown.role {
-                popup.send_popup_done();
-            }
-        }
+        self.end_grabs(|state, menu| state.shown.get(&menu).map(|shown| shown.client) != client);
     }
 
     fn set_output(&mut self, width: i32, height: i32, scale: f64) {
@@ -891,6 +1008,11 @@ impl State {
             .change_current_state(Some(mode), None, Some(scale), None);
         self.output.set_preferred(mode);
         self.capture_sizes();
+        // The output's own word is not enough: a program draws each surface as
+        // sharp as it is told for that one.
+        for shown in self.shown.values().filter(|shown| shown.announced) {
+            self.enter_output(&shown.surface);
+        }
     }
 
     fn command(&mut self, op: i32, id: u32, [a, b, c, d]: [f64; 4]) -> Result<(), String> {
@@ -907,10 +1029,7 @@ impl State {
             command::FRAME => self.presented(id),
             command::PLACE_POPUP => self.place_popup(
                 id,
-                Rectangle::new(
-                    (a as i32, b as i32).into(),
-                    (c as i32, d as i32).into(),
-                ),
+                Rectangle::new((a as i32, b as i32).into(), (c as i32, d as i32).into()),
             ),
             command::DISMISS_POPUPS => self.dismiss_popups(id),
             command::STATE => self.window_state(id, a as i32),
@@ -919,9 +1038,12 @@ impl State {
             command::ACTIVE_NOW => self.active_now(),
             command::COPY => self.copy(),
             command::KEEP_AWAKE => self.keep_awake(a != 0.0),
+            command::WENT => self.went(a, b),
+            command::HOLD => self.allow_hold(id),
             command::REPEAT => self.keyboard.change_repeat_info(a as i32, b as i32),
             _ => return Err(format!("unknown Wayland command {op}")),
         }
+        self.look_after_hold();
         Ok(())
     }
 }
@@ -1119,6 +1241,20 @@ pub extern "C" fn ys_wl_x11() -> c_int {
                 .x11
                 .as_ref()
                 .map_or(-2, |x11| x11.number as c_int))
+        })
+    })
+}
+
+/// The process every X11 program's windows are of; 0 when there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_wl_x11_speaker() -> c_int {
+    main_boundary(-1, || {
+        with_server(|server| {
+            Ok(server
+                .state
+                .x11
+                .as_ref()
+                .map_or(0, |x11| x11.speaker as c_int))
         })
     })
 }

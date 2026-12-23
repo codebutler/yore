@@ -88,11 +88,13 @@ export async function askWhat(options: {
 }
 
 /** Has the user drag over a part of the desktop, or press one place on it
- *  (`point`); null when they press Escape. */
+ *  (`point`); null when they press Escape, or `signal` calls it off. */
 export function askWhere(
   environment: UiEnvironment,
-  options: { readonly point: boolean },
+  options: { readonly point: boolean; readonly signal?: AbortSignal },
 ): Promise<DesktopRect | null> {
+  const { signal: calledOff } = options;
+  if (calledOff?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     let from: { x: number; y: number } | null = null;
     const marquee = new SelectionMarquee().visible(false);
@@ -102,7 +104,11 @@ export function askWhere(
       .z(Z_LAYERS.menu)
       .cursor("crosshair")
       .child(marquee);
+    const withdraw = () => {
+      end(null);
+    };
     const end = (answer: DesktopRect | null) => {
+      calledOff?.removeEventListener("abort", withdraw);
       forget();
       cover.dispose();
       resolve(answer);
@@ -140,5 +146,6 @@ export function askWhere(
       }
     });
     cover.open(environment);
+    calledOff?.addEventListener("abort", withdraw);
   });
 }

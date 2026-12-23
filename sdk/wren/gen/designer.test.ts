@@ -91,7 +91,6 @@ describe("designer metadata", () => {
       "TerminalSurface",
       "Text",
       "TextArea",
-      "Throbber",
       "TileGrid",
       "Timer",
       "Toolbar",

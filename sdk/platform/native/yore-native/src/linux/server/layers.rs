@@ -2,8 +2,8 @@
 //! put on the desktop outside any window. The desktop is told what each asks
 //! and answers with its size (`SIZE`); where it goes is the desktop's.
 
-use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::reexports::wayland_server::Resource;
+use smithay::reexports::wayland_server::protocol::wl_output::WlOutput;
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::{
     KeyboardInteractivity, Layer, LayerSurface, LayerSurfaceCachedState, LayerSurfaceData,
@@ -29,7 +29,10 @@ pub fn was_configured(layer: &LayerSurface) -> bool {
 
 fn asked(layer: &LayerSurface) -> Asked {
     let state = with_states(layer.wl_surface(), |states| {
-        *states.cached_state.get::<LayerSurfaceCachedState>().current()
+        *states
+            .cached_state
+            .get::<LayerSurfaceCachedState>()
+            .current()
     });
     [
         match state.layer {

@@ -76,9 +76,9 @@ impl Painter {
         }
         let (width, height) = (cursor.width as i32, cursor.height as i32);
         let picture = Picture::new(width, height, BGRA8)?;
-        let whole = std::iter::once((0, 0, width, height));
+        let whole = [(0, 0, width, height)];
         // Safety: the rows are as many as the picture's, and packed.
-        unsafe { picture.upload(cursor.pixels.as_ptr().cast(), width * 4, whole) }?;
+        unsafe { picture.upload(cursor.pixels.as_ptr().cast(), width * 4, &whole) }?;
         self.picture = Some((cursor.revision, picture));
         Ok(())
     }

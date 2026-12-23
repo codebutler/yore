@@ -12,6 +12,7 @@
 // loaded only when a Properties window is opened.
 
 import { aliasTarget, isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
@@ -42,9 +43,7 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../../sdk/gui/toolkit.ts"));
 }
 
-function isInTrash(path: string | null | undefined) {
-  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
-}
+const inTheTrash = (path: string | null | undefined) => isInTrash(path, folder("trash"));
 
 // Record fields skipped from the auto-Metadata section. Identity,
 // type/creator routing, the body bytes, and anything already surfaced
@@ -193,7 +192,7 @@ async function buildBody(
   );
   root.child(head);
 
-  const inTrash = isInTrash(entry.path);
+  const inTrash = inTheTrash(entry.path);
 
   const list = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
   if (inTrash && entry.originalPath) {

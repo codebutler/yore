@@ -25,6 +25,7 @@ import { setNotifyWorkerTransport } from "../../../sdk/system/notify/internal/tr
 import { busNotices } from "./notices.ts";
 import { showStatusIcons } from "./status-icons.ts";
 import { childEnvironment, linuxPtyHost } from "../../../sdk/platform/native/linux/pty.ts";
+import { mountedVolumes } from "../../../sdk/platform/native/linux/mounts.ts";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { mkdirSync } from "node:fs";
@@ -129,7 +130,12 @@ function lazyNetwork(
 
 /** Every other program of the system, as an app this one may open: a file with
  *  it, a link, or the program itself, always in a process of its own. */
-function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>): () => void {
+function otherPrograms(
+  folders: XdgFolders,
+  bus: () => Promise<DBusConnection>,
+  /** Told of them once they are read, and of null once they go. */
+  known: (programs: LinuxPrograms | null) => void,
+): () => void {
   const id = "linux-programs";
   let started: LinuxPrograms | null = null;
   /** The apps that are programs of their own: the package's own run here. */
@@ -206,8 +212,10 @@ function otherPrograms(folders: XdgFolders, bus: () => Promise<DBusConnection>):
         },
       });
       started = programs;
+      known(programs);
       return () => {
         started = null;
+        known(null);
         programs.dispose();
       };
     },
@@ -229,13 +237,15 @@ export function bindLinuxAppSeams(options: {
   /** Who its notifications and tray icons say it is. */
   readonly app: { readonly id: string; readonly name: string };
   readonly folders: XdgFolders;
+  /** Told of the system's programs once they are read, and of null after. */
+  readonly programs: (programs: LinuxPrograms | null) => void;
 }): () => void {
   const volume = openLinuxVolume({ follow: false });
   // Opened by the first that needs it: most apps never do.
   let systemBus: Promise<DBusConnection> | null = null;
   const system = () => (systemBus ??= connectDBus(systemBusAddress()));
   const network = lazyNetwork(system);
-  const drives = openDrives({ bus: system, uid: userInfo().uid, automount: false });
+  const drives = openDrives({ bus: system, uid: userInfo().uid });
   // Opened by the first service that keeps a record, not by every app.
   let storage: ReturnType<typeof createNativeServiceStorage> | null = null;
   let peers: typeof RTCPeerConnection | null = null;
@@ -256,7 +266,7 @@ export function bindLinuxAppSeams(options: {
           () => {},
         );
     },
-    otherPrograms(options.folders, sessionBus),
+    otherPrograms(options.folders, sessionBus, options.programs),
     groupWindows(sessionBus),
     bindSeam("bindComputerNameHost", () => bindComputerNameHost(linuxComputerName(system))),
     bindSeam("bindDriveHost", () => bindDriveHost(drives)),
@@ -338,7 +348,12 @@ export function linuxAppRoot(
 ): PackagedAppRoot {
   const own = linuxYoreFolders(folders);
   let running: { readonly id: string; readonly program: string } | null = null;
-  const trash = createXdgTrash({ home: join(folders.data, "Trash"), uid });
+  let programs: LinuxPrograms | null = null;
+  const trash = createXdgTrash({
+    home: join(folders.data, "Trash"),
+    uid,
+    volumes: mountedVolumes,
+  });
   return {
     platformName: "linux-app",
     appData: own.appData,
@@ -350,6 +365,9 @@ export function linuxAppRoot(
         folders,
         records: own.records,
         rtc: join(dirname(process.execPath), "libyore-rtc.so"),
+        programs: (known) => {
+          programs = known;
+        },
       });
     },
     present: {
@@ -357,6 +375,7 @@ export function linuxAppRoot(
       isApple: false,
       menuBar: false,
       osFrameGestures: true,
+      seeThroughPopups: true,
       inputWakes: true,
       // The compositor does not say when a window is covered or minimized:
       // an app here never counts as hidden, so it stays in touch.
@@ -368,6 +387,12 @@ export function linuxAppRoot(
           ),
         );
         return { ...yoreFilePanelHost, trash: (path) => trash.trash(path) };
+      },
+      // Not xdg-open: it would start the browser with this app's environment,
+      // and no leave to come to the front.
+      async openWeb(url) {
+        if (!programs) throw new Error("The programs are not known yet");
+        await programs.openAddress(url);
       },
       files: {
         folders: linuxNamedFolders(folders),

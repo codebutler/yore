@@ -22,7 +22,6 @@ import {
   Command,
   ToolbarItem,
   Sidebar,
-  Throbber,
   EmptyState,
   type SidebarGroup,
   type SidebarItemSpec,
@@ -36,6 +35,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { activityText, createGlobe } from "./globe.ts";
 import { mountView, type MountedView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -652,21 +652,22 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
   const loading = computed(() => focused.get()?.view.loading.get() ?? false);
   // A toolbar item like the others: no tile of its own (the tint and the
   // left/bottom rules were for sitting beside the old toolbar row).
-  const throbber = new Throbber("globe")
+  const activity = new Box()
+    .flexRow()
+    .items("center")
     .flexNone()
     .padX(6)
-    .foreground(accent(0.85))
-    .bindLoading(loading);
-  throbber.own(effect(() => throbber.tooltip(loading.get() ? "Loading…" : "Idle")));
+    .child(createGlobe(loading, cx.window))
+    .bindTooltip(activityText(loading));
 
-  // The URL box and the throbber are widgets, so they are toolbar items.
+  // The URL box and the globe are widgets, so they are toolbar items.
   cx.window.addToolbarItem(
     new ToolbarItem("surf.address", "Address")
       .icon("link")
       .content(new Box().grow().minW(0).flexRow().items("stretch").m(0).child(addressField)),
   );
   cx.window.addToolbarItem(
-    new ToolbarItem("surf.activity", "Activity").icon("globe").content(throbber),
+    new ToolbarItem("surf.activity", "Activity").icon("globe").content(activity),
   );
   cx.window.toolbar(
     ["surf.back", "surf.forward", "surf.reload", "surf.address", "surf.go", "surf.activity"],

@@ -92,6 +92,8 @@ export interface MessageDialogOptions {
   okLabel?: string;
   /** The Cancel button's label (confirmDialog). */
   cancelLabel?: string;
+  /** The button Enter presses (confirmDialog): "ok", the default, or "cancel" for a question nobody here asked for, such as one a link raised. */
+  defaultButton?: "ok" | "cancel";
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
@@ -634,7 +636,6 @@ export async function promptDialog(
   const { Box, Text, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Text().text(message));
-  // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(opts.defaultValue);

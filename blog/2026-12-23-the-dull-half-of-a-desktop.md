@@ -102,11 +102,33 @@ looks for the process that holds it. That is honest and incomplete. A program th
 gets its picture through PipeWire does not hold the device; PipeWire does, and
 PipeWire is the name shown.
 
+## A switch that was too quick
+
+Printing had a gap that no code of ours would show. Arch installs CUPS and
+leaves it off. On such a computer Yore's Chooser had no printers to choose from,
+and did not say why.
+
+So the Chooser now offers to switch printing on. It asks systemd, systemd asks
+for a password, and the list fills. The unit test has a stand-in for systemd, and
+the first one only said yes. Nothing in it could have shown what came next.
+
+The one I made to look at the real window was a little more honest. It said yes and started CUPS half a
+second later, which is what systemd does: its answer means that the job has been
+noted down. The Chooser looked once, too early, saw nothing, and went on saying
+that printing was off. Now it waits until both services say that they run.
+
+The same evening a GTK program printed through Yore's own dialog for the first
+time: two pages of five, on their side, with the text still text. It worked at
+the third try. The first two failures were my test program's and my test
+keyboard's, and I had each of them down as a fault in Yore for a few minutes.
+
 ## What I would tell the next person
 
 - For every setting, ask what happens if the change takes away the means to undo
   it. The screen, the keyboard and the pointer are all such means.
 - A test written from the same assumption as the code only shows that the two
   agree. Take the input from where it is really made.
+- A stand-in that answers at once hides every fault that needs a moment. Let it be
+  as slow as the real one.
 - When GTK, Qt or a browser has a rule for something this old, use the rule. The
   odd case it covers is one that you have not met yet.

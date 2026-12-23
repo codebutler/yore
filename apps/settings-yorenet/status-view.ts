@@ -28,7 +28,7 @@ import { getAutoConnect, setAutoConnect } from "../../sdk/system/yorenet.ts";
 import { getTurnServer, setTurnServer, clearTurnServer } from "../../sdk/system/yorenet-turn.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
-import { yoreNetConnection } from "../../sdk/system/yorenet-connection.ts";
+import { yoreNetAway, yoreNetConnection } from "../../sdk/system/yorenet-connection.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
@@ -62,7 +62,9 @@ export function buildStatusView(): StatusViewHandle {
     switch (fabricState.get()) {
       case "online": {
         const r = relayCount.get();
-        return r ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}` : "Online";
+        return r
+          ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}`
+          : "Reconnecting — no signaling relay answers";
       }
       case "connecting":
         return "Connecting…";
@@ -73,7 +75,7 @@ export function buildStatusView(): StatusViewHandle {
   const dotColor = computed(() => {
     switch (fabricState.get()) {
       case "online":
-        return success(1);
+        return relayCount.get() ? success(1) : warn(1);
       case "connecting":
         return warn(1);
       default:
@@ -271,6 +273,37 @@ export function buildStatusView(): StatusViewHandle {
     .gap(6)
     .child(autoConnect)
     .child(hint("Applies on the next boot. Apps can still connect when needed."));
+  const away = yoreNetAway();
+  if (away) {
+    const goOn = new Checkbox("Go on with sync and the web site after I log out").enabled(false);
+    const show = () =>
+      away.read().then(
+        (on) => {
+          goOn.checked(on).enabled(true);
+        },
+        (error: unknown) => {
+          console.warn("[settings-yorenet]", error);
+        },
+      );
+    goOn.onChange((on) => {
+      goOn.enabled(false);
+      away
+        .set(on)
+        .catch((error: unknown) => {
+          notify(error instanceof Error ? error.message : String(error));
+        })
+        .then(show)
+        .catch(() => {});
+    });
+    void show();
+    startupPanel
+      .child(goOn)
+      .child(
+        hint(
+          "Also from when the computer starts, before anybody logs in. Shared folders, the shell and the desktop stay out of reach until you log in.",
+        ),
+      );
+  }
 
   const turnPanel = new Frame("TURN relay")
     .gap(6)
@@ -392,7 +425,8 @@ export function buildStatusView(): StatusViewHandle {
     if (fabricState.get() !== "online") {
       return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
     }
-    return `Online — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+    const state = relayCount.get() ? "Online" : "Reconnecting";
+    return `${state} — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
   });
 
   const widget = new Box()

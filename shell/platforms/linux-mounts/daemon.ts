@@ -1,0 +1,212 @@
+// `yore-mounts`: the folders of other computers (smb.ts) as folders of this
+// one, for every program. A process of its own, because a program that works in
+// such a folder waits for whoever serves it: a server that does not answer must
+// hold up nothing else of Yore's. The bus starts it with the first server that
+// is connected, and it ends when there is none.
+import { spawnSync } from "node:child_process";
+import { lookup } from "node:dns/promises";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { isIP } from "node:net";
+import { join } from "node:path";
+import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
+import {
+  connectDBus,
+  sessionBusAddress,
+  systemBusAddress,
+  type DBusConnection,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import {
+  keptServersFile,
+  parseKeptServers,
+  serveFileServers,
+  writeKeptServers,
+} from "../../../sdk/platform/native/linux/file-servers-bus.ts";
+import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
+import { readText } from "../../../sdk/platform/native/linux/kept-file.ts";
+import {
+  openSecretService,
+  type SecretService,
+} from "../../../sdk/platform/native/linux/secret-service.ts";
+import type { ServerAddress } from "../../../sdk/platform/file-servers.ts";
+import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
+import { serversFolder } from "../linux-app/folders.ts";
+import { keyringPasswords } from "./passwords.ts";
+import { createServers, type Login, type Protocol } from "./servers.ts";
+import { openSftpFolder, sftpFolders, type SftpServer } from "./sftp.ts";
+import { openSmbShare, smbShares, type ConnectTcp } from "./smb.ts";
+import { connectTcp } from "./tcp.ts";
+import { openWebFolder, webFolders, type WebServer } from "./webdav.ts";
+
+/** How long it stays with nothing to do: whoever asked for a server's folders
+ *  opens one next. */
+const IDLE_MS = 60_000;
+
+/** An address's own computer; one of numbers stands in brackets there. */
+const hostOf = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
+
+/** The address of a computer that only Avahi knows by its name; null for one
+ *  that is found as every program finds it, or not at all. */
+type FindName = (host: string) => Promise<string | null>;
+
+const findName =
+  (system: () => Promise<DBusConnection>): FindName =>
+  async (host) => {
+    // `nas` is `nas.local` where no name server knows it.
+    const name = host.includes(".") ? host : `${host}.local`;
+    if (isIP(host) || !name.endsWith(".local")) return null;
+    try {
+      await lookup(host);
+      return null;
+    } catch {
+      return addressOfName(await system(), name).catch(() => null);
+    }
+  };
+
+const smb = (find: FindName): Protocol => {
+  const tcp: ConnectTcp = async (host, port) => connectTcp((await find(host)) ?? host, port);
+  return {
+    open: ({ host, port, folder }, login) =>
+      openSmbShare({ host: hostOf(host), port, login }, folder, tcp),
+    folders: ({ host, port }, login) => smbShares({ host: hostOf(host), port, login }, tcp),
+  };
+};
+
+/** `asks`: a folder that only this user can enter. */
+const sftp = (asks: string, find: FindName): Protocol => {
+  const server = ({ host, port, user }: ServerAddress, login: Login): SftpServer => ({
+    host: hostOf(host),
+    address: () => find(host),
+    port,
+    user: login?.user || user,
+    // (A login may be only a yes to the server's key.)
+    password: login?.password || null,
+    trust: login?.trust ?? "",
+  });
+  return {
+    hasKeys: true,
+    hasTop: true,
+    open: (address, login) => openSftpFolder(server(address, login), address.folder, asks),
+    folders: (address, login) => sftpFolders(server(address, login), asks),
+  };
+};
+
+/** `scratch`: where a file that is written to is until it is sent. */
+const web = (scratch: string, find: FindName): Protocol => {
+  const server = ({ kind, host, port }: ServerAddress, login: Login): WebServer => ({
+    secure: kind === "davs",
+    host: hostOf(host),
+    port,
+    login,
+    address: () => find(host),
+  });
+  return {
+    hasTop: true,
+    open: (address, login) => openWebFolder(server(address, login), address.folder, scratch),
+    folders: (address, login) => webFolders(server(address, login)),
+  };
+};
+
+/** Runs until `ended` aborts, or nothing is left to do. */
+export async function runMounts(options: {
+  readonly folders: XdgFolders;
+  /** What reads the mounts' requests (fuse/reader.c). */
+  readonly library: string;
+  readonly ended: AbortSignal;
+}): Promise<void> {
+  const { folders, ended } = options;
+  const folder = serversFolder(folders);
+  if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const scratch = join(folders.cache, "yore/sending");
+  // What one that was killed left behind.
+  rmSync(scratch, { recursive: true, force: true });
+  mkdirSync(scratch, { recursive: true, mode: 0o700 });
+  for (const name of readdirSync(folder))
+    spawnSync("fusermount3", ["-u", "-z", "-q", "--", join(folder, name)], { stdio: "ignore" });
+
+  const bus = await connectDBus(sessionBusAddress());
+  const file = keptServersFile(folders.config);
+  let secrets: SecretService | null = null;
+  let served: Awaited<ReturnType<typeof serveFileServers>> = null;
+  let over = () => {};
+  const isOver = new Promise<void>((done) => {
+    over = done;
+  });
+  let idle: ReturnType<typeof setTimeout> | null = null;
+  let calls = 0;
+  const rest = () => {
+    if (idle) clearTimeout(idle);
+    idle = calls || !servers.isIdle() ? null : setTimeout(over, IDLE_MS);
+  };
+  let systemBus: Promise<DBusConnection> | null = null;
+  const find = findName(() => (systemBus ??= connectDBus(systemBusAddress())));
+  const servers = createServers({
+    protocols: {
+      smb: smb(find),
+      sftp: sftp(folder, find),
+      davs: web(scratch, find),
+      dav: web(scratch, find),
+    },
+    passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
+    folder,
+    mount: (path, name, serve) => mountFuse(path, name, serve, options.library),
+    readKept: () => parseKeptServers(readText(file)),
+    writeKept: (kept) => {
+      writeKeptServers(file, kept);
+    },
+    changed: () => {
+      served?.changed();
+      rest();
+    },
+  });
+  const counted = async <T>(work: Promise<T>): Promise<T> => {
+    calls++;
+    rest();
+    try {
+      return await work;
+    } finally {
+      calls--;
+      rest();
+    }
+  };
+  try {
+    served = await serveFileServers(bus, {
+      read: () => servers.read(),
+      folders: (address, login) => counted(servers.folders(address, login)),
+      connect: (address, login) => counted(servers.connect(address, login)),
+      disconnect: (id) => counted(servers.disconnect(id)),
+      forget: (id) => counted(servers.forget(id)),
+    });
+    if (!served) throw new Error("Another yore-mounts runs in this session");
+    rest();
+    if (ended.aborted) over();
+    ended.addEventListener("abort", over);
+    await isOver;
+  } finally {
+    if (idle) clearTimeout(idle);
+    served?.stop();
+    await servers.dispose();
+    (secrets as SecretService | null)?.dispose();
+    bus.close();
+    const system = await (systemBus as Promise<DBusConnection> | null)?.catch(() => null);
+    system?.close();
+  }
+}
+
+/** `yore-mounts`, run by the shared Bun beside its libraries. */
+export async function main(folders: XdgFolders, lib: string): Promise<void> {
+  const ended = new AbortController();
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, () => {
+      ended.abort();
+    });
+  let status = 0;
+  try {
+    await runMounts({ folders, library: join(lib, "libyore-fuse.so"), ended: ended.signal });
+  } catch (error) {
+    console.error("[yore-mounts]", error instanceof Error ? error.message : error);
+    status = 1;
+  }
+  // A connection still winding down does not keep it.
+  process.exit(status);
+}

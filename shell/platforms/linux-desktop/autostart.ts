@@ -3,12 +3,8 @@
 // Desktop Application Autostart Specification).
 import { join } from "node:path";
 import { shownIn, type DesktopEntry } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import {
-  DESKTOP_NAMES,
-  findExecutable,
-  readDesktopEntries,
-  type LinuxPrograms,
-} from "./programs.ts";
+import { DESKTOP_NAMES, readDesktopEntries, type LinuxPrograms } from "./programs.ts";
+import { findExecutable } from "../../../sdk/platform/native/linux/scopes.ts";
 
 /** Those that start here: neither hidden, another desktop's, nor of a program
  *  that is gone. */

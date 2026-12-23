@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { withoutThoughts } from "../../../language-model-text.ts";
 import type { LanguageModelRequest } from "../../../language-models.ts";
 import { privateFolder } from "../../private-folder.ts";
-import { scopeArguments, scopeName, systemdRelease } from "../scope.ts";
+import { scopeArguments, scopeName, systemdRelease } from "../scopes.ts";
 
 export interface ModelServerOptions {
   /** Yore's own libraries: `yore-keep`, and the server in `llama`. */

@@ -9,6 +9,7 @@ import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
 import { runStandaloneApp, type AssetReader, type StandaloneAppSpec } from "./window.ts";
 import {
   createRealFileSystem,
@@ -32,7 +33,12 @@ import { storageHost } from "../../../sdk/platform/storage-host.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { openWithApp } from "../../../sdk/system/files/internal/open-with-app.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import {
+  notifyWorkerTransport,
+  setNotifyWorkerTransport,
+} from "../../../sdk/system/notify/internal/transport.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
+import { noticeWindows, windowNotices } from "./notices.ts";
 import { createOpenRequests, type OpenRequest } from "./open-requests.ts";
 import { createQuitRequests } from "./quit.ts";
 import { AppRuntimeDisposedError } from "../../../sdk/system/apps/internal/app-runtime.ts";
@@ -76,10 +82,14 @@ export interface StandaloneRoot {
   readonly seeThroughPopups?: boolean;
   /** `StandaloneAppSpec.inputWakes`. */
   readonly inputWakes?: boolean;
+  /** `StandaloneAppSpec.print`. */
+  readonly print?: StandaloneAppSpec["print"];
+  /** `StandaloneAppSpec.pictures`. */
+  readonly pictures?: MadePictures;
   /** Where the named folders are, and the Trash's own operations. */
   readonly files?: Pick<
     RealFileSystemOptions,
-    "folders" | "trash" | "launcher" | "shortcut" | "neighbors"
+    "folders" | "trash" | "launcher" | "shortcut" | "neighbors" | "yoreFolders"
   >;
   /** Opens a web address (the OS's own opener when absent). */
   openWeb?(url: string): Promise<void>;
@@ -229,9 +239,12 @@ export async function presentPackage(
           : {}),
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
+        playsMedia: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),
+        ...(root.print ? { print: root.print } : {}),
+        ...(root.pictures ? { pictures: root.pictures } : {}),
         storage: storageHost(),
         ...(observe ? { observe } : {}),
         // A clicked link goes where the app's link opener sends it (its
@@ -282,6 +295,12 @@ export async function presentPackage(
             },
           });
           windows = owner.windows;
+          // A platform with a notice service of its own has set it by now, and
+          // needs no window.
+          const notices = notifyWorkerTransport()
+            ? null
+            : windowNotices(noticeWindows(owner.windows));
+          const releaseNotices = notices && setNotifyWorkerTransport(notices);
           openByItself = () => {
             owner.openApp().catch((error: unknown) => {
               console.error(`[${name}] the app did not open`, error);
@@ -320,7 +339,7 @@ export async function presentPackage(
             openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
             if (waited) {
               await openRequests.idle();
-              if (owner.hasWindow()) return;
+              if (owner.hasWindow() || owner.isKept()) return;
               openDebug("nothing opened: the app opens by itself");
             }
             if (root.opensByItself?.() ?? true) await owner.openApp();
@@ -330,6 +349,7 @@ export async function presentPackage(
             quit,
             async started() {
               await open();
+              notices?.launched();
               const stop = await root.started?.();
               if (stop && ended()) stop();
               else if (stop) stopStarted = stop;
@@ -346,6 +366,8 @@ export async function presentPackage(
                 windows = null;
                 host = null;
                 requestQuit = null;
+                releaseNotices?.();
+                notices?.dispose();
                 await owner.dispose();
               }
             },

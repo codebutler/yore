@@ -203,7 +203,7 @@ try {
     ev(
       reader,
       `(async()=>{
-    const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
+    const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80,"browser");
     return await new Promise((resolve,reject)=>{
       let text='';const timer=setTimeout(()=>{socket.close();reject(Error('HTTP timeout'))},10000);
       socket.onData=bytes=>text+=new TextDecoder().decode(bytes);

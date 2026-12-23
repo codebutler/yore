@@ -99,9 +99,30 @@ export function createSecretsStore(options: {
   });
   const current = computed(() => found.get().find(({ path }) => path === picked.get()) ?? null);
 
+  let holds = 0;
+  let told = Promise.resolve();
+  const tell = (on: boolean) => {
+    const to = secrets;
+    told = told.then(() => to?.keepPrivate(on));
+    return told;
+  };
+  /** Nobody sees this from another computer until it is let go. */
+  const keepPrivate = async () => {
+    const kept = holds++ ? told : tell(true);
+    let held = true;
+    await kept;
+    return () => {
+      if (!held) return;
+      held = false;
+      if (--holds === 0) void tell(false);
+    };
+  };
+  let showNoMore = () => {};
+
   const hide = () => {
     clearTimeout(hiding);
     shown.set(null);
+    showNoMore();
   };
   /** Says what was done, for as long as it takes effect. */
   const say = (text: string) => {
@@ -213,15 +234,21 @@ export function createSecretsStore(options: {
     /** Whether a password may be shown without asking for the login's. */
     trusted,
     trust,
+    keepPrivate,
     async show() {
       const { path } = chosen();
       const next = await withSecret((secret) => ({
         text: secretText(secret),
         bytes: secret.value.length,
       }));
+      const letGo = await keepPrivate();
       // Another was chosen while it was read.
-      if (current.get()?.path !== path) return;
+      if (current.get()?.path !== path || over.signal.aborted) {
+        letGo();
+        return;
+      }
       hide();
+      showNoMore = letGo;
       shown.set(next);
       hiding = setTimeout(hide, SHOWN_MS);
     },

@@ -514,6 +514,7 @@ export async function stdlibBindings(
       get path() {
         return opts.program?.path?.() ?? "";
       },
+      ...(opts.program?.source ? { source: opts.program.source } : {}),
       // After the host call that asked returns: ending disposes its VM.
       end: () => void setTimeout(() => vmRef?.end?.(), 0),
     }),

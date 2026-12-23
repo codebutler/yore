@@ -24,6 +24,7 @@ import {
   readDesktopEntries,
   startLinuxPrograms,
 } from "./programs.ts";
+import { scopeName } from "../../../sdk/platform/native/linux/scopes.ts";
 
 const folders: string[] = [];
 afterEach(() => {

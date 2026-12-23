@@ -58,6 +58,7 @@ import {
   noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
+import { hearNativeGamepad } from "../../../platform/native/gamepads.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { frameDue } from "./frame-due.ts";
@@ -1394,6 +1395,7 @@ export function createNativeWindowHost(
   /** An app-wide event: a quit, a terminate request to answer, something
    *  to open, a menu bar item chosen. */
   function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
+    if (hearNativeGamepad(event.values)) return;
     switch (event.values[0]) {
       case 1:
         // The quit that follows the last window's close request is that

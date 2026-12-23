@@ -51,7 +51,7 @@ import {
   valueGraph,
 } from "../scriptc/standalone/module-urls.ts";
 import { repository } from "../scriptc/standalone/build.ts";
-import { bundleManifest, shippedProjects } from "../scriptc/standalone/bundle.ts";
+import { bundleManifest, manifestOnLinux, shippedProjects } from "../scriptc/standalone/bundle.ts";
 import { writeHicolorIcon } from "../scriptc/standalone/app-icon.ts";
 import {
   appDesktopFile,
@@ -76,17 +76,16 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   tic80: "its engine draws with WebGL, which a standalone app has none of",
   classicube: "its engine draws with WebGL, which a standalone app has none of",
   tuxracer: "its engine draws with WebGL, which a standalone app has none of",
-  cam: "no camera is read yet",
 };
 
-/** Schemes an app's manifest claims that it cannot open on Linux yet, and why:
- *  the system must not hand it their links. */
+/** Schemes an app's manifest claims that it does not claim on Linux yet, and
+ *  why: the system must not hand it their links. */
 export const NOT_CLAIMED: Readonly<
   Record<string, { readonly schemes: readonly string[]; readonly reason: string }>
 > = {
   surf: {
     schemes: ["http", "https"],
-    reason: "it has no page engine here: a web link is the system's browser's",
+    reason: "its page engine has not run on a GPU yet: a web link is the system's browser's",
   },
 };
 
@@ -116,8 +115,9 @@ export function declarationsOf(id: string): Record<string, unknown> | null {
 }
 
 export function linuxManifest(id: string): LinuxManifest {
-  const manifest = APP_TABLE[id];
-  const { schemes, ...bundled } = bundleManifest(id);
+  const listed = APP_TABLE[id];
+  const manifest = listed && manifestOnLinux(listed);
+  const { schemes, ...bundled } = bundleManifest(id, true);
   const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
   const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
   if (manifest) {
@@ -131,6 +131,7 @@ export function linuxManifest(id: string): LinuxManifest {
       ...(manifest.startMenu === undefined ? {} : { startMenu: manifest.startMenu }),
       ...(manifest.help ? { help: `apps/${id}/help.md` } : {}),
       ...(manifest.packages ? { packages: manifest.packages } : {}),
+      ...(manifest.linux?.insteadOf ? { insteadOf: manifest.linux.insteadOf } : {}),
     };
   }
   const wap = shippedProjects().find(({ file }) =>
@@ -226,8 +227,9 @@ async function buildLinuxApp(id: string, lib: string, sources?: string): Promise
     }
     stageBundleAssets(repository, resources, runTimeModules([...workers.keys()]));
     // A vendored engine goes whole: its own files name each other (a game's
-    // data, a second module), which no reading of the app's code finds.
-    for (const name of existsSync(join(resources, "vendor"))
+    // data, a second module), which no reading of the app's code finds. A program
+    // of the desktop's own runs the system's engine, and names what else it needs.
+    for (const name of !(id in LINUX_PROGRAMS) && existsSync(join(resources, "vendor"))
       ? readdirSync(join(resources, "vendor"))
       : [])
       cpSync(join(repository, "vendor", name), join(resources, "vendor", name), {

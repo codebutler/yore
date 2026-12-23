@@ -39,7 +39,13 @@ import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry
 import type { FileKind } from "../../../sdk/platform/file-openers.ts";
 import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
 import { isNear } from "../../../sdk/platform/native/linux/near-files.ts";
-import { scopeArguments, scopeName, systemdRelease } from "../../../sdk/platform/native/linux/scope.ts";
+import {
+  findExecutable,
+  isRunning,
+  scopeArguments,
+  scopeName,
+  systemdRelease,
+} from "../../../sdk/platform/native/linux/scopes.ts";
 import { askFileAction } from "../../../sdk/system/scripting/internal/app-requests.ts";
 import type { ClientIdentity } from "./clients.ts";
 import { declaredBy } from "./declared.ts";
@@ -188,28 +194,8 @@ export function entryOfWindow(
   return null;
 }
 
-export function findExecutable(name: string, path: string): string | null {
-  // Whether one that is far is there shows when it starts.
-  if (name.includes("/")) return !isNear(name) || existsSync(name) ? name : null;
-  for (const folder of path.split(":")) {
-    const candidate = join(folder || ".", name);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
 /** How long programs have to end when they are told to. */
 const STOP_MS = 3000;
-
-/** Whether process `pid` still runs. */
-export function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** What a terminal program is started in, by what is installed. */
 const TERMINALS: readonly (readonly string[])[] = [
@@ -643,7 +629,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     },
     identify(appId, pid) {
       const entry = entryOfWindow([...entries.values()], appId);
-      if (entry) return { app: programId(entry.id), label: entry.name };
+      if (entry)
+        return {
+          app: programId(entry.id),
+          label: entry.name,
+          ...(entry.extra["X-Yore-Titled"] === "true" ? { title: entry.name } : {}),
+        };
       const own = started.get(pid);
       if (own) return own;
       return { app: appId || "program", label: appId || "Program", unknown: true };

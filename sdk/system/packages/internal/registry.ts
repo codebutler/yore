@@ -1967,7 +1967,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // first publish (the "not yet published" state, same as the atlas overlays).
   // The Machines app offers them from the running VM's "Insert CD" indicator
   // (apps/machines/tools-discs.ts): fetched on first insert via
-  // ensurePackageBlob, then hot-inserted into the guest's optical drive.
+  // ensurePackageFile, then hot-inserted into the guest's optical drive.
   //   - virtio-win: Red Hat's signed VirtIO Windows drivers (qxl / virtio-net /
   //     virtio-blk). The older ARCHIVE line (0.1.173) is mirrored — it still
   //     carries XP/2000-era drivers, matching the TCG-on-wasm guest ceiling.

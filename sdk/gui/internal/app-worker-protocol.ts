@@ -617,6 +617,14 @@ export interface WorkerWebRequestLogSnapshot {
   };
 }
 
+/** What a peer of a room has proven to the page: whose computer it is. */
+export interface WorkerPeerStanding {
+  readonly standing: "waiting" | "proven" | "old" | "failed";
+  readonly key: string | null;
+  /** Which connection it is, or null when there is none to rely on. */
+  readonly link: number | null;
+}
+
 /** Mirrored public user identity for synchronous `currentIdentity()` reads in workers. */
 export interface WorkerPublicIdentity {
   readonly pubkey: string;
@@ -1001,6 +1009,14 @@ export type MainMessage =
       readonly roomId: number;
       readonly event: "join" | "leave";
       readonly peerId: string;
+    }
+  /** What a peer of a worker-proxied YoreNet room has proven to the page now. */
+  | {
+      readonly seq: number;
+      readonly kind: "room-proof";
+      readonly roomId: number;
+      readonly peerId: string;
+      readonly proof: WorkerPeerStanding;
     }
   /** Incoming message on a worker-proxied YoreNet room channel. */
   | {

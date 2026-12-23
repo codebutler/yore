@@ -251,6 +251,7 @@ function sampleMeta(reqId = "req-1"): WirePartialStreamMeta {
   return {
     reqId,
     peerPubkey: "pubkey-abc",
+    proven: true,
     peerScreenName: "Alice",
     sourcePath: "/Shared/track.mp3",
     name: "track.mp3",
@@ -392,6 +393,15 @@ test("all lists valid partials, skips corrupt folders, and remove cleans up idem
 
   const rows = await store.all();
   expect(rows.map((r) => r.reqId).sort()).toEqual(["req-a", "req/b"]);
+  expect(rows.map((r) => r.proven)).toEqual([true, true]);
+  // What an older Wire kept says nothing of a proof: it had none.
+  const oldMeta = `${store.partialDir("req-a")}/meta.json`;
+  const { proven: _, ...old } = sampleMeta("req-a");
+  await mem.vfs.write(oldMeta, {
+    type: "file",
+    body: JSON.stringify({ ...old, receivedBytes: 5, updatedAt: 1 }),
+  });
+  expect(await store.get("req-a")).toMatchObject({ reqId: "req-a", proven: false });
   const beta = rows.find((r) => r.reqId === "req/b");
   expect(await beta?.blob.text()).toBe("beta");
 

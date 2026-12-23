@@ -15,7 +15,7 @@ export const EngineSurfaceTitleEvent = defineValue("EngineSurfaceTitleEvent", {
     source: t.typeParam("T", t.optional(t.handle(classRef("EngineSurface")))),
   },
   fieldDocs: {
-    title: "The page's title changed (Gecko).",
+    title: "The page's title changed (a browser engine).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

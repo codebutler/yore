@@ -141,11 +141,18 @@ test("another certificate or another connection ends a proof at once", async () 
   const { toB } = joinRooms(ada.room, "ada", bob.room, "bob");
   await settled();
   expect(ada.proof.keyOf("bob")).toBe(bob.key);
+  const link = ada.proof.linkOf("bob");
+  expect([typeof link, ada.proof.linkOf("bob"), ada.proof.linkOf("nobody")]).toEqual([
+    "number",
+    link,
+    null,
+  ]);
   const lost: (string | null)[] = [];
   ada.proof.onChange((peerId) => lost.push(ada.proof.keyOf(peerId)));
   const before = toB.remoteDescription;
   void toB.setRemoteDescription({ type: "offer", sdp: sdpWith(randomPrint()) });
   expect(ada.proof.keyOf("bob")).toBeNull();
+  expect(ada.proof.linkOf("bob")).toBeNull();
   expect(ada.proof.keys().size).toBe(0);
   expect(lost).toEqual([null]);
   // For good, also when the first one is named again.
@@ -158,12 +165,15 @@ test("another certificate or another connection ends a proof at once", async () 
   joinRooms(ada.room, "ada", cleo.room, "cleo");
   expect(await ada.proof.whenProven("cleo")).toBe(cleo.key);
   lost.length = 0;
+  const first = ada.proof.linkOf("cleo");
   ada.room.peers.cleo = another;
   expect(ada.proof.keyOf("cleo")).toBeNull();
   expect(ada.proof.keys().size).toBe(0);
   ada.room.join("cleo", another);
   expect(lost).toEqual([null]);
   expect(ada.proof.standing("cleo")).toBe("waiting");
+  const second = ada.proof.linkOf("cleo");
+  expect([typeof second, second === first]).toEqual(["number", false]);
 });
 
 test("the same descriptions again leave a proof as it is", async () => {

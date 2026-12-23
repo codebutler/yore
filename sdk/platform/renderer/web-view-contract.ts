@@ -13,10 +13,11 @@ export type WebViewMessage =
 
 /** What a sandboxed page may do. Every permission is off unless given. */
 export interface WebViewSandbox {
-  /** The page may run scripts. */
+  /** The page may run scripts, in an origin of its own. */
   readonly scripts?: boolean;
-  /** The page keeps its own origin, so it can read its own storage and its
-   *  document can be reached (`postMessage`); off, it is a unique origin. */
+  /** A page that runs no scripts has the desktop's origin, so its links are
+   *  reported (`onLink`). With `scripts` it does nothing: a page that runs
+   *  scripts always has an origin of its own. */
   readonly sameOrigin?: boolean;
   /** The page may submit forms (reported through `onForm`). */
   readonly forms?: boolean;

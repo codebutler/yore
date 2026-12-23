@@ -1,3 +1,4 @@
+import { shownName } from "../../../std/shown-name.ts";
 import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. Key-bearing DNS labels are
@@ -26,7 +27,7 @@ import {
   resolveGatewayCidr6,
   DEFAULT_CONFIG,
 } from "../../vnet/internal/config.ts";
-import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX, WEB_ASSET_ROOT } from "../document.ts";
+import { WEB_ASSET_ROOT } from "../document.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getLocalCaPem, LOCAL_CA_HTTP_PATH } from "../../vnet/internal/proxy/local-ca.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
@@ -45,11 +46,10 @@ import {
   isSameLocalOrigin,
   matchLocalFileHost,
 } from "./local-gateway-host.ts";
+import { answerLocalFile, answerPeerPage, type PeerPages } from "./answers.ts";
 import { askForSite, shownAddress } from "./ask.ts";
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";
-import { signPost } from "../post-signature.ts";
-import { PAGE_FAILED, SITE_OLD, SITE_UNPROVEN, SITE_UNREACHABLE } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** The Host without its port and the dot that may end a full name. */
@@ -160,10 +160,6 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
   return null;
 }
 
-function bodyToPostFields(body: Uint8Array): Record<string, string> {
-  return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
-}
-
 /** Who asks, when it is a page from the user's files and not a site with a key. */
 const FILES = "files";
 
@@ -193,7 +189,7 @@ async function siteName(site: string, from?: string): Promise<string> {
   const start = site.slice(0, 8);
   const server = (await loadNetWeb()).getServers().find(({ pubkey }) => pubkey === site);
   // A name it gave itself: it cannot end the quotation.
-  const name = server?.hostname.replace(/["“”„‟«»〝〞〟＂]/g, "");
+  const name = shownName(server?.hostname.replace(/["“”„‟«»〝〞〟＂]/g, ""));
   return name ? `the site of “${name}” (${start})` : `the site ${start}…`;
 }
 
@@ -327,33 +323,9 @@ async function mayPost(
   return false;
 }
 
-/** What a page that did not come says. The words are ours: the error may be
- *  another computer's. */
-const PAGE_ERRORS: Record<string, { status: number; body: string }> = {
-  ENOENT: { status: 404, body: "This site has no such page." },
-  ETIMEDOUT: { status: 504, body: "The computer this site is on did not answer in time." },
-  EOFFLINE: { status: 503, body: SITE_UNREACHABLE },
-  EOLD: { status: 503, body: SITE_OLD },
-  EUNPROVEN: { status: 503, body: SITE_UNPROVEN },
-  EDISABLED: { status: 503, body: "This site is switched off." },
-  EAUTH: { status: 403, body: "This site did not accept the form's signature." },
-};
-
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
-interface NetWebFacade {
+interface NetWebFacade extends PeerPages {
   ensureNetworkForBrowse(): void | Promise<void>;
-  fetchPage(
-    pubkey: string,
-    path: string,
-    query: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchPost(
-    pubkey: string,
-    path: string,
-    body: Record<string, string>,
-    query?: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
   getServers(): DirectoryServer[];
 }
 
@@ -482,23 +454,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       return;
     }
     if (await handleAppLink(req, FILES, conn.socket.writable)) return;
-    const { serveLocalFileRequest } = await import("./local-gateway.ts");
-    const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
-    const auth = post
-      ? await signPost(
-          (await (await import("../config.ts")).getWebIdentity()).pubkey,
-          req.path,
-          req.query,
-          post,
-        )
-      : undefined;
-    const local = await serveLocalFileRequest({
-      path: req.path,
-      method: req.method,
-      query: req.query,
-      search: req.search,
-      post,
-      auth,
+    const local = await answerLocalFile({
+      ...req,
       host: effectiveHost,
       origin: req.headers.origin,
       referer: req.headers.referer,
@@ -508,7 +465,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       typeof local.body === "string" &&
       local.headers?.["content-type"]?.startsWith("text/html")
     ) {
-      local.body = await webDocumentHost().rewriteLinks(local.body);
+      const body = await webDocumentHost().rewriteLinks(local.body);
+      await writeHttpResponse(conn.socket.writable, { ...local, body });
+      return;
     }
     await writeHttpResponse(conn.socket.writable, local);
     return;
@@ -621,42 +580,17 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     /* best-effort */
   }
 
-  try {
-    const page =
-      req.method === "POST"
-        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body), req.query)
-        : req.method === "HEAD"
-          ? await nw.fetchHead(key, req.path)
-          : await nw.fetchPage(key, req.path, req.query);
-    const html =
-      req.method === "HEAD"
-        ? ""
-        : documentRendererOverride
-          ? documentRendererOverride(page.body ?? "")
-          : await webDocumentHost().prepare(page.body ?? "");
-    await writeHttpResponse(conn.socket.writable, {
-      status: 200,
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy": `${WEB_DOCUMENT_CSP}; sandbox ${WEB_DOCUMENT_SANDBOX}`,
-      },
-      body: html,
-    });
-  } catch (err) {
-    const code = (err as { code?: string } | null | undefined)?.code ?? "";
-    // The reason is for this computer's own side to know.
-    const failed = {
-      status: 500,
-      body: !neighbor && err instanceof Error ? err.message : PAGE_FAILED,
-    };
-    const known = Object.hasOwn(PAGE_ERRORS, code) ? PAGE_ERRORS[code] : undefined;
-    await writeHttpResponse(
-      conn.socket.writable,
-      code === "ERENDER"
-        ? failed
-        : (known ?? { status: 503, body: "This page could not be fetched." }),
-    );
-  }
+  const render = documentRendererOverride;
+  await writeHttpResponse(
+    conn.socket.writable,
+    await answerPeerPage(
+      nw,
+      key,
+      req,
+      (html) => (render ? render(html) : webDocumentHost().prepare(html)),
+      !neighbor,
+    ),
+  );
 }
 
 /**

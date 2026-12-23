@@ -180,6 +180,9 @@ type Vfs = typeof VfsModule;
 
 const vfs = (): Promise<Vfs> => import("../../sdk/system/files.ts");
 
+/** Where the image's bytes are kept. */
+export const installedImagePath = (url: string): string => imagePath(dirFor(url));
+
 function dirFor(url: string): string {
   return `${machinesDir()}/${imageStoreId(url)}`;
 }
@@ -394,7 +397,8 @@ export async function downloadImage(
     }
 
     const fetchPart = async (n: number): Promise<Uint8Array<ArrayBuffer>> => {
-      const r = await fetch(partUrlFor(asset.url, asset.chunkSize, n), {
+      const url = asset.whole ? asset.url : partUrlFor(asset.url, asset.chunkSize, n);
+      const r = await fetch(url, {
         referrerPolicy: "no-referrer",
         signal,
       });

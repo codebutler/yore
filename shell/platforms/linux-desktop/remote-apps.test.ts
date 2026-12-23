@@ -1,15 +1,15 @@
 import { expect, test } from "bun:test";
-import { create } from "../linux-programs/file-picker/index.ts";
-import { askPicker } from "./remote-apps.ts";
+import { create, type PickRequest } from "../linux-programs/file-picker/index.ts";
+import { askHelper } from "./remote-apps.ts";
 
 test("a request closed while the picker starts opens none", async () => {
   const closed = new AbortController();
   let started = () => {};
   let chosen = 0;
-  const answer = askPicker(
+  const answer = askHelper(
     {
       start: () => new Promise((resolve) => (started = resolve)),
-      choose() {
+      ask() {
         chosen++;
         return Promise.resolve(["/a"]);
       },
@@ -28,10 +28,10 @@ test("a cancel that reaches the picker before its request ends that one only", a
   const picker = create();
   const ids: string[] = [];
   const closed = new AbortController();
-  const answer = askPicker(
+  const answer = askHelper(
     {
       start: () => Promise.resolve(),
-      choose(request) {
+      ask(request: PickRequest) {
         ids.push(request.id);
         closed.abort();
         return picker.choose(request);
@@ -46,10 +46,10 @@ test("a cancel that reaches the picker before its request ends that one only", a
   );
   expect(await answer).toBe(null);
   // The program may use the same name again.
-  await askPicker(
+  await askHelper(
     {
       start: () => Promise.resolve(),
-      choose(request) {
+      ask(request: PickRequest) {
         ids.push(request.id);
         return Promise.resolve(null);
       },

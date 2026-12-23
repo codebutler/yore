@@ -78,6 +78,9 @@ export interface Secrets extends SecretStore {
    *  clipboard after `seconds`, unless something else is there by then. False
    *  when nobody sees to that. */
   forgetCopied(seconds: number): Promise<boolean>;
+  /** Whether a secret shows, or is asked for: meanwhile nobody sees it from
+   *  another computer. Answered once that is so. */
+  keepPrivate(on: boolean): Promise<void>;
 }
 
 export interface SecretsHost {

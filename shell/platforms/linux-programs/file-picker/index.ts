@@ -1,14 +1,14 @@
 // The file picker for other programs. It has no window of its own: each
 // request (scripting.ts) is one dialog.
-import { alertDialog, confirmDialog } from "../../../../sdk/system/dialog.ts";
 import {
   openFileDialog,
   openFilesDialog,
   openFolderDialog,
+  type FileFilter,
 } from "../../../../sdk/system/dialog.ts";
-import { saveFileDialog, type FileFilter } from "../../../../sdk/system/dialog.ts";
 import { quitApp } from "../../../../sdk/system/apps.ts";
-import { stat } from "../../../../sdk/system/files.ts";
+import { createRequests } from "../requests.ts";
+import { askWhereToSave } from "../save-as.ts";
 
 export interface PickRequest {
   /** What `cancel` names it by. */
@@ -23,9 +23,7 @@ export interface PickRequest {
 }
 
 export function create() {
-  const open = new Map<string, AbortController>();
-  /** Cancelled before they were asked: the two calls may cross. */
-  const cancelled = new Set<string>();
+  const requests = createRequests();
 
   async function pick(request: PickRequest, signal: AbortSignal): Promise<string[] | null> {
     const { mode, title, okLabel, folder, name, filters } = request;
@@ -40,33 +38,8 @@ export function create() {
     if (mode === "file")
       return one(await openFileDialog({ ...base, ...(filters ? { filters } : {}) }));
     if (mode === "files") return openFilesDialog({ ...base, ...(filters ? { filters } : {}) });
-    let suggested = name;
-    let start = folder;
-    for (;;) {
-      const path = await saveFileDialog({
-        ...base,
-        ...(start ? { folder: start } : {}),
-        ...(suggested ? { name: suggested } : {}),
-      });
-      if (path === null) return null;
-      const there = await stat(path);
-      if (!there) return [path];
-      const slash = path.lastIndexOf("/");
-      start = path.slice(0, slash) || "/";
-      suggested = path.slice(slash + 1);
-      if (there.type === "folder") {
-        await alertDialog(`“${suggested}” is a folder. Pick another name.`, { signal });
-        continue;
-      }
-      // The program that asked writes over it without another word.
-      if (
-        await confirmDialog(`“${suggested}” already exists. Replace it?`, {
-          okLabel: "Replace",
-          signal,
-        })
-      )
-        return [path];
-    }
+    const path = await askWhereToSave({ ...base, ...(name ? { name } : {}) });
+    return one(path);
   }
 
   return {
@@ -75,32 +48,13 @@ export function create() {
       void quitApp("file-picker");
     },
     hide() {},
-    isVisible: () => open.size > 0,
+    isVisible: () => requests.isAsking(),
     onQuit() {
-      for (const each of open.values()) each.abort();
-      open.clear();
+      requests.end();
     },
-    async choose(request: PickRequest): Promise<string[] | null> {
-      if (cancelled.delete(request.id)) return null;
-      const ended = new AbortController();
-      open.get(request.id)?.abort();
-      open.set(request.id, ended);
-      // A withdrawn dialog never answers.
-      const withdrawn = new Promise<null>((resolve) => {
-        ended.signal.addEventListener("abort", () => {
-          resolve(null);
-        });
-      });
-      try {
-        return await Promise.race([pick(request, ended.signal), withdrawn]);
-      } finally {
-        if (open.get(request.id) === ended) open.delete(request.id);
-      }
-    },
-    cancel(id: string) {
-      const asked = open.get(id);
-      if (asked) asked.abort();
-      else cancelled.add(id);
+    choose: (request: PickRequest) => requests.run(request.id, (signal) => pick(request, signal)),
+    cancel: (id: string) => {
+      requests.cancel(id);
     },
   };
 }

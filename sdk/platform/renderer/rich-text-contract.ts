@@ -1,5 +1,4 @@
 import type { RichTextVocabulary } from "./rich-page-vocabulary.ts";
-import type { PdfPageSetup } from "./pdf-image-pages.ts";
 /** One accepted edit in the rich-text history. */
 export interface RichTextHistoryStep {
   /** Stable edit identifier. */
@@ -77,8 +76,11 @@ export interface RichTextHtmlPolicy {
    *  attributes. Runs after `dropTags` and before the attribute scrub, which
    *  is the order Page's sanitizer has always used. */
   dropElement?(tagName: string, attr: (name: string) => string | null): boolean;
-  /** The document's own vocabulary: a paste outside it is normalized into
-   *  it (`rich-paste-normalize.ts`). Absent, a paste is admitted as is. */
+  /** The document's own vocabulary. Everything admitted, by whatever way it
+   *  comes in, is made of it and of the plain elements and measures an older
+   *  document may hold (`rich-text-admission.ts`); a paste is brought into the
+   *  vocabulary itself (`rich-paste-normalize.ts`). Absent, only the rules
+   *  above apply: no editor's policy is without it. */
   readonly vocabulary?: RichTextVocabulary;
 }
 
@@ -347,9 +349,8 @@ export type RichTextAction =
   | { readonly type: "tab"; readonly backward: boolean }
   | { readonly type: "focus" }
   | { readonly type: "read-host-rect" }
-  /** The document as a PDF of page images; `page` is a print's page setup
-   *  (the export's own is US letter, portrait, 36pt margins). */
-  | { readonly type: "export-pdf"; readonly page?: PdfPageSetup };
+  /** The document as a PDF: US letter, portrait, 36pt margins. */
+  | { readonly type: "export-pdf" };
 
 export type RichTextResult =
   | {

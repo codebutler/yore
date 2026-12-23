@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cancelGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
+import { consoleIsOurs } from "../../../sdk/platform/native/linux/console-handover.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import { openLinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { openLinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
@@ -55,6 +56,7 @@ export async function runLinuxDesktopProcess() {
     undefined,
     async (platform, library) => {
       if (!platform.painterWorker) throw new Error("The desktop needs its painter worker");
+      if (!nested) await consoleIsOurs();
       const display = nested ? null : openLinuxDisplay(library);
       const folders = xdgFolders(process.env, homedir());
       const size = windowSize(args);

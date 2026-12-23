@@ -1,19 +1,20 @@
 // Headless mutations for Sync settings, over the public Sync service.
 
 import {
+  answer,
   createShare,
   devices,
   invite,
   joinFromDevice,
   joinShare,
   leaveShare,
+  moveShare,
   setShareOfflineRelay,
   setSharePaused,
   shares,
   type SyncDevice,
   type SyncShare,
 } from "../../sdk/system/sync.ts";
-import { JOINED_SHARE_NAME, newShareRoot } from "../../sdk/system/sync/roots.ts";
 
 export type { SyncDevice, SyncShare };
 
@@ -35,12 +36,6 @@ export async function addShare(name: string, localRoot?: string): Promise<SyncSh
 
 export async function joinWithLink(link: string, localRoot?: string): Promise<SyncShare> {
   return joinShare(link, localRoot ? { localRoot } : {});
-}
-
-/** The folder a share joined by link would get now. */
-export async function folderForJoin(): Promise<string> {
-  const roots = (await shares()).map((share) => share.localRoot);
-  return newShareRoot(JOINED_SHARE_NAME, roots);
 }
 
 export async function syncDeviceFolder(
@@ -73,6 +68,15 @@ export async function removeShare(id: string): Promise<void> {
 
 export async function pauseShare(id: string, paused: boolean): Promise<void> {
   return setSharePaused(id, paused);
+}
+
+/** Says what the user answered to what the share asks. */
+export async function answerShare(share: SyncShare, answerId: string): Promise<void> {
+  if (share.question) await answer(share.id, share.question.id, answerId);
+}
+
+export async function putShareIn(id: string, folder: string): Promise<void> {
+  return moveShare(id, folder);
 }
 
 export async function toggleOfflineRelay(id: string, enabled: boolean): Promise<void> {

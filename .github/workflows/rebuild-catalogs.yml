@@ -40,6 +40,20 @@ on:
     branches:
       - main
       - wrench-integration
+    # What the two catalogs are built from. The job's own commit changes a file
+    # under blog/, so its `if:` below still skips it by message.
+    paths:
+      - "blog/**"
+      - "sdk/**"
+      - "apps/**/*.ts"
+      - "docs/wren/**"
+      - "scripts/build-blog-feed.mjs"
+      - "scripts/build-help-index.mjs"
+      - "scripts/help-reference.ts"
+      - "package.json"
+      - "bun.lock"
+      - "tsconfig.json"
+      - "!**/*.test.ts"
   workflow_dispatch:
 
 permissions:

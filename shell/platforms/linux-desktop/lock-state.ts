@@ -10,6 +10,10 @@ export interface LockState {
   readonly question: { readonly text: string; readonly secret: boolean } | null;
   /** How many characters are typed. */
   readonly typed: number;
+  /** The character the caret is before. */
+  readonly caret: number;
+  /** The characters that are selected, from and to; the same where none is. */
+  readonly selected: readonly [number, number];
   /** What is typed, where it is no secret. */
   readonly answer: string;
   readonly message: string;
@@ -27,6 +31,8 @@ export const LOCK_STATE: LockState = {
   mode: "waiting",
   question: null,
   typed: 0,
+  caret: 0,
+  selected: [0, 0],
   answer: "",
   message: "",
   capsLock: false,

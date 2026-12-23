@@ -12,8 +12,38 @@ use smithay::wayland::input_method::{
     InputMethodHandler, InputMethodKeyboardUserData, InputMethodManagerGlobalData,
     InputMethodManagerState, InputMethodPopupSurfaceUserData, PopupSurface,
 };
+use smithay::wayland::text_input::TextInputSeat;
 
 use super::{Kind, Role, State, surfaces};
+
+/// The most text that is written at once, in bytes: more is left out.
+const LONGEST_TEXT: usize = 16 * 1024;
+/// The most one message holds. Wayland's own limit is 4096, with what is
+/// around the text; past it the program's connection ends.
+const LONGEST_PIECE: usize = 4000;
+
+/// `text` as text fields can be sent it, in as many messages as it takes. A
+/// NUL ends a string of Wayland's, and other control characters are none that
+/// anybody types; a line's end and a tab are.
+fn pieces(text: &str) -> Vec<String> {
+    let mut pieces = vec![String::new()];
+    let mut length = 0;
+    for sign in text.chars() {
+        if sign.is_control() && sign != '\n' && sign != '\t' {
+            continue;
+        }
+        length += sign.len_utf8();
+        if length > LONGEST_TEXT {
+            break;
+        }
+        match pieces.last_mut() {
+            Some(piece) if piece.len() + sign.len_utf8() <= LONGEST_PIECE => piece.push(sign),
+            _ => pieces.push(sign.into()),
+        }
+    }
+    pieces.retain(|piece| !piece.is_empty());
+    pieces
+}
 
 /// Where a list of `size` goes: under `cursor`, or over it where there is no
 /// room under it, and within `room` from left to right.
@@ -38,6 +68,24 @@ impl State {
     /// The surface the text cursor is on.
     fn composing_on(popup: &PopupSurface) -> Option<WlSurface> {
         popup.get_parent().map(|parent| parent.surface.clone())
+    }
+
+    /// Writes `text` in the text field the keyboard is on, as an input method
+    /// does. False when the program has not said that it has one.
+    pub(super) fn write_text(&mut self, text: &str) -> bool {
+        let field = self.seat.text_input();
+        let mut written = false;
+        for piece in pieces(text) {
+            field.with_active_text_input(|field, _| {
+                field.commit_string(Some(piece.clone()));
+                written = true;
+            });
+            if !written {
+                break;
+            }
+            field.done(false);
+        }
+        written
     }
 
     /// Asks for the room the list has.
@@ -114,6 +162,20 @@ delegate_dispatch!(State: [ZwpInputPopupSurfaceV2: InputMethodPopupSurfaceUserDa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_is_sent_in_pieces_that_a_message_holds() {
+        assert_eq!(pieces("a\0b\u{1b}[\u{7f}\u{85}\n\tc\r"), ["ab[\n\tc"]);
+        assert!(pieces("\0\u{1}").is_empty());
+        assert!(pieces("").is_empty());
+        // Whole characters, whatever their length.
+        let sent = pieces(&"\u{1f642}".repeat(1500));
+        assert_eq!(sent.iter().map(String::len).collect::<Vec<_>>(), [4000, 2000]);
+        let sent = pieces(&"\u{20ac}".repeat(100_000));
+        assert!(sent.iter().all(|piece| piece.len() <= LONGEST_PIECE));
+        let whole: usize = sent.iter().map(String::len).sum();
+        assert!(whole <= LONGEST_TEXT && whole > LONGEST_TEXT - 3);
+    }
 
     #[test]
     fn candidates_go_under_the_cursor_and_over_it_at_the_bottom() {

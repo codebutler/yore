@@ -74,12 +74,12 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
       },
       Join: (fire) => {
         o.onJoin((p0) => {
-          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName } });
+          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName, unproven: p0.unproven } });
         });
       },
       Leave: (fire) => {
         o.onLeave((p0) => {
-          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName } });
+          fire({ e: { pubkey: p0.pubkey, screenName: p0.screenName, unproven: p0.unproven } });
         });
       },
       MembersChange: (fire) => {

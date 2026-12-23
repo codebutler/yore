@@ -9,7 +9,13 @@ export interface SystemVolume {
   readonly muted: boolean;
 }
 
-/** Something sound comes out of. */
+/** How loud one of the sound's parts is. */
+export interface SoundLevel extends SystemVolume {
+  /** -1 (left only) to 1 (right only); null where it is not in stereo. */
+  readonly balance: number | null;
+}
+
+/** Something sound comes out of, or goes into. */
 export interface SoundDevice {
   /** The system's name for it, the same each time it is there. */
   readonly id: string;
@@ -20,10 +26,28 @@ export interface SoundDevice {
   readonly bluetooth: string | null;
   /** Whether it is the one in use. */
   readonly chosen: boolean;
+  readonly level: SoundLevel;
+}
+
+/** A program that plays something now. */
+export interface SoundProgram {
+  readonly id: string;
+  readonly label: string;
+  /** What it plays, in its own words; "" where it does not say. */
+  readonly plays: string;
+  readonly level: SoundLevel;
 }
 
 export interface SoundDevices {
   readonly outputs: readonly SoundDevice[];
+  readonly inputs: readonly SoundDevice[];
+  readonly programs: readonly SoundProgram[];
+}
+
+/** One of `SoundDevices`. */
+export interface SoundPart {
+  readonly kind: "output" | "input" | "program";
+  readonly id: string;
 }
 
 export interface SystemSoundHost {
@@ -39,6 +63,13 @@ export interface SystemSoundHost {
   subscribeDevices(listener: () => void): () => void;
   /** Plays everything through the output `id` from now on. */
   chooseOutput(id: string): Promise<void>;
+  /** Hears everything through the input `id` from now on. */
+  chooseInput(id: string): Promise<void>;
+  /** Makes one part louder, quieter or silent, while something subscribes to
+   *  the devices. */
+  setLevel(part: SoundPart, change: Partial<SoundLevel>): void;
+  /** Plays a note at the left of the output `id`, then one at its right. */
+  playTest(id: string): Promise<void>;
 }
 
 let current: SystemSoundHost | null = null;

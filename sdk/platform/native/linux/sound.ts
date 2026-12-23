@@ -1,26 +1,22 @@
-// The computer's sound, kept by PipeWire: its volume, read and set with
-// WirePlumber's `wpctl`; what it plays through, read and chosen with `pactl`;
-// and every change of either, which `pactl subscribe` says.
+// The computer's sound, kept by PipeWire: its volume, what it plays through and
+// hears, and the programs that play, all read and changed with `pactl`, whose
+// `subscribe` says every change of them. (WirePlumber's `wpctl` knows only one
+// volume for all of a device's channels: setting it loses the balance.)
 import { execFile, spawn } from "node:child_process";
 import { isRecord } from "../../../std/record.ts";
 import type {
   SoundDevice,
   SoundDevices,
+  SoundLevel,
+  SoundPart,
+  SoundProgram,
   SystemSoundHost,
   SystemVolume,
 } from "../../system-sound.ts";
+import { testSound, TEST_RATE } from "./test-sound.ts";
 
-const SINK = "@DEFAULT_AUDIO_SINK@";
-
-/** `wpctl get-volume`'s answer: `Volume: 0.40 [MUTED]`. */
-export function parseVolume(answer: string): SystemVolume | null {
-  const volume = Number(/^Volume: ([\d.]+)/.exec(answer)?.[1] ?? NaN);
-  if (!Number.isFinite(volume)) return null;
-  // Above 1 is louder than the hardware's own scale; Yore's stops there.
-  return { volume: Math.min(1, volume), muted: answer.includes("[MUTED]") };
-}
-
-const records = (value: unknown): readonly Record<string, unknown>[] =>
+type Row = Record<string, unknown>;
+const records = (value: unknown): readonly Row[] =>
   Array.isArray(value) ? value.filter(isRecord) : [];
 const word = (value: unknown) => (typeof value === "string" ? value : "");
 const parsed = (json: string): unknown => {
@@ -30,23 +26,61 @@ const parsed = (json: string): unknown => {
     return null;
   }
 };
+const properties = (of: Row): Row => (isRecord(of["properties"]) ? of["properties"] : {});
 
 /** What stands in for an output where there is none. */
 const NOTHING = "auto_null";
+/** `pactl`'s full volume. */
+const FULL = 65536;
 
-/** The outputs `pactl` lists, `info` saying which is in use. One with nothing
- *  plugged into it (a screen's, the headphones' socket) is none. */
-export function parseOutputs(sinks: string, info: string): readonly SoundDevice[] {
-  const about = parsed(info);
-  const chosen = isRecord(about) ? word(about["default_sink_name"]) : "";
-  return records(parsed(sinks)).flatMap((sink) => {
+const channels = (of: Row): readonly string[] =>
+  isRecord(of["volume"]) ? Object.keys(of["volume"]) : [];
+const isLeft = (channel: string) => channel.includes("left");
+const isRight = (channel: string) => channel.includes("right");
+
+/** How loud a sink, a source or a stream is. */
+export function readLevel(of: Row): SoundLevel {
+  const names = channels(of);
+  const volumes = isRecord(of["volume"]) ? Object.values(of["volume"]) : [];
+  const loudest = Math.max(
+    0,
+    ...volumes.map((each) => (isRecord(each) ? Number(each["value"]) || 0 : 0)),
+  );
+  const balance = Number(of["balance"]) || 0;
+  return {
+    // Above 1 is louder than the hardware's own scale; Yore's stops there.
+    volume: Math.min(1, Math.round((loudest / FULL) * 1000) / 1000),
+    muted: of["mute"] === true,
+    balance: names.some(isLeft) && names.some(isRight) ? Math.min(1, Math.max(-1, balance)) : null,
+  };
+}
+
+/** What each channel is set to for `level`. */
+export function channelVolumes(names: readonly string[], level: SoundLevel): readonly string[] {
+  const { volume, balance } = level;
+  const shift = balance ?? 0;
+  return names.map((name) => {
+    const side = isLeft(name) ? Math.min(1, 1 - shift) : isRight(name) ? Math.min(1, 1 + shift) : 1;
+    return String(Math.round(volume * side * FULL));
+  });
+}
+
+/** The sinks or the sources `pactl` lists. One with nothing plugged into it (a
+ *  screen's, the headphones' socket) is none, and neither is what only hears
+ *  an output. */
+export function parseDevices(
+  json: string,
+  chosen: string,
+  own: { readonly speakers: string; readonly headphones: string },
+): readonly SoundDevice[] {
+  return records(parsed(json)).flatMap((sink) => {
     const id = word(sink["name"]);
-    if (!id || id === NOTHING) return [];
+    const about = properties(sink);
+    if (!id || id === NOTHING || about["device.class"] === "monitor") return [];
     const ports = records(sink["ports"]);
     const away =
       ports.length > 0 && ports.every((each) => each["availability"] === "not available");
     if (away && id !== chosen) return [];
-    const about = isRecord(sink["properties"]) ? sink["properties"] : {};
     const port = word(ports.find((each) => each["name"] === sink["active_port"])?.["type"]);
     const form = word(about["device.form_factor"]);
     const bluetooth = word(about["api.bluez5.address"]) || null;
@@ -61,25 +95,56 @@ export function parseOutputs(sinks: string, info: string): readonly SoundDevice[
     const builtIn = !bluetooth && form === "internal" && kind !== "screen";
     const label =
       builtIn && kind === "speakers"
-        ? "Built-in speakers"
+        ? own.speakers
         : builtIn && kind === "headphones"
-          ? "Headphones"
+          ? own.headphones
           : word(sink["description"]) || id;
-    return [{ id, label, kind, builtIn, bluetooth, chosen: id === chosen }];
+    return [{ id, label, kind, builtIn, bluetooth, chosen: id === chosen, level: readLevel(sink) }];
   });
 }
 
-type Run = (command: "wpctl" | "pactl", args: readonly string[]) => Promise<string | null>;
+/** The programs that play something, from `pactl`'s streams. */
+export function parsePrograms(json: string): readonly SoundProgram[] {
+  return records(parsed(json)).flatMap((stream) => {
+    const about = properties(stream);
+    const media = word(about["media.name"]);
+    const label =
+      word(about["application.name"]) || word(about["application.process.binary"]) || media;
+    if (!label || typeof stream["index"] !== "number") return [];
+    return [
+      {
+        id: String(stream["index"]),
+        label,
+        plays: media === label ? "" : media,
+        level: readLevel(stream),
+      },
+    ];
+  });
+}
+
+const OUTPUTS = { speakers: "Built-in speakers", headphones: "Headphones" };
+const INPUTS = { speakers: "Built-in microphone", headphones: "Headset microphone" };
+
+type Run = (args: readonly string[], input?: Uint8Array) => Promise<string | null>;
 
 /** `pactl` says what happened in the user's language otherwise. */
 const plain = () => ({ ...process.env, LC_ALL: "C.UTF-8" });
 
 /** What the command answers; null when it did not in time. */
-const runCommand: Run = (command, args) =>
+const runCommand: Run = (args, input) =>
   new Promise((resolve) => {
-    execFile(command, args, { timeout: 5000, env: plain() }, (error, answer) => {
-      resolve(error?.killed ? null : answer);
-    });
+    const child = execFile(
+      input ? "pacat" : "pactl",
+      args,
+      { timeout: 5000, env: plain(), maxBuffer: 1 << 24 },
+      (error, answer) => {
+        resolve(error?.killed ? null : answer);
+      },
+    );
+    if (!input) return;
+    // It may end before it has read all of it.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input);
   });
 
 /** How long after it ended `pactl subscribe` is started again. */
@@ -131,6 +196,13 @@ const ASKS = 8;
 /** What changes in one go (a headset that arrives) is read together. */
 const SETTLE_MS = 100;
 
+/** The kinds of parts, and `pactl`'s words for each. */
+const PARTS = {
+  output: { list: "sinks", name: "sink" },
+  input: { list: "sources", name: "source" },
+  program: { list: "sink-inputs", name: "sink-input" },
+} as const;
+
 /** Asks for the volume the first time it is read: until the answer comes
  *  there is none, and then the listeners hear it. An app that starts with the
  *  session is there before the sound is, so it asks again. `follow` hears
@@ -145,48 +217,24 @@ export function openLinuxSound(options: {
 }): SystemSoundHost & { dispose(): void } {
   const { run = runCommand, changes = followChanges, retryMs = 500 } = options;
   const listeners = new Set<() => void>();
+  const deviceListeners = new Set<() => void>();
   let again: ReturnType<typeof setTimeout> | null = null;
   let asks = 0;
   let disposed = false;
   let now: SystemVolume | null = null;
   let asked = false;
-  const refresh = async () => {
-    const answer = await run("wpctl", ["get-volume", SINK]);
-    if (disposed) return;
-    const next = answer === null ? now : parseVolume(answer);
-    if (again) clearTimeout(again);
-    again = null;
-    if (next && answer !== null) asks = 0;
-    else if (asks < ASKS) {
-      again = setTimeout(() => void refresh(), retryMs * 2 ** asks++);
-      again.unref();
-    }
-    if (next?.volume === now?.volume && next?.muted === now?.muted) return;
-    now = next;
-    for (const listener of listeners) listener();
-  };
-  // A drag sets the volume many times a second: only the newest is sent.
-  let wanted: string[] | null = null;
-  let sending = false;
-  const send = async (args: string[]) => {
-    wanted = args;
-    if (sending) return;
-    sending = true;
-    while (wanted) {
-      const next = wanted;
-      wanted = null;
-      await run("wpctl", next);
-    }
-    sending = false;
-  };
-
-  const deviceListeners = new Set<() => void>();
   let devices: SoundDevices | null = null;
+  /** Each part's channels, by `keyOf`. */
+  /** The output the volume is that of. */
+  let main: { readonly id: string; readonly balance: number | null } | null = null;
+  let known: ReadonlyMap<string, readonly string[]> = new Map();
+  const keyOf = (part: SoundPart) => `${part.kind} ${part.id}`;
+
   let reading: Promise<void> | null = null;
   let stale = false;
   let settling: ReturnType<typeof setTimeout> | null = null;
-  /** Resolves once they are as they were when it was called, or later. */
-  const readDevices = () => {
+  /** Resolves once all is as it was when it was called, or later. */
+  const refresh = () => {
     stale = true;
     return (reading ??= readUntilFresh().finally(() => {
       reading = null;
@@ -195,17 +243,140 @@ export function openLinuxSound(options: {
   const readUntilFresh = async () => {
     while (stale && !disposed) {
       stale = false;
-      const [sinks, info] = await Promise.all([
-        run("pactl", ["--format=json", "list", "sinks"]),
-        run("pactl", ["--format=json", "info"]),
+      const all = deviceListeners.size > 0;
+      const list = (of: string) => run(["--format=json", "list", of]);
+      const [info, sinks, sources, streams] = await Promise.all([
+        run(["--format=json", "info"]),
+        list("sinks"),
+        all ? list("sources") : "",
+        all ? list("sink-inputs") : "",
       ]);
+      // What is being set now is newer than the answer; it is read after.
+      if (sending.size > 0) {
+        stale = true;
+        await Promise.all([...sending.values()].map((each) => each.done));
+        continue;
+      }
       // Too slow to answer is no news.
-      if (sinks === null || info === null) continue;
-      const next = info ? { outputs: parseOutputs(sinks, info) } : null;
-      if (JSON.stringify(next) === JSON.stringify(devices)) continue;
-      devices = next;
-      for (const listener of deviceListeners) listener();
+      if (info === null || sinks === null || sources === null || streams === null) {
+        if (!now) askAgain();
+        continue;
+      }
+      take(info, sinks, sources, streams, all);
     }
+  };
+  const askAgain = () => {
+    if (asks >= ASKS || again || disposed) return;
+    again = setTimeout(
+      () => {
+        again = null;
+        void refresh();
+      },
+      retryMs * 2 ** asks++,
+    );
+    again.unref();
+  };
+  const take = (
+    info: string,
+    sinks: string,
+    sources: string,
+    streams: string,
+    all: boolean,
+  ): void => {
+    const about = parsed(info);
+    const server = isRecord(about) ? about : null;
+    const outputs = parseDevices(sinks, word(server?.["default_sink_name"]), OUTPUTS);
+    const kinds = { output: sinks, input: sources, program: streams };
+    known = new Map(
+      (["output", "input", "program"] as const).flatMap((kind) =>
+        records(parsed(kinds[kind])).map((each) => {
+          const id = kind === "program" ? String(each["index"]) : word(each["name"]);
+          return [keyOf({ kind, id }), channels(each)] as const;
+        }),
+      ),
+    );
+    const chosen = outputs.find((each) => each.chosen);
+    main = chosen ? { id: chosen.id, balance: chosen.level.balance } : null;
+    volumeIs(chosen ? { volume: chosen.level.volume, muted: chosen.level.muted } : null);
+    if (chosen) asks = 0;
+    else askAgain();
+    if (!all) return;
+    devicesAre(
+      server && {
+        outputs,
+        inputs: parseDevices(sources, word(server["default_source_name"]), INPUTS),
+        programs: parsePrograms(streams),
+      },
+    );
+  };
+  const volumeIs = (next: SystemVolume | null) => {
+    if (next?.volume === now?.volume && next?.muted === now?.muted) return;
+    now = next;
+    for (const listener of listeners) listener();
+  };
+  const devicesAre = (next: SoundDevices | null) => {
+    if (JSON.stringify(next) === JSON.stringify(devices)) return;
+    devices = next;
+    for (const listener of deviceListeners) listener();
+  };
+
+  // A drag sets a level many times a second: only the newest is sent.
+  const sending = new Map<string, { next: string[] | null; done: Promise<void> }>();
+  const send = (what: string, args: string[]) => {
+    const running = sending.get(what);
+    if (running) {
+      running.next = args;
+      return;
+    }
+    const begun: { next: string[] | null; done: Promise<void> } = {
+      next: args,
+      done: Promise.resolve(),
+    };
+    sending.set(what, begun);
+    begun.done = (async () => {
+      while (begun.next) {
+        const next = begun.next;
+        begun.next = null;
+        await run(next);
+      }
+      sending.delete(what);
+    })();
+  };
+  const setVolume = (part: SoundPart, level: SoundLevel) => {
+    const { name } = PARTS[part.kind];
+    const each = channelVolumes(known.get(keyOf(part)) ?? [], level);
+    send(`${keyOf(part)} volume`, [
+      `set-${name}-volume`,
+      part.id,
+      ...(each.length ? each : [String(Math.round(level.volume * FULL))]),
+    ]);
+  };
+  const setMute = (part: SoundPart, muted: boolean) => {
+    // Apart from the volume: a drag that comes off mute sets both.
+    send(`${keyOf(part)} mute`, [`set-${PARTS[part.kind].name}-mute`, part.id, muted ? "1" : "0"]);
+  };
+  const setLevel = (part: SoundPart, change: Partial<SoundLevel>) => {
+    if (!devices) return;
+    const changed = <Each extends SoundDevice | SoundProgram>(all: readonly Each[]) =>
+      all.map((each) => {
+        if (each.id !== part.id) return each;
+        const level = { ...each.level, ...change };
+        if (change.volume !== undefined || change.balance !== undefined) setVolume(part, level);
+        if (change.muted !== undefined) setMute(part, change.muted);
+        return { ...each, level };
+      });
+    const { outputs, inputs, programs } = devices;
+    const next = {
+      outputs: part.kind === "output" ? changed(outputs) : outputs,
+      inputs: part.kind === "input" ? changed(inputs) : inputs,
+      programs: part.kind === "program" ? changed(programs) : programs,
+    };
+    const chosen = next.outputs.find((each) => each.chosen);
+    if (chosen) {
+      main = { id: chosen.id, balance: chosen.level.balance };
+      volumeIs({ volume: chosen.level.volume, muted: chosen.level.muted });
+    }
+    devicesAre(next);
   };
 
   let unfollow: (() => void) | null = null;
@@ -218,16 +389,34 @@ export function openLinuxSound(options: {
     }
     unfollow ??= changes((line) => {
       if (disposed) return;
-      if (options.follow && !sending && /'change' on (sink|server)/.test(line)) void refresh();
-      if (deviceListeners.size > 0 && /' on (sink|card|server)\b(?!-)/.test(line))
-        settling ??= setTimeout(() => {
-          settling = null;
-          void readDevices();
-        }, SETTLE_MS);
+      const heard =
+        deviceListeners.size > 0
+          ? /' on (sink|sink-input|source|card|server)\b(?!-)/
+          : /' on (sink|card|server)\b(?!-)/;
+      if (!heard.test(line)) return;
+      settling ??= setTimeout(() => {
+        settling = null;
+        void refresh();
+      }, SETTLE_MS);
     });
   };
   follow();
 
+  const choose = async (kind: "output" | "input", id: string) => {
+    await run([`set-default-${PARTS[kind].name}`, id]);
+    // The sound server says so a moment after it was told.
+    for (let tries = 0; tries < 10; tries++) {
+      await refresh();
+      const all = kind === "output" ? devices?.outputs : devices?.inputs;
+      const wanted = all?.find((each) => each.id === id);
+      if (all && !wanted) throw new Error("It is no longer there.");
+      if (!wanted || wanted.chosen) return;
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    }
+    throw new Error(kind === "output" ? "The sound does not go there." : "It is not listened to.");
+  };
+
+  const mainPart = (): SoundPart => ({ kind: "output", id: main?.id ?? "@DEFAULT_SINK@" });
   return {
     read() {
       if (!asked) void refresh();
@@ -236,12 +425,11 @@ export function openLinuxSound(options: {
     },
     set(volume) {
       now = { volume, muted: now?.muted ?? false };
-      void send(["set-volume", SINK, volume.toFixed(3)]);
+      setVolume(mainPart(), { ...now, balance: main?.balance ?? null });
     },
     setMuted(muted) {
       now = { volume: now?.volume ?? 1, muted };
-      // Not `send`: a drag that comes off mute sets both, and must not lose one.
-      void run("wpctl", ["set-mute", SINK, muted ? "1" : "0"]);
+      setMute(mainPart(), muted);
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -253,23 +441,29 @@ export function openLinuxSound(options: {
     subscribeDevices(listener) {
       deviceListeners.add(listener);
       follow();
-      if (deviceListeners.size === 1) void readDevices();
+      if (deviceListeners.size === 1) void refresh();
       return () => {
         deviceListeners.delete(listener);
         follow();
       };
     },
-    async chooseOutput(id) {
-      await run("pactl", ["set-default-sink", id]);
-      // The sound server says so a moment after it was told.
-      for (let tries = 0; tries < 10; tries++) {
-        await readDevices();
-        const wanted = devices?.outputs.find((each) => each.id === id);
-        if (devices && !wanted) throw new Error("It is no longer there.");
-        if (!wanted || wanted.chosen) return;
-        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-      }
-      throw new Error("The sound does not go there.");
+    chooseOutput: (id) => choose("output", id),
+    chooseInput: (id) => choose("input", id),
+    setLevel,
+    async playTest(id) {
+      await run(
+        [
+          "--playback",
+          "--client-name=Yore",
+          "--stream-name=Test sound",
+          `--device=${id}`,
+          "--raw",
+          "--format=s16le",
+          `--rate=${String(TEST_RATE)}`,
+          "--channels=2",
+        ],
+        testSound(),
+      );
     },
     dispose() {
       disposed = true;

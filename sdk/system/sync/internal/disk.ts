@@ -61,7 +61,7 @@ export async function spelledHere(
       const plain = name.normalize("NFC");
       const exact = listed.some((each) => String(each.name).normalize("NFC") === plain);
       if (!exact && entry.id !== undefined)
-        own = String(listed.find((each) => each.id === entry.id)?.name ?? name);
+        own = listed.find((each) => each.id === entry.id)?.name ?? name;
     }
     here.push(own);
     dir += `/${own}`;

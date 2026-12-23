@@ -123,14 +123,15 @@ export async function serveSecretPrompter(
       stop(caller, true);
     }, idleMs);
     tell(caller, "PromptReady", "sa{sv}s", [reply, changed, exchange]).catch((error: unknown) => {
-      if (caller.ended.signal.aborted) return;
+      if (over(caller)) return;
       console.warn("[keyring] the program that asked did not take the answer:", String(error));
       stop(caller, false);
     });
   };
+  const over = (caller: Caller): boolean => caller.ended.signal.aborted;
   const keyOf = (sender: string, path: string) => `${sender} ${path}`;
   const stop = (caller: Caller, say: boolean) => {
-    if (caller.ended.signal.aborted) return;
+    if (over(caller)) return;
     clearTimeout(caller.idle);
     callers.delete(keyOf(caller.sender, caller.path));
     caller.ended.abort();
@@ -158,14 +159,14 @@ export async function serveSecretPrompter(
       },
       caller.ended.signal,
     );
-    if (caller.ended.signal.aborted) return;
+    if (over(caller)) return;
     // The user answered whom the dialog named. A process number can pass from
     // one program to another, so the answer goes to nobody who is not it now.
     if (answer && asker.keyring) {
       const now = await options.identify(caller.sender);
       if (!now.keyring || now.process !== asker.process)
         throw new Error("it was not the keyring any more that asked");
-      if (caller.ended.signal.aborted) return;
+      if (over(caller)) return;
     }
     const changed = new Map<DBusValue, DBusValue>();
     if (answer && choice) {
@@ -212,7 +213,7 @@ export async function serveSecretPrompter(
         };
         callers.set(key, caller);
         void options.turns().then((done) => {
-          if (caller.ended.signal.aborted) {
+          if (over(caller)) {
             done();
             return;
           }
@@ -243,7 +244,7 @@ export async function serveSecretPrompter(
         caller.asking = true;
         clearTimeout(caller.idle);
         perform(caller, kind, theirs.publicKey).catch((error: unknown) => {
-          if (caller.ended.signal.aborted) return;
+          if (over(caller)) return;
           console.error("[keyring] the question got no answer:", String(error));
           stop(caller, true);
         });
@@ -265,13 +266,13 @@ export async function serveSecretPrompter(
       { sender: BUS, interface: BUS, member: "NameOwnerChanged" },
       ({ body: [name, , owner] = [] }) => {
         if (owner !== "") return;
-        for (const caller of [...callers.values()]) if (caller.sender === name) stop(caller, false);
+        for (const caller of callers.values()) if (caller.sender === name) stop(caller, false);
       },
     ),
   ];
   const end = () => {
     for (const each of stops) each();
-    for (const caller of [...callers.values()]) stop(caller, true);
+    for (const caller of callers.values()) stop(caller, true);
   };
   if (!(await bus.own(PROMPTER))) {
     end();

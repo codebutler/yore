@@ -24,14 +24,14 @@ interface Held {
 function keeper() {
   const sessions = new Map<string, Uint8Array>();
   const items = new Map<string, Held>();
-  const subscriptions = new Set<{ match: DBusMatch; listener(message: DBusMessage): void }>();
+  const subscriptions = new Set<{ match: DBusMatch; listener: (message: DBusMessage) => void }>();
   let locked = false;
   let made = 0;
   let opened = 0;
   const prompts = new Map<string, () => DBusValue>();
   const calls: string[] = [];
   const signal = (path: string, iface: string, member: string, body: readonly DBusValue[]) => {
-    for (const { match, listener } of [...subscriptions])
+    for (const { match, listener } of subscriptions)
       if (
         match.interface === iface &&
         (match.path ?? path) === path &&
@@ -250,7 +250,7 @@ test("a keeper that starts again is a new one", async () => {
   const unlocking = secrets.unlock([LOGIN]);
   await Bun.sleep(5);
   it.leave();
-  await expect(unlocking).rejects.toThrow("The keyring was closed");
+  expect(await unlocking.then(() => "", String)).toContain("The keyring was closed");
   await secrets.read(item);
   expect(it.opened()).toBe(3);
   await Bun.sleep(120);

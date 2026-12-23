@@ -13,13 +13,15 @@ import { createTurns } from "./turns.ts";
 
 const settle = () => Bun.sleep(1);
 
+const text = (value: DBusValue | undefined) => (typeof value === "string" ? value : "");
+
 /** The desktop's side, a bus, and the programs that ask over it. */
 async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
   let served: readonly DBusInterface[] = [];
   let gone: (message: DBusMessage) => void = () => {};
   const heard = new Map<string, (member: string, body: readonly DBusValue[]) => void>();
   const bus = {
-    call({ destination = "", path, member, body = [] }: DBusCall) {
+    call({ destination, path, member, body = [] }: DBusCall) {
       const callback = heard.get(`${destination} ${path}`);
       if (!callback) return Promise.reject(new Error("nobody there"));
       callback(member, body);
@@ -69,17 +71,17 @@ async function prompter(options: { idleMs?: number; owned?: boolean } = {}) {
         said.push(member);
         return;
       }
-      const theirs = readExchange(String(exchange));
+      const theirs = readExchange(text(exchange));
       if (!theirs) throw new Error("no exchange");
       if (changed instanceof Map && changed.size) changes.push(changed);
       const password =
         theirs.sealed &&
         new TextDecoder().decode(unseal(agreement.agree(theirs.publicKey), theirs.sealed));
-      said.push(password === undefined ? `ready ${String(reply)}` : `${String(reply)} ${password}`);
+      said.push(password === undefined ? `ready ${text(reply)}` : `${text(reply)} ${password}`);
     });
     const call = (member: string, args: readonly DBusValue[], from = sender) => {
       try {
-        served[0]?.methods?.[member]?.call([path, ...args], { sender: from } as DBusMessage);
+        void served[0]?.methods?.[member]?.call([path, ...args], { sender: from } as DBusMessage);
         return "ok";
       } catch (error) {
         return (error as { code?: string }).code?.split(".").at(-1) ?? String(error);
@@ -146,22 +148,21 @@ test("a wrong password is asked for again, with what the program says of it", as
   expect(keyring.said.at(-1)).toBe("yes rîght ✓");
   expect(keyring.stop()).toBe("ok");
   expect(keyring.said.at(-1)).toBe("PromptDone");
-  expect(it.questions).toEqual([
-    {
-      kind: "password",
-      title: "Unlock Keyring",
-      message: "Authentication required",
-      description: "",
-      warning: "",
-      choosing: false,
-      choice: "",
-      chosen: false,
-      continueLabel: "Unlock",
-      cancelLabel: "Cancel",
-      asker: { keyring: true, program: "/usr/lib/keeper", process: "7@1" },
-    },
-    expect.objectContaining({ title: "Unlock Keyring", warning: "It was not right" }),
-  ]);
+  expect(it.questions).toHaveLength(2);
+  expect(it.questions[0]).toEqual({
+    kind: "password",
+    title: "Unlock Keyring",
+    message: "Authentication required",
+    description: "",
+    warning: "",
+    choosing: false,
+    choice: "",
+    chosen: false,
+    continueLabel: "Unlock",
+    cancelLabel: "Cancel",
+    asker: { keyring: true, program: "/usr/lib/keeper", process: "7@1" },
+  });
+  expect(it.questions[1]).toMatchObject({ title: "Unlock Keyring", warning: "It was not right" });
 });
 
 test("no says nothing of a password, and a confirmation neither", async () => {
@@ -299,7 +300,8 @@ test("what makes no sense is refused, and leaves the turn as it was", async () =
 });
 
 test("another desktop's prompter is left its name", async () => {
-  await expect(prompter({ owned: false })).rejects.toThrow("Another program answers");
+  const refused = await prompter({ owned: false }).then(() => "", String);
+  expect(refused).toContain("Another program answers");
 });
 
 test("the desktop ending ends its questions", async () => {

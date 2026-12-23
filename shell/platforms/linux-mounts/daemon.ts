@@ -256,7 +256,11 @@ export async function runMounts(options: {
       } catch (error) {
         // Nobody can read it. It is begun anew, and this one kept beside it.
         console.warn(`[yore-mounts] ${file} is damaged:`, String(error));
-        renameSync(file, `${file}.damaged`);
+        try {
+          renameSync(file, `${file}.damaged`);
+        } catch (moving) {
+          console.warn(`[yore-mounts] ${file} stays where it is:`, String(moving));
+        }
         return [];
       }
     },

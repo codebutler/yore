@@ -130,7 +130,7 @@ test("the visitor signs a form of a Yore page, never one from the Internet", asy
   const other = `Origin: http://${site("other", "3".repeat(64))}\r\n`;
   expect(await request("POST", "/book", other, "name=me")).toContain("thanks");
   const sent = [
-    "The site 33333333… wants to send a form to the site of “friend” (ffeeddcc).\n\nIt will be signed as you.",
+    "The site 33333333… wants to send a form to the site of “friend” (ffeeddcc), to this address:\n\n/book\n\nIt will be signed as you.",
     `post ${NEIGHBOR} /book {"name":"me"}`,
   ];
   expect(asked).toEqual(sent);

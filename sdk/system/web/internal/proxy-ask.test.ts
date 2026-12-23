@@ -30,12 +30,13 @@ const host = (key: string, name = "x") => {
 /** What the engine sends with an address the tab goes to. */
 const GOING = "Upgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n";
 
-let questions: { message: string; buttons: readonly string[] }[] = [];
+let questions: { message: string; buttons: readonly string[]; agree?: readonly string[] }[] = [];
 let opened: string[] = [];
 let posted: string[] = [];
 /** The button the user presses; null: Escape. */
 let press: (buttons: readonly string[]) => Promise<string | null>;
 let clock = 0;
+let aliceIs = "";
 let pageError: Error | null = null;
 const restore: (() => void)[] = [];
 
@@ -48,6 +49,7 @@ beforeEach(() => {
   posted = [];
   press = yes;
   clock = 1_000_000;
+  aliceIs = "Alice's PC";
   pageError = null;
   rebuildProxyTable({
     server: {
@@ -70,13 +72,13 @@ beforeEach(() => {
     },
     fetchHead: () => Promise.resolve({ body: "" }),
     getServers: () => [
-      { hostname: "Alice's PC", pubkey: ALICE },
+      { hostname: aliceIs, pubkey: ALICE },
       { hostname: "", pubkey: BOB },
     ],
   });
   const question = spyOn(dialog, "messageDialog").mockImplementation((message, options) => {
     const buttons = options?.buttons ?? [];
-    questions.push({ message, buttons });
+    questions.push({ message, buttons, agree: options?.agree });
     return press(buttons);
   });
   const now = spyOn(time, "now").mockImplementation(() => clock);
@@ -126,7 +128,8 @@ async function request(line: string, at: string, more: string, body = ""): Promi
 const open = (target: string, key = ALICE, more = `Referer: http://${host(key)}/a\r\n${GOING}`) =>
   request(`GET /.yore/open/${encodeURIComponent(target)}`, host(key), more);
 /** A form to `key`'s site. */
-const post = (key: string, more: string) => request("POST /book", host(key), more, "name=me");
+const post = (key: string, more: string, to = "/book") =>
+  request(`POST ${to}`, host(key), more, "name=me");
 const origin = (key: string) => `Origin: http://${host(key)}\r\n`;
 
 test("an app link opens after a question that names the site, the app and the address", async () => {
@@ -136,6 +139,7 @@ test("an app link opens after a question that names the site, the app and the ad
       message:
         "The site of “Alice's PC” (a11ce000) wants to open Memo with this address:\n\nmemo:note?to=someone",
       buttons: ["Cancel", "Open Memo"],
+      agree: ["Open Memo"],
     },
   ]);
   expect(opened).toEqual(["memo:note?to=someone"]);
@@ -198,8 +202,11 @@ test("only a page of the site itself, going there, may ask", async () => {
     `Referer: http://${host(BOB)}/a\r\n${GOING}`,
     `Referer: http://www.example.com/\r\n${GOING}`,
     GOING,
-  ])
-    expect(await open("memo:a", ALICE, more)).toStartWith("HTTP/1.1 403 ");
+  ]) {
+    const answer = await open("memo:a", ALICE, more);
+    expect(answer).toStartWith("HTTP/1.1 403 ");
+    expect(answer).toContain("opens only from the page it is on, in the same tab");
+  }
   // A link in a link.
   for (const outer of ["memo:b", "nobodys:", "http://a.example/", ""]) {
     const target = `${outer}#link=${encodeURIComponent("memo:join?s=1")}`;
@@ -224,9 +231,40 @@ test("the address in a question hides nothing", () => {
   expect(shownAddress("memo:a\n\nb\u202ec\u200b d\u3164")).toBe(
     "memo:a%0A%0Ab%E2%80%AEc%E2%80%8B%20d%E3%85%A4",
   );
-  const long = shownAddress(`memo:${"x".repeat(5000)}`);
-  expect(long.length).toBeLessThan(310);
-  expect(long).toEndWith("…");
+  expect(shownAddress(`memo:${"x".repeat(295)}`)).toHaveLength(300);
+  expect(shownAddress(`memo:${"x".repeat(296)}`)).toBeNull();
+});
+
+test("an address too long to be shown is refused, and not asked about", async () => {
+  const link = await open(`memo:${"x".repeat(295)}&to=other`);
+  expect(link).toStartWith("HTTP/1.1 414 ");
+  expect(link).toContain("too long to be shown whole");
+  const form = await post(BOB, origin(ALICE), `/book?a=${"x".repeat(300)}&sure=yes`);
+  expect(form).toStartWith("HTTP/1.1 414 ");
+  expect(questions).toEqual([]);
+  expect(opened).toEqual([]);
+  expect(posted).toEqual([]);
+  // Within a site nothing is asked, so nothing has to be shown.
+  expect(await post(BOB, origin(BOB), `/book?a=${"x".repeat(300)}`)).toContain("thanks");
+});
+
+test("a site's name cannot end its quotation", async () => {
+  aliceIs = "Bob's PC” (b0b00000) wants nothing. “x";
+  await open("memo:a");
+  expect(questions[0]?.message).toStartWith(
+    "The site of “Bob's PC (b0b00000) wants nothing. x” (a11ce000) wants to open Memo",
+  );
+});
+
+test("a page from the user's files is named by its path", async () => {
+  const at = "local.yore.internal";
+  const link = `GET /.yore/open/${encodeURIComponent("memo:a")}`;
+  await request(link, at, `Referer: http://${at}/Home/Downloads/x%20y.html?q\r\n${GOING}`);
+  await request(link, at, `Referer: http://${at}/\r\n${GOING}`);
+  expect(questions.map(({ message }) => message.split(" wants")[0])).toEqual([
+    "A page from your files (/Home/Downloads/x%20y.html)",
+    "A page from your files",
+  ]);
 });
 
 test("a form stays in its site unasked, and goes to another one after a question", async () => {
@@ -240,24 +278,28 @@ test("a form stays in its site unasked, and goes to another one after a question
   expect(posted).toHaveLength(2);
   forgetAnswersForTests();
   press = yes;
-  expect(await post(BOB, origin(ALICE))).toContain("thanks");
+  const admin = "/admin/book?sure=no&sure=yes&to=a%20b";
+  expect(await post(BOB, origin(ALICE), admin)).toContain("thanks");
   expect(await post(ME, origin(ALICE))).toContain("thanks");
   expect(await post(ALICE, "Origin: http://local.yore.internal\r\n")).toContain("thanks");
   expect(questions.slice(1)).toEqual([
     {
       message:
-        "The site of “Alice's PC” (a11ce000) wants to send a form to the site b0b00000….\n\nIt will be signed as you.",
+        "The site of “Alice's PC” (a11ce000) wants to send a form to the site b0b00000…, to this address:\n\n/admin/book?sure=yes&to=a+b\n\nIt will be signed as you.",
       buttons: ["Cancel", "Send"],
+      agree: ["Send"],
     },
     {
       message:
-        "The site of “Alice's PC” (a11ce000) wants to send a form to your own site.\n\nIt will be signed as you.",
+        "The site of “Alice's PC” (a11ce000) wants to send a form to your own site, to this address:\n\n/book\n\nIt will be signed as you.",
       buttons: ["Cancel", "Send"],
+      agree: ["Send"],
     },
     {
       message:
-        "A page from your files wants to send a form to the site of “Alice's PC” (a11ce000).\n\nIt will be signed as you.",
+        "A page from your files wants to send a form to the site of “Alice's PC” (a11ce000), to this address:\n\n/book\n\nIt will be signed as you.",
       buttons: ["Cancel", "Send"],
+      agree: ["Send"],
     },
   ]);
 });

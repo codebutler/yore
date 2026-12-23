@@ -78,7 +78,10 @@ it in its own viewer or, as this build does, offers to save it.
   where it is, never (`mayPost`).
 - **Questions** (`askForSite`): a script that goes to an app link looks the same as
   a press, so the user is always asked. The question names the site and the start
-  of its key, the app and the address. Enter and Escape answer Cancel, one question
+  of its key, the app or the other site, and the whole address; one too long to be
+  shown is refused. Enter and Escape answer Cancel, and the button that agrees is
+  greyed until the question has been in front for a second (`agree` of
+  `messageDialog`, for any question the user's own act did not open). One question
   is open at a time, and a site that was refused does not ask again for five
   minutes.
 - **Errors** are plain text in the gateway's own words: the error of a page may be

@@ -138,6 +138,7 @@ function statusTextFor(code: number): string {
     307: "Temporary Redirect",
     400: "Bad Request",
     403: "Forbidden",
+    414: "URI Too Long",
     404: "Not Found",
     405: "Method Not Allowed",
     429: "Too Many Requests",

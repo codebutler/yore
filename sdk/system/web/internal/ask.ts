@@ -1,7 +1,8 @@
 // What a site may only do once the user said so: open an app, send a form to
 // another site. No header tells a press from a script, so a site can ask at any
-// time; the question says who asks for what, a stray Enter answers Cancel, there is
-// one question at a time, and a site that was refused does not ask again soon.
+// time; the question says who asks for what, a stray Enter answers Cancel, the
+// button that agrees waits until the question could be read, there is one question
+// at a time, and a site that was refused does not ask again soon.
 
 import { now } from "../../../std/time.ts";
 
@@ -35,7 +36,12 @@ export async function askForSite(
     const { messageDialog } = await import("../../dialog.ts");
     // The first button is the one Enter presses.
     const buttons = ["Cancel", yes];
-    const answer = await messageDialog(message, { title, icon: "question", buttons });
+    const answer = await messageDialog(message, {
+      title,
+      icon: "question",
+      buttons,
+      agree: [yes],
+    });
     if (answer === yes) return "yes";
     refused.set(site, now());
     return "no";
@@ -50,8 +56,9 @@ export function forgetAnswersForTests(): void {
 
 const LONGEST = 300;
 
-/** An address as a question shows it: nothing unseen in it, and not too long. */
-export function shownAddress(address: string): string {
+/** An address as a question shows it, nothing unseen in it; null for one too long
+ *  to be shown whole, which is not asked about. */
+export function shownAddress(address: string): string | null {
   const shown = Array.from(address)
     .map((char) =>
       /[^\p{C}\p{Z}\p{M}\p{Default_Ignorable_Code_Point}]/u.test(char)
@@ -59,5 +66,5 @@ export function shownAddress(address: string): string {
         : encodeURIComponent(char),
     )
     .join("");
-  return shown.length > LONGEST ? `${shown.slice(0, LONGEST)}…` : shown;
+  return shown.length > LONGEST ? null : shown;
 }

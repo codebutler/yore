@@ -498,8 +498,17 @@ try {
     );
     await show();
     press("#send");
-    await question("wants to send a form to your own site");
+    const asked = await question("wants to send a form to your own site");
     command(["screenshot", join(out, "question-form.png")]);
+    check(
+      "the button that agrees waits until the question could be read",
+      /button "Send" \[[^\]]*disabled/.test(asked) &&
+        !/button "Cancel" \[[^\]]*disabled/.test(asked),
+    );
+    await until("the button that agrees", () =>
+      /button "Send" \[(?![^\]]*disabled)/.test(snapshot()),
+    );
+    command(["screenshot", join(out, "question-form-ready.png")]);
     answer("Send");
     await until("the answer", () =>
       guest("document.querySelector('#answer')?.textContent === 'Sent: Hello café'"),

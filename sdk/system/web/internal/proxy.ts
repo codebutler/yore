@@ -181,13 +181,26 @@ function pageSite(from: string | undefined, host: string | undefined, key: strin
   return matchLocalFileHost(name, listProxyDnsZones()) ? FILES : peerKeyFromHost(name);
 }
 
-/** What a question calls a site. */
-async function siteName(site: string): Promise<string> {
-  if (site === FILES) return "a page from your files";
+/** What a question calls a site. `from`: the address of the page that asks, if it
+ *  says it. */
+async function siteName(site: string, from?: string): Promise<string> {
+  if (site === FILES) {
+    const page = from ? new URL(from).pathname : "/";
+    const shown = page === "/" ? null : shownAddress(page);
+    return shown ? `a page from your files (${shown})` : "a page from your files";
+  }
   if (site === ownKey()) return "your own site";
   const start = site.slice(0, 8);
   const server = (await loadNetWeb()).getServers().find(({ pubkey }) => pubkey === site);
-  return server?.hostname ? `the site of “${server.hostname}” (${start})` : `the site ${start}…`;
+  // A name it gave itself: it cannot end the quotation.
+  const name = server?.hostname.replace(/["“”„‟«»〝〞〟＂]/g, "");
+  return name ? `the site of “${name}” (${start})` : `the site ${start}…`;
+}
+
+/** What is asked of a site: the path, and the query as it is sent on. */
+function addressOf({ path, query }: { path: string; query: Record<string, string> }): string {
+  const asked = new URLSearchParams(query).toString();
+  return asked ? `${path}?${asked}` : path;
 }
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -231,7 +244,10 @@ async function handleAppLink(
   // What a page only shows or fetches opens no app, and neither does a link to
   // another site's app link: the question names the site it is on.
   if (!isPageNavigation(headers) || pageSite(headers["referer"], headers["host"], site) !== site) {
-    await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
+    await writeHttpResponse(writable, {
+      status: 403,
+      body: "A link to an app opens only from the page it is on, in the same tab.",
+    });
     return true;
   }
   // The dispatcher would open the address inside, and the question below is
@@ -248,11 +264,19 @@ async function handleAppLink(
     });
     return true;
   }
+  const address = shownAddress(target);
+  if (address === null) {
+    await writeHttpResponse(writable, {
+      status: 414,
+      body: "This link to an app is too long to be shown whole, so it was not opened.",
+    });
+    return true;
+  }
   const { APPS } = await import("../../apps.ts");
   const app = APPS[appId]?.label || appId;
   const answer = await askForSite(site, {
     title: "Open in app?",
-    message: `${sentence(await siteName(site))} wants to open ${app} with this address:\n\n${shownAddress(target)}`,
+    message: `${sentence(await siteName(site, headers["referer"]))} wants to open ${app} with this address:\n\n${address}`,
     yes: `Open ${app}`,
   });
   if (answer !== "yes") {
@@ -264,24 +288,38 @@ async function handleAppLink(
   return true;
 }
 
-/** Whether a form may be sent to `key`'s site, signed as the user. Within a site
- *  it may; to another one the user is asked. Answers the request when not. */
+/** Whether a form may be sent to `address` on `key`'s site, signed as the user.
+ *  Within a site it may; to another one the user is asked. Answers the request
+ *  when not. */
 async function mayPost(
   headers: Record<string, string>,
+  address: string,
   host: string | undefined,
   key: string,
   writable: WritableStream<Uint8Array>,
 ): Promise<boolean> {
   // A browser too old to send an Origin with a form sends a Referer.
-  const from = pageSite(headers["origin"] ?? headers["referer"], host, key);
+  const page = headers["origin"] ?? headers["referer"];
+  const from = pageSite(page, host, key);
   if (from === key) return true;
   if (from === null) {
-    await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
+    await writeHttpResponse(writable, {
+      status: 403,
+      body: "This form does not come from a page of a Yore site, so it was not sent.",
+    });
+    return false;
+  }
+  const shown = shownAddress(address);
+  if (shown === null) {
+    await writeHttpResponse(writable, {
+      status: 414,
+      body: "The address of this form is too long to be shown whole, so it was not sent.",
+    });
     return false;
   }
   const answer = await askForSite(from, {
     title: "Send this form?",
-    message: `${sentence(await siteName(from))} wants to send a form to ${await siteName(key)}.\n\nIt will be signed as you.`,
+    message: `${sentence(await siteName(from, headers["referer"]))} wants to send a form to ${await siteName(key)}, to this address:\n\n${shown}\n\nIt will be signed as you.`,
     yes: "Send",
   });
   if (answer === "yes") return true;
@@ -508,7 +546,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // The visitor signs the form, so a page of the Internet cannot send one.
   if (
     req.method === "POST" &&
-    !(await mayPost(req.headers, effectiveHost, key, conn.socket.writable))
+    !(await mayPost(req.headers, addressOf(req), effectiveHost, key, conn.socket.writable))
   )
     return;
 

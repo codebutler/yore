@@ -221,7 +221,14 @@ export function changeMonitor(
     placed.push(area);
     const { x, y } = area;
     result[monitor.name] = {
-      ...{ enabled: true, width, height, refresh, scale, rotation, x, y },
+      enabled: true,
+      width,
+      height,
+      refresh,
+      scale,
+      rotation,
+      x,
+      y,
       ...(monitor === main && (change.main ?? choices[monitor.name]?.main) ? { main: true } : {}),
     };
   };

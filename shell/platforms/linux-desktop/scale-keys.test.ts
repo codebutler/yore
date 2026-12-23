@@ -29,7 +29,15 @@ test("the monitor under the pointer goes one scale up or down", () => {
   const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
   const mode = { width: 1920, height: 1080, refresh: 60_000 };
   const monitor = (name: string, x: number, scale: number): Monitor => ({
-    ...{ name, label: name, enabled: true, modes: [mode], mode, rotation: 0, scale, x, y: 0 },
+    name,
+    label: name,
+    enabled: true,
+    modes: [mode],
+    mode,
+    rotation: 0,
+    scale,
+    x,
+    y: 0,
     width: 1920 / scale,
     height: 1080 / scale,
   });

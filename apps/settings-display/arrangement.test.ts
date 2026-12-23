@@ -8,7 +8,15 @@ import { arrangement, fitted } from "./arrangement.ts";
 
 const mode = { width: 1000, height: 500, refresh: 60_000 };
 const monitor = (name: string, x: number): Monitor => ({
-  ...{ name, label: name, enabled: true, modes: [mode], mode, x, y: 0, scale: 1, rotation: 0 },
+  name,
+  label: name,
+  enabled: true,
+  modes: [mode],
+  mode,
+  x,
+  y: 0,
+  scale: 1,
+  rotation: 0,
   width: mode.width,
   height: mode.height,
 });
@@ -32,7 +40,7 @@ test("a monitor is picked by a press and dropped where it is let go", () => {
   const renderer = new RecordingRenderer();
   widgetKernel(new Box().child(picture)).mount(renderer, "arrangement");
   const labelled = (node: Widget): Widget[] => [
-    ...(node.getAriaLabel()?.endsWith(": B") ? [node] : []),
+    ...(node.getAriaLabel().endsWith(": B") ? [node] : []),
     ...node.childNodes.flatMap(labelled),
   ];
   const [box] = labelled(picture);
@@ -43,7 +51,11 @@ test("a monitor is picked by a press and dropped where it is let go", () => {
       type: "pointer",
       id: box.id,
       phase,
-      ...{ pointerId: 1, pointerType: "mouse", primary: true, button: 0, pressure: 0.5 },
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      pressure: 0.5,
       buttons: phase === "up" ? 0 : 1,
       clientX: x,
       clientY: y,

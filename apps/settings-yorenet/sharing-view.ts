@@ -613,8 +613,9 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
-    if (!picked.startsWith(`${folder("home")}/`)) {
-      notify("Only folders in your home folder can be shared.");
+    // Neighbors see the home folder's folders and nothing else.
+    if (picked !== folder("home") && !picked.startsWith(`${folder("home")}/`)) {
+      notify("Only a folder in your home folder can be shared.");
       return;
     }
     // A new folder restarts the AppleShare server (Macs see the new volume

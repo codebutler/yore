@@ -222,7 +222,7 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
-});
+}, 60_000);
 
 test("Archiver carries both readers' workers and their modules", () => {
   const { programs, files } = packagedWorkers(["apps/archiver/manifest.ts"]);

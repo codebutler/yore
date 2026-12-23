@@ -86,7 +86,7 @@ type Xattrs = Record<string, unknown>;
 // `object` (each backend keeps its own record type); reshape() is the
 // single place they're widened to FileEntry.
 export type { BackendFs } from "./mount-table.ts";
-import type { BackendFs } from "./mount-table.ts";
+import type { BackendFs, HeadReader } from "./mount-table.ts";
 import type { ThumbnailAsk } from "./file-thumbnail.ts";
 
 export type VfsMount = {
@@ -1121,6 +1121,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return fork instanceof Blob ? fork : null;
   }
 
+  /** How to read the first bytes of a file that is not to be read whole to
+   *  tell its type; null where files are read as any others. */
+  function headReader(path: string): HeadReader | null {
+    path = normalize(path);
+    const backend = backendFor(path);
+    return backend?.fs.headReader?.(subPathFor(backend, path)) ?? null;
+  }
+
   /** The picture a file's own file system makes of it, or null for none;
    *  undefined where it makes none and the file is read for one. */
   async function thumbnail(path: string, ask: ThumbnailAsk): Promise<Blob | null | undefined> {
@@ -1792,6 +1800,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource,
     readURL,
     readFork,
+    headReader,
     thumbnail,
     isWritablePath,
     mount,
@@ -1884,6 +1893,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     openReadSource: live(vfs.openReadSource),
     readURL: live(vfs.readURL),
     readFork: live(vfs.readFork),
+    headReader: live(vfs.headReader),
     thumbnail: live(vfs.thumbnail),
     isWritablePath: live(vfs.isWritablePath),
     isSharedPath: live(isSharedPath),
@@ -1979,8 +1989,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 }
 
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
-export type AppVfs = Omit<VfsInstance, "init" | "dispose" | "mount" | "invalidate" | "thumbnail"> &
-  Partial<Pick<VfsInstance, "thumbnail">>;
+export type AppVfs = Omit<
+  VfsInstance,
+  "init" | "dispose" | "mount" | "invalidate" | "headReader" | "thumbnail"
+> &
+  Partial<Pick<VfsInstance, "headReader" | "thumbnail">>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on

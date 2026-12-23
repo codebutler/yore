@@ -36,7 +36,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import * as client from "./client.ts";
 import { getRoster } from "./lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { TOPIC_ROSTER_CHANGED } from "./protocol.ts";
+import { MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
 import type { NeighborHost, NeighborRecord, NeighborSource, NeighborVolume } from "./sources.ts";
@@ -337,6 +337,13 @@ export const yoreNetSource: NeighborSource = {
       }
       if (!rec) return null;
       return shapeRemoteEntry(rec as RemoteEntry, pubkey);
+    },
+
+    // Null from a neighbor that predates parts of files: the file is not read
+    // whole for this, and its type is what its name says.
+    async readHead(pubkey, remote, count) {
+      const head = await client.readPart(pubkey, remote, 0, Math.min(count, MAX_PART_BYTES));
+      return head && head.length <= count ? head : null;
     },
 
     thumbnail: (pubkey, remote, ask) => client.thumbnail(pubkey, remote, ask),

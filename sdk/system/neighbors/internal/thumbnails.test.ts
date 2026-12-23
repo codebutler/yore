@@ -267,6 +267,30 @@ test("a host with nothing to draw with says so once", async () => {
   }
 });
 
+test("a part of a file is that part, of a file a neighbor may read", async () => {
+  await put("/Shared/long", { type: "file", blob: new Blob(["0123456789"]) });
+  await put("/Shared/words", { type: "note", body: "Milk" });
+  await put("/Private/long", { type: "file", blob: new Blob(["secret"]) });
+  const part = async (path: string, at: number, count: number) => {
+    const bytes = await client.readPart(BOB, path, at, count);
+    return bytes && new TextDecoder().decode(bytes);
+  };
+  expect(await part("/Shared/long", 2, 3)).toBe("234");
+  expect(await part("/Shared/long", 8, 100)).toBe("89");
+  expect(await part("/Shared/words", 0, 100)).toBe("Milk"); // says no length itself
+  expect(await failure(part("/Private/long", 0, 4))).toBe("ENOENT");
+  expect(await part("/Shared/../Private/long", 0, 4)).toBeNull();
+  expect(await failure(part("/Shared", 0, 4))).toBe("EISDIR");
+  // Out of range, and a host that knows no parts, read the same to a client.
+  for (const [at, count] of [
+    [-1, 4],
+    [0, 0],
+    [0.5, 4],
+    [0, 256 * 1024 + 1],
+  ] as const)
+    expect(await part("/Shared/long", at, count)).toBeNull();
+});
+
 test("a size that is not offered is refused without calling the host old", async () => {
   expect([1, 32, 33, 128, 9000].map(offeredSize)).toEqual([32, 32, 64, 128, 256]);
   for (const px of [48, 0, -1, 1e9, "64", null]) {

@@ -18,12 +18,14 @@
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { base64ToBytes } from "../../../std/internal/base64.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import {
   KIND_LIST,
   KIND_STAT,
   KIND_READ,
+  KIND_BYTES,
   KIND_WRITE,
   KIND_UNWATCH,
   KIND_THUMBNAIL,
@@ -251,6 +253,25 @@ export async function read(pubkey: string, remotePath: string) {
     if (oldest !== undefined) readCache.delete(oldest);
   }
   return resp.data;
+}
+
+/** Part of a file: up to `count` (at most MAX_PART_BYTES) of its bytes from
+ *  `at`. Null when the peer can only give files whole (`read`). */
+export async function readPart(
+  pubkey: string,
+  remotePath: string,
+  at: number,
+  count: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const payload = { at, count };
+  const resp = await sendAndWait(pubkey, { kind: KIND_BYTES, path: remotePath, payload });
+  if (!resp.ok) {
+    if (resp.error === "EINVAL") return null;
+    throw new YoreError(`Unable to read ${remotePath}`, resp.error || "EIO");
+  }
+  const bytes = (resp.data as { bytes?: unknown } | null | undefined)?.bytes;
+  if (typeof bytes !== "string") throw new YoreError(`Unable to read ${remotePath}`, "EIO");
+  return base64ToBytes(bytes);
 }
 
 export async function write(pubkey: string, remotePath: string, record: Record<string, unknown>) {

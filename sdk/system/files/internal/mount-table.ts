@@ -17,6 +17,9 @@ import type { ThumbnailAsk } from "./file-thumbnail.ts";
 
 export type Xattrs = Record<string, unknown>;
 
+/** Reads up to `count` bytes from a file's start; null when it cannot. */
+export type HeadReader = (count: number) => Promise<Uint8Array | null>;
+
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
 // everything beyond list/stat is optional — read-only backends omit the
@@ -54,6 +57,10 @@ export type BackendFs = {
    *  `forkLengths`): asked only where readsBytes says the backend serves
    *  bytes. Null when there is no such fork. */
   readFork?(sub: string, name: string): Promise<Blob | null>;
+  /** How the first bytes of this file are read, where reading files whole
+   *  just to tell their type costs too much (they are on another computer);
+   *  null, or no such member, where they are read as any others. */
+  headReader?(sub: string): HeadReader | null;
   /** A small picture of a file, made where the file is. A backend with this
    *  (even one that answers null) is asked for it and its files are never read
    *  to draw one here: they are on another computer. */

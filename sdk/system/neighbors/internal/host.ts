@@ -13,6 +13,7 @@
 
 import {
   list as vfsList,
+  readBlob,
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
@@ -24,10 +25,12 @@ import {
   KIND_LIST,
   KIND_STAT,
   KIND_READ,
+  KIND_BYTES,
   KIND_WRITE,
   KIND_THUMBNAIL,
   KIND_UNWATCH,
   MAX_BYTES,
+  MAX_PART_BYTES,
   PROTOCOL_VERSION,
   EVT_DEBOUNCE_MS,
 } from "./protocol.ts";
@@ -40,6 +43,7 @@ import {
   sharedPathsProp,
 } from "../identity.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import { bytesToBase64 } from "../../../std/internal/base64.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 import { ThumbnailHost, type HostFile } from "./host-thumbnails.ts";
 
@@ -201,6 +205,10 @@ async function handleRequest(input: unknown, peerId: string | typeof SELF) {
       }
       case KIND_READ: {
         respond(await doRead(remotePath, shared));
+        return;
+      }
+      case KIND_BYTES: {
+        respond(await doBytes(remotePath, payload.payload, shared));
         return;
       }
       case KIND_WRITE: {
@@ -384,6 +392,33 @@ async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp
       ...(s.target ? { target: s.target } : {}),
     },
   };
+}
+
+// Part of a file, for a peer that needs no more of it (the start, which tells
+// its type) or reads it as one.
+async function doBytes(remotePath: string, asked: unknown, shared: SharedPaths): Promise<HostResp> {
+  const { at, count } = (asked && typeof asked === "object" ? asked : {}) as {
+    at?: unknown;
+    count?: unknown;
+  };
+  if (
+    typeof at !== "number" ||
+    !Number.isSafeInteger(at) ||
+    at < 0 ||
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    count > MAX_PART_BYTES
+  )
+    return { ok: false, error: "EINVAL" };
+  if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
+  const entry = (await vfsStat(toLocal(remotePath)).catch(() => null)) as FileEntry | null;
+  if (!entry) return { ok: false, error: "ENOENT" };
+  if (entry.type === "folder") return { ok: false, error: "EISDIR" };
+  // Not every file here says how long it is; its bytes do.
+  const whole = await readBlob(entry.path);
+  const bytes = new Uint8Array(await whole.slice(at, at + count).arrayBuffer());
+  return { ok: true, data: { bytes: bytesToBase64(bytes), size: whole.size } };
 }
 
 async function doWrite(

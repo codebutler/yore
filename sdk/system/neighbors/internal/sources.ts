@@ -51,7 +51,7 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
-import type { BackendFs } from "../../files/internal/mount-table.ts";
+import type { BackendFs, HeadReader } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
 
 /** Where a host stands. "connected" means its folder lists what it offers;
@@ -238,6 +238,10 @@ export interface NeighborHostFs {
    *  its bytes (`forkLengths`): a classic Mac's resource fork. Null when
    *  the file has no such fork. */
   readFork?(host: string, remote: string, name: string): Promise<Blob | null>;
+  /** The first bytes of a file (null when it cannot give them), for a source
+   *  whose files are too far away to read whole just to tell their type: with
+   *  this, nothing else of a file is read for that. */
+  readHead?(host: string, remote: string, count: number): Promise<Uint8Array | null>;
   /** A small picture of a file, made by the host. Absent: the source's files
    *  have none (they are not read whole for an icon). */
   thumbnail?(host: string, remote: string, ask: ThumbnailAsk): Promise<Blob | null>;
@@ -431,6 +435,9 @@ export type NeighborsFs = BackendFs & {
   openReadSource(sub: string): Promise<NeighborReadSource>;
   /** A named fork through a source that streams forks (null: none). */
   readFork(sub: string, name: string): Promise<Blob | null>;
+  /** How the first bytes of a file in a mounted volume are read, from a
+   *  source that has that; null for every other path. Never waits. */
+  headReader(sub: string): HeadReader | null;
   /** A small picture of a file in a mounted volume, from a source that has
    *  them. Null for everything else; never connects or mounts. */
   thumbnail(sub: string, ask: ThumbnailAsk): Promise<Blob | null>;
@@ -1490,6 +1497,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       const t = await readTarget(sub);
       const fs = t.state.source.fs;
       return fs.readFork ? fs.readFork(t.host.id, t.remote, name) : null;
+    },
+
+    headReader(sub: string) {
+      const { segment, remote } = splitSub(sub);
+      const placed = segment === null ? null : resolve(segment);
+      const fs = placed?.state.source.fs;
+      if (!placed || !fs?.readHead || !isConnected(placed)) return null;
+      const vol = volumeFor(volumeCache.get(keyOf(placed)), remote);
+      if (!vol?.mounted || remote === rootOf(vol)) return null;
+      return async (count: number) => (await fs.readHead?.(placed.host.id, remote, count)) ?? null;
     },
 
     async thumbnail(sub: string, ask: ThumbnailAsk) {

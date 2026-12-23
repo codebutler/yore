@@ -687,6 +687,30 @@ test("what was kept of keys before they were known goes, by name and by first li
   expect(await stored("qzjxkvwpfy")).toBe(false);
 }, 15_000);
 
+test("a presentation named .key has versions, a key of that name has none", async () => {
+  const [talk, key, renamed] = [
+    join(docs, "talk.key"),
+    join(docs, "server.key"),
+    join(docs, "later.key"),
+  ];
+  await fs.writeText(talk, "PK\x03\x04one");
+  await fs.checkpoint(talk);
+  await fs.writeText(talk, "PK\x03\x04two");
+  expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
+  await fs.writeText(key, "MIIEpAIBAAKCAQEA");
+  expect(await refusal(fs.checkpoint(key))).toBe("ENOTSUP");
+  // A key that was known under another name goes when it has a key's.
+  await fs.writeText(join(docs, "a.txt"), "qzjxkvwpfy1");
+  await fs.checkpoint(join(docs, "a.txt"));
+  await fs.rename(join(docs, "a.txt"), renamed);
+  await restart();
+  expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
+  await Bun.sleep(6000);
+  expect(await kept(talk)).toEqual(["PK\x03\x04one"]);
+  expect((await historyUsage())?.files.map(({ path }) => path)).not.toContain(renamed);
+  expect(await stored("qzjxkvwpfy1")).toBe(false);
+}, 15_000);
+
 test("a volume that does not say when a file was made gets no versions, and keeps saving", async () => {
   await restart({ born: false });
   const path = join(docs, "a.txt");

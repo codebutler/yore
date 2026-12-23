@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isPrivateKey, keepsSecrets } from "./kept-paths.ts";
+import { isSecret, keepsSecrets } from "./kept-paths.ts";
 
 test("keys, keyrings and password stores are left out, and nothing beside them", () => {
   const secret = (path: string) => keepsSecrets(`/home/ann/${path}`, "/home/ann");
@@ -16,7 +16,6 @@ test("keys, keyrings and password stores are left out, and nothing beside them",
     ".config/gh/hosts.yml",
     ".docker/config.json",
     ".kube/config",
-    "work/server.key",
     "work/server.PEM",
     "work/me.p12",
     "work/me.pfx",
@@ -34,7 +33,7 @@ test("keys, keyrings and password stores are left out, and nothing beside them",
 });
 
 test("a private key is known by its first line, a public one and a text about keys are not", () => {
-  const key = (text: string) => isPrivateKey(new TextEncoder().encode(text));
+  const key = (text: string) => isSecret("a.txt", new TextEncoder().encode(text));
   for (const kind of ["", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED "])
     expect(key(`-----BEGIN ${kind}PRIVATE KEY-----\nb3Bl`)).toBe(true);
   expect(key("-----BEGIN PGP PRIVATE KEY BLOCK-----\n")).toBe(true);
@@ -43,4 +42,20 @@ test("a private key is known by its first line, a public one and a text about ke
   expect(key("-----BEGIN CERTIFICATE-----\n")).toBe(false);
   expect(key("A key begins -----BEGIN PRIVATE KEY-----")).toBe(false);
   expect(key("")).toBe(false);
+});
+
+test("a .key is a key, unless it is a presentation of Keynote's", () => {
+  const secret = (name: string, start: string | number[]) =>
+    isSecret(
+      name,
+      typeof start === "string" ? new TextEncoder().encode(start) : Uint8Array.from(start),
+    );
+  expect(secret("talk.key", "PK\x03\x04 Index/Document.iwa")).toBe(false);
+  expect(secret("server.key", [0x30, 0x82, 0x04, 0xa4])).toBe(true);
+  expect(secret("SERVER.KEY", "MIIEpAIBAAKCAQEA")).toBe(true);
+  expect(secret("server.key", "PK")).toBe(true);
+  expect(secret("server.key", "")).toBe(true);
+  // An older presentation is a folder; what else is in one is judged as ever.
+  expect(keepsSecrets("/home/ann/talk.key/index.apxl", "/home/ann")).toBe(false);
+  expect(keepsSecrets("/home/ann/talk.key/server.pem", "/home/ann")).toBe(true);
 });

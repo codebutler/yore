@@ -163,6 +163,11 @@ session has none. One that a fault, an error or the kernel's want of memory
 ended is named in a dialog that can open it again
 (`shell/platforms/linux-desktop/program-watch.ts`).
 
+Every X11 program's window comes from one process, `xwayland-satellite`, and many
+give a name no desktop file has. Such a window is taken for that of the program
+that is starting, when there is only one: it has its icon, and the keyboard
+unless the user went on to something else.
+
 ## Try it
 
 A QEMU guest (Arch Linux ARM; Apple silicon runs it at full speed):

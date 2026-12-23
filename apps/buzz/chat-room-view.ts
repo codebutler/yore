@@ -408,24 +408,27 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
       .child(
-        new Text()
-          .style("inline")
+        new Box()
+          .flexCol()
           .grow()
           .minW(0)
-          .ellipsis()
-          .text(m.screenName || "(unknown)"),
+          .child(new Text().ellipsis().text(m.screenName || "(unknown)"))
+          .children(
+            m.unproven
+              ? [
+                  new Text()
+                    .size(11)
+                    .foreground(warning())
+                    .ellipsis()
+                    .text(m.unproven)
+                    .tooltip(
+                      `${m.unproven}. The computer that goes by this name has not proven that it is theirs.`,
+                    ),
+                ]
+              : [],
+          ),
       );
     if (touch) row.minH(40);
-    if (m.unproven)
-      row.child(
-        new Text()
-          .style("inline")
-          .flexNone()
-          .size(11)
-          .foreground(warning())
-          .text(m.unproven)
-          .tooltip("The computer that goes by this name has not proven that it is theirs."),
-      );
     if (isOp(m.pubkey)) {
       row.child(new Icon("shield").size(12).foreground(accent(1)).tooltip("Owner/Op"));
     }

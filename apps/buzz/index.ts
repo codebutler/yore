@@ -200,7 +200,7 @@ export function create() {
       askUnproven({
         name: shownName(buddy.screenName) || "This user",
         unproven: buddy.unproven,
-        risk: "Somebody else could read what you send. A message waits until the computer has proven it, unless you send it now.",
+        risk: "Somebody else could read what you send. It is not sent until the computer has proven it, unless you send it now.",
         yes: "Send Now",
         parent: imWins.get(buddy.pubkey) ?? null,
       }),

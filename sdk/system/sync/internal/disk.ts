@@ -2,6 +2,7 @@
 // not look" are never the same answer: only the first can be a deletion.
 
 import { list, readBlob, stat } from "../../files.ts";
+import { lastingId } from "../../files/internal/files-binding.ts";
 import { throughLink } from "../../files/links.ts";
 import { sha256Blob } from "./hash.ts";
 import type { DiskState } from "./merge.ts";
@@ -146,7 +147,7 @@ export async function lookAtRoot(
     const entry = await stat(localRoot);
     if (entry?.type !== "folder") return { stopped: "gone" };
     await list(localRoot);
-    return { id: entry.id };
+    return { id: (await lastingId(localRoot)) ?? undefined };
   } catch {
     return { stopped: "unreadable" };
   }

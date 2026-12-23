@@ -9,6 +9,8 @@ export type FileSystemHost = AppVfs &
   Partial<Pick<VfsInstance, "init" | "mount">> & {
     /** Where the files are the computer's own (see RealFileOperations). */
     readonly realPath?: (path: string) => Promise<string | null>;
+    /** See `lastingId`. */
+    readonly lastingId?: (path: string) => Promise<string | null>;
   };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
@@ -40,6 +42,13 @@ export async function isFileInside(path: string, root: string): Promise<boolean>
   } catch {
     return false;
   }
+}
+/** What tells the folder at `path` from another in its place, today and after
+ *  the computer started again; null when nothing is there. */
+export async function lastingId(path: string): Promise<string | null> {
+  const files = boundFileSystem() as FileSystemHost;
+  if (files.lastingId) return files.lastingId(path);
+  return (await files.stat(path))?.id ?? null;
 }
 export function fileOperation<K extends keyof FileOperations>(name: K): FileOperations[K] {
   if (!current) throw new Error("Desktop filesystem is not bound");

@@ -2237,6 +2237,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     read,
     readBlob,
     ...(ops.realPath ? { realPath: ops.realPath.bind(ops) } : {}),
+    // A disk's number is given anew when it is plugged in, and some file
+    // systems' at each start. It is left out only where the user's home is:
+    // there is one of those, while two sticks may be copies of each other.
+    async lastingId(path: string) {
+      const stat = await ops.stat(normalize(path));
+      if (!stat) return null;
+      const home = await ops.stat(ops.homeDirectory()).catch(() => null);
+      return `folder:${inodeKey({ ...stat, device: stat.device === home?.device ? 0 : stat.device })}`;
+    },
     openReadSource,
     // A folder's icons are drawn without its files where those are a
     // neighbor's: their names say what they are.

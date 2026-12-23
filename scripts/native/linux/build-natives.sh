@@ -13,6 +13,8 @@
 #                           screen or window is (pipewire/cast.c)
 #   build-natives.sh media  libyore-media.so: sound files, decoded by the
 #                           system's FFmpeg (ffmpeg/media.c)
+#   build-natives.sh engines  the engines' programs, into engines/: a game
+#                           console (engine/libretro.c)
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../../.." && pwd)"
 cache="${YORE_LINUX_CACHE:-/b}"
@@ -132,7 +134,16 @@ media() {
   mv "$native/lib/libyore-media.so.tmp" "$native/lib/libyore-media.so"
 }
 
+engines() {
+  local source="$here/sdk/platform/native/linux/engine" out="$native/lib/engines"
+  local flags=(-std=gnu17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIE -pie -Wl,-z,relro,-z,now)
+  mkdir -p "$out"
+  cc "${flags[@]}" -I"$here/vendor/libretro" -o "$out/libretro.tmp" \
+    "$source/engine.c" "$source/libretro.c" -lm
+  mv "$out/libretro.tmp" "$out/libretro"
+}
+
 for step in "$@"; do
-  case "$step" in sdl | yoga | ffi | rtc | cast | media) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
+  case "$step" in sdl | yoga | ffi | rtc | cast | media | engines) "$step" ;; *) echo "unknown step: $step" >&2; exit 2 ;; esac
 done
 ls -la "$native/lib"

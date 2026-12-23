@@ -81,6 +81,8 @@ export interface ServiceBinding {
   /** Only the Linux build has it: something of Yore's own desktop, which an
    *  app shares with it there. */
   readonly linuxOnly?: true;
+  /** Every build but the Linux one has it, which has something else there. */
+  readonly notOnLinux?: true;
   /** Files the binding reads by a path that no source names
    *  (repo-relative). */
   readonly assets?: () => readonly string[];
@@ -97,7 +99,9 @@ export function packageRows(
 ): ServiceBinding[] {
   return rows.filter(
     (row) =>
-      (bun || !row.bunOnly) && (linux || !row.linuxOnly) && (kind !== "wap" || !row.typescriptOnly),
+      (bun || !row.bunOnly) &&
+      (linux ? !row.notOnLinux : !row.linuxOnly) &&
+      (kind !== "wap" || !row.typescriptOnly),
   );
 }
 
@@ -117,6 +121,21 @@ function wrenLibraryFiles(): string[] {
     ...[...docs.values()].filter((page) => existsSync(resolve(repository, page))),
   ];
 }
+
+/** An app's engine: WebAssembly, and on Linux the real one, in a process of
+ *  its own. */
+const engine = (name: string): ServiceBinding[] => [
+  {
+    service: `sdk/lib/${name}.ts`,
+    binding: `shell/platforms/engines/${name}.ts`,
+    notOnLinux: true,
+  },
+  {
+    service: `sdk/lib/${name}.ts`,
+    binding: `shell/platforms/linux-app/services/${name}.ts`,
+    linuxOnly: true,
+  },
+];
 
 export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The sound output first: the bindings after it play through it. Anything
@@ -271,6 +290,7 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
       linuxOnly: true,
     }),
   ),
+  ...engine("retro"),
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

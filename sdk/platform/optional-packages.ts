@@ -16,6 +16,17 @@ export interface OptionalPackage {
  *  installs, which runs as root, takes no other name: what is added here can
  *  be installed by any program of a user who has the password. */
 export const OPTIONAL_PACKAGES = {
+  "libretro-gambatte": {
+    label: "Gambatte",
+    files: ["/usr/lib/libretro/gambatte_libretro.so"],
+  },
+  "libretro-genesis-plus-gx": {
+    label: "Genesis Plus GX",
+    files: ["/usr/lib/libretro/genesis_plus_gx_libretro.so"],
+  },
+  "libretro-mgba": { label: "mGBA", files: ["/usr/lib/libretro/mgba_libretro.so"] },
+  "libretro-nestopia": { label: "Nestopia", files: ["/usr/lib/libretro/nestopia_libretro.so"] },
+  "libretro-snes9x": { label: "Snes9x", files: ["/usr/lib/libretro/snes9x_libretro.so"] },
   dosbox: { label: "DOSBox", files: ["/usr/bin/dosbox"] },
   scummvm: { label: "ScummVM", files: ["/usr/bin/scummvm"] },
 } as const satisfies Readonly<Record<string, OptionalPackage>>;

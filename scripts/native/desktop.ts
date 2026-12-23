@@ -84,7 +84,7 @@ import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
-  nativeGamepadEvent,
+  hearNativeGamepad,
   nativeGamepadHost,
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -1570,15 +1570,7 @@ export async function startNativeDesktop(options: {
         const eventValue = (index: number): number =>
           requiredValue(v[index], `native event slot ${String(index)}`);
         const kind = eventValue(0);
-        if (kind >= 22 && kind <= 25) {
-          nativeGamepadEvent(
-            kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            eventValue(2),
-            eventValue(3),
-            eventValue(4),
-          );
-          continue;
-        }
+        if (hearNativeGamepad(v)) continue;
         if (kind === 20 || kind === 21) {
           renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;

@@ -13,6 +13,8 @@ install -m 755 "$bun" "$lib/bun"
 install -m 755 "$native/libyore-skia.so" "$native/libyore-yoga.so" "$native/libyore-rtc.so" "$native/libyore-cast.so" "$native/libyore-media.so" "$lib/"
 install -m 755 "$native/libSDL3.so.0" "$lib/libSDL3.so.0"
 strip --strip-unneeded "$lib"/*.so*
+install -Dm 755 -t "$lib/engines" "$native"/engines/*
+strip "$lib"/engines/*
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here/yore-launch.c"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-pam-helper" "$here/yore-pam-helper.c" -lpam
 install -Dm 644 "$here/session/yore.pam" "$root/etc/pam.d/yore"

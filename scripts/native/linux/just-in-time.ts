@@ -25,7 +25,6 @@ export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   executor: "an engine not measured compiled: a 68k interpreter",
   flash: "an engine not measured compiled: Ruffle, whose script makes small functions",
   pumpkin: "an engine not measured compiled: Palm OS",
-  retro: "engines not measured compiled: game consoles",
   scummvm: "an engine not measured compiled, whose script is read from the disk",
 };
 
@@ -37,7 +36,6 @@ const ENGINES = [
   "champagne",
   "doom",
   "dosbox",
-  "emulatorjs",
   "executor",
   "minivmac",
   "projectm",

@@ -47,7 +47,9 @@ is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed on
 another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores and
 empties those too. A move never replaces another file unasked, and one to
 another volume is a whole copy first. Settings that every program reads are in
-`~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
+`~/.config/yore`, what programs keep for themselves in `~/.local/share/yore`:
+folders and databases that only the user can open (`private-folder.ts`,
+`bun-sqlite-host.ts`). The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
 page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
@@ -154,20 +156,35 @@ none, and leaves a `.migrated` beside each), so where the user has such files
 that are not copied yet the desktop does not start it, and says so in its log.
 Who wants them copied starts it once: `systemctl --user enable --now oo7-daemon`.
 
-*The login password unlocks it.* oo7's PAM module takes it at a login, and a
-change of password changes the keyring's. PAM has a file for each way in and
-other packages own `login`, `greetd` and `passwd`, so the package's pacman hooks
-add lines to these, marked `# yore-keyring`, and take them out with the package
-or once GNOME Keyring is installed (`session/yore-keyring-pam`). The lines are
-optional, are passed over where the module is missing, and come after all that
-decides who gets in. pacman takes such a file for one the user has edited: an
-update of it may come as `.pacnew`. Other login managers (SDDM, GDM, LightDM)
-are not set up; there, and after an automatic login, the keyring stays locked.
-The lock screen's own file has the module too. It takes the password with the
-check, and does nothing with it until the session after it, which the helper
-opens only once it has said that the password was right: a keyring that hangs
-does not hold the lock (`yore-pam-helper.c`). A password that root sets
-for a user does not reach the keyring, which keeps the old one.
+*The login password unlocks it*, through oo7's PAM module, in two files that are
+Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
+(`session/yore-login.pam`) is greetd's own login with the module after it, and
+greetd uses it (`service`, under `[general]`) while Yore's login screen is
+switched on. greetd does not start when the file it is told of is missing, so
+that is switched off before the package is removed. `/etc/pam.d/yore` is the
+lock screen's. The module takes the password with the check there, and does
+nothing with it until the session after it, which the helper opens only once it
+has said that the password was right: a keyring that hangs does not hold the
+lock (`yore-pam-helper.c`). A finger that unlocks the screen gives no password,
+and the keyring stays as it was.
+
+The module's lines are optional, come after all that decides who gets in, and
+are passed over where the module is missing. A login on the text console or
+through another login manager (SDDM, GDM, LightDM) does not have them. Whoever
+wants them there adds these at the end of that service's file in `/etc/pam.d`,
+`login` for the console:
+
+    -auth optional pam_oo7.so
+    -session optional pam_oo7.so auto_start
+
+*What a login leaves locked is asked about once*, when the session starts and
+only if the keyring holds something (`keyring-login.ts`): an automatic login
+gives no password, and after `passwd` the keyring still has the old one. In
+that second case the dialog says that the login password does not open it, and
+once the old one has, offers to give the keyring the new one. After Not Now, a
+program that needs a password asks for itself. With
+`-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
+changes with the login's; a password that root sets for a user never reaches it.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
@@ -191,7 +208,8 @@ it for the daemon. The buffers a password was in are wiped; the text of the
 field it was typed in is JavaScript's, and goes when that is collected.
 
 `secret-service.ts` is the client: collections and items, searching, reading,
-writing, unlocking, locking and changing the password.
+writing, unlocking, locking and changing the password. oo7 and GNOME Keyring
+also take a password directly (`unlockWith`), with no question of their own.
 
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
@@ -389,7 +407,8 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - Past notifications, clipboard history. Users, date, language, updates.
 - A panel for the saved passwords. Yore's own secrets are not in the keyring:
   the identity key, sync invites, a TURN password and the like are in its own
-  files.
+  files, which only the user can read. The identity key stays there: YoreNet
+  works with a locked keyring.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.
 
@@ -410,7 +429,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   password when something is stored or a program has it unlocked, not on a search.
 - Once the user has cancelled oo7 0.7.1's question, it asks no more until it is
   started again (`systemctl --user restart oo7-daemon`), and `secret-tool store`
-  can hang on the refusal. After five wrong passwords it stops asking.
+  can hang on the refusal. After five wrong passwords it stops asking. Mended
+  upstream since; 0.7.1 is the newest release, so the one after it has that. Not
+  Now on the desktop's own question at login does not set it off.
 - A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so

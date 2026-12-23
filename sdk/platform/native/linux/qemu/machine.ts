@@ -63,6 +63,8 @@ export async function missingPackages(
     [`qemu-system-${system}`, `/usr/bin/qemu-system-${processor}`],
     ["qemu-img", "/usr/bin/qemu-img"],
     ["qemu-ui-dbus", "/usr/lib/qemu/ui-dbus.so"],
+    // It loads this one, and does not say so.
+    ["qemu-ui-opengl", "/usr/lib/qemu/ui-opengl.so"],
     ["qemu-audio-dbus", "/usr/lib/qemu/audio-dbus.so"],
     ["bubblewrap", "/usr/bin/bwrap"],
     ...(processor === "x86_64"

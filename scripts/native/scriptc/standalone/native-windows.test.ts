@@ -936,9 +936,8 @@ test.skipIf(!onMac)(
       await until(() => textWindows().length === 1, "Text's first window");
       // The user is told, in that window: there was none when the file failed.
       await until(() => drawn.mock.calls.length > 0, "the notice");
-      expect(drawn.mock.calls.map(([text]) => text)).toEqual([
-        expect.stringContaining("gone.txt” is not there"),
-      ]);
+      expect(drawn.mock.calls).toHaveLength(1);
+      expect(drawn.mock.calls[0]?.[0]).toContain("gone.txt” is not there");
       expect(textWindows()[0]?.label()).toBe("Draft");
       expect(s.drafts()).toHaveLength(1);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));

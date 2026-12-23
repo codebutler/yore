@@ -69,7 +69,7 @@ export function windowNotices(
   const waiting = new Set<Waiting>();
   let isLaunched = false;
   const stop = windows.onShown(() => {
-    for (const notice of [...waiting]) {
+    for (const notice of waiting) {
       waiting.delete(notice);
       notice.draw();
     }
@@ -77,7 +77,7 @@ export function windowNotices(
 
   function sayWaiting() {
     if (!isLaunched || windows.any()) return;
-    for (const notice of [...waiting]) if (notice.say()) waiting.delete(notice);
+    for (const notice of waiting) if (notice.say()) waiting.delete(notice);
   }
 
   const notices: WindowNotices = {

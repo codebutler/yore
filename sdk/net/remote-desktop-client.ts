@@ -222,7 +222,7 @@ export class RemoteDesktopViewer {
     return this;
   }
 
-  /** Reports the local Escape route or a revoked control grant. */
+  /** Reports that control has ended, whichever side ended it. */
   onControlLost(handler: () => void): this {
     this.#controlLostHandlers.add(handler);
     return this;

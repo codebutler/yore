@@ -58,6 +58,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     applyWorkerToolbar: overrides.applyWorkerToolbar ?? missing("applyWorkerToolbar"),
     removeWorkerToolbarItem:
       overrides.removeWorkerToolbarItem ?? missing("removeWorkerToolbarItem"),
+    focusToolbar: overrides.focusToolbar ?? missing("focusToolbar"),
     canCollapse: overrides.canCollapse ?? missing("canCollapse"),
     setTiled: overrides.setTiled ?? missing("setTiled"),
     openCommandPalette: overrides.openCommandPalette ?? missing("openCommandPalette"),

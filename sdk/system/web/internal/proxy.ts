@@ -378,6 +378,12 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  // The addresses links to apps and other sites are rewritten to act here.
+  if (neighbor && /^\/\.yore\/(open|submit)(\/|$)/.test(req.path)) {
+    await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
+    return;
+  }
+
   conn.peerKey = key;
 
   if (!neighbor && (await handleAppLink(req.path, req.method, conn.socket.writable))) return;
@@ -470,9 +476,8 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     const status = failed ? 500 : code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,
-      // The error may say why, which is its owner's to know. Whose connection
-      // this is the gateway cannot tell: other computers reach it too.
-      body: failed ? PAGE_FAILED : code,
+      // The error may say why, which is for this computer's own side to know.
+      body: !failed ? code : !neighbor && err instanceof Error ? err.message : PAGE_FAILED,
     });
   }
 }

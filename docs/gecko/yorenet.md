@@ -76,9 +76,10 @@ The verified run passed all 93 document-comparison checks and all 55 checks in
 the WebGL-first Gecko regression. Repository lint, formatting, and typecheck
 passed; the isolated test suite passed 6,528 tests with 31 skipped.
 
-A gateway takes a form (POST) only from its own computer and that computer's
-guests, because it signs what it sends on as its user. A neighbor's direct POST
-gets 403.
+A gateway takes forms (POST) and the reserved link and form addresses only from
+its own computer and that computer's guests: it looks sites up and signs what it
+sends on as its user. A neighbor's direct request for one gets 403, so a
+`yore://` link or a form in a neighbor's page needs the visitor's own gateway.
 
 ## HTTP addresses and the socket bridge
 

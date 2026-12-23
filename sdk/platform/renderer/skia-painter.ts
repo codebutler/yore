@@ -125,56 +125,15 @@ function controlScalarValue(
   return state.from + (state.target - state.from) * motionEase(progress, easing);
 }
 
-/** The 3×3 matrix (row-major) a `spin` animation applies to its box at
- *  `turn` (0–1) of a revolution: about the box's centre, as CSS's
- *  `rotate()`, or as `perspective() rotateX(tilt) rotateY()` projected back
- *  onto the plane. */
 type Matrix3 = [number, number, number, number, number, number, number, number, number];
 
-export function spinMatrix(
-  spin: Extract<NonNullable<PaintState["animation"]>, { kind: "spin" }>,
-  rect: Rect,
-  turn: number,
-): Matrix3 {
+/** A flat turn of `rect` about its centre, as the DOM's `rotate()`. */
+export function spinMatrix(rect: Rect, turn: number): Matrix3 {
   const cx = (rect.left + rect.right) / 2,
     cy = (rect.top + rect.bottom) / 2;
-  const theta = turn * 2 * Math.PI;
-  const cos = Math.cos(theta),
-    sin = Math.sin(theta);
-  // H maps (u, v, 1), relative to the centre, to homogeneous screen space.
-  let h: Matrix3;
-  if (spin.axis === "z") h = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
-  else {
-    const tilt = (spin.tiltXDegrees * Math.PI) / 180;
-    const p = spin.perspective;
-    h = [
-      cos,
-      0,
-      0,
-      sin * Math.sin(tilt),
-      Math.cos(tilt),
-      0,
-      (sin * Math.cos(tilt)) / p,
-      -Math.sin(tilt) / p,
-      1,
-    ];
-  }
-  // T(c) · H · T(−c)
-  const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = h;
-  const r2 = h2 - h0 * cx - h1 * cy,
-    r5 = h5 - h3 * cx - h4 * cy,
-    r8 = h8 - h6 * cx - h7 * cy;
-  return [
-    h0 + cx * h6,
-    h1 + cx * h7,
-    r2 + cx * r8,
-    h3 + cy * h6,
-    h4 + cy * h7,
-    r5 + cy * r8,
-    h6,
-    h7,
-    r8,
-  ];
+  const cos = Math.cos(turn * 2 * Math.PI),
+    sin = Math.sin(turn * 2 * Math.PI);
+  return [cos, -sin, cx - cos * cx + sin * cy, sin, cos, cy - sin * cx - cos * cy, 0, 0, 1];
 }
 
 /** Bounded glyph filters are only proved for positive scale plus translation.
@@ -1400,7 +1359,7 @@ export class SkiaPainter {
           const animation = style.animation;
           if (animation.kind === "spin") {
             const turn = ((time - start) % animation.durationMs) / animation.durationMs;
-            canvas.concat(spinMatrix(animation, rect, turn));
+            canvas.concat(spinMatrix(rect, turn));
           } else {
             // The loops the DOM runs as Web Animations (animation-frames.ts).
             const sample = animationSample(animation, time - start);

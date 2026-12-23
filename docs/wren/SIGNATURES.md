@@ -3549,19 +3549,6 @@ How one axis of a widget is sized: fixed (a size), hug (its content's size) or f
 - `max` — `max as Num or Null`. The largest size, in pixels.
 - `share` — `share as Num or Null`. A Fill child's share of the free space (2 takes twice what 1 takes).
 
-## Throbber (class is Widget, import "gui/status")
-
-A small activity glyph that says something is loading while it is busy.
-
-- `static new()` (Wren) — `new()`. Makes a throbber showing the glyph `icon`.
-- `static new(_)` (Wren) — `new(icon as String)`. Makes a throbber showing the glyph `icon`.
-- `loading` (Wren) — `loading as Bool`. Marks it busy (loading) or idle.
-- `loading=(_)` (Wren) — `loading=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Marks it busy (loading) or idle.
-- `loading()` → `gui/status.Throbber.loading` — `loading()`. Marks it busy (loading) or idle.
-- `loading(_)` → `gui/status.Throbber.loading` — `loading(on as Bool)`. Marks it busy (loading) or idle.
-- `isLoading()` → `gui/status.Throbber.isLoading` — `isLoading() as Bool`. Whether it is marked busy.
-- `bindLoading(_)` (Wren) — `bindLoading(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. `loading()` that follows a signal.
-
 ## StatTile (class is Widget, import "gui/status")
 
 A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB". Its `value` is the figure's text.
@@ -4647,7 +4634,7 @@ One of a set of options, only one of which is on: the radios with the same group
 A container for other widgets. Its `flow` lays them out: `free` (the default — they sit where they are placed, as blocks), `row` (left to right), `column` (top to bottom) or `grid` (`gridColumns` equal columns, filled row by row).
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "throbber" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe as "plain" or "link" or "window" or "toolbar" or "tool-button" or "button" or "tint-button" or "ghost-button" or "input" or "bare-input" or "select" or "listbox" or "list-row" or "scroll-region" or "data-table-header" or "data-table-header-sortable" or "segmented-bar" or "segmented-item" or "segmented-pill-bar" or "segmented-pill-item" or "tabs" or "tab" or "tabs-subtle" or "tab-subtle" or "tabs-connected" or "tab-connected" or "tab-panel" or "tabs-connected-bottom" or "tab-connected-bottom" or "tab-panel-bottom" or "taskbar-start" or "status-bar" or "progress" or "progress-chunky" or "paper-window" or "ruled-note" or "empty-state" or "icon-grid" or "icon-grid-tile" or "desktop-icon")`. Makes an empty box.
 - `flow` (Wren) — `flow as "free" or "row" or "column" or "grid"`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `flow=(_)` (Wren) — `flow=(value as "free" or "row" or "column" or "grid")`. Sets how the children are laid out: "free", "row", "column" or "grid".
 - `gridColumns` (Wren) — `gridColumns as Num`. The number of equal columns a grid box has (1 by default).

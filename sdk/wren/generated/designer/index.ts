@@ -62,7 +62,6 @@ import { TableDesign } from "./Table.ts";
 import { TerminalSurfaceDesign } from "./TerminalSurface.ts";
 import { TextDesign } from "./Text.ts";
 import { TextAreaDesign } from "./TextArea.ts";
-import { ThrobberDesign } from "./Throbber.ts";
 import { TileGridDesign } from "./TileGrid.ts";
 import { TimerDesign } from "./Timer.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
@@ -135,7 +134,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   TerminalSurfaceDesign,
   TextDesign,
   TextAreaDesign,
-  ThrobberDesign,
   TileGridDesign,
   TimerDesign,
   ToolbarDesign,

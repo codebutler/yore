@@ -1,9 +1,12 @@
 // Whether a file is on a volume that Yore keeps nothing of beside it: another
 // than the home's own that is encrypted, that can be taken away, or of which
-// neither can be told (a server's, one a program gives).
+// neither can be told (a server's, one a program gives). A folder encrypted on
+// its own (fscrypt) counts as such a volume.
 
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+// @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
+import * as runtimeFFI from "bun:ffi";
 
 export interface Mount {
   readonly top: string;
@@ -64,17 +67,48 @@ const kernel: BlockDevices = {
   },
 };
 
+/** What makes a device of others and encrypts nothing: LVM, RAID and
+ *  multipath, and the partitions on those. */
+const PLAIN_MAPPING = /^(part\d+-)?(LVM|DMRAID|mpath)-/;
+
 /** Whether the block device, or one it is made of, is encrypted or can be
  *  taken away. One the kernel does not know is taken for such. */
 export function isForeignDevice(name: string, devices: BlockDevices): boolean {
   const folder = devices.folder(name);
   if (!folder) return true;
-  if (devices.read(join(folder, "dm/uuid"))?.startsWith("CRYPT-")) return true;
+  // (cryptsetup says CRYPT, VeraCrypt VERACRYPT or nothing.)
+  const mapping = devices.read(join(folder, "dm/uuid"));
+  if (mapping === null ? /^dm-\d+$/.test(basename(folder)) : !PLAIN_MAPPING.test(mapping))
+    return true;
   // A partition is in its disk's folder, and the disk says it.
   const removable =
     devices.read(join(folder, "removable")) ?? devices.read(join(dirname(folder), "removable"));
   if (removable === "1" || /\/(usb|mmc_host|firewire)\d*\//.test(`${folder}/`)) return true;
   return devices.list(join(folder, "slaves")).some((part) => isForeignDevice(part, devices));
+}
+
+const STATX_ATTR_ENCRYPTED = 0x800;
+
+/** Asks the kernel whether the item at a path is encrypted by its folder's own
+ *  key (ext4, f2fs, btrfs). */
+function encryptedItems(): (path: string) => boolean {
+  const ffi = runtimeFFI as {
+    dlopen(
+      name: string,
+      wanted: Record<string, { args: readonly string[]; returns: string }>,
+    ): {
+      symbols: {
+        statx(at: number, path: Uint8Array, flags: number, mask: number, out: Uint8Array): number;
+      };
+    };
+  };
+  const { symbols } = ffi.dlopen("libc.so.6", {
+    statx: { args: ["i32", "buffer", "i32", "u32", "buffer"], returns: "i32" },
+  });
+  const out = new Uint8Array(256);
+  return (path) =>
+    symbols.statx(-100, Buffer.from(`${path}\0`), 0, 0, out) === 0 &&
+    (new DataView(out.buffer).getUint32(8, true) & STATX_ATTR_ENCRYPTED) !== 0;
 }
 
 const FRESH_MS = 5000;
@@ -83,7 +117,14 @@ export function createForeignVolumes(
   home: string,
   devices: BlockDevices = kernel,
   readMounts: () => string = () => readFileSync("/proc/self/mounts", "utf8"),
+  encrypted: (path: string) => boolean = encryptedItems(),
 ): (path: string) => boolean {
+  // (/home may be a link: to /var/home on some systems.)
+  try {
+    home = realpathSync(home);
+  } catch {
+    // It is not there yet.
+  }
   let mounts: Mount[] = [];
   let known = new Map<string, boolean>();
   let readAt = -Infinity;
@@ -94,6 +135,8 @@ export function createForeignVolumes(
       readAt = performance.now();
     }
     const source = mountAt(mounts, path)?.source ?? "";
+    // With the home's own key it is no other than the home.
+    if (encrypted(path) && !encrypted(home)) return true;
     if (source === mountAt(mounts, home)?.source) return false;
     let foreign = known.get(source);
     if (foreign === undefined) {

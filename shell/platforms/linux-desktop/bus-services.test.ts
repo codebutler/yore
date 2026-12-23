@@ -256,6 +256,50 @@ test("an app's tray icon shows in the desktop's tray, with its menu", async () =
   stop();
 });
 
+test("an icon whose picture takes long shows without it, then with it", async () => {
+  if (!address) return;
+  const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
+  const picture = Promise.withResolvers<{ pixels: typeof pixels }>();
+  const gone: string[] = [];
+  const stop = await serveStatusItems(await bus(), {
+    icon: () => picture.promise,
+    gone: (program) => gone.push(program),
+  });
+  const program = await bus();
+  const read = (signature: string, value: DBusValue) => ({ signature, read: () => value });
+  program.serve("/org/x/Item", [
+    {
+      name: "org.kde.StatusNotifierItem",
+      properties: {
+        Id: read("s", "x"),
+        Status: read("s", "Active"),
+        IconName: read("s", "/tmp/.mount_x/x.png"),
+      },
+    },
+  ]);
+  await program.call({
+    destination: "org.kde.StatusNotifierWatcher",
+    path: "/StatusNotifierWatcher",
+    interface: "org.kde.StatusNotifierWatcher",
+    member: "RegisterStatusNotifierItem",
+    signature: "s",
+    body: ["/org/x/Item"],
+  });
+  const id = `status:${program.name}/org/x/Item`;
+  await until(() => iconById(id) !== null);
+  expect([iconById(id)?.spec.get().icon, iconById(id)?.spec.get().pixels ?? null]).toEqual([
+    "px-app",
+    null,
+  ]);
+  picture.resolve({ pixels });
+  await until(() => iconById(id)?.spec.get().pixels === pixels);
+  const { name } = program;
+  program.close();
+  await until(() => iconById(id) === null);
+  expect(gone).toEqual([name]);
+  stop();
+});
+
 test("a symbolic icon is a shape for the tray's colour, any other a picture", async () => {
   const pixels = { width: 1, height: 1, data: new Uint8ClampedArray(4) };
   const read = (file: string) =>

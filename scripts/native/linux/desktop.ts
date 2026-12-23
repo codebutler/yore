@@ -88,6 +88,7 @@ import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
 import { neighborsFolder } from "../../../shell/platforms/linux-app/folders.ts";
 import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
+import { createNamedIcons } from "../../../shell/platforms/linux-desktop/named-icons.ts";
 import { createProgramIcons } from "../../../shell/platforms/linux-desktop/program-icons.ts";
 import { trackTokens } from "../../../shell/platforms/linux-desktop/desktop-service.ts";
 import { processAge } from "../../../sdk/platform/native/linux/processes.ts";
@@ -684,8 +685,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             theme: process.env["XDG_ICON_THEME"] ?? "Adwaita",
           });
           const decode = pictureDecoder(native.kit, platform.rasterizeSvg?.bind(platform));
+          const named = createNamedIcons(icons);
           const programIcons = createProgramIcons({
             icons,
+            named,
             decode,
             read: (path) => readFile(path),
           });
@@ -769,7 +772,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     neighbors: neighborsFolder(folders),
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
-                    watch,
+                    watch: {
+                      starting(program) {
+                        programIcons.starting(program.id);
+                        return watch.starting(program);
+                      },
+                      ended: (...ending) => {
+                        watch.ended(...ending);
+                      },
+                    },
                     activationToken: () => tokens.make(),
                     visual: (kind, launch) =>
                       createVisual(
@@ -1033,7 +1044,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               },
               onLook: (changed) => surface.preferences.subscribe(changed),
             },
-            icons,
+            icons: named,
             decode,
             activationToken: () => tokens.make(),
             focus: {

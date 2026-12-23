@@ -4,14 +4,13 @@
 // log, and the desktop goes on without it.
 import { DESKTOP_BUS, DESKTOP_PATH } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import {
   connectDBus,
   sessionBusAddress,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import type { IconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
+import type { NamedIcons } from "./named-icons.ts";
 import { openDrives } from "../../../sdk/platform/native/linux/drives.ts";
 import { bindDriveHost, type DriveHost } from "../../../sdk/platform/drives.ts";
 import { announceDrives } from "../../../sdk/system/files/internal/drives.ts";
@@ -92,7 +91,7 @@ function tellDrives(drives: DriveHost): () => void {
 }
 
 export interface BusServicesOptions {
-  readonly icons: IconTheme;
+  readonly icons: NamedIcons;
   /** A picture file as pixels, at most `size` wide. */
   decode(bytes: Uint8Array, size: number): Promise<CanvasPixels>;
   /** Lets the program answering a notice bring its window forward. */
@@ -205,12 +204,15 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
-      async icon(name, folder) {
-        const file = options.icons.find(name, TRAY_PICTURE, folder);
-        if (!file) return null;
-        return themePicture(file, await readFile(file), (bytes) =>
-          options.decode(bytes, TRAY_PICTURE),
+      async icon(name, folder, program) {
+        const found = await options.icons.read(program, name, TRAY_PICTURE, folder);
+        return (
+          found &&
+          themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, TRAY_PICTURE))
         );
+      },
+      gone: (program) => {
+        options.icons.forget(program);
       },
     }),
   );

@@ -765,7 +765,9 @@ impl State {
         hand_on: impl FnOnce(&mut Self),
     ) {
         let keys = self.keys.clone();
-        let given_back = keys.repeats(evdev)
+        // As it was when it went down: the layout may be another by now.
+        let counted = self.pressed.get(&evdev).copied();
+        let given_back = counted.unwrap_or_else(|| keys.repeats(evdev))
             && self
                 .method()
                 .and_then(|method| method.client())

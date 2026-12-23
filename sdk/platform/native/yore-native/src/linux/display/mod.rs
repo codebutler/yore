@@ -1,8 +1,8 @@
 //! The display itself, when the desktop is not a window of another session:
 //! the seat (libseat), the GPU and its screens (DRM/KMS, GBM), and the seat's
-//! devices (libinput, which `devices.rs` reads), all on one event loop. `host.rs` asks this instead of
-//! SDL for the desktop window's GL context, geometry, input and presentation;
-//! the ABI and its events stay the same.
+//! devices (libinput, which `devices.rs` reads), all on one event loop.
+//! `host.rs` asks this instead of SDL for the desktop window's GL context,
+//! geometry, input and presentation; the ABI and its events stay the same.
 //!
 //! The desktop draws one picture over every screen, at the sharpest one's
 //! scale. Each screen shows its part of it, and the next frame waits until

@@ -1,5 +1,6 @@
-//! What the seat's devices did (`heard.rs`) as the window ABI's events: the numbers `host.rs` makes of SDL's, for a desktop that has
-//! no other session between it and its devices.
+//! What the seat's devices did (`heard.rs`) as the window ABI's events: the
+//! numbers `host.rs` makes of SDL's, for a desktop that has no other session
+//! between it and its devices.
 
 use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr, OsString};

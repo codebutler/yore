@@ -11858,6 +11858,7 @@ export class SkiaWidgetRenderer
     keys: EventModifiers,
     pointerId?: number,
     pointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse",
+    hit: WidgetId = id,
   ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
@@ -11876,7 +11877,9 @@ export class SkiaWidgetRenderer
     } else {
       tree.events({
         type: "press",
-        id,
+        // A surface hears which of its widgets was pressed, as in the DOM: a
+        // press on an overlay's panel is not one on its backdrop.
+        id: node.kind === "surface" ? hit : id,
         button: 0,
         clientX: x,
         clientY: y,
@@ -14304,6 +14307,7 @@ export class SkiaWidgetRenderer
           sample.modifiers ?? modifiers,
           id,
           sample.pointerType,
+          presentationPath[0],
         );
     }
     return delivery();

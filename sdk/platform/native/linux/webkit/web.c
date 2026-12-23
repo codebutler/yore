@@ -10,10 +10,13 @@
 // A page draws its next picture once the last one was shown
 // (yore_web_frame_shown), so a page nobody looks at stands still.
 #define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
 #include <glib.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <string.h>
+#include <unistd.h>
 #include <wpe/webkit.h>
 #include <wpe/wpe-platform.h>
 
@@ -670,13 +673,25 @@ static void answer(const Message *m, const char **fields) {
     }
     case ASK_SAVE: {
       WebKitDownload *download = WEBKIT_DOWNLOAD(q->object);
-      if (yes > 0) {
-        // A file that came to be there since the user chose the name stays.
-        webkit_download_set_allow_overwrite(download, fields[1] && *fields[1]);
+      // Only the file the user said to replace is: one that came to be there
+      // since stays. The name is taken here, as WebKit, told not to replace
+      // what is there, removes it.
+      bool replace = yes > 0 && fields[1] && *fields[1];
+      int made = yes > 0 && !replace ? open(fields[0], O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666) : -1;
+      if (made >= 0) close(made);
+      if (replace || made >= 0) {
+        webkit_download_set_allow_overwrite(download, TRUE);
         webkit_download_set_destination(download, fields[0]);
-      } else {
-        webkit_download_cancel(download);
+        break;
       }
+      if (yes > 0) {
+        const char *why = g_strerror(errno);
+        Message *no = message_new(EV_DOWNLOADED, q->view);
+        field(no, fields[0]);
+        field(no, why);
+        emit(no);
+      }
+      webkit_download_cancel(download);
       break;
     }
   }

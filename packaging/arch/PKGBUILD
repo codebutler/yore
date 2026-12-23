@@ -28,6 +28,7 @@ depends=(
   libstdc++
   libxkbcommon
   mesa
+  oo7
   pam
   polkit
   seatd

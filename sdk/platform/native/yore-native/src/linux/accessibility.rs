@@ -165,8 +165,10 @@ pub struct Reader {
     adapter: Adapter,
     roots: Vec<Root>,
     text: Option<Text>,
-    /// The reader that has what is published here; it changed since if `stale`.
-    told: i32,
+    /// The reader the tree was published for: another one is told nothing of
+    /// it, which may be from before the screen was locked.
+    meant_for: i32,
+    /// It is not told yet.
     stale: bool,
     focused: bool,
     places: Places,
@@ -189,7 +191,7 @@ impl Reader {
             shared,
             roots: Vec::new(),
             text: None,
-            told: 0,
+            meant_for: 0,
             stale: false,
             focused: false,
             places: Places::default(),
@@ -206,6 +208,7 @@ impl Reader {
         } else {
             serde_json::from_slice(json).map_err(|error| format!("accessibility tree: {error}"))?
         };
+        self.meant_for = self.wanted();
         self.changed();
         Ok(())
     }
@@ -236,12 +239,13 @@ impl Reader {
             self.roots.clear();
             self.text = None;
             self.places = Places::default();
-            self.told = 0;
+            self.meant_for = 0;
+            self.stale = false;
             return;
         }
-        if (self.stale || self.told != reader) && !self.roots.is_empty() {
+        // One with nothing in it takes back what was told.
+        if self.stale && self.meant_for == reader {
             self.stale = false;
-            self.told = reader;
             let (update, places) = update(&self.roots, self.text.as_ref(), desktop);
             self.places = places;
             self.adapter.update_if_active(|| update);
@@ -743,6 +747,15 @@ mod tests {
         assert_eq!(nodes[&0].label(), Some("Yore"));
         assert_eq!(nodes[&1].label(), Some("Notes"));
         assert_eq!(focus, 0);
+    }
+
+    #[test]
+    fn an_empty_tree_leaves_the_window_and_nothing_in_it() {
+        let (nodes, focus, places) = built("[]", None, true);
+        assert_eq!(nodes.len(), 1);
+        assert!(nodes[&0].children().is_empty());
+        assert_eq!(focus, 0);
+        assert!(places.widgets.is_empty());
     }
 
     #[test]

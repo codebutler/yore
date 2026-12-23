@@ -41,6 +41,7 @@ beforeEach(() => {
       keepAwake: (on) => calls.push(on ? "stay on" : "may go off"),
       ask: () => asked,
       freePointer: () => calls.push("pointer free"),
+      letGo: () => calls.push("keys let go"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
     now: () => 0,
@@ -69,7 +70,8 @@ test("a saver and the lock screen take the pointer from the program that holds i
   screensaverActive.set(false);
   screen.lockChanged(true);
   screen.lockChanged(false);
-  expect(calls).toEqual(["pointer free", "pointer free"]);
+  // A key held while it is locked types nothing more.
+  expect(calls).toEqual(["pointer free", "pointer free", "keys let go"]);
 });
 
 test("over a locked screen the first key only takes the saver away", () => {

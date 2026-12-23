@@ -195,7 +195,7 @@ impl State {
         let focus = self
             .keyboard
             .current_focus()
-            .and_then(|surface| surface.client());
+            .and_then(|focus| focus.0.client());
         set_data_device_focus(&display, &seat, Some(nobody));
         set_data_device_focus(&display, &seat, focus);
         self.selection_is_gone()

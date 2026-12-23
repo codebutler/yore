@@ -1,36 +1,21 @@
-//! The seat's keyboards, pointers and touch screens (libinput) as the window
-//! ABI's events: the numbers `host.rs` makes of SDL's, for a desktop that has
+//! What the seat's devices did (`heard.rs`) as the window ABI's events: the numbers `host.rs` makes of SDL's, for a desktop that has
 //! no other session between it and its devices.
 
 use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr, OsString};
 
 use smithay::input::keyboard::{Keysym, xkb};
-use smithay::reexports::input::Event as Device;
-use smithay::reexports::input::event::DeviceEvent;
-use smithay::reexports::input::event::EventTrait;
-use smithay::reexports::input::event::gesture::{
-    GestureEvent, GesturePinchEvent, GesturePinchEventTrait,
-};
-use smithay::reexports::input::event::keyboard::{KeyState, KeyboardEvent, KeyboardEventTrait};
-use smithay::reexports::input::event::pointer::{
-    Axis, ButtonState, PointerEvent, PointerScrollEvent,
-};
-use smithay::reexports::input::event::touch::{TouchEvent, TouchEventPosition, TouchEventSlot};
 
 use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
 };
 use crate::linux::host::Event;
+use crate::linux::keys::XKB_OFFSET;
 use crate::skia::sdl::{SDL_GetKeyFromScancode, SDL_GetKeyName, SDL_Keymod};
 
+use super::heard::{Finger, Heard, What};
 use super::layout::{Place, clamp};
 use super::scancodes::scancode;
-
-/// `struct xkb_keycode` counts from 8.
-const XKB_OFFSET: u32 = 8;
-/// libinput's distance for one line of a touchpad's scroll.
-const LINE: f64 = 10.0;
 
 const KMOD_LSHIFT: SDL_Keymod = 0x0001;
 const KMOD_RSHIFT: SDL_Keymod = 0x0002;
@@ -48,13 +33,9 @@ const KMOD_ALT: SDL_Keymod = KMOD_LALT | KMOD_RALT;
 const KMOD_GUI: SDL_Keymod = KMOD_LGUI | KMOD_RGUI;
 
 /// What a device event asks of the display besides the events it makes.
-pub enum Asked {
+pub enum Asks {
     /// Ctrl+Alt+F1…F12: another virtual terminal.
     Terminal(i32),
-    /// A key went down that repeats while it is held.
-    Repeat,
-    /// The repeating key is up.
-    Still,
     /// The pointer moved.
     Pointer,
 }
@@ -248,7 +229,7 @@ impl Input {
         }
     }
 
-    fn key(&mut self, key: u32, down: bool, time: f64, out: &mut Vec<Event>) -> Option<Asked> {
+    fn key(&mut self, key: u32, down: bool, time: f64, out: &mut Vec<Event>) -> Option<Asks> {
         let direction = if down {
             xkb::KeyDirection::Down
         } else {
@@ -265,10 +246,10 @@ impl Input {
         self.state.update_key((key + XKB_OFFSET).into(), direction);
         if !down {
             out.push(self.key_event(key, false, false, time));
-            return (self.repeating == Some(key)).then(|| {
+            if self.repeating == Some(key) {
                 self.repeating = None;
-                Asked::Still
-            });
+            }
+            return None;
         }
         let modifiers = self.modifiers();
         if modifiers & KMOD_CTRL != 0 && modifiers & KMOD_ALT != 0 {
@@ -279,20 +260,20 @@ impl Input {
                 _ => None,
             };
             if let Some(number) = terminal {
-                return Some(Asked::Terminal(number as i32));
+                return Some(Asks::Terminal(number as i32));
             }
         }
         self.press(key, false, time, out);
-        if !self.keymap.key_repeats((key + XKB_OFFSET).into()) {
-            return None;
+        if self.keymap.key_repeats((key + XKB_OFFSET).into()) {
+            self.repeating = Some(key);
         }
-        self.repeating = Some(key);
-        Some(Asked::Repeat)
+        None
     }
 
-    /// The held key once more.
-    pub fn repeat(&mut self, time: f64, out: &mut Vec<Event>) {
-        if let Some(key) = self.repeating {
+    /// The held key once more, unless the press was no key of the desktop's (it
+    /// asked for another terminal), or has been let go for it.
+    fn repeat(&mut self, key: u32, time: f64, out: &mut Vec<Event>) {
+        if self.repeating == Some(key) {
             self.press(key, true, time, out);
         }
     }
@@ -356,140 +337,74 @@ impl Input {
         out
     }
 
-    /// One device event. A tablet's or a touch screen's own area is the first
-    /// screen's.
-    pub fn take(
-        &mut self,
-        device: Device,
-        places: &[Place],
-        time: f64,
-        out: &mut Vec<Event>,
-    ) -> Option<Asked> {
-        let (wide, high) = match places.first() {
-            Some(first) => (first.width as u32, first.height as u32),
-            // With no screen the pointer is nowhere; keys, what is let go and
-            // a device that is added are heard all the same.
-            None if says_where(&device) => return None,
-            None => (0, 0),
-        };
+    /// What was heard of one device. A tablet's or a touch screen's own area is
+    /// the first screen's.
+    pub fn take(&mut self, heard: &Heard, places: &[Place], out: &mut Vec<Event>) -> Option<Asks> {
+        let time = heard.time;
+        // With no screen the pointer is nowhere; keys and what is let go are
+        // heard all the same.
         let on_first = |x: f64, y: f64| {
-            let (left, top) = places.first().map_or((0, 0), |first| (first.x, first.y));
-            (f64::from(left) + x, f64::from(top) + y)
+            places.first().map(|first| {
+                (
+                    f64::from(first.x) + x * f64::from(first.width),
+                    f64::from(first.y) + y * f64::from(first.height),
+                )
+            })
         };
-        match device {
-            Device::Device(DeviceEvent::Added(added)) => {
-                let mut device = added.device();
-                if device.config_tap_finger_count() > 0 {
-                    let _ = device.config_tap_set_enabled(true);
-                    let _ = device.config_tap_set_drag_enabled(true);
+        match heard.what {
+            What::Key { key, down } => return self.key(key, down, time, out),
+            What::Repeat { key } => self.repeat(key, time, out),
+            What::Went { x, y } => {
+                if places.is_empty() {
+                    return None;
                 }
+                let to = (self.x + x, self.y + y);
+                out.push(self.motion(places, to, (x, y), time));
+                return Some(Asks::Pointer);
             }
-            Device::Keyboard(KeyboardEvent::Key(key)) => {
-                return self.key(key.key(), key.key_state() == KeyState::Pressed, time, out);
-            }
-            Device::Pointer(PointerEvent::Motion(motion)) => {
-                let by = (motion.dx(), motion.dy());
-                let to = (self.x + by.0, self.y + by.1);
-                out.push(self.motion(places, to, by, time));
-                return Some(Asked::Pointer);
-            }
-            Device::Pointer(PointerEvent::MotionAbsolute(motion)) => {
-                let to = on_first(
-                    motion.absolute_x_transformed(wide),
-                    motion.absolute_y_transformed(high),
-                );
+            What::At { x, y } => {
+                let to = on_first(x, y)?;
                 let last = self.tablet.replace(to).unwrap_or(to);
                 let by = (to.0 - last.0, to.1 - last.1);
                 out.push(self.motion(places, to, by, time));
-                return Some(Asked::Pointer);
+                return Some(Asks::Pointer);
             }
-            Device::Pointer(PointerEvent::Button(button)) => {
-                let number = button_number(button.button())?;
+            What::Button { code, down } => {
+                let number = button_number(code)?;
                 let bit = 1 << (number - 1);
-                let down = button.button_state() == ButtonState::Pressed;
                 if down == (self.buttons & bit != 0) {
                     return None;
                 }
                 self.buttons ^= bit;
                 out.push(self.at_pointer(if down { 3.0 } else { 4.0 }, time, number));
             }
-            Device::Pointer(PointerEvent::ScrollWheel(wheel)) => {
-                let clicks = |axis| {
-                    if wheel.has_axis(axis) {
-                        wheel.scroll_value_v120(axis) / 120.0
-                    } else {
-                        0.0
-                    }
-                };
-                out.push(self.wheel(clicks(Axis::Horizontal), -clicks(Axis::Vertical), time));
-            }
-            Device::Pointer(PointerEvent::ScrollFinger(scroll)) => {
-                let lines = |axis| {
-                    if scroll.has_axis(axis) {
-                        scroll.scroll_value(axis) / LINE
-                    } else {
-                        0.0
-                    }
-                };
-                let (x, y) = (lines(Axis::Horizontal), -lines(Axis::Vertical));
-                if x != 0.0 || y != 0.0 {
-                    out.push(self.wheel(x, y, time));
+            What::Wheel { x, y } => out.push(self.wheel(x, y, time)),
+            What::PinchBegan => self.pinch = 1.0,
+            What::Pinch { scale } => {
+                // SDL's pinch says how much since the last one.
+                let mut delta = 0.0;
+                let since = scale / std::mem::replace(&mut self.pinch, scale);
+                if unsafe { yore_input_normalize_sdl_pinch(since, &mut delta) } {
+                    let mut zoom = self.wheel(0.0, delta, time);
+                    zoom.values[14] = 1.0;
+                    out.push(zoom);
                 }
             }
-            Device::Pointer(PointerEvent::ScrollContinuous(scroll)) => {
-                let lines = |axis| {
-                    if scroll.has_axis(axis) {
-                        scroll.scroll_value(axis) / LINE
-                    } else {
-                        0.0
-                    }
+            What::Touch { slot, finger } => {
+                let (phase, at) = match finger {
+                    Finger::Down(x, y) => (1.0, Some((x, y))),
+                    Finger::Moved(x, y) => (2.0, Some((x, y))),
+                    Finger::Up => (3.0, None),
+                    Finger::Cancelled => (4.0, None),
                 };
-                out.push(self.wheel(lines(Axis::Horizontal), -lines(Axis::Vertical), time));
+                if let Some((x, y)) = at {
+                    (self.x, self.y) = on_first(x, y)?;
+                }
+                out.push(self.finger(phase, slot, time));
             }
-            Device::Gesture(GestureEvent::Pinch(pinch)) => match pinch {
-                GesturePinchEvent::Begin(_) => self.pinch = 1.0,
-                GesturePinchEvent::Update(update) => {
-                    // SDL's pinch says how much since the last one.
-                    let scale = update.scale();
-                    let mut delta = 0.0;
-                    let since = scale / std::mem::replace(&mut self.pinch, scale);
-                    if unsafe { yore_input_normalize_sdl_pinch(since, &mut delta) } {
-                        let mut zoom = self.wheel(0.0, delta, time);
-                        zoom.values[14] = 1.0;
-                        out.push(zoom);
-                    }
-                }
-                _ => {}
-            },
-            Device::Touch(touch) => match touch {
-                TouchEvent::Down(down) => {
-                    (self.x, self.y) = on_first(down.x_transformed(wide), down.y_transformed(high));
-                    out.push(self.finger(1.0, down.seat_slot(), time));
-                }
-                TouchEvent::Motion(motion) => {
-                    (self.x, self.y) =
-                        on_first(motion.x_transformed(wide), motion.y_transformed(high));
-                    out.push(self.finger(2.0, motion.seat_slot(), time));
-                }
-                TouchEvent::Up(up) => out.push(self.finger(3.0, up.seat_slot(), time)),
-                TouchEvent::Cancel(cancel) => {
-                    out.push(self.finger(4.0, cancel.seat_slot(), time));
-                }
-                _ => {}
-            },
-            _ => {}
         }
         None
     }
-}
-
-/// Whether an event is about a place on a screen.
-fn says_where(device: &Device) -> bool {
-    matches!(
-        device,
-        Device::Pointer(PointerEvent::Motion(_) | PointerEvent::MotionAbsolute(_))
-            | Device::Touch(TouchEvent::Down(_) | TouchEvent::Motion(_))
-    )
 }
 
 #[cfg(test)]

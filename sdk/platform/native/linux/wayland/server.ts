@@ -205,8 +205,12 @@ export interface WaylandServer {
   /** `steps` in 120ths of a wheel's click; none for a touchpad. */
   axis(dx: number, dy: number, stepsX?: number, stepsY?: number): void;
   /** Every key of the session, by its evdev code; `forward` gives it to the
-   *  focused client. */
-  key(evdev: number, down: boolean, forward: boolean): void;
+   *  focused client. `time` is when it was typed, as its event says. */
+  key(evdev: number, down: boolean, forward: boolean, time: number): void;
+  /** The key is held on: for a client that leaves the repeating to us. */
+  repeat(evdev: number, time: number): void;
+  /** Whoever holds a key lets go of it, though it may still be down. */
+  letGo(): void;
   activate(id: number | null): void;
   /** Null lets the client choose. */
   resize(id: number, size: WaylandSize | null, resizing?: boolean): void;
@@ -237,7 +241,6 @@ export interface WaylandServer {
   /** The process every X11 program's windows are of; 0 when there is none. */
   x11Speaker(): number;
   output(size: WaylandSize, scale: number): void;
-  keyRepeat(rate: number, delay: number): void;
   layers(id: number): WaylandLayer[];
   /** A layer's picture as a native image of window `host`'s Skia context. */
   image(host: number, layer: WaylandLayer): number;
@@ -257,6 +260,8 @@ export interface WaylandServer {
   /** A descriptor the clipboard's data of type `mime` comes out of, which
    *  never waits; the caller closes it. Null when there is none. */
   paste(mime: string): number | null;
+  /** What was said to programs goes out now, not at the end of the turn. */
+  flush(): void;
   /** For a program the desktop starts (`$XDG_ACTIVATION_TOKEN`). */
   activationToken(): string;
   dispose(): void;
@@ -278,12 +283,14 @@ const COMMAND = {
   state: 13,
   output: 14,
   repeat: 15,
+  flush: 16,
   drop: 17,
   activeNow: 18,
   keepAwake: 19,
   copy: 20,
   went: 21,
   hold: 22,
+  letGo: 23,
 } as const;
 
 const EVENT_VALUES = 16;
@@ -477,8 +484,17 @@ export function startWaylandServer(
     axis(dx, dy, stepsX = 0, stepsY = 0) {
       command(COMMAND.axis, 0, dx, dy, stepsX, stepsY);
     },
-    key(evdev, down, forward) {
-      command(COMMAND.key, 0, evdev, down ? 1 : 0, forward ? 1 : 0);
+    key(evdev, down, forward, time) {
+      command(COMMAND.key, 0, evdev, down ? 1 : 0, forward ? 1 : 0, time);
+    },
+    repeat(evdev, time) {
+      command(COMMAND.repeat, 0, evdev, time);
+    },
+    letGo() {
+      command(COMMAND.letGo);
+    },
+    flush() {
+      command(COMMAND.flush);
     },
     activate(id) {
       if (id === null) command(COMMAND.deactivate);
@@ -511,9 +527,6 @@ export function startWaylandServer(
     },
     output(target, density) {
       command(COMMAND.output, 0, target.width, target.height, density);
-    },
-    keyRepeat(rate, delay) {
-      command(COMMAND.repeat, 0, rate, delay);
     },
     layers(id) {
       let count = check(s.ys_wl_layers(id, rows, rows));

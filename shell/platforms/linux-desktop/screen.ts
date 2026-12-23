@@ -40,7 +40,9 @@ export interface ScreenOptions {
     freePointer(): void;
     /** A key they do not hear went down or up: what it turns on or off for
      *  good (Caps Lock, the layout) is so for them too. */
-    keyTaken(evdev: number, down: boolean): void;
+    keyTaken(evdev: number, down: boolean, time: number): void;
+    /** What they hold, they let go of. */
+    letGo(): void;
   };
   readonly now?: () => number;
 }
@@ -165,13 +167,16 @@ export function createScreen(options: ScreenOptions): Screen {
     },
     take(event) {
       const taken = isTaken(event);
-      const [kind, evdev = 0, repeat] = [0, 13, 9].map((at) => event.values[at]);
+      const [kind, time = 0, evdev = 0, repeat] = [0, 1, 13, 9].map((at) => event.values[at]);
       if (taken && (kind === 6 || kind === 7) && !repeat && evdev > 0)
-        clients.keyTaken(evdev, kind === 6);
+        clients.keyTaken(evdev, kind === 6, time);
       return taken;
     },
     lockChanged(locked) {
-      if (locked) clients.freePointer();
+      if (locked) {
+        clients.freePointer();
+        clients.letGo();
+      }
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     dispose() {

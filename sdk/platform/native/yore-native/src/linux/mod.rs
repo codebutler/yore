@@ -2,7 +2,8 @@
 //! (`ys_app_*`, `ys_window_*`, `ys_host_*`, `ys_frame_*`) over SDL3 and EGL,
 //! the counterpart of `skia/metal.rs`; `gl.rs` the GL calls it makes itself;
 //! `server/` the desktop's Wayland server; `display/` the screens and devices
-//! themselves, for a desktop that is no other session's window.
+//! themselves, for a desktop that is no other session's window; `keys.rs` which
+//! keys are down, and which program was told so.
 
 #[cfg(feature = "skia")]
 pub mod display;
@@ -10,6 +11,10 @@ pub mod display;
 pub(crate) mod gl;
 #[cfg(feature = "skia")]
 pub mod host;
+#[cfg(feature = "skia")]
+pub(crate) mod keys;
+#[cfg(feature = "skia")]
+mod late;
 #[cfg(feature = "skia")]
 pub mod server;
 #[cfg(any(feature = "skia", test))]

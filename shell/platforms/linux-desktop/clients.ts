@@ -59,6 +59,17 @@ import { arrangeLayers, LAYER_Z, sizeOf, type Edge } from "./layers.ts";
  *  told it is the one, and how long the program's answer must before its
  *  window takes it. */
 const RESIZE_SETTLE_MS = 120;
+
+/** A key as its event tells it. */
+export interface KeyStroke {
+  readonly evdev: number;
+  readonly down: boolean;
+  /** It is held on. */
+  readonly repeat: boolean;
+  /** When, on the clock of every event. */
+  readonly time: number;
+}
+
 /** `YORE_RESIZE_DEBUG=1`: how each resize went, in the desktop's log. */
 const METERED = !!process.env["YORE_RESIZE_DEBUG"];
 /** Logical pixels a wheel's click scrolls, as the desktop counts them. */
@@ -294,7 +305,9 @@ export interface LinuxClients {
   dragFiles(paths: readonly string[]): boolean;
   /** Runs `route`, which hands a key to the desktop, and gives the key to the
    *  focused program when it was for it. */
-  key(evdev: number, down: boolean, repeat: boolean, route: () => void): void;
+  key(stroke: KeyStroke, route: () => void): void;
+  /** What programs were sent goes out before the desktop draws. */
+  flush(): void;
   /** The apps with a window, by the ids the desktop knows them by. */
   programs(): readonly string[];
   /** The open windows, and whose they are. */
@@ -1573,19 +1586,27 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       server.dragFiles(paths.map((path) => `${pathToFileURL(path).href}\r\n`).join(""));
       return true;
     },
-    key(evdev, down, repeat, route) {
+    flush() {
+      server.flush();
+    },
+    key({ evdev, down, repeat, time }, route) {
+      const hand = (forward: boolean) => {
+        if (evdev <= 0) return;
+        if (!repeat) server.key(evdev, down, forward, time);
+        else if (forward) server.repeat(evdev, time);
+      };
       if (down) lastInput = performance.now();
       unheard();
       if (keyed) {
         if (down && !repeat) freePointer();
-        if (!repeat && evdev > 0) server.key(evdev, down, true);
+        hand(true);
         return;
       }
       const before = mayHold;
       asUser(route);
       // On the bare desktop its picture hears them too.
       const its = options.bare() && wallpaper() !== undefined;
-      if (!repeat && evdev > 0) server.key(evdev, down, heard || its);
+      hand(heard || its);
       // A key of the desktop's own: what it opens is there to be pointed at,
       // unless that is a window.
       if (down && !repeat && !heard && mayHold === before) freePointer();

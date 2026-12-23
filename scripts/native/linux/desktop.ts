@@ -744,8 +744,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               freePointer: () => {
                 made.freePointer();
               },
-              keyTaken: (evdev, down) => {
-                running().key(evdev, down, false);
+              keyTaken: (evdev, down, time) => {
+                running().key(evdev, down, false, time);
+              },
+              letGo: () => {
+                running().letGo();
               },
             },
           });
@@ -896,11 +899,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             take: (event) => watched.take(event),
             typing: () => lock.locked(),
-            key: (evdev, down, repeat, route) => {
+            flush: () => {
+              made.flush();
+            },
+            key: (stroke, route) => {
+              const { evdev, down, repeat } = stroke;
               if (services.key(evdev, down)) return;
               const picture = down && !repeat ? printKeys.key(evdev) : printKeys.release(evdev);
               if (picture) capture.print(picture);
-              else made.key(evdev, down, repeat, route);
+              else made.key(stroke, route);
             },
             press: (route) => {
               made.press(route);

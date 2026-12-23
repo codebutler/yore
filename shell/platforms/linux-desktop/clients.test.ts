@@ -14,7 +14,7 @@ import type {
   WaylandServer,
   WaylandServerEvent,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
-import { createLinuxClients } from "./clients.ts";
+import { createLinuxClients, type KeyStroke } from "./clients.ts";
 
 /** A part of `T` a test needs; anything else read from it throws. */
 function partial<T extends object>(name: string, given: Partial<T>): T {
@@ -62,6 +62,7 @@ function rig() {
   const framed: string[] = [];
   /** What is said about who has the pointer. */
   const pointing: string[] = [];
+  const typed: string[] = [];
   /** The lock screen, or a saver, is over everything. */
   let shut = false;
   /** The app each window is of. */
@@ -150,7 +151,12 @@ function rig() {
       leave: () => calls.push("over nothing"),
       went: (dx, dy) => pointing.push(`went ${String(dx)},${String(dy)}`),
       allowHold: (id) => pointing.push(`${String(id)} may hold`),
-      key: nothing,
+      key: (evdev, down, forward, time) => {
+        typed.push(
+          `${String(evdev)} ${down ? "down" : "up"}${forward ? "" : ", kept"} at ${String(time)}`,
+        );
+      },
+      repeat: (evdev, time) => typed.push(`${String(evdev)} held at ${String(time)}`),
       close: (id) => calls.push(`asked ${String(id)} to close`),
       placePopup: (id) => calls.push(`placed ${String(id)}`),
       button: (button, up) => calls.push(`button ${String(button)} ${up ? "up" : "down"}`),
@@ -345,6 +351,7 @@ function rig() {
     pointers,
     keys,
     pointing,
+    typed,
     apps,
     starts,
     shut: (on: boolean) => void (shut = on),
@@ -619,8 +626,14 @@ async function pointed() {
     asks: (id: number, locked = true) => {
       r.say({ type: "pointer-held", id, hold: { locked, area } });
     },
-    key: (window: number, key: string, own: Partial<typeof plain> = {}, does = () => {}) => {
-      r.clients.key(30, true, false, () => {
+    key: (
+      window: number,
+      key: string,
+      own: Partial<typeof plain> = {},
+      does = () => {},
+      how: Partial<KeyStroke> = {},
+    ) => {
+      r.clients.key({ evdev: 30, down: true, repeat: false, time: 0, ...how }, () => {
         does();
         r.keys.get(`wayland-${String(window)}`)?.({
           key,
@@ -632,6 +645,17 @@ async function pointed() {
     said: () => r.pointing.splice(0),
   };
 }
+
+test("a held key is a program's only while the program has it", async () => {
+  const d = await pointed();
+  d.key(1, "a", {}, () => {}, { time: 5 });
+  d.key(1, "a", {}, () => {}, { repeat: true, time: 405 });
+  // A key the desktop keeps.
+  d.key(1, "Meta", { meta: true }, () => {}, { time: 500 });
+  d.key(1, "Meta", { meta: true }, () => {}, { repeat: true, time: 900 });
+  expect(d.typed).toEqual(["30 down at 5", "30 held at 405", "30 down, kept at 500"]);
+  d.clients.dispose();
+});
 
 test("a program holds the pointer from a press on its window until the desktop keeps a key", async () => {
   const d = await pointed();

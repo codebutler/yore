@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test";
 import type { DBusConnection, DBusMatch } from "./dbus/connection.ts";
 import { text } from "./dbus/objects.ts";
-import { Variant, type DBusMessage, type DBusValue } from "./dbus/wire.ts";
+import type { DBusMessage, DBusValue } from "./dbus/wire.ts";
 import { followLoginSession } from "./login-session.ts";
 
 /** logind, knowing the sessions in `known` by the name each is asked by. */
 function logind(known: Readonly<Record<string, string>>) {
   const listeners: { match: DBusMatch; listener: (message: DBusMessage) => void }[] = [];
   const hinted: string[] = [];
-  /** What programs hold off. */
-  const block = { what: "shutdown" };
+  /** What programs hold off; null while it does not answer. */
+  const inhibitors: { now: DBusValue[] | null } = { now: [] };
+  let lost = () => {};
   const bus = {
+    onLost(listener: () => void) {
+      lost = listener;
+    },
     subscribe(match: DBusMatch, listener: (message: DBusMessage) => void) {
       listeners.push({ match, listener });
       return () => {};
@@ -20,8 +24,10 @@ function logind(known: Readonly<Record<string, string>>) {
         hinted.push(path);
         return Promise.resolve([]);
       }
-      if (member === "GetAll")
-        return Promise.resolve([new Map([["BlockInhibited", new Variant("s", block.what)]])]);
+      if (member === "ListInhibitors")
+        return inhibitors.now
+          ? Promise.resolve([inhibitors.now])
+          : Promise.reject(new Error("Timed out"));
       const found = known[text(body[0])];
       return found
         ? Promise.resolve([found])
@@ -31,7 +37,10 @@ function logind(known: Readonly<Record<string, string>>) {
   return {
     bus,
     hinted,
-    block,
+    inhibitors,
+    lose: () => {
+      lost();
+    },
     listeners,
     say: (member: string, path: string, ...body: DBusValue[]) => {
       for (const { match, listener } of listeners)
@@ -53,6 +62,7 @@ async function follow(id: string, known: Readonly<Record<string, string>>) {
       return Promise.resolve();
     },
     awake: () => void heard.push("awake"),
+    uid: 1000,
     idleHeld: () => void heard.push("idle"),
   });
   session.setLocked(true);
@@ -75,30 +85,48 @@ test("one with no session at all still locks before the computer sleeps", async 
   expect(await follow("", {})).toEqual({ heard: ["sleep", "awake"], hinted: [] });
 });
 
-test("a program that has logind wait with idleness is heard, and heard to end", async () => {
-  const { bus, block, listeners } = logind({ "2": "/session/2" });
-  const heard: boolean[] = [];
+test("who has logind wait with idleness is heard, and heard to end, also when nothing answers", async () => {
+  const { bus, inhibitors, listeners, lose } = logind({ "2": "/session/2" });
+  const heard: string[] = [];
   const nothing = () => {};
   const session = await followLoginSession(bus, {
     id: "2",
+    uid: 1000,
     lock: nothing,
     unlock: nothing,
     sleeping: () => Promise.resolve(),
     awake: nothing,
-    idleHeld: (held) => void heard.push(held),
+    idleHeld: (by) => void heard.push(by.map(({ who }) => who).join()),
   });
-  const now = async (what: string) => {
-    block.what = what;
+  const now = async (...lines: [string, string, number][] | [null]) => {
+    inhibitors.now = lines[0]
+      ? (lines as [string, string, number][]).map(([what, who, uid]) => [
+          what,
+          who,
+          "",
+          "block",
+          uid,
+          1,
+        ])
+      : lines.length
+        ? null
+        : [];
     for (const { match, listener } of listeners)
       if (match.interface === "org.freedesktop.DBus.Properties")
         listener({ body: [] } as unknown as DBusMessage);
     await Bun.sleep(0);
   };
-  await now("sleep");
+  await now(["sleep", "Backup", 1000]);
+  await now(["idle", "Another user's", 1001]);
   expect(heard).toEqual([]);
-  await now("sleep:idle");
-  await now("idle");
-  await now("");
-  expect(heard).toEqual([true, false]);
+  await now(["sleep:idle", "Backup", 1000]);
+  await now(["idle", "Backup", 1000]);
+  await now(["idle", "Backup", 1000], ["idle", "Update", 0]);
+  expect(heard).toEqual(["Backup", "Backup,Update"]);
+  await now(null);
+  expect(heard.at(-1)).toBe("");
+  await now(["idle", "Backup", 1000]);
+  lose();
+  expect(heard.slice(-2)).toEqual(["Backup", ""]);
   session.dispose();
 });

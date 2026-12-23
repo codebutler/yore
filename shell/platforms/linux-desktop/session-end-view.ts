@@ -6,6 +6,7 @@ import type { ComputerAction } from "../../../sdk/platform/session.ts";
 import type { Blocker } from "../../../sdk/platform/native/linux/computer-power.ts";
 import { customDialog } from "../../../sdk/system/dialog.ts";
 import { bringDialogForward } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import { sayEach } from "./say-each.ts";
 import type { EndPurpose } from "./session-end.ts";
 
 const WORDS: Readonly<
@@ -55,22 +56,6 @@ export const askToLeave = (
       .child(new Text("What is not saved in them is lost if you go on.")),
     calledOff,
   );
-
-const MOST_LINES = 8;
-const LONGEST_LINE = 100;
-
-/** What programs say of themselves, each on a line of its own that is not too
- *  long, and not too many: none can push the buttons off the screen. */
-export function sayEach(lines: readonly string[]): string {
-  const each = lines.map((line) => {
-    const flat = Array.from(line.replace(/\s+/g, " ").trim());
-    return flat.length > LONGEST_LINE ? `${flat.slice(0, LONGEST_LINE).join("")}…` : flat.join("");
-  });
-  const more = each.length - MOST_LINES;
-  return more > 0
-    ? [...each.slice(0, MOST_LINES), `and ${String(more)} more`].join("\n")
-    : each.join("\n");
-}
 
 /** Whether to go on in spite of the programs that stand against it, if any,
  *  and of the password the system asks for once all others have closed. */

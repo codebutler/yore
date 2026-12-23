@@ -117,6 +117,7 @@ import { PLAIN_DESKTOP_PRESENTATION } from "../../../shell/platforms/desktop-pre
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
 import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-services.ts";
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
+import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
 import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
 import { capturePortal } from "../../../shell/platforms/linux-desktop/capture-portal.ts";
@@ -771,6 +772,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             }),
           );
           let battery = () => false;
+          let hasPowerKey = () => false;
+          let askingPower = false;
+          const askToShutDown = () => {
+            askingPower = true;
+            return showLogOffDialog("shutdown").finally(() => {
+              askingPower = false;
+            });
+          };
           const { display } = options;
           const watched = createScreen({
             ...(display
@@ -791,6 +800,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               : {}),
             lock,
             observed,
+            power(locked) {
+              if (!hasPowerKey()) return;
+              // Nobody can be asked over a locked screen: it sleeps, or a
+              // program stands against that.
+              const done = locked ? computer.doze() : askingPower ? null : askToShutDown();
+              done?.catch((error: unknown) => {
+                console.warn("[linux-desktop] the power key:", String(error));
+              });
+            },
             clients: {
               activeNow: () => {
                 running().activeNow();
@@ -883,6 +901,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const services = startBusServices({
             system: systemBus,
             computer,
+            takesPowerKey: options.display !== null,
             nameOf,
             portal: {
               more: (bus) =>
@@ -922,6 +941,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             shown: () => surface.shown(),
           });
           battery = () => services.isOnBattery();
+          hasPowerKey = () => services.hasPowerKey();
           tellLogin = (locked) => {
             services.lockChanged(locked);
           };

@@ -167,6 +167,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screensaver.ts",
     linuxOnly: true,
   },
+  // The desktop knows who keeps the screen on.
+  {
+    service: "sdk/platform/screen-holders.ts",
+    binding: "shell/platforms/linux-app/services/screen-holders.ts",
+    linuxOnly: true,
+  },
   // A player other programs and the play keys can steer.
   {
     service: "sdk/platform/now-playing.ts",

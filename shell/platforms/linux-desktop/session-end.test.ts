@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReadSignal } from "../../../sdk/std/signal.ts";
-import { sayEach } from "./session-end-view.ts";
+import { sayEach } from "./say-each.ts";
 import { createSessionEnd, type OpenWindow } from "./session-end.ts";
 
 const window = (id: number, label: string, more: Partial<OpenWindow> = {}): OpenWindow => ({

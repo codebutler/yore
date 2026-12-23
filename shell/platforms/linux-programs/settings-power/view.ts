@@ -11,12 +11,18 @@ import {
   type Window,
 } from "../../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";
+import { screenHoldersHost, type ScreenHolder } from "../../../../sdk/platform/screen-holders.ts";
+import { sayEach } from "../../linux-desktop/say-each.ts";
 import {
   onPowerSettingsChange,
   powerSettings,
   setPowerSettings,
   type PowerSettings,
 } from "../../../../sdk/system/power.ts";
+
+const sayHolders = (holders: readonly ScreenHolder[]) => [
+  ...new Set(holders.map(({ who, why }) => (why ? `${who}: ${why}` : who || "A program"))),
+];
 
 const NEVER = "never";
 const MINUTES = [1, 2, 5, 10, 15, 30, 60];
@@ -49,6 +55,24 @@ function powerView(cx: ViewCx): { root: Window } {
       settings.set(powerSettings());
     }),
   );
+  const holders = signal<readonly ScreenHolder[]>([]);
+  const host = screenHoldersHost();
+  if (host) {
+    const read = () => {
+      host.read().then(
+        (now) => {
+          holders.set(now);
+        },
+        () => {
+          // Another desktop: it does not say.
+          holders.set([]);
+        },
+      );
+    };
+    onCleanup(host.subscribe(read));
+    read();
+  }
+  const held = computed(() => holders.get().length > 0);
   const choice = (label: string, key: keyof PowerSettings) => {
     const now = computed(() => settings.get()[key]);
     return new FormRow(
@@ -82,6 +106,17 @@ function powerView(cx: ViewCx): { root: Window } {
               "Not while a film plays. A screen that has been off for a minute is locked, unless " +
                 "Screen Saver says not to ask for the password.",
             ).p(8),
+          )
+          .child(
+            new Text()
+              .size(14)
+              .lineHeight(1.3)
+              .w(330)
+              .preWrap()
+              .p(8)
+              .padT(0)
+              .bindVisible(held)
+              .bindText(computed(() => `Kept on now by:\n${sayEach(sayHolders(holders.get()))}`)),
           ),
       )
       .child(

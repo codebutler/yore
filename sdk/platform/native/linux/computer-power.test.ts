@@ -3,6 +3,7 @@ import {
   actOnComputer,
   blockersOf,
   computerActions,
+  idleHolders,
   isAtTheScreen,
   wantsPassword,
 } from "./computer-power.ts";
@@ -53,6 +54,22 @@ test("they are passed over only when the user said so, and nobody is asked when 
     ["PowerOffWithFlags", 0n, true],
     ["RebootWithFlags", 16n, true],
     ["SuspendWithFlags", 0n, undefined],
+  ]);
+});
+
+test("another user's program has no say over this one's screen", async () => {
+  const { bus } = logind({
+    ListInhibitors: [
+      ["idle", "Theirs", "", "block", 1001, 10],
+      ["sleep:idle", "Backup", "Copying", "block", 0, 11],
+      ["idle", "Mine", "", "block-weak", 1000, 12],
+      ["idle", "Later", "", "delay", 1000, 13],
+      ["sleep", "Awake", "", "block", 1000, 14],
+    ],
+  });
+  expect(await idleHolders(bus, 1000)).toEqual([
+    { who: "Backup", why: "Copying" },
+    { who: "Mine", why: "" },
   ]);
 });
 

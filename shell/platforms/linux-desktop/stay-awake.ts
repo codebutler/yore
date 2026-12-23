@@ -5,6 +5,7 @@ import type {
   DBusConnection,
   DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import { number, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 
 const NAME = "org.freedesktop.ScreenSaver";
@@ -12,8 +13,8 @@ const PATHS = ["/org/freedesktop/ScreenSaver", "/ScreenSaver"];
 const BUS = "org.freedesktop.DBus";
 
 export interface StayAwake {
-  /** Keeps the screen on until released. */
-  hold(): () => void;
+  /** Keeps the screen on for a program until released. */
+  hold(by: ScreenHolder): () => void;
   lock(): void;
   /** Whether a saver plays, or the screen is locked. */
   active(): boolean;
@@ -33,9 +34,12 @@ export async function serveScreenSaver(bus: DBusConnection, screen: StayAwake) {
       Inhibit: {
         in: "ss",
         out: "u",
-        call(_args, { sender }) {
+        call([who, why], { sender }) {
           last = last >= 0x7fffffff ? 1 : last + 1;
-          holds.set(last, { of: text(sender), release: screen.hold() });
+          holds.set(last, {
+            of: text(sender),
+            release: screen.hold({ who: text(who), why: text(why) }),
+          });
           return [last];
         },
       },

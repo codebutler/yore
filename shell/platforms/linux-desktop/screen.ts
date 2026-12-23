@@ -12,6 +12,8 @@ import {
   limitSaverWait,
   previewSaver,
 } from "../../../sdk/system/screensaver/internal/policy.ts";
+import { POWER_KEY } from "../../../sdk/platform/native/linux/power-key.ts";
+import type { ScreenHolder } from "../../../sdk/platform/screen-holders.ts";
 import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
@@ -26,6 +28,8 @@ const NUDGE = 5;
 /** How often clients that wait for idleness are told of activity. */
 const TELL_MS = 500;
 const LOOK_MS = 1000;
+/** How long after it slept the power key may be the one that woke it. */
+const WOKEN_MS = 2000;
 /** The event of a finger: slot 4 is 1 as it comes down, 5 which it is. */
 const FINGER = 39;
 
@@ -36,8 +40,8 @@ export interface ScreenOptions {
   readonly clients: {
     activeNow(): void;
     keepAwake(on: boolean): void;
-    /** Whether one that shows asks for the screen to stay on. */
-    ask(): boolean;
+    /** One that shows and asks for the screen to stay on. */
+    ask(): ScreenHolder | null;
     /** Takes the pointer from a program that holds it. */
     freePointer(): void;
     /** A key they do not hear went down or up: what it turns on or off for
@@ -46,6 +50,8 @@ export interface ScreenOptions {
   };
   /** The computer's screens and sleep, where they are this desktop's. */
   readonly rest?: Omit<RestOptions, "isHeld" | "lock" | "now">;
+  /** The power key was pressed, over a locked screen or the desktop. */
+  readonly power?: (locked: boolean) => void;
   readonly now?: () => number;
 }
 
@@ -53,6 +59,8 @@ export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
   take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
   lockChanged(locked: boolean): void;
+  /** The computer is about to sleep. */
+  sleeping(): void;
   /** The computer slept and is awake again: as if somebody touched it. */
   awake(): void;
   dispose(): void;
@@ -72,22 +80,28 @@ export function createScreen(options: ScreenOptions): Screen {
   let spentButton = -1;
   /** The key that took a saver away. */
   let dismissed = -1;
-  let holds = 0;
+  /** Until when the power key only woke the computer. */
+  let wokenUntil = -Infinity;
+  const holds = new Set<ScreenHolder>();
+  const listeners = new Set<() => void>();
+  const tell = () => {
+    for (const listener of listeners) listener();
+  };
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const hold = () => {
-    holds++;
-    if (holds === 1) {
+  const hold = (by: ScreenHolder) => {
+    const mine = { ...by };
+    holds.add(mine);
+    tell();
+    if (holds.size === 1) {
       releaseSaver = holdSaver();
       clients.keepAwake(true);
     }
-    let held = true;
     return () => {
-      if (!held) return;
-      held = false;
-      holds--;
-      if (holds) return;
+      if (!holds.delete(mine)) return;
+      tell();
+      if (holds.size) return;
       releaseSaver?.();
       releaseSaver = null;
       clients.keepAwake(false);
@@ -106,7 +120,7 @@ export function createScreen(options: ScreenOptions): Screen {
   let asked: (() => void) | null = null;
   const look = setInterval(() => {
     const wanted = clients.ask();
-    if (wanted && !asked) asked = hold();
+    if (wanted && !asked) asked = hold(wanted);
     else if (!wanted && asked) {
       asked();
       asked = null;
@@ -116,7 +130,7 @@ export function createScreen(options: ScreenOptions): Screen {
   const rest = options.rest
     ? createRest({
         ...options.rest,
-        isHeld: () => holds > 0,
+        isHeld: () => holds.size > 0,
         lock() {
           if (getConfig().locks && !lock.locked()) lock.lock();
         },
@@ -181,6 +195,11 @@ export function createScreen(options: ScreenOptions): Screen {
         return true;
       }
     }
+    if ((kind === 6 || kind === 7) && values[13] === POWER_KEY && !screensaverActive.get()) {
+      observed.touched();
+      if (kind === 6 && !values[9] && now() >= wokenUntil) options.power?.(lock.locked());
+      return true;
+    }
     if (!lock.locked()) {
       observed.event(event);
       return lock.take(event);
@@ -200,6 +219,13 @@ export function createScreen(options: ScreenOptions): Screen {
 
   return {
     hold,
+    holders: () => [...holds],
+    onHolders(changed) {
+      listeners.add(changed);
+      return () => {
+        listeners.delete(changed);
+      };
+    },
     lock() {
       lock.lock();
     },
@@ -220,7 +246,11 @@ export function createScreen(options: ScreenOptions): Screen {
       if (locked) clients.freePointer();
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
+    sleeping() {
+      wokenUntil = Infinity;
+    },
     awake() {
+      wokenUntil = now() + WOKEN_MS;
       rest?.touched();
       observed.touched();
     },

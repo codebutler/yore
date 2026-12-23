@@ -8,7 +8,8 @@ Power chooses what the computer does while nobody is using it.
 goes off. Ten minutes is usual. A key, a press or a move of the pointer lights
 it again, and does nothing else.
 
-The screen stays on while a program asks for it, as a film player does.
+The screen stays on while a program asks for it, as a film player does. Such
+programs are named here while they do.
 
 A screen that has been off for a minute is locked, and asks for your password.
 **Screen Saver** has the choice not to be asked.
@@ -28,6 +29,7 @@ stop, such as installing an update.
 puts it to sleep at once. Programs are asked to close first, so you can save
 your work. If a program asks you to wait, you are told which, and why.
 
-The power button and the lid do what the system's own settings say
-(`/etc/systemd/logind.conf`): usually the button turns the computer off, and
-closing the lid puts it to sleep.
+The power button opens the same window, and puts a locked computer to sleep.
+Closing the lid does what the system's own settings say
+(`/etc/systemd/logind.conf`): usually it puts the computer to sleep. If the
+button is set to something else there, it does that.

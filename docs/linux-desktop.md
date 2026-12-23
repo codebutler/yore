@@ -71,8 +71,7 @@ names, beside the app's scripting verbs, and is written from the manifests
 What takes the app's own code is asked of its process over the bus, which starts
 without a window for it. An app the user made has "Open in Wrench".
 
-**Scripts.** A `.wren` file opens in the editor. Run in its menu, or files dropped
-on its icon, start it as a program of its own (`yore-wap`), whose window is its
+**Scripts.** A `.wren` file opens in the editor. Run in its menu starts it as a program of its own (`yore-wap`), whose window is its
 console. "Save as Droplet" puts one on the desktop.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
@@ -179,14 +178,20 @@ ask for a password, and the desktop ends. Sleep asks only the first question.
 Going on in spite of a lock is told to logind, which wants an administrator's
 password for it. A program that asks through the portal to keep the computer
 awake is named too. Only what logind says the computer can do is offered, and
-nothing in a window of another desktop. The power key and the lid are logind's
-(`HandlePowerKey`, `HandleLidSwitch`): the desktop holds no lock on them, so the
-key turns the computer off without a question.
+nothing in a window of another desktop. The lid is logind's
+(`HandleLidSwitch`). The power key opens the Shut Down panel, and puts a locked
+computer to sleep: while the desktop runs, a program of its own holds logind's
+`handle-power-key` lock (`power-key.ts`). That program ends when it has not heard
+from the desktop for ten seconds, so the key of a desktop that is gone or hangs
+is logind's again. Where `HandlePowerKey` was set to anything but its default,
+logind keeps the key.
 
 **Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
 screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
 Screen Saver says not to, and on its battery the computer sleeps if the user
-chose so (Power settings). A program that keeps the screen on puts the
+chose so (Power settings). A program that keeps the screen on (over Wayland,
+`org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
+user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
 a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.

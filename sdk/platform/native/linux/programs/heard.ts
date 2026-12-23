@@ -2,6 +2,7 @@
 // also give it the microphone and what other programs play (bubblewrap.ts). It
 // writes what it plays into a named pipe, and `pacat`, outside its sandbox,
 // plays that.
+import { namedEnvironment } from "./guest-program.ts";
 
 /** What the samples in the pipe are, as `pacat` calls them. */
 export interface PipedSound {
@@ -35,6 +36,10 @@ pcm.nothing {
   type null
 }
 `;
+
+/** What `pacat` needs of the environment to reach the sound server. */
+export const soundEnvironment = () =>
+  namedEnvironment("HOME", "PULSE_SERVER", "PULSE_COOKIE", "PULSE_RUNTIME_PATH");
 
 /** Runs `command`, and plays what comes out of the pipe `sound` while it does. */
 export function heard(

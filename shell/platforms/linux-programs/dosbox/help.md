@@ -16,7 +16,7 @@ installed yet, Yore offers to install it the first time you start something.
   on an `.exe` or an archive: it is added and started.
 
 A game sees one disk, `C:`, which is its own folder, and nothing else of
-yours. What it saves is there. **Show Folder** opens it.
+yours, and no network. What it saves is there. **Show Folder** opens it.
 
 ## DOS Prompt
 

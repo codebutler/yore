@@ -155,7 +155,7 @@ export function createMacGate(
 
   const take = async (program: string, deep = true): Promise<ProgramFolder> => {
     const path = folderOf(program);
-    if (native) return { path, over: (disk) => disk };
+    if (native) return { path, over: (disk) => programView(disk, path) };
     return TakenFolder.take(programView(files, path), path, { deep, program });
   };
   const copies = () => `${places.data()}/Programs`;
@@ -245,6 +245,8 @@ export function createMacGate(
     const inHome =
       access === "files" && within(folder.path, places.home()) && !inLibrary(folder.path);
     const prefix = access === "own" || inHome ? MAC_ROOT : "/program";
+    /** What is there now, seen as it was when it was asked about. */
+    const live = native ? folder.over(files) : files;
     return {
       access,
       path,
@@ -258,12 +260,12 @@ export function createMacGate(
       },
       profile: profileOf(access, it.digest),
       folder: folder.path,
-      unchanged: async () => (await known(files, path, true))?.digest === it.digest,
+      unchanged: async () => (await known(live, path, true))?.digest === it.digest,
       async ended() {
         if (copy && access === "own") return; // asked about by the original
         // What was taken with what it wrote, and what is there.
         const mine = await known(folder.over(files), path, true);
-        const there = await known(files, path, true);
+        const there = await known(live, path, true);
         if (!mine || mine.ours || mine.digest !== there?.digest || mine.digest === it.digest)
           return;
         const before = it.ours ? null : it.digest;

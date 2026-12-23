@@ -7,8 +7,8 @@
 // "files": the disk holds the home folder besides, as it is but for what Yore
 // keeps there; the rest of the computer the engine reaches as any program of
 // the user's does, and gives the Mac none of it.
-import { mkdirSync } from "node:fs";
-import { copyFile, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { closeSync, mkdirSync } from "node:fs";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
 import { emptyApplication } from "../../../../apps/executor/empty-application.ts";
 import type { MacStart } from "../../../../apps/executor/may-start.ts";
@@ -16,12 +16,19 @@ import {
   openSandbox,
   type SandboxFolder,
 } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
-import { sessionEnvironment } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
-import { heard, type PipedSound } from "../../../../sdk/platform/native/linux/programs/heard.ts";
+import {
+  namedEnvironment,
+  sessionEnvironment,
+} from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
+import {
+  heard,
+  soundEnvironment,
+  type PipedSound,
+} from "../../../../sdk/platform/native/linux/programs/heard.ts";
 import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
-import { childEnvironment } from "../../../../sdk/platform/native/linux/pty.ts";
 import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
 import { doubleName } from "../../../../sdk/system/files/classic-mac.ts";
+import { holdFolder } from "../shelf/held.ts";
 
 const ENGINE = "/usr/lib/yore/executor/executor";
 /** The disk's name, as every Mac came with. */
@@ -103,35 +110,49 @@ export function inHome(path: string, home: string, hidden: readonly string[]): s
   return `Home${path.slice(home.length)}`;
 }
 
-/** Makes the System Folder what this Mac starts with. */
-async function furnish(system: string, options: MacOptions): Promise<void> {
-  await mkdir(system, { recursive: true });
-  if (options.start.path !== null) {
-    // The engine starts the "Browser" of its System Folder when a program ends,
-    // and itself ends with that. This one ends at once.
-    await writeFile(join(system, "Browser"), "");
-    await writeFile(join(system, doubleName("Browser")), emptyApplication());
-  }
-  for (const look of ["mac.rsrc", "windows.rsrc"]) {
-    if (await isThere(join(system, look))) continue;
-    await copyFile(join(options.looks, look), join(system, look));
-    await copyFile(join(options.looks, `${look}.ad`), join(system, doubleName(look)));
-  }
-}
+/** Makes the System Folder what this Mac starts with, then starts it. From
+ *  inside: the folder is the Mac's, and a link it left there leads no further
+ *  than it can go itself. */
+const FURNISH = `
+system=$1 looks=$2 empty=$3
+shift 3
+mkdir -p "$system" || exit
+for look in mac.rsrc windows.rsrc; do
+  [ -e "$system/$look" ] && continue
+  cp --remove-destination "$looks/$look.ad" "$system/${doubleName("$look")}" || exit
+  cp --remove-destination "$looks/$look" "$system/$look" || exit
+done
+if [ -n "$empty" ]; then
+  rm -f "$system/Browser" && : >"$system/Browser" || exit
+  cp --remove-destination "$empty" "$system/${doubleName("Browser")}" || exit
+fi
+exec "$@"
+`;
 
 export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const { start, id, name, at, disk, home, hidden, runtime, mark, token } = options;
   const browser = start.path === null || start.folder === null;
   // The Browser's is on the Mac disk, as on a Mac.
-  const system = join(browser ? disk : at, SYSTEM);
+  const system = join(at, SYSTEM);
   const settings = join(at, "settings");
   const sound = join(at, "sound");
-  await furnish(system, options);
+  const empty = join(at, "empty");
   await mkdir(settings, { recursive: true });
+  if (!browser) {
+    await mkdir(system, { recursive: true });
+    // The engine starts the "Browser" of its System Folder when a program ends,
+    // and itself ends with that. This one ends at once.
+    await writeFile(empty, emptyApplication());
+  }
   await rm(sound, { force: true });
   if (options.sound) makeNamedPipe(sound);
 
-  const engine = (at: { disk: string; sound: string }, program: string | null) => [
+  const engine = (
+    at: { disk: string; sound: string; looks: string; empty: string },
+    program: string | null,
+  ) => [
+    ...["bash", "-c", FURNISH, "furnish"],
+    ...[`${at.disk}/${SYSTEM}`, at.looks, browser ? "" : at.empty],
     ENGINE,
     ...options.args,
     ...["--nodrivesearch", `--name=${name}`, `--app-id=${id}`],
@@ -144,8 +165,13 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
   const activation: Record<string, string> = token ? { XDG_ACTIVATION_TOKEN: token } : {};
 
   if (start.access === "own") {
-    const room = { disk: `/${DISK}`, sound: "/run/user/yore/sound" };
-    const folders: SandboxFolder[] = [];
+    const room = {
+      disk: `/${DISK}`,
+      sound: "/run/user/yore/sound",
+      looks: "/looks",
+      empty: "/empty",
+    };
+    const folders: SandboxFolder[] = [{ from: options.looks, to: room.looks }];
     let on: string | null = null;
     if (browser) folders.push({ from: disk, to: room.disk, writable: true });
     else {
@@ -155,8 +181,10 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       );
       on = `${folder}/${program ?? ""}`;
       folders.push(
-        { from: start.folder, to: `${room.disk}/${folder}`, writable: true },
+        // Another program may write where this folder is.
+        { from: holdFolder(start.folder), to: `${room.disk}/${folder}`, writable: true },
         { from: system, to: `${room.disk}/${SYSTEM}`, writable: true },
+        { from: empty, to: room.empty },
       );
     }
     folders.push({ from: settings, to: "/settings", writable: true });
@@ -190,7 +218,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     );
     return {
       command: played(sandbox.command),
-      environment: sessionEnvironment(),
+      environment: { ...sessionEnvironment(), ...soundEnvironment() },
       files: sandbox.files,
       close: () => {
         sandbox.close();
@@ -199,10 +227,16 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
     };
   }
 
-  const room = { disk: `${ROOM}/${DISK}`, sound: `${ROOM}/sound` };
+  const room = {
+    disk: `${ROOM}/${DISK}`,
+    sound: `${ROOM}/sound`,
+    looks: `${ROOM}/looks`,
+    empty: `${ROOM}/empty`,
+  };
   const folder = start.folder ?? "";
   const known = inHome(folder, home, hidden);
   const on = known ?? folderOnDisk(folder, true);
+  const held = holdFolder(folder);
   const covers = (await Promise.all(hidden.map(async (it) => ((await isThere(it)) ? [it] : []))))
     .flat()
     // A folder in one that is covered is with it.
@@ -217,17 +251,23 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
         return ["--tmpfs", it, ...(there ? ["--tmpfs", `${room.disk}/${there}`] : [])];
       }),
       ...["--bind", system, `${room.disk}/${SYSTEM}`, "--bind", settings, `${ROOM}/settings`],
-      ...(known === null ? ["--bind", folder, `${room.disk}/${on}`] : []),
+      ...["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
+      ...(known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : []),
       ...(options.sound ? ["--bind", sound, room.sound] : []),
       ...["--chdir", "/", "--"],
       ...engine(room, `${on}/${program ?? ""}`),
     ]),
-    environment: childEnvironment(process.env, {
+    environment: {
+      ...sessionEnvironment(),
+      ...soundEnvironment(),
+      ...namedEnvironment("WAYLAND_DISPLAY", "LANG"),
       ...engineFolders(room.disk, `${ROOM}/settings`, ""),
       ...activation,
-    }),
-    files: [],
-    close: () => {},
+    },
+    files: known === null ? [held] : [],
+    close: () => {
+      closeSync(held);
+    },
     over: () => Promise.resolve(),
   };
 }

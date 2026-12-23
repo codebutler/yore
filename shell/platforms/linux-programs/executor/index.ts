@@ -3,7 +3,7 @@
 // program may start, and with what, is said by apps/executor/may-start.ts, and
 // how it runs is mac.ts's.
 import { createHash, randomBytes } from "node:crypto";
-import { openAsBlob } from "node:fs";
+import { mkdirSync, openAsBlob, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -23,7 +23,6 @@ import {
   executorDecorations,
   executorPrefs,
   macDir,
-  macDisksDir,
   setExecutorDecorations,
   setExecutorPrefs,
 } from "../../../../apps/executor/settings.ts";
@@ -73,10 +72,12 @@ import { hideWindowGroup, showWindowGroup } from "../../../../sdk/system/windows
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.ts";
 import { freeId } from "../shelf/items.ts";
+import { heldFiles, makeFolder } from "./held-files.ts";
 import { macCommand } from "./mac.ts";
 import {
   copyImage,
   copyMacFile,
+  type MacDisk,
   macFileIn,
   readPacked,
   unpackMacArchive,
@@ -124,8 +125,16 @@ export function create() {
   const assets = join(dirname(process.execPath), "assets");
   const KNOWN = "yore.executor.programs";
 
-  // Files are read as they are needed: a folder may hold large ones.
-  const disk = { ...files, readBlob: (path: string) => openAsBlob(path) };
+  // Where the Mac's things are, by names no part of which is a link.
+  mkdirSync(macDir(), { recursive: true });
+  const data = realpathSync(executorDataDir());
+  const mac = realpathSync(macDir());
+  const macDisk: MacDisk = { disk: mac, coming: `${mac}.coming` };
+  const disk = heldFiles(
+    // Files are read as they are needed: a folder may hold large ones.
+    { ...files, readBlob: (path: string) => openAsBlob(path) },
+    join(data, "Coming"),
+  );
 
   const say = (title: string, message: string, parent?: DialogParent) =>
     alertDialog(message, { title, ...(parent ? { parent } : {}) });
@@ -151,7 +160,7 @@ export function create() {
   };
   const gate = createMacGate(
     disk,
-    { disk: macDir, data: executorDataDir, home: () => files.folder("home") },
+    { disk: () => mac, data: () => data, home: () => files.folder("home") },
     () =>
       Promise.all(
         BUNDLED_APPS.map(async (app) => {
@@ -161,14 +170,13 @@ export function create() {
       ),
     { native: true },
   );
-  const bundled = (path: string) => BUNDLED_APPS.find((app) => join(macDir(), app.name) === path);
+  const bundled = (path: string) => BUNDLED_APPS.find((app) => join(mac, app.name) === path);
   /** Each is put on the Mac disk once: one that was thrown away stays away. */
   const seeding = (async () => {
-    await mkdir(macDisksDir(), { recursive: true });
+    await makeFolder(join(mac, "Disks"));
     for (const app of BUNDLED_APPS) {
       if (readLocalStorage(app.seedKey) === "1") continue;
-      if (!(await files.stat(join(macDir(), app.name))))
-        await writeMacFile(macDir(), await packed(app));
+      if (!(await files.stat(join(mac, app.name)))) await writeMacFile(macDisk, await packed(app));
       writeLocalStorage(app.seedKey, "1");
     }
   })();
@@ -179,7 +187,7 @@ export function create() {
   );
 
   // ── The names and pictures the desktop knows them by ──
-  const pictures = join(executorDataDir(), "Pictures");
+  const pictures = join(data, "Pictures");
   const browser: KnownProgram = {
     id: BROWSER,
     name: "Browser",
@@ -290,7 +298,7 @@ export function create() {
   /** A program that runs apart can write to its folder. While it does, no
    *  other that may do more is started from there, or the other way round. */
   function claim(id: string, start: MacStart): void {
-    const folder = start.folder ?? macDir();
+    const folder = start.folder ?? mac;
     const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
     for (const { folder: used, access } of inUse.values())
       if (access !== start.access && (within(folder, used) || within(used, folder)))
@@ -316,14 +324,14 @@ export function create() {
       const bus = await connectDBus(sessionBusAddress()).catch(() => null);
       const token = bus ? await requestActivationToken(bus) : "";
       bus?.close();
-      const mac = await macCommand({
+      const command = await macCommand({
         start,
         id: entryId(APP, id),
         name,
         args,
         sound: prefs.sound,
-        at: join(executorDataDir(), "Systems", start.profile ?? BROWSER),
-        disk: macDir(),
+        at: join(data, "Systems", start.profile ?? BROWSER),
+        disk: mac,
         home: await realpath(files.folder("home")),
         hidden: await Promise.all(libraryFolders().map((path) => realpath(path).catch(() => path))),
         looks: join(assets, "vendor/executor/appearance"),
@@ -340,16 +348,16 @@ export function create() {
         const guest = await startGuest({
           unit: guestUnit(entryId(APP, id)),
           description: name,
-          command: mac.command,
+          command: command.command,
           folder: "/",
-          environment: mac.environment,
-          files: mac.files,
+          environment: command.environment,
+          files: command.files,
         });
         isFollowed = true;
         follow(
           id,
           guest.ended.then(async ({ code, said }) => {
-            await mac.over();
+            await command.over();
             await start.ended();
             if (!code || performance.now() - began > STARTED_MS || ending.signal.aborted) return;
             const why = said.split("\n").at(-1) || `It ended at once (${String(code)}).`;
@@ -357,10 +365,10 @@ export function create() {
           }),
         );
       } catch (error) {
-        await mac.over();
+        await command.over();
         throw error;
       } finally {
-        mac.close();
+        command.close();
       }
     } finally {
       if (!isFollowed) inUse.delete(id);
@@ -413,7 +421,7 @@ export function create() {
     if (isMacCode(macType) && !isMacLibrary(macType)) return launch(path, parent);
     const name = basename(path);
     const file = macFileIn(name, await readPacked(path));
-    const isInside = path.startsWith(`${macDir()}/`);
+    const isInside = path.startsWith(`${mac}/`);
     if (isInside && (file.kind === "plain" || file.kind === "image")) return launch(null, parent);
     const what = {
       file: "Unpack",
@@ -433,7 +441,7 @@ export function create() {
     let programs: string[] = [];
     switch (file.kind) {
       case "file": {
-        const to = await writeMacFile(macDir(), file);
+        const to = await writeMacFile(macDisk, file);
         if (file.fork.macType === "APPL") programs = [to];
         break;
       }
@@ -442,17 +450,17 @@ export function create() {
           !(await ready(["unarchiver", "bubblewrap"], "Mac archives are unpacked with it.", parent))
         )
           return;
-        programs = await programsIn(await unpackMacArchive(path, macDir()));
+        programs = await programsIn(await unpackMacArchive(path, macDisk));
         break;
       case "image":
-        await copyImage(path, macDisksDir());
+        await copyImage(path, macDisk);
         if (isRunning(BROWSER)) {
           await say(TITLE, "Choose Check For Disk in the Browser’s File menu to see it.", parent);
           return;
         }
         break;
       case "plain":
-        await copyMacFile(path, macDir());
+        await copyMacFile(path, macDisk);
     }
     await launch(programs.length === 1 ? (programs[0] ?? null) : null, parent);
   }
@@ -461,7 +469,7 @@ export function create() {
   const hub = signal<HubApp[]>([]);
   async function scan(): Promise<void> {
     await seeding.catch(() => {});
-    const programs = await learn(await programsIn(macDir()));
+    const programs = await learn(await programsIn(mac));
     const rows: HubApp[] = [
       {
         key: BROWSER,
@@ -474,7 +482,7 @@ export function create() {
       },
     ];
     for (const app of BUNDLED_APPS) {
-      const path = join(macDir(), app.name);
+      const path = join(mac, app.name);
       rows.push({
         key: path,
         name: app.name,
@@ -510,7 +518,7 @@ export function create() {
   async function mountHub(): Promise<{ win: Window }> {
     const [compatEntries] = await Promise.all([loadCompatDb(), scan()]);
     let scanning = Promise.resolve();
-    const watch = files.watch(`${macDir()}/`, () => {
+    const watch = files.watch(`${mac}/`, () => {
       scanning = scanning.then(scan).catch((error: unknown) => {
         console.warn("[executor] the Mac disk cannot be read:", error);
       });
@@ -525,7 +533,7 @@ export function create() {
             void tried(
               async () => {
                 const wanted = bundled(app.key);
-                if (wanted) await writeMacFile(macDir(), await packed(wanted));
+                if (wanted) await writeMacFile(macDisk, await packed(wanted));
                 await scan();
               },
               app.name,
@@ -593,7 +601,7 @@ export function create() {
                 () =>
                   void tried(
                     async () => {
-                      const entry = await files.stat(macDir());
+                      const entry = await files.stat(mac);
                       if (entry) await openEntry(entry);
                     },
                     TITLE,

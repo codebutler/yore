@@ -1,28 +1,37 @@
 // Pumpkin on Linux: one Palm, shown as a desktop or as a handheld, each with an
 // icon of its own. Its programs are kept by the Palm itself; the app installs
 // them and starts it.
-import { randomBytes } from "node:crypto";
-import { homedir } from "node:os";
+import { mkdirSync, realpathSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
-import { entryId } from "../../../../sdk/platform/native/linux/programs/program-entries.ts";
-import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { errorText } from "../../../../sdk/std/errors.ts";
 import type { AppFactoryContext } from "../../../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog, openFileDialog } from "../../../../sdk/system/dialog.ts";
 import { appDataFolder } from "../../../../sdk/system/files.ts";
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
+import { readHeld } from "../shelf/held.ts";
 import { openShelf } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
-import { DEFAULTS, DESKTOP, HANDHELD, install, palmStart, settingsOf } from "./palm.ts";
+import {
+  DEFAULTS,
+  DESKTOP,
+  HANDHELD,
+  install,
+  openPalmFolder,
+  palmFolder,
+  palmStart,
+  settingsOf,
+} from "./palm.ts";
 
 const APP = "pumpkin";
 const TITLE = "Pumpkin";
 
 export function create(context: AppFactoryContext) {
-  const data = appDataFolder(APP);
+  mkdirSync(appDataFolder(APP), { recursive: true });
+  const data = realpathSync(appDataFolder(APP));
   const starters = join(dirname(process.execPath), "assets/vendor/pumpkin/prcs/apps");
-  const palm = { place: data, menu: false, values: {} };
+  const palm = { place: palmFolder(data), menu: false, values: {} };
 
   const shelf = openShelf({
     app: APP,
@@ -33,15 +42,11 @@ export function create(context: AppFactoryContext) {
       { ...palm, id: DESKTOP, name: "Palm Desktop" },
       { ...palm, id: HANDHELD, name: "Palm Handheld" },
     ],
-    async start(item, names) {
+    start(item, names) {
       const other = shelf.items.get().find(({ id }) => id !== item.id && isRunning(id));
       // They are two looks at one Palm.
       if (other) throw new Error(`“${other.name}” is running. Close it first: they are one Palm.`);
-      const { runtime } = xdgFolders(process.env, homedir());
-      if (!runtime) throw new Error("There is no session to run it in.");
-      const mark = randomBytes(4).toString("hex");
-      const window = entryId(APP, item.id);
-      return palmStart({ item, names, window, data, starters, runtime, mark });
+      return palmStart({ item, names, data, starters });
     },
   });
   const isRunning = (id: string) => shelf.running.get().has(id);
@@ -58,7 +63,7 @@ export function create(context: AppFactoryContext) {
       if (!agreed) return null;
     }
     // Before anything is closed for it.
-    await install(data, path);
+    await install(data, [await realpath(path)], readHeld);
     if (running) await shelf.stop(running.id);
     return running?.id ?? DESKTOP;
   };
@@ -100,10 +105,15 @@ export function create(context: AppFactoryContext) {
         ],
         defaults: DEFAULTS,
         settings: ({ id }) => settingsOf(id),
-        folder: () => data,
+        folder: ({ place }) => place,
         removal: () => "",
       }),
     {
+      onShow() {
+        void openPalmFolder(data).catch((error: unknown) => {
+          console.warn("[pumpkin] its folder cannot be made:", String(error));
+        });
+      },
       onQuit(view) {
         view.dispose();
       },

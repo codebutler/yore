@@ -46,15 +46,20 @@ export const guestUnit = (id: string) => scopeName(id, randomBytes(4).toString("
 
 /** What `systemd-run` itself needs to reach the user's services. */
 export function sessionEnvironment(): Record<string, string> {
-  const of = (name: string) => {
-    const value = process.env[name];
-    return value === undefined ? {} : { [name]: value };
-  };
   return {
     PATH: "/usr/local/bin:/usr/bin",
-    ...of("XDG_RUNTIME_DIR"),
-    ...of("DBUS_SESSION_BUS_ADDRESS"),
+    ...namedEnvironment("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"),
   };
+}
+
+/** Those of the session's environment that are there. */
+export function namedEnvironment(...names: readonly string[]): Record<string, string> {
+  return Object.fromEntries(
+    names.flatMap((name) => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
 }
 
 /** Resolves once it runs; rejects when it cannot be started. */

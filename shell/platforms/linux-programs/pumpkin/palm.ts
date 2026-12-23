@@ -3,16 +3,17 @@
 // hold code for this computer's processor (its `dlib` resource), which
 // PumpkinOS runs as it is, so the sandbox is what keeps it from the user's
 // files, the network and other programs.
-import { mkdirSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
+//
+// The Palm's folder, `vfs`, is the Palm's: it may put a link in there at any
+// time, so nothing is written to it from here. What is to be installed waits in
+// `coming`, which the Palm may read, and is copied in from inside the sandbox.
+// What this side remembers is beside the two, where the Palm sees nothing.
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import type { PropertySection } from "../../../../sdk/gui/toolkit.ts";
+import { startApart } from "../shelf/apart.ts";
 import type { ShelfItem } from "../shelf/items.ts";
 import type { ShelfStart } from "../shelf/shelf.ts";
-import { openSandbox } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
-import { heard, soundIntoPipe } from "../../../../sdk/platform/native/linux/programs/heard.ts";
-import { makeNamedPipe } from "../../../../sdk/platform/native/linux/programs/libc.ts";
-import { openApartSocket } from "../../../../sdk/platform/native/linux/wayland/apart-socket.ts";
-import type { PropertySection } from "../../../../sdk/gui/toolkit.ts";
 
 /** Where the package puts PumpkinOS. */
 const ENGINE = "/usr/lib/yore/pumpkin";
@@ -21,7 +22,17 @@ const SYSTEM = ["BOOT.prc", "Launcher.prc", "Preferences.prc", "Command.prc", "C
 const STARTERS = ["vexed-hires.prc", "Classic Levels.pdb", "calc_en.prc", "MathLib.prc"];
 /** What the sandbox calls things. */
 const ROOM = "/palm";
-const SOUND = "/run/user/yore/sound";
+/** Copies in what comes, each once, whatever happens to this side meanwhile;
+ *  then PumpkinOS starts. */
+const INSTALL = `
+mkdir -p vfs/app_storage vfs/app_card vfs/app_install || exit
+for each in coming/*/; do
+  name=$(basename "$each")
+  [ -d "$each" ] && ! grep -qsxF "$name" vfs/.installed || continue
+  cp --remove-destination "$each"* vfs/app_install/ && echo "$name" >>vfs/.installed || exit
+done
+exec "$@"
+`;
 
 export const DESKTOP = "desktop";
 export const HANDHELD = "handheld";
@@ -118,103 +129,108 @@ export function isPalmFile(bytes: Uint8Array): boolean {
   );
 }
 
-/** Puts a program or its data where PumpkinOS installs it when it starts. */
-export async function install(data: string, path: string): Promise<void> {
-  if (!isPalmFile(await readFile(path)))
-    throw new Error(`${basename(path)} is no Palm program, and no data of one.`);
-  const folder = join(data, "app_install");
-  await mkdir(folder, { recursive: true });
-  const to = join(folder, installName(path));
-  // Never half a file.
-  await copyFile(path, `${to}.new`);
-  await rename(`${to}.new`, to);
+/** Where the Palm has its files. */
+export const palmFolder = (data: string) => join(data, "vfs");
+const comingFolder = (data: string) => join(data, "coming");
+
+/** Has the Palm install the files, which are programs or their data, when it
+ *  starts. They come together or not at all. */
+export async function install(
+  data: string,
+  paths: readonly string[],
+  read: (path: string) => Promise<Uint8Array> = readFile,
+): Promise<void> {
+  const all = await Promise.all(
+    paths.map(async (path) => ({ name: installName(path), bytes: await read(path) })),
+  );
+  const wrong = all.findIndex(({ bytes }) => !isPalmFile(bytes));
+  if (wrong >= 0)
+    throw new Error(`${basename(paths[wrong] ?? "")} is no Palm program, and no data of one.`);
+  await mkdir(comingFolder(data), { recursive: true });
+  // One that begins with a dot is not whole yet.
+  const made = await mkdtemp(join(comingFolder(data), ".new-"));
+  for (const { name, bytes } of all) await writeFile(join(made, name), bytes);
+  await rename(made, join(comingFolder(data), basename(made).slice(1)));
 }
 
-/** Puts there what comes with PumpkinOS and with Yore, where that is new. */
+/** Has it install what comes with PumpkinOS and with Yore, where that is new. */
 async function seed(data: string, starters: string): Promise<void> {
   const read = (path: string) => readFile(path, "utf8").catch(() => null);
   const release = (await readFile(join(ENGINE, "release"), "utf8")).trim();
   const kept = join(data, ".system-version");
   // The browser's Palm has programs for WebAssembly under the same names.
   if ((await read(kept))?.trim() !== release) {
-    for (const name of SYSTEM) await install(data, join(ENGINE, "vfs/app_install", name));
+    await install(
+      data,
+      SYSTEM.map((name) => join(ENGINE, "vfs/app_install", name)),
+    );
     await writeFile(kept, release);
   }
   const seeded = join(data, ".starter-apps-seeded");
   if ((await read(seeded)) === null) {
-    for (const name of STARTERS) await install(data, join(starters, name));
+    await install(
+      data,
+      STARTERS.map((name) => join(starters, name)),
+    );
     await writeFile(seeded, "1");
   }
 }
+
+/** The Palm's folder, made if there is none: the files of the browser's Palm,
+ *  which had them beside what it remembered, are moved into it. */
+export async function openPalmFolder(data: string): Promise<void> {
+  const folder = palmFolder(data);
+  await mkdir(data, { recursive: true });
+  // Made whole, and only then where a Palm may have it.
+  const made = `${folder}.new`;
+  if (await isThere(folder)) return;
+  await mkdir(made, { recursive: true });
+  for (const name of ["app_storage", "app_card"])
+    if (await isThere(join(data, name))) await rename(join(data, name), join(made, name));
+  await rename(made, folder);
+}
+const isThere = (path: string) =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
 
 export interface PalmOptions {
   readonly item: ShelfItem;
   /** What its window is known by (`ShelfOptions.start`). */
   readonly names: Readonly<Record<string, string>>;
-  /** The app id of its window. */
-  readonly window: string;
+  /** The app's own folder: no link leads to it. */
   readonly data: string;
   /** Where the programs that came with Yore are. */
   readonly starters: string;
-  readonly runtime: string;
-  /** Another word for each start. */
-  readonly mark: string;
 }
 
-export async function palmStart(options: PalmOptions): Promise<ShelfStart> {
-  const { item, names, window, data, starters, runtime, mark } = options;
-  for (const name of ["app_storage", "app_card", "app_install"])
-    await mkdir(join(data, name), { recursive: true });
+export async function palmStart({ item, names, data, starters }: PalmOptions): Promise<ShelfStart> {
+  await openPalmFolder(data);
   await seed(data, starters);
-
-  const display = process.env["WAYLAND_DISPLAY"];
-  if (!display) throw new Error("There is no session to show its window in.");
-  const folder = join(runtime, "yore", "pumpkin");
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const socket = join(folder, mark);
-  const sound = join(folder, `${mark}.sound`);
-  makeNamedPipe(sound);
-  const over = async () => {
-    await rm(socket, { force: true });
-    await rm(sound, { force: true });
-  };
-  try {
-    const sandbox = openSandbox(
-      {
-        folder: ROOM,
-        folders: [
-          { from: data, to: `${ROOM}/vfs`, writable: true },
-          { from: sound, to: SOUND, writable: true },
-        ],
-        texts: {
-          [`${ROOM}/pumpkin.lua`]: startScript(item.id, item.values),
-          [`${ROOM}/alsa.conf`]: soundIntoPipe(SOUND),
-        },
-        environment: {
-          ...names,
-          LD_LIBRARY_PATH: `${ENGINE}/bin`,
-          SDL_VIDEODRIVER: "wayland",
-          SDL_AUDIODRIVER: "alsa",
-          ALSA_CONFIG_PATH: `${ROOM}/alsa.conf`,
-        },
-        wayland: openApartSocket(isAbsolute(display) ? display : join(runtime, display), socket, {
-          app: window,
-          instance: mark,
-        }),
-      },
-      [`${ENGINE}/pumpkin`, "-d", "1", "-s", "libscriptlua", `${ROOM}/pumpkin.lua`],
-    );
-    return {
-      command: heard(sound, item.name, sandbox.command),
-      folder: "/",
-      files: sandbox.files,
-      close: () => {
-        sandbox.close();
-      },
-      over,
-    };
-  } catch (error) {
-    await over();
-    throw error;
-  }
+  const coming = comingFolder(data);
+  await mkdir(coming, { recursive: true });
+  const installed = (await readdir(coming)).filter((name) => !name.startsWith("."));
+  return startApart({
+    app: "pumpkin",
+    item,
+    names,
+    sandbox: {
+      folder: ROOM,
+      folders: [
+        { from: palmFolder(data), to: `${ROOM}/vfs`, writable: true },
+        { from: coming, to: `${ROOM}/coming` },
+      ],
+      texts: { [`${ROOM}/pumpkin.lua`]: startScript(item.id, item.values) },
+      environment: { LD_LIBRARY_PATH: `${ENGINE}/bin` },
+    },
+    command: [
+      ...["bash", "-c", INSTALL, "install"],
+      ...[`${ENGINE}/pumpkin`, "-d", "1", "-s", "libscriptlua", `${ROOM}/pumpkin.lua`],
+    ],
+    async over(started) {
+      if (!started) return;
+      for (const name of installed) await rm(join(coming, name), { recursive: true, force: true });
+    },
+  });
 }

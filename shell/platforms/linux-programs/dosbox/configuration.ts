@@ -184,19 +184,18 @@ function chosen(values: Values, key: string): string {
 }
 
 export interface DosStart {
-  /** The folder that is its disk C:. */
-  readonly disk: string;
   /** The folders on C: down to the program, and the program, by their DOS
    *  names. None: a prompt. */
   readonly program?: readonly string[];
   readonly values: Values;
 }
 
+/** Where DOSBox, in its sandbox, finds the folder that is its disk C:. */
+export const DISK = "/disk";
+
 /** The settings file of a start. A program gets C: and nothing more: no other
- *  folder of the computer can be made a disk of its (`-securemode`). */
-export function configuration({ disk, program, values }: DosStart): string {
-  // Its own quotes, and a line's end, would end the path early.
-  if (/["\r\n]/.test(disk)) throw new Error(`DOSBox cannot open a folder called ${disk}`);
+ *  folder can be made a disk of its (`-securemode`), and DOSBox sees no other. */
+export function configuration({ program, values }: DosStart): string {
   const isPlain = chosen(values, "scaler") === "normal2x";
   const size = chosen(values, "size");
   const scaler = isPlain
@@ -230,7 +229,7 @@ export function configuration({ disk, program, values }: DosStart): string {
     "ipx=false",
     "[autoexec]",
     "@echo off",
-    `mount c "${disk}"`,
+    `mount c ${DISK}`,
     "config -securemode",
     "c:",
     ...folders.map((folder) => `cd ${folder}`),

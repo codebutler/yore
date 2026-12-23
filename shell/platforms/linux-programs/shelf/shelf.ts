@@ -13,10 +13,12 @@ import {
   guestPrefix,
   guestUnit,
   runningGuests,
+  sessionEnvironment,
   startGuest,
   stopGuest,
   watchGuest,
 } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
+import { soundEnvironment } from "../../../../sdk/platform/native/linux/programs/heard.ts";
 import {
   entryId,
   programEntries,
@@ -42,12 +44,15 @@ export interface ShelfStart {
   /** Where it starts. */
   readonly folder: string;
   readonly environment?: Readonly<Record<string, string>>;
+  /** It runs in a sandbox: around it is only what starting it takes, and none
+   *  of the session's environment. */
+  readonly apart?: boolean;
   /** Open files it finds as 3, 4, … */
   readonly files?: readonly number[];
   /** Called once it was started, or if it is not. */
   close?(): void;
-  /** Called once it has ended, or if it never started. */
-  over?(): Promise<void>;
+  /** Called once it has ended: whether it ever really ran. */
+  over?(started: boolean): Promise<void>;
 }
 
 export interface ShelfOptions {
@@ -160,7 +165,13 @@ export function openShelf(options: ShelfOptions) {
       SDL_VIDEO_X11_WMCLASS: name,
       ...(token ? { XDG_ACTIVATION_TOKEN: token } : {}),
     };
-    const { command, folder, environment, files, close, over } = await options.start(item, names);
+    const { command, folder, environment, apart, files, close, over } = await options.start(
+      item,
+      names,
+    );
+    const around = apart
+      ? { ...sessionEnvironment(), ...soundEnvironment() }
+      : { ...childEnvironment(process.env), ...names };
     const guest = await (async () => {
       try {
         // The desktop has its name before its window comes.
@@ -170,11 +181,11 @@ export function openShelf(options: ShelfOptions) {
           description: item.name,
           command,
           folder,
-          environment: { ...childEnvironment(process.env), ...names, ...environment },
+          environment: { ...around, ...environment },
           ...(files ? { files } : {}),
         });
       } catch (error) {
-        await over?.();
+        await over?.(false);
         throw error;
       } finally {
         close?.();
@@ -184,8 +195,9 @@ export function openShelf(options: ShelfOptions) {
     follow(
       item.id,
       guest.ended.then(async ({ code, said }) => {
-        await over?.();
-        if (!code || performance.now() - began > STARTED_MS || ended.signal.aborted) return;
+        const started = !code || performance.now() - began > STARTED_MS;
+        await over?.(started);
+        if (started || ended.signal.aborted) return;
         await alertDialog(said || `It ended at once (${String(code)}).`, {
           title: `${item.name} did not start`,
           ...(parent ? { parent } : {}),

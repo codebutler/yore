@@ -17,7 +17,10 @@ import { systemCallFilter, type Machine } from "./system-calls.ts";
 
 /** A file or folder of the computer's, and where the program finds it. */
 export interface SandboxFolder {
-  readonly from: string;
+  /** Its path, or the open file or folder itself, which is closed with the
+   *  sandbox: by a path the program finds what is there when it starts, and in
+   *  a folder that another program writes to that may be a link by then. */
+  readonly from: string | number;
   readonly to: string;
   /** The program may change it. */
   readonly writable?: boolean;
@@ -43,6 +46,9 @@ export interface SandboxOptions {
   readonly environment: Readonly<Record<string, string>>;
   /** Its windows. None: it shows none. */
   readonly wayland?: ApartSocket;
+  /** It may read the game controllers. Keyboards and mice stay the desktop's:
+   *  the user's programs may not open them. */
+  readonly controllers?: boolean;
   /** Its processes may look into each other: Wine's have to. */
   readonly traces?: boolean;
 }
@@ -70,6 +76,9 @@ const DEVICES = [
   ...["dri", "nvidia0", "nvidiactl", "nvidia-modeset", "nvidia-uvm", "nvidia-uvm-tools"],
   ...["mali0", "ntsync"],
 ];
+
+/** What the system knows of its devices: which of them are controllers. */
+const UDEV = "/run/udev/data";
 
 /** Folders that are in `/usr` on some systems, and not on others. */
 function systemFolder(path: string): string[] {
@@ -121,6 +130,10 @@ export function openSandbox(
   try {
     // Given first: from here on it is closed with the others.
     const hold = wayland && give(wayland.hold);
+    const folders = options.folders.map(({ from, to, writable }) => {
+      const bind = writable ? "--bind" : "--ro-bind";
+      return typeof from === "number" ? [`${bind}-fd`, give(from), to] : [bind, from, to];
+    });
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
       ...["--unshare-user", "--disable-userns", "--unshare-pid", "--unshare-ipc", "--unshare-net"],
@@ -142,8 +155,9 @@ export function openSandbox(
     ];
     for (const { base, changes, work, to } of options.layers ?? [])
       args.push("--overlay-src", base, "--overlay", changes, work, to);
-    for (const { from, to, writable } of options.folders)
-      args.push(writable ? "--bind" : "--ro-bind", from, to);
+    if (options.controllers)
+      args.push("--dev-bind-try", "/dev/input", "/dev/input", "--ro-bind-try", UDEV, UDEV);
+    for (const each of folders) args.push(...each);
     for (const [path, text] of Object.entries(options.texts ?? {}))
       args.push("--ro-bind-data", give(handed(new TextEncoder().encode(text))), path);
     if (wayland) args.push("--ro-bind", wayland.path, `${RUNTIME}/${WAYLAND}`);

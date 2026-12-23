@@ -2,6 +2,11 @@
 // Filer and sees small pictures made by the first, over real WebRTC with a
 // relay of its own on this machine.
 //
+// `mocknet=1` alone does not keep a page off the real YoreNet: it skips the
+// connection probes and still joins the public relays. `netrelay` names this
+// script's relay instead, and is given from the first page load on, so no
+// page of this script meets anyone but the other one.
+//
 // Run after `python3 dev-server.py 8941`:
 //   node scripts/e2e/neighbor-thumbnails.mjs 8941 [screenshot folder]
 
@@ -210,17 +215,22 @@ try {
     { largestAnswer: first.largest, file: size },
   );
 
-  const refused = await bob.evaluate(async (name) => {
-    const client = await import("/sdk/system/neighbors/internal/client.ts");
-    const { getRoster } = await import("/sdk/system/neighbors/internal/lobby.ts");
-    const peer = getRoster().find((entry) => entry.hostname === name);
-    if (!peer) return "no peer";
-    const ask = { type: "note", px: 64, signal: new AbortController().signal };
-    return client.thumbnail(peer.pubkey, "/Secret", ask).then(
-      () => "answered",
-      (/** @type {unknown} */ error) => /** @type {{ code?: string }} */ (error).code,
+  const thumbnail = (/** @type {string} */ path, /** @type {string} */ type) =>
+    bob.evaluate(
+      async ({ name, path, type }) => {
+        const client = await import("/sdk/system/neighbors/internal/client.ts");
+        const { getRoster } = await import("/sdk/system/neighbors/internal/lobby.ts");
+        const peer = getRoster().find((entry) => entry.hostname === name);
+        if (!peer) return "no peer";
+        const ask = { type, px: 64, signal: new AbortController().signal };
+        return client.thumbnail(peer.pubkey, path, ask).then(
+          (picture) => (picture ? "a picture" : "none"),
+          (/** @type {unknown} */ error) => /** @type {{ code?: string }} */ (error).code,
+        );
+      },
+      { name: annName, path, type },
     );
-  }, annName);
+  const refused = await thumbnail("/Secret", "note");
   check("a file that is not shared has no picture", refused === "ENOENT", refused);
 
   await draw(ann, "red.png", "#00ff00");
@@ -236,6 +246,77 @@ try {
     second,
   );
   if (shots) await bob.screenshot({ path: path.join(shots, "neighbor-thumbnails-changed.png") });
+
+  // A picture small enough for one answer opens with its own bytes.
+  const small = await ann.evaluate(async () => {
+    const { write } = await import("/sdk/system/files.ts");
+    const canvas = new OffscreenCanvas(40, 30);
+    canvas.getContext("2d")?.fillRect(0, 0, 40, 30);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    await write("/Home/Shared/small.png", { type: "image", blob });
+    return blob.size;
+  });
+  const opened = await bob.evaluate(async (path) => {
+    const { readBlob } = await import("/sdk/system/files.ts");
+    const blob = await readBlob(path);
+    const { width, height } = await createImageBitmap(blob);
+    return [blob.size, width, height];
+  }, `${folder}/small.png`);
+  check("a neighbor's picture opens", opened.join() === [small, 40, 30].join(), opened);
+
+  // A PDF that never finishes drawing, while Ann reads another one.
+  /** @param {string} name @param {string} url */
+  const share = (name, url) =>
+    ann.evaluate(
+      async ({ name, url }) => {
+        const { write } = await import("/sdk/system/files.ts");
+        const blob = await (await fetch(url)).blob();
+        await write(`/Home/Shared/${name}`, { type: "file", blob });
+      },
+      { name, url },
+    );
+  await share("reading.pdf", "/documents/welcome.pdf");
+  await ann.evaluate(async () => {
+    const { agentOpen } = await import("/scripts/e2e/agent-open.ts");
+    await agentOpen({ file: "/Home/Shared/reading.pdf" });
+  });
+  /** How wide Ann's Viewer drew its page: a page canvas is replaced only by
+   *  one the PDF engine has just drawn. */
+  const pageWidth = () =>
+    ann.evaluate(() => {
+      let widest = 0;
+      const visit = (/** @type {ParentNode} */ root) => {
+        for (const element of root.querySelectorAll("*")) {
+          if (element.shadowRoot) visit(element.shadowRoot);
+          if (element instanceof HTMLCanvasElement) widest = Math.max(widest, element.width);
+        }
+      };
+      for (const window of document.querySelectorAll('.yore-window[app="viewer"]')) visit(window);
+      return widest;
+    });
+  check("Ann reads a document", await until(async () => (await pageWidth()) > 400));
+  const cover = await thumbnail("/Shared/reading.pdf", "file");
+  check("a PDF shows its first page", cover === "a picture", cover);
+
+  await share("never-ends.pdf", "/test-fixtures/pdf/never-ends.pdf");
+  const asking = Date.now();
+  const none = await thumbnail("/Shared/never-ends.pdf", "file");
+  const took = Date.now() - asking;
+  check("a page that never ends is given up", none === "none" && took > 5000, { none, took });
+  const again = Date.now();
+  const still = await thumbnail("/Shared/never-ends.pdf", "file");
+  check("and not drawn again", still === "none" && Date.now() - again < 5000, still);
+  await share("after.pdf", "/documents/welcome.pdf");
+  const next = await thumbnail("/Shared/after.pdf", "file");
+  check("the next PDF has its picture", next === "a picture", next);
+  const width = await pageWidth();
+  await ann.evaluate(async () => {
+    const { appWindows } = await import("/sdk/system/apps.ts");
+    appWindows("viewer")[0]?.command("viewer.zoom-in")?.run();
+  });
+  const wider = await until(async () => (await pageWidth()) > width);
+  check("Ann's document is still open, and is drawn anew", wider, [width, await pageWidth()]);
+  if (shots) await ann.screenshot({ path: path.join(shots, "neighbor-thumbnails-reading.png") });
 } catch (error) {
   check("the scenario ran to its end", false, error instanceof Error ? error.message : error);
 } finally {

@@ -776,7 +776,6 @@ function mountLevel(opts: MountOpts): void {
   const touch = isTouchMenu(opts.environment);
   const maxWidth = clampMenuMaxWidth(initialVp.width);
   const container = menuFrame({ maxWidth, touch }).minW(120);
-  widgetKernel(container).semantics({ role: "menu" });
 
   const initialItems = opts.source ? menuRows(opts.source) : opts.items;
   const openedAt = opts.environment.services.scheduler.now();

@@ -195,6 +195,9 @@ await setClip(T2);
 await page.waitForTimeout(300);
 let got = "";
 for (let attempt = 0; attempt < 4 && got.trim() !== T2; attempt++) {
+  // The Calculator step 2 opened is in front and has the keyboard. It covers
+  // the terminal's lower right, so press the top left.
+  await term.click({ position: { x: 20, y: 20 } });
   await guestRun("pcctl clipget > /mnt/yore/Home/tc-got.txt", 3000);
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {

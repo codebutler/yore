@@ -17,6 +17,8 @@ import {
   type Viewport,
 } from "./menu-engine.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 
 const VP: Viewport = { width: 1000, height: 800 };
 
@@ -75,6 +77,29 @@ test("a flipped point menu opens toward its pointer after placement", async () =
         }),
       }),
     );
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("a menu level is one menu to assistive technology", async () => {
+  const host = recordingEnvironment(500, false);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) =>
+    request.type === "measure-layout" ? rect(0, 0, 120, 40) : command(tree, request);
+  try {
+    openMenu({ x: 100, y: 60, items: [{ label: "Open" }] }, host.environment);
+    await settleMenu();
+    const root: WidgetNode = host.renderer.mounts[0].root;
+    const menus: WidgetNode["id"][] = [];
+    const walk = (node: WidgetNode): void => {
+      if (widgetKernel(node).state.semantics.role === "menu") menus.push(node.id);
+      for (const child of node.childNodes) walk(child);
+    };
+    walk(root);
+    // The popup surface alone: a second role on the frame inside it was read
+    // out as a menu within a menu.
+    expect(menus).toEqual([root.id]);
   } finally {
     host.environment.dispose();
   }

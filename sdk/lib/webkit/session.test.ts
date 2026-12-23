@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { failurePage } from "./failure-page.ts";
-import { createPatience, savedName } from "./questions.ts";
+import type { Canvas } from "../../gui/toolkit.ts";
+import type { DialogWorkerTransport } from "../../system/dialog/internal/transport.ts";
+import { setDialogWorkerTransport } from "../../system/dialog/internal/transport.ts";
+import { answerQuestion, createPatience, savedName } from "./questions.ts";
 import { locationChanges, outsideAddress } from "./session.ts";
 
 test("a page's addresses: sent there, a link, one put in its place, and back", () => {
@@ -83,4 +86,36 @@ test("a page that asks without end is stopped, and only that site", async () => 
     expect(await ask(noisy)).toBe("yes");
   }
   expect(offers).toEqual([]);
+});
+
+test("a permission is asked for by the site's name, and Enter and Escape mean no", async () => {
+  const asked: { message: string; buttons: readonly string[] }[] = [];
+  let answer = (_buttons: readonly string[]): string | null => null;
+  const release = setDialogWorkerTransport({
+    message: (message: string, { buttons = [] }: { buttons?: readonly string[] }) => {
+      asked.push({ message, buttons });
+      return Promise.resolve(answer(buttons));
+    },
+  } as unknown as DialogWorkerTransport);
+  const ask = () =>
+    answerQuestion(
+      { type: "permission", what: "camera" },
+      {
+        canvas: {} as Canvas,
+        owner: null,
+        signal: new AbortController().signal,
+        address: "https://meet.test/room",
+      },
+    );
+  try {
+    expect(await ask()).toEqual([false]);
+    // The first button is Enter's.
+    answer = (buttons) => buttons[0] ?? null;
+    expect(await ask()).toEqual([false]);
+    answer = (buttons) => buttons[1] ?? null;
+    expect(await ask()).toEqual([true]);
+    expect(asked[0]?.message).toBe("meet.test asks to use your camera.");
+  } finally {
+    release();
+  }
 });

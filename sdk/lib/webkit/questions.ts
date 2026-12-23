@@ -252,16 +252,15 @@ export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<W
           signal,
         }),
       ];
-    case "permission":
-      return [
-        await confirmDialog(`Let this page use your ${about.what}?`, {
-          title: "Allow?",
-          okLabel: "Allow",
-          cancelLabel: "Don’t Allow",
-          parent,
-          signal,
-        }),
-      ];
+    case "permission": {
+      // A key meant for the page must not allow it: Enter is the first button.
+      const allow = "Allow";
+      const answer = await messageDialog(
+        `${siteName(by.address)} asks to use your ${about.what}.`,
+        { title: "Allow?", buttons: ["Don’t Allow", allow], parent, signal },
+      );
+      return [answer === allow];
+    }
     case "password":
       return password(about, by);
     case "files":

@@ -19,11 +19,11 @@ import type { ChunkRef } from "../version-pack.ts";
 import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "../version-store.ts";
 import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, path TEXT NOT NULL, device INTEGER NOT NULL, signature TEXT NOT NULL,
-  let_go REAL);
+  let_go REAL, gone REAL);
 CREATE INDEX IF NOT EXISTS files_path ON files(path);
 CREATE TABLE IF NOT EXISTS versions (
   vid INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, ts REAL NOT NULL,
@@ -58,6 +58,7 @@ function fileOf(row: SqliteRow): VersionedFile {
     device: Number(row.device),
     signature: text(row.signature),
     letGoAt: row.let_go === null ? null : Number(row.let_go),
+    goneAt: row.gone === null ? null : Number(row.gone),
   };
 }
 
@@ -99,6 +100,8 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     // The file may have another id since (`rename`): the column says which.
     return row ? { ...(JSON.parse(text(row.payload)) as RecordVersionState), recordId } : undefined;
   }
+
+  const noted = (name: string) => get("SELECT 1 AS there FROM notes WHERE name = ?", name) !== null;
 
   function putState(state: RecordVersionState): void {
     run(
@@ -229,6 +232,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       const row = get("SELECT * FROM files WHERE id = ?", id);
       return row ? fileOf(row) : null;
     },
+    files: () => all("SELECT * FROM files").map(fileOf),
     filesAt: (path) => all("SELECT * FROM files WHERE path = ?", path).map(fileOf),
     putFile({ id, path, device, signature }) {
       run(
@@ -243,6 +247,9 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     },
     setPath(id, path) {
       run("UPDATE files SET path = ? WHERE id = ?", path, id);
+    },
+    setGone(id, at) {
+      run("UPDATE files SET gone = ? WHERE id = ?", at, id);
     },
     movePaths(from, to) {
       const [where, bindings] = under(from);
@@ -269,8 +276,13 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     rename(from, to) {
       run("UPDATE versions SET record_id = ? WHERE record_id = ?", to, from);
       run("UPDATE sessions SET record_id = ? WHERE record_id = ?", to, from);
+      if (get("SELECT 1 AS there FROM files WHERE id = ?", to)) {
+        run("DELETE FROM version_state WHERE record_id = ?", from);
+        run("DELETE FROM files WHERE id = ?", from);
+        return;
+      }
       run("UPDATE OR REPLACE version_state SET record_id = ? WHERE record_id = ?", to, from);
-      run("UPDATE OR REPLACE files SET id = ? WHERE id = ?", to, from);
+      run("UPDATE files SET id = ?, gone = NULL WHERE id = ?", to, from);
     },
     listVersions: (id) =>
       all("SELECT * FROM versions WHERE record_id = ? AND owner IS NULL", id).map(versionOf),
@@ -351,21 +363,14 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       return deleteVersion(vid);
     },
     note(name, on) {
-      const was = get("SELECT 1 AS there FROM notes WHERE name = ?", name) !== null;
+      const was = noted(name);
       if (was !== on)
         run(on ? "INSERT INTO notes VALUES (?)" : "DELETE FROM notes WHERE name = ?", name);
       return was !== on;
     },
+    noted,
     openSessions: () =>
       all("SELECT record_id, payload FROM sessions WHERE ended = 0").map(sessionOf),
-    quietFiles: (ts, most) =>
-      all(
-        `SELECT * FROM files WHERE NOT EXISTS
-           (SELECT 1 FROM versions WHERE record_id = files.id AND ts >= ?)
-         ORDER BY RANDOM() LIMIT ?`,
-        ts,
-        most,
-      ).map(fileOf),
     unfinished: () =>
       all("SELECT vid, owner FROM versions WHERE owner IS NOT NULL").map((row) => ({
         vid: Number(row.vid),
@@ -409,13 +414,20 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
         opened.exec("PRAGMA synchronous=NORMAL;PRAGMA secure_delete=ON;");
       });
       await patiently(() => {
-        const version = Number(opened.query("PRAGMA user_version").get()?.user_version);
-        if (version === SCHEMA_VERSION) return;
-        if (version > SCHEMA_VERSION)
-          throw new Error(`${path} is from a later Yore (version ${String(version)})`);
-        opened.exec(
-          `BEGIN IMMEDIATE;${SCHEMA}PRAGMA user_version=${String(SCHEMA_VERSION)};COMMIT;`,
-        );
+        const version = () => Number(opened.query("PRAGMA user_version").get()?.user_version);
+        if (version() === SCHEMA_VERSION) return;
+        opened.exec("BEGIN IMMEDIATE");
+        try {
+          // (Another program may have been first.)
+          const found = version();
+          if (found > SCHEMA_VERSION)
+            throw new Error(`${path} is from a later Yore (version ${String(found)})`);
+          if (found === 1) opened.exec("ALTER TABLE files ADD COLUMN gone REAL");
+          opened.exec(`${SCHEMA}PRAGMA user_version=${String(SCHEMA_VERSION)};COMMIT;`);
+        } catch (error) {
+          opened.exec("ROLLBACK");
+          throw error;
+        }
       });
       owner.acquire();
     } catch (error) {

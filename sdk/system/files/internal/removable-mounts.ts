@@ -40,8 +40,9 @@ function under(path: string, root: string): boolean {
 export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
   const mounts: Mount[] = [];
   /** Object URLs minted for mounted files, by id: revoked when their volume
-   *  is ejected (the volume's bytes may go with it). */
-  const urls = new Map<string, { url: string; mount: Mount }>();
+   *  is ejected (the volume's bytes may go with it). An address does not keep
+   *  its Blob, and a large file's is a held file (real-file-blobs.ts). */
+  const urls = new Map<string, { url: string; blob: Blob; mount: Mount }>();
 
   function owner(path: string): Mount | null {
     return mounts.find((m) => under(path, m.path)) ?? null;
@@ -198,8 +199,9 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held) return held.url;
-      const url = URL.createObjectURL(await readBlob(path));
-      urls.set(id, { url, mount: m });
+      const blob = await readBlob(path);
+      const url = URL.createObjectURL(blob);
+      urls.set(id, { url, blob, mount: m });
       return url;
     },
     async readFork(path, name) {

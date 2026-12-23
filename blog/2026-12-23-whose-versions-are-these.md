@@ -63,13 +63,18 @@ The repair was mostly taking guesses out.
 
 - Deleting forgets the files that were in the folder when it went, one by one, by
   what they are.
-- A new file takes over a history in two cases only: it is seen to have replaced
-  the old one in a single step, or most of its text is the old one's. Otherwise it
-  starts with nothing.
+- A new file takes over a history only when it is seen to have replaced the old
+  one in a single step. Otherwise it starts with nothing.
 - What nobody claims is not thrown away and not given away. It is listed, under
-  *Files That Are Gone*, to be restored or cleared.
+  *Files That Are Gone*, to be restored or cleared, and the new file's history
+  offers it: *An earlier file of this name has 2 versions. Take Over.*
 
 ![Settings, Security, File History: files that are gone, with Restore and Clear, over the files whose versions take most space](assets/2026-12-23-whose-versions-are-these/file-history.png)
+
+There was a second case for a while: a file whose text was mostly the old one's
+took over too. It sounds safe, and it is how two people's copies of one form get
+each other's answers. It also never worked for a picture. A button does both, and
+does not have to be right.
 
 "Replaced in a single step" can be told from the outside. While Yore holds the old
 file open, the kernel says when it lost its last name. If the new file was born

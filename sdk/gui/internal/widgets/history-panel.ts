@@ -104,6 +104,10 @@ export interface HistoryPanelOptions {
   /** What to say of the saved versions as a whole (older ones were let go,
    *  new ones are not kept), or null. */
   readonly versionsNotice?: ReadSignal<string | null>;
+  /** That an earlier file of the name has versions, which this one may take
+   *  over; or null. */
+  readonly earlierOffer?: ReadSignal<string | null>;
+  readonly onTakeOver?: () => void;
 }
 
 /** The label of the state a history starts from. */
@@ -278,6 +282,29 @@ export class HistoryPanel extends Widget {
       .size(13)
       .bindText(computed(() => versionsNotice.get() ?? ""))
       .bindVisible(computed(() => versionsNotice.get() !== null));
+    const earlierOffer = opts.earlierOffer ?? signal(null);
+    const offered = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padX(10)
+      .padY(4)
+      .child(
+        new Text()
+          .size(13)
+          .grow()
+          .minW(0)
+          .foreground(foregroundColor(0.75))
+          .bindText(computed(() => earlierOffer.get() ?? "")),
+      )
+      .child(
+        new Button("Take Over")
+          .minW(0)
+          .flexNone()
+          .tooltip("Make them older versions of this file")
+          .onClick(() => opts.onTakeOver?.()),
+      )
+      .bindVisible(computed(() => earlierOffer.get() !== null));
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
     const off = new Notice()
@@ -327,6 +354,7 @@ export class HistoryPanel extends Widget {
           .padT(4)
           .children([new Text("Saved").style("section").grow(), clear]),
         noticed,
+        offered,
         savedList,
         noSaved,
         noVersions,

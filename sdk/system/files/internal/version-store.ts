@@ -20,6 +20,8 @@ export interface VersionedFile {
   readonly signature: string;
   /** When versions of it were let go for the store's size, or null. */
   readonly letGoAt: number | null;
+  /** When it was first found to be deleted for certain, or null. */
+  readonly goneAt: number | null;
 }
 
 /** One transaction. Every answer is there at once: nothing is waited for
@@ -29,14 +31,17 @@ export interface VersionTransaction extends LedgerStore {
    *  to be written (`putContent`), and they are not listed until it is. */
   readonly added: readonly number[];
   file(id: string): VersionedFile | null;
+  files(): VersionedFile[];
   filesAt(path: string): VersionedFile[];
-  putFile(file: Omit<VersionedFile, "letGoAt">): void;
+  putFile(file: Omit<VersionedFile, "letGoAt" | "goneAt">): void;
   setPath(id: string, path: string): void;
+  setGone(id: string, at: number | null): void;
   /** The files at `from`, and in it, are at `to` now. */
   movePaths(from: string, to: string): void;
   /** Forgets files, with their versions; whether any was known. */
   forget(ids: readonly string[]): boolean;
-  /** What was kept of the file `from` is the file `to`'s. */
+  /** What was kept of the file `from` is the file `to`'s, beside what that
+   *  has. */
   rename(from: string, to: string): void;
   /** The versions of a file that have their content. */
   listVersions(id: string): LedgerVersion[];
@@ -63,9 +68,8 @@ export interface VersionTransaction extends LedgerStore {
   letGo(vid: number, now: number): number;
   /** Sets or takes away a note every program sees; whether that changed it. */
   note(name: string, on: boolean): boolean;
+  noted(name: string): boolean;
   openSessions(): SessionRow[];
-  /** Some of the files whose newest version is from before `ts`. */
-  quietFiles(ts: number, most: number): VersionedFile[];
   /** Versions whose content the program that made them never finished, by
    *  that program. */
   unfinished(): { readonly vid: number; readonly owner: string }[];

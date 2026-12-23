@@ -11,11 +11,20 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { mkdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  renameSync,
+  statSync,
+  truncateSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
 import {
@@ -2163,3 +2172,29 @@ test("a download is refused only when it does not fit, or nobody can say", async
   expect(await failing.storageQuotaShortfall(1)).toContain("check failed");
   logged.mockRestore();
 });
+
+test.skipIf(process.platform !== "linux")(
+  "a large file's address reads it for as long as it is given out",
+  async () => {
+    const blobs = createFileBlobs({ idleMs: 100 });
+    const files = createRealFileSystem({
+      ops: { ...testOps(root, home), openBlob: blobs.open },
+      appDataRoot: appData,
+    });
+    const path = join(home, "long.wav");
+    await files.writeText(path, "RIFF");
+    truncateSync(path, 65 * 1024 * 1024);
+    const heard = async () => {
+      const response = await fetch(await files.readURL(path));
+      return (await response.arrayBuffer()).byteLength;
+    };
+    expect(await heard()).toBe(65 * 1024 * 1024);
+    await Bun.sleep(1000);
+    expect(await heard()).toBe(65 * 1024 * 1024);
+    // With the file its address goes, and what it held.
+    await files.remove(path);
+    for (const end = Date.now() + 5000; blobs.held() && Date.now() < end; ) await Bun.sleep(50);
+    expect(blobs.held()).toBe(0);
+  },
+  20_000,
+);

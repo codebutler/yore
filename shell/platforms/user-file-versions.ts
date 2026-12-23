@@ -11,11 +11,12 @@ import { identityParticipants } from "../../sdk/system/files/internal/session-pa
 
 /** `source`: the app whose program this is. */
 export function createUserFileVersions(dataRoot: string, source?: string): RealFileVersions {
+  const folder = `${dataRoot}/History`;
   return createRealFileVersions({
-    store: createSqliteVersionStore(`${dataRoot}/History/versions.sqlite3`, bunSqliteFileHost),
+    store: createSqliteVersionStore(`${folder}/versions.sqlite3`, bunSqliteFileHost),
     ...(source === undefined ? {} : { source }),
     participants: identityParticipants,
-    foreign: foreignVolumes(),
+    foreign: foreignVolumes(folder),
     tell(message) {
       import("../../sdk/system/notify.ts")
         .then(({ notify }) => {

@@ -1,4 +1,3 @@
-import { signal } from "../sdk/std/signal.ts";
 import { fixturePromise } from "../sdk/std/testing/promise.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";

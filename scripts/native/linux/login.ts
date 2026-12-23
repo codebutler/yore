@@ -292,6 +292,7 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
             return false;
           },
           typing: () => false,
+          readable: () => "all",
           key({ evdev, down }, route) {
             if (down) held.add(evdev);
             else held.delete(evdev);

@@ -229,6 +229,7 @@ export async function presentPackage(
           : {}),
         keyboardPlatform: root.isApple ? "mac" : "other",
         sharesFiles: !root.isApple,
+        atSpi: !root.isApple,
         ...(root.osFrameGestures === undefined ? {} : { osFrameGestures: root.osFrameGestures }),
         ...(root.seeThroughPopups ? { seeThroughPopups: true } : {}),
         ...(root.inputWakes === undefined ? {} : { inputWakes: root.inputWakes }),

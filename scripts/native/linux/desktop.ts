@@ -1145,6 +1145,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             take: (event) => watched.take(event) || (strangers?.take(event) ?? false),
             typing: () => lock.locked(),
+            readable: () => (lock.locked() ? lock.root() : "all"),
             flush: () => {
               made.flush();
             },

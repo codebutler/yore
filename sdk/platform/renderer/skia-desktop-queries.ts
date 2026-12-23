@@ -51,14 +51,16 @@ export interface SkiaAccessibleRoot {
  *  the desktop's focused widget marked. Frames are measured only when asked
  *  (`frames`): projecting every widget costs far more than the tree, so a
  *  host that polls the tree asks for one frame at a time instead
- *  (`skiaAccessibleFrame`). */
+ *  (`skiaAccessibleFrame`). `only` leaves all roots out but one; null is
+ *  none. */
 export function skiaAccessibleDesktop(
   host: SkiaDesktopEnvironment,
-  options: { readonly frames?: boolean } = {},
+  options: { readonly frames?: boolean; readonly only?: number | null } = {},
 ): readonly SkiaAccessibleRoot[] {
+  const { only } = options;
   const roots: SkiaAccessibleRoot[] = [];
   for (const root of host.inputRoots.snapshot().roots) {
-    if (!root.current()) continue;
+    if (!root.current() || (only !== undefined && root.rootId !== only)) continue;
     const accessible = skiaAccessibleRoot(host.renderer.tree(root.rootId), root.role, options);
     if (accessible) roots.push(accessible);
   }
@@ -75,10 +77,13 @@ export function skiaAccessibleRevision(tree: SkiaTree): string {
 }
 
 /** The desktop's token (`skiaAccessibleRevision`), over the roots it shows. */
-export function skiaAccessibleDesktopRevision(host: SkiaDesktopEnvironment): string {
+export function skiaAccessibleDesktopRevision(
+  host: SkiaDesktopEnvironment,
+  { only }: { readonly only?: number | null } = {},
+): string {
   let token = "";
   for (const root of host.inputRoots.snapshot().roots) {
-    if (!root.current()) continue;
+    if (!root.current() || (only !== undefined && root.rootId !== only)) continue;
     token += `${root.role},${skiaAccessibleRevision(host.renderer.tree(root.rootId))};`;
   }
   return token;

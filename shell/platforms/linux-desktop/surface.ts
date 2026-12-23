@@ -30,6 +30,15 @@ import {
   type SkiaDesktopEnvironment,
 } from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
+  AT_SPI_ACCESSIBILITY,
+  createNativeAccessibilityTree,
+} from "../../../sdk/platform/native/accessibility-tree.ts";
+import { createNativeTextAccessibility } from "../../../sdk/platform/native/text-accessibility.ts";
+import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleDesktopRevision,
+  skiaAccessibleFrame,
   skiaDesktopBackgroundAt,
   skiaKeyboardIngress,
   skiaPointerCursorAt,
@@ -79,6 +88,9 @@ export interface LinuxSurfaceSession {
   take(event: NativeSkiaEvent): boolean;
   /** Whether typed text is wanted with no field focused (the lock's). */
   typing(): boolean;
+  /** While the screen is locked, the number of the only root that a screen
+   *  reader may be told of, or null for none; else "all". */
+  readable(): number | null | "all";
   /** What clients were told of the turn's input goes out. */
   flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
@@ -463,6 +475,36 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
       },
     });
+    // What a screen reader is told. Nothing behind a locked screen is there
+    // for it: `readable` is asked for all that goes out, and for what it asks.
+    const mayRead = (root: number) => {
+      const only = running.readable();
+      return only === "all" || only === root;
+    };
+    const readable = () => {
+      const only = running.readable();
+      return only === "all" ? {} : { only };
+    };
+    const tree = createNativeAccessibilityTree(
+      {
+        roots: () => skiaAccessibleDesktop(host, readable()),
+        revision: () =>
+          `${String(running.readable())};${skiaAccessibleDesktopRevision(host, readable())}`,
+        frame: (root, widget) => (mayRead(root) ? skiaAccessibleFrame(host, root, widget) : null),
+        action(root, widget, action) {
+          if (mayRead(root)) skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      peer,
+      AT_SPI_ACCESSIBILITY,
+    );
+    const editor = createNativeTextAccessibility(host.renderer, peer);
+    /** The lock's own field is no editor: locked, there is none to tell of. */
+    const mayReadEditor = () => focused && running.readable() === "all";
+    releases.push(() => {
+      editor.dispose();
+      tree.dispose();
+    });
     const dispatch = (event: NativeSkiaEvent) => {
       const value = (index: number) =>
         requiredValue(event.values[index], `native event slot ${String(index)}`);
@@ -474,6 +516,14 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         pointer.stale = true;
       }
       if (running.take(event)) return;
+      if (kind >= 17 && kind <= 19) {
+        if (mayReadEditor()) editor.event(event.values, event.text);
+        return;
+      }
+      if (kind === 20 || kind === 21) {
+        tree.event(kind, value(1), value(2));
+        return;
+      }
       const route = () => {
         input.dispatch(event);
       };
@@ -587,6 +637,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         );
       }
       parts?.mark("the pointer's picture");
+      editor.update(mayReadEditor());
+      tree.update();
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");

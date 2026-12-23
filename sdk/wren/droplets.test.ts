@@ -16,6 +16,7 @@ import {
 } from "../system/scripting/internal/droplet-manifest.ts";
 import { openEntry } from "../system/files/internal/file-opener.ts";
 import {
+  checkMayStart,
   noteAppMade,
   noteScriptEdited,
   programDigest,
@@ -326,6 +327,18 @@ test("a script not written here is asked about, by name and place", async () => 
       `Allow Tidy to run? It may not have been written on this computer.\n${path}`,
     ]);
   }
+});
+
+test("a project that scripts changed names them in the question", async () => {
+  const program = { kind: "app", name: "Tidy", path: "/Home/Tidy.wrench", text: PROJECT } as const;
+  for (const changedBy of [["Helper"], ["Helper", "\u202eOther\n"], ["Helper", ""], [""]])
+    await checkMayStart({ ...program, changedBy });
+  expect(questions.map((asked) => asked.split("\n")[0])).toEqual([
+    "Allow Tidy to run? “Helper” changed it since you last saved it.",
+    "Allow Tidy to run? “Helper” and “Other” changed it since you last saved it.",
+    "Allow Tidy to run? “Helper” and a script changed it since you last saved it.",
+    "Allow Tidy to run? A script changed it since you last saved it.",
+  ]);
 });
 
 test("a script whose record holds no text is read from its file", async () => {

@@ -998,6 +998,18 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
   const unbindApps = bindAppRuntime({ APPS: {} } as unknown as AppRuntime);
   const openedApps: Array<{ id: string; args: unknown[] }> = [];
 
+  // As the desktop answers them (boot-services-full.ts).
+  const unbindDesktopHandlers = registerDesktopWorkerServiceHandlers({
+    "droplets.noteScriptEdited": async (...args) => {
+      const { noteScriptEdited } = await import("../../../scripting.ts");
+      await noteScriptEdited(...(args as Parameters<typeof noteScriptEdited>));
+    },
+    "droplets.wasWrittenHere": async (source) => {
+      const { wasWrittenHere } = await import("../../../scripting.ts");
+      return wasWrittenHere(source as Parameters<typeof wasWrittenHere>[0]);
+    },
+  });
+
   const deaths: Error[] = [];
   const handle = spawnAppWorker({
     app: "wrench",
@@ -1082,6 +1094,10 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
     expect(docJson).toContain("stage6b1-worker-test");
     await wrench.save();
 
+    // What a script put in is asked about; here the user has written the same.
+    const { noteScriptEdited } = await import("../../../scripting.ts");
+    await noteScriptEdited("answered", "", docJson);
+
     // Run the project (F5): Form should mount a new window via mountBuiltWindow -> mountExistingWindow!
     await wrench.startProject();
     await until(
@@ -1108,6 +1124,7 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
   } finally {
     await handle.terminate();
     desktop.dispose();
+    unbindDesktopHandlers();
     unbindApps();
     unbindVfs();
     unbindBridge();

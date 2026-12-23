@@ -24,7 +24,13 @@ import {
 } from "../../sdk/system/files.ts";
 import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
-import { changeByScript, changeFromElsewhere, noteSave, type Provenance } from "./provenance.ts";
+import {
+  askToRun,
+  changeByScript,
+  changeFromElsewhere,
+  noteSave,
+  type Provenance,
+} from "./provenance.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -88,6 +94,7 @@ import {
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import {
+  checkMayStart,
   noteAppMade,
   noteScriptEdited,
   wasWrittenHere,
@@ -180,6 +187,7 @@ import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.t
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import { TEMPLATES } from "./sample-catalog.ts";
 import { isShippedLibrary } from "./sample-files.ts";
+import { packagedProject, takeOneState } from "./make-app.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
@@ -213,6 +221,8 @@ interface WrenchEntry extends Provenance {
   appliedCode: Signal<ReadonlyMap<string, string> | null>;
   /** Edit and Continue's typing-pause apply. */
   applyTimer: ReturnType<typeof setTimeout> | null;
+  /** The question whether it may run, while it is open. */
+  asking: Promise<void> | null;
   /** The restart reason already reported in Output for a pause apply. */
   restartNoted: string | null;
   /** Live compile checks while typing; a Run's marks between edits. They
@@ -445,7 +455,9 @@ export function create() {
       draftBody: async () => {
         const body = await templateBody(template.id);
         // Nobody else's text: what the user makes of it is the user's.
-        await noteScriptEdited(`template:${template.id}`, "", body);
+        await noteScriptEdited(`template:${template.id}`, "", body).catch((e: unknown) => {
+          console.warn("[wrench] could not note the template:", e);
+        });
         return { ...WRENCH_RECORD, body };
       },
     })),
@@ -891,6 +903,7 @@ export function create() {
       libraries: init.libraries ?? {},
       changedElsewhere: false,
       ownText: null,
+      scripts: [],
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -898,6 +911,7 @@ export function create() {
       units: [],
       appliedCode: init.appliedCode,
       applyTimer: null,
+      asking: null,
       restartNoted: null,
       isPeer: init.isPeer,
       shareInfo: null,
@@ -1402,65 +1416,43 @@ export function create() {
       }
       if (choice !== true) return;
       const picked = dialog.value();
-      const icon = picked.icon === "wrench" ? "" : picked.icon;
-      const selected = project.project.app.entries.find((item) => item.id === picked.target);
-      let id = selected?.id;
-      if (!id || (propertyAt(APPS, id) && !ownIds.has(id))) {
-        const stem =
-          picked.name
-            .toLowerCase()
-            .normalize("NFKD")
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "") || "app";
-        id = stem;
-        for (let suffix = 2; propertyAt(APPS, id) && !ownIds.has(id); suffix++)
-          id = `${stem}-${String(suffix)}`;
-      }
-      const kind = selected?.kind ?? project.project.app.kind;
-      if (kind === "terminal")
-        throw new Error("Terminal projects cannot be installed as a window app yet.");
-      const category = selected?.category ?? (kind === "app" ? "app" : kind);
-      const startup = selected?.startup ?? project.project.startup;
-      const appEntry = {
-        id,
-        label: picked.name,
-        kind,
-        category,
-        startup,
-        ...(picked.startMenu ? {} : { startMenu: false }),
-      };
-      const appEntries = project.project.app.entries.filter((item) => item.id !== selected?.id);
-      for (const other of appEntries)
-        if (propertyAt(APPS, other.id) && !ownIds.has(other.id))
-          throw new Error(`Entry ${other.id} already belongs to another installed app.`);
-      const packaged: ProjectDoc = {
-        ...project,
-        project: {
-          ...project.project,
-          name: picked.name,
-          icon,
-          defaultTarget: id,
-          startup,
-          app: { ...project.project.app, kind, entries: [...appEntries, appEntry] },
-        },
-      };
-      const path = `${appFolder(category)}/${picked.name}.wap`;
-      if (!path.startsWith("/Apps/")) throw new Error(`Apps cannot be installed in ${category}.`);
-      const collision = await vfs.stat(path);
-      if (collision && path !== installedPath) throw new Error(`An app already exists at ${path}.`);
-      const backingPath = installedStorePath(path);
       const oldBacking = installedPath ? installedStorePath(installedPath) : null;
-      const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
-        vfsReadText(libraryPath).catch(() => null),
-      );
-      if (libraries.problems.length)
-        throw new Error(
-          `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
-        );
-      await flushSave(entry);
-      const body = serializeProject(packaged);
-      entry.store.restore(packaged, "Make App");
-      await vfs.patchById(entry.id, { body });
+      const chosen = project.project.app.entries.find((item) => item.id === picked.target);
+      const { state, prepared } = await takeOneState({
+        save: () => flushSave(entry),
+        read: () => {
+          const text = entry.store.serialize();
+          return text === entry.saved ? { text, project: entry.store.snapshot() } : null;
+        },
+        prepare: async ({ project: now }) => {
+          if (isRunning(entry)) throw new Error("The program is running. End it first.");
+          const { packaged, id, category } = packagedProject(now, picked, {
+            targetLabel: chosen?.label,
+            taken: (other) => !!propertyAt(APPS, other) && !ownIds.has(other),
+          });
+          const path = `${appFolder(category)}/${picked.name}.wap`;
+          if (!path.startsWith("/Apps/"))
+            throw new Error(`Apps cannot be installed in ${category}.`);
+          const collision = await vfs.stat(path);
+          if (collision && path !== installedPath)
+            throw new Error(`An app already exists at ${path}.`);
+          const libraries = await snapshotLibraries(packaged, entry.path, async (libraryPath) =>
+            vfsReadText(libraryPath).catch(() => null),
+          );
+          if (libraries.problems.length)
+            throw new Error(
+              `Libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
+            );
+          return { packaged, id, path, libraries };
+        },
+        take: (_state, { packaged }) => {
+          entry.store.restore(packaged, "Make App");
+        },
+      });
+      const { packaged, id, path, libraries } = prepared;
+      const { icon } = packaged.project;
+      const backingPath = installedStorePath(path);
+      await vfs.patchById(entry.id, { body: serializeProject(packaged) });
       await ensureParentFolders(backingPath);
       const made = serializeProject(withoutTests(packaged));
       const { assets } = environmentOf(entry.win).services;
@@ -1469,7 +1461,7 @@ export function create() {
         // Those the project's own file keeps are known with it.
         if (entry.libraries[at] !== text && !(await isShippedLibrary(assets, at, text)))
           imported.push(text);
-      const from = { text: entry.saved, libraries: entry.libraries, imported };
+      const from = { text: state.text, libraries: entry.libraries, imported };
       await noteAppMade(id, made, libraries.texts, from);
       await vfsWrite(backingPath, {
         type: "wap",
@@ -2138,13 +2130,58 @@ export function create() {
     }
   }
 
+  /** Resolves when the project as it is now may run; rejects when it may not.
+   *  One question at a time. */
+  function checkMayRun(entry: WrenchEntry): Promise<void> {
+    return (entry.asking ??= askToRun(
+      () => {
+        void flushSave(entry);
+        return entry.store.serialize();
+      },
+      (text) =>
+        wasWrittenHere({ text, libraries: entry.libraries }).catch((error: unknown) => {
+          console.warn("[wrench] not known whose the project is:", error);
+          return false;
+        }),
+      (text) =>
+        checkMayStart({
+          kind: "app",
+          name: projectTitle(entry.store.snapshot(), entry.path),
+          path: entry.path,
+          text,
+          libraries: entry.libraries,
+          changedBy: entry.scripts,
+        }),
+    ).finally(() => {
+      entry.asking = null;
+    }));
+  }
+
+  /** Runs `start` once the user, who chose it, let what scripts put in run. */
+  function whenMayRun(entry: WrenchEntry, start: () => void): void {
+    void checkMayRun(entry).then(start, async (error: unknown) => {
+      if (error instanceof YoreError && error.code === "CANCELLED") return;
+      await alertDialog(error instanceof Error ? error.message : String(error), {
+        title: "Wrench",
+        parent: entry.win,
+      });
+    });
+  }
+
   /** Start (F5). One run per designer window: a second Start raises its
-   *  windows. */
+   *  windows. `allowed`: it was asked about already. */
   function run(
     entry: WrenchEntry,
     breakAtFirstLine = false,
     target?: Pick<AppEntry, "kind" | "startup">,
+    allowed = false,
   ): void {
+    if (!allowed && !entry.run && entry.scripts.length) {
+      whenMayRun(entry, () => {
+        run(entry, breakAtFirstLine, target, true);
+      });
+      return;
+    }
     if (entry.run) {
       for (const running of entry.run.windows()) showWindowGroup(running);
       return;
@@ -2155,6 +2192,7 @@ export function create() {
     if (target.kind === "terminal") {
       if (entry.runState.get() === "starting") return;
       entry.runState.set("starting");
+      const text = entry.store.serialize();
       void (async () => {
         const terminal = (await loadAppModule("terminal")) as {
           openWith?: (options: {
@@ -2174,6 +2212,12 @@ export function create() {
             title: projectTitle(entry.store.snapshot(), entry.path),
             run: async (context) => {
               let status = 0;
+              // A script may have changed it while the terminal opened.
+              if (entry.store.serialize() !== text)
+                await checkMayRun(entry).catch((error: unknown) => {
+                  entry.runState.set("idle");
+                  throw error;
+                });
               const handle = startIdeRun(
                 entry,
                 breakAtFirstLine,
@@ -2394,6 +2438,22 @@ export function create() {
     entry.applyTimer = null;
     const run = entry.run;
     if (!run) return;
+    if (entry.scripts.length) {
+      // What a script put in waits for the user, and Apply asks about it.
+      if (explicit)
+        whenMayRun(entry, () => {
+          if (entry.run === run) void applyAllowed(entry, run, true);
+        });
+      return;
+    }
+    await applyAllowed(entry, run, explicit);
+  }
+
+  async function applyAllowed(
+    entry: WrenchEntry,
+    run: RunHandle,
+    explicit: boolean,
+  ): Promise<void> {
     const result = await run.applyCode();
     if (entry.run !== run) return;
     entry.appliedCode.set(run.appliedCode());
@@ -2608,31 +2668,38 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
-  /** The front project, about to be changed by a script: what the user typed
+  /** The front project, about to be changed by `script`: what the user typed
    *  is saved as theirs first, and what follows is not until they save. */
-  function scriptedEntry(): WrenchEntry {
+  function scriptedEntry(script: string): WrenchEntry {
     const entry = frontEntry();
     void flushSave(entry);
-    changeByScript(entry);
+    changeByScript(entry, script);
     return entry;
   }
-  function addControl(args: { type: string; name?: string; form?: string }): string {
-    return verbs.addControl(scriptedEntry().store, args);
+  function addControl(args: { type: string; name?: string; form?: string }, by = ""): string {
+    return verbs.addControl(scriptedEntry(by).store, args);
   }
-  function setProperty(args: {
-    object?: string;
-    property: string;
-    value: unknown;
-    form?: string;
-  }): void {
-    verbs.setProperty(scriptedEntry().store, args);
+  function setProperty(
+    args: {
+      object?: string;
+      property: string;
+      value: unknown;
+      form?: string;
+    },
+    by = "",
+  ): void {
+    verbs.setProperty(scriptedEntry(by).store, args);
   }
-  function insertCode(args: { code: string; into?: string; line?: number }): number {
-    return verbs.insertCode(scriptedEntry().store, args);
+  function insertCode(args: { code: string; into?: string; line?: number }, by = ""): number {
+    return verbs.insertCode(scriptedEntry(by).store, args);
   }
-  function startProject(): void {
+  /** `run` by a script: no user looked at the project first, so one that is
+   *  not theirs is asked about as an app started from a file is. */
+  async function startProject(): Promise<void> {
     const entry = frontEntry();
-    run(entry, false, selectedRunTarget(entry));
+    const target = selectedRunTarget(entry);
+    if (!entry.run) await checkMayRun(entry);
+    run(entry, false, target, true);
   }
   function endProject(): void {
     endSession(frontEntry());

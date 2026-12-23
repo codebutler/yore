@@ -21,6 +21,7 @@
 // them, and does not come here; nor does an app the desktop ships.
 
 import { YoreError } from "../../../std/errors.ts";
+import { shownName } from "../../../std/shown-name.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   askPermission,
@@ -46,6 +47,18 @@ export interface FileProgram {
   /** The script, or the project. */
   readonly text: string;
   readonly libraries?: Libraries;
+  /** The programs that changed it since the user last saved it, by name ("":
+   *  not known), for the question. */
+  readonly changedBy?: readonly string[];
+}
+
+/** Why the user is asked, as the question ends. */
+function whyAsked({ changedBy = [] }: FileProgram): string {
+  if (!changedBy.length) return "It may not have been written on this computer.";
+  const names = changedBy.map((name) => shownName(name)).map((name) => name && `“${name}”`);
+  const known = names.filter(Boolean);
+  if (known.length < names.length) known.push(known.length ? "a script" : "A script");
+  return `${known.join(" and ")} changed it since you last saved it.`;
 }
 
 /** The digests of what was written here, by who wrote it (a file's id, a made
@@ -250,7 +263,7 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
         program.kind === "script" ? "Run Script" : "Run App",
         "Allow ",
         name,
-        ` to run? It may not have been written on this computer.${network ? " It can also use the network." : ""}`,
+        ` to run? ${whyAsked(program)}${network ? " It can also use the network." : ""}`,
         { path },
       );
       if (network && answer === "always") await setPermission(networkKey, answer);

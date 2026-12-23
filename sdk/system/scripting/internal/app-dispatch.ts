@@ -717,14 +717,21 @@ function buildAppDispatcher<W extends DispatchWin>({
     fail("BAD_RESULT", `${ctx}: expected binary bytes result (got ${typeof value})`);
   }
 
-  async function tell(id: string, verb: string, args: unknown, opts: unknown = null) {
+  /** `caller`: the calling program's name, for a verb that says who asked. */
+  async function tell(
+    id: string,
+    verb: string,
+    args: unknown,
+    opts: unknown = null,
+    caller?: string,
+  ) {
     entryOrThrow(registry, id);
     const { timeout, windowSel } = parseTellOpts(verb, opts);
     const call = STANDARD_VERBS.has(verb)
       ? // Mutating standard verbs gate inside their own implementations;
         // read-only ones stay ungated.
         standardCall(id, verb, args)
-      : intentCall(id, verb, args, windowSel, false);
+      : intentCall(id, verb, args, windowSel, false, caller);
     return withTimeout(id, verb, timeout, call);
   }
 
@@ -794,6 +801,7 @@ function buildAppDispatcher<W extends DispatchWin>({
     args: unknown,
     windowSel: string | null = null,
     binaryResult = false,
+    caller?: string,
   ) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
@@ -813,7 +821,10 @@ function buildAppDispatcher<W extends DispatchWin>({
       const validatedArgs = verbDef.input
         ? runSchema(verbDef.input, args ?? {}, "BAD_ARGS", `${id}.${verb}`)
         : args;
-      const rawResult: unknown = await Reflect.apply(verbDef.run, undefined, [validatedArgs]);
+      const rawResult: unknown = await Reflect.apply(verbDef.run, undefined, [
+        validatedArgs,
+        caller,
+      ]);
       result = verbDef.output
         ? runSchema(verbDef.output, rawResult, "BAD_RESULT", `${id}.${verb}`)
         : rawResult;

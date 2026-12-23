@@ -61,7 +61,9 @@ export function readWapPackage(environment: Environment): AppPackage {
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
   if (/\.wren$/i.test(path)) return scriptPackage(path, environment["YORE_APP"] ?? "wap.script");
-  const body = readFileSync(path, "utf8");
+  // Less the line that makes an installed app a program (made-apps.ts): what is
+  // left is the text Make App noted as written here.
+  const body = readFileSync(path, "utf8").replace(/^#!.*\n/, "");
   const project = parseProject(body);
   const target = defaultRunTarget(project);
   const app =

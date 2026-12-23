@@ -35,11 +35,25 @@ export function createRest(options: RestOptions): Rest {
   let last = now();
   /** When this turned the screens off. */
   let darkAt: number | null = null;
-  let locked = false;
+  /** When the lock is due, from the moment the screens go off. Only the user
+   *  takes it back: not a program that wants them on, nor screens that light
+   *  up by themselves. */
+  let lockAt: number | null = null;
   let triedAt = -Infinity;
+  /** Since when it runs on its battery. */
+  let unpluggedAt: number | null = null;
+
+  const lockIfDue = () => {
+    if (lockAt === null || now() < lockAt) return;
+    lockAt = null;
+    options.lock();
+  };
 
   return {
     touched() {
+      // A clock that jumped, as over a sleep: the hour came unseen.
+      lockIfDue();
+      lockAt = null;
       last = now();
       if (darkAt === null) return false;
       darkAt = null;
@@ -47,6 +61,7 @@ export function createRest(options: RestOptions): Rest {
       return true;
     },
     look() {
+      lockIfDue();
       // Lit again (another session had them), or another session's: whoever
       // is at the computer is not here to be waited for.
       const moved =
@@ -56,26 +71,24 @@ export function createRest(options: RestOptions): Rest {
         last = now();
         return;
       }
+      // A screen that is off stays so: a program may keep it on, not light it.
       if (options.isHeld()) {
         last = now();
         return;
       }
       const idle = now() - last;
+      unpluggedAt = options.isOnBattery() ? (unpluggedAt ?? now()) : null;
       const { screenOffSec, batterySleepSec } = powerSettings();
       if (darkAt === null && screenOffSec !== null && idle >= screenOffSec * 1000) {
         darkAt = now();
-        locked = false;
+        lockAt = darkAt + LOCK_AFTER_MS;
         options.darken(true);
-      }
-      if (darkAt !== null && !locked && now() - darkAt >= LOCK_AFTER_MS) {
-        locked = true;
-        options.lock();
       }
       if (
         batterySleepSec !== null &&
-        idle >= batterySleepSec * 1000 &&
-        now() - triedAt >= AGAIN_MS &&
-        options.isOnBattery()
+        unpluggedAt !== null &&
+        Math.min(idle, now() - unpluggedAt) >= batterySleepSec * 1000 &&
+        now() - triedAt >= AGAIN_MS
       ) {
         triedAt = now();
         options.doze();

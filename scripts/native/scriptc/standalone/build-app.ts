@@ -105,6 +105,9 @@ async function writeWapPackage(
   for (const entry of entries)
     if (entry.kind === "wallpaper" || entry.kind === "saver")
       console.log(`skipped ${entry.id} (${entry.kind}): ${APPS_ONLY}`);
+  // Trusted as a native app is: the desktop's own, and its text is in the
+  // program, where only what may replace the program can change it.
+  const shipped = SHIPPED_WRAP_PROJECTS.includes(wap);
   const reached = await programWren(
     project,
     Object.fromEntries(
@@ -171,7 +174,7 @@ async function writeWapPackage(
       "export const appPackage: AppPackage = {",
       `  initialApp: ${JSON.stringify(id)},`,
       "  catalog: Object.fromEntries(",
-      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried).filter(`,
+      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried, ${String(shipped)}).filter(`,
       `      ([entry]) => entry === ${JSON.stringify(id)},`,
       "    ),",
       "  ),",

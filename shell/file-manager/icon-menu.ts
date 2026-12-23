@@ -41,6 +41,8 @@ import { basename as pathBasename } from "../../sdk/system/sync/internal/paths.t
 import { buildSyncMenuItems, type SyncMenuFolders } from "./sync-menu.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
+import { fileOpenersHost } from "../../sdk/platform/file-openers.ts";
+import { isScript, runScript } from "./droplets.ts";
 import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
 import { collectFileActions, runFileAction } from "../../sdk/system/files/internal/file-actions.ts";
@@ -190,18 +192,22 @@ async function makeAlias(entry: IconEntry) {
   }
 }
 
-function renameEntry(
-  entry: IconEntry,
-  onRename?: (onCommit: (next: string) => void | Promise<void>) => void,
-) {
-  if (onRename) {
-    onRename((next) =>
-      reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
-    );
-    return;
-  }
-  // Surface owners provide the inline editor callback. A caller that does
-  // not own an editable tile simply leaves Rename unavailable.
+/** Shows a name's editor where the surface draws the name. */
+export type EditName = (onCommit: (next: string) => void | Promise<void>) => void;
+
+/** Whether the user may give `entry` another name here. */
+export function mayRename(entry: IconEntry): boolean {
+  if (desktopEnvironment().services.textInput !== true) return false;
+  if (isEjectable(entry.path) || inTheTrash(entry.path)) return false;
+  // Host folders can't be renamed — the File System Access API has
+  // no directory move(); files rename fine.
+  return isHostEntryId(entry.id || entry.path) ? entry.type !== "folder" : isWritableEntry(entry);
+}
+
+export function renameEntry(entry: IconEntry, edit: EditName) {
+  edit((next) =>
+    reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+  );
 }
 
 // Build the dynamic "New ▸" submenu items from the registry's
@@ -255,7 +261,8 @@ export async function openIconMenu(
     parent = null,
   }: {
     onOpen?: (entry?: unknown) => unknown;
-    onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+    /** None: the surface has no editable name, and Rename is unavailable. */
+    onRename?: EditName;
     /** The window this menu was opened in (a Filer folder). Its dialogs sheet
      *  onto that window; the desktop passes nothing and keeps screen modals. */
     parent?: DialogParent;
@@ -306,15 +313,28 @@ export async function openIconMenu(
   // submenu lists every candidate, default first ("… (default)"), each
   // routing through openEntryWith → the app's openFile().
   const candidates = await candidateAppsFor(entry);
-  const openWithItem = candidates.some((c) => !c.isDefault)
-    ? new Menu("Open With").replaceItems(
-        candidates.map((c) =>
-          new Menu(c.isDefault ? `${c.label} (default)` : c.label)
-            .icon(c.icon ?? null)
-            .onClick(() => openEntryWith(c.id, entry, parent)),
-        ),
-      )
-    : null;
+  // Where the system remembers which program opens what, the dialog that sets
+  // it is always at hand.
+  const mayChoose = !inTrash && entry.type === "file" && !!fileOpenersHost()?.kindOf;
+  const openWithItem =
+    mayChoose || candidates.some((c) => !c.isDefault)
+      ? new Menu("Open With").replaceItems([
+          ...candidates.map((c) =>
+            new Menu(c.isDefault ? `${c.label} (default)` : c.label)
+              .icon(c.icon ?? null)
+              .onClick(() => openEntryWith(c.id, entry, parent)),
+          ),
+          ...(mayChoose
+            ? [
+                ...(candidates.length ? [new Menu().separator()] : []),
+                new Menu("Other…").onClick(async () => {
+                  const { openWithDialog } = await import("./open-with-dialog.ts");
+                  await openWithDialog(entry, parent);
+                }),
+              ]
+            : []),
+        ])
+      : null;
 
   // Plugin-contributed file actions (e.g. Archiver's "Extract"). Resolved
   // from manifest data — the shell never imports the contributing app.
@@ -341,16 +361,14 @@ export async function openIconMenu(
       .then(() => true)
       .catch(() => false));
 
-  // "Run" — Wren scripts route through the droplet runner (a synthetic
-  // app with a console window; see sdk/wren/droplets.js), distinct
-  // from Open which edits the script in Scribe.
+  // "Run" — Wren scripts route through the droplet runner (an app with a
+  // console window; see droplets.ts), distinct from Open which edits the
+  // script in Scribe.
   const runItem =
-    entry.type === "wren" && !inTrash
-      ? new Menu("Run").onClick(() => {
-          return import("../../sdk/wren/droplets.ts").then(({ runWrenEntry }) =>
-            runWrenEntry(entry),
-          );
-        })
+    isScript(entry) && !inTrash
+      ? new Menu("Run").onClick(() =>
+          reportFileOperation("Couldn’t run the script", () => runScript(entry)),
+        )
       : null;
 
   // The app's own right-click verbs (manifest `contextItems`, e.g. a made
@@ -453,19 +471,9 @@ export async function openIconMenu(
     ...actionItems,
     new Menu("Quick Look").onClick(() => openQuickLook(entry)),
     new Menu().separator(),
-    new Menu("Rename")
-      // Host folders can't be renamed — the File System Access API has
-      // no directory move(); files rename fine.
-      .enabled(
-        desktopEnvironment().services.textInput === true &&
-          !!onRename &&
-          writable &&
-          !inTrash &&
-          !(isHost && entry.type === "folder"),
-      )
-      .onClick(() => {
-        renameEntry(entry, onRename);
-      }),
+    new Menu("Rename").enabled(!!onRename && mayRename(entry)).onClick(() => {
+      if (onRename) renameEntry(entry, onRename);
+    }),
     new Menu("Duplicate")
       .enabled(writable && !inTrash && !(isHost && entry.type === "folder"))
       .onClick(() =>

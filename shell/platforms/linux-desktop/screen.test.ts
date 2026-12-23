@@ -185,6 +185,32 @@ test("the key that lights a dark screen types nothing, and the next one does", (
   expect([6, 8, 7].map((kind) => screen.take(key(kind)))).toEqual([false, false, false]);
 });
 
+test("held, it says itself again, and none of it is anybody's", () => {
+  const key = (kind: number, repeat: number) => {
+    const made = event(kind);
+    made.values[13] = 111;
+    made.values[9] = repeat;
+    return made;
+  };
+  const held = () =>
+    [key(6, 0), key(8, 0), key(6, 1), key(8, 0), key(6, 1)].map((each) => screen.take(each));
+  jest.advanceTimersByTime(600_000);
+  expect(held()).toEqual([true, true, true, true, true]);
+  screen.take(key(7, 0));
+  // Over a locked screen's saver, nothing of it is typed into the password.
+  locked = true;
+  screensaverActive.set(true);
+  screen.take(key(6, 0));
+  screensaverActive.set(false);
+  calls.length = 0;
+  screen.take(key(6, 1));
+  screen.take(key(8, 0));
+  expect(calls).toEqual([]);
+  screen.take(key(7, 0));
+  screen.take(key(6, 0));
+  expect(calls).toContain("password 6");
+});
+
 test("so with a press, and with a locked screen's password", () => {
   jest.advanceTimersByTime(600_000);
   expect(screen.take(event(3))).toBe(true);

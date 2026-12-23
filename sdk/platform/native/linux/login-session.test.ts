@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
 import type { DBusConnection, DBusMatch } from "./dbus/connection.ts";
 import { text } from "./dbus/objects.ts";
-import type { DBusMessage, DBusValue } from "./dbus/wire.ts";
+import { Variant, type DBusMessage, type DBusValue } from "./dbus/wire.ts";
 import { followLoginSession } from "./login-session.ts";
 
 /** logind, knowing the sessions in `known` by the name each is asked by. */
 function logind(known: Readonly<Record<string, string>>) {
   const listeners: { match: DBusMatch; listener: (message: DBusMessage) => void }[] = [];
   const hinted: string[] = [];
+  /** What programs hold off. */
+  const block = { what: "shutdown" };
   const bus = {
     subscribe(match: DBusMatch, listener: (message: DBusMessage) => void) {
       listeners.push({ match, listener });
@@ -18,6 +20,8 @@ function logind(known: Readonly<Record<string, string>>) {
         hinted.push(path);
         return Promise.resolve([]);
       }
+      if (member === "GetAll")
+        return Promise.resolve([new Map([["BlockInhibited", new Variant("s", block.what)]])]);
       const found = known[text(body[0])];
       return found
         ? Promise.resolve([found])
@@ -27,6 +31,8 @@ function logind(known: Readonly<Record<string, string>>) {
   return {
     bus,
     hinted,
+    block,
+    listeners,
     say: (member: string, path: string, ...body: DBusValue[]) => {
       for (const { match, listener } of listeners)
         if (match.member === member && (match.path ?? path) === path)
@@ -47,6 +53,7 @@ async function follow(id: string, known: Readonly<Record<string, string>>) {
       return Promise.resolve();
     },
     awake: () => void heard.push("awake"),
+    idleHeld: () => void heard.push("idle"),
   });
   session.setLocked(true);
   say("Lock", "/session/2");
@@ -66,4 +73,32 @@ test("a desktop that is not told its session follows the one on the screen", asy
 
 test("one with no session at all still locks before the computer sleeps", async () => {
   expect(await follow("", {})).toEqual({ heard: ["sleep", "awake"], hinted: [] });
+});
+
+test("a program that has logind wait with idleness is heard, and heard to end", async () => {
+  const { bus, block, listeners } = logind({ "2": "/session/2" });
+  const heard: boolean[] = [];
+  const nothing = () => {};
+  const session = await followLoginSession(bus, {
+    id: "2",
+    lock: nothing,
+    unlock: nothing,
+    sleeping: () => Promise.resolve(),
+    awake: nothing,
+    idleHeld: (held) => void heard.push(held),
+  });
+  const now = async (what: string) => {
+    block.what = what;
+    for (const { match, listener } of listeners)
+      if (match.interface === "org.freedesktop.DBus.Properties")
+        listener({ body: [] } as unknown as DBusMessage);
+    await Bun.sleep(0);
+  };
+  await now("sleep");
+  expect(heard).toEqual([]);
+  await now("sleep:idle");
+  await now("idle");
+  await now("");
+  expect(heard).toEqual([true, false]);
+  session.dispose();
 });

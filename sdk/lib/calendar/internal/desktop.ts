@@ -1,6 +1,6 @@
 // The desktop's calendar engine: the event store under /Home/Library/calendar,
 // invitations over YorePost, free/busy over YoreNet, shared calendars over
-// sync, published calendars in /Shared, subscriptions to neighbors'
+// sync, published calendars in a shared folder, subscriptions to neighbors'
 // published files, and the reminders. One engine for every program that
 // opens the calendar; it starts with the first and stops with the last.
 //
@@ -48,6 +48,7 @@ import {
 import { meetingPhase } from "./meeting.ts";
 import {
   publicationIsShared,
+  publicFolder,
   publishCalendar,
   published,
   republishAll,
@@ -415,6 +416,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     publishState: () => ({
       fileSharing: fileSharing.get(),
       sharedFolders: sharedFolders.get().length,
+      publicFolder: publicFolder(),
     }),
     published(id) {
       const setting = propertyAt(published(), id);

@@ -1,9 +1,11 @@
-// The app `yore-wap <file>` runs: the project in that file, read as it starts.
+// The app `yore-wap <file>` runs: the project in that file, read as it starts,
+// or the Wren script it is.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { defaultRunTarget, parseProject } from "../../../sdk/wren/runtime/project-model.ts";
 import { installedWrapRows } from "../../../shell/wrap-app-manifest.ts";
+import { dropletRegistration } from "../../../sdk/system/scripting/internal/droplet-manifest.ts";
 import type { AppPackage } from "../scriptc/standalone/package.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -26,11 +28,38 @@ function librariesOf(name: string, environment: Environment): Record<string, str
   );
 }
 
+/** A Wren script (`.wren`) as an app: a droplet, whose window is its console.
+ *  Closing that ends it. */
+function scriptPackage(path: string, id: string): AppPackage {
+  const { label, icon, description } = dropletRegistration(
+    { name: basename(path), type: "wren" },
+    true,
+  );
+  return {
+    initialApp: id,
+    catalog: {
+      [id]: {
+        kind: "app",
+        label,
+        icon,
+        description,
+        category: "accessories",
+        startMenu: false,
+        module: () =>
+          import("../../../sdk/wren/droplets.ts").then(({ scriptFileModule }) =>
+            scriptFileModule(id, path),
+          ),
+      },
+    },
+  };
+}
+
 /** The package of the file `$YORE_WAP`, whose program is called `$YORE_APP`
  *  (yore-launch.c gives both). */
 export function readWapPackage(environment: Environment): AppPackage {
   const path = environment["YORE_WAP"];
   if (!path) throw new Error("usage: yore-wap <file.wap> [what to open…]");
+  if (/\.wren$/i.test(path)) return scriptPackage(path, environment["YORE_APP"] ?? "wap.script");
   const body = readFileSync(path, "utf8");
   const project = parseProject(body);
   const target = defaultRunTarget(project);

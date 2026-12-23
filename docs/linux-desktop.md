@@ -43,15 +43,16 @@ with no GPU. The Bun that compiled the program is the only one that can run it.
 
 ## What is real
 
-There is no Yore filesystem here. `/Home` is the user's home folder, the
-Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed
-on another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores
-and empties those too. A move never replaces another file unasked, and one to
-another volume is a whole copy first. Settings that every program reads are in `~/.config/yore`. The Terminal is the user's own
-shell on a PTY. Sound, screens, network, Bluetooth, power, drives and printing
-go to the system's own services over D-Bus, spoken by our own TypeScript
-(`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do
-yet is left out of the package with its reason (`NOT_ON_LINUX`,
+There is no Yore filesystem here. `/Home` is the user's home folder, the Trash
+is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed on
+another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores and
+empties those too. A move never replaces another file unasked, and one to
+another volume is a whole copy first. Settings that every program reads are in
+`~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
+drives and brightness go to the system's own services over D-Bus, spoken by our
+own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
+page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
+left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
 A web link goes to the system's browser: Surf has no page engine here yet, so
 its package does not claim `http` and `https` (`NOT_CLAIMED`, same file). A link
@@ -60,6 +61,20 @@ guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
 until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
+"Always use it for this kind of file" in Open With writes the user's own
+`mimeapps.list`, a line of it, so every other program follows it too.
+
+**What an app offers in a file's menu.** The desktop and Filer know Yore's apps
+by their `.desktop` files, which cannot say what an app makes (New) or does to a
+file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`
+names, beside the app's scripting verbs, and is written from the manifests
+(`appDeclarations`, `desktop-files.ts`; read by `linux-desktop/declared.ts`).
+What takes the app's own code is asked of its process over the bus, which starts
+without a window for it. An app the user made has "Open in Wrench".
+
+**Scripts.** A `.wren` file opens in the editor. Run in its menu, or files dropped
+on its icon, start it as a program of its own (`yore-wap`), whose window is its
+console. "Save as Droplet" puts one on the desktop.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -123,8 +138,22 @@ another desktop it is that desktop's.
 
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
-calling by process, never by a name it was given. Scripting between apps
+calling by process, never by a name it was given. F2 opens Run from Yore's own
+programs too: one with no use for the key passes it on (`Run`). A program that
+is not Yore's keeps F2; Alt+F2 opens Run over every one. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
+
+**Who is asked before acting as the user.** The Wrench apps Yore ships are
+trusted as its native apps are: their projects are built into their programs,
+and the build says so for a file of the shipped list only
+(`SHIPPED_WRAP_PROJECTS`). Whatever `yore-wap` opens is asked, a copy of a
+shipped app too.
+
+**A held key** is repeated by the program that hears it, as Wayland has it, and
+by the desktop for its own fields (`display/held.rs`). A desktop that stalls for
+longer than the delay between a press and its release has a program type the
+letter again; `wl_keyboard` 10, where the desktop repeats, would end that
+(Smithay 0.7 has 9).
 
 **The lock screen** takes every key and press before anything else hears them
 (`lock.ts`). A drive plugged in while it is up is mounted after it
@@ -158,8 +187,9 @@ key turns the computer off without a question.
 **Nobody at it** (`rest.ts`, `sdk/system/power.ts`). After ten minutes the
 screens go off (`ys_display_sleep`), a minute later the desktop is locked unless
 Screen Saver says not to, and on its battery the computer sleeps if the user
-chose so (Power settings). A program that keeps the screen on puts all of it
-off, and what lights the screen does nothing else. Another user's session at the
+chose so (Power settings). A program that keeps the screen on puts the
+dark and the sleep off, but never a lock that is already due, and does not light
+a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
@@ -195,6 +225,10 @@ from, as large as it needs, with its shadow drawn in it and nothing dimmed. Its
 keys are that window's. A press in that window, or another window coming to the
 front, dismisses it as a press on the backdrop does.
 
+A menu's window takes the keyboard while it is open. One that belongs to the
+field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
+takes only the pointer, and the field keeps the keys.
+
 The first login adds what a new Yore home has: the music, games, documents and
 sticky note, the desktop's icons, Quick Launch's pins and the startup items
 (`shell/system-defaults.ts`, `kept`). Each is added once, beside what is there:
@@ -210,6 +244,11 @@ A link to a folder is listed as a folder, with `linkTarget` saying where it
 leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 `Desktop/Home` does), and code that gives files to others must pass it by
 (`throughLink`, `sdk/system/files/links.ts`).
+
+Filer, the file picker and the desktop show a file's content as its icon. The
+pictures are drawn by the native library in a worker of each process
+(`sdk/platform/native/thumbnails.ts`), and are not kept: the freedesktop cache
+(`~/.cache/thumbnails`) is neither read nor written.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
@@ -302,6 +341,17 @@ with it, that what is typed is in the real file, and that no partial frame
 differs from a whole one. `.github/workflows/linux-desktop.yml` runs it on
 demand.
 
+The pointer is on the hardware's cursor plane. Where there is none, or it is too
+small for the cursor, the desktop draws the pointer into each screen's picture
+(`display/pointer.rs`), and shows the last picture again when the pointer moves.
+A screenshot is taken before that, so it holds a pointer only when asked for one.
+`YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
+
+Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
+the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
+user. `ext_image_copy_capture_v1` offers the screen, with or without the
+pointer, but neither a single window nor the pointer alone.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
@@ -309,17 +359,52 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 ## Not there yet
 
-- Video in Yore's own player (there is no decoder bound; it says so), the apps
-  in `NOT_ON_LINUX`, and a screen reader's view of Yore's windows (AT-SPI).
-- Wi-Fi with a company's login (802.1X) or a hidden name.
+**Apps**
+- The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
+  Text, Beacon and Quick Look. Video in Yore's own player (there is no decoder
+  bound; it says so), and a movie's thumbnail.
+- Mac programs in Executor: what makes a file one is in its resource fork, and a
+  real file keeps none (`readFork` in `real-file-system.ts`).
+- Windows of guest programs (Wine, Executor, Champagne) are placed by the
+  desktop, not relative to one another. Where a program draws its own frame, as
+  Wine's do unless told otherwise, it takes the pointer to be where it is on the
+  desktop, and a click lands beside the pointer.
+- Machines: downloading a disk image, and locking the mouse into a guest.
+- Music in Groove, Tetris and a script's `Audio.synth()`. Game controllers.
+- A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
+  Slide at their own size. A new picture in Chirp. In Mail, answering an
+  invitation and seeing directions.
+
+**Desktop and files**
+- Older versions of a file: Version History, Revert to, the Saved half of the
+  History panel.
+- Talking Alerts. Profile Transfer.
+
+**YoreNet**
+- Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
+- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
+- Settings for the virtual network emulators use. Contact cards that follow a
+  neighbor.
+
+**The computer**
+- VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
+  addresses. The choice of microphone. The choice of printer, copies and
+  orientation.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off, offers no X11 session, and
   starts again to change the keyboard's layout.
-- `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
-- A panel torn out of a docked group misses the edge it had hidden.
-- Windows of guest programs (Wine, Executor) are placed by the desktop, not
-  relative to one another.
+- Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
+  pens and touchpad swipes for other programs. A tablet's pen moves the pointer
+  to the edge of the screen and no further while a program holds the pointer;
+  with Yore in another desktop's window, a held pointer is not kept inside.
+- Rotating or mirroring a monitor, the main one, variable refresh, night light,
+  colour profiles, HDR.
+- Past notifications, clipboard history. Users, date, language, updates.
+- A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
+  contrast. Global shortcuts and remote control for other programs.
+
+**Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on
   its shadow, which is part of its own popup and says nothing of it.
 - An app hears its own changes to the volume, not one made elsewhere until it
@@ -328,12 +413,16 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
+- A droplet opened by a double-click shows its source, not its console: a file on
+  a disk does not say that it was saved as one. Run and a drop start it.
+- What an app made in Wrench can make is not under New: its document types are
+  not registered with the system.
+- SDL takes another program's copy, announced as one is made here, for the later
+  one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
+  app itself cannot until something is copied again.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.
-- A tablet's pen moves the pointer to the edge of the screen and no further
-  while a program holds the pointer; and with Yore in another desktop's window,
-  a held pointer is not kept inside.
 - In a virtual machine with a virtio GPU the picture does
   not come back after the machine sleeps, the text console's neither: the
   driver forgets its buffers. A new login draws again.

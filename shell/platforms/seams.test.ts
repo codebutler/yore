@@ -1,7 +1,7 @@
 // Each platform root, booted with fakes, binds exactly what the registry's
 // `owner` column says it does.
 
-import { expect, test } from "bun:test";
+import { expect, test, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,9 +29,9 @@ import { realFileOperations } from "../../sdk/platform/real-files.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { bindFilePanelHost } from "../../sdk/platform/file-panels.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
 import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
-import { controlBounds, onWindowResize } from "../../sdk/platform/display.ts";
 import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
 import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
@@ -255,6 +255,12 @@ for (const { platform, name } of STANDALONE_ROOTS)
         },
         audio: () => output,
       });
+      // A program hears of the display through its app's own environment.
+      const heard = spyOn(environment.services.geometry, "subscribe");
+      const listener = () => {};
+      onWindowResize(listener)();
+      expect(heard).toHaveBeenCalledWith(listener);
+      heard.mockRestore();
       await session.dispose();
     } finally {
       recording.stop();
@@ -273,7 +279,6 @@ for (const { platform, name } of STANDALONE_ROOTS)
 // Each seam the standalone apps stub, reached the way a program reaches it.
 const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindBootPresentation: [() => mountBootCurtain()],
-  bindDisplayHost: [() => controlBounds("x"), () => onWindowResize(() => {})],
   bindImageScalingHost: [
     () => scaleImage(new Blob(), { maxDim: 1 }),
     () => sampleImage(new Blob(), 1),

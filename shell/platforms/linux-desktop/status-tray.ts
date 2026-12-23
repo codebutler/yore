@@ -204,16 +204,10 @@ export function showBluetooth(ended: AbortSignal): void {
   );
 }
 
-/** Shows the battery's icon, where there is one, until `ended` aborts;
- *  `heard` is told of each change. */
-export function showBattery(
-  system: DBusConnection,
-  ended: AbortSignal,
-  heard: (battery: Battery | null) => void,
-): void {
+/** Shows the battery's icon, where there is one, until `ended` aborts. */
+export function showBattery(system: DBusConnection, ended: AbortSignal): void {
   let last: Battery | null = null;
   const stop = followBattery(system, (battery) => {
-    heard(battery);
     if (!battery) {
       if (last) remove(BATTERY);
       last = null;

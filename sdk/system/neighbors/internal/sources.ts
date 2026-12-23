@@ -1339,7 +1339,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
   }
 
   return {
-    name: "netFS",
+    name: "neighbors",
 
     ownsId(id: string) {
       return typeof id === "string" && (id === NEIGHBORS_ROOT_ID || !!stateForId(id));

@@ -12,15 +12,17 @@ mod egl;
 mod held;
 mod input;
 mod layout;
+mod pointer;
 mod scancodes;
 mod screen;
 mod trouble;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::c_int;
+use std::ffi::{c_int, c_void};
 use std::os::fd::{AsRawFd, RawFd};
-use std::rc::Rc;
+use std::ptr;
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -45,7 +47,8 @@ use self::input::{Asked, Input};
 use self::layout::{
     Choice, Choices, MAX_SCALE, MIN_SCALE, Place, arrange, default_scale, extent, named_scale,
 };
-use self::screen::{Cursor, Monitor, Screen, refresh};
+use self::pointer::{Cursor, Painter};
+use self::screen::{Monitor, News, Screen, refresh};
 use self::trouble::Answer;
 use super::gl::Output;
 use super::host::{Event, now_ms};
@@ -102,7 +105,15 @@ struct State {
     events: Vec<Event>,
     cursor: Option<Cursor>,
     cursor_revision: u32,
-    cursor_failed: bool,
+    /// The hardware has no plane for the pointer.
+    no_plane: bool,
+    /// The pointer is drawn into the screens' pictures.
+    drawn: bool,
+    /// What draws it, once it is needed; the reason, if it cannot.
+    painter: Option<Result<Painter, String>>,
+    /// The desktop's picture, and the Skia context it was drawn with.
+    picture: Weak<Output>,
+    context: *mut c_void,
     /// The seat is this session's.
     active: bool,
     /// The screens are off to save power.
@@ -234,7 +245,11 @@ impl Display {
             events: Vec::new(),
             cursor: None,
             cursor_revision: 0,
-            cursor_failed: false,
+            no_plane: false,
+            drawn: false,
+            painter: None,
+            picture: Weak::new(),
+            context: ptr::null_mut(),
             asleep: false,
             geometry: Geometry {
                 width: 0,
@@ -526,7 +541,7 @@ impl State {
     /// keeps the size it had.
     fn measure(&mut self) {
         // What refused the pointer's picture may have gone with a screen.
-        self.cursor_failed = false;
+        self.no_plane = std::env::var_os("YORE_SOFTWARE_CURSOR").is_some_and(|on| on == "1");
         let places = self.places();
         if let Some(first) = self.gpu.screens.first() {
             let (width, height, scale) = extent(&places);
@@ -543,34 +558,71 @@ impl State {
         self.point();
     }
 
+    /// Shows the pointer as it is now: on the hardware's plane, or else drawn
+    /// into the screens' pictures (`show_due`).
     fn point(&mut self) {
-        if !self.active || self.cursor_failed {
+        if !self.active {
             return;
         }
-        let size = self.gpu.drm.cursor_size();
+        let limits = self.gpu.drm.cursor_size();
+        let limits = (limits.w, limits.h);
         let at = (self.input.x, self.input.y);
         let cursor = self.cursor.as_ref().filter(|_| !self.input.relative);
-        for screen in &mut self.gpu.screens {
-            if let Err(error) = screen.point(&self.gpu.gbm, (size.w, size.h), cursor, at) {
-                eprintln!("[display] {}: {error}", screen.monitor.name);
-                self.cursor_failed = true;
+        let Gpu { screens, gbm, .. } = &mut self.gpu;
+        let fits = |cursor: &Cursor| {
+            screens
+                .iter()
+                .all(|screen| cursor.fits(screen.place.scale, limits))
+        };
+        self.drawn = self.no_plane || !cursor.is_none_or(fits);
+        if !self.drawn {
+            for screen in screens.iter_mut() {
+                if let Err(error) = screen.point(gbm, limits, cursor, at) {
+                    let name = &screen.monitor.name;
+                    eprintln!("[display] {name}: {error}; the pointer is drawn");
+                    self.no_plane = true;
+                    self.drawn = true;
+                    break;
+                }
             }
+        }
+        for screen in screens.iter_mut() {
+            if self.drawn {
+                let _ = screen.point(gbm, limits, None, at);
+            }
+            screen.draw_pointer(cursor.filter(|_| self.drawn), at);
         }
     }
 
-    fn present(&mut self, picture: &Output) -> Result<bool, String> {
-        if !self.active || self.asleep {
-            return Ok(false);
+    /// Sends every screen that is free what it is owed; false when one refused
+    /// it, and has to be sent a new picture.
+    fn show_due(&mut self, picture: &Output) -> Result<bool, String> {
+        if !self.gpu.screens.iter().any(|screen| screen.flips.is_due()) {
+            return Ok(true);
         }
-        let mut shown = false;
+        self.gpu.egl.make_current(None)?;
+        let cursor = self
+            .cursor
+            .as_ref()
+            .filter(|_| self.drawn && !self.input.relative);
+        if let Some(cursor) = cursor
+            && let Ok(painter) = self.painter.get_or_insert_with(Painter::new)
+            && let Err(error) = painter.load(cursor)
+        {
+            eprintln!("[display] the pointer cannot be drawn: {error}");
+            self.painter = Some(Err(error));
+        }
+        let painter = self.painter.as_ref().and_then(|made| made.as_ref().ok());
+        let pointer = painter
+            .zip(cursor)
+            .map(|(painter, cursor)| (painter, cursor, (self.input.x, self.input.y)));
         let mut failed = Vec::new();
         for screen in &mut self.gpu.screens {
-            if screen.pending {
+            if !screen.flips.is_due() {
                 continue;
             }
-            match screen.show(&self.gpu.egl, picture, self.geometry.scale) {
+            match screen.show(&self.gpu.egl, picture, self.geometry.scale, pointer) {
                 Ok(()) => {
-                    shown = true;
                     if screen.trouble.over() {
                         self.worked.insert(screen.monitor.name.clone(), screen.mode);
                     }
@@ -579,12 +631,9 @@ impl State {
             }
         }
         self.gpu.egl.make_current(None)?;
-        if shown && !failed.is_empty() {
-            // The other screens have the picture; it is drawn again for this one.
-            self.events.push(event(40.0));
-        }
+        let taken = failed.is_empty();
         self.answer(failed)?;
-        Ok(shown)
+        Ok(taken)
     }
 
     /// Sees to the screens that refused a frame (`trouble.rs`); an error only
@@ -636,6 +685,41 @@ impl State {
         if scan {
             self.found = None;
             self.scan(false);
+        }
+        Ok(())
+    }
+
+    fn present(&mut self, picture: &Rc<Output>, context: *mut c_void) -> Result<bool, String> {
+        self.picture = Rc::downgrade(picture);
+        self.context = context;
+        if !self.active || self.asleep {
+            return Ok(false);
+        }
+        let mut taken = false;
+        for screen in &mut self.gpu.screens {
+            if !screen.flips.has_picture() {
+                screen.flips.owe(News::Picture);
+                taken = true;
+            }
+        }
+        Ok(self.show_due(picture)? && taken)
+    }
+
+    /// Shows the last picture again where it is owed: the pointer moved over
+    /// it, or it was drawn while a pointer was on its way.
+    fn show_pointer(&mut self) -> Result<(), String> {
+        if !self.active || self.asleep {
+            return Ok(());
+        }
+        let Some(picture) = self.picture.upgrade() else {
+            return Ok(());
+        };
+        let shown = self.show_due(&picture);
+        // Safety: the picture was drawn with the context, which outlives it.
+        unsafe { yore_skia_gl_reset_state(self.context) };
+        if !shown? {
+            // Nobody waits for this one: the desktop is to draw.
+            self.events.push(event(40.0));
         }
         Ok(())
     }
@@ -697,14 +781,15 @@ pub fn is_shown() -> bool {
 pub fn in_flight() -> bool {
     with(|display| {
         let screens = &display.state.gpu.screens;
-        screens.iter().any(|screen| screen.pending)
+        screens.iter().any(|screen| screen.flips.has_picture())
     })
     .unwrap_or(false)
 }
 
-/// Shows the desktop's picture; false when there is no screen to show it.
-pub fn present(picture: &Output) -> Result<bool, String> {
-    required(|display| display.state.present(picture))
+/// Shows the desktop's picture, drawn with the Skia context `context`; false
+/// when there is no screen to show it.
+pub fn present(picture: &Rc<Output>, context: *mut c_void) -> Result<bool, String> {
+    required(|display| display.state.present(picture, context))
 }
 
 /// The pointer's picture: straight RGBA pixels, or none to hide it.
@@ -884,6 +969,16 @@ pub unsafe extern "C" fn ys_display_configure(json: *const u8, bytes: usize) -> 
             state.scan(false);
             Ok(1)
         })
+    })
+}
+
+/// Shows the pointer where it is, on screens that have no plane for it. For the
+/// end of a turn: a frame drawn in the turn has the pointer in it already.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_display_pointer() -> c_int {
+    main_boundary(-1, || {
+        required(|display| display.state.show_pointer())?;
+        Ok(1)
     })
 }
 

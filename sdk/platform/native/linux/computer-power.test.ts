@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { actOnComputer, blockersOf, computerActions, isAtTheScreen } from "./computer-power.ts";
+import {
+  actOnComputer,
+  blockersOf,
+  computerActions,
+  isAtTheScreen,
+  wantsPassword,
+} from "./computer-power.ts";
 import type { DBusCall, DBusConnection } from "./dbus/connection.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 
@@ -48,6 +54,11 @@ test("they are passed over only when the user said so, and nobody is asked when 
     ["RebootWithFlags", 16n, true],
     ["SuspendWithFlags", 0n, undefined],
   ]);
+});
+
+test("a password the system will want is known before", async () => {
+  const wants = (CanPowerOff: string) => wantsPassword(logind({ CanPowerOff }).bus, "shutdown");
+  expect([await wants("challenge"), await wants("yes")]).toEqual([true, false]);
 });
 
 test("a login whose user switched away is not at the screen", async () => {

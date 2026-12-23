@@ -20,6 +20,7 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import {
+  desktopEntryText,
   launchCommands,
   parseDesktopEntry,
   parseDesktopLink,
@@ -31,14 +32,22 @@ import {
   openersOf,
   readMimeApps,
   readMimeDatabase,
+  setDefaultApp,
+  typeLabel,
 } from "../../../sdk/platform/native/linux/mime.ts";
 import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
+import type { FileKind } from "../../../sdk/platform/file-openers.ts";
+import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
+import { askFileAction } from "../../../sdk/system/scripting/internal/app-requests.ts";
 import type { ClientIdentity } from "./clients.ts";
+import { declaredBy } from "./declared.ts";
 import type { ProgramWatch } from "./program-watch.ts";
 
 const YORE = "computer.yore.";
 /** What the session calls itself (`$XDG_CURRENT_DESKTOP`). */
 export const DESKTOP_NAMES: readonly string[] = ["Yore"];
+/** That name in the names of its files (`yore-mimeapps.list`). */
+const SESSION = "yore";
 const RESCAN_MS = 300;
 
 /** The desktop's id for the program of desktop file `id`. */
@@ -104,31 +113,6 @@ export function readDesktopEntries(roots: readonly string[], locale = ""): Deskt
   };
   for (const root of roots) scan(root, "");
   return entries;
-}
-
-/** What a script may ask of one of Yore's apps: the file its `.desktop` file
- *  names holds its manifest's scripting fields. */
-function dictionaryOf(entry: DesktopEntry): Pick<AppManifest, "verbs" | "events" | "scriptClass"> {
-  const path = entry.extra["X-Yore-Dictionary"];
-  if (!path || !entry.id.startsWith(YORE)) return {};
-  try {
-    const { verbs, events, scriptClass } = JSON.parse(readFileSync(path, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    const table = (value: unknown) =>
-      value !== null && typeof value === "object" && !Array.isArray(value)
-        ? (value as Record<string, unknown>)
-        : undefined;
-    return {
-      ...(table(verbs) ? { verbs: table(verbs) } : {}),
-      ...(table(events) ? { events: table(events) } : {}),
-      ...(typeof scriptClass === "string" ? { scriptClass } : {}),
-    } as Pick<AppManifest, "verbs" | "events" | "scriptClass">;
-  } catch (error) {
-    console.warn(`[linux-desktop] ${path} could not be read:`, error);
-    return {};
-  }
 }
 
 /** What a `.desktop` file on the desktop or in a folder opens: a web address, or
@@ -284,6 +268,8 @@ export interface LinuxProgramsOptions {
   readonly dataFolders: readonly string[];
   /** The folders holding `mimeapps.list`, most important first. */
   readonly configFolders?: readonly string[];
+  /** Where the neighbors' shared folders are mounted. */
+  readonly neighbors?: string | null;
   readonly locale?: string;
   /** The environment programs start with, read at each start. */
   environment(): Record<string, string>;
@@ -306,6 +292,30 @@ export interface DesktopVisualProgram {
   start(): Promise<void>;
   stop(): void;
   isActive(): boolean;
+}
+
+/** The file of an app made in Wrench, by which Wrench finds the project it was
+ *  made from; null for any other program. */
+function madeProgram(entry: DesktopEntry): string | null {
+  if (!entry.id.startsWith(YORE) || !entry.extra["X-Yore-Source"]) return null;
+  const [command] = launchCommands(entry);
+  return command?.[0] === "yore-wap" ? (command[1] ?? null) : null;
+}
+
+/** A Wren script as a program: `yore-wap` runs it, under the name it gives
+ *  its windows (yore-launch.c). */
+export function scriptEntry(path: string): DesktopEntry {
+  const file = basename(path);
+  const id = `${YORE}wap.${programName(file)}`;
+  const text = desktopEntryText({
+    name: file.replace(/\.wren$/i, ""),
+    exec: ["yore-wap", path, "%F"],
+    startupWmClass: id,
+    extra: { "X-Yore-Icon": "px-script" },
+  });
+  const entry = parseDesktopEntry(id, text);
+  if (!entry) throw new Error(`${path} is no script to run.`);
+  return entry;
 }
 
 /** What a `.desktop` file of Yore's says its program is, beside an app. */
@@ -337,6 +347,11 @@ export interface LinuxPrograms {
   openAddress(url: string): Promise<void>;
   /** Those that open a file of this name, the user's default first. */
   openers(file: { readonly name: string; readonly mime?: string }): readonly string[];
+  /** What the system calls such a file, and how to choose its program for good;
+   *  null for one it does not know. */
+  kindOf(file: { readonly name: string; readonly mime?: string }): FileKind | null;
+  /** Runs the Wren script at `path` as a program of its own (`yore-wap`). */
+  runScript(path: string, files: readonly string[]): Promise<void>;
   identify(appId: string, pid: number): ClientIdentity;
   /** Tells the programs to end and waits a moment for it: those started here,
    *  and with `whole`, for a session of its own, those Yore's apps started. */
@@ -350,7 +365,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   /** What each registered program was registered from. */
   const registered = new Map<string, string>();
   /** The programs started from here, by process. */
-  const started = new Map<number, string>();
+  const started = new Map<number, ClientIdentity>();
   const watches: FSWatcher[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
@@ -408,7 +423,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         // The terminal a program is in is a program of its own, and may hold others.
         if (pid !== undefined && !entry.terminal) {
           const id = programId(entry.id);
-          started.set(pid, id);
+          const icon = entry.extra["X-Yore-Icon"];
+          started.set(pid, { app: id, label: entry.name, ...(icon ? { icon } : {}) });
           child.once("exit", (code, signal) => {
             started.delete(pid);
             if (again)
@@ -459,6 +475,12 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     }
   }
 
+  /** A made app's own right-click row. */
+  const openInWrench = (program: string) => ({
+    label: "Open in Wrench",
+    action: () => start("wrench", { files: [program] }),
+  });
+
   function manifest(id: string, entry: DesktopEntry): AppManifest {
     const schemes = entry.mimeTypes
       .filter((type) => type.startsWith("x-scheme-handler/"))
@@ -488,6 +510,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
             },
           }),
       };
+    const made = madeProgram(entry);
     return {
       label: entry.name,
       kind: "app",
@@ -501,7 +524,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
         ? { packages: entry.extra["X-Yore-Packages"].split(",") }
         : {}),
       startMenu: shownIn(entry, DESKTOP_NAMES),
-      ...dictionaryOf(entry),
+      ...declaredBy(entry, id, options.neighbors),
+      ...(made ? { contextItems: () => [openInWrench(made)] } : {}),
       ...(types.includes("inode/directory")
         ? { opens: ["folder"], fileIcon: "px-folder" }
         : { opens: [] }),
@@ -514,6 +538,8 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
             openFile: (file: unknown) => start(id, { files: [pathOf(file)] }),
             // Another that claims the scheme too may be the user's default.
             openUrl: (url: string | URL) => openAddress(String(url), id),
+            runFileAction: (action: string, { entry: file }: { entry: unknown }) =>
+              askFileAction(id, action, file),
           }),
         }),
     };
@@ -532,7 +558,7 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
     return openersOf(
       kinds,
       readMimeApps({
-        desktop: (DESKTOP_NAMES[0] ?? "").toLowerCase(),
+        desktop: SESSION,
         configFolders: options.configFolders ?? [],
         dataFolders: options.dataFolders,
       }),
@@ -614,12 +640,29 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       const type = types.typeOf(name) ?? mime;
       return type ? openersFor(types.lineage(type)) : [];
     },
+    kindOf({ name, mime }) {
+      types ??= readMimeDatabase(options.dataFolders);
+      const [type] = types.lineage(types.typeOf(name) ?? mime ?? "");
+      const [config] = options.configFolders ?? [];
+      // Bytes nobody knows are no kind of file.
+      if (!type || type === "application/octet-stream" || config === undefined) return null;
+      return {
+        label: typeLabel(type, options.dataFolders),
+        openWith(id) {
+          const entry = entries.get(id);
+          if (!entry) throw new Error(`There is no program ${id}.`);
+          setDefaultApp({ desktop: SESSION, config, type, id: entry.id });
+        },
+      };
+    },
+    async runScript(path, files) {
+      await run(scriptEntry(path), { files });
+    },
     identify(appId, pid) {
       const entry = entryOfWindow([...entries.values()], appId);
       if (entry) return { app: programId(entry.id), label: entry.name };
-      const id = started.get(pid);
-      const own = id === undefined ? undefined : entries.get(id);
-      if (id !== undefined && own) return { app: id, label: own.name };
+      const own = started.get(pid);
+      if (own) return own;
       return { app: appId || "program", label: appId || "Program", unknown: true };
     },
     async stopAll(whole) {

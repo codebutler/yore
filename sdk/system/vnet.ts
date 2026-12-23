@@ -12,6 +12,7 @@
 // never arm a new lwIP sys_timeout, so nothing broke until the gateway grew
 // TCP listeners; the full story + the corruption regression test live in
 // ./tap-pool.js + ./tap-pool.test.js.
+import { systemPreference } from "../platform/system-preferences.ts";
 import * as tcpip from "../../vendor/tcpip/tcpip.mjs";
 import { HostScopeError, HostScopeRegistry } from "./vnet/internal/scope-registry.ts";
 import {
@@ -238,14 +239,14 @@ interface PortRecord {
 
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
-const STORE_KEY = "yore.vnet.config";
+const STORE_KEY = systemPreference("yore.vnet.config");
 // Persisted user preference for whether the stack should be up. Distinct from
 // the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
 // must not overwrite the user's explicit choice. Restored at boot via restore().
 // Enabled by default: an unset key means "never explicitly toggled" and reads
 // as on, so a fresh profile gets the virtual network without a trip to the
 // TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
-const ENABLED_KEY = "yore.vnet.enabled";
+const ENABLED_KEY = systemPreference("yore.vnet.enabled");
 
 let config: VnetConfig = loadConfig();
 let stack: NetworkStack | null = null;

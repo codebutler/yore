@@ -42,7 +42,7 @@ export async function requestActivationToken(bus: DBusConnection): Promise<strin
 /** Asks something of the desktop that has no answer, or a yes or no. */
 export async function askDesktop(
   bus: DBusConnection,
-  member: "GroupWindow" | "Lock" | "PlaySaver",
+  member: "GroupWindow" | "Lock" | "PlaySaver" | "Run",
   signature = "",
   body: readonly DBusValue[] = [],
 ): Promise<boolean> {

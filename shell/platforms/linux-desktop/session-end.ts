@@ -1,7 +1,8 @@
 // How a session ends: Log Off, Restart, and turning the computer off, which
-// ask every program to close first, and an end nobody can be asked about (the login manager's, a fault of
-// the desktop's), which still gives them a moment. Programs lose the display
-// with the desktop, so all of it is before the desktop itself starts to end.
+// ask every program to close first, and an end nobody can be asked about (the
+// login manager's, a fault of the desktop's), which still gives them a moment.
+// Programs lose the display with the desktop, so all of it is before the
+// desktop itself starts to end.
 import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 
 /** What the user ends the session for: "restart" is the desktop alone,
@@ -49,7 +50,7 @@ export interface SessionEndOptions {
   readonly computer: {
     /** Asks the user about what stands against it: false to leave it, "despite"
      *  to go on all the same, true when nothing does. */
-    cleared(purpose: ComputerPurpose): Promise<boolean | "despite">;
+    cleared(purpose: ComputerPurpose, calledOff: AbortSignal): Promise<boolean | "despite">;
     /** Begins it; the session is ended by then or soon after. */
     turnOff(purpose: ComputerPurpose, despite: boolean): Promise<void>;
   };
@@ -75,7 +76,12 @@ const LOOK_MS = 100;
 
 export function createSessionEnd(options: SessionEndOptions): SessionEnd {
   const { graceMs = GRACE_MS, lookMs = LOOK_MS } = options;
-  let asking: { readonly done: Promise<void>; readonly calledOff: AbortController } | null = null;
+  let asking: {
+    readonly purpose: EndPurpose;
+    readonly done: Promise<void>;
+    readonly calledOff: AbortController;
+  } | null = null;
+  let closing = false;
   let over: Promise<void> | null = null;
 
   const finish = (how: DesktopEnd) =>
@@ -91,6 +97,7 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
   /** Resolves true once every program closed, or the user goes on without
    *  those that did not. */
   const closeAll = async (purpose: EndPurpose, calledOff: AbortSignal): Promise<boolean> => {
+    closing = true;
     const quitting = new Set<number>();
     for (const { id, pid, own, child } of options.windows())
       if (own) quitting.add(pid);
@@ -130,13 +137,14 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
       return answer === true;
     } finally {
       closed.abort();
+      closing = false;
     }
   };
 
   const leave = async (purpose: EndPurpose, calledOff: AbortSignal): Promise<DesktopEnd | null> => {
     if (!isComputers(purpose)) return (await closeAll(purpose, calledOff)) ? purpose : null;
     // Before anything closes: the user may rather wait for it.
-    const cleared = await options.computer.cleared(purpose);
+    const cleared = await options.computer.cleared(purpose, calledOff);
     if (!cleared || calledOff.aborted || !(await closeAll(purpose, calledOff))) return null;
     // While the desktop is there: the system may want a password, and what
     // it refuses the user is told. It gives the session a moment to end.
@@ -144,23 +152,31 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
     return "logoff";
   };
 
+  const ask = (purpose: EndPurpose): Promise<void> => {
+    if (over) return over;
+    if (asking) {
+      if (asking.purpose === purpose) return asking.done;
+      // What the user says last is what they want.
+      asking.calledOff.abort();
+      const again = () => ask(purpose);
+      return asking.done.then(again, again);
+    }
+    const calledOff = new AbortController();
+    const done = leave(purpose, calledOff.signal)
+      .finally(() => {
+        asking = null;
+      })
+      .then((how) => over ?? (how ? finish(how) : undefined));
+    asking = { purpose, done, calledOff };
+    return done;
+  };
+
   return {
-    ask(purpose) {
-      if (over) return over;
-      if (asking) return asking.done;
-      const calledOff = new AbortController();
-      const done = leave(purpose, calledOff.signal)
-        .finally(() => {
-          asking = null;
-        })
-        .then((how) => over ?? (how ? finish(how) : undefined));
-      asking = { done, calledOff };
-      return done;
-    },
+    ask,
     now(how) {
       asking?.calledOff.abort();
       return finish(how);
     },
-    ending: () => asking !== null || over !== null,
+    ending: () => closing || over !== null,
   };
 }

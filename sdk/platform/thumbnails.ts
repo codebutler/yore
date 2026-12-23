@@ -11,7 +11,8 @@
 // them one to one.
 //
 // The browser host binds browser-thumbnails.ts (decoding in a module worker;
-// a movie's frame is grabbed by a media element). A host that binds none
+// a movie's frame is grabbed by a media element), a host with the native
+// library native/thumbnails.ts (Skia in a worker). A host that binds none
 // gets an error naming the missing binding: the caller keeps the file's
 // glyph.
 
@@ -29,6 +30,8 @@ export type ThumbnailSource =
   | { readonly kind: "text"; readonly lines: readonly string[] };
 
 export interface ThumbnailEngine {
+  /** Whether it decodes movies: a caller need not read one otherwise. */
+  readonly movies: boolean;
   /** The thumbnail of `source` in a `size`×`size` device-pixel square, or
    *  null when the content cannot be decoded. */
   render(source: ThumbnailSource, size: number): Promise<CanvasPixels | null>;

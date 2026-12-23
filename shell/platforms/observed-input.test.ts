@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { RawInputSample } from "../../../sdk/platform/input.ts";
+import type { RawInputSample } from "../../sdk/platform/input.ts";
 import { observeInput } from "./observed-input.ts";
 
 function rig() {

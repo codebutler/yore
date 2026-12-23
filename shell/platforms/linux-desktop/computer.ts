@@ -6,6 +6,7 @@ import {
   blockersOf,
   computerActions,
   isAtTheScreen,
+  wantsPassword,
   type Blocker,
 } from "../../../sdk/platform/native/linux/computer-power.ts";
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
@@ -14,8 +15,13 @@ import type { SessionEnd } from "./session-end.ts";
 export interface ComputerOptions {
   /** The system bus. */
   bus(): Promise<DBusConnection>;
-  /** Asks the user whether to go on in spite of `blockers`. */
-  ask(action: ComputerAction, blockers: readonly Blocker[]): Promise<boolean>;
+  /** Asks the user whether to go on in spite of `blockers`, and with a
+   *  password the system will want. */
+  ask(
+    action: ComputerAction,
+    blockers: readonly Blocker[],
+    calledOff?: AbortSignal,
+  ): Promise<boolean>;
 }
 
 export interface Computer {
@@ -23,7 +29,7 @@ export interface Computer {
   offered(): readonly ComputerAction[];
   /** Asks about what stands against `action`: false to leave it, "despite" to
    *  go on all the same, true when nothing does. */
-  cleared(action: ComputerAction): Promise<boolean | "despite">;
+  cleared(action: ComputerAction, calledOff?: AbortSignal): Promise<boolean | "despite">;
   act(action: ComputerAction, despite: boolean): Promise<void>;
   /** Keeps it from falling asleep until released, for a program that says so
    *  another way than to logind. */
@@ -47,19 +53,23 @@ export function createComputer(options: ComputerOptions): Computer {
     );
   const kept = new Set<Blocker>();
 
-  const blockers = async (action: ComputerAction) => [
-    ...(await blockersOf(await options.bus(), action)),
-    ...(action === "sleep" ? kept : []),
-  ];
+  const blockers = async (action: ComputerAction): Promise<Blocker[]> => {
+    const found = await blockersOf(await options.bus(), action);
+    const all = [...found, ...(action === "sleep" ? kept : [])];
+    return [...new Map(all.map((each) => [`${each.who}\n${each.why}`, each])).values()];
+  };
   const act: Computer["act"] = async (action, despite) => {
     await actOnComputer(await options.bus(), action, { despite });
   };
   return {
     offered: () => offered,
-    async cleared(action) {
+    async cleared(action, calledOff) {
       const against = await blockers(action);
-      if (!against.length) return true;
-      return (await options.ask(action, against)) ? "despite" : false;
+      // Asleep, nothing has closed by the time the password is asked for.
+      const locked = action !== "sleep" && (await wantsPassword(await options.bus(), action));
+      if (!against.length && !locked) return true;
+      if (!(await options.ask(action, against, calledOff))) return false;
+      return against.length ? "despite" : true;
     },
     act,
     keepFromSleep(blocker) {

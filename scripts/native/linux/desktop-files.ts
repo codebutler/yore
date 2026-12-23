@@ -1,6 +1,6 @@
 // What the Linux desktop is told about a packaged app: its `.desktop` file
 // and the content types of the documents only Yore apps open.
-import type { AppManifest } from "../../../sdk/system/apps.ts";
+import type { AppCreateSpec, AppManifest } from "../../../sdk/system/apps.ts";
 import {
   desktopEntryText,
   menuCategories,
@@ -17,7 +17,7 @@ export type LinuxManifest = PlistManifest &
     readonly icon: string;
     /** Where the project of a Wrench app is, once installed. */
     readonly project?: string;
-    /** Where what a script may ask of it is written, once installed. */
+    /** Where its {@link appDeclarations} are, once installed. */
     readonly dictionary?: string;
   };
 
@@ -55,6 +55,47 @@ const own = (extension: string) => `application/x-yore-${extension.replace(/[^a-
  *  Yore's own, defined by {@link mimePackage}. */
 export function extensionType(extension: string, system: SystemTypes): string {
   return system.get(extension) ?? own(extension);
+}
+
+/** The name a new document gets when the app gives it none a file can say its
+ *  type by: Yore's own files carry theirs in their records. */
+function newFileName(spec: AppCreateSpec): string {
+  const name = spec.defaultName ?? spec.label;
+  if (spec.type === "folder" || /\.[a-z0-9]+$/i.test(name)) return name;
+  const extension = { note: "txt", image: "png" }[spec.type ?? ""] ?? spec.type;
+  return extension ? `${name}.${extension}` : name;
+}
+
+/** What the programs of the desktop are told of an app beyond its `.desktop`
+ *  file (shell/platforms/linux-desktop/declared.ts): what a script may ask of
+ *  it, the documents it makes and what it does with a file. Null when it says
+ *  nothing. */
+export function appDeclarations(
+  manifest: Pick<AppManifest, "verbs" | "events" | "scriptClass" | "creates" | "fileActions">,
+): Record<string, unknown> | null {
+  const { verbs, events, scriptClass, creates, fileActions } = manifest;
+  const said = {
+    ...(verbs ? { verbs } : {}),
+    ...(events ? { events } : {}),
+    ...(scriptClass && (verbs || events) ? { scriptClass } : {}),
+    ...(creates?.length
+      ? {
+          creates: creates.map((spec) => {
+            // Which app opens it, the system says.
+            const { creator: _, ...record } = spec.defaultRecord ?? { type: spec.type };
+            return {
+              label: spec.label,
+              type: spec.type,
+              defaultName: newFileName(spec),
+              // One it makes in its own way it has to be asked for.
+              ...(spec.create ? { byApp: true } : { defaultRecord: record }),
+            };
+          }),
+        }
+      : {}),
+    ...(fileActions?.length ? { fileActions } : {}),
+  };
+  return Object.keys(said).length ? said : null;
 }
 
 type Opens = LinuxManifest["secondaryOpens"];

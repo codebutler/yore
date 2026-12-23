@@ -7,6 +7,7 @@
 //
 // TypeScript only, like the settings it is for: no Wren service.
 
+import { systemPreference } from "../platform/system-preferences.ts";
 import { onLocalStorageKeyChange } from "../platform/storage.ts";
 import { isRecord } from "../std/record.ts";
 import { storage } from "./prefs/app-state.ts";
@@ -52,8 +53,8 @@ export type MonitorChoices = Readonly<Record<string, MonitorChoice>>;
 /** Where a monitor sits against another one. */
 export type MonitorSide = "left" | "right" | "above" | "below";
 
-const CONNECTED = "yore.monitors.connected";
-const CHOSEN = "yore.monitors.chosen";
+const CONNECTED = systemPreference("yore.monitors.connected");
+const CHOSEN = systemPreference("yore.monitors.chosen");
 
 /** The connected monitors, the main one (the taskbar's) first among those
  *  that are on. None where the desktop does not drive them. */

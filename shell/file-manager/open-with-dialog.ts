@@ -1,5 +1,6 @@
 // "Open With…" dialog — shown when the user opens a file the system has no
-// default handler for. Lists every app that can structurally open a file
+// default handler for, or asks for another ("Open With ▸ Other…", where the
+// system remembers the choice: "Always use this" then sets it). Lists every app that can structurally open a file
 // (declares opens / openMimes / openExts / secondaryOpens), lets the user
 // pick one, and routes through openEntryWith → the app's openFile(). A
 // "Save to Disk" escape hatch downloads the bytes for genuinely binary
@@ -8,8 +9,7 @@
 
 import { propertyAt } from "../../sdk/std/record.ts";
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
-import { type DialogParent } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, customDialog, type DialogParent } from "../../sdk/system/dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
@@ -17,6 +17,7 @@ import {
 } from "../../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
+  Checkbox,
   Icon,
   run,
   signal,
@@ -27,6 +28,8 @@ import {
   Style,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { fileOpenersHost, type FileOpenersHost } from "../../sdk/platform/file-openers.ts";
+import { detectEntry } from "../../sdk/system/files/internal/type-detect.ts";
 import { downloadUrl } from "../../sdk/platform/files.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
@@ -73,6 +76,16 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
   downloadUrl(url, entry.origName || entry.name || "file");
 }
 
+/** What the content of `entry` says it is, when the name says nothing. */
+async function contentType(
+  entry: FileOpenerEntry,
+  system: FileOpenersHost,
+): Promise<{ mime?: string }> {
+  if (system.kindOf?.({ name: entry.origName || entry.name || "" })) return {};
+  const mime = (await detectEntry(entry).catch(() => null))?.mime;
+  return mime ? { mime } : {};
+}
+
 // Show the picker for `entry`. Candidate handlers (default + secondary) sort
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
@@ -96,10 +109,23 @@ export async function openWithDialog(
     .sort((a, b) => a.label.localeCompare(b.label));
   const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
 
+  const system = fileOpenersHost();
+  const kind =
+    entry.type === "file" && system?.kindOf
+      ? system.kindOf({
+          name: entry.origName || entry.name || "",
+          ...(await contentType(entry, system)),
+        })
+      : null;
+
   const intro = new Text(
-    "There’s no app set to open ",
-    run(entryName(entry)).bold(),
-    ". Choose an application to open it with:",
+    ...(candidates.length
+      ? ["Choose an application to open ", run(entryName(entry)).bold(), " with:"]
+      : [
+          "There’s no app set to open ",
+          run(entryName(entry)).bold(),
+          ". Choose an application to open it with:",
+        ]),
   )
     .mB(10)
     .maxW(320)
@@ -107,7 +133,18 @@ export async function openWithDialog(
     .wordBreak("break-word");
 
   const list = new Box().maxH(260).scrollY().border(fg(0.25)).background(bgInput());
+  const always = signal(false);
   const body = new Box().child(intro).child(list);
+  if (kind)
+    body.child(
+      new Checkbox(`Always use it for this kind of file (${kind.label})`)
+        .bindChecked(always)
+        .onChange((on) => {
+          always.set(on);
+        })
+        .mT(8)
+        .maxW(320),
+    );
 
   const selectedId = signal<string | null>(apps[0]?.id || null);
 
@@ -148,7 +185,8 @@ export async function openWithDialog(
     title: "Open With",
     body,
     okLabel: "Open",
-    extraButtons: [{ label: "Save to Disk", value: "__save" }],
+    // A file on a real disk is saved already.
+    ...(system ? {} : { extraButtons: [{ label: "Save to Disk", value: "__save" }] }),
     // Sheets onto the folder window the file was opened from; a desktop or URL
     // open passes no parent and this stays a centered screen modal.
   });
@@ -160,6 +198,16 @@ export async function openWithDialog(
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();
   if (result === true && selected) {
+    let unkept: Error | null = null;
+    try {
+      if (always.get()) kind?.openWith(selected);
+    } catch (error) {
+      unkept = error instanceof Error ? error : new Error(String(error));
+    }
     await openEntryWith(selected, entry, parent);
+    if (unkept)
+      await alertDialog(`The program is not kept for the next time: ${unkept.message}`, {
+        title: "Open With",
+      });
   }
 }

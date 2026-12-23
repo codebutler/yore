@@ -472,7 +472,8 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
         select.value(first);
         bodyBox.child(select);
 
-        const desc = new Text().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
+        // Of one width: the panel does not move as another line is chosen.
+        const desc = new Text().m(0).w(288).minH(em(2.4)).size(15).foreground(fg(0.7));
         bodyBox.child(desc);
 
         const syncDesc = () => {

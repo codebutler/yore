@@ -1,20 +1,24 @@
 // A web request that asks before it leaves the Internet: each address it
 // goes to, a redirect's too, is looked at first. TypeScript of Yore's own
 // uses the runtime's `fetch`; this is for a program that may not be trusted.
+import { lookup } from "node:dns/promises";
 import { isIPv6 } from "node:net";
-import type { LocalReach } from "../../sockets.ts";
+import type { LocalReach } from "../sockets.ts";
 import { isInternetAddress } from "./internet-address.ts";
 
 const HOPS = 20;
 /** Not sent on to another site. */
 const PRIVATE_HEADERS = ["authorization", "cookie", "proxy-authorization"];
 
+/** The addresses of a name. */
+export const addressesOf = async (host: string): Promise<string[]> =>
+  (await lookup(host, { all: true })).map((each) => each.address);
+
 export async function guardedFetch(
   url: string,
   init: RequestInit,
   mayReachLocal: LocalReach,
-  /** The addresses of a name. */
-  resolve: (host: string) => Promise<readonly string[]>,
+  resolve: (host: string) => Promise<readonly string[]> = addressesOf,
   send: (url: URL, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<Response> {
   let at = new URL(url);

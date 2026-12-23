@@ -6,6 +6,7 @@ import {
   type RemoteAppCall,
 } from "../../../platform/remote-apps.ts";
 import { createAppDispatcher } from "./app-dispatch.ts";
+import { answerAppRequest, isAppRequest } from "./app-requests.ts";
 import { answerService, serviceProperties } from "./app-service.ts";
 import { acrossProcesses, answerRemoteCall, type AnyDispatcher } from "./remote-dispatch.ts";
 import { safeJsonable } from "./safe-jsonable.ts";
@@ -64,6 +65,8 @@ export async function answerCall(id: string, call: RemoteAppCall): Promise<Remot
   if (call.operation === "service")
     return { value: await answerService(id, call.args[0], call.args[1]) };
   if (call.operation === "properties") return { value: await serviceProperties(id) };
+  if (isAppRequest(call.operation))
+    return { value: await answerAppRequest(id, call.operation, call.args) };
   own ??= dependencies().then((base) => createAppDispatcher(base));
   return answerRemoteCall(await own, id, call);
 }

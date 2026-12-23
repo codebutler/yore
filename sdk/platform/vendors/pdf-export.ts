@@ -317,7 +317,7 @@ function addImagePage(
   imgH: number,
   fmt = "PNG",
 ): PdfDoc {
-  if (img instanceof HTMLCanvasElement) {
+  if (typeof img !== "string") {
     imgW = img.width;
     imgH = img.height;
   }

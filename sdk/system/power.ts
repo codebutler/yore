@@ -6,6 +6,7 @@
 //
 // TypeScript only, like the settings it is for: no Wren service.
 
+import { systemPreference } from "../platform/system-preferences.ts";
 import { onLocalStorageKeyChange } from "../platform/storage.ts";
 import { isRecord } from "../std/record.ts";
 import { storage } from "./prefs/app-state.ts";
@@ -18,7 +19,7 @@ export interface PowerSettings {
   readonly batterySleepSec: number | null;
 }
 
-const KEY = "yore.power";
+const KEY = systemPreference("yore.power");
 const DEFAULTS: PowerSettings = { screenOffSec: 600, batterySleepSec: null };
 
 const seconds = (value: unknown, otherwise: number | null): number | null =>

@@ -368,6 +368,10 @@ export const waylandWindowHost: WaylandWindowHost = {
       .noOutline();
     if (options.clientDecorated) canvas.noDrag();
     const surface = surfaceFor(canvas);
+    const look = {
+      clientDecorated: options.clientDecorated,
+      ...(options.icon ? { icon: options.icon } : {}),
+    };
     const { sheet } = options;
     const under = sheet ? windowOf(sheet.on) : null;
     if (sheet && under) windowAnimationState(under).client = { titlebar: sheet.titlebar };
@@ -393,13 +397,13 @@ export const waylandWindowHost: WaylandWindowHost = {
       ...(under ? { sheet: under, noClose: true } : {}),
       prepare(appWindow) {
         if (!sheet) return;
-        appWindow.appearance({ clientDecorated: options.clientDecorated });
+        appWindow.appearance(look);
         mounted = { window: waylandWindowFor(appWindow), surface };
         slidesOut(mounted);
       },
       setup(appWindow) {
         if (mounted) return;
-        appWindow.appearance({ clientDecorated: options.clientDecorated });
+        appWindow.appearance(look);
         mounted = { window: waylandWindowFor(appWindow), surface };
       },
     });
@@ -418,8 +422,8 @@ export const waylandWindowHost: WaylandWindowHost = {
   beginDrag(frame, pointerId, x, y) {
     windowSystem(windowOf(frame)).beginDrag(pointerId, x, y);
   },
-  joinGroup(frame, place) {
-    joinWindowGroup(windowOf(frame), place);
+  joinGroup(frame, place, covered) {
+    joinWindowGroup(windowOf(frame), place, covered);
     busEmit(TOPIC_WINDOWS_CHANGED);
   },
   mountPopup: ({ stack }) => layerView(Math.min(POPUP_Z + stack, Z_LAYERS.modal - 1)),

@@ -166,6 +166,7 @@ export const ICON_ASSETS = {
   "ai-user-circle": "img/icons/pixelarticons/ai-user-circle.svg",
   user: "img/icons/pixelarticons/user.svg",
   "avatar-square": "img/icons/pixelarticons/avatar-square.svg",
+  braces: "img/icons/pixelarticons/braces.svg",
   briefcase: "img/icons/pixelarticons/briefcase.svg",
   "building-community": "img/icons/pixelarticons/building-community.svg",
   book: "img/icons/pixelarticons/book-open.svg",

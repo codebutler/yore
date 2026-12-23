@@ -35,6 +35,13 @@ export async function computerActions(bus: DBusConnection): Promise<readonly Com
   return (await Promise.all(asked)).flat();
 }
 
+/** Whether the system wants an administrator's password for `action`: others
+ *  are logged in, or this user may not alone. */
+export async function wantsPassword(bus: DBusConnection, action: ComputerAction): Promise<boolean> {
+  const [can] = await manager(bus, { member: `Can${METHODS[action]}` });
+  return text(can).startsWith("challenge");
+}
+
 /** The programs that hold `action` off, one of each name and reason. Those
  *  that only delay it get their moment from logind. */
 export async function blockersOf(

@@ -584,6 +584,40 @@ after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
 priority woke no sooner than an ordinary one, so it has the priority of any
 other.)
 
+## Screen reader
+
+Orca, from the system's packages, with a voice for speech-dispatcher
+(`espeak-ng`). Super+Alt+S switches it, at the lock too
+(`sdk/system/screen-reader.ts`); the desktop runs it as the user's
+`orca.service` and starts it anew when it starts itself.
+
+**What it reads.** The desktop and every Yore app publish the tree that the
+renderer already has for assistive technology (`accessibility-tree.ts`): roles,
+names, states, values, text and what can be done. AccessKit's Unix adapter
+carries it to the accessibility bus (`yore-native`, `accessibility.rs`), and
+nothing is built while nobody reads (`org.a11y.Status`). A menu is in the tree of
+the window it belongs to. A password field says that it is one and how long its
+text is. Other programs publish their own; the desktop passes none on.
+
+**The keys** (`key-monitor.ts`). Orca asks for them over D-Bus, as it does in
+GNOME (`org.freedesktop.a11y.KeyboardMonitor`): it has a key of its own (Insert or
+Caps Lock), hears what is typed, and is quiet at any key. Only the owner of
+Orca's bus name can ask, only while the user has it on, and what is typed goes to
+that connection alone. Its own key does nothing here (`input.rs`); pressed twice
+it is the key itself.
+
+**Behind the lock** nothing is read or done. The lock screen is the only tree
+left, and the earlier ones are taken back. What was asked on one side of the lock
+is not done on the other (`reader.ts`), and the lock takes every kind of event it
+does not know. While a password is typed, there or in a field of the desktop's,
+Orca hears its own key and what is pressed with it, and no letter.
+
+What this does not do: in a password field of another window, a Yore app's
+included, Orca hears the keys, as in GNOME (it does not say them). Characters have
+no places on the screen, so nothing can follow the caret. The login screen has no
+reader. Orca cannot say what is under the pointer. With Yore in another desktop's
+window the reader is that desktop's.
+
 ## Updates
 
 Yore and the rest of the computer are updated together, by pacman, from Arch's
@@ -914,8 +948,7 @@ they saved with what was typed.
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet
   works with a locked keyring.
-- A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
-  contrast. Global shortcuts and remote control for other programs.
+- Zoom, sticky keys, high contrast. Global shortcuts and remote control for other programs.
 
 **Known faults**
 - A panel of a Yore app's (its Command Palette, a sheet) takes the presses on

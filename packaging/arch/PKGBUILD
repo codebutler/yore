@@ -77,6 +77,8 @@ optdepends=(
   'bluez: Bluetooth in the taskbar'
   'upower: the battery in the taskbar'
   'fcitx5: input methods'
+  'orca: the screen reader'
+  'espeak-ng: a voice for the screen reader'
   'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
   'greetd: a login screen'
   'flatpak: programs from Flathub'

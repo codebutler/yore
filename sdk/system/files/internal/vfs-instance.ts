@@ -102,7 +102,8 @@ export type VfsMount = {
 };
 type Mount = VfsMount;
 
-// The change events subscribers receive (see notifyChange below).
+// The change events subscribers receive (see notifyChange below). The kind
+// "lost": more changed than could be told, so what is there has to be looked at.
 export type VfsEvent = {
   path?: string;
   kind?: string;

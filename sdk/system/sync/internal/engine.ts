@@ -2161,6 +2161,10 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     unsubVfs = vfsWatch(share.localRoot, (evt) => {
       const s = sessionRef.s;
       if (!s || s.share.paused) return;
+      if (evt.kind === "lost") {
+        later(s, () => takeList(s));
+        return;
+      }
       const p = evt.path || evt.to;
       if (p && isUnderRoot(share.localRoot, p) && folderPolicyForPath(p).sync) pending.add(p);
       if (evt.from && isUnderRoot(share.localRoot, evt.from) && folderPolicyForPath(evt.from).sync)

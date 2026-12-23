@@ -1084,7 +1084,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
             // reports do not.
             if (normalize(path) !== dir) diskChanged(normalize(path));
           },
-          { recursive },
+          {
+            recursive,
+            onLost: () => {
+              for (const s of subscribers)
+                if (`${dir}/`.startsWith(s.prefix) || s.prefix.startsWith(`${dir}/`))
+                  s.fn({ path: s.prefix, kind: "lost" });
+            },
+          },
         );
         diskWatches.set(dir, { recursive, stop });
       } catch (error) {

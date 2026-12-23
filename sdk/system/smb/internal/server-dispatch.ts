@@ -51,15 +51,15 @@ export interface BrowserAnnouncementEvent {
   readonly serverType: number;
 }
 
+/** The longest message: of a stranger, who has only a password to say, and of
+ *  one who came in by the door, who writes a megabyte at a time. */
+const [BEFORE_LOGIN, ONCE_IN] = [68 * 1024, 1088 * 1024];
+
 /**
  * Per-TCP-connection SMB multiplexer handling both Direct TCP (:445) and
  * NetBIOS Session Service (:139) framing, automatic SMB1 -> SMB2 upgrade,
  * and serialized in-order message processing per connection.
  */
-/** The longest message: of a stranger, who has only a password to say, and of
- *  one who came in by the door, who writes a megabyte at a time. */
-const [BEFORE_LOGIN, ONCE_IN] = [68 * 1024, 1088 * 1024];
-
 export class SmbConnectionMux {
   readonly #directTcp: boolean;
   readonly #backend: SmbServerBackend;

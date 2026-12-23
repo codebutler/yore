@@ -8,9 +8,7 @@ import {
   lstat,
   lutimes,
   mkdir,
-  open as openFile,
   readdir,
-  readlink,
   rename,
   rmdir,
   statfs,
@@ -36,6 +34,7 @@ import {
 import type { SmbLock, SmbServerBackend } from "../../../sdk/system/smb/internal/smb2.ts";
 import { FILE_ATTR, NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 import { ownName, toldName } from "./names.ts";
+import { keyOf, nameOf, openWithin, within } from "./within.ts";
 
 export interface RealShare {
   readonly name: string;
@@ -71,9 +70,7 @@ const DELETES = ACCESS_MASK.DELETE | GENERIC_ALL;
  *  are used for what one does oneself too. */
 const [READ, WRITE, DELETE] = [1, 2, 4];
 const EVERYTHING = READ | WRITE | DELETE;
-const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
-/** To hold a folder, whether or not it may be listed. (Node has no name for it.) */
-const O_PATH = 0o10000000;
+const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_DIRECTORY } = constants;
 
 interface Open {
   readonly session: string;
@@ -125,8 +122,6 @@ const overlap = (a: SmbLock, from: number, length: number) =>
   a.from < from + length && from < a.from + a.length;
 /** A name as others are told it; "." and ".." are no names. */
 const say = (name: string) => (name === "." || name === ".." ? name : toldName(name));
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const keyOf = (info: Stats) => `${String(info.dev)}:${String(info.ino)}`;
 
 export function realShares(options: RealSharesOptions): SmbServerBackend {
   const opens = new Map<number, Open>();
@@ -197,31 +192,15 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     return { path: `${folder}/${written}`, info: await lstat(`${folder}/${written}`) };
   }
 
-  /** Does `work` on what is at `path`, by a name that goes through the open
-   *  folder it is in: a link that takes a folder's place meanwhile leads nobody
-   *  away. (`path` is as find() gives it, with no link in it.) */
-  async function at<T>(
-    share: RealShare,
-    path: string,
-    work: (path: string) => Promise<T>,
-  ): Promise<T> {
-    if (path === share.path) return work(path);
-    const folder = path.slice(0, path.lastIndexOf("/"));
-    const held = await openFile(folder, O_PATH | O_DIRECTORY | O_NOFOLLOW);
-    try {
-      const through = `/proc/self/fd/${String(held.fd)}`;
-      if ((await readlink(through)) !== folder)
-        throw refuse(NTSTATUS.ACCESS_DENIED, "it leads out of the folder");
-      return await work(`${through}/${nameOf(path)}`);
-    } finally {
-      await held.close();
-    }
-  }
+  const leadsOut = () => refuse(NTSTATUS.ACCESS_DENIED, "it leads out of the folder");
+  const at = <T>(share: RealShare, path: string, work: (path: string) => Promise<T>): Promise<T> =>
+    within(share.path, path, leadsOut, work);
   const reach = (share: RealShare, path: string, flags: number): Promise<FileHandle> =>
-    at(share, path, (by) => openFile(by, flags | O_NOFOLLOW | O_NONBLOCK, 0o666));
+    openWithin(share.path, path, flags, leadsOut);
+  const infoOf = (path: string): Promise<Stats> => lstat(path);
 
   /** What is in an open folder, if it is still the one that was opened. */
-  async function look<T>(open: Open, work: (path: string, own: Stats) => Promise<T>): Promise<T> {
+  async function inside<T>(open: Open, work: (path: string, own: Stats) => Promise<T>): Promise<T> {
     const held = await reach(open.share, open.path, O_RDONLY | O_DIRECTORY);
     try {
       const own = await held.stat();
@@ -266,20 +245,20 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
     describe(
       open.share,
       nameOf(open.path),
-      open.file ? await open.file.stat() : await at(open.share, open.path, lstat),
+      open.file ? await open.file.stat() : await at(open.share, open.path, infoOf),
     );
 
   async function close(open: Open): Promise<SmbFileStat | null> {
     try {
       if (!open.removed) return await statOf(open).catch(() => null);
-      // It may be shared to look at only by now, or not at all; and the name may
-      // be another file's, which nobody asked to delete.
-      if (mayChange(open.share))
-        await at(open.share, open.path, async (path) => {
-          const there = await lstat(path).catch(() => null);
-          if (!there || keyOf(there) !== open.key) return;
-          await (open.isFolder ? rmdir(path) : unlink(path));
-        });
+      if (!mayChange(open.share))
+        throw refuse(NTSTATUS.MEDIA_WRITE_PROTECTED, "shared to look at only by now");
+      await at(open.share, open.path, async (path) => {
+        // The name may be another file's by now, which nobody asked to delete.
+        const there = await lstat(path).catch(() => null);
+        if (!there || keyOf(there) !== open.key) return;
+        await (open.isFolder ? rmdir(path) : unlink(path));
+      });
       return null;
     } finally {
       await open.file?.close();
@@ -359,7 +338,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         if (isFolder) {
           if (isNew) await at(share, path, (by) => mkdir(by));
           else if (empties) throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it is a folder");
-          const now = info ?? (await at(share, path, lstat));
+          const now = info ?? (await at(share, path, infoOf));
           const handleId = register(keyOf(now), {
             session,
             share,
@@ -502,7 +481,7 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         if (!(open.does & DELETE)) throw refuse(NTSTATUS.ACCESS_DENIED, "not opened to delete");
         if (open.path === open.share.path)
           throw refuse(NTSTATUS.ACCESS_DENIED, "the shared folder itself");
-        if (removed && open.isFolder && (await look(open, (path) => readdir(path))).length)
+        if (removed && open.isFolder && (await inside(open, (path) => readdir(path))).length)
           throw refuse(NTSTATUS.DIRECTORY_NOT_EMPTY, "something is in it");
         open.removed = removed;
       }),
@@ -557,14 +536,14 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         const open = opened(id);
         if (!open.isFolder) throw refuse(NTSTATUS.NOT_A_DIRECTORY, "it is no folder");
         if (!open.left || restart) {
-          const names = (await look(open, (path) => readdir(path))).filter(isShown);
+          const names = (await inside(open, (path) => readdir(path))).filter(isShown);
           open.left = [".", "..", ...names].filter((name) => matchSmbPattern(say(name), pattern));
         }
         const entries: SmbFileStat[] = [];
         const most = single ? 1 : Math.min(maxEntries ?? ENTRIES, ENTRIES);
         while (open.left.length && !entries.length) {
           const names = open.left.splice(0, most);
-          const infos = await look(open, (path, own) =>
+          const infos = await inside(open, (path, own) =>
             Promise.all(
               names.map((name) =>
                 name === "." || name === ".." ? own : lstat(`${path}/${name}`).catch(() => null),

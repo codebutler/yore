@@ -7,7 +7,7 @@
 // the machines this computer runs, on their bridge alone: also SMB1, and the
 // names old Windows looks for, without a password.
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { networkInterfaces, userInfo } from "node:os";
 import type { Socket } from "node:net";
 import {
@@ -79,16 +79,6 @@ function bridgePlace(): { address: string; everybody: string } | null {
   return { address: own.address, everybody: everybody.join(".") };
 }
 
-/** Where a shared folder really is; null when it is gone. */
-function realFolder({ name, path, change }: RealShare): RealShare | null {
-  try {
-    const real = realpathSync(path);
-    return real === "/" ? null : { name, path: real, change };
-  } catch {
-    return null;
-  }
-}
-
 /** Serves what comes to `sockets` until nobody has for a while. */
 export async function serveShares(options: {
   readonly kind: ShareKind;
@@ -111,9 +101,7 @@ export async function serveShares(options: {
     const before = JSON.stringify(said.network);
     said = readDescription(options.file);
     const isOn = isMachines ? said.machines : said.network !== null;
-    folders = isOn
-      ? said.folders.map(realFolder).filter((folder): folder is RealShare => folder !== null)
-      : [];
+    folders = isOn ? said.folders.map(realFolder).filter((folder) => folder !== null) : [];
     // Who came in with the old password, or before it was switched off, goes.
     if (!isOn || (!isMachines && JSON.stringify(said.network) !== before))
       for (const socket of connections.keys()) socket.destroy();

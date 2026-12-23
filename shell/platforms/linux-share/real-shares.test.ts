@@ -172,7 +172,7 @@ test("only the file that was to be deleted is, and only while it may be", async 
   const { handleId: kept } = await openToDelete(server, "note.txt");
   await server.setDeleteOnClose(kept, true);
   shares = shares.map((share) => ({ ...share, change: false }));
-  await server.closeHandle(kept, false);
+  await expect(server.closeHandle(kept, false)).rejects.toThrow();
   expect(readFileSync(note, "utf8")).toBe("newer");
 });
 

@@ -4,6 +4,7 @@
 import { createConnection } from "node:net";
 import type {
   DesktopCaptureFrame,
+  DesktopCapturePart,
   DesktopCaptureSource,
 } from "../../../sdk/platform/desktop-capture.ts";
 import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
@@ -42,6 +43,73 @@ export interface DesktopLine {
   close(): void;
 }
 
+/** How many pictures back it is known what changed. */
+const REMEMBERED = 32;
+
+/** The desktop's picture, put together from what changed of it. */
+export function createHeldPicture() {
+  let width = 0;
+  let height = 0;
+  let data = new Uint8ClampedArray();
+  let revision = 0;
+  /** What each of the last pictures changed; null for all of it. */
+  const changes = new Map<number, readonly DesktopCapturePart[] | null>();
+
+  /** The picture as it now is, however it goes on. */
+  const taken = () => {
+    const now = { width, height, data };
+    const number = revision;
+    return {
+      pixels: now,
+      revision: number,
+      changedSince(last: number) {
+        const parts: DesktopCapturePart[] = [];
+        for (let each = last + 1; each <= number; each++) {
+          const change = changes.get(each);
+          if (!change) return null;
+          parts.push(...change);
+        }
+        return parts;
+      },
+    };
+  };
+  return {
+    /** Takes what came, and answers with the picture it makes. Throws at what
+     *  does not fit. */
+    take(
+      news: Pick<VisitNews & { type: "picture" }, "width" | "height" | "parts">,
+      bytes: Uint8Array,
+    ) {
+      const parts = news.parts.map(([x, y, w, h]) => ({ x, y, width: w, height: h }));
+      const size = parts.reduce((sum, part) => sum + part.width * part.height * 4, 0);
+      if (
+        size !== bytes.length ||
+        parts.some(
+          ({ x, y, width: w, height: h }) =>
+            x < 0 || y < 0 || w < 1 || h < 1 || x + w > news.width || y + h > news.height,
+        )
+      )
+        throw new Error("The parts of a picture do not fit it");
+      const whole = news.width !== width || news.height !== height;
+      if (whole && size !== news.width * news.height * 4)
+        throw new Error("A picture of another size does not come whole");
+      ({ width, height } = news);
+      // The last one is still read by whoever has it.
+      data = whole ? new Uint8ClampedArray(size) : data.slice();
+      let at = 0;
+      for (const part of parts)
+        for (let row = part.y; row < part.y + part.height; row++) {
+          const end = at + part.width * 4;
+          data.set(bytes.subarray(at, end), (row * width + part.x) * 4);
+          at = end;
+        }
+      changes.set(++revision, whole ? null : parts);
+      changes.delete(revision - REMEMBERED);
+      return taken();
+    },
+  };
+}
+
 /** Resolves once the desktop knows who this is. */
 export function openDesktopLine(options: {
   readonly path: string;
@@ -64,6 +132,7 @@ export function openDesktopLine(options: {
 }): Promise<DesktopLine> {
   const socket = createConnection(options.path);
   const listeners = new Set<() => void>();
+  const held = createHeldPicture();
   const waiting: ((frame: DesktopCaptureFrame | null) => void)[] = [];
   const questions = new Map<string, (answer: VisitAnswer | null) => void>();
   let lastQuestion = 0;
@@ -208,16 +277,19 @@ export function openDesktopLine(options: {
           return;
         case "picture": {
           const { width, height, logicalWidth, logicalHeight } = news;
-          const data = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, bytes.length);
-          const pixels = { width, height, data };
-          answer({
-            width,
-            height,
-            logicalWidth,
-            logicalHeight,
-            pixels,
-            encodePng: () => options.encodePng(pixels),
-          });
+          const { pixels, revision, changedSince } = held.take(news, bytes);
+          for (const each of waiting.splice(0))
+            each({
+              width,
+              height,
+              logicalWidth,
+              logicalHeight,
+              // Each has pixels of its own: they are given away to a worker.
+              pixels: { ...pixels, data: pixels.data.slice() },
+              revision,
+              changedSince,
+              encodePng: () => options.encodePng(pixels),
+            });
           return;
         }
         case "no-picture":

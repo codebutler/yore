@@ -74,13 +74,18 @@ export type VisitNews =
   | { readonly type: "stop"; readonly visitor: string; readonly what: "control" | "visit" }
   /** Something else shows than in the last picture; said once. */
   | { readonly type: "changed" }
-  /** RGBA in the bytes; the logical size is what a place is given in. */
+  /** The picture, as what changed of the one before on this line: each part's
+   *  RGBA is in the bytes, one after another. One of another size, and the
+   *  first after nobody was here, is a single part that is all of it. The
+   *  logical size is what a place is given in. */
   | {
       readonly type: "picture";
       readonly width: number;
       readonly height: number;
       readonly logicalWidth: number;
       readonly logicalHeight: number;
+      /** Each its left, top, width and height. */
+      readonly parts: readonly (readonly [number, number, number, number])[];
     }
   /** The screens are off. */
   | { readonly type: "no-picture" }

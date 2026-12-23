@@ -3,16 +3,20 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CastPixels } from "../../../sdk/platform/native/linux/cast.ts";
+import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { inYoreNetUnit } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { readVisits, sendVisit } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { VisitAnswer, Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
-import { openDesktopLine, type DesktopLine } from "../linux-netd/desktop-line.ts";
+import {
+  createHeldPicture,
+  openDesktopLine,
+  type DesktopLine,
+} from "../linux-netd/desktop-line.ts";
 import { menuRows } from "../../../sdk/gui/internal/menu-tree.ts";
 import { Menu } from "../../../sdk/gui/toolkit.ts";
 import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
-import type { PictureSource } from "./screen-pixels.ts";
+import type { PicturePatch } from "./screen-pixels.ts";
 import { openVisitPort, type VisitPort } from "./visit-port.ts";
 import type { Shown } from "./visit-question.ts";
 import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
@@ -34,10 +38,10 @@ let questions: {
   signal: AbortSignal;
   answer(answer: VisitAnswer): void;
 }[];
-/** The desktop draws a frame, which whoever looks hears. */
+/** The desktop looks different, which whoever looks hears. */
 let frame: (() => void) | null;
 /** The pictures asked for, each waiting for a frame. */
-let stills: { source: PictureSource; done(pixels: CastPixels | null): void }[];
+let stills: { area(): DesktopRect | null; done(picture: PicturePatch | null): void }[];
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), "yore-visit-"));
@@ -65,7 +69,17 @@ beforeEach(async () => {
     gate,
     remote,
     area,
-    pixels: { still: (source) => new Promise((done) => void stills.push({ source, done })) },
+    pixels: {
+      track(_limits, changed) {
+        frame = changed;
+        return {
+          next: (area) => new Promise((done) => void stills.push({ area, done })),
+          stop() {
+            frame = null;
+          },
+        };
+      },
+    },
     tray: {
       add: (spec) => void (icon = spec),
       remove: () => void (icon = null),
@@ -73,12 +87,6 @@ beforeEach(async () => {
     ask: (question, signal) =>
       new Promise((answer) => void questions.push({ question, signal, answer })),
     notify: (text) => void told.push(text),
-    onFrame(listener) {
-      frame = listener;
-      return () => {
-        frame = null;
-      };
-    },
   });
 });
 afterEach(() => {
@@ -125,17 +133,17 @@ async function until(done: () => boolean) {
 }
 /** Long enough for anything on its way to have come. */
 const quiet = () => Bun.sleep(40);
-const pixels = (fill: number): CastPixels => ({
+const pixels = (fill: number): PicturePatch => ({
   width: 8,
   height: 4,
+  parts: [{ x: 0, y: 0, width: 8, height: 4 }],
   data: new Uint8Array(8 * 4 * 4).fill(fill),
 });
 /** The desktop draws, for the picture asked for. */
 const draw = (fill = 1) => {
   const still = stills.shift();
   if (!still) throw new Error("No picture was asked for");
-  const area = still.source.kind === "area" ? still.source.area() : null;
-  still.done(area && pixels(fill));
+  still.done(still.area() && pixels(fill));
 };
 
 test("messages come whole, however the line cuts them, and one too long ends it", () => {
@@ -193,19 +201,16 @@ test("a visitor's picture and keys go over the line", async () => {
   ]);
 });
 
-test("two who look at once get one picture, and are told once that it changed", async () => {
+test("two who look at once get one picture, and hear that it changed", async () => {
   const line = await sees();
   let changes = 0;
   line.capture.onChanged(() => void changes++);
   await until(() => frame !== null);
   frame?.();
-  frame?.();
   await quiet();
   expect(changes).toBe(1);
   const both = Promise.all([line.capture.snapshot(), line.capture.snapshot()]);
   await until(() => stills.length === 1);
-  // The frame drawn for the picture is no change.
-  frame?.();
   draw();
   expect((await both).map((each) => each?.width)).toEqual([8, 8]);
   await quiet();
@@ -214,6 +219,32 @@ test("two who look at once get one picture, and are told once that it changed", 
   await until(() => changes === 2);
   line.visitors([]);
   await until(() => frame === null);
+});
+
+test("only what changed is sent, and the picture is whole at the other end", () => {
+  const held = createHeldPicture();
+  const picture = (parts: [number, number, number, number][], fill: number) =>
+    held.take(
+      { width: 4, height: 2, parts },
+      new Uint8Array(parts.reduce((sum, [, , w, h]) => sum + w * h * 4, 0)).fill(fill),
+    );
+  const first = picture([[0, 0, 4, 2]], 1);
+  const second = picture([[1, 0, 2, 1]], 2);
+  const third = picture([[3, 1, 1, 1]], 3);
+  const reds = (of: typeof first) => Array.from(of.pixels.data.filter((_, at) => at % 4 === 0));
+  expect(reds(third)).toEqual([1, 2, 2, 1, 1, 1, 1, 3]);
+  // One that was taken stays as it was.
+  expect([reds(first), reds(second)]).toEqual([
+    [1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 2, 2, 1, 1, 1, 1, 1],
+  ]);
+  expect(third.changedSince(first.revision)).toEqual([
+    { x: 1, y: 0, width: 2, height: 1 },
+    { x: 3, y: 1, width: 1, height: 1 },
+  ]);
+  expect([third.changedSince(third.revision), third.changedSince(0)]).toEqual([[], null]);
+  expect(() => picture([[3, 1, 2, 1]], 4)).toThrow("do not fit");
+  expect(() => held.take({ width: 8, height: 2, parts: [] }, new Uint8Array())).toThrow("whole");
 });
 
 test("a caller that is not known gets nothing, and one that speaks first is gone", async () => {

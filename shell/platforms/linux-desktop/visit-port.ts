@@ -16,9 +16,13 @@ import {
   type VisitQuestion,
   type Visitor,
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
-import { parseRemoteInput } from "../../../sdk/net/remote-desktop/internal/protocol.ts";
+import {
+  MAX_DISPLAY_WIDTH,
+  MAX_PIXELS,
+  parseRemoteInput,
+} from "../../../sdk/net/remote-desktop/internal/protocol.ts";
 import type { RemoteInput } from "./remote-input.ts";
-import type { ScreenPixels } from "./screen-pixels.ts";
+import type { PictureTrack, ScreenPixels } from "./screen-pixels.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
 import { createVisitors, type Visitors } from "./visitors.ts";
 
@@ -28,6 +32,9 @@ const MOST_UNKNOWN = 8;
 /** Whoever did something here so short a time ago answers a question
  *  themselves. */
 const HERE_MS = 10_000;
+
+/** The largest picture the protocol between the computers takes. */
+const LIMITS = { side: MAX_DISPLAY_WIDTH, pixels: MAX_PIXELS };
 
 const text = (value: unknown, most: number): string =>
   typeof value === "string" ? value.slice(0, most) : "";
@@ -68,15 +75,13 @@ export async function openVisitPort(options: {
     "visiting" | "onChange" | "keepPrivate" | "waitsFor" | "cancel"
   >;
   readonly remote: Pick<RemoteInput, "input" | "start" | "stop" | "active" | "sinceHere">;
-  readonly pixels: Pick<ScreenPixels, "still">;
+  readonly pixels: Pick<ScreenPixels, "track">;
   readonly tray: Parameters<typeof createVisitors>[0]["tray"];
   /** Asks the user something a visitor wants. */
   readonly ask: Parameters<typeof createVisitors>[0]["show"];
   notify(text: string): void;
   /** The part of the desktop a visitor sees. */
   area(): DesktopRect;
-  /** Hears each frame the desktop draws. */
-  onFrame(listener: () => void): () => void;
 }): Promise<VisitPort> {
   const { path, gate, remote, pixels } = options;
   const unknown = new Map<
@@ -84,9 +89,7 @@ export async function openVisitPort(options: {
     { readonly socket: Socket; readonly limit: ReturnType<typeof setTimeout> }
   >();
   let line: Socket | null = null;
-  let unwatch: (() => void) | null = null;
-  /** It was told that something changed since its last picture. */
-  let told = false;
+  let track: PictureTrack | null = null;
   let asked = false;
   let reading = false;
   /** Who has control, and whom it was taken from here: that one has it again
@@ -144,8 +147,8 @@ export async function openVisitPort(options: {
   /** Nobody visits any more. */
   const end = () => {
     visitors.clear();
-    unwatch?.();
-    unwatch = null;
+    track?.stop();
+    track = null;
     asked = false;
     controller = "";
     takenFrom = "";
@@ -160,36 +163,32 @@ export async function openVisitPort(options: {
   };
 
   async function picture() {
-    if (reading) return;
+    const mine = track;
+    if (reading || !mine) return;
     // Asked for while a password is: it waits for the answer to that. Nor does
     // anyone see the desktop whom the tray does not name.
     if (gate.visiting() !== "yes" || !visitors.any()) return;
     asked = false;
     reading = true;
-    told = false;
     const to = line;
     const area = options.area();
-    const taken = await pixels
-      .still(
-        // Asked again as the frame is read: the lock may be on it by then.
-        {
-          kind: "area",
-          area: () => (gate.visiting() === "yes" && visitors.any() ? area : null),
-        },
-        { pointer: false },
-      )
+    const taken = await mine
+      // Asked again as the frame is read: the lock may be on it by then.
+      .next(() => (gate.visiting() === "yes" && visitors.any() ? area : null))
       .catch((error: unknown) => {
         console.warn("[linux-desktop] no picture for a visitor:", String(error));
         return null;
       });
     reading = false;
-    if (to === line) {
+    // What a new one keeps begins with a whole picture.
+    if (to === line && mine === track) {
       if (taken)
         say(
           {
             type: "picture",
             width: taken.width,
             height: taken.height,
+            parts: taken.parts.map(({ x, y, width, height }) => [x, y, width, height]),
             // A scale may leave part of a pixel; what is said is whole ones.
             logicalWidth: Math.round(area.width),
             logicalHeight: Math.round(area.height),
@@ -198,22 +197,18 @@ export async function openVisitPort(options: {
         );
       else if (gate.visiting() === "yes" && visitors.any()) say({ type: "no-picture" });
       else asked = true;
-    }
+    } else if (to === line) asked = true;
     if (asked) void picture();
   }
 
   const watch = (on: boolean) => {
-    if (on === (unwatch !== null)) return;
-    unwatch?.();
-    unwatch = null;
-    told = false;
-    if (!on) return;
-    unwatch = options.onFrame(() => {
-      // The frame drawn for its own picture is none.
-      if (told || reading) return;
-      told = true;
-      say({ type: "changed" });
-    });
+    if (on === (track !== null)) return;
+    track?.stop();
+    track = on
+      ? pixels.track(LIMITS, () => {
+          say({ type: "changed" });
+        })
+      : null;
   };
 
   function hear(message: unknown) {

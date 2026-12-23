@@ -1050,7 +1050,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 notify(text, { title: "Remote Desktop" });
               },
               area: primaryScreen,
-              onFrame: (listener) => surface.onFrame(listener),
             });
             if (end.signal.aborted) {
               port.dispose();

@@ -22,6 +22,7 @@ import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
 import { turnMeterOf } from "./turn-meter.ts";
+import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import type { SkiaWorkerSurfaces } from "../../../sdk/platform/renderer/skia-renderer.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
@@ -129,9 +130,10 @@ export interface LinuxSurfaceHost {
   isLit(): boolean;
   /** Resolves when what is drawn now is on the screens, or cannot be. */
   shown(): Promise<void>;
-  /** Hears each frame once it is drawn, with its picture; the picture is only
-   *  there until the listener returns. */
-  onFrame(listener: (picture: Surface) => void): () => void;
+  /** Hears each frame once it is drawn, with its picture and what it changed
+   *  of the last one's, in the picture's pixels; the picture is only there
+   *  until the listener returns. */
+  onFrame(listener: (picture: Surface, changed: OutputDamage) => void): () => void;
   /** Draws a frame now, though nothing changed. */
   drawFrame(): void;
   /** The pointer: where it is and what it looks like (null: hidden). */
@@ -216,7 +218,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     },
     skiaCursorDecoder(native.kit),
   );
-  const frameListeners = new Set<(picture: Surface) => void>();
+  const frameListeners = new Set<(picture: Surface, changed: OutputDamage) => void>();
   const artwork = await loadNativeCursorArtwork(
     native.kit,
     async (file) =>
@@ -274,8 +276,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         },
       },
     },
-    postDraw({ frame }) {
-      for (const listener of Array.from(frameListeners)) listener(frame.surface);
+    postDraw({ frame, changed }) {
+      for (const listener of Array.from(frameListeners)) listener(frame.surface, changed);
     },
     presentation: {
       geometry: status.geometry,

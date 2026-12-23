@@ -163,6 +163,8 @@ interface HostedSession {
   pixelWidth: number;
   pixelHeight: number;
   lastPng: Uint8Array | null;
+  /** The number of the picture the tile encoder has; 0 for none. */
+  encodedRevision: number;
   keyframeRequired: boolean;
   readonly tileEncoder: DesktopTileEncoder;
   lastResyncAt: number;
@@ -814,7 +816,11 @@ async function sendFrame(current: HostedSession): Promise<void> {
     if (bitmap) tiles = await current.tileEncoder.encodeBitmap(bitmap, current.deflateTiles);
     else {
       if (!pixels) throw new Error("Desktop frame has no pixel source");
-      tiles = await current.tileEncoder.encode(pixels, current.deflateTiles);
+      const parts = current.encodedRevision
+        ? (image.changedSince?.(current.encodedRevision) ?? null)
+        : null;
+      current.encodedRevision = image.revision ?? 0;
+      tiles = await current.tileEncoder.encode(pixels, current.deflateTiles, parts);
     }
     const comparedAt = performance.now();
     if (bitmap) {
@@ -1139,6 +1145,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       pixelWidth: 0,
       pixelHeight: 0,
       lastPng: null,
+      encodedRevision: 0,
       keyframeRequired: true,
       tileEncoder: new DesktopTileEncoder(),
       lastResyncAt: 0,

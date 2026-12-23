@@ -31,7 +31,11 @@ const code = ["apps", "sdk", "shell"]
 /** Each match of `pattern` in the sources, as "file: first group". */
 const found = (pattern: RegExp) =>
   code
-    .flatMap(({ file, text }) => [...text.matchAll(pattern)].map((m) => `${file}: ${m[1] ?? ""}`))
+    .flatMap(({ file, text }) =>
+      [...text.matchAll(pattern)].map(
+        (m) => `${file}: ${(m[1] ?? "").replace(/\s+/g, " ").replace(/^ |,? $/g, "")}`,
+      ),
+    )
     .sort();
 
 test("the table", () => {
@@ -82,7 +86,7 @@ test("every listener names its service", () => {
 
 test("every connection this computer opens says for whom", () => {
   expect(found(/\bhost(?:Udp)?Connect\((?!\s*host: )([^;]*?)\)/g)).toEqual([
-    'apps/berrrywine/wine-worker-shell.ts: m.host, m.port, "emulated"',
+    'apps/berrrywine/wine-worker-shell.ts: host, port, "emulated"',
     'sdk/lib/gecko/controller.ts: host, port, "browser", scopeIndex',
     'sdk/lib/gecko/transport.ts: host, port, "browser"',
     "sdk/net/socket.ts: host, port, openerFor(options.program",

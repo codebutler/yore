@@ -14,6 +14,10 @@ When a script first tries to control an app — launching it, quitting it, or se
 
 The first time you run a script or a Wrench app that was not written on this computer — a neighbor's, a download, one from an archive or a disc — you're asked whether it may run, with its name and where it is. No button is chosen for you, and closing the question (Esc) means not now: nothing runs and nothing is remembered. The answer is kept for that exact program: moving or renaming it changes nothing, and a changed copy is asked about again. Saved answers are listed under **Programs Acting as You**; **Ask** forgets one. **Run** in Scribe and **Start** in Wrench are not asked about: you have the program in front of you. Nor is an app you made here with **Make App**.
 
+## Windows and Mac programs
+
+A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.
+
 ## Profile Transfer
 
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.

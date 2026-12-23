@@ -224,7 +224,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         "What programs may do as you: sign, send mail, post to Nostr, chat, " +
           "share sessions. Each asks the first time; “Ask” makes it ask again. " +
           "A program with no file yet asks every run. A script or app not written " +
-          "on this computer asks before it first runs.",
+          "on this computer asks before it first runs, and so does a Windows or " +
+          "classic Mac program that did not come with Yore.",
       ).padX(10),
     )
     .child(programRows);

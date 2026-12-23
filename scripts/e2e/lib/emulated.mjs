@@ -1,7 +1,9 @@
+/** @import { Page } from "playwright" */
+
 /** Starts a Windows or Mac program that did not come with Yore: `start` waits
  *  for the question before it runs, and this answers it.
  *  @template T
- *  @param {import("playwright").Page} page
+ *  @param {Page} page
  *  @param {() => Promise<T>} start
  *  @param {"Run" | "Run with My Files"} [answer]
  *  @returns {Promise<T>} */

@@ -18,7 +18,7 @@ The first time you run a script or a Wrench app that was not written on this com
 
 A program that uses `Http` or `Socket` can send what it reads to another computer. For a script or app from elsewhere the question before its first run says "It can also use the network", and the answer is good for both. If a program gets there in another way, you're asked when it first tries. The answer is a row of its own in the list: with **Never** the program goes on, and its call fails with an error it can handle; only you can take a **Never** back, here. What you wrote on this computer, what comes with Yore, and Yore's own files are not asked about.
 
-This answer is only about `Http` and `Socket`. A program that shows a picture, a film or a page from the web still loads it from its address, also after **Never**, so for a program you do not trust choose **Never** at the question before its first run.
+This answer is only about `Http` and `Socket`. A program that shows a picture, a film or a page from the web still loads it from its address, and one that joins a YoreNet room still talks to whoever is in it, also after **Never**, so for a program you do not trust choose **Never** at the question before its first run.
 
 ## Windows and Mac programs
 

@@ -231,6 +231,17 @@ test("a listener that is not for neighbors refuses one by itself", async () => {
   gate = false;
   expect(new Set(await askClosedPorts(MY_NODE))).toEqual(new Set([""]));
   expect(programHeard).toEqual([]);
+
+  // It ends the connection too, though the neighbor sends nothing.
+  const conn = await neighbor.tcp.connect({ host: MY_NODE, port: 17001 });
+  const ended = conn.readable
+    .getReader()
+    .read()
+    .then(
+      ({ done }) => done,
+      () => true,
+    );
+  expect(await Promise.race([ended, sleep(500).then(() => "still open")])).toBe(true);
 });
 
 test("a neighbor's datagram reaches no service", async () => {
@@ -273,6 +284,7 @@ test("a neighbor reads the published site, and only that", async () => {
       ["POST", "local.yore.internal", "/Home/Site/book.md", forged, "name=me"],
       ["GET", "local.yore.internal", "/.yore/open/mail%3Acompose", forged, ""],
       ["GET", MY_SITE, "/.yore/open/mail%3Acompose", "", ""],
+      ["GET", "yore.internal", "/.yore/ca.pem", "", ""],
       ["GET", MY_SITE, "/.yore/open/yore%3A%2F%2Fthird%2F", "", ""],
       ["POST", MY_SITE, "/book", "", "name=me"],
       ["GET", "third", "/", "", ""],

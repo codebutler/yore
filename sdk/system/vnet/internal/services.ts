@@ -32,6 +32,11 @@ export interface TcpConn {
   readonly remote?: { address: string; port: number };
 }
 
+/** What the stack's listener yields: closing it ends the connection at once. */
+interface AcceptedConn extends TcpConn {
+  close(): Promise<void>;
+}
+
 interface ServiceEntry {
   port: number;
   label: string;
@@ -88,7 +93,7 @@ interface UdpServiceEntry {
  */
 interface ServiceStack {
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConn>>;
+    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<AcceptedConn>>;
   };
   udp: {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
@@ -263,8 +268,7 @@ async function startListener(stack: ServiceStack, entry: ServiceEntry, gen: numb
         if (current !== entry) continue;
         if (current.listenEpoch !== epoch) continue;
         if (!current.neighbors && !fromOwnSide(conn)) {
-          conn.readable.cancel().catch(() => {});
-          conn.writable.abort().catch(() => {});
+          conn.close().catch(() => {});
           continue;
         }
         try {

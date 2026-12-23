@@ -8,6 +8,8 @@ import { serveDesktop, trackTokens } from "./desktop-service.ts";
 async function desktop(focused: number) {
   let served: readonly DBusInterface[] = [];
   const raised: number[] = [];
+  let runs = 0;
+  const said: unknown[] = [];
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
       Promise.resolve([Number(String(body?.[0]).slice(3))]),
@@ -15,6 +17,8 @@ async function desktop(focused: number) {
       served = interfaces;
       return () => {};
     },
+    emit: (_path: string, _interface: string, member: string, answer: { body: unknown }) =>
+      void said.push([member, answer.body]),
     own: () => Promise.resolve(true),
     disown: () => {},
   } as unknown as DBusConnection;
@@ -28,15 +32,20 @@ async function desktop(focused: number) {
       focusedPid: () => focused,
       raise: (pid) => void raised.push(pid),
       programs: () => ["text", "firefox", "text"],
+      run: () => void runs++,
+      group(_pid, _title, _place, covered) {
+        covered("bottom");
+        covered(null);
+      },
     },
     { lock: () => {}, playSaver: () => false },
     () => void restarts++,
   );
-  const call = (member: string, pid: number, ...args: string[]) =>
+  const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised };
+  return { call, raised, said, runs: () => runs };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -50,6 +59,14 @@ test("only the program the user is in may pass the focus on, and once", async ()
   expect(it.raised).toEqual([9]);
 });
 
+test("only the program the user is in passes its Run key on", async () => {
+  const it = await desktop(7);
+  await it.call("Run", 8);
+  expect(it.runs()).toBe(0);
+  await it.call("Run", 7);
+  expect(it.runs()).toBe(1);
+});
+
 test("the desktop's own program is nobody's to speak for", async () => {
   const it = await desktop(0);
   expect(await it.call("ActivationToken", 0)).toEqual([""]);
@@ -58,4 +75,13 @@ test("the desktop's own program is nobody's to speak for", async () => {
 test("the programs with a window are each named once", async () => {
   const it = await desktop(0);
   expect(await it.call("Programs", 5)).toEqual([["text", "firefox"]]);
+});
+
+test("a program hears which edge of its grouped window another draws", async () => {
+  const it = await desktop(0);
+  await it.call("GroupWindow", 5, "List", "List", "amp", false, "Amp", "bottom", "start", false);
+  expect(it.said).toEqual([
+    ["EdgeCovered", [5, "List", "bottom"]],
+    ["EdgeCovered", [5, "List", ""]],
+  ]);
 });

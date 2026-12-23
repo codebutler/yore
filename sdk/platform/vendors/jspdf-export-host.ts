@@ -1,19 +1,19 @@
-import type { PdfExportHost } from "../pdf-export.ts";
+import type { PdfExportHost, PdfImageSource } from "../pdf-export.ts";
 
 /** Preserve the existing browser/Bun exporter and its lazy vendor loading. */
-export const jsPdfExportHost: PdfExportHost = {
-  async text(text) {
+export const jsPdfExportHost = {
+  async text(text: string) {
     return (await import("./pdf-export.ts")).pdfFromText(text);
   },
-  async sheet(sheet, opts) {
+  async sheet(sheet: unknown, opts?: unknown) {
     const mod = await import("./pdf-export.ts");
     return mod.pdfFromSheet(
       sheet as Parameters<typeof mod.pdfFromSheet>[0],
       opts as Parameters<typeof mod.pdfFromSheet>[1],
     );
   },
-  async imageSources(sources) {
+  async imageSources(sources: readonly PdfImageSource[]) {
     const mod = await import("./pdf-export.ts");
     return mod.pdfFromImageSources(sources.map((s) => ({ ...s })));
   },
-};
+} satisfies PdfExportHost;

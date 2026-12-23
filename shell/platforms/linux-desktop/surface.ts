@@ -149,6 +149,8 @@ export interface LinuxSurfaceOptions {
     display: NativeSkiaWindow,
   ): SkiaWorkerSurfaces & { dispose(): void };
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
+  /** Ends each turn, after the frame it drew if it drew one. */
+  turned?(): void;
 }
 
 /** `YORE_FRAME_DEBUG=1`: each second something was shown, how many frames and
@@ -565,6 +567,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       }
       // Answers written this turn go out before the loop sleeps.
       running.pump();
+      options.turned?.();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
       busy ||= nextDueMs === 0 || (unshown && !status.hidden);

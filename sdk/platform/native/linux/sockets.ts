@@ -2,11 +2,10 @@
 // listens is reached from this computer only: a script that opens a port must
 // not put it on the network it happens to be on.
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
-import { lookup } from "node:dns/promises";
 import { connect as connectTcp, createServer, isIPv6, type Socket } from "node:net";
 import type { HostSocket, LocalReach, SocketHost } from "../../sockets.ts";
-import { guardedFetch } from "./guarded-fetch.ts";
-import { isInternetAddress } from "./internet-address.ts";
+import { addressesOf, guardedFetch } from "../guarded-fetch.ts";
+import { isInternetAddress } from "../internet-address.ts";
 
 const LOOPBACK = "127.0.0.1";
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -49,9 +48,6 @@ function tcp(socket: Socket): HostSocket {
   });
   return held;
 }
-
-const addressesOf = async (host: string) =>
-  (await lookup(host, { all: true })).map((each) => each.address);
 
 /** The addresses of `host`, once `mayReachLocal` has agreed to them. Who
  *  connects uses these and never the name again: it could answer with

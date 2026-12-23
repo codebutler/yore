@@ -111,6 +111,9 @@ interface FilerViewOptions {
   onUp: () => unknown;
   /** Which of back, forward and up the current tab can do right now. */
   navState: ReadSignal<{ back: boolean; forward: boolean; up: boolean }>;
+  /** Whether one file is selected whose name may be changed, and its edit. */
+  canRename: ReadSignal<boolean>;
+  onRename: () => void;
   /** A match was picked in the Find panel: show it in its folder. */
   onFindReveal: (path: string) => void;
   /** A match was double-clicked: open it. */
@@ -207,6 +210,14 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
       .shortcut("mod+arrowup")
       .bindEnabled(computed(() => nav.get().up))
       .onRun(() => opts.onUp()),
+  );
+  // With nothing to rename the key is the desktop's: Run.
+  window.addCommand(
+    new Command("filer.rename", "Rename")
+      .group("Edit")
+      .shortcut("f2")
+      .bindEnabled(opts.canRename)
+      .onRun(opts.onRename),
   );
   const findCommand = new Command("filer.find", "Find…")
     .icon("search")

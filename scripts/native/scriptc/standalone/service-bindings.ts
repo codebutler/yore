@@ -30,6 +30,8 @@
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
 // |                                 |   only)                               |
+// | bindPdfExportHost (jsPDF)       | pdf-export (text and pictures; Bun    |
+// |                                 |   builds only)                        |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | bindEditorWorkerFactories       | editor-workers (its run directions    |
@@ -121,12 +123,13 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/sound.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/sound.ts` },
   // The modules that make links: the Link widget, a styled run's
-  // `link(href)` and Markdown's links. The opener itself is read by the
+  // `link(href)`, Markdown's links and a web page's. The opener itself is read by the
   // presenting host's link service, not imported by the app.
   { service: "sdk/platform/link-opener.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/internal/widgets/link.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/styled-text.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/gui/internal/markdown-runs.ts", binding: `${SERVICES}/link-opener.ts` },
+  { service: "sdk/gui/internal/widgets/web-view.ts", binding: `${SERVICES}/link-opener.ts` },
   { service: "sdk/platform/clipboard.ts", binding: `${SERVICES}/clipboard.ts` },
   // The toolkit's file-drop targets read the externalFiles host service.
   { service: "sdk/gui/internal/drag-drop.ts", binding: `${SERVICES}/external-files.ts` },
@@ -185,6 +188,23 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // app that reaches the seam needs the workers binding too.
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
   { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
+  // Export to PDF.
+  {
+    service: "sdk/platform/pdf-export.ts",
+    binding: `${SERVICES}/pdf-export.ts`,
+    bunOnly: true,
+  },
+  // Files' icons show their content, drawn by the native library in a worker.
+  { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/platform/thumbnails.ts", binding: `${SERVICES}/thumbnails.ts`, bunOnly: true },
+  // So do those in the picker the Linux root gives every dialog.
+  ...["workers", "pdf", "thumbnails"].map(
+    (name): ServiceBinding => ({
+      service: "sdk/system/dialog/internal/file-picker.ts",
+      binding: `${SERVICES}/${name}.ts`,
+      linuxOnly: true,
+    }),
+  ),
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

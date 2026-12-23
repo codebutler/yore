@@ -46,10 +46,13 @@ import {
 } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
 import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import { createNativeThumbnails } from "../../../sdk/platform/native/thumbnails.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativeWorkerHost } from "../../../sdk/platform/native/worker-host.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { bindPdfEngine } from "../../../sdk/platform/pdf.ts";
+import { createPdfiumEngine } from "../../../sdk/platform/pdfium/engine.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
@@ -61,6 +64,7 @@ import { bindSessionHost, type SessionAction } from "../../../sdk/platform/sessi
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
 import { engineWasmHost } from "../../../sdk/platform/engine-wasm.ts";
+import { bindThumbnailEngine } from "../../../sdk/platform/thumbnails.ts";
 import { bindWasmHost } from "../../../sdk/platform/wasm.ts";
 import { bindWorkerHost } from "../../../sdk/platform/worker-host.ts";
 import {
@@ -84,6 +88,7 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openRunDialog } from "../../../shell/run-dialog.ts";
 import { runStartupItems } from "../../../shell/startup.ts";
 import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
 import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
@@ -128,7 +133,7 @@ import { confirmDialog } from "../../../sdk/system/dialog.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { observeInput } from "../../../shell/platforms/linux-desktop/observed-input.ts";
+import { observeInput } from "../../../shell/platforms/observed-input.ts";
 import { createVisual } from "../../../shell/platforms/linux-desktop/visuals.ts";
 import { bindInputObservers, type RawInputSample } from "../../../sdk/platform/input.ts";
 import type { Taken } from "../../../shell/platforms/linux-programs/wallpaper/feed.ts";
@@ -348,6 +353,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindPixelEncodingHost(createNativePixelEncoding(native.kit)));
     push(bindImageScalingHost(createNativeImageScaling(native.kit)));
     push(bindCanvasImageHost(createNativeCanvasImageHost(native.kit)));
+    // The desktop folder's icons show their files' content.
+    const thumbnails = createNativeThumbnails(options.library);
+    push(() => thumbnails.dispose());
+    push(bindThumbnailEngine(thumbnails.engine));
+    const pdf = createPdfiumEngine();
+    push(() => pdf.dispose());
+    push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
     let surfaces: ClientSurfaces | null = null;
@@ -378,6 +390,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
+      turned() {
+        options.display?.showPointer();
+      },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
         // It draws clients with the window's GL context, so it starts once
@@ -845,11 +860,14 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               activationToken: () => tokens.make(),
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
-              group: (pid, title, place) => {
-                made.group(pid, title, place);
+              group: (pid, title, place, covered) => {
+                made.group(pid, title, place, covered);
               },
               raise: (pid) => {
                 made.raise(pid);
+              },
+              run: () => {
+                surface.environment.retirement.own(openRunDialog());
               },
             },
             lock,

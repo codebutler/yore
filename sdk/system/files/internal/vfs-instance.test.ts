@@ -567,7 +567,7 @@ test("public exports use the explicitly bound original browser instance", async 
     }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
     expect(browser.listMounts()).toEqual([
       { path: "/Home", backend: "userFS", writable: "yes" },
-      { path: "/Neighbors", backend: "netFS", writable: "partial" },
+      { path: "/Neighbors", backend: "neighbors", writable: "partial" },
     ]);
     const events: unknown[] = [];
     const unsubscribe = browser.watch("/Home", (event) => events.push(event));

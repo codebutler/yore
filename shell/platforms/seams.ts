@@ -341,9 +341,9 @@ export const SEAMS = [
     module: "sdk/platform/display.ts",
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [
       BROWSER_SKIA_UI,
@@ -970,19 +970,20 @@ export const SEAMS = [
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP, IOS_DESKTOP],
+    adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindPdfExportHost",
     module: "sdk/platform/pdf-export.ts",
+    // A packaged app exports text and pictures (macos-app/services/pdf-export.ts,
+    // chosen by the build), not a sheet.
     owner: {
       yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindPeerConnectionProvider",
@@ -1082,14 +1083,16 @@ export const SEAMS = [
   {
     seam: "bindThumbnailEngine",
     module: "sdk/platform/thumbnails.ts",
+    // A packaged app whose code shows files' icons gets the native library's
+    // (macos-app/services/thumbnails.ts, chosen by the build). The Bun desktops
+    // for macOS and iOS bind none: icons there keep their glyphs.
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
-    adapters: ["shell/bootstrap-thumbnails.ts"],
-    unbound: PROBED,
+    adapters: ["shell/bootstrap-thumbnails.ts", LINUX_DESKTOP],
   },
   {
     seam: "bindWasmHost",

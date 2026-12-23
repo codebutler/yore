@@ -4,13 +4,6 @@
 // picker, and a compositor that moves, resizes and places the windows from
 // the frame's hit regions. Yore draws the frame itself, as on every platform.
 import { desktopLinkText } from "../../../sdk/platform/native/linux/desktop-entry.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import {
-  listSemanticWindows,
-  TOPIC_WINDOWS_CHANGED,
-} from "../../../sdk/system/windows/internal/index.ts";
-import { windowGroupPlace } from "../../../sdk/system/windows/cluster.ts";
 import { linuxProcessHost } from "../../../sdk/platform/native/linux/processes.ts";
 import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
 import { openLinuxVolume } from "../../../sdk/platform/native/linux/volume.ts";
@@ -84,7 +77,9 @@ import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
 import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
+import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
+import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
@@ -233,37 +228,6 @@ function otherPrograms(
   };
 }
 
-/** Tells the desktop of the windows that belong together: a program here
- *  cannot place its own. */
-function groupWindows(bus: () => Promise<DBusConnection>): () => void {
-  const told = new WeakSet<Window>();
-  return busOn(TOPIC_WINDOWS_CHANGED, () => {
-    for (const win of listSemanticWindows()) {
-      if (told.has(win)) continue;
-      const place = windowGroupPlace(win);
-      if (!place) continue;
-      told.add(win);
-      const { name, group, lead, dockTo, side, align, fitHeight, fitWidth } = place;
-      bus()
-        .then((made) =>
-          askDesktop(made, "GroupWindow", "sssbsssbb", [
-            win.label(),
-            name,
-            group,
-            lead,
-            dockTo ?? "",
-            side,
-            align,
-            fitHeight,
-            fitWidth,
-          ]),
-        )
-        // On another desktop its windows lie where that puts them.
-        .catch(() => {});
-    }
-  });
-}
-
 /** What a Linux app has that no other standalone app does. */
 export function bindLinuxAppSeams(options: {
   /** The folder of the records services keep, which every app shares. */
@@ -361,6 +325,18 @@ export function bindLinuxAppSeams(options: {
   };
 }
 
+/** The Run key, where nothing in this program had a use for it. */
+async function askToRun(): Promise<void> {
+  try {
+    const bus = await connectDBus(sessionBusAddress());
+    await askDesktop(bus, "Run").finally(() => {
+      bus.close();
+    });
+  } catch {
+    // Another desktop has keys of its own.
+  }
+}
+
 export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
@@ -439,10 +415,17 @@ export function linuxAppRoot(
       },
       ...(attach ? { attach } : {}),
       opensByItself: () => !told,
-      started: () => {
+      started: async () => {
         // A session that starts again is the user's: it opens as usual.
         told = false;
-        return running ? answerScripts(running) : () => {};
+        const unhear = onRunKey(() => {
+          void askToRun();
+        });
+        const unanswer = running ? await answerScripts(running) : null;
+        return () => {
+          unhear();
+          unanswer?.();
+        };
       },
     },
   };

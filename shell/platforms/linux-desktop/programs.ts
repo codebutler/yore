@@ -38,6 +38,7 @@ import {
 import type { AppManifest } from "../../../sdk/system/apps/internal/app-registry-types.ts";
 import type { FileKind } from "../../../sdk/platform/file-openers.ts";
 import { programName } from "../../../sdk/platform/native/linux/made-apps.ts";
+import { isNear } from "../../../sdk/platform/native/linux/near-files.ts";
 import { askFileAction } from "../../../sdk/system/scripting/internal/app-requests.ts";
 import type { ClientIdentity } from "./clients.ts";
 import { declaredBy } from "./declared.ts";
@@ -128,6 +129,7 @@ export function launcherAt(
 ) {
   if (!path.endsWith(".desktop")) return null;
   try {
+    if (!isNear(path)) return null;
     const real = realpathSync(path);
     const installed = dataFolders
       .map((folder) => join(folder, "applications"))
@@ -235,7 +237,8 @@ function systemdRelease(program: string): Promise<number> {
 }
 
 export function findExecutable(name: string, path: string): string | null {
-  if (name.includes("/")) return existsSync(name) ? name : null;
+  // Whether one that is far is there shows when it starts.
+  if (name.includes("/")) return !isNear(name) || existsSync(name) ? name : null;
   for (const folder of path.split(":")) {
     const candidate = join(folder || ".", name);
     if (existsSync(candidate)) return candidate;
@@ -407,9 +410,18 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
       );
       program = systemdRun;
     }
+    // The desktop waits until the new process has gone to its folder and
+    // become the program: where that may take for ever, both are `env`'s to do.
+    let folder = homedir();
+    const isFolderNear = !entry.path || isNear(entry.path);
+    if (entry.path && isFolderNear && existsSync(entry.path)) folder = entry.path;
+    if (!isFolderNear || !isNear(program)) {
+      args = [...(isFolderNear ? [] : [`--chdir=${entry.path}`]), program, ...args];
+      program = "/usr/bin/env";
+    }
     return new Promise((resolve, reject) => {
       const child = spawn(program, args, {
-        cwd: entry.path && existsSync(entry.path) ? entry.path : homedir(),
+        cwd: folder,
         detached: true,
         // What it prints goes where the session's own does (the journal).
         stdio: [piped ? "pipe" : "ignore", "inherit", "inherit"],

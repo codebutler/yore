@@ -5,7 +5,7 @@
 // hammering the network; page GETs are never cached — each navigation is a
 // real request, so the host's hit counter ticks once per genuine view.
 
-import { getActions, findPeerByPubkey, type NetWebActions } from "./lobby.ts";
+import { getActions, findPeerByPubkey, isHosting, type NetWebActions } from "./lobby.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
@@ -178,6 +178,19 @@ async function resolvePeerChannel(
   return null;
 }
 
+/** The error of a page that did not come. A site's owner reads why its page
+ *  could not be made; what another says about that is not asked for. */
+function pageError(what: string, pubkey: string, resp: WebResp & { ok: false }): YoreError {
+  if (resp.error !== "ERENDER") return new YoreError(what, resp.error || "EIO");
+  const mine = pubkey === getIdentitySync()?.pubkey;
+  return new YoreError(
+    mine && resp.why
+      ? `The script in this page did not run. ${resp.why}.`
+      : "The computer that serves this page could not make it.",
+    resp.error,
+  );
+}
+
 async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   // Ensure rendezvous response dispatch is armed even if start() ran without lobby.
   if (!offRendezvousResp) {
@@ -189,10 +202,11 @@ async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
 
-  // Own-pubkey requests work via lobby SELF loopback when lobby is up, or
-  // direct in-process serveLocal when lobby is omitted.
+  // Own-pubkey requests work via lobby SELF loopback where the site is served,
+  // or direct in-process serveLocal where it is not (no lobby, or a program
+  // that only browses).
   const self = getIdentitySync();
-  if (self && pubkey === self.pubkey && !getActions()) {
+  if (self && pubkey === self.pubkey && !(getActions() && isHosting())) {
     return serveLocal(req);
   }
 
@@ -236,7 +250,7 @@ export async function get(
   query: Record<string, string> | null,
 ): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_GET, path, query: query || {} });
-  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to load ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }
 
@@ -249,12 +263,12 @@ export async function post(
   const fields = body || {};
   const auth = await signPost(pubkey, path, query, fields);
   const resp = await sendAndWait(pubkey, { kind: KIND_POST, path, body: fields, query, auth });
-  if (!resp.ok) throw new YoreError(`Unable to post to ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to post to ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }
 
 export async function head(pubkey: string, path: string): Promise<WebPageData> {
   const resp = await sendAndWait(pubkey, { kind: KIND_HEAD, path });
-  if (!resp.ok) throw new YoreError(`Unable to load ${path}`, resp.error || "EIO");
+  if (!resp.ok) throw pageError(`Unable to load ${path}`, pubkey, resp);
   return resp.data as WebPageData;
 }

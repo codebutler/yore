@@ -65,6 +65,7 @@ interface FileEntry {
   name: string;
   path: string;
   body?: unknown;
+  size?: number;
 }
 
 export function start() {
@@ -187,10 +188,12 @@ export async function handleRequestOn(
     kind: requestLogFields.kind ?? "?",
     path: payload.path || "",
     ok: resp.ok,
-    error: resp.error,
+    error: resp.ok ? undefined : resp.why ? `${resp.error}: ${resp.why}` : resp.error,
     ms: Math.round(performance.now() - t0),
   });
   try {
+    // Why a page failed is its owner's to know.
+    if (!resp.ok && typeof peerId === "string") delete resp.why;
     actions.sendResp({ ...resp, v: PROTOCOL_VERSION, reqId }, peerId);
   } catch (e) {
     console.warn("[net-web/host] resp send failed:", e);
@@ -309,13 +312,15 @@ async function servePage(
     const { hostname } = await getWebIdentity();
     return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: "", hostname } };
   }
+  if ((rec.size ?? 0) > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
   const body = await pageText(rec);
   let rendered: string;
   try {
     rendered = await renderPage(body, { path: rel, ...reqCtx });
   } catch (e) {
-    console.warn("[net-web/host] render failed:", e);
-    rendered = body;
+    // Never the page as it was written: its scripts are in it.
+    console.warn("[net-web/host] render failed:", rel, e);
+    return { ok: false, error: "ERENDER", why: e instanceof Error ? e.message : String(e) };
   }
   rendered = renderWebDocument(rendered, rel);
   if (new TextEncoder().encode(rendered).length > MAX_BYTES) {

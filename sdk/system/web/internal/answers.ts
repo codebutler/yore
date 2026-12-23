@@ -59,6 +59,7 @@ export async function answerPeerPage(
     const code =
       (err as { code?: string } | null | undefined)?.code ||
       (err instanceof Error ? err.message : String(err));
+    if (code === "ERENDER") return { status: 500, body: err instanceof Error ? err.message : code };
     return { status: code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503, body: code };
   }
 }

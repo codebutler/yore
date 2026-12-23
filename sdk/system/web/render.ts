@@ -230,8 +230,15 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
     startLines.push(1 + (body.slice(0, bodyStart).match(/\n/g) || []).length);
     last = BLOCK_RE.lastIndex;
   }
-  segments.push(body.slice(last));
-  if (codes.length === 0) return body;
+  const rest = body.slice(last);
+  // Its source would be on the page.
+  if (hasScript(rest)) {
+    const line = body.slice(0, last + rest.search(/<\?(=|wren\b)/)).split("\n").length;
+    const message = "a script without its ?>";
+    ctx.onError?.({ type: 0, line, message });
+    throw new Error(`Line ${String(line)}: ${message}`);
+  }
+  segments.push(rest);
 
   // A fresh, isolated VM for this one request, torn down when the page is
   // done. Define the runtime (Dec/Store/Req) and prime the request + store
@@ -242,7 +249,7 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
   if (!vmFactory) {
-    throw new Error("Web page Wren VM factory is not registered");
+    throw new Error("Page scripts do not run in this program");
   }
   const vm = await vmFactory({
     write: (t) => {

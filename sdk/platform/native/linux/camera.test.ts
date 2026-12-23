@@ -11,14 +11,13 @@ const PATH = "/org/freedesktop/portal/desktop";
 async function portal(
   bus: DBusConnection,
   said: number,
-  { present = true, elsewhere = false } = {},
+  { elsewhere = false } = {},
 ) {
   let asked = 0;
   await bus.own("org.freedesktop.portal.Desktop");
   bus.serve(PATH, [
     {
       name: "org.freedesktop.portal.Camera",
-      properties: { IsCameraPresent: { signature: "b", read: () => present } },
       methods: {
         AccessCamera: {
           in: "a{sv}",
@@ -63,14 +62,10 @@ test("an answer at another place, and one that came early, counts", async () => 
   await askForCamera(bus.connect());
 });
 
-test("a refusal and a missing camera are told apart", async () => {
+test("a refusal says that it is one", async () => {
   const refused = createMemoryBus();
   await portal(refused.connect(), 1);
   expect(await refusal(askForCamera(refused.connect()))).toMatchObject({ name: "NotAllowedError" });
-  const none = createMemoryBus();
-  const asked = await portal(none.connect(), 0, { present: false });
-  expect(await refusal(askForCamera(none.connect()))).toMatchObject({ name: "NotFoundError" });
-  expect(asked()).toBe(0);
 });
 
 test("where nothing asks the user, the camera is used as by any program", async () => {

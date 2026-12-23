@@ -97,8 +97,11 @@ pub extern "C" fn ys_camera_open(ideal_width: c_int, ideal_height: c_int) -> u32
             }
             return Err("NotFoundError: this computer has no camera".to_string());
         }
-        // The one that was there first: on Linux a screen that is shared is a
-        // camera to SDL, and such a one comes later.
+        #[cfg(target_os = "macos")]
+        let id = *ids;
+        // The one that was there first: a screen that is shared is a camera to
+        // SDL here, and such a one comes later.
+        #[cfg(not(target_os = "macos"))]
         let id = std::slice::from_raw_parts(ids, count as usize)
             .iter()
             .copied()

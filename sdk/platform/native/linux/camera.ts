@@ -5,7 +5,7 @@ import type { CameraHost } from "../../camera.ts";
 import { createNativeCameraHost } from "../camera.ts";
 import { nativeCameraError } from "../camera-permission.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
-import { number, readProperties, text } from "./dbus/objects.ts";
+import { number, text } from "./dbus/objects.ts";
 import { Variant } from "./dbus/wire.ts";
 
 const PORTAL = "org.freedesktop.portal.Desktop";
@@ -31,9 +31,6 @@ const isMissing = (error: unknown): boolean =>
  *  It takes as long as the user does. */
 export async function askForCamera(bus: PortalBus, token = `yore_${newToken()}`): Promise<void> {
   try {
-    const camera = await readProperties(bus, PORTAL, PATH, CAMERA);
-    if (camera["IsCameraPresent"] === false)
-      throw nativeCameraError("NotFoundError: this computer has no camera");
     await answered(bus, token);
   } catch (error) {
     if (!isMissing(error)) throw error;

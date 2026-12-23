@@ -6,7 +6,13 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 
 1. Create a synced folder (or pick an existing one under `/Home`).
 2. Copy the invite link (read-write or read-only) and send it to a friend — or click **Sync here** under **Your other devices** when signed into the same Yore/Nostr account on another desktop.
-3. While peers overlap online, changes copy automatically. Conflicted edits become `name (conflicted copy from …)` files so nothing is silently lost.
+3. While peers overlap online, changes copy automatically. When a file was changed on two computers at once, both versions stay: one keeps the name, the other becomes `Letter (from Laptop).txt`.
+
+## What Sync does not do by itself
+
+- **It does not take a missing folder for a deletion.** When the folder is empty, not there, or on a drive that is not plugged in, or when half of its files (and at least 20) are gone at once, Sync stops and tells nobody. The Sync icon says so; its window asks whether to get the files back or to delete them on the other computers too.
+- **It does not delete for good.** What was deleted on another computer goes into the Trash here, and a file that was changed here stays.
+- **It does not skip a file in silence.** Files that cannot be read, and files over 64 MB, are named in the Sync Status window.
 
 ## Features
 

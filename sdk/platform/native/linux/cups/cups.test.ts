@@ -359,6 +359,17 @@ test("where CUPS does not run printing can be switched on, and a PDF saved", asy
       return undefined;
     },
   });
+  // It is starting for a while.
+  let looks = 0;
+  daemon.serve("/unit", [
+    {
+      name: "org.freedesktop.systemd1.Unit",
+      methods: {},
+      properties: {
+        ActiveState: { signature: "s", read: () => (++looks > 2 ? "active" : "activating") },
+      },
+    },
+  ]);
   await daemon.own("org.freedesktop.systemd1");
   daemon.serve("/org/freedesktop/systemd1", [
     {
@@ -367,6 +378,7 @@ test("where CUPS does not run printing can be switched on, and a PDF saved", asy
         EnableUnitFiles: manager("EnableUnitFiles", "asbb"),
         Reload: manager("Reload", ""),
         StartUnit: manager("StartUnit", "ss"),
+        LoadUnit: { in: "s", out: "o", call: () => ["/unit"] },
       },
     },
   ]);
@@ -377,6 +389,7 @@ test("where CUPS does not run printing can be switched on, and a PDF saved", asy
     ["StartUnit", "cups.socket", "replace"],
     ["StartUnit", "avahi-daemon.service", "replace"],
   ]);
+  expect(looks).toBeGreaterThan(2);
   refusal = "org.freedesktop.DBus.Error.AccessDenied";
   expect(await host.switchOn().catch(String)).toContain("It stays off");
 });

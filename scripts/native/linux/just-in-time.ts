@@ -19,6 +19,7 @@ export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   wasm4: "each game is a WebAssembly file the user opens",
 
   amp: "an engine not measured compiled: projectM, its visualizer",
+  "berrrywine-classic": "an engine not measured compiled: an x86 and Windows interpreter",
   doom: "an engine not measured compiled, whose script is read from the disk",
   executor: "an engine not measured compiled: a 68k interpreter",
   flash: "an engine not measured compiled: Ruffle, whose script makes small functions",

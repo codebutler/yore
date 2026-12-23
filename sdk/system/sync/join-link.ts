@@ -6,6 +6,7 @@
 import { confirmDialog } from "../dialog.ts";
 import { folder, stat } from "../files.ts";
 import { joinShare, shares, type SyncShare } from "../sync.ts";
+import { folderTaken, isFolderTaken, refuseInside } from "./internal/placing.ts";
 import { DEFAULT_SHARE_NAME, parseSyncJoinParams } from "./invite.ts";
 
 /**
@@ -18,10 +19,11 @@ export async function freeSyncFolder(
   name: string,
   used: ReadonlyArray<{ readonly localRoot: string }>,
 ): Promise<string> {
+  refuseInside(folder("sync"), used);
   const base = `${folder("sync")}/${name}`;
   for (let n = 1; ; n++) {
     const path = n === 1 ? base : `${base} ${String(n)}`;
-    if (used.some((share) => share.localRoot === path)) continue;
+    if (folderTaken(path, used)) continue;
     if (!(await stat(path).catch(() => null))) return path;
   }
 }
@@ -37,14 +39,24 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
   }
   if (!params) return null;
   const name = params.name ?? DEFAULT_SHARE_NAME;
-  const localRoot = await freeSyncFolder(name, await shares());
   const yours =
     params.role === "read-only"
       ? "Your own changes are not sent to them."
       : "So can you, for everybody.";
-  const join = await confirmDialog(
-    `Join the shared folder “${name}”?\n\nIt will be in ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
-    { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
-  );
-  return join ? joinShare(link, { localRoot }) : null;
+  for (;;) {
+    const localRoot = await freeSyncFolder(name, await shares());
+    const join = await confirmDialog(
+      `Join the shared folder “${name}”?\n\nIt will be in ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
+      { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
+    );
+    if (!join) return null;
+    // The folder may be in use by now: by another link agreed to meanwhile, or
+    // by the user. Then the question names the next one.
+    if ((await freeSyncFolder(name, await shares())) !== localRoot) continue;
+    try {
+      return await joinShare(link, { localRoot });
+    } catch (error) {
+      if (!isFolderTaken(error)) throw error;
+    }
+  }
 }

@@ -47,6 +47,8 @@ import {
 } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 import { currentLoads, withLoadContext } from "../../gui/internal/load-context.ts";
+import { withWebAccess } from "../../gui/internal/web-access.ts";
+import { programWebAccess } from "./program-web.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
@@ -470,6 +472,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       ...supplied,
     };
   };
+  /** Whose the widgets a host call makes are: read only when it makes one. */
+  const webAccess = () => programWebAccess(suppliedCaller()?.program ?? program);
   let nextId = 0;
   const ids = new Map<object, string>();
   interface LiveEntry {
@@ -1444,7 +1448,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         throw new Error(
           `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
         );
-      return allowed(raw, a);
+      return withWebAccess(webAccess, () => allowed(raw, a));
     };
     const run = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {

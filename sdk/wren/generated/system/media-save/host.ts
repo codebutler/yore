@@ -9,8 +9,10 @@ import { wrapMediaPlayer } from "../../gui/content/host.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.MediaSave, {
-    saveMediaSource: async (a, _c) => {
-      await M.saveMediaSource(wrapMediaPlayer.unwrap(a.player), a.suggestedName);
+    saveMediaSource: async (a, c) => {
+      await M.saveMediaSource(wrapMediaPlayer.unwrap(a.player), a.suggestedName, {
+        program: c.program,
+      });
     },
   }),
 ];

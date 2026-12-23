@@ -1,7 +1,7 @@
 // HTTP requests, as a program makes them: the browser's fetch with the same
 // reach a TypeScript app has (the page's origin, and any other origin that
-// answers CORS under the page's cross-origin isolation), no prompt, and a
-// response a program reads as text, JSON or bytes. Wren's Http is generated
+// answers CORS under the page's cross-origin isolation), and a response a
+// program reads as text, JSON or bytes. Wren's Http is generated
 // from it (sdk/wren/generated/net/http/).
 
 /**

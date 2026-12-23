@@ -9,8 +9,9 @@ import { propertyAt } from "../std/record.ts";
 // Apps that want to consume the URL payload export an `openUrl(url,
 // parsed)` hook. Apps that don't get a default fall-through: the
 // dispatcher just launches them (mod.show() for windowed apps,
-// startApp() for visuals), so `cam:` opens Cam, `matrix:` activates
-// the Matrix wallpaper, etc. No per-app code required.
+// a question for visuals, since a link can come from anybody), so `notes:`
+// opens Notes, `matrix:` offers the Matrix wallpaper, etc. No per-app code
+// required.
 //
 // Scheme → app id is a flat global namespace. Explicit declarations
 // win over implicit (id-based) claims; explicit collisions log a
@@ -145,6 +146,10 @@ export async function dispatchUrl(raw: string) {
     return false;
   }
   const entry = propertyAt(APPS, appId);
+  if (entry && VISUAL_KINDS.has(entry.kind)) {
+    await offerVisual(appId, entry.kind, entry.label || appId);
+    return true;
+  }
   // A link is fired and forgotten (a click, the boot's invite link), so the
   // app that could not start or take the URL says so here; the rejection
   // still tells a caller that awaits it.
@@ -168,14 +173,30 @@ export async function dispatchUrl(raw: string) {
     await openApp(appId);
     return true;
   }
-  if (entry && VISUAL_KINDS.has(entry.kind)) {
-    await startApp(appId);
-    return true;
-  }
   console.warn(
     `[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`,
   );
   return false;
+}
+
+/** A link names a wallpaper or a screen saver: it plays when the user agrees. */
+async function offerVisual(id: string, kind: string, label: string): Promise<void> {
+  const saver = kind === "saver";
+  const yes = await confirmDialog(
+    saver
+      ? `Play the screen saver “${label}”?\n\nIt covers the screen until you press a key or click.`
+      : `Show the wallpaper “${label}”?\n\nIt takes the place of the one on the desktop now.`,
+    {
+      title: saver ? "Play Screen Saver?" : "Show Wallpaper?",
+      okLabel: saver ? "Preview" : "Show",
+      defaultButton: "cancel",
+    },
+  );
+  if (!yes) return;
+  if (saver) {
+    const { previewSaver } = await import("./screensaver.ts");
+    previewSaver(id);
+  } else await startApp(id);
 }
 
 /** Yore's own site, whose links every desktop opens (toExternalLink). */

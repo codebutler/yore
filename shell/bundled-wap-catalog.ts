@@ -56,6 +56,12 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     present: present("px-contact"),
   },
   {
+    path: "/Apps/Accessories/Archiver.wap",
+    url: new URL("../apps/archiver/archiver.wap", import.meta.url).href,
+    icon: "px-archive",
+    present: present("px-archive"),
+  },
+  {
     path: "/Apps/Accessories/Disk Usage.wap",
     url: new URL("../apps/usage/usage.wap", import.meta.url).href,
     icon: "px-chart",

@@ -33,9 +33,11 @@
  * @example
  * ```ts
  * import { openFile } from "../../sdk/lib/archive.ts";
- * const zip = await openFile("/Home/Downloads/notes.zip");
- * const { extracted, folder } = await zip.extractBeside("/Home/Downloads/notes.zip");
- * console.log(`${String(extracted)} files in ${folder}`);
+ * import { folder } from "../../sdk/system/files.ts";
+ * const path = `${folder("home")}/Downloads/notes.zip`;
+ * const zip = await openFile(path);
+ * const done = await zip.extractBeside(path);
+ * console.log(`${String(done.extracted)} files in ${done.folder}`);
  * zip.close();
  * ```
  *

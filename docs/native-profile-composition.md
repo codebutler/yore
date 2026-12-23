@@ -63,6 +63,17 @@ drop them and names every unresolved folder. Choose one of three explicit paths:
 
 ### Verification and receipts
 
+The archive's last line is `["bundle-end", id, summary, sha256, { pubkey, sig }]`.
+`sha256` is a chained hash over every line before it, so over every file,
+setting and row; `sig` is the profile's own identity signing the id and that
+hash (`sdk/system/profile-migration/internal/bundle-signature.ts`). The encrypted
+keys show only whose keys they are; the signature shows that the rest was not
+swapped. An archive whose signature is wrong, or by another identity than the
+one in it, is refused. An archive of an older Yore has none (four parts in its
+last line): the command warns, takes it, and writes `signedBy: null` in the
+receipt. It sets nothing in such an archive aside, so use it only with one you
+kept yourself.
+
 The browser owner inventory is reclassified, not trusted at face value.
 Unknown databases or caches stop composition. Re-downloadable caches
 (`webllm/model`, `webllm/wasm`, `webllm/config`, `linux-debian-*`) are recorded

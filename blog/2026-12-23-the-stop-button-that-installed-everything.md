@@ -100,10 +100,27 @@ To sign and publish it, type its number (2):
 ```
 
 Most of the careful script went away with the jobs. It had to check a database that
-somebody else had made. The signer makes its own, from packages it has read itself and the
-last release it signed, and there is nothing left to check. The format is a compressed
-tar archive of small text files, about as hard as it sounds. For the packages of the trial
-the entries came out byte for byte as Arch's own `repo-add` writes them.
+somebody else had made. The signer makes its own, from packages it has looked at itself
+and the last release it signed. For the packages of the trial the entries came out as
+Arch's own `repo-add` writes them, byte for byte.
+
+Looking at a package was the next thing to get wrong. The first signer had a small tar
+reader of its own, 150 lines, well tested. The review asked one question: what if it reads
+another package than pacman does? Tar is old and has many ways to say a thing twice, and
+whoever can find one difference shows us one file and gives root another. No amount of
+tests answers that. So the reader is gone, and `bsdtar` reads the packages: it is part of
+macOS, and it is the library that pacman uses.
+
+One line then replaced a page of rules about odd headers, sizes and trailing data. `bsdtar`
+also *wrote* these packages, for makepkg. Have it read one and write it again:
+
+```
+bsdtar -cf - @package.tar | cmp - package.tar
+```
+
+If a single byte differs, something is in there that makepkg did not put there, and the
+package is refused. An archive from a build comes out the same on a Mac, long names, links
+and all.
 
 One check is new. A signature says who signed something, not when. Whoever gets into the
 bucket could put last month's database back, correctly signed, and the next release would
@@ -121,6 +138,8 @@ database that is signed is still a good one to them.
   container may be the line that makes the test worthless.
 - **Think of the version that is already out there.** What an old script does with a new
   one's state cannot be fixed later. State both of them read already is the safe signal.
+- **Do not read a format your way when somebody else reads it for real.** The check has
+  to see what the victim will see.
 - **Move the trust before you check harder.** Three jobs that check each other were more
   code, and less safe, than one that is somewhere else.
 - **Revoke a key for real.** We gave a throw-away key to a pretend thief, revoked it,

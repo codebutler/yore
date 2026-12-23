@@ -117,13 +117,12 @@ class Keyboard(Device):
     def type(self, text, gap):
         """A key each `gap`, let go once the next is down, or before it is
         pressed again: as fast as a person or a scanner, never faster."""
-        at = time.monotonic()
         held = None
 
         def wait(part):
-            nonlocal at
-            at += gap * part
-            time.sleep(max(0, at - time.monotonic()))
+            # Never made up for where this program was late itself: no device
+            # sends ten keys at once.
+            time.sleep(gap * part)
 
         for letter in text:
             key = KEYS[letter]

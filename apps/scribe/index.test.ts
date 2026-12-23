@@ -351,6 +351,30 @@ test("Scribe closed as it was opened writes nothing", async () => {
   }
 });
 
+test("Scribe shows a script whose text does not come with its record, and never saves over one it cannot read", async () => {
+  const listed = { ...file, body: undefined };
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const cases: Array<[Uint8Array<ArrayBuffer>, string, number]> = [
+    [new TextEncoder().encode("var a = 1"), "var a = 1", 1],
+    [new Uint8Array([0x66, 0xe9, 0x65]), "", 0],
+  ];
+  for (const [bytes, shown, writes] of cases) {
+    const read = spyOn(files, "readBlob").mockResolvedValue(new Blob([bytes]));
+    const f = fixture({ stat: listed, read: Promise.resolve(listed) });
+    try {
+      await f.app.show("/Home/Documents/example.wren");
+      expect(f.view().handle.getEditorValue()).toBe(shown);
+      f.edit("var b = 2");
+      await Promise.allSettled([f.app.onQuit()]);
+      expect(f.write).toHaveBeenCalledTimes(writes);
+    } finally {
+      await f.dispose();
+      read.mockRestore();
+    }
+  }
+  logged.mockRestore();
+});
+
 test("Scribe tells of a failed save, and logs it, while awaiting the handled write", async () => {
   const pending = Promise.withResolvers<files.FileEntry>();
   const failure = { save: "failed" };

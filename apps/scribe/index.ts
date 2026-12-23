@@ -26,6 +26,7 @@ import {
 } from "../../sdk/system/documents/history.ts";
 import {
   stat as vfsStat,
+  readBlob,
   readById,
   writeById,
   write as vfsWrite,
@@ -415,10 +416,11 @@ export function create() {
   }
 
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
-    const { file, body: initial } = await readFileBody(entry);
+    const { file, body: initial, failure } = await readFileBody(entry);
     if (!entryIsLive(entry)) return;
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
-    entry.saves.loaded(file, entry.view.getEditorValue());
+    if (file) entry.saves.loaded(file, entry.view.getEditorValue());
+    else entry.saves.unreadable(entry.view.getEditorValue(), failure);
     entry.loaded = true;
     // Loading the file is no edit, so check it now: its problems show on open.
     entry.diagnostics.edit(initial);
@@ -446,17 +448,20 @@ export function create() {
 
   async function readFileBody(
     entry: ScribeEntry,
-  ): Promise<{ file: FileBase | null; body: string }> {
+  ): Promise<{ file: FileBase | null; body: string; failure?: unknown }> {
     try {
       const rec = await readById(entry.id);
       // Remember the record's creator so saves don't clobber it — a script
       // saved as a droplet carries creator "droplet:<stem>" (drives
       // double-click → Run routing) and must keep it.
       if (rec.creator) entry.creator = rec.creator;
-      return { file: rec, body: rec.body || "" };
-    } catch (e) {
-      console.error("[scribe] load failed:", e);
-      return { file: null, body: "" };
+      if (typeof rec.body === "string") return { file: rec, body: rec.body };
+      // A file on a real disk whose text did not come with its record (long,
+      // or not UTF-8): never taken for an empty script and saved over.
+      const bytes = await (await readBlob(entry.path)).arrayBuffer();
+      return { file: rec, body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    } catch (failure) {
+      return { file: null, body: "", failure };
     }
   }
 

@@ -75,9 +75,10 @@ export async function answerLocalFile({
   method,
   query,
   body,
-}: PageRequest): Promise<WebAssetResponse> {
+  origin,
+}: PageRequest & { readonly origin?: string | undefined }): Promise<WebAssetResponse> {
   const { serveLocalFileRequest } = await import("./local-gateway.ts");
-  if (method !== "POST") return serveLocalFileRequest({ path, method, query });
+  if (method !== "POST") return serveLocalFileRequest({ path, method, query, origin });
   const post = postFields(body);
   const { getWebIdentity } = await import("../config.ts");
   const auth = await signPost((await getWebIdentity()).pubkey, path, query, post);

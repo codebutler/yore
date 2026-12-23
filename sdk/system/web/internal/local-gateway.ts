@@ -6,17 +6,22 @@
 // and only in pages of the user's own site: any other page is a file somebody
 // opened, a download say, and a script in it could write the site's Store. It
 // opens as it is.
+//
+// The same goes for JavaScript. Every file has this gateway's address, so to the
+// engine they would all be one site, and a downloaded page's script could read
+// any other file. Outside the user's own site each page has an origin of its own
+// (LOCAL_PAGE_CSP), and what its scripts then ask for is refused.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { publicRoot, siteRoot } from "../config.ts";
-import { renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { LOCAL_PAGE_CSP, renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
 import { isPage, pageText } from "../pages.ts";
 import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import {
-  isSameLocalOrigin,
+  answersLocalRequest,
   renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
@@ -26,6 +31,7 @@ import { webDocumentHost } from "../../../platform/web-document-host.ts";
 export {
   matchLocalFileHost,
   vfsPathFromRequestPath,
+  answersLocalRequest,
   isSameLocalOrigin,
   LOCAL_FILE_LABEL,
 } from "./local-gateway-host.ts";
@@ -65,15 +71,14 @@ export async function serveLocalFileRequest(opts: {
   if (method !== "GET" && method !== "HEAD" && method !== "POST") {
     return { status: 405, body: "Method Not Allowed" };
   }
-  if (
-    opts.host &&
-    (!isSameLocalOrigin(opts.host, opts.origin) || !isSameLocalOrigin(opts.host, opts.referer))
-  ) {
+  if (opts.host && !answersLocalRequest(opts.host, { ...opts, method })) {
     return { status: 403, body: "Forbidden" };
   }
 
   if (opts.path.startsWith(WEB_ASSET_ROOT)) {
-    return webDocumentHost().serveAsset(opts.path, method);
+    const asset = await webDocumentHost().serveAsset(opts.path, method);
+    if (opts.origin !== "null") return asset;
+    return { ...asset, headers: { ...asset.headers, "access-control-allow-origin": "null" } };
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
@@ -143,7 +148,12 @@ export async function serveLocalFileRequest(opts: {
     const mime = mimeForName(entry.name || path) || blob.type || "application/octet-stream";
     return {
       status: 200,
-      headers: { "content-type": mime },
+      headers: {
+        "content-type": mime,
+        // A file is run as a script only where its name says it is one.
+        "x-content-type-options": "nosniff",
+        ...originOf(path, mime),
+      },
       body: method === "HEAD" ? new Uint8Array(0) : bytes,
     };
   } catch {
@@ -174,7 +184,7 @@ async function servePage(
     if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !runs(text))
       return {
         status: 200,
-        headers: { "content-type": "text/html" },
+        headers: { "content-type": "text/html", ...originOf(entry.path || opts.path, "text/html") },
         body:
           opts.method === "HEAD"
             ? ""
@@ -225,7 +235,10 @@ async function servePage(
       );
   return {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      ...originOf(entry.path || opts.path, "text/html"),
+    },
     body: opts.method === "HEAD" ? "" : html,
   };
 }
@@ -234,6 +247,13 @@ async function servePage(
  *  copy. */
 function isOfOwnSite(path: string): boolean {
   return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
+}
+
+/** What gives a file its own origin when it is opened as a page. The engine's
+ *  viewer shows a PDF, which has no script of the file's to hold. */
+function originOf(path: string, mime: string): Record<string, string> {
+  if (isOfOwnSite(path) || mime === "application/pdf") return {};
+  return { "content-security-policy": LOCAL_PAGE_CSP };
 }
 
 function looksLikeFullHtmlDocument(text: string): boolean {

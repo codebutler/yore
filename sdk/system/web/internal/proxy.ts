@@ -40,7 +40,7 @@ import {
 // path is dynamically imported only when Host is local.<zone> — a static
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
-import { isSameLocalOrigin, matchLocalFileHost } from "./local-gateway-host.ts";
+import { answersLocalRequest, matchLocalFileHost } from "./local-gateway-host.ts";
 import { answerLocalFile, answerPeerPage, type PeerPages } from "./answers.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
@@ -279,20 +279,18 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   // falls through as an unknown Host.
   if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
-      !isSameLocalOrigin(
-        checkedInvariant(effectiveHost, "required effectiveHost"),
-        req.headers.origin,
-      ) ||
-      !isSameLocalOrigin(
-        checkedInvariant(effectiveHost, "required effectiveHost"),
-        req.headers.referer,
-      )
+      !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
+        method: req.method,
+        path: req.path,
+        origin: req.headers.origin,
+        referer: req.headers.referer,
+      })
     ) {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
     }
     if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
-    const local = await answerLocalFile(req);
+    const local = await answerLocalFile({ ...req, origin: req.headers.origin });
     if (
       req.method !== "HEAD" &&
       typeof local.body === "string" &&

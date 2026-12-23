@@ -290,8 +290,8 @@ export const Tasks = {
 
 /** Typed cross-app client for `terminal`. */
 export const Terminal = {
-  /** Open a new Terminal window running the given shell provider (e.g. 'linux'). */
-  async openWith(args?: { shell?: string }, options?: TellOptions): Promise<void> {
+  /** Open a new Terminal window running the given shell provider (e.g. 'linux'), or the shell of the computer on YoreNet whose key is given ('remote'). */
+  async openWith(args?: { shell?: string; peer?: string }, options?: TellOptions): Promise<void> {
     await tell("terminal", "openWith", (args ?? {}) as JsonValue, options);
   },
 } as const;

@@ -24,6 +24,7 @@ import {
   type SoundPart,
 } from "../../../../sdk/platform/system-sound.ts";
 import { alertDialog } from "../../../../sdk/system/dialog.ts";
+import { dispatchUrl } from "../../../../sdk/system/urls.ts";
 import { plainName } from "../../../../sdk/std/plain-name.ts";
 import { note, range, row, rows } from "../panel-parts.ts";
 
@@ -64,28 +65,23 @@ function soundView(cx: ViewCx): { root: Window } {
   const output = computed(() => outputs.get().find((one) => one.chosen));
   const input = computed(() => inputs.get().find((one) => one.chosen));
 
-  const chooser = (
-    label: string,
-    all: ReadSignal<readonly SoundDevice[]>,
-    chosen: Device,
-    choose: (id: string) => Promise<void> | undefined,
-  ) =>
-    new Select()
-      .grow()
-      .minW(0)
-      .ariaLabel(label)
-      .bindEntries(
-        computed(() => all.get().map((one) => ({ value: one.id, label: plainName(one.label) }))),
-      )
-      .bindValue(computed(() => chosen.get()?.id ?? ""))
-      .onChange((id) => {
-        choose(id)?.catch((error: unknown) => {
-          void alertDialog(error instanceof Error ? error.message : String(error), {
-            title: "Sound",
-            parent: cx.window,
-          });
+  // Speakers and headphones are picked in the Chooser, which has no microphones.
+  const microphones = new Select()
+    .grow()
+    .minW(0)
+    .ariaLabel("Microphone")
+    .bindEntries(
+      computed(() => inputs.get().map((one) => ({ value: one.id, label: plainName(one.label) }))),
+    )
+    .bindValue(computed(() => input.get()?.id ?? ""))
+    .onChange((id) => {
+      host?.chooseInput(id).catch((error: unknown) => {
+        void alertDialog(error instanceof Error ? error.message : String(error), {
+          title: "Sound",
+          parent: cx.window,
         });
       });
+    });
 
   /** How loud a part is, and the button that silences it. */
   const loudness = (
@@ -207,7 +203,13 @@ function soundView(cx: ViewCx): { root: Window } {
             rows(
               row(
                 "Device",
-                chooser("Speakers", outputs, output, (id) => host?.chooseOutput(id)),
+                new Text()
+                  .grow()
+                  .minW(0)
+                  .nowrap()
+                  .ellipsis()
+                  .bindText(computed(() => plainName(output.get()?.label ?? "None"))),
+                new Button("Chooser…").onClick(() => void dispatchUrl("chooser:sound")),
               ),
               row("Volume", loudness("the output", PLAYS, levelOf(output), outputPart)),
               range({
@@ -247,10 +249,7 @@ function soundView(cx: ViewCx): { root: Window } {
           .bindVisible(shows)
           .child(
             rows(
-              row(
-                "Device",
-                chooser("Microphone", inputs, input, (id) => host?.chooseInput(id)),
-              ),
+              row("Device", microphones),
               row(
                 "Volume",
                 loudness(

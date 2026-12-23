@@ -218,7 +218,7 @@ libinput does the rest (`display/devices.rs`), for each device as it comes.
 **The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
 outputs, inputs, the programs that play, and the balance, which every change of
 the volume keeps. The taskbar's volume is that of the output in use, and its
-menu chooses the output.
+menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
 
 **The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
 has something to say: Do Not Disturb is on, there are two keyboard layouts or

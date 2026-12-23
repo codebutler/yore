@@ -1,12 +1,12 @@
 # Sound
 
-Sound chooses what the computer plays through, what it hears you with, and how
-loud each program is.
+Sound says how loud the computer is, what it hears you with, and how loud each
+program is.
 
 ## Speakers
 
-- **Device** lists the speakers, headphones and screens that are there now.
-  Bluetooth ones are listed while they are connected; **Chooser** connects them.
+- **Device** is what the computer plays through now. **Chooser…** opens the
+  Chooser at Headphones & Speakers, where another is picked or connected.
 - **Volume** is the one the taskbar shows. Each output keeps its own.
 - **Balance** makes the left or the right side louder.
 - **Test** plays a note at the left, then one at the right.

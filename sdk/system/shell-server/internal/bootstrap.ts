@@ -11,6 +11,8 @@ import {
   setServingEnabled,
   servingEnabledProp,
 } from "../config.ts";
+import { askPeer } from "../../yorenet/internal/peer-request.ts";
+import { access } from "./access.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";
 import { isTelnetListening, startTelnetTcp, stopTelnetTcp } from "./tcp.ts";
 import { isSshListening, startSshTcp, stopSshTcp } from "./ssh.ts";
@@ -27,7 +29,7 @@ function isActive() {
 function startListeners() {
   startTelnetTcp();
   startSshTcp();
-  if (lobby.isStarted()) p2pHost.start();
+  if (lobby.isStarted()) p2pHost.start((request) => askPeer(access, request));
 }
 
 function stopListeners() {
@@ -75,6 +77,7 @@ export function start() {
   return promiseFrom(() => {
     if (booted) return;
     booted = true;
+    lobby.setHosting(true);
 
     registerService("shell-server", {
       label: "Shell Server",
@@ -124,6 +127,7 @@ export function start() {
 export function stop() {
   if (!booted) return;
   booted = false;
+  lobby.setHosting(false);
   for (const off of unsubscribe.splice(0)) off();
   stopListeners();
   kickAll();

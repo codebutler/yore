@@ -60,12 +60,6 @@ await mock.module("../../yorenet/internal/fabric.ts", () => ({
   SELF: Symbol("self"),
   getTrystero: () => ({ selfId: "host" }),
 }));
-await mock.module("../../yorenet/internal/peer-request.ts", () => ({
-  askPeer: (_policy: unknown, request: { pubkey: string }) => {
-    asked.push(request.pubkey);
-    return answer();
-  },
-}));
 await mock.module("./sessions.ts", () => ({
   acceptConnection: ({ surface }: { surface: ByteSurface }) => {
     opening();
@@ -88,7 +82,10 @@ const { wireP2pRecv, hangUpUnproven } = await import("./p2p-wire.ts");
 const host = await import("./p2p-host.ts");
 
 wireP2pRecv(actions, isKey);
-host.start();
+host.start(({ pubkey }) => {
+  asked.push(pubkey);
+  return answer();
+});
 afterAll(() => {
   host.stop();
   mock.restore();

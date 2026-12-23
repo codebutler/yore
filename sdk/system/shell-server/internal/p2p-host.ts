@@ -4,8 +4,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
-import { askPeer } from "../../yorenet/internal/peer-request.ts";
-import { access } from "./access.ts";
+import type { PeerAnswer, PeerRequest } from "../../yorenet/internal/peer-request.ts";
 import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { getActions, isProven, provenKey } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
@@ -26,6 +25,7 @@ import { dbg } from "./debug.ts";
 import type { ByteSurface } from "./types.ts";
 
 let started = false;
+let ask: (request: PeerRequest) => Promise<PeerAnswer>;
 let unsub: (() => void) | null = null;
 /** Offers already answered (by caller peer and request id), so a resent
  *  offer is not asked about twice. */
@@ -56,9 +56,11 @@ function isOfferPayload(value: unknown): value is OfferPayload {
   );
 }
 
-export function start() {
+/** `asks` asks the person at this computer about a caller whose key is proven. */
+export function start(asks: typeof ask) {
   if (started) return;
   if (!getActions()) return;
+  ask = asks;
   unsub = onOffer((payload, peerId) => {
     void handleOffer(payload, peerId).catch((error: unknown) => {
       console.warn("[shell-server] offer handler failed:", error);
@@ -152,12 +154,12 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
   }
   seenOffers.set(seen, now + 120_000);
 
-  let answer: Awaited<ReturnType<typeof askPeer>> = "deny";
+  let answer: PeerAnswer = "deny";
   try {
     // A floating dialog, not a screen modal: the person keeps working while
     // they decide. It comes up centered and on top, so it is seen; trusted
     // and blocked requesters are answered without one.
-    answer = await askPeer(access, {
+    answer = await ask({
       pubkey: payload.pubkey,
       name: screenName,
       grant: "shell",
@@ -244,8 +246,8 @@ async function acceptP2pSession(opts: {
       if (closed) cb();
     },
     write(bytes) {
-      if (closed || !isProven(opts.peerId, opts.pubkey)) return;
-      actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
+      if (closed || !isProven(opts.peerId, opts.pubkey)) return undefined;
+      return actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
     },
     close() {
       if (closed) return;

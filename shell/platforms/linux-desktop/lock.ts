@@ -10,6 +10,7 @@
 import { mkdirSync, rmSync, existsSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import { LOCK_STATE, type LockControl, type LockScreen, type LockState } from "./lock-state.ts";
 
 const KEY_DOWN = 6;
 const KEY_UP = 7;
@@ -20,25 +21,32 @@ const FINGER = 39;
 /** SDL's codes of the keys that edit a password. */
 const ENTER = new Set([13, 0x40000058]);
 const BACKSPACE = 8;
+const TAB = 9;
+const SPACE = 32;
 const ESCAPE = 27;
+const SHIFT = 0x3;
 const CAPS_LOCK = 0x2000;
+/** The mouse's left button. */
+const PRIMARY = 1;
+/** What a finger does. */
+const DOWN = 1;
+const LIFTED = 3;
+const CANCELLED = 4;
 const LONGEST = 512;
 /** How long a check goes on before it can be given up. PAM makes a wrong
  *  password wait, and counts it: one given up sooner would skip both. */
 const HUNG_MS = 10_000;
 
-export type LockMode = "waiting" | "checking" | "refused" | "failed";
-export interface LockState {
-  readonly mode: LockMode;
-  /** How many characters are typed. */
-  readonly typed: number;
-  readonly message: string;
-  readonly capsLock: boolean;
-}
+const TAKES_LONG = "This is taking long. Press Escape to try again.";
 
-export interface LockScreen {
-  show(state: LockState): void;
-  close(): void;
+/** What a check may need beside the password. */
+export interface LockHelp {
+  readonly signal: AbortSignal;
+  /** Asks the user; null is no answer. */
+  ask(question: string, secret: boolean): Promise<string | null>;
+  /** Something for the user to read, or to do ("Place your finger on the
+   *  reader"). */
+  say(message: string): void;
 }
 
 export interface ScreenLock {
@@ -56,17 +64,20 @@ export function createScreenLock(options: {
   readonly marker: string;
   /** Puts the lock screen up, over everything. */
   readonly open: () => LockScreen;
-  /** Whether `password` is the user's, or why it could not be asked. */
+  /** Whether `password` is the user's, or why it could not be asked. Empty,
+   *  it is only asked for if it is needed: a finger may do. */
   readonly check: (
     password: string,
-    signal: AbortSignal,
+    help: LockHelp,
   ) => Promise<{ right: boolean; message?: string }>;
+  /** Puts the computer to sleep, where it can be. */
+  readonly sleep?: { offered(): boolean; act(): Promise<void> };
   readonly changed?: (locked: boolean) => void;
 }): ScreenLock {
   let screen: LockScreen | null = null;
   let locked = false;
   let password = "";
-  let state: LockState = { mode: "waiting", typed: 0, message: "", capsLock: false };
+  let state = LOCK_STATE;
   /** Keys and buttons pressed here: their releases are the lock's too, even
    *  after it opens. Others were held when it closed, and whoever has them
    *  hears them let go. */
@@ -76,10 +87,17 @@ export function createScreenLock(options: {
   let checking: AbortController | null = null;
   let hung = false;
   let hanging: ReturnType<typeof setTimeout> | undefined;
+  /** Hands the check the answer it waits for. */
+  let reply: ((answer: string | null) => void) | null = null;
 
   const show = (next: Partial<LockState>) => {
-    state = { ...state, typed: Array.from(password).length, ...next };
-    screen?.show(state);
+    state = {
+      ...state,
+      canSleep: options.sleep?.offered() ?? false,
+      ...next,
+      typed: Array.from(password).length,
+    };
+    screen?.show({ ...state, answer: state.question?.secret === false ? password : "" });
   };
   /** Its answer no longer counts. */
   const giveUp = () => {
@@ -90,6 +108,17 @@ export function createScreenLock(options: {
     checking = null;
     hung = false;
     clearTimeout(hanging);
+    const waiting = reply;
+    reply = null;
+    waiting?.(null);
+  };
+  const beginWait = () => {
+    hung = false;
+    clearTimeout(hanging);
+    hanging = setTimeout(() => {
+      hung = true;
+      show({ message: [state.message, TAKES_LONG].filter(Boolean).join(" ") });
+    }, HUNG_MS);
   };
   const unlock = () => {
     if (!locked) return;
@@ -106,45 +135,101 @@ export function createScreenLock(options: {
     screen = null;
     options.changed?.(false);
   };
-  const submit = () => {
-    if (!password || state.mode === "checking") return;
-    const given = password;
+  /** Back to the password, with nothing typed. */
+  const startOver = (next: Partial<LockState>) => {
     password = "";
-    show({ mode: "checking", message: "" });
+    show({ mode: "waiting", question: null, message: "", ...next });
+  };
+  const submit = () => {
+    if (state.mode === "checking") return;
+    const given = password;
+    if (reply) {
+      // Nobody means to say nothing to a secret; "Touch the key, then press
+      // Enter" is answered so.
+      if (!given && state.question?.secret) return;
+      const waiting = reply;
+      reply = null;
+      startOver({ mode: "checking", focus: "answer" });
+      beginWait();
+      waiting(given);
+      return;
+    }
+    startOver({ mode: "checking", focus: "answer" });
     const mine = new AbortController();
     checking = mine;
-    hanging = setTimeout(() => {
-      hung = true;
-      show({ message: "This is taking long. Press Escape to try again." });
-    }, HUNG_MS);
-    options.check(given, mine.signal).then(
+    beginWait();
+    const help: LockHelp = {
+      signal: mine.signal,
+      ask(text, secret) {
+        if (checking !== mine) return Promise.resolve(null);
+        clearTimeout(hanging);
+        return new Promise((resolve) => {
+          reply = resolve;
+          show({ mode: "waiting", question: { text, secret } });
+        });
+      },
+      say(message) {
+        if (checking === mine) show({ message });
+      },
+    };
+    options.check(given, help).then(
       ({ right, message }) => {
         if (checking !== mine) return;
         checked();
         if (right) unlock();
-        else show({ mode: "refused", message: message ?? "That password is not right." });
+        else startOver({ mode: "refused", message: message ?? "That password is not right." });
       },
       (error: unknown) => {
         if (checking !== mine) return;
         checked();
-        show({ mode: "failed", message: error instanceof Error ? error.message : String(error) });
+        startOver({
+          mode: "failed",
+          message: error instanceof Error ? error.message : String(error),
+        });
       },
     );
   };
   const type = (text: string) => {
     if (state.mode === "checking") return;
     password = (password + text).slice(0, LONGEST);
-    show({ mode: "waiting", message: "" });
+    show({ mode: "waiting", message: "", focus: "answer" });
+  };
+  const press = (control: LockControl | null) => {
+    if (control === "ok") submit();
+    else if (control === "sleep")
+      options.sleep?.act().catch((error: unknown) => {
+        if (locked)
+          show({
+            message: `The computer did not go to sleep. ${error instanceof Error ? error.message : String(error)}`,
+          });
+      });
+  };
+  /** Moves the focus as Tab does. */
+  const move = (by: 1 | -1) => {
+    const controls: LockControl[] = ["answer", ...(state.canSleep ? ["sleep" as const] : []), "ok"];
+    const at = controls.indexOf(state.focus) + by + controls.length;
+    show({ focus: controls[at % controls.length] ?? "answer" });
+  };
+  /** The pointer or a finger goes down, or is lifted. */
+  const point = (x: number, y: number, down: boolean) => {
+    const control = screen?.at(x, y) ?? null;
+    const held = state.pressed;
+    if (down) {
+      if (control) show({ focus: control, pressed: control });
+    } else if (held) {
+      show({ pressed: null });
+      if (control === held) press(held);
+    }
   };
 
   /** A finger put down here is the lock's until it is lifted; one that was
    *  down before moves nothing more, and its window hears it go. */
   const finger = (phase: number, id: number): boolean => {
-    const ended = phase === 3 || phase === 4;
+    const ended = phase === LIFTED || phase === CANCELLED;
     if (ended && fingers.delete(id)) return true;
     if (!locked) return fingers.has(id);
     if (ended) return false;
-    if (phase === 1) fingers.add(id);
+    if (phase === DOWN) fingers.add(id);
     return true;
   };
 
@@ -162,39 +247,60 @@ export function createScreenLock(options: {
         console.warn("[lock] nothing says the screen is locked:", error);
       }
       password = "";
-      state = { mode: "waiting", typed: 0, message: "", capsLock: false };
+      state = LOCK_STATE;
       screen = options.open();
-      screen.show(state);
+      show({});
       options.changed?.(true);
     },
     unlock,
     take({ values, text }) {
       const kind = values[0] ?? 0;
-      if (kind === FINGER) return finger(values[4] ?? 0, values[5] ?? 0);
+      const x = values[2] ?? 0;
+      const y = values[3] ?? 0;
+      if (kind === FINGER) {
+        const phase = values[4] ?? 0;
+        const taken = finger(phase, values[5] ?? 0);
+        if (taken && locked) {
+          if (phase === DOWN || phase === LIFTED) point(x, y, phase === DOWN);
+          else if (phase === CANCELLED && state.pressed) show({ pressed: null });
+        }
+        return taken;
+      }
       const code = values[6] ?? 0;
       const button = values[4] ?? 0;
       // The key's place on the keyboard: its letter may change under Shift.
       const key = values[7] ?? 0;
       if (kind === KEY_UP && pressed.delete(key)) return true;
-      if (kind === RELEASE && buttons.delete(button)) return true;
+      if (kind === RELEASE && buttons.delete(button)) {
+        if (locked && button === PRIMARY) point(x, y, false);
+        return true;
+      }
       if (!locked) return false;
       if (kind === KEY_UP || kind === RELEASE) return false;
       if (kind < 2 || kind > 9) return false;
-      if (kind === PRESS) buttons.add(button);
-      if (kind === TEXT) type(text);
+      if (kind === PRESS) {
+        buttons.add(button);
+        if (button === PRIMARY) point(x, y, true);
+      }
+      // Space presses the button it is on.
+      if (kind === TEXT && !(text === " " && state.focus !== "answer")) type(text);
       if (kind === KEY_DOWN) {
         pressed.add(key);
-        const capsLock = ((values[8] ?? 0) & CAPS_LOCK) !== 0;
+        const mods = values[8] ?? 0;
+        const capsLock = (mods & CAPS_LOCK) !== 0;
         if (capsLock !== state.capsLock) show({ capsLock });
-        if (ENTER.has(code)) submit();
-        else if (code === BACKSPACE && state.mode !== "checking") {
+        const onButton = state.focus !== "answer";
+        if (code === TAB) move(mods & SHIFT ? -1 : 1);
+        else if (ENTER.has(code) || (code === SPACE && onButton)) {
+          // One that is held does it once.
+          if (!values[9]) press(onButton ? state.focus : "ok");
+        } else if (code === BACKSPACE && state.mode !== "checking") {
           password = Array.from(password).slice(0, -1).join("");
           show({ mode: "waiting", message: "" });
         } else if (code === ESCAPE && (state.mode !== "checking" || hung)) {
           // A check can wait on a server that is not there.
           giveUp();
-          password = "";
-          show({ mode: "waiting", message: "" });
+          startOver({ focus: "answer" });
         }
       }
       return true;

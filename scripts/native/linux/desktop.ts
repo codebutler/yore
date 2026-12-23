@@ -557,12 +557,23 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           const lock = createScreenLock({
             marker,
             open: () => openLockScreen(surface.environment, userName()),
-            check: (password, given) =>
-              checkPassword(
-                join(dirname(process.execPath), "yore-pam-helper"),
-                password,
-                AbortSignal.any([end.signal, given]),
-              ),
+            check: (password, help) =>
+              checkPassword(join(dirname(process.execPath), "yore-pam-helper"), password, {
+                signal: AbortSignal.any([end.signal, help.signal]),
+                ask: (question, secret) => help.ask(question, secret),
+                say(message) {
+                  help.say(message);
+                },
+              }),
+            // In another desktop's window the computer is that one's.
+            ...(options.display
+              ? {
+                  sleep: {
+                    offered: () => computer.offered().includes("sleep"),
+                    act: () => computer.sleepNow(),
+                  },
+                }
+              : {}),
             changed: (locked) => {
               tellLogin?.(locked);
               screen?.lockChanged(locked);

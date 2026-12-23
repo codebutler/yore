@@ -1,0 +1,41 @@
+// What the lock (lock.ts) tells what shows it (lock-view.ts).
+
+export type LockMode = "waiting" | "checking" | "refused" | "failed";
+/** What can be pressed on the lock screen, and where Tab goes. */
+export type LockControl = "answer" | "sleep" | "ok";
+export interface LockState {
+  readonly mode: LockMode;
+  /** What the system asks beside the password (a code), in its own words;
+   *  null for the password. */
+  readonly question: { readonly text: string; readonly secret: boolean } | null;
+  /** How many characters are typed. */
+  readonly typed: number;
+  /** What is typed, where it is no secret. */
+  readonly answer: string;
+  readonly message: string;
+  readonly capsLock: boolean;
+  /** Whether the computer can be put to sleep from here. */
+  readonly canSleep: boolean;
+  readonly focus: LockControl;
+  /** The button that is held down. */
+  readonly pressed: LockControl | null;
+}
+
+export const LOCK_STATE: LockState = {
+  mode: "waiting",
+  question: null,
+  typed: 0,
+  answer: "",
+  message: "",
+  capsLock: false,
+  canSleep: false,
+  focus: "answer",
+  pressed: null,
+};
+
+export interface LockScreen {
+  show(state: LockState): void;
+  /** What is at a point of the desktop. */
+  at(x: number, y: number): LockControl | null;
+  close(): void;
+}

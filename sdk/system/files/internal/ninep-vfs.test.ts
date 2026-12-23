@@ -1,5 +1,16 @@
 import { expect, test } from "bun:test";
+import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import {
+  decode,
+  DOTL_VERSION,
+  encode,
+  NOFID,
+  NOTAG,
+  P9,
+  type P9Message,
+} from "../../../../vendor/linux-wasm/runtime/ninep/protocol.ts";
 import { ninePVfs, type NinePFiles } from "./ninep-vfs.ts";
+import { createWriter } from "./open-write.ts";
 
 function world() {
   const state = { full: true, closed: false, unreadable: "" };
@@ -128,11 +139,12 @@ test("a file that could not be read is not written over, and its removal is held
   expect(await removes("/here/a")).toBe(false);
   // Told of it, the user may.
   expect(await removes("/here/a")).toBe(true);
-  // Read after all, it is a file like any other.
+  // Read after all, it is written over. What was copied before may lack a part.
   expect(await works(() => vfs.readBlob("/here/a"))).toBe(false);
   state.unreadable = "";
   expect(await works(() => vfs.readBlob("/here/a"))).toBe(true);
   expect(await works(() => vfs.write("/here/a", part))).toBe(true);
+  expect(await removes("/here/a")).toBe(false);
   expect(await removes("/here/a")).toBe(true);
 });
 
@@ -143,8 +155,9 @@ test("a file that lost bytes is not written on, and the original stays", async (
   const holed = { type: "file", blob: new Blob([new Uint8Array(8)]) };
   const on = { append: true, versioning: false, deferPersistence: true };
   expect(await works(() => vfs.write("/there/a", holed))).toBe(false);
-  expect(await works(() => vfs.openWrite?.("/there/a", on))).toBe(false);
   expect(await removes("/here/a")).toBe(false);
+  // What goes on from the bytes that are there leaves no hole.
+  expect(await works(() => vfs.openWrite?.("/there/a", on))).toBe(true);
   // Begun anew, it has no hole.
   expect((await writes("/there/a")).kept).toBe(true);
   expect(await works(() => vfs.write("/there/a", holed))).toBe(true);
@@ -164,4 +177,142 @@ test("many files of one size that were not kept hold up a removal once", async (
   for (let i = 0; i < 300; i++) await writes(`/there/${String(i)}`);
   expect(await removes("/here/a")).toBe(false);
   expect(await removes("/here/a")).toBe(true);
+});
+
+/** A guest: the 9P server over files that can fail, asked as Linux asks it. */
+async function guest(contents: Record<string, string>) {
+  const state = { full: false, reads: (_path: string): boolean => true };
+  const stored = new Map(Object.entries(contents).map(([path, text]) => [path, new Blob([text])]));
+  const folder = (path: string) => ({ path, type: "folder", id: path });
+  const save = (path: string, blob: Blob) =>
+    state.full ? Promise.reject(new Error("full")) : Promise.resolve(void stored.set(path, blob));
+  const files: NinePFiles = {
+    stat(path) {
+      const blob = stored.get(path);
+      if (blob) return Promise.resolve({ path, type: "file", id: path, size: blob.size });
+      return Promise.resolve(["/", "/there", "/here"].includes(path) ? folder(path) : null);
+    },
+    list: () => Promise.resolve([]),
+    readBlob(path) {
+      const blob = stored.get(path);
+      return blob && state.reads(path) ? Promise.resolve(blob) : Promise.reject(new Error("gone"));
+    },
+    write: (path, record) =>
+      record.blob?.size
+        ? save(path, record.blob)
+        : Promise.resolve(void stored.set(path, new Blob([]))),
+    mkdir: () => Promise.resolve(),
+    move: () => Promise.resolve(),
+    remove: (path) => Promise.resolve(stored.delete(path)),
+    openWrite(path, opts) {
+      if (!opts.append || !stored.has(path)) stored.set(path, new Blob([]));
+      return createWriter(
+        path,
+        {
+          load() {
+            const blob = stored.get(path);
+            return Promise.resolve(blob ? { parts: [blob], mime: "" } : null);
+          },
+          save: (parts) => save(path, new Blob(parts)),
+        },
+        opts,
+      );
+    },
+  };
+  const server = createNinePServer({ vfs: ninePVfs(files) });
+  let next = 1;
+  const ask = async (message: P9Message) => decode(await server.handle(encode(message)));
+  await ask({ type: P9.Tversion, tag: NOTAG, msize: 65536, version: DOTL_VERSION });
+  await ask({ type: P9.Tattach, tag: 1, fid: 0, afid: NOFID, uname: "", aname: "/", n_uname: 0 });
+  const walk = async (path: string) => {
+    const newfid = next++;
+    const wnames = path.split("/").filter(Boolean);
+    await ask({ type: P9.Twalk, tag: 1, fid: 0, newfid, wnames });
+    return newfid;
+  };
+  const worked = (reply: P9Message) => reply.type !== P9.Rlerror;
+  return {
+    state,
+    text: (path: string) => stored.get(path)?.text(),
+    async open(this: void, path: string) {
+      const fid = await walk(path);
+      await ask({ type: P9.Tlopen, tag: 1, fid, flags: 2 });
+      return fid;
+    },
+    async create(this: void, folderPath: string, name: string) {
+      const fid = await walk(folderPath);
+      await ask({ type: P9.Tlcreate, tag: 1, fid, name, flags: 2, mode: 0, gid: 0 });
+      return fid;
+    },
+    async read(this: void, fid: number, offset: number, count: number) {
+      const reply = await ask({ type: P9.Tread, tag: 1, fid, offset, count });
+      return reply.type === P9.Rread ? reply.data : null;
+    },
+    write: async (fid: number, offset: number, data: Uint8Array<ArrayBuffer>) =>
+      worked(await ask({ type: P9.Twrite, tag: 1, fid, offset, data })),
+    close: async (fid: number) => worked(await ask({ type: P9.Tclunk, tag: 1, fid })),
+    async unlink(this: void, folderPath: string, name: string) {
+      const dirfid = await walk(folderPath);
+      return worked(await ask({ type: P9.Tunlinkat, tag: 1, dirfid, name, flags: 0 }));
+    },
+  };
+}
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+test("through the 9P server: one piece that is not read keeps the original", async () => {
+  for (const failing of [1, 2, 3, 0]) {
+    const { state, text, open, create, read, write, close, unlink } = await guest({
+      "/there/a": "one two three ",
+    });
+    let reads = 0;
+    state.reads = () => ++reads !== failing;
+    const from = await open("/there/a");
+    const to = await create("/here", "a");
+    reads = 0;
+    for (const [at, count] of [
+      [0, 4],
+      [4, 4],
+      [8, 6],
+    ] as const) {
+      const piece = await read(from, at, count);
+      if (piece?.length) await write(to, at, new Uint8Array(piece));
+    }
+    await close(from);
+    await close(to);
+    const whole = failing === 0;
+    expect((await text("/here/a")) === "one two three ").toBe(whole);
+    expect(await unlink("/there", "a")).toBe(whole);
+    // Told of it, the user may.
+    if (!whole) expect(await unlink("/there", "a")).toBe(true);
+  }
+});
+
+test("through the 9P server: a save that failed leaves no zeros, and the file can be changed", async () => {
+  const { state, text, open, create, write, close, unlink } = await guest({
+    "/here/a": "one two ",
+    "/here/log": "old ",
+  });
+  // Another program opens the copy while its first part cannot be saved.
+  const to = await create("/there", "a");
+  expect(await write(to, 0, bytes("one "))).toBe(true);
+  state.full = true;
+  const other = await open("/there/a");
+  state.full = false;
+  expect(await write(to, 4, bytes("two "))).toBe(false);
+  await close(to);
+  await close(other);
+  expect(await text("/there/a")).toBe("");
+
+  // A log that could not be saved once goes on later.
+  let log = await open("/here/log");
+  await write(log, 4, bytes("lost "));
+  state.full = true;
+  expect(await close(log)).toBe(false);
+  state.full = false;
+  log = await open("/here/log");
+  expect(await write(log, 4, bytes("new "))).toBe(true);
+  expect(await write(log, 0, bytes("OLD"))).toBe(true);
+  expect(await close(log)).toBe(true);
+  expect(await text("/here/log")).toBe("OLD new ");
+  expect(await unlink("/here", "log")).toBe(true);
 });

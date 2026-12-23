@@ -54,10 +54,14 @@ function unshared(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 
 /** The files a guest could not read. The 9P server gives the guest an empty file
  *  for one, and builds on that emptiness when the guest writes into it. So such
- *  a file is not written over, and not removed, once for each time: a `mv` would
- *  have copied nothing. A stopgap, until the server passes the error on. */
+ *  a file is not written over until it is read, and not removed, once: a `mv`
+ *  would have copied nothing, or a part, for each piece it asks for is a read of
+ *  its own. A stopgap, until the server passes the error on. */
 class UnreadFiles {
+  /** Whose last read failed. */
   readonly #paths = new Set<string>();
+  /** Of whom a read has failed, whatever came after it. */
+  readonly #failed = new Set<string>();
 
   async read(path: string, load: () => Promise<Blob>): Promise<Blob> {
     try {
@@ -66,6 +70,7 @@ class UnreadFiles {
       return blob;
     } catch (error) {
       this.#paths.add(path);
+      this.#failed.add(path);
       throw error;
     }
   }
@@ -73,6 +78,7 @@ class UnreadFiles {
   /** The file at `path` begins anew, empty. */
   begun(path: string): void {
     this.#paths.delete(path);
+    this.#failed.delete(path);
   }
 
   /** Throws where what is written would stand on a failed read. */
@@ -82,7 +88,7 @@ class UnreadFiles {
   }
 
   removing(path: string): void {
-    if (this.#paths.delete(path))
+    if (this.#failed.delete(path))
       throw new YoreError(`${path} is not removed: it could not be read`, "EIO");
   }
 }
@@ -122,11 +128,12 @@ class UnkeptFiles {
     this.#files.set(path, { by, size, spared: new Set() });
   }
 
-  /** Throws where a growing file lost bytes: written on, it would have a hole.
-   *  Only its own writer can still save them. */
-  writing(path: string): void {
+  /** Throws where a growing file lost bytes and what is written is longer than
+   *  what is there: it would have a hole. Only the file's own writer can still
+   *  save them. */
+  async writing(path: string, size: number, sizeOf: () => Promise<number>): Promise<void> {
     const file = this.#files.get(path);
-    if (file?.by && file.size)
+    if (file?.by && file.size && size > (await sizeOf()))
       throw new YoreError(`${path} is not written: a part of it was lost`, "EIO");
   }
 
@@ -214,7 +221,7 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
         return made;
       }
       unread.writing(path);
-      unkept.writing(path);
+      await unkept.writing(path, size, () => sizeOf(path));
       return unkept.keep(
         path,
         null,
@@ -236,12 +243,9 @@ export function ninePVfs(files: NinePFiles): NinePVfs {
   const openWrite = files.openWrite?.bind(files);
   if (openWrite)
     vfs.openWrite = async (path, opts) => {
-      // Opened to go on: the server does so with every file it opens, the ones
-      // that are only read too, so a refusal here loses nothing.
-      if (opts.append) {
-        unkept.writing(path);
-        return writer(await openWrite(path, opts), path, unkept);
-      }
+      // Opened to go on from what is there. The server does so with every file it
+      // opens, the ones that are only read too, so a refusal here loses nothing.
+      if (opts.append) return writer(await openWrite(path, opts), path, unkept);
       try {
         const file = await openWrite(path, opts);
         unread.begun(path);

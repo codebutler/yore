@@ -14,7 +14,7 @@
 /** Apps that are not compiled ahead of time. */
 export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   champagne: "translates the guest's x86 to WebAssembly as it runs",
-  machines: "QEMU and v86 translate the guest's code to WebAssembly as they run",
+  machines: "engines not measured compiled: the small Macs' (PCs run in the system's QEMU)",
   surf: "Gecko is WebAssembly from a disc installed later, and can compile a page's scripts",
   wasm4: "each game is a WebAssembly file the user opens",
 

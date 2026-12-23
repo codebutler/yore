@@ -34,7 +34,7 @@ bundle of its own (`apps/<id>/main.mjs`) runs that instead, with Bun's JIT:
 
 - The emulators and engines, `JUST_IN_TIME` in `just-in-time.ts`, with the reason
   for each. A compiled program has no JIT, so code it makes or reads as it runs is
-  interpreted. A few of them make code; the others have not been measured compiled. So is WebAssembly that was not compiled into it: `build-program.ts`
+  interpreted. Champagne makes code; the others have not been measured compiled. So is WebAssembly that was not compiled into it: `build-program.ts`
   puts in every module the apps name but the engines'.
 - What `dev-loop.sh` has just built.
 
@@ -495,6 +495,39 @@ types: `yore-session` reads Flatpak's own `/etc/profile.d/flatpak.sh`, which a
 login manager starts no shell for. The first one is noticed too, though its
 folder comes with it (`programs.ts`, `follow`).
 
+### Machines
+
+The app has the gallery it has elsewhere, but its PCs, ARM and RISC-V machines
+run in the system's QEMU (`sdk/platform/native/linux/qemu/`), with KVM where the
+guest's processor is the computer's. Windows 95, 98 and ME are always emulated: a
+processor of today is too fast for them. The small Macs run in their WebAssembly
+emulators.
+QEMU's packages are optional; without them the app says which to install.
+
+- **One QEMU, one sandbox.** A machine may run anything, so each has a QEMU of its
+  own inside `bubblewrap`: it sees `/usr`, the machine's folder and the images it
+  starts from, none of the user's other files, no session bus and no network but its
+  port. QEMU's own `-sandbox` forbids it to start programs or gain rights. A disc
+  put in while it runs is handed over open, not by name.
+- **Picture, keys and sound** go over QEMU's D-Bus display, on socket pairs made
+  for this QEMU (`machine.ts`), not on the session's bus. The picture is memory QEMU
+  shares; a thread of the app's (`wire-worker.ts`) answers its calls, for QEMU stands
+  still until it has the answer. From inside the sandbox QEMU cannot see who is at the other end, so
+  each side is let in by a key in the machine's folder.
+- **The network** is a bridge, `yore-machines`, which NetworkManager makes, with
+  addresses and the way out by it (`dnsmasq`), and one port for each machine. All of
+  it is tied to the app's connection to the bus and is gone with the last machine, or
+  with the app. Nothing of Yore's listens there. What the user has listening on
+  every network (`sshd`) the machines reach too, as others in a LAN do. Without
+  NetworkManager or `dnsmasq` a machine has QEMU's own network, inside the sandbox
+  with the computer's; its network lamp says so. Yore's virtual network is not used.
+- **Files.** Everything is in `~/.local/share/yore/apps/machines`: the images, which
+  are only read, and for each machine `disks/hda` (qcow2, what it changed) and
+  `snapshot` (its memory, after Power Off). A snapshot is removed once the machine runs from it, not
+  before; the disk goes on from there, and the two would not fit any more. Disks and
+  snapshots of the WebAssembly emulators cannot be read; the app says so and leaves
+  them.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another
@@ -882,6 +915,9 @@ they saved with what was typed.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.
+- Machines: sharing files with old systems over their network (put them on a disc
+  instead). Systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
+  Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside
   what is printed is refused, by name.

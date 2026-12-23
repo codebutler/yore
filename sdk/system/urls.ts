@@ -137,6 +137,35 @@ export async function openWebUrl(raw: string): Promise<boolean> {
   return route(raw, parsed);
 }
 
+/** Links made on the production site and in the native apps are Yore's too, on a
+ *  preview or a local copy, whose own base is another. */
+const PRODUCTION_LINK_BASE = "https://yore.computer/";
+
+/** Whether `url` is a link this deployment or the production site made
+ *  (`toExternalLink`), not a stranger's address with a `#link=` of its own: the
+ *  base says who made it. */
+function isOwnLink(url: URL): boolean {
+  if (!url.hash.startsWith("#link=")) return false;
+  const base = new URL(url);
+  base.hash = "";
+  return base.href === PRODUCTION_LINK_BASE || base.href === portableLinkBase();
+}
+
+/**
+ * Opens a link the user clicked in a text, which may be a stranger's: a
+ * document, a message, a stack's button. An internal URL goes to the app that
+ * claims its scheme, as does the one inside a link Yore made; any other web
+ * address opens as the page it is, whatever its `#link=` says. True when
+ * something opened it.
+ */
+export async function openLinkUrl(href: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openLinkUrl(href);
+  const url = URL.canParse(href) ? new URL(href) : null;
+  const web = url?.protocol === "https:" || url?.protocol === "http:";
+  return url && web && !isOwnLink(url) ? openWebUrl(url.href) : dispatchUrl(href);
+}
+
 type ParsedUrl = NonNullable<ReturnType<typeof parseSchemeUrl>>;
 
 /** Hands `raw` to the app that claims its scheme. */

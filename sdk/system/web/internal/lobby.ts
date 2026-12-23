@@ -17,6 +17,8 @@ import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { emit as busEmit } from "../../bus.ts";
+import { getIdentitySync } from "../../neighbors/identity.ts";
+import { ComputerNames } from "../../neighbors/internal/peer-names.ts";
 import { listProxyBindings } from "../../vnet/internal/proxy/registry.ts";
 import {
   ROOM,
@@ -98,6 +100,7 @@ let actions: NetWebActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
+const names = new ComputerNames();
 // peerId → { peerId, hostname, pubkey, ts }
 const roster = new Map<string, RosterRec>();
 // pubkey → peerId (most-recent connection wins on multi-tab)
@@ -237,7 +240,7 @@ function handleHello(payload: unknown, peerId: string) {
   const ports = sanitizeAdvertisedPorts(payload.ports);
   const rec: RosterRec = {
     peerId,
-    hostname: payload.hostname,
+    hostname: names.label(payload.hostname, payload.pubkey, getIdentitySync()?.hostname),
     pubkey: payload.pubkey,
     ports,
     ts: Date.now(),

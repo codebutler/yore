@@ -70,6 +70,8 @@ export function createScreen(options: ScreenOptions): Screen {
   /** The key and the button that only lit the screen, until they go up. */
   let spentKey = -1;
   let spentButton = -1;
+  /** The key that took a saver away. */
+  let dismissed = -1;
   let holds = 0;
   let releaseSaver: (() => void) | null = null;
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -142,8 +144,16 @@ export function createScreen(options: ScreenOptions): Screen {
       toldAt = now();
       clients.activeNow();
     }
-    if (kind === 6) spent = false;
-    else if (kind === 8 && spent) return true;
+    // A key that is held says itself again: that is no more than it was.
+    if (kind === 6 && values[9] && (spentKey === values[13] || dismissed === values[13])) {
+      spent = true;
+      return true;
+    }
+    if (kind === 6) {
+      spent = false;
+      dismissed = screensaverActive.get() ? (values[13] ?? -1) : -1;
+    }
+    if (kind === 8 && spent) return true;
     else if (kind === 7 && spentKey === values[13]) {
       spentKey = -1;
       return true;

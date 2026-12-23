@@ -49,7 +49,7 @@ export function heldPage(html: string): string {
     html
       .slice(doctype.length)
       .replace(ASKS_FOR_MORE, (_tag, ours: string | undefined) => ours ?? "<wbr")
-      .replace(/shadowrootmode/gi, "data-was")
+      .replace(/shadowroot/gi, "data-was-")
   );
 }
 

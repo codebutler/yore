@@ -140,7 +140,7 @@ export type BuzzRoomFactory = (...args: Parameters<typeof joinChatRoom>) => Prom
 export interface RoomConvo {
   slug: string;
   messages: Signal<RoomMsg[]>;
-  members: Signal<Array<{ pubkey: string; screenName?: string }>>;
+  members: Signal<Array<{ pubkey: string; screenName?: string; unproven?: string }>>;
   topic: Signal<string>;
   /** The room, once joined (the service's; Buzz's handle on it). */
   room: BuzzRoom | null;
@@ -849,7 +849,7 @@ export function createBuzzStore(
         c = {
           slug,
           messages: signal<RoomMsg[]>([]),
-          members: signal<Array<{ pubkey: string; screenName?: string }>>([]),
+          members: signal<Array<{ pubkey: string; screenName?: string; unproven?: string }>>([]),
           topic: signal(""),
           room: null,
         };
@@ -957,14 +957,18 @@ export function createBuzzStore(
     refreshRoom(slug) {
       const convo = roomConvos.get(slug);
       if (!convo) return;
-      const byPubkey = new Map<string, { pubkey: string; screenName?: string }>();
+      const byPubkey = new Map<
+        string,
+        { pubkey: string; screenName?: string; unproven?: string }
+      >();
       const mine = current();
       if (mine)
         byPubkey.set(mine.pubkey, {
           pubkey: mine.pubkey,
           screenName: mine.screenName ?? undefined,
         });
-      for (const m of convo.room?.members() ?? []) byPubkey.set(m.pubkey, m);
+      for (const m of convo.room?.members() ?? [])
+        if (!m.unproven || !byPubkey.has(m.pubkey)) byPubkey.set(m.pubkey, m);
       convo.members.set([...byPubkey.values()]);
       convo.topic.set(convo.room?.topic ?? "");
     },

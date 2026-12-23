@@ -200,6 +200,16 @@ export function lobbyLinkOf(peerId: string): number | null {
   return proof?.linkOf(peerId) ?? null;
 }
 
+/** The key of the computer `pubkey` is proven to be at: their own, or that of
+ *  the desktop that hosts them as a guest. Null when nothing is proven. */
+export function computerOf(pubkey: string): string | null {
+  for (const [peerId, said] of heard) {
+    const at = said.get(pubkey);
+    if (at && isProven(peerId, at)) return at.computer;
+  }
+  return null;
+}
+
 /** Whether the computer at `peerId` is proven to be that of whoever goes by
  *  `pubkey`, once it has had its time to prove it. */
 export async function provenToBe(peerId: string, pubkey: string): Promise<boolean> {

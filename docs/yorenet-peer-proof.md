@@ -59,10 +59,13 @@ at all, with the start of the key it claims or marked.
 | Chat (`presence/internal/roster.ts`, `chat/internal/lobby.ts`) | Which computer a buddy's messages and room invitations go to. An IRC or AIM guest is as proven as the desktop that hosts it |
 | Wire (`apps/wire/peer-state.ts`, over `sdk/net/peer-keys.ts`) | Which computer a person's files and folders are asked of |
 | Calendar (`sdk/lib/calendar/internal/free-busy.ts`) | Which computer is asked when a person is busy, and which is told, unless anyone may see the busy times |
+| Chat rooms (`sdk/net/chat/internal/rooms.ts`) | The mark beside a member. What is said in a room is signed by who said it, and shown whoever passes it on |
+| News (`sdk/net/yorenews/internal/core.ts`) | The names and follows of the people here, and which computer is asked for somebody's posts |
+| DOOM (`apps/doom/net.ts`) | Which computer a match is joined at and its packets go to. A match nobody has proven is listed and cannot be joined |
 
 In Buzz and Wire the user may go on with a computer that proved nothing: the app
 asks, and the yes is for that key on that one connection. Folder sync, devices,
-YoreLink and Calendar have no such question.
+YoreLink, Calendar, News and DOOM have no such question.
 
 A name that somebody gave themselves is shown in a question or a notice through
 `shownName` (`sdk/std/shown-name.ts`): one line, nothing unseen, not too long.

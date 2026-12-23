@@ -105,6 +105,8 @@ export interface ChatMember {
   readonly pubkey: string;
   /** Their screen name. */
   readonly screenName: string;
+  /** Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. */
+  readonly unproven: string;
 }
 
 /** A room's topic changed. */
@@ -223,9 +225,14 @@ export class ChatRoom {
 
   /** Who is in the room now (not counting this desktop's user). */
   members(): ChatMember[] {
-    return roomMembers(this.#slug).map((m) => ({
+    // Of two who go by one key the proven one is said, whoever came first.
+    const members = roomMembers(this.#slug);
+    const proven = new Set(members.flatMap((m) => (m.unproven ? [] : [m.pubkey])));
+    const shown = members.filter((m) => !m.unproven || !proven.has(m.pubkey));
+    return shown.map((m) => ({
       pubkey: m.pubkey,
       screenName: m.screenName,
+      unproven: m.unproven,
     }));
   }
 
@@ -306,8 +313,10 @@ export class ChatRoom {
   /** Someone came into the room. */
   onJoin(handler: (member: ChatMember) => void): void {
     this.#on((event, data) => {
-      if (event === "system" && data.kind === "joined")
-        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+      if (event !== "system" || data.kind !== "joined") return;
+      const pubkey = data.pubkey ?? "";
+      const unproven = this.members().find((m) => m.pubkey === pubkey)?.unproven ?? "";
+      handler({ pubkey, screenName: data.screenName ?? "", unproven });
     });
   }
 
@@ -315,7 +324,7 @@ export class ChatRoom {
   onLeave(handler: (member: ChatMember) => void): void {
     this.#on((event, data) => {
       if (event === "system" && data.kind === "left")
-        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "", unproven: "" });
     });
   }
 

@@ -16,6 +16,7 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
+  warningColor as warning,
   windowColor as bgWindow,
   signal,
   type Signal,
@@ -387,7 +388,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   const touch = isTouch();
   const membersOpen = signal(false);
 
-  function memberRow(m: { pubkey: string; screenName?: string }): Box {
+  function memberRow(m: { pubkey: string; screenName?: string; unproven?: string }): Box {
     const av = new Image().lazy().fill().pixelated().w(16).h(16);
     void ownRoomOperation(() =>
       store.identiconUri(m.pubkey, 16).then((uri) => {
@@ -415,6 +416,16 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
           .text(m.screenName || "(unknown)"),
       );
     if (touch) row.minH(40);
+    if (m.unproven)
+      row.child(
+        new Text()
+          .style("inline")
+          .flexNone()
+          .size(11)
+          .foreground(warning())
+          .text(m.unproven)
+          .tooltip("The computer that goes by this name has not proven that it is theirs."),
+      );
     if (isOp(m.pubkey)) {
       row.child(new Icon("shield").size(12).foreground(accent(1)).tooltip("Owner/Op"));
     }

@@ -8,6 +8,8 @@
 import { ensureOnline } from "../../yorenet.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
 import { roomsWorkerTransport } from "../../yorenet/internal/rooms-transport.ts";
+import { proofOf, type ProofRoom, type RoomProof } from "../../yorenet/internal/peer-proof.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { log } from "./debug.ts";
 
 const ROOM_PREFIX = "yore-buzz-room-";
@@ -59,6 +61,8 @@ export type JoinedRoomEntry = {
   transportName: string;
   room: ChatRoomHandle;
   actions: ChatRoomActions;
+  /** Whose computer each peer is; null in a room of a test. */
+  proof: RoomProof | null;
   /** Join refcount — app + proxy sessions share one Trystero room. */
   refs: number;
 };
@@ -130,10 +134,19 @@ export async function joinChatRoom(
   const [sendBackfillReq, recvBackfillReq] = room.makeAction<unknown>("bfReq");
   const [sendBackfillResp, recvBackfillResp] = room.makeAction<unknown>("bfResp");
   const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
+  const proof =
+    driver === liveDriver
+      ? proofOf(room as unknown as ProofRoom, {
+          app: APP_ID,
+          room: transportName,
+          key: async () => (await loadOrCreate()).signingPubkey,
+        })
+      : null;
   const entry: JoinedRoomEntry = {
     slug,
     transportName,
     room,
+    proof,
     refs: 1,
     actions: {
       sendChat,
@@ -164,6 +177,7 @@ export function leaveChatRoom(slug: string, transportName = ROOM_PREFIX + slug) 
     log("leaveChatRoom: still held (refs=" + String(entry.refs) + ")", slug);
     return;
   }
+  entry.proof?.stop();
   try {
     entry.room.leave();
   } catch {}
@@ -183,6 +197,7 @@ export function getJoinedRoom(slug: string) {
 /** Leaves every joined chat room at once (signing off). */
 export function leaveAllChatRooms(): void {
   for (const [, entry] of joinedRooms) {
+    entry.proof?.stop();
     try {
       entry.room.leave();
     } catch {}

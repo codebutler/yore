@@ -53,9 +53,10 @@ use smithay::wayland::xdg_activation::{
     XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData,
 };
 
+use super::apart;
 use super::contained::Contained;
 use super::focus::Focus;
-use super::{Client, Kind, Role, State, root_of, surfaces};
+use super::{Client, Kept, Kind, Role, State, root_of, surfaces};
 
 /// How many popups may be open from one another: more than any menu has, and
 /// as many as the desktop can place in one go.
@@ -618,7 +619,7 @@ impl SeatHandler for State {
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&Focus>) {
-        let client = focused.and_then(|focus| self.display.get_client(focus.0.id()).ok());
+        let client = self.told_of_copies(focused.map(|focus| &focus.0));
         set_data_device_focus(&self.display, seat, client.clone());
         set_primary_focus(&self.display, seat, client);
     }
@@ -681,11 +682,15 @@ impl FractionalScaleHandler for State {
 }
 
 impl SecurityContextHandler for State {
-    /// A sandbox (Flatpak) made a socket for its program.
-    fn context_created(&mut self, source: SecurityContextListenerSource, _of: SecurityContext) {
+    /// A sandbox (Flatpak, or Yore's own) made a socket for its program.
+    fn context_created(&mut self, source: SecurityContextListenerSource, of: SecurityContext) {
+        let kept = match of.sandbox_engine.as_deref() {
+            Some(apart::ENGINE) => Kept::Apart,
+            _ => Kept::Sandboxed,
+        };
         let source = Contained::new(source, "a sandbox's socket", false);
-        let listening = self.handle.insert_source(source, |stream, (), state| {
-            if let Err(error) = state.admit(stream, true) {
+        let listening = self.handle.insert_source(source, move |stream, (), state| {
+            if let Err(error) = state.admit(stream, kept) {
                 eprintln!("[wayland] a sandboxed client could not connect: {error}");
             }
         });
@@ -727,8 +732,6 @@ smithay::delegate_kde_decoration!(State);
 smithay::delegate_tablet_manager!(State);
 smithay::delegate_cursor_shape!(State);
 smithay::delegate_output!(State);
-smithay::delegate_data_device!(State);
-smithay::delegate_primary_selection!(State);
 smithay::delegate_data_control!(State);
 smithay::delegate_ext_data_control!(State);
 smithay::delegate_xdg_activation!(State);

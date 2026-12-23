@@ -846,6 +846,16 @@ the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
 pointer, but neither a single window nor the pointer alone.
 
+**Programs kept apart.** A program in a sandbox of Yore's own
+(`programs/bubblewrap.ts`: a Windows program the user chose "Run" for) connects
+through a socket that says so (`wayland/apart-socket.ts`,
+`wp_security_context_v1`). Beyond what every sandboxed program is refused, it is
+told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
+Ctrl+V or Shift+Insert in its window hands it the text or picture that was
+copied last, once. What it copies is taken for three seconds after a key or a
+click in its window. Paste chosen from a menu of its own gives nothing: the
+desktop cannot see that it was chosen.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each

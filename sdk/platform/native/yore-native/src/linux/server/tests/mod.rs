@@ -1,6 +1,7 @@
 //! What no client may do to the desktop, and what a client's menu may not do
 //! to the user: each said by a client over the wire (`wire.rs`).
 
+mod apart;
 mod keys;
 mod wire;
 

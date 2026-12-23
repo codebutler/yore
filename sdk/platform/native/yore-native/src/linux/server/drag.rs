@@ -22,6 +22,7 @@ use smithay::wayland::selection::data_device::{
     ClientDndGrabHandler, ServerDndGrabHandler, SourceMetadata, start_dnd, with_source_metadata,
 };
 
+use super::apart::is_apart;
 use super::clipboard::give;
 use super::{Kind, Role, State, unsandboxed};
 
@@ -37,6 +38,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// What is being dragged.
 #[derive(Default)]
 pub struct Drag {
+    on: bool,
     source: Option<WlDataSource>,
     /// The program it comes from is one of Yore's.
     yore: bool,
@@ -71,6 +73,13 @@ fn pipe() -> std::io::Result<(OwnedFd, OwnedFd)> {
 }
 
 impl State {
+    /// Whether the pointer may be over `surface` now, for all that is dragged:
+    /// whoever a drag only passes over is given it.
+    pub(super) fn may_hear_drag(&self, surface: &WlSurface) -> bool {
+        let is_apart = || surface.client().is_some_and(|client| is_apart(&client));
+        !self.drag.forged() && !(self.drag.on && is_apart())
+    }
+
     /// Whether a client is one of the desktop's own apps: it runs the program
     /// the desktop itself runs, outside any sandbox.
     fn is_yore(&self, client: &WaylandClient) -> bool {
@@ -103,6 +112,7 @@ impl State {
         self.button(0, false);
         // Kept after the drop: a program may read it then.
         self.dragged = list.to_vec();
+        self.drag.on = true;
         let start = GrabStartData {
             focus: None,
             button: 0x110,
@@ -235,6 +245,7 @@ impl ClientDndGrabHandler for State {
             .and_then(Resource::client)
             .is_some_and(|client| self.is_yore(&client));
         self.drag = Drag {
+            on: true,
             source,
             yore,
             icon,

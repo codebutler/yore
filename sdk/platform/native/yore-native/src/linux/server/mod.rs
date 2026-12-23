@@ -10,6 +10,7 @@
 //! A surface's origin, everywhere across the ABI, is the corner of its window
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
+mod apart;
 mod capture;
 mod capture_session;
 mod clipboard;
@@ -41,7 +42,7 @@ use std::ptr;
 use std::rc::Weak;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use smithay::backend::input::{Axis, AxisSource, ButtonState, KeyState, Keycode};
 use smithay::desktop::WindowSurfaceType;
@@ -212,10 +213,21 @@ struct Event {
 
 static NEXT_CLIENT: AtomicU32 = AtomicU32::new(1);
 
+/// What keeps a client from the rest of the computer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// Nothing.
+    Not,
+    /// A sandbox: it came through the socket that one made for it
+    /// (`wp_security_context`).
+    Sandboxed,
+    /// A sandbox of Yore's, for a program the user does not trust (`apart.rs`).
+    Apart,
+}
+
 struct Client {
     id: u32,
-    /// It came through a sandbox's own socket (`wp_security_context`).
-    sandboxed: bool,
+    kept: Kept,
     compositor: CompositorClientState,
     /// Told when it has gone.
     someone_left: Arc<AtomicBool>,
@@ -223,10 +235,10 @@ struct Client {
 
 impl State {
     /// A program connects.
-    fn admit(&mut self, stream: UnixStream, sandboxed: bool) -> std::io::Result<()> {
+    fn admit(&mut self, stream: UnixStream, kept: Kept) -> std::io::Result<()> {
         let client = Arc::new(Client {
             id: NEXT_CLIENT.fetch_add(1, Ordering::Relaxed),
-            sandboxed,
+            kept,
             compositor: CompositorClientState::default(),
             someone_left: Arc::clone(&self.clipboard.someone_left),
         });
@@ -239,7 +251,7 @@ impl State {
 fn unsandboxed(client: &WaylandClient) -> bool {
     client
         .get_data::<Client>()
-        .is_some_and(|data| !data.sandboxed)
+        .is_some_and(|data| data.kept == Kept::Not)
 }
 
 /// How many of the last presses and keys may still answer for a request.
@@ -307,6 +319,8 @@ pub struct State {
     /// The last presses and keys sent to clients: what a request made in
     /// answer to the user's input names.
     input: VecDeque<(Serial, u32)>,
+    /// Whom the last of them went to, and when.
+    last_input: Option<(u32, Instant)>,
     /// Keys whose press went to a client, so its release must too, and whether
     /// `Keys` keeps count of each: as it was when the key went down, whatever
     /// the layout is by now.
@@ -405,7 +419,7 @@ impl Server {
         let socket = Contained::new(socket, "the desktop's socket", true);
         handle
             .insert_source(socket, |stream, (), state| {
-                if let Err(error) = state.admit(stream, false) {
+                if let Err(error) = state.admit(stream, Kept::Not) {
                     eprintln!("[wayland] a client could not connect: {error}");
                 }
             })
@@ -490,6 +504,7 @@ impl Server {
             grabs: Vec::new(),
             active: None,
             input: VecDeque::new(),
+            last_input: None,
             pressed: HashMap::new(),
             last_pressed: None,
             modifiers_unsent: false,
@@ -751,6 +766,7 @@ impl State {
             self.input.pop_front();
         }
         self.input.push_back((serial, client));
+        self.last_input = Some((client, Instant::now()));
     }
 
     /// Hands on what a virtual keyboard does. An input method is given every key
@@ -831,7 +847,7 @@ impl State {
             WindowSurfaceType::ALL,
         )
         .map(|(surface, at)| (surface, at.to_f64()))
-        .filter(|_| !self.drag.forged());
+        .filter(|(surface, _)| self.may_hear_drag(surface));
         if let Some((_, start)) = &under {
             self.hold.moved(location, *start);
         }
@@ -928,15 +944,15 @@ impl State {
         if forward && down {
             self.last_pressed = Some(evdev);
         }
+        let focus = keyboard.current_focus().map(|focus| focus.0);
         if forward {
-            let focus = keyboard.current_focus().map(|focus| focus.0);
             if std::mem::take(&mut self.modifiers_unsent)
                 && let Some(surface) = &focus
             {
                 let seat = self.seat.clone();
                 surface.modifiers(&seat, self, modifiers, serial);
             }
-            self.sent_input(serial, focus);
+            self.sent_input(serial, focus.clone());
         }
         keyboard.input::<(), _>(
             self,
@@ -948,8 +964,14 @@ impl State {
             },
             serial,
             time,
-            |_, _, _| {
+            |state, modifiers, key| {
                 if forward {
+                    if down
+                        && let Some(focus) = &focus
+                        && apart::pastes(modifiers, &key)
+                    {
+                        state.hand_over(focus);
+                    }
                     FilterResult::Forward
                 } else {
                     FilterResult::Intercept(())

@@ -446,13 +446,29 @@ test("layout: a Fill text's block minimum follows wrapping at its allocated widt
 });
 
 test("layout: an image's content minimum respects its definite height and aspect ratio", () => {
+  // The picture itself has no floor when it fills; a box around it has.
+  const image = new Image().h(25);
+  const frame = new Box().flexRow().widthSizing("fill").child(image);
+  const root = new Box().flexRow().w(20).h(30).child(frame);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, { ...environment, imageSize: () => ({ width: 100, height: 50 }) });
+    expect(layout.get(image.id).rect).toMatchObject({ width: 50, height: 25 });
+    expect(layout.get(frame.id).rect).toMatchObject({ width: 50 });
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("layout: a picture that fills is as small as its room", () => {
   const image = new Image().widthSizing("fill").h(25);
   const root = new Box().flexRow().w(20).h(30).child(image);
   const scene = new RetainedScene(root.snapshot());
   const layout = new SceneLayout();
   try {
     layout.flush(scene, { ...environment, imageSize: () => ({ width: 100, height: 50 }) });
-    expect(layout.get(image.id).rect).toMatchObject({ width: 50, height: 25 });
+    expect(layout.get(image.id).rect).toMatchObject({ width: 20, height: 25 });
   } finally {
     layout.dispose();
   }

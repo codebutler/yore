@@ -1469,11 +1469,39 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     }
   }
 
+  /** Surfaces taken down since something they asked for could not be done,
+   *  until their programs let go of them. */
+  const refused = new Set<number>();
+  /** Handles `event`. One that cannot be handled costs its surface, never the
+   *  desktop and every other program with it. */
+  function hear(event: WaylandServerEvent) {
+    // A capture's number is its own.
+    const id = "id" in event && event.type !== "capture" ? event.id : 0;
+    if (refused.has(id)) {
+      if (event.type === "destroyed") refused.delete(id);
+      return;
+    }
+    try {
+      handle(event);
+    } catch (error) {
+      console.error(`[linux-desktop] "${event.type}" of surface ${String(id)}:`, error);
+      // A window that shows stays: closing it would lose what is in it.
+      if (!id || event.type === "destroyed" || toplevels.get(id)?.win) return;
+      refused.add(id);
+      try {
+        server.close(id);
+        destroy(id);
+      } catch (again) {
+        console.error(`[linux-desktop] surface ${String(id)} was not let go:`, again);
+      }
+    }
+  }
+
   return {
     pump() {
       if (disposed) return;
       server.dispatch();
-      for (const event of server.events()) handle(event);
+      for (const event of server.events()) hear(event);
     },
     drew() {
       if (METERED) for (const top of toplevels.values()) measure(top);

@@ -1272,7 +1272,8 @@ they saved with what was typed.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Machines: systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
-  Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it.
+  Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it. A
+  machine in QEMU can pose as another of the same user's on their network.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside
   what is printed is refused, by name.

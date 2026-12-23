@@ -253,6 +253,7 @@ describe("blank project / parse / serialize", () => {
           icon: "calendar-2",
           match: [{ ext: ["ics"], under: ["/Neighbors"] }],
         },
+        { id: "unpack", label: "Unpack", icon: "", match: [{ ext: ["zip"] }], background: true },
       ],
     };
     const text = serializeProject(setProjectInfo(twoForms(), { app }));
@@ -264,6 +265,7 @@ describe("blank project / parse / serialize", () => {
           icon: "calendar-2",
           match: { ext: "ics", under: "/Neighbors" },
         },
+        { id: "unpack", label: "Unpack", match: { ext: "zip" }, background: true },
       ],
     });
     expect(parseProject(text).project.app).toEqual(app);

@@ -1641,6 +1641,8 @@ left for the next.
   shown.
 - **Document apps.** `form.documentValue` reads the current document's
   content, and `form.exportAs("csv")` runs its export handler on that value.
+  An app that only shows files asks which one with the Open dialog:
+  `Fake.dialogs.answer("open-file", path)` before `TestRun.start()` picks it.
 
 ```wren
 import "wren-testie/testie" for Testie, Expect
@@ -2555,6 +2557,14 @@ Wrap's YAML contains the selected target and manifest:
 - **Opens types** and **Opens files** (Manifest): file types (`memo`) and file-name
   extensions (`txt`) the app opens. Double-clicking one, or **Open With**,
   starts the app if it isn't running and hands it the file.
+- **Open With only** (Manifest): extensions the app is offered for in **Open
+  With** while another app stays their default.
+- **File actions** (Manifest): rows in the right-click menu of matching files,
+  chosen by extension, file type or folder. `Program.onFileAction {|e| … }`
+  hears `e.action` (the row's ID) and `e.path`. See File actions, below.
+- **Credits** (Manifest): the components the app stands on, for its About
+  dialog. Pick one the desktop ships, or **Add Other** and write its name,
+  license and address.
 - **URL scheme**: `memo` makes `memo:anything` (typed in Run, clicked in a
   mail) reach the app.
 - **New menu**: rows for the desktop's **New ▸** menu. Each makes an empty
@@ -2595,6 +2605,29 @@ class Memos is Window {
   newMemo() { this.title = "New memo" }
 }
 ```
+
+### File actions
+
+A file action chosen while the app is not running starts it, startup form and
+all, and the action waits until the program listens. With **Run in the
+background** checked, the app starts with no window: its startup form is not
+shown, and a document app opens nothing. Listen in a module, outside its
+classes. That code runs as the program loads:
+
+```wren
+import "system/program" for Program
+import "system/files" for Files
+
+Program.onFileAction {|e|
+  if (e.action == "count") {
+    System.print("%(Files.read(e.path).count) characters")
+  }
+}
+```
+
+The app ends when the handler is done, or when the last window it opened is
+closed. Launching the app while it works shows its startup form as usual. An
+action nothing listens for is an error that says so.
 
 ### Verbs and events
 
@@ -2645,6 +2678,13 @@ mark and the "Delete this draft?" prompt.
   its own window; opening one that is already open brings its window forward.
 - **Folder name** names `Library/<name>/Drafts`, where new files wait,
   and `Documents/<name>`, where Save… keeps them.
+- **A file it only shows.** With **Content** set to that, the app is a
+  viewer: it never makes or writes a file, so it has no drafts, Undo,
+  History, Revert or Export and no File type. Its files are the extensions in
+  Manifest's **Opens files** and **Open With only**. `document.value` is null;
+  the form reads the file itself by `document.path`. The window's title is the
+  file's name and follows a rename. Launched with no file, the app shows the
+  Open dialog, and Cancel ends it.
 - The form's own title list appears in the document's title palette.
 - Closing a document window runs the form's close handlers as usual.
   Closing an untouched draft deletes it; closing an edited draft asks first.

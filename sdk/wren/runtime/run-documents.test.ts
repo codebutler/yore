@@ -39,7 +39,14 @@ import { setCode } from "./form-model.ts";
 import { windowFrameNode } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowTitleIcon } from "../../gui/internal/window-frame/title-icon.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
-import { documentProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import {
+  addModule,
+  blankProject,
+  documentProject,
+  replaceForm,
+  setModuleCode,
+  type ProjectDoc,
+} from "./project-model.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunOutput } from "./runtime.ts";
 import { createTestSessionHub } from "./test-session.ts";
 
@@ -141,6 +148,8 @@ afterAll(async () => {
 interface Run {
   readonly handle: RunHandle;
   readonly output: RunOutput[];
+  /** What the program printed. */
+  readonly printed: string[];
   /** Wait until `done`, flushing the recorded desktop. */
   pump(done: () => boolean, what: string): Promise<void>;
   /** The run's windows that show a document. */
@@ -158,12 +167,13 @@ async function finish(run: Run): Promise<void> {
   await run.handle.ended;
 }
 
-function start(p: ProjectDoc = documentProject()): Run {
+function start(p: ProjectDoc = documentProject(), info: { background?: boolean } = {}): Run {
   const output: RunOutput[] = [];
+  const printed: string[] = [];
   let state = "";
   const cb: RunCallbacks = {
     output: (e) => void output.push(e),
-    print: () => {},
+    print: (e) => void printed.push(e.text),
     state: (s) => void (state = s),
     diagnostics: () => {},
     showCode: () => {},
@@ -176,10 +186,12 @@ function start(p: ProjectDoc = documentProject()): Run {
     title: "Document App",
     path: "",
     placeKey: "document-app",
+    ...info,
   });
   const run: Run = {
     handle,
     output,
+    printed,
     async pump(done, what) {
       for (let i = 0; i < 400 && !done(); i++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -459,6 +471,187 @@ describe("a made document app (R8)", () => {
       });
       await strictFixture(getWindowRevert(win), "expected getWindowRevert(win)").apply();
       expect(doc.value).toBe("as it was");
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+});
+
+/** An app that only views `.pak` files: its form says what it was given. */
+function viewer(label: string): ProjectDoc {
+  const p = documentProject();
+  const f = strictFixture(p.forms[0], "expected p.forms[0]");
+  const shown = setCode(
+    { ...f.doc, controls: [] },
+    `import "gui/toolkit" for Window, WindowLoadEvent
+class DocumentWindow is Window {
+  windowLoad(e as WindowLoadEvent) {
+    System.print("shows %(document.path) %(document.value) %(document.editable)")
+    document.onPathChange {|e| System.print("moved to %(e.path)") }
+  }
+}
+`,
+  );
+  const spec = strictFixture(p.project.app.document, "expected p.project.app.document");
+  return replaceForm(
+    {
+      ...p,
+      project: {
+        ...p.project,
+        app: {
+          ...p.project.app,
+          opens: [],
+          creates: [],
+          openExts: ["pak"],
+          document: { ...spec, label, type: "", content: "view" },
+        },
+      },
+    },
+    f.id,
+    shown,
+  );
+}
+
+describe("an app that only views files", () => {
+  test("its form gets the file's path and no value; the file is never written, and the window follows it", async () => {
+    const dir = `${files.folder("documents")}/Viewed`;
+    await files.mkdir(dir).catch(() => {});
+    const path = `${dir}/Data.pak`;
+    await files.write(path, { type: "file", creator: "test", body: "PACK" });
+    const run = start(viewer("Viewed"));
+    run.handle.deliver({ kind: "open", paths: [path] });
+    try {
+      await run.pump(() => run.documents().length === 1, "the file's window");
+      const win = strictFixture(run.documents()[0], "expected run.documents()[0]");
+      await run.pump(() => run.printed.length > 0, "its Load");
+      expect(run.printed).toEqual([`shows ${path} null false`]);
+      expect([win.getTitle(), windowSystem(win).isDocument()]).toEqual(["Data.pak", true]);
+      // The commands of the desktop's own readers: Open… and Close, no New,
+      // Undo, History or Revert.
+      expect(getWindowHistory(win)).toBeNull();
+      expect(getWindowRevert(win)).toBeNull();
+      expect(win.command("doc.open")).not.toBeNull();
+      expect(win.command("doc.new")).toBeNull();
+      // Opened again: no second window.
+      run.handle.deliver({ kind: "open", paths: [path] });
+      await settle(run, 300);
+      expect(run.documents()).toEqual([win]);
+      await files.move(path, `${dir}/Moved.pak`);
+      await run.pump(() => win.getTitle() === "Moved.pak", "retitled");
+      await run.pump(() => run.printed.length > 1, "the program told");
+      expect(run.printed[1]).toBe(`moved to ${dir}/Moved.pak`);
+      expect(win.document?.path).toBe(`${dir}/Moved.pak`);
+      // Closing asks nothing, keeps the file, and ends the program.
+      asked.length = 0;
+      await userClose(win);
+      await run.handle.ended;
+      expect(asked).toEqual([]);
+      expect((await files.stat(`${dir}/Moved.pak`)) === null).toBe(false);
+      expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+});
+
+/** `p` with a module whose top-level code is `source`. */
+function withModule(p: ProjectDoc, source: string): ProjectDoc {
+  const added = addModule(p, "m_actions");
+  return setModuleCode(added.project, added.id, `${source}\nclass Module1 {}\n`);
+}
+
+describe("a file action run in the background", () => {
+  const action = { kind: "action", action: "extract", path: "/Home/a.pak" } as const;
+
+  test("the module's handler hears it, no window shows, and the run ends when the handler is done", async () => {
+    const run = start(
+      withModule(
+        project("Background"),
+        `import "system/program" for Program
+import "system/files" for Files
+Program.onFileAction {|e|
+  System.print("start %(e.action) %(e.path)")
+  Files.list("/Home")
+  System.print("done")
+}`,
+      ),
+      { background: true },
+    );
+    run.handle.deliver(action);
+    await run.pump(() => run.handle.state() === "ended", "ended");
+    expect(run.printed).toEqual(["start extract /Home/a.pak", "done"]);
+    expect(run.handle.windows()).toEqual([]);
+    expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
+    // No draft was made for a document app that showed nothing.
+    expect(await files.stat(`${files.appDataFolder("document-app")}/Drafts/Background`)).toBeNull();
+  }, 60_000);
+
+  test("a window its handler shows keeps the run until it closes", async () => {
+    const run = start(
+      withModule(
+        blankProject(),
+        `import "system/program" for Program
+Program.onFileAction {|e| Windows.Window1.show() }`,
+      ),
+      { background: true },
+    );
+    run.handle.deliver(action);
+    try {
+      await run.pump(() => run.handle.windows().length === 1, "the window");
+      await settle(run, 200);
+      expect(run.handle.state()).toBe("running");
+      windowSystem(strictFixture(run.handle.windows()[0], "its window")).pressCloseBox();
+      await run.pump(() => run.handle.state() === "ended", "ended");
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+
+  test("begin() runs the startup object of the held run, once", async () => {
+    const run = start(
+      withModule(
+        blankProject(),
+        `import "system/program" for Program
+Program.onFileAction {|e| System.print(e.action) }`,
+      ),
+      { background: true },
+    );
+    run.handle.deliver(action);
+    // Launched before the program has even loaded.
+    expect(run.handle.begin()).toBe(true);
+    expect(run.handle.begin()).toBe(false);
+    try {
+      await run.pump(() => run.handle.windows().length === 1, "the startup form");
+      expect(run.printed).toEqual(["extract"]);
+      expect(run.handle.state()).toBe("running");
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+
+  test("an action nothing answers is said, and the run ends", async () => {
+    const run = start(blankProject(), { background: true });
+    run.handle.deliver(action);
+    await run.pump(() => run.handle.state() === "ended", "ended");
+    const errors = run.output.filter((o) => o.kind === "error").map((o) => o.text);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('Nothing answers the file action "extract"');
+  }, 60_000);
+
+  test("without it, the action starts the app with its startup form, as it always did", async () => {
+    const run = start(
+      withModule(
+        blankProject(),
+        `import "system/program" for Program
+Program.onFileAction {|e| System.print(e.action) }`,
+      ),
+    );
+    run.handle.deliver(action);
+    try {
+      await run.pump(() => run.handle.windows().length === 1, "the startup form");
+      await run.pump(() => run.printed.length > 0, "the action");
+      expect(run.handle.begin()).toBe(false);
+      expect(run.handle.state()).toBe("running");
     } finally {
       await finish(run);
     }

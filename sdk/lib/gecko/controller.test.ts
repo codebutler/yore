@@ -1,9 +1,11 @@
 // Surf's page engine visiting a neighbor's site: the real network with its web
 // gateway, and what the gateway is asked for.
 
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import { bindAppRuntime } from "../../system/apps.ts";
+import * as dialog from "../../system/dialog.ts";
+import * as urls from "../../system/urls.ts";
 import * as vnet from "../../system/vnet.ts";
 import { loadTcpipTestModule } from "../../system/vnet/internal/tcpip-test.ts";
 import { resetGuestServicesForTests } from "../../system/vnet/internal/guest-services.ts";
@@ -11,7 +13,6 @@ import { listProxyDnsZones } from "../../system/vnet/internal/proxy/registry.ts"
 import { resetServicesForTests } from "../../system/vnet/internal/services.ts";
 import { splitPubkeyDnsLabels } from "../../system/vnet/internal/yore6-addr.ts";
 import {
-  setAppLinkHandlerForTests,
   setDocumentRendererForTests,
   setNetWebForTests,
   setSelfKeyForTests,
@@ -32,6 +33,7 @@ const asked: string[] = [];
 /** Packets that left for YoreNet: a dial of the neighbor's own computer. */
 let dialed = 0;
 let releaseApps = () => {};
+const restore: { mockRestore(): void }[] = [];
 
 beforeAll(async () => {
   await loadTcpipTestModule();
@@ -39,7 +41,16 @@ beforeAll(async () => {
   vnet.setVnetTestIdentity(ME);
   setSelfKeyForTests(ME);
   setDocumentRendererForTests((html) => html);
-  setAppLinkHandlerForTests((url) => Promise.resolve(void asked.push(`app link ${url}`)));
+  restore.push(
+    spyOn(dialog, "messageDialog").mockImplementation((message, options) => {
+      asked.push(message);
+      return Promise.resolve(options?.buttons?.at(-1) ?? null);
+    }),
+    spyOn(urls, "dispatchUrl").mockImplementation((url) => {
+      asked.push(`app link ${url}`);
+      return Promise.resolve(true);
+    }),
+  );
   setNetWebForTests({
     ensureNetworkForBrowse() {},
     fetchPage: (key, path) => {
@@ -66,7 +77,7 @@ afterAll(async () => {
   setYoreNetOutbound(null);
   await vnet.disable({ persist: false });
   setNetWebForTests(null);
-  setAppLinkHandlerForTests(null);
+  for (const spy of restore) spy.mockRestore();
   setDocumentRendererForTests(null);
   setSelfKeyForTests(null);
   await resetGuestServicesForTests();
@@ -104,12 +115,13 @@ test("a neighbor's page, its form and its links go through this computer's gatew
   // The engine follows it here again.
   expect(new URL(location).pathname).toBe("/other");
   expect(isYoreSite(new URL(location).hostname, 80, listProxyDnsZones())).toBe(true);
-  const going = "Upgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n";
-  await request("GET", `/.yore/open/${encodeURIComponent("mail:compose")}`, going);
+  const going = `Referer: http://${FRIEND}/notes\r\nUpgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n`;
+  await request("GET", `/.yore/open/${encodeURIComponent("buzz:hello")}`, going);
   expect(asked).toEqual([
     `page ${NEIGHBOR} /notes`,
     `post ${NEIGHBOR} /book {"name":"me"}`,
-    "app link mail:compose",
+    "The site of “friend” (ffeeddcc) wants to open Buzz with this address:\n\nbuzz:hello",
+    "app link buzz:hello",
   ]);
   expect(dialed).toBe(0);
 });
@@ -117,7 +129,11 @@ test("a neighbor's page, its form and its links go through this computer's gatew
 test("the visitor signs a form of a Yore page, never one from the Internet", async () => {
   const other = `Origin: http://${site("other", "3".repeat(64))}\r\n`;
   expect(await request("POST", "/book", other, "name=me")).toContain("thanks");
-  expect(asked).toHaveLength(1);
+  const sent = [
+    "The site 33333333… wants to send a form to the site of “friend” (ffeeddcc).\n\nIt will be signed as you.",
+    `post ${NEIGHBOR} /book {"name":"me"}`,
+  ];
+  expect(asked).toEqual(sent);
   const { a, b } = splitPubkeyDnsLabels(NEIGHBOR);
   expect(await request("POST", "/book", "", "name=me")).toStartWith("HTTP/1.1 403");
   for (const origin of [
@@ -129,5 +145,5 @@ test("the visitor signs a form of a Yore page, never one from the Internet", asy
     expect(await request("POST", "/book", `Origin: ${origin}\r\n`, "name=me")).toStartWith(
       "HTTP/1.1 403",
     );
-  expect(asked).toHaveLength(1);
+  expect(asked).toEqual(sent);
 });

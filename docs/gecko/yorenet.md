@@ -70,9 +70,19 @@ it in its own viewer or, as this build does, offers to save it.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
-  navigation. A script that goes to the address looks the same as a press. Old
-  browsers in guests send no such mark, and their app links do nothing. A link
-  that holds another one (`#link=`) is refused.
+  navigation, and the page has to be one of the site itself. Old browsers in
+  guests send no such mark, and their app links do nothing. A link that holds
+  another one (`#link=`) is refused.
+- **Forms:** a form is signed as the user. Within a site it is sent; to another
+  site only after a question; from the Internet, or from a page that does not say
+  where it is, never (`mayPost`).
+- **Questions** (`askForSite`): a script that goes to an app link looks the same as
+  a press, so the user is always asked. The question names the site and the start
+  of its key, the app and the address. Enter and Escape answer Cancel, one question
+  is open at a time, and a site that was refused does not ask again for five
+  minutes.
+- **Errors** are plain text in the gateway's own words: the error of a page may be
+  another computer's (`PAGE_ERRORS`).
 
 ## Navigation and forms
 

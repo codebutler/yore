@@ -1,0 +1,63 @@
+// What a site may only do once the user said so: open an app, send a form to
+// another site. No header tells a press from a script, so a site can ask at any
+// time; the question says who asks for what, a stray Enter answers Cancel, there is
+// one question at a time, and a site that was refused does not ask again soon.
+
+import { now } from "../../../std/time.ts";
+
+/** How long a site that was refused is not asked about again. */
+export const QUIET_MS = 5 * 60_000;
+
+let asking = false;
+/** site → when the user said no */
+const refused = new Map<string, number>();
+
+export interface SiteQuestion {
+  title: string;
+  message: string;
+  /** The button that agrees. */
+  yes: string;
+}
+
+/**
+ * `site` is who asks, by its key. "busy": another question is open; "refused": the
+ * user said no to this site a moment ago. Neither shows anything.
+ */
+export async function askForSite(
+  site: string,
+  { title, message, yes }: SiteQuestion,
+): Promise<"yes" | "no" | "busy" | "refused"> {
+  for (const [other, at] of refused) if (Math.abs(now() - at) >= QUIET_MS) refused.delete(other);
+  if (refused.has(site)) return "refused";
+  if (asking) return "busy";
+  asking = true;
+  try {
+    const { messageDialog } = await import("../../dialog.ts");
+    // The first button is the one Enter presses.
+    const buttons = ["Cancel", yes];
+    const answer = await messageDialog(message, { title, icon: "question", buttons });
+    if (answer === yes) return "yes";
+    refused.set(site, now());
+    return "no";
+  } finally {
+    asking = false;
+  }
+}
+
+export function forgetAnswersForTests(): void {
+  refused.clear();
+}
+
+const LONGEST = 300;
+
+/** An address as a question shows it: nothing unseen in it, and not too long. */
+export function shownAddress(address: string): string {
+  const shown = Array.from(address)
+    .map((char) =>
+      /[^\p{C}\p{Z}\p{M}\p{Default_Ignorable_Code_Point}]/u.test(char)
+        ? char
+        : encodeURIComponent(char),
+    )
+    .join("");
+  return shown.length > LONGEST ? `${shown.slice(0, LONGEST)}…` : shown;
+}

@@ -71,7 +71,7 @@ export class Smb2Link {
     else await new Promise<void>((go) => this.#turns.push(go));
     // (Waiting for a turn, it may have ended.)
     if (this.#ended) throw this.#ended as Error;
-    const bytes = request.slice();
+    const bytes = new Uint8Array(request);
     const view = new DataView(bytes.buffer);
     const id = this.#next++;
     view.setBigUint64(24, id, true);

@@ -34,7 +34,7 @@ import type {
   VersionListRow,
 } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
-import { isPrivateKey, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
+import { isNamedKey, isSecret, keepsSecrets, KEY_LINE } from "./kept-paths.ts";
 import { mimeForName } from "./mime.ts";
 import type {
   FileAt,
@@ -605,16 +605,22 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     const { ops } = filesOf();
     const home = ops.homeDirectory();
     const realHome = (await ops.realPath?.(home).catch(() => null)) ?? home;
-    const secret = await store.run((tx) =>
-      tx
-        .files()
-        .flatMap(({ id, path }) =>
-          keepsSecrets(path, home) || keepsSecrets(path, realHome) ? [id] : [],
-        ),
+    const { paths, versions } = await store.run((tx) => {
+      const paths = new Map(tx.files().map(({ id, path }) => [id, path]));
+      const named = (id: string) => isNamedKey(paths.get(id) ?? "");
+      // All once, and then those of files that have a key's name by now.
+      const versions = tx.noted(KEYS_NOTE)
+        ? [...paths.keys()]
+            .filter(named)
+            .flatMap((id) => tx.listVersions(id).map(({ vid }) => ({ vid, recordId: id })))
+        : tx.capRows();
+      return { paths, versions };
+    });
+    const secret = [...paths].flatMap(([id, path]) =>
+      keepsSecrets(path, home) || keepsSecrets(path, realHome) ? [id] : [],
     );
-    const versions = await store.run((tx) => (tx.noted(KEYS_NOTE) ? null : tx.capRows()));
-    for (let at = 0; at < (versions?.length ?? 0); at += BATCH_CHUNKS) {
-      const batch = versions?.slice(at, at + BATCH_CHUNKS) ?? [];
+    for (let at = 0; at < versions.length; at += BATCH_CHUNKS) {
+      const batch = versions.slice(at, at + BATCH_CHUNKS);
       const starts = await store.run((tx) =>
         batch.map(({ vid }) => {
           const [first] = tx.contentOf(vid);
@@ -623,7 +629,9 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       );
       for (const [i, chunk] of starts.entries()) {
         const id = batch[i]?.recordId;
-        if (chunk && id && isPrivateKey(await decodeChunk(chunk.data, chunk.enc))) secret.push(id);
+        if (!chunk || !id) continue;
+        if (isSecret(paths.get(id) ?? "", await decodeChunk(chunk.data, chunk.enc)))
+          secret.push(id);
       }
     }
     const forgot = await store.run((tx) => {
@@ -727,7 +735,10 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       )
         return false;
       const start = await ops.readRange?.(path, 0, KEY_LINE).catch(() => null);
-      return !start || !isPrivateKey(start);
+      // (By its real name too: a link to a key has any.)
+      return start
+        ? !isSecret(path, start) && !isSecret(real ?? path, start)
+        : !isNamedKey(path) && !isNamedKey(real ?? path);
     } catch (error) {
       console.warn("[file-history] no versions are kept of", path, error);
       return false;

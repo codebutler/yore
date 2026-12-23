@@ -379,7 +379,8 @@ describe("a guest session", () => {
     expect(await code(replace(large))).toBe("EACCES");
     expect(renames).toBe(3);
     // The connection is as good as gone while the two change places: the old one
-    // is left under a name that says what it is, and goes back at the next visit.
+    // is left under a name that says what it is, and the new one gets its place at
+    // the next visit.
     renames = 0;
     refuses((call) => (call.op === OP.volumeRename && ++renames > 1 ? AFP.accessDenied : null));
     expect(await code(replace(large))).toBe("EIO");
@@ -389,9 +390,12 @@ describe("a guest session", () => {
     await fs.unmountVolume("Quadra 650", "/Apple Extras");
     notices.length = 0;
     expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
-    expect(text("Letter")).toBe("by its id");
-    expect(host.find(1, "Letter (old copy)")).toBeNull();
-    expect(notices.join()).toContain("“Letter” is as it was");
+    expect(host.find(1, "Letter")?.data.length).toBe(BIG.length);
+    expect(host.find(1, "Letter")?.rsrc).toEqual(RSRC);
+    expect(text("Letter (old copy)")).toBe("by its id");
+    expect(notices.join()).toContain("What it was before is “Letter (old copy)”");
+    await fs.remove(`${at}/Letter`);
+    await fs.move(`${at}/Letter (old copy)`, `${at}/Letter`);
     before.id = ((await fs.stat(`${at}/Letter`)) as { id: string }).id;
     expect(names()).toEqual([]);
 

@@ -58,7 +58,7 @@ import {
 } from "../../files/internal/piece-writer.ts";
 import {
   namesBeside,
-  putBackNotice,
+  putRightNotice,
   restoreThere,
   writeThere,
   type FilesThere,
@@ -912,11 +912,13 @@ export class AppleTalkNeighbors implements ClientRole {
     } catch (error) {
       dbg("mac", id, "root info failed", String(error));
     }
-    const back = await restoreThere(volumeKey(mac, volume), async (folder) =>
-      itemsOf(session, vol.id, (await this.#dir(session, mount, folder)).id),
+    const right = await restoreThere(
+      volumeKey(mac, volume),
+      async (folder) => itemsOf(session, vol.id, (await this.#dir(session, mount, folder)).id),
+      (name) => namesBeside(name, undefined, MAC_NAME_MAX),
     );
     mac.mounts.set(volume, mount);
-    for (const name of back) this.#notice(putBackNotice(name));
+    for (const file of right) this.#notice(putRightNotice(file));
     dbg(
       "mac",
       id,

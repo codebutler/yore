@@ -45,36 +45,39 @@ export interface NamesBeside {
   readonly made: string;
   /** The old file while the new one takes its place; the `count`th try, as
    *  there may be one of that name. */
-  old(count: number): string;
+  readonly old: (count: number) => string;
+  /** The new file when another one has its place by then. */
+  readonly fresh: (count: number) => string;
 }
 
 /** A name for a file that is not whole yet: short and plain, so that every
  *  computer can have it. */
 export const passingName = (): string => `~yore-${crypto.randomUUID().slice(0, 8)}.tmp`;
 
-/** A name for the old one of two files, which says so to whoever finds it: it
- *  stays when this computer goes away at the wrong moment. `most` is how many
- *  letters a name may have there. */
-export function oldCopyName(name: string, count = 1, most = 255): string {
+/** A name for one of two files of a name, which says to whoever finds it which
+ *  it is. `most` is how many letters a name may have there. */
+export function besideName(name: string, which: "old" | "new", count = 1, most = 255): string {
   const ending = /[^.](\.[A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? "";
-  const end = ` (old copy${count > 1 ? ` ${String(count)}` : ""})${ending}`;
+  const end = ` (${which} copy${count > 1 ? ` ${String(count)}` : ""})${ending}`;
   const stem = name.slice(0, name.length - ending.length);
   return stem.slice(0, most - end.length) + end;
 }
 
-/** `made` and `old` in the folder of `path`; `mark` parts folders. */
+/** Names in the folder of `path`; `mark` parts folders. */
 export function namesBeside(path: string, mark = "\0", most?: number): NamesBeside {
   const at = path.lastIndexOf(mark) + 1;
   const folder = path.slice(0, at);
+  const name = path.slice(at);
   return {
     made: folder + passingName(),
-    old: (count) => folder + oldCopyName(path.slice(at), count, most),
+    old: (count) => folder + besideName(name, "old", count, most),
+    fresh: (count) => folder + besideName(name, "new", count, most),
   };
 }
 
 // ── What is under way ────────────────────────────────────────────────
 
-/** A file that is being replaced, kept on this computer until that is done or
+/** A file that is being written, kept on this computer until that is done or
  *  given up, so that a later visit can put right what a crash or a lost
  *  connection left behind (`restoreThere`). */
 interface Note {
@@ -83,11 +86,15 @@ interface Note {
   readonly folder: string;
   readonly path: string;
   readonly made: string;
+  /** How long the new file is, once it is known to be there whole. */
+  whole: number | null;
   /** Where the old file is, once it may no longer be at its place, and its
    *  size. */
   aside: string | null;
   size: number;
 }
+/** Older notes than these are given up: their disk may never come again. */
+const MOST_NOTES = 50;
 const NOTES = "yore.neighbors.replacing";
 /** Files that are being written now, by their passing names: they are nobody
  *  else's to clear away. */
@@ -103,9 +110,10 @@ function readNotes(): Note[] {
 }
 function isNote(note: unknown): note is Note {
   if (typeof note !== "object" || note === null) return false;
-  const { volume, folder, path, made, aside, size } = note as Record<string, unknown>;
+  const { volume, folder, path, made, whole, aside, size } = note as Record<string, unknown>;
   return (
     [volume, folder, path, made].every((word) => typeof word === "string") &&
+    (whole === null || typeof whole === "number") &&
     (aside === null || typeof aside === "string") &&
     typeof size === "number"
   );
@@ -117,44 +125,90 @@ function keepNote(note: Note, keep: boolean): void {
       volume !== note.volume || folder !== note.folder || made !== note.made,
   );
   if (!keep && others.length === 0) removeLocalStorage(NOTES);
-  else writeLocalStorage(NOTES, JSON.stringify(keep ? [...others, note] : others));
+  else
+    writeLocalStorage(NOTES, JSON.stringify(keep ? [...others, note].slice(-MOST_NOTES) : others));
 }
 
-/** Puts right what was left half done on a disk that is visited again: an old
- *  file that stepped aside goes back to its place, if that is empty, and a new
- *  one that never got there goes. Tells the paths of files put back. */
+/** What a visit made of a file that was half saved. */
+export interface PutRight {
+  readonly path: string;
+  /** What `path` is now: as it was before, as it was saved, or neither, and
+   *  what was saved is at `other`. */
+  readonly is: "before" | "saved" | "neither";
+  /** Where the other one of the two is, if it is there. */
+  readonly other: string | null;
+}
+
+/** Puts right what was left half done on a disk that is visited again, and
+ *  tells what became of each file. Only the unfinished part of a new file is
+ *  ever removed: one that is whole gets the name if it is free, or else a name
+ *  that says what it is, and so an old one that had stepped aside. */
 export async function restoreThere(
   volume: string,
   filesIn: (folder: string) => Promise<Pick<FilesThere, "size" | "remove" | "rename">>,
-): Promise<string[]> {
-  const back: string[] = [];
+  namesFor: (path: string) => NamesBeside,
+): Promise<PutRight[]> {
+  const done: PutRight[] = [];
   for (const note of readNotes()) {
     if (note.volume !== volume || underWay.has(note.made)) continue;
-    const { path, made, aside, size } = note;
     try {
-      const files = await filesIn(note.folder);
-      // Another file may have that name by now; the size tells most of them.
-      if (
-        aside !== null &&
-        (await files.size(path)) === null &&
-        (await files.size(aside)) === size
-      ) {
-        await files.rename(aside, path);
-        back.push(path);
-      }
-      if ((await files.size(made)) !== null) await files.remove(made);
-      keepNote(note, false);
-    } catch (error) {
-      // A folder that is gone; anything else may work at the next visit.
-      if (error instanceof YoreError && error.code === "ENOENT") keepNote(note, false);
+      const { found, right } = await putRight(note, await filesIn(note.folder), namesFor);
+      if (right) done.push(right);
+      // Nothing of it is there: this may be another disk of that name.
+      if (found) keepNote(note, false);
+    } catch {
+      // It may work at the next visit.
     }
   }
-  return back;
+  return done;
 }
 
-/** What the user is told of a file that was put back. */
-export const putBackNotice = (path: string): string =>
-  `“${path}” is as it was before it was last saved here: that was cut short.`;
+async function putRight(
+  { path, made, whole, aside, size }: Note,
+  files: Pick<FilesThere, "size" | "remove" | "rename">,
+  namesFor: (path: string) => NamesBeside,
+): Promise<{ found: boolean; right: PutRight | null }> {
+  const there = (await sizeOrTaken(files, path)) !== null;
+  const long = await files.size(made);
+  const isWhole = long !== null && long === whole;
+  // Another file may have that name by now; the size tells most of them.
+  const old = aside !== null && (await files.size(aside)) === size ? aside : null;
+  // One of another size than it had is no longer known to be whole: it is only
+  // taken when it is the last one of the two.
+  if (!there && long !== null && whole !== null && (isWhole || old === null)) {
+    await files.rename(made, path);
+    return { found: true, right: { path, is: "saved", other: old } };
+  }
+  if (there && isWhole) {
+    const other = await freeName(files, namesFor(path).fresh);
+    await files.rename(made, other);
+    return { found: true, right: { path, is: "neither", other } };
+  }
+  const isBack = !there && old !== null;
+  if (isBack) await files.rename(old, path);
+  if (long !== null) await files.remove(made);
+  return {
+    found: there || isBack || long !== null,
+    right: isBack ? { path, is: "before", other: null } : null,
+  };
+}
+
+/** What the user is told of a file that was put right. `spell` makes a path
+ *  there readable. */
+export function putRightNotice(
+  { path, is, other }: PutRight,
+  spell: (path: string) => string = (it) => it,
+): string {
+  const name = `“${spell(path)}”`;
+  if (is === "before")
+    return `${name} is as it was before it was last saved here: that was cut short.`;
+  if (is === "saved")
+    return (
+      `${name} is there now as it was last saved here, which had been cut short.` +
+      (other === null ? "" : ` What it was before is “${spell(other)}”.`)
+    );
+  return `Saving ${name} was cut short here. What was saved is “${spell(other ?? "")}” now.`;
+}
 
 // ── Writing ──────────────────────────────────────────────────────────
 
@@ -162,8 +216,14 @@ export const putBackNotice = (path: string): string =>
  *  old file steps aside, and goes back when the new one does not get there. */
 async function swapFiles(files: FilesThere, names: NamesBeside, note: Note): Promise<void> {
   const { path, made } = note;
-  const aside = await freeName(files, names);
+  const size = await files.size(path);
+  if (size === null) {
+    await files.rename(made, path); // somebody removed the old one
+    return;
+  }
+  const aside = await freeName(files, names.old);
   note.aside = aside;
+  note.size = size; // it may have grown since
   keepNote(note, true);
   try {
     await files.rename(path, aside);
@@ -171,8 +231,10 @@ async function swapFiles(files: FilesThere, names: NamesBeside, note: Note): Pro
   } catch (error) {
     try {
       // An answer may have been lost, so what is there decides.
-      if ((await files.size(path)) === null && (await files.size(aside)) !== null)
+      if ((await files.size(path)) === null) {
+        if ((await files.size(aside)) === null) throw error;
         await files.rename(aside, path);
+      }
     } catch {
       throw new YoreError(
         `The file at ${path} could not be replaced, and may be at ${aside} now`,
@@ -187,16 +249,20 @@ async function swapFiles(files: FilesThere, names: NamesBeside, note: Note): Pro
   await files.remove(aside).catch(() => {});
 }
 
-async function freeName(files: FilesThere, names: NamesBeside): Promise<string> {
-  for (let count = 1; count < 100; count++) {
-    const name = names.old(count);
-    const taken = await files.size(name).catch((error: unknown) => {
-      if (error instanceof YoreError && error.code === "EISDIR") return 0;
-      throw error;
-    });
-    if (taken === null) return name;
-  }
-  throw new YoreError(`There are too many old copies at ${names.old(1)}`, "EEXIST");
+/** How long the file at `path` is; 0 for a folder, which has the name too. */
+const sizeOrTaken = (files: Pick<FilesThere, "size">, path: string): Promise<number | null> =>
+  files.size(path).catch((error: unknown) => {
+    if (error instanceof YoreError && error.code === "EISDIR") return 0;
+    throw error;
+  });
+
+async function freeName(
+  files: Pick<FilesThere, "size">,
+  name: (count: number) => string,
+): Promise<string> {
+  for (let count = 1; count < 100; count++)
+    if ((await sizeOrTaken(files, name(count))) === null) return name(count);
+  throw new YoreError(`There are too many copies at ${name(1)}`, "EEXIST");
 }
 
 /** Writes the file at `path`, or adds to it. `place` is where `path` is, for a
@@ -214,7 +280,7 @@ export async function writeThere(
   const inPlace = append && there !== null;
   const { made } = names;
   const at = inPlace ? path : made;
-  const note: Note = { ...place, path, made, aside: null, size: there ?? 0 };
+  const note: Note = { ...place, path, made, whole: null, aside: null, size: there ?? 0 };
   if (!inPlace) {
     underWay.add(made);
     keepNote(note, true);
@@ -224,13 +290,16 @@ export async function writeThere(
     underWay.delete(made);
     keepNote(note, keep);
   };
-  /** Takes what was made away again; when that fails, the next visit does. */
+  /** Takes what was made away again; when that fails, the next visit does. While
+   *  the old file may be away from its place, it stays: it may be the only one. */
   const clear = async () => {
-    const gone = await files.remove(made).then(
-      () => true,
-      () => false,
-    );
-    settle(!gone || note.aside !== null);
+    const isLeft =
+      note.aside !== null ||
+      (await files.remove(made).then(
+        () => false,
+        () => true,
+      ));
+    settle(isLeft);
   };
   let file: OpenedFile;
   try {
@@ -275,6 +344,8 @@ export async function writeThere(
           "EIO",
         );
       if (!inPlace) {
+        note.whole = size;
+        keepNote(note, true);
         if (there === null) await files.rename(made, path);
         else if (files.replace) await files.replace(made, path);
         else await swapFiles(files, names, note);

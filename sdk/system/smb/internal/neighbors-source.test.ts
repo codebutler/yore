@@ -640,7 +640,8 @@ describe("Yore's files and a share, through the VFS", () => {
       guest.full = false;
 
       // The connection is as good as gone while the two change places: the old
-      // one is left under a name that says what it is, until the next visit.
+      // one is left under a name that says what it is, and the new one gets its
+      // place at the next visit.
       const notices: string[] = [];
       source.onNotice((text) => notices.push(text));
       guest.renames = 1;
@@ -650,9 +651,12 @@ describe("Yore's files and a share, through the VFS", () => {
       guest.renames = Infinity;
       await source.unmountVolume("10.0.2.100", "Public");
       expect(await source.mountVolume("10.0.2.100", "Public")).toEqual({ ok: true });
-      expect(there("\u00e5.txt")).toBe("newer");
-      expect(there("\u00e5 (old copy).txt")).toBeUndefined();
-      expect(notices.join()).toContain("“\u00e5.txt” is as it was");
+      expect(there("\u00e5.txt")).toBe("newest");
+      expect(there("\u00e5 (old copy).txt")).toBe("newer");
+      expect(notices).toEqual([
+        "“\u00e5.txt” is there now as it was last saved here, which had been cut short. " +
+          "What it was before is “\u00e5 (old copy).txt”.",
+      ]);
       expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
     } finally {
       unbind();

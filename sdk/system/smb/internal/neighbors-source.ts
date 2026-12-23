@@ -19,7 +19,7 @@ import { contentOf } from "../../files/internal/written-content.ts";
 import { writeWhole, type PieceWriter } from "../../files/internal/piece-writer.ts";
 import {
   namesBeside,
-  putBackNotice,
+  putRightNotice,
   restoreThere,
   writeThere,
   type FilesThere,
@@ -482,11 +482,16 @@ export class SmbNeighbors implements NeighborSource {
     try {
       const share = await active.session.connectShare(volumeId, password);
       const volume = this.#volumeKey(hostId, volumeId);
-      const back = await restoreThere(volume, () => Promise.resolve(filesOf(share)));
+      const right = await restoreThere(
+        volume,
+        () => Promise.resolve(filesOf(share)),
+        (path) => namesBeside(path, "\\"),
+      );
       active.mounted.set(volumeId, { share, readOnly: false });
       this.#emitChange(hostId);
-      for (const path of back)
-        for (const fn of this.#noticeListeners) fn(putBackNotice(path.replaceAll("\\", "/")));
+      for (const file of right)
+        for (const fn of this.#noticeListeners)
+          fn(putRightNotice(file, (path) => path.replaceAll("\\", "/")));
       return { ok: true };
     } catch (err) {
       if (

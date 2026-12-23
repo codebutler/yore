@@ -55,14 +55,14 @@ test("a picture the GPU cannot make costs its surface that picture, and nothing 
   const lease = surfaces.claim(7, () => surfaces.surfaces.open(100, 50, context, () => {}));
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
-    expect(lease?.take()).toBeNull();
+    expect(lease.take()).toBeNull();
     surfaces.drawn(7, { width: 100, height: 50 });
-    expect(lease?.take()).toBeNull();
+    expect(lease.take()).toBeNull();
     // Once, not at every frame.
     expect(logged).toHaveBeenCalledTimes(1);
     refuses = false;
     surfaces.drawn(7, { width: 100, height: 50 });
-    expect(lease?.take()).toBe(image);
+    expect(lease.take()).toBe(image);
   } finally {
     logged.mockRestore();
   }

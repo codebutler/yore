@@ -22,7 +22,6 @@ import {
   px,
   prefersReducedMotion,
   Surface,
-  Throbber,
   untrack,
   transparentColor,
   windowColor,
@@ -62,6 +61,16 @@ type TaskModel = {
   enterFrame: Dispose | null;
   button: Box | null;
 };
+
+/** A button's icon. */
+const BUTTON_GLYPH = {
+  box: 14,
+  icon: 14,
+  overlay: 8,
+  overlayOffset: -2,
+  badge: 5,
+  accent: 1,
+} as const;
 
 export interface TaskButtonsDependencies {
   desktopEnvironment: () => UiEnvironment;
@@ -233,7 +242,12 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .overflow("hidden")
       .foreground(fg(0.6))
       .ariaLabel(`${launch.label} is starting`)
-      .child(new Throbber().loading().w(14).h(14).flexNone())
+      .child(
+        new Icon(glyphForApp(launch.id), BUTTON_GLYPH)
+          .foreground(accentColor(0.95))
+          .flexNone()
+          .pulse(1200),
+      )
       .child(new Text(launch.label).style("inline").ellipsis().grow().minW(0).uppercase());
     const slot = new Box().overflow("hidden").child(button);
     slot.own(
@@ -257,14 +271,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .grow()
       .minW(0)
       .uppercase();
-    const glyph = new Icon(model.glyph.get(), {
-      box: 14,
-      icon: 14,
-      overlay: 8,
-      overlayOffset: -2,
-      badge: 5,
-      accent: 1,
-    }).foreground(accentColor(0.95));
+    const glyph = new Icon(model.glyph.get(), BUTTON_GLYPH).foreground(accentColor(0.95));
     glyph.own(
       effect(() => {
         glyph.spec(model.glyph.get());

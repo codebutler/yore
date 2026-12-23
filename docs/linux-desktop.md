@@ -129,9 +129,10 @@ leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
 
-A program that is starting has a dashed button in the taskbar, and the pointer
-says so, until its first window is there. One that a fault, an error or the
-kernel's want of memory ended is named in a dialog that can open it again
+A program that is starting has a dashed button in the taskbar, its icon pulsing,
+and the pointer says so, until its first window is there; what starts with the
+session has none. One that a fault, an error or the kernel's want of memory
+ended is named in a dialog that can open it again
 (`shell/platforms/linux-desktop/program-watch.ts`).
 
 ## Try it

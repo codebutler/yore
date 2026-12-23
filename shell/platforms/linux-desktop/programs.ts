@@ -262,6 +262,13 @@ function visualKind(entry: DesktopEntry): "wallpaper" | "saver" | null {
   return kind === "wallpaper" || kind === "saver" ? kind : null;
 }
 
+export interface RunHow {
+  /** A script asks it something: it shows no window. */
+  readonly told?: boolean;
+  /** Nobody is waiting for its window. */
+  readonly quiet?: boolean;
+}
+
 export interface LinuxPrograms {
   /** The programs of the menus, by folder. */
   menu(): ReadonlyMap<string, readonly { readonly id: string; readonly entry: DesktopEntry }[]>;
@@ -272,7 +279,7 @@ export interface LinuxPrograms {
    *  window by itself. */
   start(id: string, target?: LaunchTarget, told?: boolean): Promise<void>;
   /** Starts what `entry`, of any folder, says. */
-  run(entry: DesktopEntry, target?: LaunchTarget): Promise<void>;
+  run(entry: DesktopEntry, target?: LaunchTarget, how?: RunHow): Promise<void>;
   /** The program that opens content of `type`: Yore's own before another. */
   opener(type: string): string | null;
   /** Those that open a file of this name, the user's default first. */
@@ -372,15 +379,19 @@ export function startLinuxPrograms(options: LinuxProgramsOptions): LinuxPrograms
   async function start(id: string, target: LaunchTarget = {}, told = false): Promise<void> {
     const entry = entries.get(id);
     if (!entry) throw new Error(`There is no program ${id}.`);
-    await run(entry, target, told);
+    await run(entry, target, { told });
   }
 
-  async function run(entry: DesktopEntry, target: LaunchTarget = {}, told = false): Promise<void> {
+  async function run(
+    entry: DesktopEntry,
+    target: LaunchTarget = {},
+    { told = false, quiet = false }: RunHow = {},
+  ): Promise<void> {
     const commands = launchCommands(entry, target);
     if (!commands.length) throw new Error(`“${entry.name}” does not say how it is started.`);
     // One a script asks something shows no window, and a terminal's program
     // shows the terminal's.
-    const seen = !told && !entry.terminal;
+    const seen = !told && !quiet && !entry.terminal;
     for (const command of commands) {
       const failed = seen
         ? options.watch?.starting({ id: programId(entry.id), label: entry.name })

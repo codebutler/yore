@@ -35,7 +35,8 @@ export async function startAutostart(
   const path = process.env["PATH"] ?? "/usr/bin";
   for (const entry of autostarted(entries, (name) => findExecutable(name, path) !== null)) {
     say(entry.name);
-    await programs.run(entry).catch((error: unknown) => {
+    // (Most of what starts with a session shows no window.)
+    await programs.run(entry, {}, { quiet: true }).catch((error: unknown) => {
       console.warn(`[linux-desktop] ${entry.id} did not start:`, String(error));
     });
   }

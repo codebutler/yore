@@ -223,10 +223,10 @@ interface Grab {
 }
 
 /** Chords the desktop keeps from programs: the window system's own family,
- *  and everything with the system key. */
-export function desktopChord(sample: Pick<WaylandKeySample, "modifiers">): boolean {
+ *  everything with the system key, and Alt+F2 (Run). */
+export function desktopChord(sample: Pick<WaylandKeySample, "modifiers" | "key">): boolean {
   const { ctrl, alt, meta } = sample.modifiers;
-  return meta || (ctrl && alt);
+  return meta || (ctrl && alt) || (alt && sample.key === "F2");
 }
 
 /** The parent of what a program shows at the pointer while it drags. */

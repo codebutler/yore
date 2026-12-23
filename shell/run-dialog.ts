@@ -7,7 +7,7 @@ import { Style } from "../sdk/gui/internal/style.ts";
 // while it's open (arrow keys move a caller-owned highlight, rows
 // activate on pointerdown so a click can't blur the input first).
 //
-// Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
+// Triggers: F2 (global, no modifier) or Alt+F2, and the Start menu's "Run…" entry.
 //
 // The suggestion UI is loaded lazily on first open so arming the global F2
 // handler does not construct or evaluate the popup engine.
@@ -613,13 +613,14 @@ export async function openRunDialog(initialValue = "") {
 export function initRunDialog() {
   // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
   // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
-  // keeps it; F2 anywhere else still opens Run.
+  // keeps it; F2 anywhere else still opens Run. Alt+F2 is everywhere, as on
+  // other Linux desktops: no field or program has a use for it.
   return pushHandler(
     "run-dialog-launcher",
     (e) => {
       if (e.key !== "F2") return false;
-      if (e.meta || e.ctrl || e.alt || e.shift) return false;
-      if (isTextInput(e)) return false;
+      if (e.meta || e.ctrl || e.shift) return false;
+      if (!e.alt && isTextInput(e)) return false;
       ownRunOperation(() => openRunDialog());
       return true;
     },

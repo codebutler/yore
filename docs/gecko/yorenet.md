@@ -43,7 +43,23 @@ it in its own viewer or, as this build does, offers to save it.
   a file, `fetch` of a file, web fonts beside the page and `localStorage` do not
   work, and a frame does not steer the one next to it. A page that needs them
   belongs in the site folder.
-- A POST without an Origin is refused: a browser always sends one.
+- A POST must say where it is from: with an Origin, or in an old browser with a
+  Referer of the gateway's own.
+
+## What the gateway answers
+
+- **Hosts:** an address, a computer's name (one label), a name in one of Yore's
+  zones, and the user's own DNS records. Any other Host gets an empty 421, and a
+  key in a name counts only in a zone of Yore's.
+- **Names:** addresses, Yore's zones and the user's records answer before any
+  neighbor's computer name, for this computer and its guests alike
+  (`answerOwnName`). An Internet name whose address is in one of Yore's own
+  networks has no address (`inOwnNetworks`).
+- **Computer names:** a neighbor is shown under a safe form of the name it
+  announces (`ComputerNames`): dots, colons and slashes become dashes, and a
+  number, a key or a name of Yore's gets the start of the computer's key behind
+  it. The first computer to announce a name keeps it while the desktop runs;
+  another that wants it gets the same ending.
 
 ## Navigation and forms
 

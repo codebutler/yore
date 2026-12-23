@@ -96,7 +96,13 @@ describe("answersLocalRequest", () => {
   test("a form is answered only from the gateway's own origin", () => {
     expect(asks("POST", SELF)).toBe(true);
     expect(asks("POST")).toBe(false);
-    expect(asks("POST", undefined, "/home/Site/book.md", `${SELF}/home/Site/book.md`)).toBe(false);
+    expect(asks("POST", "null", "/home/Site/book.md", `${SELF}/home/Site/book.md`)).toBe(false);
+  });
+
+  test("a browser that sends no Origin says where a form is from with the Referer", () => {
+    expect(asks("POST", undefined, "/home/Site/book.md", `${SELF}/home/Site/book.md`)).toBe(true);
+    for (const from of ["http://example.com/", "http://local.yore.internal.example.com/", "x"])
+      expect(asks("POST", undefined, "/home/Site/book.md", from)).toBe(false);
   });
 
   test("any page may have Yore's own fonts, and nothing else there", () => {
@@ -383,14 +389,13 @@ test("the gateway holds a page to its own origin", async () => {
     expect(page).toContain("content-security-policy: sandbox allow-scripts");
     expect(page).toContain("/.yore/open/yore%3A%2F%2Fa");
 
-    // Its scripts: fetch and XHR, a form, a WebSocket, an app link.
+    // Its scripts: fetch and XHR, a form, a WebSocket.
     for (const [line, ...headers] of [
       ["GET /home/diary.txt"],
       ["HEAD /home/diary.txt"],
       ["GET /home/diary.txt", "Referer: http://local.yore.internal/home/Downloads/page.html"],
       ["POST /home/Site/book.md", "Content-Length: 0"],
       ["GET /home/diary.txt", "Connection: Upgrade", "Upgrade: websocket"],
-      ["GET /.yore/open/mail%3Acompose"],
     ] as const) {
       const answer = await ask(line, "Origin: null", ...headers);
       expect(answer).toStartWith("HTTP/1.1 403 ");

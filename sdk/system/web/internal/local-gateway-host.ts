@@ -89,7 +89,11 @@ const YORE_FONT = /^\/\.yore\/fonts(\.css$|\/[^/]+$)/;
  * engine writes as `null`: what its scripts and forms send is refused like
  * another site's, the bundled fonts excepted. What it shows (pictures, styles,
  * scripts, links) is asked for with no Origin, and the engine lets no script of
- * the page read it. A POST always has an Origin when a page sends it.
+ * the page read it.
+ *
+ * A POST must say where it is from. Every POST of such a page has the Origin
+ * `null`, whatever sends it; a browser too old to send an Origin says it with
+ * the Referer.
  */
 export function answersLocalRequest(
   host: string,
@@ -97,7 +101,7 @@ export function answersLocalRequest(
 ): boolean {
   const { method, origin } = request;
   if (!isSameLocalOrigin(host, request.referer)) return false;
-  if (method === "POST" && !origin) return false;
+  if (method === "POST" && !origin && !request.referer) return false;
   if (origin === "null" && method !== "POST" && YORE_FONT.test(request.path)) return true;
   return isSameLocalOrigin(host, origin);
 }

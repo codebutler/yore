@@ -514,6 +514,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `look(_)` → `gui/content.MarkdownView.look` — `look(look as DocumentLookOverrides)`. Change the look; unspecified fields keep the default document look.
 - `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources as List(of DocumentResource))`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
 - `getResources()` → `gui/content.MarkdownView.getResources` — `getResources() as List(of DocumentResource)`. The resources the document's resource-keyed images resolve to.
+- `pictureBar()` → `gui/content.MarkdownView.pictureBar` — `pictureBar() as Notice`. For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on (`documentFrom`: whose). Place it above the view.
+- `documentFrom(_,_)` → `gui/content.MarkdownView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key as String)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key as String, widget as Widget)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
@@ -608,6 +610,8 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
 - `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `pictureBar()` → `gui/content.WebView.pictureBar` — `pictureBar() as Notice`. For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.
+- `documentFrom(_,_)` → `gui/content.WebView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
@@ -8368,6 +8372,7 @@ A post ready to read.
 - `id` — `id as String`. The post's id ("" for a preview).
 - `feed` — `feed as String`. Its feed's id.
 - `title` — `title as String`. Its title.
+- `author` — `author as String`. The name of who posted it, or of the RSS feed.
 - `byline` — `byline as String`. Who posted it and when, in full.
 - `mine` — `mine as Bool`. Whether the user posted it.
 - `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
@@ -9296,7 +9301,7 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input as String) as String or Null`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
 - `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw as String) as NostrUri or Null`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
 - `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() as List(of String)`. The Blossom servers media is uploaded to, in the order tried.
-- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote: the one path beside sw.js.
 - `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl as String) as String`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
 - `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() as List(of String)`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
 - `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw as String) as String or Null`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
@@ -9743,13 +9748,13 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 A program's own permissions: what the user has said it may (or may not) do as them.
 
 - `static grants()` → `system/security.Security.grants` — `grants() as List(of ProgramGrant)`. The answers the user has saved for this program (none for the desktop's own code).
-- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.
+- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's Always for `action`, so the next use asks again; false when it had none.
 
 ## ProgramGrant (value, import "system/security")
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 

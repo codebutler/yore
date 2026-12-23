@@ -43,7 +43,7 @@ import { promiseFrom } from "../../std/promise.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { DEFAULT_APP_SPEC, parseProject, type AppSpec, type ProjectDoc } from "./project-model.ts";
-import type { ProgramIntent } from "../../system/program/internal/program.ts";
+import type { ProgramIntent, ProgramSource } from "../../system/program/internal/program.ts";
 import { snapshotLibraries, textRecord } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
 import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
@@ -73,6 +73,10 @@ export interface MadeAppProgram {
   readonly libraries?: Readonly<Record<string, string>>;
   /** It ships with the desktop (a bundled `.wap`): trusted (RunInfo.shipped). */
   readonly shipped?: boolean;
+  /** The text the question was about, with its libraries (RunInfo.source). */
+  readonly source?: ProgramSource;
+  /** It is an app of its own, with its project in it (RunInfo.packaged). */
+  readonly packaged?: boolean;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -190,6 +194,8 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       mode: "app",
       title: program.title,
       ...(program.shipped ? { shipped: true } : {}),
+      ...(program.source ? { source: program.source } : {}),
+      ...(program.packaged ? { packaged: true } : {}),
       path: program.path,
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
@@ -511,6 +517,7 @@ export function madeTerminalFileModule(id: string, inode: string, admit: AdmitPr
               title: program.title,
               path: program.path,
               placeKey: id,
+              ...(program.source ? { source: program.source } : {}),
               terminal: io,
               ...(program.file ? { file: program.file } : {}),
               readLibrary: (path) => promiseFrom(() => program.libraries?.[path] ?? null),
@@ -598,6 +605,8 @@ export function installedAppProgram(
         project,
         title,
         path,
+        // What was asked about is asked about for the network too.
+        ...(admit ? { source: { text, libraries: carried.libraries } } : { packaged: true }),
         // The run resolves the program's imports with no file of its own.
         libraries: Object.fromEntries(
           Object.entries(carried.libraries).map(([name, text]) => [
@@ -639,7 +648,7 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
-      ...(trusted ? { shipped: true } : {}),
+      ...(trusted ? { shipped: true } : { source: { text, libraries: libraries.texts } }),
     };
   };
 }
@@ -681,6 +690,7 @@ export function fileProgram(inode: string, admit: AdmitProgram): () => Promise<M
       path: path.slice(0, path.lastIndexOf("/")) || "/",
       ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
       libraries,
+      source: { text, libraries },
     };
   };
 }

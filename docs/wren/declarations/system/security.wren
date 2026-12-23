@@ -10,15 +10,15 @@ class Security {
   // own code).
   static grants() as List(of ProgramGrant)
 
-  // Gives up this program's saved answer for `action`, so the next use asks
-  // again; false when it had none.
+  // Gives up this program's Always for `action`, so the next use asks again;
+  // false when it had none.
   static revoke(action as String) as Bool
 }
 
 // One thing the user has answered for this program.
 class ProgramGrant {
   // What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms",
-  // "nostr-settings", "chat", "news", "calendar" or "yorelink".
+  // "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".
   action as String
 
   // What it lets the program do, as the prompt said it ("send mail as you").

@@ -25,6 +25,7 @@ import type * as Mail from "../sdk/system/mail.ts";
 import type { ByteChannel, Room, RoomChannel } from "../sdk/net/rooms.ts";
 import type { RoomProof } from "../sdk/system/yorenet/internal/peer-proof.ts";
 import type { JsonValue } from "../sdk/std/json-value.ts";
+import type { ProgramSource } from "../sdk/system/program/internal/program.ts";
 import { on as busOn } from "../sdk/system/bus.ts";
 import { CancelError } from "../sdk/system/packages/cancel.ts";
 import { relayCount } from "../sdk/system/yorenet/internal/relay-count.ts";
@@ -502,6 +503,11 @@ function createWorkerDesktopServices(): DesktopBootService {
               to as string,
               libraries as Readonly<Record<string, string>>,
             );
+          },
+          "droplets.wasWrittenHere": async (source) => {
+            const { wasWrittenHere } =
+              await import("../sdk/system/scripting/internal/script-run.ts");
+            return wasWrittenHere(source as ProgramSource);
           },
           "droplets.noteAppMade": async (id, project, libraries) => {
             const { noteAppMade } = await import("../sdk/system/scripting.ts");

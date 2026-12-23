@@ -144,6 +144,9 @@ class NewsArticle {
   // Its title.
   title as String
 
+  // The name of who posted it, or of the RSS feed.
+  author as String
+
   // Who posted it and when, in full.
   byline as String
 

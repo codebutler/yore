@@ -123,6 +123,8 @@ export interface NewsArticle {
   readonly feed: string;
   /** Its title. */
   readonly title: string;
+  /** The name of who posted it, or of the RSS feed. */
+  readonly author: string;
   /** Who posted it and when, in full. */
   readonly byline: string;
   /** Whether the user posted it. */

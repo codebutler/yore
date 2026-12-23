@@ -25,6 +25,7 @@ export {
   mayStart,
   noteAppMade,
   noteScriptEdited,
+  wasWrittenHere,
   programDigest,
 } from "./scripting/internal/script-run.ts";
 export { tell as tellApp, type TellOptions } from "./scripting/apps.ts";

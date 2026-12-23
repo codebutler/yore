@@ -107,6 +107,8 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** What its windows are called, whatever they say themselves. */
+  readonly title?: string;
   /** A glyph of its own, for a program that is not one of the installed. */
   readonly icon?: string;
   /** No program here goes by what the window says it is. */
@@ -902,6 +904,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     });
   }
 
+  /** What a window is called. */
+  const titleOf = (top: Toplevel, identity: ClientIdentity): string =>
+    // A window of the program's beside its first (a question of its) says
+    // what it is.
+    (top.parent ? undefined : identity.title) ?? (top.title.trim() || identity.label);
+
   async function mount(top: Toplevel, content: MountContent) {
     if (top.mounting || top.win) return;
     top.mounting = true;
@@ -919,15 +927,15 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const sheet = sheetFor(top);
     const turn = {};
     top.turn = turn;
-    const title = top.title.trim();
+    const title = titleOf(top, identity);
     const mounted = await host.mountToplevel({
       app: identity.app,
       instanceKey: `wayland-${String(top.id)}`,
-      title: title || identity.label,
+      title,
       ...(identity.icon ? { icon: identity.icon } : {}),
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
-      hideFromTaskbar: hideFromTaskbar(title || identity.label) || ownerOf(top) !== null,
+      hideFromTaskbar: hideFromTaskbar(title) || ownerOf(top) !== null,
       bodySize: { width: content.width, height: content.height },
       ...(sheet ? { sheet } : {}),
     });
@@ -1498,8 +1506,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     switch (event.type) {
       case "title": {
         top.title = event.title;
-        const title = event.title.trim();
-        if (title) top.win?.setTitle(title);
+        // Until it says one, its window keeps the name it was given.
+        if (event.title.trim())
+          top.win?.setTitle(titleOf(top, options.identify(top.appId, top.pid)));
         return;
       }
       case "app-id":

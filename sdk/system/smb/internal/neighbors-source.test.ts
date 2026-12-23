@@ -34,8 +34,10 @@ function makeGuestServer(): {
    *  or when the file is closed. */
   full: boolean;
   fullAtClose: boolean;
+  /** It takes no Unicode, as Windows 95 does. */
+  oem: boolean;
 } {
-  const guest = { full: false, fullAtClose: false };
+  const guest = { full: false, fullAtClose: false, oem: false };
   let nextId = 1;
   const byId = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
   const byPath = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
@@ -167,7 +169,11 @@ function makeGuestServer(): {
         directTcp: port === 445,
         backend,
         connId: "guest-1",
-        send: (b) => {
+        send: (answer) => {
+          const b = answer.slice();
+          // The capabilities of a NEGOTIATE answer, after NetBIOS's four bytes.
+          const at = 4 + 33 + 19;
+          if (guest.oem && b[4] === 0xff && b[8] === 0x72) b[at] = (b[at] ?? 0) & ~0x04;
           queueMicrotask(() => {
             stream?.onData?.(b);
           });
@@ -298,15 +304,17 @@ describe("SmbNeighbors (Filer ▸ Neighbors source)", () => {
 });
 
 describe("Yore's files and a share, through the VFS", () => {
-  /** A share mounted at /Neighbors/WINXP/Public beside a Home on a disk. */
-  async function world() {
+  /** A share mounted at /Neighbors/WINXP/Public beside a Home on a disk. On port
+   *  445 it speaks SMB2, on 139 SMB1. */
+  async function world(its = 445, oem = false) {
     const guest = makeGuestServer();
+    guest.oem = oem;
     const source = new SmbNeighbors({
       guestIpv4s: () => ["10.0.2.100"],
       selfIp: () => "10.0.2.1",
       ownNames: () => new Set(["YORE"]),
       connectTcp: (_host, port) =>
-        port === 445 ? Promise.resolve(guest.dial(445)) : Promise.reject(new Error("ECONNREFUSED")),
+        port === its ? Promise.resolve(guest.dial(its)) : Promise.reject(new Error("ECONNREFUSED")),
       udpRoundTrip: () => Promise.resolve(null),
     });
     source.recordAnnouncement({
@@ -434,47 +442,55 @@ describe("Yore's files and a share, through the VFS", () => {
     };
   }
 
-  test("moved there by a Linux guest, a file is there before it is gone here", async () => {
-    const { guest, vfs, share, there, end } = await world();
-    const { stop, move, notices } = linux(vfs);
-    const code = (work: Promise<unknown>) =>
-      work.then(
-        () => "",
-        (error: unknown) => (error as { code?: string }).code,
-      );
-    const here = async (name: string) => (await vfs.readBlob(`/Home/${name}`)).text();
-    try {
-      for (const name of ["a", "b", "c"])
-        await vfs.write(`/Home/${name}`, { type: "file", blob: new Blob([`precious ${name}`]) });
-      await move("/Home/a", `${share}/a`);
-      expect(there("a")).toBe("precious a");
-      expect(await vfs.stat("/Home/a")).toBeNull();
-      // The share takes no more: the write says so, and the file stays here.
-      guest.full = true;
-      expect(await code(move("/Home/b", `${share}/b`))).toBe("ENOSPC");
-      expect(await here("b")).toBe("precious b");
-      // What it was to replace stays as it was, with nothing beside it.
-      expect(await code(move("/Home/b", `${share}/a`, true))).toBe("ENOSPC");
-      expect(there("a")).toBe("precious a");
-      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
-      guest.full = false;
-      expect(notices).toEqual([]);
-      // A server that says so only at the close: the guest does not hear it, so
-      // the original is not removed, and the desktop tells why.
-      guest.fullAtClose = true;
-      expect(await code(move("/Home/c", `${share}/c`))).toBe("EIO");
-      expect(await here("c")).toBe("precious c");
-      expect(notices).toEqual([`/Home/c is not removed: ${share}/c could not be written`]);
-      expect(await code(move("/Home/b", `${share}/a`, true))).toBe("EIO");
-      expect(there("a")).toBe("precious a");
-      guest.fullAtClose = false;
-      await move("/Home/b", `${share}/a`, true);
-      expect(there("a")).toBe("precious b");
-    } finally {
-      await stop();
-      await end();
-    }
-  });
+  const DIALECTS = [
+    ["SMB2", 445],
+    ["SMB1", 139],
+  ] as const;
+
+  test.each(DIALECTS)(
+    "%s: moved by a Linux guest, a file is there before it is gone here",
+    async (_name, port) => {
+      const { guest, vfs, share, there, end } = await world(port);
+      const { stop, move, notices } = linux(vfs);
+      const code = (work: Promise<unknown>) =>
+        work.then(
+          () => "",
+          (error: unknown) => (error as { code?: string }).code,
+        );
+      const here = async (name: string) => (await vfs.readBlob(`/Home/${name}`)).text();
+      try {
+        for (const name of ["a", "b", "c"])
+          await vfs.write(`/Home/${name}`, { type: "file", blob: new Blob([`precious ${name}`]) });
+        await move("/Home/a", `${share}/a`);
+        expect(there("a")).toBe("precious a");
+        expect(await vfs.stat("/Home/a")).toBeNull();
+        // The share takes no more: the write says so, and the file stays here.
+        guest.full = true;
+        expect(await code(move("/Home/b", `${share}/b`))).toBe("ENOSPC");
+        expect(await here("b")).toBe("precious b");
+        // What it was to replace stays as it was, with nothing beside it.
+        expect(await code(move("/Home/b", `${share}/a`, true))).toBe("ENOSPC");
+        expect(there("a")).toBe("precious a");
+        expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
+        guest.full = false;
+        expect(notices).toEqual([]);
+        // A server that says so only at the close: the guest does not hear it, so
+        // the original is not removed, and the desktop tells why.
+        guest.fullAtClose = true;
+        expect(await code(move("/Home/c", `${share}/c`))).toBe("EIO");
+        expect(await here("c")).toBe("precious c");
+        expect(notices).toEqual([`/Home/c is not removed: ${share}/c could not be written`]);
+        expect(await code(move("/Home/b", `${share}/a`, true))).toBe("EIO");
+        expect(there("a")).toBe("precious a");
+        guest.fullAtClose = false;
+        await move("/Home/b", `${share}/a`, true);
+        expect(there("a")).toBe("precious b");
+      } finally {
+        await stop();
+        await end();
+      }
+    },
+  );
 
   test("a Linux guest reads what it wrote there, and adds to it", async () => {
     const { vfs, share, there, end } = await world();
@@ -508,40 +524,77 @@ describe("Yore's files and a share, through the VFS", () => {
     }
   });
 
-  test("a large file goes there and back in pieces, and takes another's place whole", async () => {
-    const { guest, vfs, share, end } = await world();
-    try {
-      const bytes = Uint8Array.from({ length: 2_500_000 }, (_, at) => (at * 7 + (at >> 9)) & 255);
-      const at = `/Home/Public/big.bin`;
-      const kept = () => guest.files.get(at)?._bytes;
-      await vfs.write("/Home/big.bin", {
-        type: "file",
-        blob: new Blob([bytes]),
-        size: bytes.length,
-      });
-      const made = await vfs.copy("/Home/big.bin", `${share}/big.bin`);
-      expect(made).toMatchObject({ path: `${share}/big.bin`, name: "big.bin", size: bytes.length });
-      expect(kept()).toEqual(bytes);
-      const other = bytes.slice().reverse();
-      await vfs.write("/Home/other.bin", {
-        type: "file",
-        blob: new Blob([other]),
-        size: other.length,
-      });
-      guest.full = true;
-      const refused = await vfs
-        .copy("/Home/other.bin", `${share}/big.bin`)
-        .catch((e: unknown) => e);
-      expect(refused).toMatchObject({ code: "ENOSPC" });
-      guest.full = false;
-      expect(kept()).toEqual(bytes);
-      await vfs.copy("/Home/other.bin", `${share}/big.bin`);
-      expect(kept()).toEqual(other);
-      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
-      await vfs.copy(`${share}/big.bin`, "/Home/back.bin");
-      expect(new Uint8Array(await (await vfs.readBlob("/Home/back.bin")).arrayBuffer())).toEqual(
-        other,
+  test.each(DIALECTS)(
+    "%s: a large file goes there and back, and takes another's place whole",
+    async (_name, port) => {
+      const { guest, vfs, share, end } = await world(port);
+      try {
+        const bytes = Uint8Array.from({ length: 2_500_000 }, (_, at) => (at * 7 + (at >> 9)) & 255);
+        const at = `/Home/Public/big.bin`;
+        const kept = () => guest.files.get(at)?._bytes;
+        await vfs.write("/Home/big.bin", {
+          type: "file",
+          blob: new Blob([bytes]),
+          size: bytes.length,
+        });
+        const made = await vfs.copy("/Home/big.bin", `${share}/big.bin`);
+        expect(made).toMatchObject({
+          path: `${share}/big.bin`,
+          name: "big.bin",
+          size: bytes.length,
+        });
+        expect(kept()).toEqual(bytes);
+        const other = bytes.slice().reverse();
+        await vfs.write("/Home/other.bin", {
+          type: "file",
+          blob: new Blob([other]),
+          size: other.length,
+        });
+        guest.full = true;
+        const refused = await vfs
+          .copy("/Home/other.bin", `${share}/big.bin`)
+          .catch((e: unknown) => e);
+        expect(refused).toMatchObject({ code: "ENOSPC" });
+        guest.full = false;
+        expect(kept()).toEqual(bytes);
+        await vfs.copy("/Home/other.bin", `${share}/big.bin`);
+        expect(kept()).toEqual(other);
+        expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
+        await vfs.copy(`${share}/big.bin`, "/Home/back.bin");
+        expect(new Uint8Array(await (await vfs.readBlob("/Home/back.bin")).arrayBuffer())).toEqual(
+          other,
+        );
+      } finally {
+        await end();
+      }
+    },
+  );
+
+  test("a file with a letter outside ASCII on Windows 95 is replaced under its own name", async () => {
+    const { guest, vfs, share, there, end } = await world(139, true);
+    const code = (path: string) =>
+      vfs.write(path, { type: "file", blob: new Blob(["newest"]) }).then(
+        () => "",
+        (error: unknown) => (error as { code?: string }).code,
       );
+    try {
+      // Named there, as a new name with such a letter is not sent.
+      await vfs.write(`${share}/a.txt`, { type: "file", blob: new Blob(["old"]) });
+      const made = guest.files.get("/Home/Public/a.txt");
+      if (!made) throw new Error("no file");
+      guest.files.delete("/Home/Public/a.txt");
+      Object.assign(made, { name: "\u00e5.txt", path: "/Home/Public/\u00e5.txt" });
+      guest.files.set("/Home/Public/\u00e5.txt", made);
+      expect((await vfs.list(share)).map((entry) => entry.name)).toContain("\u00e5.txt");
+      await vfs.write(`${share}/\u00e5.txt`, { type: "file", blob: new Blob(["newer"]) });
+      expect(there("\u00e5.txt")).toBe("newer");
+      // This server lets nobody rename a file of its own: that one stays as it was.
+      expect(await code(`${share}/Welcome.txt`)).toBe("EACCES");
+      expect(there("Welcome.txt")).toBe("from windows guest");
+      guest.full = true;
+      expect(await code(`${share}/\u00e5.txt`)).toBe("ENOSPC");
+      expect(there("\u00e5.txt")).toBe("newer");
+      expect([...guest.files.keys()].filter((path) => path.includes("~yore"))).toEqual([]);
     } finally {
       await end();
     }

@@ -193,14 +193,3 @@ export function listJoinedRooms() {
 export function getJoinedRoom(slug: string) {
   return joinedRooms.get(ROOM_PREFIX + slug);
 }
-
-/** Leaves every joined chat room at once (signing off). */
-export function leaveAllChatRooms(): void {
-  for (const [, entry] of joinedRooms) {
-    entry.proof?.stop();
-    try {
-      entry.room.leave();
-    } catch {}
-  }
-  joinedRooms.clear();
-}

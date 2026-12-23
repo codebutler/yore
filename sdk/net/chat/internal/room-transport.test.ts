@@ -1,11 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import {
-  joinChatRoom,
-  getJoinedRoom,
-  listJoinedRooms,
-  leaveChatRoom,
-  leaveAllChatRooms,
-} from "./room-transport.ts";
+import { joinChatRoom, getJoinedRoom, listJoinedRooms, leaveChatRoom } from "./room-transport.ts";
 
 const joins: { config: Record<string, string>; name: string; left: boolean }[] = [];
 const driver = {
@@ -55,7 +49,7 @@ test("public and private transports of one slug remain separate; bridge sees pub
     expect(joins[0].left).toBe(true);
     expect(getJoinedRoom("foo")).toBe(publicRoom);
   } finally {
-    leaveAllChatRooms();
+    for (const slug of listJoinedRooms()) leaveChatRoom(slug);
   }
 });
 
@@ -105,6 +99,6 @@ test("async room subscribers keep delivery order and report the original rejecti
     expect(logged).toHaveBeenCalledWith("[Buzz] room recv handler threw:", error);
   } finally {
     logged.mockRestore();
-    leaveAllChatRooms();
+    for (const slug of listJoinedRooms()) leaveChatRoom(slug);
   }
 });

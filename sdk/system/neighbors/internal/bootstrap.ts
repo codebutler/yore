@@ -8,7 +8,10 @@
 // that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../../yorenet.ts";
+import { patch, remove, stat, uniqueName } from "../../files.ts";
 import { invalidate as vfsInvalidate } from "../../files/internal/changes.ts";
+import { fileOperation } from "../../files/internal/files-binding.ts";
+import { endCopies } from "../../files/internal/unfinished-copies.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import {
   getIdentity,
@@ -83,6 +86,15 @@ export async function start() {
 
   host.restoreArrivals().catch((e: unknown) => {
     console.warn("[net-fs] unfinished files were not cleared away:", e);
+  });
+  endCopies({
+    stat,
+    remove,
+    patch,
+    uniqueName,
+    renameById: (id, to) => fileOperation("renameById")(id, to),
+  }).catch((e: unknown) => {
+    console.warn("[net-fs] unfinished copies were not cleared away:", e);
   });
 
   registerService("sharing", {

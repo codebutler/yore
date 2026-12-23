@@ -56,6 +56,7 @@ import {
   type PieceWriter,
 } from "./piece-writer.ts";
 import { mimeForName } from "./mime.ts";
+import { beginCopy } from "./unfinished-copies.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -1090,15 +1091,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     source: PieceSource,
   ): Promise<FileEntry> {
     const { size } = source;
-    const folder = dirname(dstPath);
-    const staging = `${folder === "/" ? "" : folder}/.copy-${crypto.randomUUID()}`;
+    const { part: staging, over } = beginCopy(dirname(dstPath), dstPath, size);
     const mime = typeof payload.mime === "string" ? payload.mime : undefined;
     const writer = await openWrite(staging, { mime, deferPersistence: true }).catch(
       async (error: unknown) => {
+        over(true);
         await closeSource(source);
         throw error;
       },
     );
+    let isGone = true;
     try {
       let stored = 0;
       await pour(source, async (bytes) => {
@@ -1125,8 +1127,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     } catch (error) {
       await writer.truncate(0).catch(() => {});
       await writer.close().catch(() => {});
-      await remove(staging).catch(() => {});
+      isGone = await remove(staging).then(
+        () => true,
+        () => false,
+      );
       throw error;
+    } finally {
+      over(isGone);
     }
   }
 

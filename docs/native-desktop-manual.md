@@ -255,9 +255,9 @@ PATH=$HOME/.cargo/bin:$PATH scripts/native/bun-ios/build-natives.sh --target sim
   binaries) are left out of the stamp, so a
   macOS-only change does not make an iOS template stale. The checkout needs
   `bun install`, because the stamp step reads zod.
-- Every packaged app carries a seed of the GPU programs the desktop draws with
-  (`sdk/platform/native/skia/programs.bin`), which a fresh install compiles
-  while it launches. A Skia bump makes it stale: the app ignores it, and
+- The native library has a seed of the GPU programs the desktop draws with
+  linked in (`sdk/platform/native/skia/programs.bin`), which a fresh install
+  compiles while it launches. A new seed needs a relink, like any native source. A Skia bump makes it stale: the app ignores it, and
   `scripts/native/program-seed.test.ts` fails until it is recorded again. Run
   the desktop once with the new template and no `skia-programs.bin`, open a
   few windows, and pass the `skia-programs.bin` it leaves in

@@ -1,7 +1,7 @@
 // Stored Skia programs warm up from the moment the Metal context exists, on
 // every loop: the app below never runs the native idle wait (it is how a
 // standalone app's polling loop looks to the native side), and the stored
-// programs are still compiled before it draws (#2927, #2928). A packaged seed
+// programs are still compiled before it draws (#2927, #2928). The linked seed
 // does the same for a fresh install, and a bad one does no harm. Needs
 // YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1.
 import { expect, test } from "bun:test";
@@ -10,8 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
 import { fileURLToPath } from "node:url";
-import { editPrograms, readProgramFile } from "./program-seed.ts";
-import { PROGRAM_SEED } from "./scriptc/standalone/build-app.ts";
+import { editPrograms, PROGRAM_SEED, readProgramFile } from "./program-seed.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -108,19 +107,22 @@ gpuTest(
 const seedFile = fileURLToPath(new URL("../../" + PROGRAM_SEED, import.meta.url));
 
 gpuTest(
-  "a fresh install warms its package's seed, and a bad seed is harmless",
+  "a fresh install warms the linked seed, and a bad seed is harmless",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "yore-program-seed-"));
     try {
       const seed = await readFile(seedFile);
       const count = readProgramFile(seed).programs.length;
-      const fresh = await child(["wait", "10000"], join(dir, "none.bin"), seedFile);
+      const fresh = await child(["wait", "10000"], join(dir, "none.bin"), "1");
       expect(fresh).toContain(
         `warming ${String(count)} programs (${String(count)} from the seed) on`,
       );
       expect(fresh).toContain("(the last)");
       // Warmed only: what the app stores is what it drew.
       expect(await stat(join(dir, "none.bin")).catch(() => null)).toBeNull();
+
+      // A bare runtime, which is no app, warms none unless it is asked to.
+      expect(await child(["quit"], join(dir, "bare.bin"), "")).toContain("warming 0 programs");
 
       // Another Skia's seed is refused whole, and left where it is.
       const other = Buffer.from(seed);

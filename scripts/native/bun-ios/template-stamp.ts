@@ -55,7 +55,7 @@ export const TEMPLATE_SOURCES: readonly TemplateSource[] = [
     path: "sdk/platform/native/yore-native/src",
     exclude: MACOS_ONLY_MODULES.map((module) => module.slice("src/".length)),
   },
-  { path: "sdk/platform/native/skia", match: /\.(?:cc|h)$/ },
+  { path: "sdk/platform/native/skia", match: /\.(?:cc|h|bin)$/ },
   { path: "scripts/native/scriptc/yoga/bridge.cpp" },
   { path: "scripts/native/bun-ios/entry.c" },
   { path: "scripts/native/bun-ios/build-natives.sh" },

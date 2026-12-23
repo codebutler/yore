@@ -821,6 +821,11 @@ export interface InteractionState {
   readonly "window-frame"?: boolean;
   readonly press?: boolean;
   readonly outsidePress?: boolean;
+  /** A floating root driven by the widget that has the focus (a list of
+   *  suggestions under a field, a hint): keys go on there, so nothing in it
+   *  ever has the focus, and where it is a window of its own, that never
+   *  takes the keyboard. */
+  readonly keysWithOpener?: boolean;
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;

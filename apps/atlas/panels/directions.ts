@@ -561,6 +561,7 @@ function stopRow(
               .child(placeList(typing, selected, pick)),
             placement: "bottom-start",
             band: "menu",
+            keyboard: "opener",
             // A press in the field keeps typing; Escape is the field's.
             trigger: field,
             dismissOnEscape: false,

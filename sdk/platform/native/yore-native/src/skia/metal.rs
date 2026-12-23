@@ -129,6 +129,8 @@ const WINDOW_UTILITY: c_int = 1 << 2;
 const WINDOW_POPUP_MENU: c_int = 1 << 3;
 const WINDOW_TOOLTIP: c_int = 1 << 4;
 const WINDOW_HIDDEN: c_int = 1 << 5;
+// 1 << 6 is a see-through window, on Linux only.
+const WINDOW_NO_KEYBOARD: c_int = 1 << 7;
 
 // Menu taken-key modifier bits.
 const TAKEN_COMMAND: u32 = 1;
@@ -2672,7 +2674,7 @@ fn make_window(
     output_mode: bool,
 ) -> Result<u32, String> {
     require(w > 0 && h > 0, "invalid window dimensions")?;
-    require((flags & !0x3f) == 0, "unknown window flags")?;
+    require((flags & !0xbf) == 0, "unknown window flags")?;
     let popup = (flags & (WINDOW_POPUP_MENU | WINDOW_TOOLTIP)) != 0;
     require(
         (flags & WINDOW_POPUP_MENU) == 0 || (flags & WINDOW_TOOLTIP) == 0,
@@ -2726,6 +2728,9 @@ fn make_window(
     }
     if (flags & WINDOW_TOOLTIP) != 0 {
         sdl_flags |= SDL_WINDOW_TOOLTIP;
+    }
+    if (flags & WINDOW_NO_KEYBOARD) != 0 {
+        sdl_flags |= SDL_WINDOW_NOT_FOCUSABLE;
     }
     if (flags & WINDOW_HIDDEN) != 0 {
         sdl_flags |= SDL_WINDOW_HIDDEN;

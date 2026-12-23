@@ -216,6 +216,8 @@ type PopupKind = "menu" | "tooltip" | "panel";
 interface PopupRecord {
   readonly root: WidgetNode;
   readonly kind: PopupKind;
+  /** The keyboard is its while it is open. */
+  readonly takesKeyboard: boolean;
   /** The window whose coordinates it lies in, and whose child it is. */
   readonly base: WindowRecord;
   os: NativeSkiaWindow | null;
@@ -235,6 +237,12 @@ function popupKind(root: WidgetNode): PopupKind | null {
   if (state.content.surface?.backdrop) return "panel";
   return null;
 }
+
+/** Whether the keyboard goes to a popup's window as it opens: to a menu's, a
+ *  popover's and a panel's, not to a tooltip's, nor to one that says its keys
+ *  are its opener's. */
+const popupTakesKeyboard = (root: WidgetNode, kind: PopupKind): boolean =>
+  kind !== "tooltip" && widgetKernel(root).state.interactions.keysWithOpener !== true;
 
 /** A `size` rect centred on `display`, screen points. */
 function centredOn(
@@ -640,7 +648,7 @@ export function createNativeWindowHost(
   /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
     for (const popup of popups.values())
-      if (popup.base === record && popup.os && popup.kind !== "tooltip") return true;
+      if (popup.base === record && popup.os && popup.takesKeyboard) return true;
     return false;
   }
 
@@ -665,6 +673,7 @@ export function createNativeWindowHost(
     const popup: PopupRecord = {
       root: widget,
       kind,
+      takesKeyboard: popupTakesKeyboard(widget, kind),
       base,
       os: null,
       bounds: null,
@@ -673,14 +682,12 @@ export function createNativeWindowHost(
     popups.set(widget, popup);
     let mounted: UiMount;
     try {
-      // A popup menu (and so a popover) takes the keyboard while it is open
-      // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
       mounted = render.mountPopup(
         widget,
         environment,
         mountOptions,
         base.win,
-        kind !== "tooltip",
+        popup.takesKeyboard,
         kind === "panel"
           ? {
               seeThrough: options.seeThroughPopups === true,
@@ -765,6 +772,7 @@ export function createNativeWindowHost(
         borderless: true,
         kind: popup.kind === "panel" ? "menu" : popup.kind,
         ...(popup.kind === "panel" && options.seeThroughPopups ? { seeThrough: true } : {}),
+        takesKeyboard: popup.takesKeyboard,
         parent: popup.base.os,
         offset: { x: rect.x, y: rect.y },
         hidden: true,

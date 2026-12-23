@@ -25,6 +25,8 @@ import {
   type SkiaTree,
 } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import { createAudioMedia } from "../../../sdk/platform/media.ts";
+import { boundVideoMedia } from "../../../sdk/platform/video-media.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
@@ -637,6 +639,8 @@ export async function runStandaloneApp(
   const render = createSkiaWindowRenderer({
     kit: native.kit,
     workerSurfaces,
+    audioMedia: createAudioMedia,
+    videoMedia: boundVideoMedia(native.kit),
     text,
     layout,
     keyboard,

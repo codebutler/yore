@@ -352,6 +352,16 @@ outputs, inputs, the programs that play, and the balance, which every change of
 the volume keeps. The taskbar's volume is that of the output in use, and its
 menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
 
+**Films** (`sdk/platform/native/video-surfaces.ts`). A `VideoPlayer`, and the
+picture of a film's icon, is the system's FFmpeg (`linux/ffmpeg/film.c`): it
+decodes in a thread of its own, four pictures ahead, and makes them as large as
+they are shown. The renderer has one at a time and is given the next once that
+was on the screen. The time is that of the film's sound, which plays as any other
+does; where the decoder is too slow for it, pictures are left out. Both read the
+file itself; a film of the web is put into `/var/tmp` while it is played.
+`localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
+shown.
+
 **Files that may never answer** (`near-files.ts`). A server that is gone, or a
 program that serves files and hangs, keeps whoever asks for a file there waiting
 in the kernel. The desktop never waits so on its own thread: where another
@@ -862,8 +872,9 @@ they saved with what was typed.
 
 **Apps**
 - The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
-  Text, Beacon and Quick Look. Video in Yore's own player (there is no decoder
-  bound; it says so), and a movie's thumbnail.
+  Text, Beacon and Quick Look.
+- A film's colours are those of an ordinary screen: one made for HDR looks pale.
+  Its first sound track is the one that plays, and subtitles are not shown.
 - Mac programs in Executor: what makes a file one is in its resource fork, and a
   real file keeps none (`readFork` in `real-file-system.ts`).
 - Windows of guest programs (Wine, Executor, Champagne) are placed by the

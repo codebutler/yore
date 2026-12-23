@@ -28,6 +28,8 @@ import { bindAudioMedia } from "../../../sdk/platform/media.ts";
 import { bindMobileHost } from "../../../sdk/platform/mobile.ts";
 import { nativeAudioAssets } from "../../../sdk/platform/native/audio/assets.ts";
 import { nativeAudioMedia } from "../../../sdk/platform/native/audio/media.ts";
+import { bindVideoMedia } from "../../../sdk/platform/video-media.ts";
+import { linuxVideoMedia } from "../../../sdk/platform/native/linux/video-media.ts";
 import { nativeAudioTasks } from "../../../sdk/platform/native/audio/tasks.ts";
 import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
 import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
@@ -400,14 +402,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
         audio.dispose();
       });
       const resources = pathToFileURL(options.resources.replace(/\/*$/, "/")).href;
+      const read = async (path: string) => new Uint8Array(await platform.readAsset(path));
       push(bindAudioHost(audio.output));
-      push(
-        bindAudioMedia(
-          nativeAudioMedia(audio.output, {
-            read: async (path) => new Uint8Array(await platform.readAsset(path)),
-          }),
-        ),
-      );
+      push(bindAudioMedia(nativeAudioMedia(audio.output, { read })));
+      push(bindVideoMedia(linuxVideoMedia(read)));
       const tasks = nativeAudioTasks(audio.output, resources);
       push(() => tasks.dispose());
       push(bindAudioTasks(tasks.create));

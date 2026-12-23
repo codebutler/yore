@@ -1,0 +1,15 @@
+// Films, in a VideoPlayer, by the system's FFmpeg. Their sound is the audio
+// media's (macos-app/services/audio-media.ts). Given to an app whose code
+// reaches the player.
+import { bindVideoMedia } from "../../../../sdk/platform/video-media.ts";
+import { nativeAudioAssets } from "../../../../sdk/platform/native/audio/assets.ts";
+import { linuxVideoMedia } from "../../../../sdk/platform/native/linux/video-media.ts";
+import { packagedResourceRoot } from "../../macos-app/packaged-resources.ts";
+import { bindSeam } from "../../seams.ts";
+import type { SingleAppBinding } from "../../macos-app/runtime.ts";
+
+const bindVideo: SingleAppBinding = () => {
+  const read = nativeAudioAssets(packagedResourceRoot());
+  return bindSeam("bindVideoMedia", () => bindVideoMedia(linuxVideoMedia((path) => read(path))));
+};
+export default bindVideo;

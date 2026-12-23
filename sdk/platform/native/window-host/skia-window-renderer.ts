@@ -208,6 +208,10 @@ export interface SkiaWindowRendererOptions {
   /** Gives a canvas to a worker that draws into it (an emulator, a game's
    *  engine); refused without. */
   readonly workerSurfaces?: SkiaTarget["workerSurfaces"];
+  /** Plays an AudioPlayer; refused without. */
+  readonly audioMedia?: SkiaTarget["audioMedia"];
+  /** Plays a VideoPlayer; refused without. */
+  readonly videoMedia?: SkiaTarget["videoMedia"];
   /** The environment windows and overlays are owned by (built after this). */
   readonly environment: () => UiEnvironment;
   /** Shows the cursor the pointer is over, in the window it last moved in
@@ -653,6 +657,8 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       ...(pointerLockHost ? { pointerLockHost } : {}),
       assets: options.assets,
       workerSurfaces: options.workerSurfaces,
+      audioMedia: options.audioMedia,
+      videoMedia: options.videoMedia,
       editingHost: {
         keyboardPlatform: options.keyboardPlatform ?? "mac",
         readClipboard: () => os.readClipboardText(),

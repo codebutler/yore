@@ -92,7 +92,7 @@ enum Command {
 };
 
 enum Flag {
-  // Nothing the page keeps outlives the app, or is shared with pages without this.
+  // What the page keeps is its own, and goes with it.
   FLAG_PRIVATE = 1,
   // The page's own scripts do not run (the bridge does).
   FLAG_NO_SCRIPTS = 2,
@@ -159,7 +159,7 @@ static uint32_t next_opened = 1u << 30;
 static char **own_schemes;
 static WPEDisplay *display;
 static WebKitWebContext *context;
-static WebKitNetworkSession *session, *private_session;
+static WebKitNetworkSession *session;
 static const char *data_folder, *cache_folder;
 static WebKitSettings *settings, *settings_no_scripts;
 static char *clipboard_text;
@@ -1257,30 +1257,34 @@ static Page *page_new(uint32_t id, WebKitWebView *web, int flags, int width, int
   return page;
 }
 
-/// Made by the first page of its kind: an app that only shows its own
-/// documents keeps nothing, and has no folder for it.
+/// What pages keep, shared by all but private ones; each of those has its own,
+/// which goes with it. Made by the first page that needs it: an app that only
+/// shows its own documents keeps nothing, and has no folder for it.
 static WebKitNetworkSession *session_for(bool private) {
   if (!*data_folder) private = true;
-  WebKitNetworkSession **made = private ? &private_session : &session;
-  if (*made) return *made;
-  *made = private ? webkit_network_session_new_ephemeral() : webkit_network_session_new(data_folder, cache_folder);
-  g_signal_connect(*made, "download-started", G_CALLBACK(on_download), NULL);
-  if (private) return *made;
-  webkit_network_session_set_itp_enabled(*made, TRUE);
+  if (!private && session) return g_object_ref(session);
+  WebKitNetworkSession *made =
+      private ? webkit_network_session_new_ephemeral() : webkit_network_session_new(data_folder, cache_folder);
+  g_signal_connect(made, "download-started", G_CALLBACK(on_download), NULL);
+  if (private) return made;
+  session = made;
+  webkit_network_session_set_itp_enabled(made, TRUE);
   char *cookies = g_build_filename(data_folder, "cookies.sqlite", NULL);
-  webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(*made), cookies,
+  webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(made), cookies,
                                                WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
   g_free(cookies);
-  return *made;
+  return g_object_ref(made);
 }
 
 static void page_open(uint32_t id, const double *n, const char *policy, const char *bridge) {
   int flags = (int)n[3];
+  WebKitNetworkSession *kept = session_for(flags & FLAG_PRIVATE);
   WebKitWebView *web = g_object_ref_sink(g_object_new(
       WEBKIT_TYPE_WEB_VIEW, "display", display, "web-context", context, "network-session",
-      session_for(flags & FLAG_PRIVATE), "settings",
+      kept, "settings",
       flags & FLAG_NO_SCRIPTS ? settings_no_scripts : settings, "default-content-security-policy",
       *policy ? policy : NULL, NULL));
+  g_object_unref(kept);
   Page *page = page_new(id, web, flags, (int)n[0], (int)n[1], n[2]);
   if (!*bridge) return;
   WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);

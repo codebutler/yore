@@ -243,7 +243,7 @@ export interface WebSize {
 }
 
 export interface WebPageOptions extends WebSize {
-  /** What it keeps goes with the app, and no other page sees it. */
+  /** What it keeps goes with it, and no other page sees it. */
   readonly private?: boolean;
   /** Its own scripts do not run. */
   readonly noScripts?: boolean;

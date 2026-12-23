@@ -6,6 +6,7 @@ import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as chooser } from "./chooser/manifest.ts";
 import { manifest as dosbox } from "./dosbox/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
+import { manifest as scummvm } from "./scummvm/manifest.ts";
 import { manifest as settingsDisplays } from "./settings-displays/manifest.ts";
 import { manifest as settingsKeyboard } from "./settings-keyboard/manifest.ts";
 import { manifest as settingsMouse } from "./settings-mouse/manifest.ts";
@@ -20,6 +21,7 @@ export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   chooser,
   dosbox,
   "file-picker": filePicker,
+  scummvm,
   "settings-displays": settingsDisplays,
   "settings-keyboard": settingsKeyboard,
   "settings-mouse": settingsMouse,

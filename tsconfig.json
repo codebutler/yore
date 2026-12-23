@@ -38,6 +38,7 @@
     "shell/platforms/linux-programs/table.ts",
     "shell/platforms/linux-programs/shelf/**",
     "shell/platforms/linux-programs/dosbox/**",
+    "shell/platforms/linux-programs/scummvm/**",
     "shell/platforms/linux-programs/wallpaper/**",
     "shell/platforms/surface-input.ts",
     "sdk/platform/native/private-folder.ts",

@@ -773,6 +773,14 @@ export const CREDITS = {
     url: "https://github.com/ruffle-rs/ruffle",
     licenseFiles: ["vendor/ruffle/LICENSE_MIT", "vendor/ruffle/LICENSE_APACHE"],
   },
+  /** The system's own package, which has its licence. */
+  scummvmProgram: {
+    name: "ScummVM",
+    description: "Classic adventure game engine, from this system's software repositories.",
+    license: "GPL-3.0-or-later",
+    copyright: "Copyright (C) The ScummVM Team",
+    url: "https://www.scummvm.org/",
+  },
   scummvm: {
     name: "ScummVM",
     version: "2.9.1",

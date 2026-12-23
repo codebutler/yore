@@ -490,3 +490,26 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     expect(parsed?.dialectRevision).toBe(SMB2_DIALECT.WILDCARD);
   });
 });
+
+test("a listing whose entries lie in one another is refused", () => {
+  const entry = (name: string, next: number) => {
+    const letters = new Uint8Array(new Uint16Array([...name].map((c) => c.charCodeAt(0))).buffer);
+    const bytes = new Uint8Array(Math.max(next, 104 + letters.length));
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, next, true);
+    view.setUint32(60, letters.length, true);
+    bytes.set(letters, 104);
+    return bytes;
+  };
+  const read = (...parts: Uint8Array[]) =>
+    parseDirectoryEntries(
+      FILE_INFO_CLASS.ID_BOTH_DIRECTORY,
+      Uint8Array.from(parts.flatMap((each) => [...each])),
+    ).map(({ name }) => name);
+  expect(read(entry("a", 112), entry("b", 0))).toEqual(["a", "b"]);
+  expect(read()).toEqual([]);
+  expect(() => read(entry("abcd", 8), entry("b", 0))).toThrow("damaged");
+  expect(() => read(entry("x".repeat(256), 0))).toThrow("damaged");
+  // It says that there is more, and there is none.
+  expect(() => read(entry("a", 112))).toThrow("damaged");
+});

@@ -544,16 +544,25 @@ function encodeSingleDirEntry(infoClass: number, e: SmbFileStat, fileIndex: numb
   return out;
 }
 
-/** Decode a directory listing buffer returned by QUERY_DIRECTORY (used by SMB2 client). */
+/** A name on a disk has 255 letters at most. */
+const MAX_NAME_BYTES = 510;
+
+/** Decode a directory listing buffer returned by QUERY_DIRECTORY (used by SMB2
+ *  client). One that is damaged is an error: a part of it would look like the
+ *  whole. */
 export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFileStat[] {
   const out: SmbFileStat[] = [];
-  let off = 0;
-  while (off + 12 <= buf.length) {
+  const damaged = () => new RangeError("The list of files is damaged");
+  if (!buf.length) return out;
+  for (let off = 0; ; ) {
+    if (off + 12 > buf.length) throw damaged();
     const dv = new DataView(buf.buffer, buf.byteOffset + off, buf.length - off);
     const nextOffset = dv.getUint32(0, true);
+    let end: number;
     if (infoClass === FILE_INFO_CLASS.NAMES) {
       const nameLen = dv.getUint32(8, true);
-      if (off + 12 + nameLen > buf.length) break;
+      end = 12 + nameLen;
+      if (nameLen > MAX_NAME_BYTES || off + end > buf.length) throw damaged();
       const name = decodeUtf16Le(buf.subarray(off + 12, off + 12 + nameLen));
       out.push({
         name,
@@ -577,14 +586,15 @@ export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFi
         fixedSize = 104;
         idOff = 96;
       }
-      if (off + fixedSize > buf.length) break;
+      if (off + fixedSize > buf.length) throw damaged();
       const createdMs = filetimeToMs(dv.getBigUint64(8, true));
       const modifiedMs = filetimeToMs(dv.getBigUint64(24, true));
       const size = Number(dv.getBigUint64(40, true));
       const allocationSize = Number(dv.getBigUint64(48, true));
       const attributes = dv.getUint32(56, true);
       const nameLen = dv.getUint32(60, true);
-      if (off + fixedSize + nameLen > buf.length) break;
+      end = fixedSize + nameLen;
+      if (nameLen > MAX_NAME_BYTES || off + end > buf.length) throw damaged();
       const name = decodeUtf16Le(buf.subarray(off + fixedSize, off + fixedSize + nameLen));
       const indexNumber = idOff >= 0 ? dv.getBigUint64(idOff, true) : 0n;
       out.push({
@@ -598,11 +608,11 @@ export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFi
         indexNumber,
       });
     }
-    if (nextOffset === 0) break;
-    if (off + nextOffset <= off) break;
+    if (nextOffset === 0) return out;
+    // The next one begins behind this one, never in it.
+    if (nextOffset < end) throw damaged();
     off += nextOffset;
   }
-  return out;
 }
 
 /** [MS-FSCC] §2.5.9 FileFsVolumeInformation. */

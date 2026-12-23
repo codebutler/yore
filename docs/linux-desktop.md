@@ -70,6 +70,27 @@ open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
 "Always use it for this kind of file" in Open With writes the user's own
 `mimeapps.list`, a line of it, so every other program follows it too.
 
+**Butler's models** run in a program of their own, llama.cpp's server
+(`vendor/llama/`), which Butler starts when it wakes. Butler does not
+know that: it asks `sdk/system/language-models.ts`, whose host here is
+`sdk/platform/native/linux/language-models/` and in a browser WebLLM. The server
+- listens on a socket in a folder only the user can open
+  (`$XDG_RUNTIME_DIR/yore/models/`), on no network;
+- ends with Butler, however Butler ends (`yore-keep`), and after ten minutes in
+  which nobody asked it anything;
+- runs in a scope with a memory limit and is the first the kernel ends when the
+  computer runs out. A model that would leave the computer less than 1.5 GB is
+  listed as too large, and one there is no room for now is not started;
+- has its arithmetic built once for each kind of processor, down to armv8.0
+  without dot product, and takes the best the computer can run.
+
+The models are the browser's in GGUF, `files` packages from their pages at
+Hugging Face, each file checked by its sha256 and kept in
+`~/.local/share/yore/apps/packages/Files`. If Ollama runs on this computer, its
+models are offered too; they are its own to install, load and limit. There are no
+proactive tips: an app that is a program of its own does not hear what the user
+does in the others.
+
 **What an app offers in a file's menu.** The desktop and Filer know Yore's apps
 by their `.desktop` files, which cannot say what an app makes (New) or does to a
 file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`

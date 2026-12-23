@@ -1,9 +1,12 @@
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Table } from "../../gui/internal/widgets/table.ts";
 import { rgbColor } from "../../gui/internal/widgets/widget.ts";
+import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -13,6 +16,7 @@ const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
+const font = readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url));
 const border = (rgb: readonly [number, number, number], width: number) => ({
   width,
   pattern: "solid" as const,
@@ -29,7 +33,7 @@ function render(children: readonly Box[], width = 100, height = 40, scale = 1) {
     kit.MakeSurface(width, height),
     "skia-corner-border.test.ts:27: expected kit.MakeSurface(width, height)",
   );
-  const text = new SkiaText(kit, {});
+  const text = new SkiaText(kit, { ui: new Uint8Array(font) });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
     kit,
@@ -415,5 +419,26 @@ test("nothing shows between a filled line and the boxes beside it, at any scale"
       const column = Array.from({ length: end }, (_, y) => pixel(5, y)[0] ?? -1);
       expect(column.filter((red) => red !== 0 && red !== 255)).toEqual([]);
       expect(column).toContain(0);
+    }
+});
+
+test("nothing shows between a table's cells and the lines that part them", () => {
+  const [white, line] = [rgbColor(255, 255, 255), rgbColor(0, 0, 0)];
+  for (const scale of [1.1, 1.25, 1.5, 1.75])
+    for (let high = 10; high < 16; high++) {
+      const table = new Table()
+        .absolute()
+        .left(0)
+        .top(0)
+        .w(20)
+        .background(rgbColor(255, 0, 0));
+      for (let i = 0; i < 6; i++) {
+        const cell = table.body().row().cell("").w(20).h(high).padding(0).background(white);
+        cell.borderBottom(line);
+      }
+      const pixel = render([table], 10, Math.round(6 * (high + 2) * scale), scale);
+      const end = Math.floor(6 * high * scale);
+      const column = Array.from({ length: end }, (_, y) => pixel(5, y).slice(0, 3).join());
+      expect(new Set(column)).toEqual(new Set(["255,255,255", "0,0,0"]));
     }
 });

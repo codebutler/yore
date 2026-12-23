@@ -12,7 +12,9 @@ out="$(mkdir -p "$1" && cd "$1" && pwd)"
 image="${YORE_LINUX_IMAGE:-yore-linux-build:latest}"
 commit="$(git -C "$here" describe --always --dirty --exclude '*')"
 version="0.1.0.r$(git -C "$here" rev-list --count HEAD).g$(git -C "$here" rev-parse --short HEAD)"
-docker run --rm -v "${YORE_LINUX_VOLUME:-yore-linux-build}":/b:ro -v "$here/packaging/arch":/arch:ro -v "$here/docs/linux-desktop.md":/linux-desktop.md:ro -v "$out":/out \
+container="${YORE_LINUX_CONTAINER:-yore-linux-package-$$}"
+trap 'docker rm -f "$container" >/dev/null 2>&1; exit 130' INT TERM HUP
+docker run --rm --name "$container" -v "${YORE_LINUX_VOLUME:-yore-linux-build}":/b:ro -v "$here/packaging/arch":/arch:ro -v "$here/docs/linux-desktop.md":/linux-desktop.md:ro -v "$out":/out \
   -e YORE_LINUX_VERSION="$version" -e COMMIT="$commit" -e OWNER="$(id -u):$(id -g)" "$image" bash -euo pipefail -c '
   built="$(cat /b/stage.commit 2>/dev/null || true)"
   [ "$built" = "$COMMIT" ] ||
@@ -38,5 +40,6 @@ docker run --rm -v "${YORE_LINUX_VOLUME:-yore-linux-build}":/b:ro -v "$here/pack
     done
   else echo "There is no yore.asc: no yore-repository"; fi
   cp /home/builder/out/*.pkg.tar.* /out/
-  chown "$OWNER" /out/*.pkg.tar.*'
+  chown "$OWNER" /out/*.pkg.tar.*' &
+wait $!
 ls -l "$out"

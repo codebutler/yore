@@ -4,8 +4,7 @@
 // (declares opens / openMimes / openExts / secondaryOpens), lets the user
 // pick one, and routes through openEntryWith → the app's openFile(). A
 // "Save to Disk" escape hatch downloads the bytes for genuinely binary
-// files. This replaces the old silent browser-download fallback in
-// file-opener.js — an unknown double-click now asks instead of downloading.
+// files, where the desktop's files are not the computer's own.
 
 import { propertyAt } from "../../sdk/std/record.ts";
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
@@ -30,7 +29,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { fileOpenersHost, type FileOpenersHost } from "../../sdk/platform/file-openers.ts";
 import { detectEntry } from "../../sdk/system/files/internal/type-detect.ts";
-import { downloadUrl } from "../../sdk/platform/files.ts";
+import { canDownload, downloadUrl } from "../../sdk/platform/files.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
 // secondaryOpens are declared ad hoc per entry, not a uniform interface) —
@@ -186,7 +185,9 @@ export async function openWithDialog(
     body,
     okLabel: "Open",
     // A file on a real disk is saved already.
-    ...(system ? {} : { extraButtons: [{ label: "Save to Disk", value: "__save" }] }),
+    ...(!system && canDownload()
+      ? { extraButtons: [{ label: "Save to Disk", value: "__save" }] }
+      : {}),
     // Sheets onto the folder window the file was opened from; a desktop or URL
     // open passes no parent and this stays a centered screen modal.
   });

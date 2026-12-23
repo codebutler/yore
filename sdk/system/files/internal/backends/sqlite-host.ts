@@ -18,7 +18,9 @@ export interface SqliteDatabase {
 }
 
 export interface SqliteFileHost {
-  open(path: string, options: { create: boolean }): SqliteDatabase;
+  /** What it makes only this user can read. `folder: "private"`: so is the
+   *  folder it is in, which is made where there is none. */
+  open(path: string, options: { create: boolean; folder?: "private" }): SqliteDatabase;
   isDirectory(path: string): Promise<boolean>;
   exists(path: string): Promise<boolean>;
   remove(path: string): Promise<void>;

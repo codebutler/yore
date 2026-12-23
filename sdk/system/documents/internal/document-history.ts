@@ -35,9 +35,12 @@ import {
   type SessionInfo,
   type VersionListRow,
 } from "../../files.ts";
+import { versionsNotice as noticeOf } from "../../files/internal/real-file-versions.ts";
 import { buildVersionPreview } from "./version-preview.ts";
 import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts";
 import { appFaceOf } from "./app-face.ts";
+import { askToClearHistory } from "./clear-history.ts";
+import { earlierOffer as offerOf, takeOver } from "./earlier-versions.ts";
 import { currentIdentity } from "../../identity.ts";
 import { groupHistory, type SavedVersionView } from "./version-groups.ts";
 import { documentVersions } from "./version-availability.ts";
@@ -129,6 +132,8 @@ function wirePanel(win: Window): HistoryPanel {
   const canRestore = signal(false);
   // The file's filesystem keeps no versions (ENOTSUP): a real Mac file.
   const versionsUnavailable = signal(false);
+  const versionsNotice = signal<string | null>(null);
+  const earlierOffer = signal<string | null>(null);
   let rows: VersionListRow[] = [];
   let disposed = false;
   const serial = ++panelSerial;
@@ -173,8 +178,14 @@ function wirePanel(win: Window): HistoryPanel {
         nextSessions = await listSessionsById(String(inode));
       } catch {}
     }
+    const [notice, offer] =
+      listed === null
+        ? [null, null]
+        : await Promise.all([noticeOf(String(inode)), offerOf(String(inode))]);
     if (disposed || request !== listRequest) return;
     versionsUnavailable.set(listed === null);
+    versionsNotice.set(notice);
+    earlierOffer.set(offer);
     rows = listed ?? [];
     sessions = nextSessions;
     listVersions();
@@ -211,6 +222,8 @@ function wirePanel(win: Window): HistoryPanel {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
+    earlierOffer,
     onSelectSession: (sid) => {
       selectedSession.set(sid);
     },
@@ -231,6 +244,18 @@ function wirePanel(win: Window): HistoryPanel {
       void nameDocumentVersion(win, vid, row?.label).then(scheduleVersions);
     },
     onNameCurrent: () => void nameDocumentVersion(win).then(scheduleVersions),
+    ...(inode
+      ? {
+          onTakeOver: () =>
+            void takeOver(String(inode), win).then((taken) => {
+              if (taken) void refreshVersions();
+            }),
+          onClear: () =>
+            void askToClearHistory(String(inode), win).then((cleared) => {
+              if (cleared) void refreshVersions();
+            }),
+        }
+      : {}),
     onJump: (position) => {
       dbg(serial, "jump", position);
       const h = getWindowHistory(win);

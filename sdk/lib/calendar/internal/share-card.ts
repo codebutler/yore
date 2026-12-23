@@ -4,7 +4,7 @@ import { Color } from "../../../std/color.ts";
 import { openApp } from "../../../system/apps.ts";
 import { parseSharePayload } from "./calendar-share.ts";
 import { confirmDialog } from "../../../system/dialog.ts";
-import { joinCalendarLink } from "./sharing.ts";
+import { joinCalendarLink, joinedText } from "./sharing.ts";
 
 export function renderShareCard(raw: unknown): Widget {
   const env = raw as { body?: string; fromName?: string } | null;
@@ -25,12 +25,8 @@ export function renderShareCard(raw: unknown): Widget {
           button.enabled(true);
           return;
         }
-        if (result === "already-elsewhere") {
-          status.text("Already synced outside Calendar. Move its folder into Calendar to see it.");
-          return;
-        }
-        await openApp("calendar");
-        status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
+        if (result !== "already-elsewhere") await openApp("calendar");
+        status.text(joinedText(result));
       })
       .catch((error: unknown) => {
         status.text(errorText(error));

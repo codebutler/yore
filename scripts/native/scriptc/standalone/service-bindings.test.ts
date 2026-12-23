@@ -53,6 +53,20 @@ test("an app that exports to PDF is given the exporter", async () => {
   );
 });
 
+test("an app with files keeps their versions, and cuts large ones up in a worker", async () => {
+  const text = named(await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS));
+  expect(text).toContain("file-versions.ts");
+  expect(text).toContain("workers.ts");
+  // Settings shows and clears the history of all.
+  expect(
+    named(await reachedBindings("apps/settings-security/manifest.ts", SERVICE_BINDINGS)),
+  ).toContain("file-versions.ts");
+  const scriptc = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: false });
+  expect(named(await reachedBindings("apps/text/manifest.ts", scriptc))).not.toContain(
+    "file-versions.ts",
+  );
+});
+
 test("Filer is given the thumbnail engine and the workers it draws in", async () => {
   const filer = named(await reachedBindings("apps/filer/manifest.ts", SERVICE_BINDINGS));
   expect(filer).toContain("thumbnails.ts");
@@ -65,6 +79,29 @@ test("Filer is given the thumbnail engine and the workers it draws in", async ()
 test("an app that speaks is given speech", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/speaking-app.ts`, SERVICE_BINDINGS));
   expect(reached).toContain("speech.ts");
+});
+
+test("an app whose notes sound is given the synthesizer, its SoundFont and the sound it plays in", async () => {
+  const rows = await reachedBindings("apps/groove/manifest.ts", SERVICE_BINDINGS);
+  for (const binding of ["sound.ts", "audio-tasks.ts", "audio-assets.ts", "midi-synth.ts"])
+    expect(named(rows)).toContain(binding);
+  expect(rows.flatMap((row) => row.assets?.() ?? [])).toContain("soundfonts/GeneralUser-GS.sf3");
+});
+
+test("Mail draws other programs' cards for letters; Calc carries none", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-letter-cards-"));
+  try {
+    for (const [id, given] of [
+      ["mail", true],
+      ["calc", false],
+    ] as const) {
+      const { bindingEntries } = await writeAppPackage(id, join(folder, "package.ts"));
+      const reached = named(await reachedBindings(bindingEntries, SERVICE_BINDINGS));
+      expect(reached.includes("letter-cards.ts")).toBe(given);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test("a type-only import needs no binding", async () => {
@@ -164,13 +201,13 @@ test("every module that makes a link reaches the link opener's binding", async (
   }
 });
 
-test("an app whose services start workers is given the worker host; Glyphs is not", async () => {
+test("an app whose services start workers is given the worker host; one with none is not", async () => {
   expect(named(await reachedBindings("apps/atlas/manifest.ts", SERVICE_BINDINGS))).toContain(
     "workers.ts",
   );
-  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
-    "workers.ts",
-  );
+  expect(
+    named(await reachedBindings(`${FIXTURES}/typed-speech-app.ts`, SERVICE_BINDINGS)),
+  ).not.toContain("workers.ts");
 });
 
 test("an app that speaks is given the speech synthesis worker", async () => {

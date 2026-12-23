@@ -3,6 +3,7 @@
 // a Settings panel writes, the desktop and every other app read. A setting is
 // one by being declared here, where the module that keeps it names its key.
 const keys = new Set<string>();
+const prefixes = new Set<string>();
 
 /** Declares the storage key of a system preference, and gives it back. */
 export function systemPreference<const Key extends string>(key: Key): Key {
@@ -10,6 +11,14 @@ export function systemPreference<const Key extends string>(key: Key): Key {
   return key;
 }
 
+/** Declares what a system service records of its own, a key per item: every
+ *  app's part of the service writes it, and reads what the others wrote. Gives
+ *  back the prefix of those keys. */
+export function systemRecords(prefix: string): string {
+  prefixes.add(prefix);
+  return prefix;
+}
+
 export function isSystemPreference(key: string): boolean {
-  return keys.has(key);
+  return keys.has(key) || [...prefixes].some((prefix) => key.startsWith(prefix));
 }

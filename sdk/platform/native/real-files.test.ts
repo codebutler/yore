@@ -344,3 +344,16 @@ test("a device or a pipe is there, and is never read", async () => {
   expect(await ops().read(zero).catch(said)).toContain("not a file");
   expect(await ops().readRange?.(zero, 0, 16).catch(said)).toContain("not a file");
 });
+
+test("a file is cut to a length in place, and a volume says what is free", async () => {
+  const path = join(root, "disk.img");
+  await ops().write(path, bytes("0123456789"));
+  const before = await stat(path);
+  await ops().truncate?.(path, 4);
+  expect(await readFile(path, "utf8")).toBe("0123");
+  expect((await stat(path)).ino).toBe(before.ino);
+  // A folder that is not made yet is on its parent's volume.
+  const space = await ops().space?.(join(root, "not", "yet"));
+  expect(space?.free).toBeGreaterThan(0);
+  expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});

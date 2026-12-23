@@ -195,15 +195,134 @@ YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
     return 1;
   });
 }
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkTextBlob.h"
+#include "modules/skparagraph/include/ParagraphPainter.h"
+#include "modules/skparagraph/src/ParagraphImpl.h"
+#include <algorithm>
+#include <map>
+#include <span>
+namespace {
+/** Paints a paragraph with each glyph's characters beside it, which
+ *  Paragraph::paint leaves out: a PDF can then say what a ligature, a joined
+ *  letter or an alternate shape reads as. */
+class TextKeepingPainter final : public ParagraphPainter {
+public:
+  TextKeepingPainter(SkCanvas *canvas, Paragraph &paragraph)
+      : canvas(canvas), text(static_cast<ParagraphImpl &>(paragraph).text()) {
+    // The visitor walks the very blobs that paint() draws: a run's glyphs
+    // are at one address in both.
+    paragraph.visit([&](int, const Paragraph::VisitorInfo *run) {
+      if (!run || !run->count)
+        return;
+      std::vector<uint32_t> at(run->utf8Starts, run->utf8Starts + run->count);
+      starts.insert(starts.end(), at.begin(), at.end());
+      // Past a left-to-right run's last glyph is where its text ends.
+      starts.push_back(run->utf8Starts[run->count]);
+      clusters.emplace(run->glyphs, std::move(at));
+    });
+    starts.push_back(uint32_t(text.size()));
+    std::sort(starts.begin(), starts.end());
+  }
+  void drawTextBlob(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
+                    const SkPaintOrID &paint) override {
+    // A line with nothing in it (the last of a text that ends in a line
+    // break) has no blob.
+    if (!blob)
+      return;
+    const auto &ink = std::get<SkPaint>(paint);
+    SkTextBlob::Iter runs(*blob);
+    SkTextBlob::Iter::ExperimentalRun run;
+    while (runs.experimentalNext(&run)) {
+      const size_t count = size_t(run.count);
+      const SkSpan<const SkGlyphID> glyphs(run.glyphs, count);
+      const SkSpan<const SkPoint> positions(run.positions, count);
+      const auto found = clusters.find(run.glyphs);
+      const auto [from, to] = found == clusters.end()
+                                  ? std::pair{0u, 0u}
+                                  : range(found->second);
+      if (from >= to || to > text.size()) {
+        canvas->drawGlyphs(glyphs, positions, {x, y}, run.font, ink);
+        continue;
+      }
+      std::vector<uint32_t> own = found->second;
+      for (auto &at : own)
+        at -= from;
+      canvas->drawGlyphs(glyphs, positions, own,
+                         SkSpan<const char>(text.data() + from, to - from),
+                         {x, y}, run.font, ink);
+    }
+  }
+  void drawTextShadow(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
+                      SkColor color, SkScalar blur) override {
+    if (!blob)
+      return;
+    SkPaint paint;
+    paint.setColor(color);
+    paint.setAntiAlias(true);
+    if (blur != 0)
+      paint.setMaskFilter(
+          SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, blur, false));
+    // As shapes: a shadow is not read a second time.
+    const SkPath shape = Paragraph::GetPath(blob.get());
+    if (shape.isEmpty())
+      canvas->drawTextBlob(blob, x, y, paint);
+    else
+      canvas->drawPath(shape.makeOffset(x, y), paint);
+  }
+  void drawRect(const SkRect &rect, const SkPaintOrID &paint) override {
+    canvas->drawRect(rect, std::get<SkPaint>(paint));
+  }
+  void drawFilledRect(const SkRect &rect,
+                      const DecorationStyle &style) override {
+    SkPaint paint(style.skPaint());
+    paint.setStroke(false);
+    canvas->drawRect(rect, paint);
+  }
+  void drawPath(const SkPath &path, const DecorationStyle &style) override {
+    canvas->drawPath(path, style.skPaint());
+  }
+  void drawLine(SkScalar x0, SkScalar y0, SkScalar x1, SkScalar y1,
+                const DecorationStyle &style) override {
+    canvas->drawLine(x0, y0, x1, y1, style.skPaint());
+  }
+  void clipRect(const SkRect &rect) override { canvas->clipRect(rect); }
+  void translate(SkScalar dx, SkScalar dy) override {
+    canvas->translate(dx, dy);
+  }
+  void save() override { canvas->save(); }
+  void restore() override { canvas->restore(); }
+
+private:
+  /** The bytes a run's glyphs stand for: its last cluster ends where the
+   *  next one of the paragraph starts. */
+  std::pair<uint32_t, uint32_t>
+  range(const std::vector<uint32_t> &run) const {
+    const auto [first, last] = std::minmax_element(run.begin(), run.end());
+    const auto end = std::upper_bound(starts.begin(), starts.end(), *last);
+    return {*first, end == starts.end() ? *first : *end};
+  }
+  SkCanvas *canvas;
+  SkSpan<const char> text;
+  std::map<const SkGlyphID *, std::vector<uint32_t>> clusters;
+  std::vector<uint32_t> starts;
+};
+} // namespace
 YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
                                    float y) noexcept {
   return boundary<int>(-1, [&] {
-    get<Text>(h)->paragraph->paint(canvas(c), x, y);
+    auto &paragraph = *get<Text>(h)->paragraph;
+    if (get<Canvas>(c)->keepsText()) {
+      TextKeepingPainter painter(canvas(c), paragraph);
+      paragraph.paint(&painter, x, y);
+    } else
+      paragraph.paint(canvas(c), x, y);
     return 1;
   });
 }
 
 #include "include/codec/SkCodec.h"
+#include "include/core/SkAnnotation.h"
 #include "include/core/SkFontArguments.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkStream.h"
@@ -214,6 +333,7 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
 #include "include/effects/SkLumaColorFilter.h"
 #include "include/encode/SkJpegEncoder.h"
 #include "include/encode/SkPngEncoder.h"
+#include "include/docs/SkPDFJpegHelpers.h"
 #include "include/utils/SkParsePath.h"
 #include <cstring>
 namespace {
@@ -1459,6 +1579,74 @@ YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) noexcept {
 YORE_EXPORT double ys_picture_bytes(uint32_t h) noexcept {
   return boundary<double>(NAN, [&] {
     return double(get<yore::skia::Picture>(h)->picture->approximateBytesUsed());
+  });
+}
+YORE_EXPORT int ys_recorder_keep_text(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Recorder>(h)->keepsText = true;
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_create(const char *title) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(title, "a PDF needs a title");
+    auto file = std::make_shared<PdfFile>();
+    auto metadata = SkPDF::JPEG::MetadataWithCallbacks();
+    metadata.fTitle = SkString(title);
+    // What has no PDF form (a blur, some blends) is drawn as a picture.
+    metadata.fRasterDPI = 300;
+    file->document = SkPDF::MakeDocument(&file->stream, metadata);
+    require(bool(file->document), "PDF export is not available: this Skia library was built without it");
+    return put(file);
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_page(uint32_t h, float width,
+                                 float height) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto file = get<PdfFile>(h);
+    require(bool(file->document), "the PDF is finished");
+    require(!file->active, "a page is already open");
+    require(std::isfinite(width) && std::isfinite(height) && width > 0 &&
+                height > 0,
+            "invalid page size");
+    auto c = std::make_shared<Canvas>();
+    c->pdf = file;
+    c->generation = ++file->generation;
+    file->active = file->document->beginPage(width, height);
+    require(file->active, "the page failed to begin");
+    return put(c);
+  });
+}
+YORE_EXPORT int ys_pdf_link(uint32_t h, const float *bounds, size_t n,
+                            const char *url) noexcept {
+  return boundary<int>(-1, [&] {
+    auto file = get<PdfFile>(h);
+    require(file->active, "no page is open");
+    require(url, "a link needs an address");
+    auto address = SkData::MakeWithCString(url);
+    SkAnnotateRectWithURL(file->active, rect(bounds, n), address.get());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_pdf_end_page(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto file = get<PdfFile>(h);
+    require(file->active, "no page is open");
+    file->active = nullptr;
+    file->document->endPage();
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_finish(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto file = get<PdfFile>(h);
+    require(bool(file->document), "the PDF is finished");
+    require(!file->active, "a page is still open");
+    file->document->close();
+    file->document.reset();
+    auto b = std::make_shared<Bytes>();
+    b->data = file->stream.detachAsData();
+    return put(b);
   });
 }
 YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) noexcept {

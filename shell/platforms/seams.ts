@@ -97,6 +97,18 @@ export const SEAMS = [
     },
   },
   {
+    seam: "bindShareKeeping",
+    module: "sdk/system/sync/internal/keeping.ts",
+    // YoreOS follows its shared folders in the background (folder-sync); no
+    // process of the packaged apps does yet, and they say so.
+    owner: {
+      yoreos: "shared",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+  },
+  {
     seam: "bindPtyHost",
     module: "sdk/platform/pty.ts",
     // Where Yore's apps run on the user's own Linux, the Terminal runs their
@@ -424,22 +436,24 @@ export const SEAMS = [
   {
     seam: "bindImageScalingHost",
     module: "sdk/platform/blob.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindMidiSynthFactory",
     module: "sdk/platform/midi-synth.ts",
+    // Bound for an app whose code reaches it (macos-app/services/midi-synth.ts).
     owner: {
-      yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      yoreos: "platform",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
@@ -457,11 +471,12 @@ export const SEAMS = [
   {
     seam: "bindPixelEncodingHost",
     module: "sdk/platform/pixel-encoding.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
@@ -576,14 +591,14 @@ export const SEAMS = [
   {
     seam: "bindCanvasImageHost",
     module: "sdk/platform/canvas.ts",
+    // The packaged app's own Skia (macos-app/session.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindClipboardHost",
@@ -680,14 +695,15 @@ export const SEAMS = [
   {
     seam: "bindCompressionHost",
     module: "sdk/platform/compression.ts",
+    // An app that keeps its files' versions stores them compressed
+    // (macos-app/services/file-versions.ts).
     owner: {
       yoreos: "shared",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindDesktopCapture",
@@ -752,14 +768,14 @@ export const SEAMS = [
   {
     seam: "bindFileHost",
     module: "sdk/platform/files.ts",
+    // Bound for an app whose code reaches it (macos-app/services/file-host.ts).
     owner: {
       yoreos: "platform",
-      "macos-app": "unavailable",
-      "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
     },
-    adapters: [BROWSER_HOST],
-    unbound: PROBED,
+    adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
   },
   {
     seam: "bindFontsReady",
@@ -1043,8 +1059,9 @@ export const SEAMS = [
   {
     seam: "bindPdfExportHost",
     module: "sdk/platform/pdf-export.ts",
-    // A packaged app exports text and pictures (macos-app/services/pdf-export.ts,
-    // chosen by the build), not a sheet.
+    // A native desktop draws the pages with the Skia renderer
+    // (sdk/platform/native/pdf-export.ts), a packaged app through
+    // macos-app/services/pdf-export.ts, chosen by the build.
     owner: {
       yoreos: "shared",
       "macos-app": "platform",
@@ -1085,6 +1102,20 @@ export const SEAMS = [
     // (build-app.ts `companionApps`), over the real files' disc mounts.
     owner: { yoreos: "shared", "macos-app": "shared", "ios-app": "shared", "linux-app": "shared" },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP],
+  },
+  {
+    seam: "bindRealFileVersions",
+    module: "sdk/system/files/internal/real-file-versions.ts",
+    // Where the user's files are the computer's own, their versions are in a
+    // store beside them: an app's binding (macos-app/services/file-versions.ts),
+    // or the Linux desktop's. Yore's own disk has its versions in itself.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
   },
   {
     seam: "bindRealFileOperations",

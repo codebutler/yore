@@ -383,7 +383,10 @@ export class DesktopWindowSystem {
 
   #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const record = this.#registrations.get(win);
-    if (!record?.active) return null;
+    // A closing window is on its way out: raising it, as the OS giving it the
+    // keyboard back asks, would keep it for good. Showing it again clears
+    // `closed` before it is raised.
+    if (!record?.active || windowSystem(win).frameState().closed) return null;
     const operation = ++this.#activationOperation;
     const ownsOperation = () => this.#current(record) && operation === this.#activationOperation;
     const group = this.members(win);
@@ -539,7 +542,8 @@ export class DesktopWindowSystem {
         candidate._presentationAlive() &&
         !windowSystem(candidate).frameState().pinned &&
         !windowSystem(candidate).frameState().offDesktop &&
-        !windowSystem(candidate).frameState().minimized
+        !windowSystem(candidate).frameState().minimized &&
+        !windowSystem(candidate).frameState().closed
       ) {
         if (!ownsOperation()) return;
         this.bringToFront(candidate);
@@ -551,7 +555,8 @@ export class DesktopWindowSystem {
       if (!ownsOperation()) return;
       if (!candidate._presentationAlive()) continue;
       const state = windowSystem(candidate).frameState();
-      if (state.pinned || state.offDesktop || state.minimized) continue;
+      // One that is closing is on its way out: activating it would keep it.
+      if (state.pinned || state.offDesktop || state.minimized || state.closed) continue;
       const zIndex = windowSystem(candidate).authoredGeometry().zIndex ?? 0;
       if (!ownsOperation()) return;
       visible.push({ window: candidate, zIndex });

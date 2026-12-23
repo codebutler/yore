@@ -9,10 +9,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import {
-  availableDiskBytes,
-  nativeDiskCapacity,
-} from "../../../../scripts/native/disk-capacity.ts";
+import { nativeDiskCapacity } from "../../../../scripts/native/disk-capacity.ts";
+import { availableDiskBytes } from "../../../platform/native/real-files.ts";
 
 import { followById } from "../follow.ts";
 import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";

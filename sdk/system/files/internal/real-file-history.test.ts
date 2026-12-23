@@ -1,0 +1,976 @@
+// The versions of real files, on a real disk and over the store the desktop
+// has: what is kept, whose it is, what another program does to it, and that a
+// save is a save whatever becomes of its history.
+
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import {
+  appendFile,
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
+import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
+import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
+import { encodeStream } from "./chunk-codec.ts";
+import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
+import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
+import { createRealFileVersions, leastFree } from "./real-file-history.ts";
+import { createSqliteRealFileRecords } from "./real-file-records.ts";
+import { createRealFileSystem } from "./real-file-system.ts";
+import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
+import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
+import {
+  bindRealFileVersions,
+  earlierVersions,
+  takeOverVersions,
+  versionsNotice,
+} from "./real-file-versions.ts";
+import type { RealFileVersionStore } from "./version-store.ts";
+
+const HOUR = 60 * 60 * 1000;
+
+let root = "";
+let docs = "";
+let fs: FileSystemHost;
+let stop: () => Promise<void>;
+/** Says that the disk reported a change of `name` in the watched folder. */
+let heard: (name: string) => void = () => {};
+
+interface Program {
+  readonly app?: string;
+  readonly cap?: number;
+  readonly store?: RealFileVersionStore;
+  /** Free bytes of a disk of 100 GB. */
+  readonly free?: number;
+  /** The kernel finds only the files the program holds open (Linux). */
+  readonly held?: boolean;
+  readonly foreign?: (path: string) => boolean;
+  /** Whether the volume says when a file was made. */
+  readonly born?: boolean;
+}
+
+const GB = 1024 ** 3;
+const DATABASE = () => join(root, "history/versions.sqlite3");
+const onLinux = process.platform === "linux";
+/** What the programs told the user. */
+let told: string[] = [];
+
+/** Where an inode is, by looking at every file there is. */
+async function findInode(device: number, inode: number): Promise<string | null> {
+  for (const name of await readdir(root, { recursive: true })) {
+    const path = join(root, name);
+    const info = await stat(path).catch(() => null);
+    if (info?.dev === device && info.ino === inode) return path;
+  }
+  return null;
+}
+
+/** When the disk says the files with these inodes were made. */
+const made = new Map<number, number>();
+
+/** The folders the program listed. */
+const listed: string[] = [];
+
+/** The inodes the program opened to hold them. */
+const opened = new Set<number>();
+
+/** Where a file it holds is, as Linux says (elsewhere: as it would). */
+const findHeld = onLinux
+  ? linuxInodePath
+  : (device: number, inode: number) =>
+      opened.has(inode) ? findInode(device, inode) : Promise.resolve(null);
+
+/** A Yore program begins, over the files and stores of every other. */
+function start({
+  app = "text",
+  cap,
+  store,
+  free = 50 * GB,
+  held = onLinux,
+  foreign,
+  born = true,
+}: Program = {}): void {
+  const records = createSqliteRealFileRecords(join(root, "files.sqlite3"), bunSqliteFileHost);
+  const release = bindRealFileVersions(
+    createRealFileVersions({
+      store: store ?? createSqliteVersionStore(DATABASE(), bunSqliteFileHost),
+      source: app,
+      ...(cap === undefined ? {} : { cap }),
+      ...(foreign ? { foreign } : {}),
+      tell: (message) => told.push(message),
+    }),
+  );
+  opened.clear();
+  const operations = bunRealFileOperations(held ? findHeld : findInode, {
+    attributes: bunRealFileAttributes(),
+    ...(held ? { inodePathNeedsHold: true } : {}),
+    openHeld: async (path) => {
+      opened.add((await stat(path)).ino);
+      return openHeld(path);
+    },
+    watchPath: (_path, _options, listener) => {
+      heard = (name) => {
+        listener("change", name);
+      };
+      return { close() {}, on() {} };
+    },
+  });
+  fs = createRealFileSystem({
+    ops: {
+      ...operations,
+      stat: async (path) => {
+        const found = await operations.stat(path);
+        const at = found && made.get(found.inode);
+        if (at) return { ...found, createdAt: at };
+        if (!found || born) return found;
+        const { createdAt: _none, ...rest } = found;
+        return rest;
+      },
+      list: (path) => {
+        listed.push(path);
+        return operations.list(path);
+      },
+      homeDirectory: () => root,
+      space: () => Promise.resolve({ free, total: 100 * GB }),
+    },
+    appDataRoot: join(root, "data"),
+    records,
+    folders: { trash: join(root, "Trash") },
+    trash: {
+      restore: () => Promise.reject(new Error("not here")),
+      elsewhere: () => Promise.resolve([join(root, "Volume/Trash/b.txt")]),
+      empty: async () => {
+        await rm(join(root, "Trash"), { recursive: true, force: true });
+        await rm(join(root, "Volume"), { recursive: true, force: true });
+      },
+    },
+  });
+  const unbind = bindFileSystem(fs);
+  stop = async () => {
+    unbind();
+    await release();
+    records.close();
+  };
+}
+
+async function restart(program?: Program): Promise<void> {
+  await stop();
+  start(program);
+}
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "yore-history-")));
+  docs = join(root, "Documents");
+  await mkdir(docs);
+  told = [];
+  made.clear();
+  start();
+});
+afterEach(async () => {
+  setSystemTime();
+  await stop();
+  await rm(root, { recursive: true, force: true });
+});
+
+const idOf = async (path: string) => (await fs.stat(path))?.id ?? "";
+
+/** The code of the error `asked` fails with. */
+const refusal = (asked: Promise<unknown>) =>
+  asked.then(
+    () => null,
+    (error: unknown) => (error as { code?: unknown }).code,
+  );
+
+/** The texts of a file's versions, the newest first. */
+async function kept(path: string): Promise<string[]> {
+  const id = await idOf(path);
+  const texts: string[] = [];
+  for (const { vid } of await fs.listVersionsById(id)) {
+    const snapshot = (await fs.readVersionById(id, vid))?.snapshot;
+    texts.push(typeof snapshot?.body === "string" ? snapshot.body : "(no text)");
+  }
+  return texts;
+}
+
+test("a file as it was before Yore first saved it is a version", async () => {
+  const path = join(docs, "a.txt");
+  await writeFile(path, "from elsewhere");
+  await fs.writeText(path, "mine");
+  expect(await kept(path)).toEqual(["from elsewhere"]);
+  expect(await readFile(path, "utf8")).toBe("mine");
+});
+
+test("saves one after another are one burst; an hour apart they are not", async () => {
+  const path = join(docs, "a.txt");
+  const begun = Date.now();
+  await fs.writeText(path, "1");
+  await fs.writeText(path, "2");
+  await fs.writeText(path, "3");
+  expect(await kept(path)).toEqual([]);
+  setSystemTime(begun + HOUR);
+  await fs.writeText(path, "4");
+  expect(await kept(path)).toEqual(["3"]);
+  // The same again is no change.
+  setSystemTime(begun + 2 * HOUR);
+  await fs.writeText(path, "4");
+  expect(await kept(path)).toEqual(["3"]);
+});
+
+test("a session keeps the file as it found it and as it left it, and a rename keeps both", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "before");
+  const session = await fs.beginSession(path, { app: "page" });
+  await fs.writeById(session.fileId, { type: "note", body: "after" }, { session: session.id });
+  await session.end();
+  const moved = join(docs, "b.txt");
+  await fs.rename(path, moved);
+  await restart();
+  expect(await idOf(moved)).toBe(session.fileId);
+  expect(await kept(moved)).toEqual(["after", "before"]);
+  const sessions = await fs.listSessionsById(session.fileId);
+  const row = sessions.find(({ app }) => app === "page");
+  const versions = await fs.listVersionsById(session.fileId);
+  expect(row).toMatchObject({ writes: 1, endReason: "close" });
+  expect([row?.closeVid, row?.openVid]).toEqual(versions.map(({ vid }) => vid));
+});
+
+test("a version put back is a save, and can be undone", async () => {
+  const path = join(docs, "a.txt");
+  await writeFile(path, "old");
+  await fs.writeText(path, "new");
+  const id = await idOf(path);
+  const [old] = await fs.listVersionsById(id);
+  await fs.restoreVersionById(id, old?.vid ?? 0);
+  expect(await readFile(path, "utf8")).toBe("old");
+  expect(await idOf(path)).toBe(id);
+  expect(await kept(path)).toEqual(["new", "old"]);
+});
+
+test("a named version stays when the others go", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "draft");
+  const named = await fs.checkpoint(path, { label: "Sent to Ada" });
+  expect(named).toMatchObject({ label: "Sent to Ada", reason: "checkpoint" });
+  const again = await fs.checkpoint(path);
+  expect(again?.vid).toBe(named?.vid);
+  await fs.labelVersion(path, named?.vid ?? 0, "Sent");
+  expect((await fs.listVersions(path)).map(({ label }) => label)).toEqual(["Sent"]);
+  await fs.deleteVersionById(await idOf(path), named?.vid ?? 0);
+  expect(await fs.listVersions(path)).toEqual([]);
+  // The same content can be kept again.
+  await fs.checkpoint(path);
+  expect(await kept(path)).toEqual(["draft"]);
+});
+
+test("a large file is kept too, and one that never changes much takes little more", async () => {
+  const path = join(docs, "big.bin");
+  const bytes = new Uint8Array(3 * 1024 * 1024);
+  for (let i = 0; i < bytes.length; i += 65_536)
+    crypto.getRandomValues(bytes.subarray(i, i + 65_536));
+  await writeFile(path, bytes);
+  await fs.checkpoint(path, { label: "one" });
+  bytes[5] = (bytes[5] ?? 0) + 1;
+  await fs.writeBlob(path, bytes);
+  await fs.checkpoint(path, { label: "two" });
+  const id = await idOf(path);
+  const [two] = await fs.listVersionsById(id);
+  const blob = (await fs.readVersionById(id, two?.vid ?? 0))?.snapshot.blob;
+  expect(blob).toBeInstanceOf(Blob);
+  if (blob instanceof Blob) expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+  await stop();
+  expect(Bun.file(DATABASE()).size).toBeLessThan(4 * 1024 * 1024);
+  start();
+});
+
+test("deleting a file deletes its versions; moving it does not", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "x");
+  await fs.checkpoint(path);
+  await fs.mkdir(join(docs, "In"));
+  await fs.move(path, join(docs, "In/a.txt"));
+  await fs.move(join(docs, "In"), join(docs, "Out"));
+  expect(await kept(join(docs, "Out/a.txt"))).toEqual(["x"]);
+  await fs.remove(join(docs, "Out"));
+  await fs.mkdir(join(docs, "Out"));
+  await fs.writeText(join(docs, "Out/a.txt"), "another");
+  expect(await kept(join(docs, "Out/a.txt"))).toEqual([]);
+});
+
+test("what asks not to be kept is not", async () => {
+  const path = join(docs, "state.json");
+  await fs.write(path, { type: "note", body: "1" });
+  await fs.checkpoint(path);
+  await fs.write(path, { type: "note", body: "2", versioning: false });
+  expect(await kept(path)).toEqual(["1"]);
+});
+
+// ── Other programs ───────────────────────────────────────────────────
+/** As most editors save: a new file in the old one's place. */
+async function saveElsewhere(path: string, text: string): Promise<void> {
+  await writeFile(`${path}.new`, text);
+  await rename(`${path}.new`, path);
+}
+
+test("a change of another program is kept once Yore sees it, and named as such", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "mine");
+  await fs.checkpoint(path);
+  const watching = fs.watch(docs, () => {});
+  try {
+    await appendFile(path, " and theirs");
+    heard("a.txt");
+    const until = Date.now() + 10_000;
+    while ((await kept(path)).length < 2 && Date.now() < until) await Bun.sleep(100);
+  } finally {
+    watching.cancel();
+  }
+  expect(await kept(path)).toEqual(["mine and theirs", "mine"]);
+  const apps = (await fs.listSessions(path)).map(({ app }) => app);
+  expect(apps).toContain("outside");
+}, 15_000);
+
+// ── Whose versions they are ──────────────────────────────────────────
+/** What another file's history has to give the file at `path`. */
+const offered = async (path: string) => earlierVersions(await idOf(path));
+const takeOver = async (path: string) => takeOverVersions(await idOf(path));
+const gone = async () =>
+  (await historyUsage())?.files.filter(({ state }) => state === "gone").map(({ path }) => path);
+
+for (const held of onLinux ? [true] : [true, false]) {
+  const finds = held ? "only held files are found" : "every file is found";
+
+  test(`a new file at an old name has nothing of the one that was there (${finds})`, async () => {
+    await restart({ held });
+    const path = join(docs, "a.txt");
+    await fs.writeText(path, "the salary list");
+    await fs.checkpoint(path);
+    await stop();
+    await rm(path);
+    start({ held });
+    await writeFile(path, "a shopping list");
+    expect(await kept(path)).toEqual([]);
+    await fs.writeText(path, "a longer shopping list");
+    expect(await kept(path)).toEqual(["a shopping list"]);
+    expect(await gone()).toEqual([path]);
+  });
+
+  test(`a file another program replaced while no Yore ran is offered the versions (${finds})`, async () => {
+    await restart({ held });
+    const path = join(docs, "a.txt");
+    const text = "The same form, filled in by somebody. ".repeat(4);
+    await fs.writeText(path, text);
+    await fs.checkpoint(path, { label: "Handed in" });
+    await stop();
+    await saveElsewhere(path, `${text}And more.`);
+    start({ held });
+    // Not by likeness: nobody knows whether it is the same document.
+    await fs.writeText(path, "and on");
+    expect(await kept(path)).toEqual([`${text}And more.`]);
+    expect(await offered(path)).toBe(1);
+    await takeOver(path);
+    expect(await kept(path)).toEqual([`${text}And more.`, text]);
+    expect(await offered(path)).toBe(0);
+    expect(await gone()).toEqual([]);
+    // It goes on from there, in the next program too.
+    await fs.checkpoint(path);
+    await restart({ held });
+    expect(await kept(path)).toEqual(["and on", `${text}And more.`, text]);
+  });
+
+  for (const seen of [true, false])
+    test(`the backup an editor makes leaves the versions to the document (${finds}, ${seen ? "" : "not "}seen)`, async () => {
+      await restart({ held });
+      const path = join(docs, "notes.txt");
+      await fs.writeText(path, "one");
+      await fs.checkpoint(path, { label: "First" });
+      const watching = seen ? fs.watch(docs, () => {}) : null;
+      if (!seen) await stop();
+      await rename(path, `${path}~`);
+      await writeFile(path, "two");
+      if (!seen) start({ held });
+      if (seen) {
+        for (const name of ["notes.txt~", "notes.txt"]) heard(name);
+        await Bun.sleep(300);
+      }
+      watching?.cancel();
+      await fs.checkpoint(path);
+      expect(await kept(path)).toEqual(["two", "one"]);
+      expect(await kept(`${path}~`)).toEqual([]);
+    });
+
+  test(`a file another program moved away keeps its versions (${finds})`, async () => {
+    await restart({ held });
+    const [path, moved] = [join(docs, "a.txt"), join(docs, "b.txt")];
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+    await stop();
+    await rename(path, moved);
+    await writeFile(path, "another");
+    start({ held });
+    await fs.writeText(path, "another, saved");
+    expect(await kept(path)).toEqual(["another"]);
+    expect(await kept(moved)).toEqual(["one"]);
+    expect(await gone()).toEqual([]);
+    expect(await offered(path)).toBe(0);
+  });
+
+  test(`deleting a folder forgets what was in it then, and no more (${finds})`, async () => {
+    await restart({ held });
+    const box = join(docs, "Box");
+    await fs.mkdir(box);
+    const [taken, left] = [join(box, "taken.txt"), join(box, "left.txt")];
+    for (const path of [taken, left]) {
+      await fs.writeText(path, path);
+      await fs.checkpoint(path);
+    }
+    const out = join(docs, "taken.txt");
+    await rename(taken, out);
+    await fs.remove(box);
+    expect(await kept(out)).toEqual([taken]);
+    expect((await historyUsage())?.files).toHaveLength(1);
+  });
+}
+
+test("a file held while another takes its place gives that one its versions; one made later has none", async () => {
+  await restart({ held: true });
+  const [saved, made] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const path of [saved, made]) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+  }
+  await saveElsewhere(saved, "nothing like it");
+  await rm(made);
+  await Bun.sleep(50);
+  await writeFile(made, "nothing like it");
+  for (const path of [saved, made]) await fs.writeText(path, "and on");
+  expect(await kept(saved)).toEqual(["nothing like it", "one"]);
+  expect(await kept(made)).toEqual(["nothing like it"]);
+  expect(await gone()).toEqual([made]);
+});
+
+test("another document moved over a held file does not take its versions", async () => {
+  await restart({ held: true });
+  const [path, other] = [join(docs, "budget.txt"), join(docs, "older.txt")];
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  // Made a minute before: the file's birth is the disk's to say.
+  await writeFile(other, "nothing like it");
+  made.set((await stat(other)).ino, Date.now() - 60_000);
+  await rename(other, path);
+  await fs.writeText(path, "and on");
+  expect(await kept(path)).toEqual(["nothing like it"]);
+  expect(await gone()).toEqual([path]);
+});
+
+test("one name of a file deleted leaves the other its versions", async () => {
+  const [path, other] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await link(path, other);
+  await fs.remove(path);
+  expect(await kept(other)).toEqual(["one"]);
+  await fs.remove(other);
+  expect((await historyUsage())?.files).toEqual([]);
+});
+
+test("emptying the Trash deletes the versions of what was in it, on every volume", async () => {
+  const path = join(docs, "a.txt");
+  const [folder, other] = [join(root, "Trash/In"), join(root, "Volume/Trash")];
+  for (const at of [folder, other]) await fs.mkdir(at);
+  const trashed = [join(folder, "a.txt"), join(other, "b.txt")];
+  for (const at of [path, ...trashed]) {
+    await fs.writeText(at, "one");
+    await fs.checkpoint(at, { label: "Named" });
+  }
+  await fs.emptyTrash();
+  expect((await historyUsage())?.files.map((file) => file.path)).toEqual([path]);
+});
+
+test("a file that a move replaces is deleted, and its versions with it", async () => {
+  const [path, other] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const [at, text] of [
+    [path, "one"],
+    [other, "two"],
+  ] as const) {
+    await fs.writeText(at, text);
+    await fs.checkpoint(at);
+  }
+  await fs.move(path, other, { overwrite: true });
+  expect(await kept(other)).toEqual(["one"]);
+  expect((await historyUsage())?.files).toHaveLength(1);
+});
+
+test("a file that is gone can be had again, with its versions", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path, { label: "First" });
+  await fs.writeText(path, "two");
+  await fs.checkpoint(path);
+  const id = await idOf(path);
+  expect(await refusal(restoreGoneFile(id, join(docs, "b.txt")))).toBe("EEXIST");
+  await stop();
+  await rm(path);
+  await writeFile(path, "in its place");
+  start();
+  expect(await refusal(restoreGoneFile(id, path))).toBe("EEXIST");
+  const again = join(docs, "again.txt");
+  await restoreGoneFile(id, again);
+  expect(await readFile(again, "utf8")).toBe("two");
+  expect(await kept(again)).toEqual(["two", "one"]);
+  await fs.checkpoint(again);
+  expect(await kept(again)).toEqual(["two", "one"]);
+  expect(await gone()).toEqual([]);
+});
+
+/** A program begins `days` later, and looks after the files (`sweep`). */
+async function later(days: number, held = false): Promise<void> {
+  setSystemTime(Date.now() + days * 24 * HOUR);
+  start({ held });
+  await historyUsage();
+  await Bun.sleep(5200);
+  // (Its end waits for what it began.)
+  await restart({ held });
+}
+
+test("a month after a file was found to be deleted only its named versions are left", async () => {
+  const [path, named] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const at of [path, named]) {
+    await fs.writeText(at, "one");
+    await fs.checkpoint(at);
+  }
+  await fs.writeText(named, "two");
+  await fs.checkpoint(named, { label: "Sent" });
+  await stop();
+  const left = async () =>
+    (await historyUsage())?.files
+      .map(({ path, versions, named }) => [path, versions, named])
+      .sort();
+  await rm(path);
+  await rm(named);
+  // Its last version is older than a month; that it is gone is news.
+  await later(40);
+  expect(await left()).toEqual([
+    [path, 1, 0],
+    [named, 2, 1],
+  ]);
+  await stop();
+  await later(29);
+  expect(await left()).toHaveLength(2);
+  await stop();
+  await later(2);
+  expect(await left()).toEqual([[named, 1, 1]]);
+}, 30_000);
+
+test("many deleted files with named versions are not in the way of the others", async () => {
+  const names = Array.from({ length: 55 }, (_, i) => join(docs, `${String(i)}.txt`));
+  const plain = join(docs, "plain.txt");
+  for (const path of [...names, plain]) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path, path === plain ? {} : { label: "Sent" });
+  }
+  await stop();
+  for (const path of [...names, plain]) await rm(path);
+  // All are found to be gone at once, and a month passes.
+  start({ held: false });
+  expect(await gone()).toHaveLength(56);
+  await stop();
+  await later(31);
+  expect((await gone())?.sort()).toEqual(names.sort());
+}, 30_000);
+
+test("that a file was deleted is known to the programs after the one that held it", async () => {
+  await restart({ held: true });
+  const [deleted, lost] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const path of [deleted, lost]) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+  }
+  await rm(deleted);
+  expect(await gone()).toEqual([deleted]);
+  await stop();
+  await rm(lost);
+  await later(31, true);
+  // The other is only not found: it may be anywhere.
+  expect(await gone()).toEqual([lost]);
+}, 15_000);
+
+test("versions go to the file that was saved anew before any of them goes", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  const born = (await stat(path)).birthtimeMs;
+  await stop();
+  // (A safe save on a Mac gives the new file the time the old one was made.)
+  await saveElsewhere(path, "two");
+  made.set((await stat(path)).ino, born);
+  await later(40);
+  expect(await kept(path)).toEqual(["one"]);
+  expect(await gone()).toEqual([]);
+}, 15_000);
+
+test("what is on a disk that is not here, or cannot be found, is not let go", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+  await store.run((tx) => {
+    const [file] = tx.filesAt(path);
+    if (file) tx.putFile({ ...file, device: 1 });
+  });
+  await store.dispose();
+  setSystemTime(Date.now() + 40 * 24 * HOUR);
+  await rm(docs, { recursive: true });
+  start({ held: false });
+  await historyUsage();
+  await Bun.sleep(6000);
+  expect((await historyUsage())?.files).toMatchObject([{ state: "away", versions: 1 }]);
+}, 15_000);
+
+// ── What is not kept ─────────────────────────────────────────────────
+test("keys, and files on volumes that are not the home's, have no versions", async () => {
+  const other = join(root, "Stick");
+  await restart({ foreign: (path) => path.startsWith(other) });
+  const paths = [join(root, ".ssh"), other].map((folder) => join(folder, "a"));
+  for (const path of paths) {
+    await fs.mkdir(dirname(path));
+    await fs.writeText(path, "1");
+    expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
+    await fs.writeText(path, "2");
+  }
+  // (Nor by a link from a folder that is, or in a linked folder.)
+  await symlink("../.ssh/a", join(docs, "key"));
+  await symlink("../.ssh", join(docs, "keys"));
+  for (const link of ["key", "keys/a"])
+    expect(await refusal(fs.checkpoint(join(docs, link)))).toBe("ENOTSUP");
+  expect((await historyUsage())?.files).toEqual([]);
+});
+
+test("what was kept of keys before they were known goes, by name and by first line", async () => {
+  await stop();
+  const KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nqzjxkvwpfy1";
+  const texts = { "server.txt": KEY, "server.pem": "qzjxkvwpfy2", "notes.txt": "a note" };
+  const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
+  for (const [name, text] of Object.entries(texts)) {
+    const path = join(docs, name);
+    await writeFile(path, text);
+    const chunks = encodeStream(new TextEncoder().encode(text));
+    await store.run(async (tx) => {
+      tx.putFile({ id: name, path, device: 0, signature: "" });
+      const vid = await tx.addVersion({
+        recordId: name,
+        ts: Date.now(),
+        size: text.length,
+        snapshot: { id: name, type: "file", modifiedAt: 1 },
+      });
+      tx.putContent(vid, 0, await chunks, true);
+    });
+  }
+  await store.dispose();
+  start();
+  expect((await historyUsage())?.files).toHaveLength(3);
+  expect(await refusal(fs.checkpoint(join(docs, "server.txt")))).toBe("ENOTSUP");
+  await Bun.sleep(6000);
+  expect((await historyUsage())?.files.map(({ id }) => id)).toEqual(["notes.txt"]);
+  expect(await stored("qzjxkvwpfy")).toBe(false);
+}, 15_000);
+
+test("a volume that does not say when a file was made gets no versions, and keeps saving", async () => {
+  await restart({ born: false });
+  const path = join(docs, "a.txt");
+  for (const text of ["1", "2"]) await fs.writeText(path, text);
+  expect(await readFile(path, "utf8")).toBe("2");
+  expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
+  expect((await historyUsage())?.files).toEqual([]);
+});
+
+test("only the user can read the store", async () => {
+  await fs.writeText(join(docs, "a.txt"), "1");
+  await fs.checkpoint(join(docs, "a.txt"));
+  const mode = async (path: string) => (await stat(path)).mode & 0o777;
+  expect(await mode(dirname(DATABASE()))).toBe(0o700);
+  for (const name of await readdir(dirname(DATABASE())))
+    expect([name, await mode(join(dirname(DATABASE()), name))]).toEqual([name, 0o600]);
+});
+
+// ── Clearing ─────────────────────────────────────────────────────────
+/** Whether the words are anywhere in the store's files. */
+async function stored(words: string): Promise<boolean> {
+  for (const name of await readdir(dirname(DATABASE())))
+    if ((await readFile(join(dirname(DATABASE()), name))).includes(words)) return true;
+  return false;
+}
+
+test("what is cleared is gone from the disk too: one file's, or all", async () => {
+  // (Too little to be packed smaller, so it is there to be read.)
+  const [a, b] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const [path, text] of [
+    [a, "qzjxkvwpfy1"],
+    [b, "bdghmnrtlc2"],
+  ] as const) {
+    await fs.writeText(path, text);
+    await fs.checkpoint(path, { label: "Named" });
+  }
+  await restart();
+  await clearFileHistory(await idOf(a));
+  expect(await kept(a)).toEqual([]);
+  expect(await kept(b)).toHaveLength(1);
+  expect(await readFile(a, "utf8")).toBe("qzjxkvwpfy1");
+  expect(await stored("qzjxkvwpfy1")).toBe(false);
+  // It goes on from here.
+  await fs.checkpoint(a);
+  expect(await kept(a)).toHaveLength(1);
+  await clearAllHistory();
+  expect(await historyUsage()).toMatchObject({ bytes: 0, namedBytes: 0, files: [] });
+  expect(await stored("bdghmnrtlc2")).toBe(false);
+});
+
+test("one version deleted is gone from the disk too", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "qzjxkvwpfy1");
+  const { vid = 0 } = (await fs.checkpoint(path)) ?? {};
+  await fs.writeText(path, "two");
+  await fs.checkpoint(path);
+  await fs.deleteVersionById(await idOf(path), vid);
+  expect(await kept(path)).toEqual(["two"]);
+  expect(await stored("qzjxkvwpfy1")).toBe(false);
+});
+
+test("many files that are gone are looked for together", async () => {
+  await restart({ held: true });
+  const names = Array.from({ length: 12 }, (_, i) => join(docs, `${String(i)}.txt`));
+  for (const path of names) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+  }
+  await stop();
+  for (const path of names) await rm(path);
+  start({ held: true });
+  listed.length = 0;
+  expect(await gone()).toHaveLength(names.length);
+  expect(listed.filter((path) => path === docs)).toHaveLength(1);
+});
+
+// ── Putting back ─────────────────────────────────────────────────────
+test("a version is put back once what is there is safe, or when told to all the same", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const { vid = 0 } = (await fs.checkpoint(path)) ?? {};
+  await restart({ free: GB / 2 });
+  await fs.writeText(path, "two");
+  const id = await idOf(path);
+  expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
+  expect(await readFile(path, "utf8")).toBe("two");
+  await fs.restoreVersionById(id, vid, { anyway: true });
+  expect(await readFile(path, "utf8")).toBe("one");
+});
+
+test("a file that grew too large has the versions there are, and gets no more", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  const { vid = 0 } = (await fs.checkpoint(path, { label: "Small" })) ?? {};
+  await truncate(path, 64 * 1024 * 1024);
+  const id = await idOf(path);
+  expect(await fs.listVersionsById(id)).toHaveLength(1);
+  expect(await versionsNotice(id)).toContain("as large as this");
+  expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
+  // What it holds now is not kept: that is asked.
+  expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
+  await fs.restoreVersionById(id, vid, { anyway: true });
+  expect(await readFile(path, "utf8")).toBe("one");
+});
+
+test("a save of another Yore program is not another program's change", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await restart({ app: "page" });
+  await fs.writeText(path, "two");
+  await restart({ app: "text" });
+  await fs.checkpoint(path);
+  expect(await kept(path)).toEqual(["two", "one"]);
+  const apps = (await fs.listSessions(path)).map(({ app }) => app);
+  expect(apps.sort()).toEqual(["page", "text"]);
+});
+
+// ── Room ─────────────────────────────────────────────────────────────
+function noise(bytes: number): string {
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(Math.ceil((bytes * 3) / 4)))).toString(
+    "base64",
+  );
+}
+
+test("when all versions are too large together the oldest go, and it is said", async () => {
+  const cap = 70_000;
+  await restart({ cap });
+  const [a, b] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  const begun = Date.now();
+  for (const [i, path] of [a, a, b].entries()) {
+    setSystemTime(begun + i * 1000);
+    await fs.writeText(path, noise(40_000));
+    await fs.checkpoint(path);
+    // The size is looked at now and then: the next program looks at once.
+    await restart({ cap });
+  }
+  expect(await kept(a)).toHaveLength(1);
+  expect(await kept(b)).toHaveLength(1);
+  expect(await versionsNotice(await idOf(a))).toContain("Older versions were let go");
+  expect(await versionsNotice(await idOf(b))).toBeNull();
+});
+
+test("named versions are beside the limit, and push no others out", async () => {
+  const cap = 70_000;
+  await restart({ cap });
+  const [a, b] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  await fs.writeText(b, noise(40_000));
+  await fs.checkpoint(b);
+  await fs.writeText(a, noise(120_000));
+  await fs.checkpoint(a, { label: "Mine" });
+  await restart({ cap });
+  await fs.writeText(a, noise(1000));
+  await fs.checkpoint(a);
+  expect(await kept(a)).toHaveLength(2);
+  expect(await kept(b)).toHaveLength(1);
+  const usage = await historyUsage();
+  expect(usage?.bytes).toBeLessThan(cap);
+  expect(usage?.namedBytes).toBeGreaterThan(cap);
+  expect(await versionsNotice(await idOf(b))).toBeNull();
+});
+
+test("the space that must stay free is 5 % of the disk, from 1 GB to 10 GB", () => {
+  expect([8, 20, 100, 200, 926, 4000].map((total) => leastFree(total * GB) / GB)).toEqual([
+    1, 1, 5, 10, 10, 10,
+  ]);
+});
+
+test("an almost full disk gets no new versions, and that is said once", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  // (Less than a twentieth.)
+  for (let i = 0; i < 2; i++) {
+    await restart({ free: 4 * GB });
+    await fs.writeText(path, `two ${String(i)}`);
+    expect(await refusal(fs.checkpoint(path))).toBe("ENOSPC");
+  }
+  expect(told).toHaveLength(1);
+  expect(await versionsNotice(await idOf(path))).toBe(told[0] ?? "");
+  expect(await kept(path)).toEqual(["one"]);
+  await restart();
+  await fs.checkpoint(path);
+  expect(await kept(path)).toEqual(["two 1", "one"]);
+  expect(await versionsNotice(await idOf(path))).toBeNull();
+});
+
+test("a disk at the limit is not said to be full again with every file", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  // (5 GB must be free.)
+  for (const [free, low, times] of [
+    [4.9, true, 1],
+    [5.1, true, 1],
+    [4.9, true, 1],
+    [6.3, false, 1],
+    [5.1, false, 1],
+    [4.9, true, 2],
+  ] as const) {
+    await restart({ free: free * GB });
+    await fs.listVersions(path);
+    const full = (await versionsNotice(await idOf(path))) !== null;
+    expect([free, full, told.length]).toEqual([free, low, times]);
+  }
+});
+
+// ── A save is a save ─────────────────────────────────────────────────
+test("a store that is broken lets every save through, is left as it is, and says so", async () => {
+  await stop();
+  const database = DATABASE();
+  await rm(database, { force: true });
+  await mkdir(dirname(database), { recursive: true });
+  await writeFile(
+    database,
+    "this is not a database, but somebody's bytes all the same ".repeat(20),
+  );
+  const before = await readFile(database);
+  start();
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "1");
+  await fs.writeText(path, "2");
+  expect(await readFile(path, "utf8")).toBe("2");
+  expect(await fs.listVersions(path)).toEqual([]);
+  expect(await versionsNotice(await idOf(path))).toContain("No new versions are kept");
+  expect(await refusal(fs.checkpoint(path))).toBe("EIO");
+  await stop();
+  expect(await readFile(database)).toEqual(before);
+  await rm(database);
+  start();
+});
+
+test("a store that never answers holds up no save", async () => {
+  await stop();
+  const never = new Promise<never>(() => {});
+  start({
+    store: {
+      owner: "here",
+      run: () => never,
+      alive: () => never,
+      dispose: () => Promise.resolve(),
+    },
+  });
+  const path = join(docs, "a.txt");
+  for (const text of ["1", "2", "3"]) await fs.writeText(path, text);
+  expect(await fs.readText(path)).toBe("3");
+  // Its end waits for the last versions, but not for ever.
+  await stop();
+  start();
+}, 20_000);
+
+test("a store of the first version is read, and goes on", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "one");
+  await fs.checkpoint(path);
+  await stop();
+  const database = bunSqliteFileHost.open(DATABASE(), { create: false });
+  database.exec("ALTER TABLE files DROP COLUMN gone; PRAGMA user_version=1");
+  database.close();
+  start();
+  expect(await kept(path)).toEqual(["one"]);
+  expect((await historyUsage())?.files).toHaveLength(1);
+});
+
+test("a program that ended in the middle leaves nothing half kept", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "x");
+  const id = await idOf(path);
+  await stop();
+  const database = DATABASE();
+  const store = createSqliteVersionStore(database, bunSqliteFileHost);
+  await store.run(async (tx) => {
+    await tx.addVersion({
+      recordId: id,
+      ts: 1,
+      size: 1,
+      snapshot: { id, type: "file", modifiedAt: 1 },
+    });
+  });
+  await store.dispose();
+  start();
+  expect(await fs.listVersions(path)).toEqual([]);
+  await Bun.sleep(5500);
+  await stop();
+  const later = createSqliteVersionStore(database, bunSqliteFileHost);
+  expect(await later.run((tx) => tx.unfinished())).toEqual([]);
+  await later.dispose();
+  start();
+}, 15_000);

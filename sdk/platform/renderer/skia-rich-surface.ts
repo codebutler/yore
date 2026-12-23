@@ -490,6 +490,10 @@ export class SkiaRichSurface {
     ) => void;
     readonly release: () => void;
     readonly ready: (visible: { top: number; bottom: number }) => boolean;
+    /** Spans a page must not end inside: its lines, and its objects. */
+    readonly unbreakable: readonly { readonly top: number; readonly bottom: number }[];
+    /** Where a range of the document is drawn. */
+    readonly rangeRects: (range: RichTextTreeSelection) => readonly Rect[];
   } | null {
     this.#check();
     const lease = this.#presentation.lease();
@@ -511,6 +515,8 @@ export class SkiaRichSurface {
       },
       release: lease.release,
       ready: (visible) => layout.paintReady?.(visible) ?? true,
+      unbreakable: layout.unbreakable?.() ?? [],
+      rangeRects: (range) => layout.treeRanges(range),
     };
   }
 

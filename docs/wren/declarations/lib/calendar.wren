@@ -186,8 +186,8 @@ class CalendarBook {
   // What a calendar share link (`calendar:join?…`) offers.
   offerLink(url as String) as CalendarOffer
 
-  // Joins the calendar a share link names, returning "added", "already-here"
-  // or "already-elsewhere".
+  // Joins the calendar a share link names, and returns what to tell the user
+  // of it ("" when it simply shows).
   joinLink(url as String) as String
 
   // What subscribing to the calendar file `path` (a `.ics` under /Neighbors)

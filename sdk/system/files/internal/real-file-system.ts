@@ -1,9 +1,11 @@
 // The Files contract over the host's real files, for a standalone app.
 //
-// No inode database, no version ledger: a path is a real absolute path, and
-// every operation goes through the platform's RealFileOperations
-// (sdk/platform/real-files.ts). What a Mac file cannot carry — versions,
-// sessions, Yore-only folders — rejects with ENOTSUP. Removable
+// No inode database: a path is a real absolute path, and every operation goes
+// through the platform's RealFileOperations (sdk/platform/real-files.ts). What
+// a real file cannot carry — Yore-only folders — rejects with ENOTSUP, as its
+// versions and sessions do where the host keeps none (real-file-versions.ts).
+// This file only says what happened to each file; which versions that makes is
+// the history's own affair, after the save. Removable
 // volumes (an installed disc at /Discs/<Volume>) mount over it through
 // removable-mounts.ts, the VFS's mount()/unmount() contract.
 //
@@ -32,7 +34,16 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
-import type { FolderName, MkdirOptions, MoveOptions, FileBase, WriteOptions } from "../../files.ts";
+import type {
+  CheckpointOptions,
+  FileBase,
+  FolderName,
+  MkdirOptions,
+  MoveOptions,
+  SessionOptions,
+  RestoreOptions,
+  WriteOptions,
+} from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
@@ -41,6 +52,17 @@ import { mimeForName } from "./mime.ts";
 import { driveHost } from "../../../platform/drives.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
+import type { VersionRow, WriteCtx } from "./file-records.ts";
+import { createFileSession, type FileSession } from "./file-session.ts";
+import {
+  NOT_KEPT,
+  realFileHistory,
+  type FileMoment,
+  type FolderLists,
+  type VersionedFiles,
+  type Whereabouts,
+} from "./real-file-versions.ts";
+import { createWindowSessions } from "./window-sessions.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
 import {
@@ -49,6 +71,7 @@ import {
   type RealFileRecord,
   type RealFileRecords,
 } from "./real-file-records.ts";
+import { checkByteCount, SHORTFALL_UNCHECKED, storageShortfall } from "./storage-shortfall.ts";
 
 export interface RealFileSystemOptions {
   readonly ops: RealFileOperations;
@@ -256,9 +279,15 @@ async function recordBytes(record: object, path: string): Promise<Uint8Array> {
 /** The largest file a stat hands back with its `body` text: a stat is asked
  *  of many a file whose content nobody wants. */
 const STAT_BODY_MAX = 4 * 1024 * 1024;
+/** From this size on a file is read as its bytes are asked for, where the
+ *  host can (`openBlob`), and not into memory: a disc, a machine's disk. */
+const LARGE_FILE = 64 * 1024 * 1024;
 /** The same of a read, which asks for the content: a deck or a page with its
  *  pictures inside is many megabytes, and must open again. */
 const READ_BODY_MAX = 256 * 1024 * 1024;
+/** The time a program that saves takes at most from making the new file to
+ *  giving it the old one's name. */
+const REPLACED_WITHIN_MS = 10_000;
 
 function isTextMime(mime: string): boolean {
   return (
@@ -267,6 +296,17 @@ function isTextMime(mime: string): boolean {
     mime === "application/xml" ||
     mime === "image/svg+xml"
   );
+}
+
+/** A file's text, or null when it is none: its name says what it is, or its
+ *  bytes do (UTF-8 with no NUL). */
+function textOf(mime: string, bytes: Uint8Array): string | null {
+  if (!isTextMime(mime) && (mime !== "application/octet-stream" || bytes.includes(0))) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 function hasContent(record: object): boolean {
@@ -480,6 +520,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // are still settled by their birth, and one let go keeps its id.
   const HOLD_LIMIT = 128;
   const kept = new Map<string, RealFileHold>();
+  // The files this backend held when they lost their last name, and when.
+  const ended = new Map<string, number>();
   // Ids of files on volumes without birth times this session has handed out.
   const bound = new Set<string>();
   // Opens one file at a time: never more than HOLD_LIMIT + 1 held at once.
@@ -554,9 +596,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return kept.has(id) && !heldAt(id, stat);
   }
 
+  /** When the file `id` lost its last name, if this backend held it then. */
+  function endOf(id: string): number | null {
+    const last = kept.get(id)?.stat();
+    return last?.links === 0 ? last.changedAt : (ended.get(id) ?? null);
+  }
+
   /** `id` names nothing any more. */
   function retire(id: string): void {
     gone.add(id);
+    const end = endOf(id);
+    if (end !== null) ended.set(id, end);
     letGo(id);
     const held = current.get(id);
     if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
@@ -782,6 +832,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const old = current.get(id) ?? inodeOfId(id);
     if (old && canonical.get(inodeKey(old)) === id) canonical.delete(inodeKey(old));
     gone.delete(id);
+    ended.delete(id);
     // Kept even when the id is the inode's own: a document back at its first
     // inode number (a host that gives numbers out again) is still the
     // document, whatever the records say about where it was.
@@ -1107,7 +1158,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           notify(path, { kind: "remove", id });
         } else if (now !== path) {
           const moved = await ops.stat(now);
-          if (moved) notifyMove(path, now, id, moved);
+          if (!moved) continue;
+          notifyMove(path, now, id, moved);
+          history()?.moved(path, now);
         }
       }
       return;
@@ -1116,6 +1169,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     let id = idFor(info, path);
     const known = seen.get(id);
     if (known && known.path !== path) {
+      history()?.moved(known.path, path);
       notifyMove(known.path, path, id, info);
       return;
     }
@@ -1138,6 +1192,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         if (now !== null) continue;
         retire(other);
         seen.delete(other);
+        // Its history is this file's, whichever of the two that was.
+        history()?.changed(path);
       }
     }
     const before = seen.get(id);
@@ -1155,7 +1211,229 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     seen.set(id, { path, signature: signatureOf(info), folder: false });
     dropUrl(id);
     notify(path, { id });
+    history()?.changed(path);
   }
+
+  // ── Versions ─────────────────────────────────────────────────────────
+  /** Where a file with versions is. One whose path the host cannot find by
+   *  its inode is looked for where it was and in the Trash. */
+  async function find(
+    { id, path, device }: Parameters<VersionedFiles["find"]>[0],
+    lists: FolderLists = new Map(),
+  ): Promise<Whereabouts> {
+    const listed = (folder: string) => {
+      let items = lists.get(folder);
+      if (!items) lists.set(folder, (items = ops.list(folder).catch(() => [])));
+      return items;
+    };
+    const known = gone.has(id) ? null : (records.byId(id) ?? inodeOfId(id));
+    const isIt = (stat: RealStat) =>
+      known !== null &&
+      !stat.link &&
+      stat.inode === known.inode &&
+      stat.device === device &&
+      sameMoment(known.createdAt, stat.createdAt);
+    const last = await ops.stat(path).catch(() => null);
+    if (last && isIt(last)) return { state: "here", path };
+    const at = await resolvePath(id);
+    if (at !== null) return { state: "here", path: at };
+    const there = (at: string) => ops.stat(at).catch(() => null);
+    let near = dirname(path);
+    let info = await there(near);
+    while (!info && near !== "/") info = await there((near = dirname(near)));
+    if (info?.device !== device) return { state: "away" };
+    if (endOf(id) !== null) return { state: "gone" };
+    // Whether the host finds inodes on this volume at all.
+    if (!ops.pathNeedsHold && (await ops.pathOfInode(info.device, info.inode)) !== null)
+      return { state: "gone" };
+    if (known)
+      for (const place of new Set([dirname(path), folder("trash")]))
+        for (const { name, stat } of await listed(place))
+          if (isIt(stat)) return { state: "here", path: join(place, name) };
+    return { state: "lost" };
+  }
+
+  const versioned: VersionedFiles = {
+    ops,
+    idAt(path, stat) {
+      // Another program of Yore's may have recorded whose it is since.
+      unclaimed.delete(path);
+      return idFor(stat, path);
+    },
+    pathOf: resolvePath,
+    find,
+    replaced(id, stat) {
+      const born = stat.createdAt;
+      if (born === undefined) return false;
+      // The new file was made beside the old one, a moment before that lost
+      // its name; one made long before is another document, moved there.
+      // (Linux's clock for files stands still for some milliseconds: made and
+      // renamed within one is the same moment.)
+      const end = endOf(id);
+      if (end !== null) return born <= end && end - born < REPLACED_WITHIN_MS;
+      // (Where a safe save gives the new file the old one's birth time.)
+      const before = records.byId(id)?.createdAt ?? inodeOfId(id)?.createdAt;
+      return before === born;
+    },
+    space: async () => (await ops.space?.(appDataRoot)) ?? null,
+    between: (path, run) => inOrder(order, [path], run),
+    changed(id) {
+      const path = seen.get(id)?.path;
+      if (path !== undefined) notify(path, { id, bookkeeping: true });
+    },
+  };
+  const history = () => realFileHistory(versioned);
+  const windowSessions = createWindowSessions();
+
+  function historyHere() {
+    const past = history();
+    if (!past) throw unsupported("Version history");
+    return past;
+  }
+
+  /** The history, for whoever asks for the versions of the file `id`: to
+   *  make one, or to use those there are, of a file that is too large now
+   *  too. */
+  async function historyOf(id: string, use: "make" | "read" = "read") {
+    const past = historyHere();
+    const path = await requirePath(id);
+    const stat = await ops.stat(path);
+    if (stat && (await past.keeps(path, stat))) return past;
+    if (use === "read" && (await past.versions(id)).length) return past;
+    throw unsupported("Version history of this file");
+  }
+
+  async function idOf(path: string): Promise<string> {
+    const { id } = await readEntry(path);
+    if (id === undefined) throw notFound(path);
+    return id;
+  }
+
+  /** `run`, given the file `id` as it is between two saves. It only puts
+   *  itself in line there, and the next save does not wait for its answer. */
+  async function withMoment<T>(id: string, run: (file: FileMoment) => Promise<T>): Promise<T> {
+    const past = await historyOf(id, "make");
+    const asked = await atIdPath(order, id, async (path) => {
+      const stat = await ops.stat(path);
+      if (!stat) throw notFound(path);
+      persistIdentity(path, stat, id);
+      return { answer: run(await past.moment(id, path, stat)) };
+    });
+    return asked.answer;
+  }
+
+  async function readVersionById(id: string, vid: number): Promise<VersionRow | null> {
+    const version = await (await historyOf(id)).read(id, vid);
+    if (!version) return null;
+    const { row, name, mime, bytes } = version;
+    const text = textOf(mime, bytes);
+    return {
+      ...row,
+      recordId: id,
+      snapshot: {
+        id,
+        parentId: null,
+        type: "file",
+        name,
+        mime,
+        size: row.size,
+        modifiedAt: row.ts,
+        ...(text === null ? { blob: new Blob([bytes.slice()], { type: mime }) } : { body: text }),
+      },
+    };
+  }
+
+  async function restoreVersionById(id: string, vid: number, opts?: RestoreOptions) {
+    const past = await historyOf(id);
+    const version = await past.read(id, vid);
+    if (!version) throw notFound(`version ${String(vid)} of id ${id}`);
+    const context: WriteCtx = {
+      ...windowSessions.context(opts),
+      force: true,
+      reason: "restore",
+    };
+    return atIdPath(order, id, async (path) => {
+      const stat = await ops.stat(path);
+      if (!stat) throw notFound(path);
+      // What it holds now is replaced only once it can be had back.
+      if (opts?.anyway !== true) {
+        persistIdentity(path, stat, id);
+        try {
+          await past.secure(await past.moment(id, path, stat));
+        } catch (error) {
+          const why = error instanceof Error ? error.message : String(error);
+          throw new YoreError(`What the file holds now could not be kept: ${why}`, NOT_KEPT);
+        }
+      }
+      return writeBytes(path, version.bytes, { id, context, versioned: true });
+    });
+  }
+
+  async function beginSessionById(id: string, opts?: SessionOptions): Promise<FileSession> {
+    const win = opts?.window ?? null;
+    const { sid } = await withMoment(id, (file) =>
+      historyHere().begin(file, {
+        app: opts?.app ?? win?.app() ?? "script",
+        participants: opts?.participants,
+      }),
+    );
+    if (win) windowSessions.begin(win, id, sid);
+    return createFileSession(sid, id, {
+      checkpoint: (options) => checkpointById(id, options),
+      addParticipants: (people) => historyHere().addParticipants(sid, people),
+      async end() {
+        if (win) windowSessions.end(win, id, sid);
+        if ((await resolvePath(id)) === null) await historyHere().end(id, sid, null);
+        else await withMoment(id, (file) => historyHere().end(id, sid, file));
+      },
+    });
+  }
+
+  function checkpointById(id: string, opts?: CheckpointOptions) {
+    return withMoment(id, (file) => historyHere().checkpoint(file, opts?.label ?? null));
+  }
+
+  async function labelVersionById(id: string, vid: number, label: string) {
+    const row = await (await historyOf(id)).label(id, vid, label);
+    if (!row) throw notFound(`version ${String(vid)} of id ${id}`);
+    versioned.changed(id);
+    return row;
+  }
+
+  async function deleteVersionById(id: string, vid: number): Promise<void> {
+    await (await historyOf(id)).delete(id, vid);
+    versioned.changed(id);
+  }
+
+  async function clearVersionsById(id: string): Promise<void> {
+    // (Of a file that is gone too.)
+    await historyHere().clear(id);
+    versioned.changed(id);
+  }
+
+  /** Makes the file `id`, which is no more, again at `path`, of its newest
+   *  version. Its other versions are the new file's. */
+  async function restoreGoneFile(id: string, path: string): Promise<FileEntry> {
+    path = normalize(path);
+    const past = historyHere();
+    const at = await resolvePath(id);
+    if (at !== null) throw new YoreError(`The file is not gone: it is at ${at}`, "EEXIST");
+    const [newest] = await past.versions(id);
+    const version = newest && (await past.read(id, newest.vid));
+    if (!version) throw notFound(`a version of id ${id}`);
+    return inOrder(order, [path], async () => {
+      if (await ops.stat(path)) throw new YoreError(`EEXIST: ${path}`, "EEXIST");
+      const entry = await writeBytes(path, version.bytes, { versioned: false });
+      const stat = await ops.stat(path);
+      if (!stat || !entry.id) throw notFound(path);
+      persistIdentity(path, stat, entry.id);
+      await past.give(id, { id: entry.id, path, device: stat.device }, stat);
+      return entry;
+    });
+  }
+
+  const listVersionsById = async (id: string) => (await historyOf(id)).versions(id);
+  const listSessionsById = async (id: string) => (await historyOf(id)).sessions(id);
 
   // ── Reads ────────────────────────────────────────────────────────────
   /** The entry at `path`, without its content. */
@@ -1186,12 +1464,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (errorCode(error) === "ENOTSUP") return entry;
       throw error;
     }
-    if (!named && bytes.includes(0)) return entry;
-    try {
-      return { ...entry, body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
-    } catch {
-      return entry;
-    }
+    const body = textOf(mime, bytes);
+    return body === null ? entry : { ...entry, body };
   }
 
   async function stat(path: string): Promise<FileEntry | null> {
@@ -1240,8 +1514,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function readBlob(path: string): Promise<Blob> {
     path = normalize(path);
+    const type = mimeForName(basename(path));
+    if (ops.openBlob && ((await ops.stat(path))?.size ?? 0) >= LARGE_FILE)
+      return ops.openBlob(path, type);
     const bytes = await ops.read(path);
-    return new Blob([bytes.slice()], { type: mimeForName(basename(path)) });
+    return new Blob([bytes.slice()], { type });
   }
 
   /** The file to be read a part at a time: a type is told from its first
@@ -1263,13 +1540,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return (await readBlob(path)).text();
   }
 
-  const urls = new Map<string, string>();
+  /** The addresses given out, by file. An address does not keep its Blob,
+   *  and a large file's is a held file (real-file-blobs.ts). */
+  const urls = new Map<string, { readonly url: string; readonly blob: Blob }>();
   function dropUrl(id: string | undefined): void {
     if (!id) return;
-    const url = urls.get(id);
-    if (url === undefined) return;
+    const held = urls.get(id);
+    if (!held) return;
     urls.delete(id);
-    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(held.url);
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -1292,31 +1571,67 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     records.put(recordFor(path, after, keep, record.fields, null));
   }
 
-  /** Writes `bytes` to `path`, keeping the id the file had (or `keep`). */
-  async function writeBytes(path: string, bytes: Uint8Array, keep?: string): Promise<FileEntry> {
+  interface WriteHow {
+    /** The document it is: what the file had for an id, when absent. */
+    readonly id?: string | undefined;
+    /** Who writes. */
+    readonly context?: WriteCtx | undefined;
+    /** Whether what it replaces may be kept as a version. */
+    readonly versioned: boolean;
+  }
+
+  /** How a program writes `record`. */
+  function howOf(record: object, opts?: WriteOptions, id?: string): WriteHow {
+    const { versioning, creator } = record as { versioning?: unknown; creator?: unknown };
+    const context = windowSessions.context(opts);
+    return {
+      id,
+      context:
+        !context?.source && typeof creator === "string" && creator
+          ? { ...context, source: creator }
+          : context,
+      versioned: versioning !== false,
+    };
+  }
+
+  /** Writes `bytes` to `path`, keeping the id the file had (or `how`'s). */
+  async function writeBytes(path: string, bytes: Uint8Array, how: WriteHow): Promise<FileEntry> {
     const before = await ops.stat(path);
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-    const id = keep ?? (before ? idFor(before, path) : null);
+    const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
     // the next: recorded first, then moved to the new inode.
     const record = before && id !== null ? persistIdentity(path, before, id) : null;
-    await ops.write(path, bytes);
+    const past = how.versioned ? history() : null;
+    const replaced =
+      past && before && id !== null ? await past.moment(id, path, before).catch(() => null) : null;
+    try {
+      await ops.write(path, bytes);
+    } catch (error) {
+      replaced?.content?.close();
+      throw error;
+    }
     const after = await ops.stat(path);
     if (!after) throw notFound(path);
     unclaimed.delete(path);
     if (id) await carry(id, record, before, path, after);
-    track(id ?? idFor(after, path), path, after);
+    const written = id ?? idFor(after, path);
+    if (past && (await past.keeps(path, after)))
+      past.saved({ id: written, path, before: replaced, after, bytes, context: how.context });
+    else replaced?.content?.close();
+    track(written, path, after);
     const entry = await entryFor(path, after);
     dropUrl(entry.id);
     notify(path, { id: entry.id });
     return entry;
   }
 
-  async function write(path: string, record: WriteRecord, _opts?: WriteOptions) {
+  async function write(path: string, record: WriteRecord, opts?: WriteOptions) {
     path = normalize(path);
     if (record.type === "folder") return mkdir(path);
     if (record.type === "shortcut") return writeShortcut(path, record);
-    return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path)));
+    const bytes = await recordBytes(record, path);
+    return withReceipt(path, record, await writeBytes(path, bytes, howOf(record, opts)));
   }
 
   /** Writes the file this host keeps a web address in, named as it names one. */
@@ -1331,7 +1646,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       target,
       typeof base === "string" && GLYPH.test(base) ? base : null,
     );
-    return writeBytes(join(dirname(path), file.name), new TextEncoder().encode(file.text));
+    return writeBytes(
+      join(dirname(path), file.name),
+      new TextEncoder().encode(file.text),
+      howOf(record),
+    );
   }
 
   /** A link to `target`, with the Yore-only fields `extra` carries. */
@@ -1378,13 +1697,19 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return atIdPath(order, id, async (path) => {
       if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
       await unchangedSince(opts?.base, path, id);
-      return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path), id));
+      const bytes = await recordBytes(record, path);
+      return withReceipt(path, record, await writeBytes(path, bytes, howOf(record, opts, id)));
     });
   }
 
-  async function patchAt(path: string, partial: FileRecord, id?: string): Promise<FileEntry> {
+  async function patchAt(
+    path: string,
+    partial: FileRecord,
+    opts?: WriteOptions,
+    id?: string,
+  ): Promise<FileEntry> {
     let entry = hasContent(partial)
-      ? await writeBytes(path, await recordBytes(partial, path), id)
+      ? await writeBytes(path, await recordBytes(partial, path), howOf(partial, opts, id))
       : await readEntry(path);
     if (typeof partial.name === "string" && partial.name !== entry.name) {
       const to = join(dirname(path), partial.name);
@@ -1407,10 +1732,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return typeof partial.name === "string" ? join(dirname(path), partial.name) : null;
   }
 
-  async function patch(path: string, partial: FileRecord) {
+  async function patch(path: string, partial: FileRecord, opts?: WriteOptions) {
     path = normalize(path);
     const to = patchTarget(path, partial);
-    return inOrder(order, to === null ? [path] : [path, to], () => patchAt(path, partial));
+    return inOrder(order, to === null ? [path] : [path, to], () => patchAt(path, partial, opts));
   }
 
   async function patchById(id: string, partial: FileRecord, opts?: WriteOptions) {
@@ -1419,7 +1744,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       id,
       async (path) => {
         if (hasContent(partial)) await unchangedSince(opts?.base, path, id);
-        return patchAt(path, partial, id);
+        return patchAt(path, partial, opts, id);
       },
       (path) => Promise.resolve(patchTarget(path, partial)),
     );
@@ -1443,13 +1768,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entry;
   }
 
-  async function writeText(path: string, text: string, _opts?: WriteOptions) {
-    return writeBytes(normalize(path), new TextEncoder().encode(text));
+  async function writeText(path: string, text: string, opts?: WriteOptions) {
+    return writeBytes(normalize(path), new TextEncoder().encode(text), howOf({}, opts));
   }
 
-  async function writeBlob(path: string, bytes: Uint8Array, _opts?: WriteOptions) {
-    return writeBytes(normalize(path), bytes);
+  async function writeBlob(path: string, bytes: Uint8Array, opts?: WriteOptions) {
+    return writeBytes(normalize(path), bytes, howOf({}, opts));
   }
+
+  const UNVERSIONED: WriteHow = { versioned: false };
 
   async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
     path = normalize(path);
@@ -1465,7 +1792,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (start) writerId = idFor(start, path);
     } else
       writerId =
-        (await inOrder(order, [path], () => writeBytes(path, new Uint8Array()))).id ?? null;
+        (await inOrder(order, [path], () => writeBytes(path, new Uint8Array(), UNVERSIONED))).id ??
+        null;
     let closed = false;
     const guard = () => {
       if (closed) throw new Error("EBADF: writer is closed");
@@ -1497,8 +1825,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         guard();
         if (length < 0 || length > size) throw new RangeError("truncate size out of range");
         await inOrder(order, [path], async () => {
-          const bytes = await ops.read(path);
-          await writeBytes(path, bytes.slice(0, length));
+          if (ops.truncate) {
+            await ops.truncate(path, length);
+            await changed();
+          } else await writeBytes(path, (await ops.read(path)).slice(0, length), UNVERSIONED);
           size = length;
         });
       },
@@ -1508,6 +1838,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         return Promise.resolve();
       },
       close() {
+        // A file written a part at a time is no version until it is whole.
+        if (!closed) history()?.changed(path, "unknown");
         closed = true;
         return Promise.resolve();
       },
@@ -1553,6 +1885,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const id = idFor(info, from); // the id it holds, which the move reports
     if (opts.acrossVolumes && !info.link) track(id, from, info);
     const replaced = opts.overwrite ? await ops.stat(to) : null;
+    const replacedId = replaced && forgottenId(to, replaced);
     const documents = opts.acrossVolumes ? await documentsIn(from) : [];
     await ops.move(from, to, {
       overwrite: opts.overwrite === true,
@@ -1560,7 +1893,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     });
     // What the move replaced is gone (a case-only rename replaces nothing).
     const [before, now] = [replaced && own(replaced), own(info)];
-    if (before && !(before.device === now.device && before.inode === now.inode)) forget(to, before);
+    if (before && !(before.device === now.device && before.inode === now.inode)) {
+      forget(to, before);
+      if (replacedId) history()?.removed([replacedId]);
+    }
     records.movePaths(from, to);
     unclaimed.delete(from);
     unclaimed.delete(to);
@@ -1573,6 +1909,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         const after = await ops.stat(at);
         if (!after) continue;
         await carry(id, record, stat, at, after);
+        history()?.carried(id, at, after);
         rebased.set(id, { was: signatureOf(stat), now: signatureOf(after) });
         if (Object.keys(fields).length && !Object.keys(await storedFields(at, after)).length)
           await storeFields(at, after, fields as FileRecord);
@@ -1583,7 +1920,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       vacate(from);
       notify(from, { kind: "remove" });
       notify(to);
-    } else notifyMove(from, to, idFor(moved, to), moved);
+    } else {
+      const id = idFor(moved, to);
+      const past = history();
+      if (past) {
+        const kept = await past.keeps(to, moved);
+        past.moved(from, to, kept ? await past.moment(id, to, moved) : undefined);
+      }
+      notifyMove(from, to, id, moved);
+    }
     return entryFor(to, moved);
   }
 
@@ -1613,7 +1958,31 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entry;
   }
 
-  async function removeTree(path: string, info: RealStat): Promise<void> {
+  /** Whether an item is no more when its name is deleted: a file with
+   *  another (a hard link) goes on under that. */
+  const isLast = (stat: RealStat) => (stat.links ?? 1) === 1;
+
+  /** The id of the file at `path` when its history goes with it: with its
+   *  last name, and not with a link to it. */
+  const forgottenId = (path: string, stat: RealStat): string | null =>
+    stat.kind === "file" && !stat.link && isLast(stat) ? idFor(stat, path) : null;
+
+  /** The ids of the files at and in `path`, by where each is. (Of what may
+   *  not be read, none.) */
+  async function* filesFrom(path: string, stat: RealStat): AsyncGenerator<[string, string]> {
+    const id = forgottenId(path, stat);
+    if (id !== null) yield [path, id];
+    if (stat.kind !== "directory" || stat.link) return;
+    for (const item of await ops.list(path).catch(() => []))
+      yield* filesFrom(join(path, item.name), item.stat);
+  }
+
+  /** Says each file it deleted to `deleted`. */
+  async function removeTree(
+    path: string,
+    info: RealStat,
+    deleted: (id: string) => void = () => {},
+  ): Promise<void> {
     // A link goes by itself; what it leads to is not in this folder.
     if (info.link) {
       await ops.remove(path);
@@ -1621,9 +1990,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return;
     }
     if (info.kind === "directory")
-      for (const item of await ops.list(path)) await removeTree(join(path, item.name), item.stat);
+      for (const item of await ops.list(path))
+        await removeTree(join(path, item.name), item.stat, deleted);
+    const id = forgottenId(path, info);
     await ops.remove(path);
-    forget(path, info);
+    if (isLast(info)) forget(path, info);
+    if (id !== null) deleted(id);
   }
 
   async function remove(path: string): Promise<void> {
@@ -1638,8 +2010,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return;
     }
     const id = idFor(info, path);
-    await removeTree(path, info);
-    retire(id);
+    const deleted: string[] = [];
+    try {
+      await removeTree(path, info, (file) => deleted.push(file));
+    } finally {
+      // (What a folder held when it could not be deleted whole, too.)
+      if (deleted.length) history()?.removed(deleted);
+    }
+    if (isLast(info)) retire(id);
     seen.delete(id);
     vacate(path);
     notify(path, { kind: "remove", id });
@@ -1717,6 +2095,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       notify(path, { kind: "remove" });
       return trashed;
     }
+    history()?.moved(path, normalize(trashed));
     unclaimed.delete(path);
     dropUrl(id);
     seen.delete(id);
@@ -1732,6 +2111,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const id = idFor(info, path);
     const restored = normalize(await options.trash.restore(path));
     records.movePaths(path, restored);
+    if (!info.link) history()?.moved(path, restored);
     notifyMove(path, restored, id, (await ops.stat(restored)) ?? info);
     trashChanged(path);
     return restored;
@@ -1773,28 +2153,27 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return `${appDataRoot}/${id}`;
   }
 
-  // ── What a real file does not have ───────────────────────────────────
-  const noVersions = () => Promise.reject(unsupported("Version history"));
-  const noSessions = () => Promise.reject(unsupported("File sessions"));
-
   return {
     isUserReadOnly: () => false,
     exists: async (path: string) => (await ops.stat(normalize(path))) !== null,
     readText,
     readTexts: (paths: readonly string[]) =>
       Promise.all(paths.map((path) => readText(path).catch(() => null))),
-    writeText: (path: string, text: string) =>
-      inOrder(order, [normalize(path)], () => writeText(path, text)),
-    writeBlob: (path: string, bytes: Uint8Array) =>
-      inOrder(order, [normalize(path)], () => writeBlob(path, bytes)),
-    checkpointById: noVersions,
-    checkpoint: noVersions,
-    labelVersionById: noVersions,
-    labelVersion: noVersions,
-    listSessionsById: noSessions,
-    listSessions: noSessions,
-    beginSessionById: noSessions,
-    beginSession: noSessions,
+    writeText: (path: string, text: string, opts?: WriteOptions) =>
+      inOrder(order, [normalize(path)], () => writeText(path, text, opts)),
+    writeBlob: (path: string, bytes: Uint8Array, opts?: WriteOptions) =>
+      inOrder(order, [normalize(path)], () => writeBlob(path, bytes, opts)),
+    checkpointById,
+    checkpoint: async (path: string, opts?: CheckpointOptions) =>
+      checkpointById(await idOf(path), opts),
+    labelVersionById,
+    labelVersion: async (path: string, vid: number, label: string) =>
+      labelVersionById(await idOf(path), vid, label),
+    listSessionsById,
+    listSessions: async (path: string) => listSessionsById(await idOf(path)),
+    beginSessionById,
+    beginSession: async (path: string, opts?: SessionOptions) =>
+      beginSessionById(await idOf(path), opts),
     list,
     stat,
     read,
@@ -1806,9 +2185,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
-      if (held !== undefined) return held;
-      const url = URL.createObjectURL(await readBlob(path));
-      urls.set(id, url);
+      if (held) return held.url;
+      const blob = await readBlob(path);
+      const url = URL.createObjectURL(blob);
+      urls.set(id, { url, blob });
       return url;
     },
     readFork: () => Promise.resolve(null),
@@ -1834,19 +2214,19 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     isEjectable: (path) =>
       typeof path === "string" &&
       (driveHost()?.mounted() ?? []).some((drive) => drive.path === normalize(path)),
-    write: (path: string, record: WriteRecord) =>
-      inOrder(order, [normalize(path)], () => write(path, record)),
+    write: (path: string, record: WriteRecord, opts?: WriteOptions) =>
+      inOrder(order, [normalize(path)], () => write(path, record, opts)),
     openWrite,
-    storageQuotaShortfall: (bytesNeeded: number) => {
-      if (!Number.isSafeInteger(bytesNeeded) || bytesNeeded < 0)
-        return Promise.reject(
-          new TypeError("Storage capacity check needs a nonnegative byte count"),
-        );
-      return Promise.resolve(
-        bytesNeeded === 0
-          ? null
-          : "Storage capacity is unknown on this host. The download cannot start safely.",
-      );
+    // What programs download is in their data folders.
+    async storageQuotaShortfall(bytesNeeded: number) {
+      checkByteCount(bytesNeeded);
+      if (bytesNeeded === 0) return null;
+      try {
+        return storageShortfall(bytesNeeded, (await ops.space?.(appDataRoot))?.free, "disk space");
+      } catch (error) {
+        console.error("[files] the free space could not be read:", error);
+        return SHORTFALL_UNCHECKED;
+      }
     },
     mkdir: (path: string, opts?: MkdirOptions) =>
       inOrder(order, [normalize(path)], () => mkdir(path, opts)),
@@ -1866,7 +2246,31 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       inOrder(order, [normalize(path)], () => restoreFromTrash(normalize(path))),
     async emptyTrash() {
       if (!options.trash) throw unsupported("Emptying the Trash");
-      await options.trash.empty();
+      const past = history();
+      const files = new Map<string, string>();
+      const places = past ? [folder("trash"), ...((await options.trash.elsewhere?.()) ?? [])] : [];
+      if (past)
+        for (const path of places) {
+          const stat = await ops.stat(path).catch(() => null);
+          if (stat) for await (const [at, id] of filesFrom(path, stat)) files.set(at, id);
+        }
+      try {
+        await options.trash.empty();
+      } finally {
+        // Usually nothing is left, and no file need be asked after.
+        let left = false;
+        for (const place of places)
+          left ||= await ops
+            .stat(place)
+            .then(async (stat) => stat !== null && (await ops.list(place)).length > 0)
+            .catch(() => true);
+        const deleted: string[] = [];
+        for (const [path, id] of files) {
+          unclaimed.delete(path);
+          if (!left || !(await ops.stat(path).catch(() => true))) deleted.push(id);
+        }
+        if (deleted.length) past?.removed(deleted);
+      }
       notify(folder("trash"), { kind: "remove" });
     },
     uniqueName,
@@ -1887,10 +2291,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     folder,
     appDataFolder,
     appDataRoot: () => appDataRoot,
-    listVersions: noVersions,
-    listVersionsById: noVersions,
-    readVersionById: noVersions,
-    restoreVersionById: noVersions,
-    deleteVersionById: noVersions,
+    listVersions: async (path: string) => listVersionsById(await idOf(path)),
+    listVersionsById,
+    readVersionById,
+    restoreVersionById,
+    deleteVersionById,
+    clearVersionsById,
+    clearAllVersions: async () => historyHere().clear(),
+    restoreGoneFile,
+    historyUsage: async () => (await history()?.usage()) ?? null,
   };
 }

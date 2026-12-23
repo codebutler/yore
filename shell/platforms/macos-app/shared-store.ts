@@ -76,8 +76,8 @@ export function openSharedYoreStore(
   /** Where the settings are, on a host that keeps them apart from data. */
   settings: string = root,
 ): SharedYoreStore {
-  mkdirSync(root, { recursive: true });
-  mkdirSync(settings, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  mkdirSync(settings, { recursive: true, mode: 0o700 });
   const settingsDatabases: SqliteDatabase[] = [];
   const records = createSqliteRecordStore<string>({
     path: join(settings, "settings.sqlite3"),

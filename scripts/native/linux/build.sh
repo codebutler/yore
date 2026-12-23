@@ -15,7 +15,8 @@ docker build -t "$image" -f "$here/scripts/native/linux/Containerfile" "$here/sc
 docker run --rm -v yore-linux-build:/b -v "$here":/src:ro -w /src -e JOBS="${JOBS:-4}" -e JIT="${JIT:-0}" "$image" bash -euo pipefail -c '
   export YORE_LINUX_BUN=/b/bun/bun
   [ -x "$YORE_LINUX_BUN" ] || { mkdir -p /b/bun; pacman -Sy --noconfirm bun >/dev/null; install -m 755 /usr/bin/bun "$YORE_LINUX_BUN"; }
-  [ -f /b/skia-cache/skia/out/NativeLinux/libskia.a ] || scripts/native/linux/build-skia.sh
+  # Only what a changed vendor/skia/native-linux.gn asks for is compiled again.
+  scripts/native/linux/build-skia.sh
   scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media
   options=(--jobs "$JOBS")
   if [ "$JIT" = 1 ]; then options+=(--jit); else YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"; fi

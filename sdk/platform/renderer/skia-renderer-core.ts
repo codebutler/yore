@@ -9,6 +9,9 @@ import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
 import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
+import { pdfOfPicture } from "./document-pages.ts";
+import { pdfPrintableHeight, pdfPrintableWidth } from "./pdf-image-pages.ts";
+import { inheritedTypography, printedPages, printedSnapshot } from "./skia-widget-print.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
@@ -723,6 +726,25 @@ function sameAnimatingNodes(
 
 /** Theme colours as they print (ink on paper). */
 const PRINT_PALETTE = printPalette();
+/** Paper's pixels to a CSS px, for what is a picture on it: 288 to the inch. */
+const PRINT_DENSITY = 3;
+/** The longest side a canvas drawn anew for paper has, pixels. */
+const PRINT_CANVAS_MAX = 4096;
+/** How long a print waits for its icons and pictures, ms. */
+const PRINT_LOAD_MS = 5000;
+
+/** `image` as one of its own, whatever surface it came from. */
+function copiedImage(kit: CanvasKit, image: Image | null, owned = true): Image | null {
+  if (!image) return null;
+  try {
+    const bytes = image.encodeToBytes();
+    const copy = bytes && kit.MakeImageFromEncoded(bytes);
+    if (!copy) throw new Error("A picture could not be read for paper");
+    return copy;
+  } finally {
+    if (owned) image.delete();
+  }
+}
 
 type ScrollOffset = { readonly left: number; readonly top: number };
 
@@ -1257,6 +1279,9 @@ export class SkiaTree {
   /** Mask sources by widget; native artwork is shared by source. */
   readonly masks: SkiaMasks;
   readonly maskSources = new Map<WidgetId, string>();
+  /** On a print's own copy of a scene: what each canvas showed when it was
+   *  taken (`#printWidgetPdf`). */
+  printedCanvases: ReadonlyMap<WidgetId, Image> | null = null;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
   /** Canvases sampled by the painter during this composition, including mirrors. */
@@ -2072,11 +2097,13 @@ export class SkiaTree {
    *  `FIRST_PAINT_LOAD_MS` and put the rest ahead of icons only prefetched.
    *  Nothing it does reaches a frame: the per-frame miss counts, image-draw
    *  counting and the canvases a frame presented are put back. */
-  #probeFirstPaint(missing: FirstPaintMissing): void {
+  #probeFirstPaint(
+    missing: FirstPaintMissing,
+    // The root paints in its layout's coordinates.
+    box: Pick<Rect, "left" | "top" | "right" | "bottom"> = this.layout.get(this.scene.rootId).rect,
+  ): void {
     const kit = this.target.kit;
     if (!kit.PictureRecorder) return;
-    // The root paints in its layout's coordinates.
-    const box = this.layout.get(this.scene.rootId).rect;
     const cache = this.masks.cache;
     const misses = { ...cache.frameMisses };
     const countingImages = imageDrawsCounted();
@@ -6093,6 +6120,7 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => {
+        if (this.printedCanvases) return this.printedCanvases.get(id) ?? null;
         const image =
           this.videos.get(this, id)?.image() ??
           this.drawingImage(id) ??
@@ -6418,48 +6446,17 @@ export class SkiaTree {
     const queue = drawing.pending.splice(0);
     const value = queue[queue.length - 1];
     if (!value) return drawing.image;
-    const { kit, text } = this.target;
-    const style = (font: FontSpec | null): TypographyState => ({
-      family:
-        font?.name === "display"
-          ? "display"
-          : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
-            ? "code"
-            : "ui",
-      size: font?.size ?? 14,
-      weight: font?.bold ? "bold" : "normal",
-      italic: font?.italic ?? false,
-    });
     if (!drawing.surface)
-      drawing.surface = new SkiaDrawingSurface(
-        kit,
-        (width, height) =>
-          this.target.surface.getCanvas().makeSurface({
-            width,
-            height,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Premul,
-            colorSpace: kit.ColorSpace.SRGB,
-          }),
-        value.size,
-        value.appearance,
-        {
-          measure: (value, font) => text.measureCanvas(value, style(font)).width,
-          ascent: (font) => text.measureCanvas("M", style(font)).baseline,
-          draw: (canvas, value, x, y, paint, font) => {
-            const metrics = text.measureCanvas(value, style(font));
-            text.drawPainted(
-              canvas,
-              value,
-              style(font),
-              x,
-              y - metrics.baseline,
-              Math.max(1, metrics.width),
-              { paint, everyRun: true },
-            );
-          },
-        },
-      );
+      drawing.surface = this.#drawingSurface(value.size, value.appearance, (width, height) => {
+        const { kit } = this.target;
+        return this.target.surface.getCanvas().makeSurface({
+          width,
+          height,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+      });
     else drawing.surface.resize(value.size);
     drawing.surface.appearance(value.appearance);
     for (let i = 0; i < queue.length - 1; i++) {
@@ -6472,6 +6469,125 @@ export class SkiaTree {
     drawing.image?.delete();
     drawing.image = next;
     return next;
+  }
+
+  /** Where a canvas's Painter commands are drawn. */
+  #drawingSurface(
+    size: DrawingPicture["size"],
+    appearance: DrawingPicture["appearance"],
+    make: (width: number, height: number) => Surface | null,
+  ): SkiaDrawingSurface {
+    const { kit, text } = this.target;
+    const style = (font: FontSpec | null): TypographyState => ({
+      family:
+        font?.name === "display"
+          ? "display"
+          : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
+            ? "code"
+            : "ui",
+      size: font?.size ?? 14,
+      weight: font?.bold ? "bold" : "normal",
+      italic: font?.italic ?? false,
+    });
+    return new SkiaDrawingSurface(kit, make, size, appearance, {
+      measure: (value, font) => text.measureCanvas(value, style(font)).width,
+      ascent: (font) => text.measureCanvas("M", style(font)).baseline,
+      draw: (canvas, value, x, y, paint, font) => {
+        const metrics = text.measureCanvas(value, style(font));
+        text.drawPainted(
+          canvas,
+          value,
+          style(font),
+          x,
+          y - metrics.baseline,
+          Math.max(1, metrics.width),
+          { paint, everyRun: true },
+        );
+      },
+    });
+  }
+
+  /** A copy of what canvas `id` shows, for paper; null when it shows nothing.
+   *  A painted one not yet shown is drawn anew, at paper's resolution. */
+  printedCanvas(id: WidgetId): Image | null {
+    const { kit } = this.target;
+    const drawing = this.drawingCanvases.get(id);
+    const last = drawing?.pending.at(-1);
+    if (drawing && last && !drawing.surface) {
+      const { width, height, density } = last.size;
+      const surface = this.#drawingSurface(
+        {
+          ...last.size,
+          density: Math.max(
+            density,
+            Math.min(PRINT_DENSITY, PRINT_CANVAS_MAX / Math.max(1, width, height)),
+          ),
+        },
+        last.appearance,
+        (across, down) => kit.MakeSurface(across, down),
+      );
+      try {
+        for (const each of drawing.pending.slice(0, -1))
+          replayLayerMutations(surface.begin(each.frame), each.picture);
+        replayPicture(surface.begin(last.frame), last.picture);
+        surface.flush();
+        // Copied: the image is the surface's, which goes now.
+        return copiedImage(kit, surface.image());
+      } finally {
+        surface.dispose();
+      }
+    }
+    return copiedImage(
+      kit,
+      drawing?.image ??
+        this.canvasSurfaces.get(id)?.image() ??
+        this.workerCanvases.get(id)?.image ??
+        null,
+      false,
+    );
+  }
+
+  /** Loads what this scene would draw blank: its masks, icons and pictures.
+   *  One that takes longer than `wait` ms, or fails, stays blank. */
+  async loadedForPaper(wait: number): Promise<void> {
+    const started = performance.now();
+    const missing: FirstPaintMissing = { masks: new Set(), images: new Set(), icons: new Set() };
+    for (let shaped = false; ; ) {
+      this.flush();
+      // What sticks out of the page's width is printed too.
+      const { left, top, right, bottom } = this.layout.get(this.scene.rootId).rect;
+      this.#probeFirstPaint(missing, { left, top, right: right * 16, bottom: bottom + right });
+      if (!shaped && this.editors.size) {
+        // A field's text is shaped apart from its first draw.
+        shaped = true;
+        await Promise.all([...this.editors.values()].map((editor) => editor.layoutsSettled()));
+        if (this.stopped) return;
+        continue;
+      }
+      if (!missingCount(missing) || performance.now() - started >= wait) return;
+      while (missingCount(missing) && performance.now() - started < wait) {
+        this.masks.cache.withLoadBudget(FIRST_PAINT_LOAD_MS, () => {
+          this.masks.settle(missing.masks);
+        });
+        for (const id of missing.images) if (!this.images.loading(id)) missing.images.delete(id);
+        this.painter.settleIcons(missing.icons);
+        await new Promise((resolve) => setTimeout(resolve, 8));
+        if (this.stopped) return;
+      }
+    }
+  }
+
+  /** Paints the scene as it is laid out straight into `canvas`: what `cull`
+   *  reaches of it. For a print's own copy. */
+  paintPrinted(canvas: SkiaCanvas, cull: PaintCull): void {
+    this.flush();
+    this.#paintRoot(canvas, false, cull);
+  }
+
+  /** The extent every node paints, for a cull. */
+  printedExtents(): ScrollFreeExtents {
+    this.flush();
+    return this.#extentMap();
   }
 
   canvasSurface(id: WidgetId): SkiaCanvasSurface {
@@ -11026,9 +11142,9 @@ export class SkiaWidgetRenderer
     }
   }
 
-  /** A PDF of what `id` prints: the document it is, or the one document
-   *  inside it, paginated with the print's page setup. A widget that is not
-   *  a document has no paged form here yet, and is refused by name. */
+  /** A PDF of what `id` prints, paginated with the print's page setup: the
+   *  document it is, or the one document inside it; else the widget with
+   *  everything under it (`skia-widget-print.ts`). */
   async #printPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
     const documents: WidgetId[] = [];
     const visit = (at: WidgetId) => {
@@ -11036,19 +11152,130 @@ export class SkiaWidgetRenderer
       else for (const child of tree.scene.get(at).children) visit(child);
     };
     visit(id);
-    if (documents.length !== 1)
-      throw new Error(
-        documents.length
-          ? "Native print of more than one document at once is not implemented"
-          : "Native print of a widget that is not a document is not implemented",
-      );
+    if (documents.length > 1)
+      throw new Error("Printing more than one document at once is not available here");
+    const [only] = documents;
+    if (only === undefined) return this.#printWidgetPdf(tree, id, options);
     tree.flush();
-    const result = tree.richText(requiredAt(documents, 0, "Rich document to print")).command({
+    const result = tree.richText(only).command({
       type: "export-pdf",
       page: { orientation: options.orientation, margin: options.margin },
     });
     if (result?.type !== "bytes-task") throw new Error("Rich-text print produced no document");
     return result.value;
+  }
+
+  /** The widget as it is now: everything read from the live tree is read
+   *  before the first wait, so it may change or go while its pages are made. */
+  async #printWidgetPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+    const { target, inputs } = tree;
+    const { kit, text } = target;
+    const width = pdfPrintableWidth(options);
+    const height = pdfPrintableHeight(options);
+    // What was only just put there (`Window.printContent`) hears its size, so
+    // a canvas that keeps a picture shows it.
+    tree.flush();
+    tree.reportSizes();
+    tree.flush();
+    const { parent } = tree.scene.get(id);
+    const around = tree.layout.get(parent ?? id).paint.typography;
+    const root = printedSnapshot(tree.scene, id, {
+      // Beside every widget's own id: those count up from one.
+      id: (0 - id) as WidgetId,
+      width,
+      typography: around && inheritedTypography(around),
+    });
+    const canvases = new Map<WidgetId, Image>();
+    // A renderer of its own: the copy is no root of the desktop.
+    const renderer = new SkiaWidgetRenderer(this.layoutProvider);
+    let copy: SkiaTree | null = null;
+    try {
+      const collect = (node: RenderSnapshot) => {
+        const image = node.kind === "canvas" ? tree.printedCanvas(node.id) : null;
+        if (image) canvases.set(node.id, image);
+        node.children.forEach(collect);
+      };
+      collect(root);
+      const paper: SkiaTree = renderer.mount(
+        root,
+        {
+          kit,
+          text,
+          get surface(): never {
+            throw new Error("A printed widget has no surface of its own");
+          },
+          palette: PRINT_PALETTE,
+          colorScheme: "light",
+          reducedMotion: true,
+          scale: PRINT_DENSITY,
+          environment: {
+            ...target.environment,
+            metrics: {
+              ...target.environment.metrics,
+              viewportWidth: width,
+              containingWidth: width,
+              viewportHeight: height,
+              containingHeight: height,
+              safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+            },
+          },
+          ...(target.assets ? { assets: target.assets } : {}),
+        },
+        () => ({ type: "ignored" }),
+        // A field's text is read from the field on screen, never written.
+        inputs,
+      );
+      copy = paper;
+      paper.printedCanvases = canvases;
+      await paper.loadedForPaper(PRINT_LOAD_MS);
+      const pages = printedPages(
+        {
+          scene: paper.scene,
+          layout: (at) => paper.layout.get(at),
+          shape: (value, style, across, styled, read) => {
+            const shaped = text.editingLayout(
+              value,
+              style,
+              across,
+              undefined,
+              styled ? { state: styled } : null,
+            );
+            try {
+              return read(shaped.getLineMetrics(), (from, to) => shaped.ranges(from, to));
+            } finally {
+              shaped.dispose();
+            }
+          },
+        },
+        id,
+        width,
+      );
+      const extents = paper.printedExtents();
+      return await pdfOfPicture(
+        kit,
+        {
+          ...pages,
+          draw: (canvas, { top, bottom }) => {
+            text.beginFrame();
+            paper.paintPrinted(canvas, {
+              rect: {
+                left: 0,
+                top,
+                right: pages.width,
+                bottom,
+                width: pages.width,
+                height: bottom - top,
+              },
+              extent: (at) => (pages.endsBefore(at, top) ? undefined : extents.map.get(at)),
+            });
+          },
+        },
+        { page: options, title: options.title },
+      );
+    } finally {
+      if (copy) renderer.unmount(copy);
+      for (const image of canvases.values()) image.delete();
+    }
   }
 
   requestFocus(tree: SkiaTree, request: HostFocusRequest): HostFocusRequestResult {

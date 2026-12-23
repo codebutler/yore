@@ -149,6 +149,15 @@ export async function startRemoteDesktop(options: {
     );
   };
 
+  /** Ends the visit of session `sid`, or every one. Whoever is always let in
+   *  is asked about the next time: they were sent away. */
+  const sendAway = (sid?: string) => {
+    for (const each of sessions())
+      if (sid === undefined || each.sid === sid)
+        admission.sentAway(each.pubkey, ["view", "control"]);
+    server.stopRemoteDesktopSession(sid);
+  };
+
   let looking: ReturnType<typeof setTimeout> | undefined;
   let opening = false;
   let over = false;
@@ -166,11 +175,14 @@ export async function startRemoteDesktop(options: {
         for (const listener of Array.from(waiting)) listener();
       },
       stop(sid, what) {
+        if (what === "visit") {
+          sendAway(sid);
+          return;
+        }
         const session = sessions().find((each) => each.sid === sid);
         if (!session) return;
-        admission.sentAway(session.pubkey, what === "visit" ? ["view", "control"] : ["control"]);
-        if (what === "visit") server.stopRemoteDesktopSession(sid);
-        else server.revokeRemoteDesktopControl(sid);
+        admission.sentAway(session.pubkey, ["control"]);
+        server.revokeRemoteDesktopControl(sid);
       },
       ended(taken) {
         const session = sessions().find(({ control }) => control);
@@ -226,9 +238,7 @@ export async function startRemoteDesktop(options: {
       controlled()
         ? Promise.reject(new Error("Somebody uses this desktop from afar now"))
         : server.createRemoteDesktopInvite(),
-    stop: (sid) => {
-      server.stopRemoteDesktopSession(sid);
-    },
+    stop: sendAway,
   });
   push(served.stop);
   // Who asked before it was served has no answer.

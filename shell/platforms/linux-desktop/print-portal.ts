@@ -157,7 +157,8 @@ export function printPortal(
   };
 
   // The title a program gives is its dialog's ("Print"), not the document's.
-  const nameOf = (app: DBusValue | undefined) => `Document from ${options.nameOf(text(app))}`;
+  const nameOf = (app: DBusValue | undefined) =>
+    text(app) ? `Document from ${options.nameOf(text(app))}` : "Document";
 
   /** Prints or saves a document as the user said. `made`: for that choice, so
    *  that it has only the pages chosen. */

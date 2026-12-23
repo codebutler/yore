@@ -39,6 +39,7 @@ import {
   type AddrLearnEntry,
 } from "./vnet/internal/addr-learn.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
+import { loadEnabledPref, persistEnabled } from "./vnet/internal/enabled-pref.ts";
 import { resolveVmLabel } from "./vnet/internal/vm-names.ts";
 import { adaptByteStream, type HostSocket } from "./vnet/internal/host-socket.ts";
 import * as services from "./vnet/internal/services.ts";
@@ -240,13 +241,6 @@ interface PortRecord {
 export const TOPIC_VNET_STATE = "vnet:state";
 const GW_MAC = "52:54:00:cb:00:01";
 const STORE_KEY = systemPreference("yore.vnet.config");
-// Persisted user preference for whether the stack should be up. Distinct from
-// the live `enabled` flag: a transient guest-boot auto-enable (persist:false)
-// must not overwrite the user's explicit choice. Restored at boot via restore().
-// Enabled by default: an unset key means "never explicitly toggled" and reads
-// as on, so a fresh profile gets the virtual network without a trip to the
-// TCP/IP control panel; an explicit "0" (the user turned it off) stays off.
-const ENABLED_KEY = systemPreference("yore.vnet.enabled");
 
 let config: VnetConfig = loadConfig();
 let stack: NetworkStack | null = null;
@@ -375,18 +369,7 @@ function persist() {
     writeLocalStorage(STORE_KEY, JSON.stringify(config));
   } catch {}
 }
-export function loadEnabledPref() {
-  try {
-    return readLocalStorage(ENABLED_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-function persistEnabled(val: boolean) {
-  try {
-    writeLocalStorage(ENABLED_KEY, val ? "1" : "0");
-  } catch {}
-}
+export { loadEnabledPref };
 function announce() {
   emit(TOPIC_VNET_STATE, getStatus());
 }

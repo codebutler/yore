@@ -143,6 +143,8 @@ import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-ser
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
+import { createGlobalShortcuts } from "../../../shell/platforms/linux-desktop/global-shortcuts.ts";
+import { askForShortcuts } from "../../../shell/platforms/linux-desktop/shortcut-question.ts";
 import { createKeyMonitor } from "../../../shell/platforms/linux-desktop/key-monitor.ts";
 import { createScreen } from "../../../shell/platforms/linux-desktop/screen.ts";
 import { computerHost, createComputer } from "../../../shell/platforms/linux-desktop/computer.ts";
@@ -663,12 +665,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             ),
           );
           const typing = () => surface.desktop.renderer.editingTarget() !== null;
+          /** What is typed is nobody else's to hear. */
+          const isSecret = () =>
+            lock.locked() || surface.desktop.renderer.editingTarget()?.textEntry.secure === true;
           const keyMonitor = options.display
             ? createKeyMonitor({
                 isOn: screenReaderOn,
-                isSecret: () =>
-                  lock.locked() ||
-                  surface.desktop.renderer.editingTarget()?.textEntry.secure === true,
+                isSecret,
                 give: (symbols) => {
                   keyboard.giveReader(symbols);
                 },
@@ -1136,6 +1139,16 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           });
           const nameOf = (app: string) =>
             (app ? installed().identify(app, 0).label : "") || "Another program";
+          const shortcuts = createGlobalShortcuts({
+            nameOf,
+            mayAsk: () => !lock.locked(),
+            isSecret,
+            ask: askForShortcuts,
+            keyTaken: (evdev, down, time) => {
+              running().key(evdev, down, false, time);
+            },
+            activationToken: () => tokens.make(),
+          });
           const services = startBusServices({
             system: systemBus,
             computer,
@@ -1153,6 +1166,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     nameOf,
                     confirm: ({ message, ...asked }) => confirmDialog(message, asked),
                   }),
+                (bus) => shortcuts.portal(bus),
               ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
               look: () => {
@@ -1272,7 +1286,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 elsewhere = kind === 10;
                 gate.changed();
               }
-              return watched.take(event) || (strangers?.take(event) ?? false);
+              return (
+                watched.take(event) || shortcuts.take(event) || (strangers?.take(event) ?? false)
+              );
             },
             visitor,
             letGo() {

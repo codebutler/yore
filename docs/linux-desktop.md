@@ -1042,6 +1042,22 @@ after 400 ms repeat one. (With six endless loops beside it, a thread of realtime
 priority woke no sooner than an ordinary one, so it has the priority of any
 other.)
 
+### Keys for other programs
+
+A program that wants a key whatever has the keyboard (push to talk, a recorder)
+asks through the portal (`org.freedesktop.portal.GlobalShortcuts`,
+`global-shortcuts.ts`). The desktop shows what the program says each does, with
+the keys it would like, and the user keeps them, chooses others or gives none.
+Remembered by program in `sdk/system/program-shortcuts.ts`; Settings ▸ Keyboard
+lists them and takes them away. A program without a name of its own on the
+portal is asked about each time.
+
+It hears those keys alone, down and up, and nobody else hears them. None are
+given that the desktop has, that are another program's, that would be typing
+(Ctrl, Alt or Super has to be with them, or it is F13 or beyond), or Ctrl with
+one key, which every program has a use for. On a locked screen, and while a
+password is typed into the desktop, no program hears any, and none is asked about.
+
 ## Screen reader
 
 Orca, from the system's packages, with a voice for speech-dispatcher

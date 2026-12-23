@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -44,6 +45,8 @@ const DESKTOP = "yore-desktop";
  *  packaging/arch/<name without yore->, changes with its own version and not
  *  with the desktop, and is on a computer whose user has asked for it. */
 export const ENGINES = ["yore-executor", "yore-pumpkin", "yore-wine", "yore-wine-fex"] as const;
+/** What an engine does not install without, of those here. */
+export const NEEDS: Readonly<Record<string, string>> = { "yore-wine": "yore-wine-fex" };
 /** What the volume, images and containers of a build are called, with its commit. */
 const NAME = "yore-release-";
 const KEYRING = "usr/share/pacman/keyrings/yore.gpg";
@@ -435,6 +438,21 @@ function keysOf(file: string, work: string): Key[] {
   writeFileSync(keyring, run("tar", ["-xzOf", file, KEYRING]));
   return keysIn(keyring);
 }
+
+/** `fresh` without the engines that nobody could install: what they need is neither
+ *  among them nor in the database, which has `there`. */
+export function installable(
+  fresh: readonly string[],
+  there: readonly string[],
+  say: (line: string) => void,
+): string[] {
+  return fresh.filter((name) => {
+    const needs = NEEDS[name];
+    if (needs === undefined || fresh.includes(needs) || there.includes(needs)) return true;
+    say(`Left out: ${name}, which needs ${needs}, and that is left out`);
+    return false;
+  });
+}
 const listOf = (keys: readonly Key[]) =>
   keys
     .map(({ fingerprint, signs }) => `${fingerprint} ${String(signs)}`)
@@ -460,7 +478,10 @@ async function look(
   const served = await fetchServed(publishing, state, db, keyring, known);
   const fresh = Object.keys(versions);
   const found = { state, keyring, known, signer, db, served, fresh };
-  if (!served) return found;
+  if (!served) {
+    found.fresh = installable(found.fresh, [], say);
+    return found;
+  }
 
   say(`Served now: release ${String(served.release)} (yore.db ${served.sha256})`);
   for (const { name, version } of served.entries) say(`  ${name} ${version}`);
@@ -482,8 +503,14 @@ async function look(
       throw new Error(`Each package needs a higher version than the one served, ${KEYS} a pkgrel`);
     if (same.length)
       say(`Left out until their pkgrel is higher, and with that built again: ${same.join(", ")}`);
+    found.fresh = installable(found.fresh, [], say);
     return found;
   }
+  found.fresh = installable(
+    found.fresh,
+    served.entries.map(({ name }) => name),
+    say,
+  );
   if (!found.fresh.length) throw new Error("No package is new");
   const entry = served.entries.find(({ name }) => name === KEYS);
   if (!entry) throw new Error(`No ${KEYS} is served, so no computer knows any key`);
@@ -743,6 +770,14 @@ function checkOut(commit: string, folder: string): void {
   run("git", ["-C", folder, "checkout", "--quiet", "--detach", commit]);
 }
 
+/** Moves `file` from the folder that an engine was built into, and nothing else that is
+ *  there. */
+export function takePackage(from: string, file: string, to: string): void {
+  if (!lstatSync(join(from, file), { throwIfNoEntry: false })?.isFile())
+    throw new Error(`${file} was not built, but: ${readdirSync(from).join()}`);
+  renameSync(join(from, file), join(to, file));
+}
+
 /** Builds the packages of the checkout `source` into `packages`, and `engines` with
  *  them, with nothing that another build has left: the volumes and the images are
  *  this commit's own. They stay when it fails, so that the next try goes on from
@@ -751,18 +786,15 @@ function build(
   source: string,
   commit: string,
   packages: string,
-  engines: readonly string[],
+  engines: readonly { readonly name: string; readonly version: string }[],
 ): void {
   const own = `${NAME}${commit.slice(0, 12)}`;
-  const theirs = `${own}-engines`;
   const env = {
     ...process.env,
     YORE_LINUX_VOLUME: own,
     YORE_LINUX_CONTAINER: own,
     YORE_LINUX_IMAGE: `${own}:build`,
     YORE_LINUX_BASE: `${own}:base`,
-    YORE_WINE_VOLUME: theirs,
-    YORE_EMULATOR_VOLUME: theirs,
     // Would build something else than what the recipe names.
     EMULATOR_SOURCE: "",
     JIT: "0",
@@ -773,14 +805,24 @@ function build(
   run("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], { cwd: source, ...inherit });
   run(join(source, "scripts/native/linux/build.sh"), [], { env, ...inherit });
   run(join(source, "scripts/native/linux/make-package.sh"), [making], { env, ...inherit });
-  for (const name of engines) {
+  // What builds an engine is other people's code: each has a volume and a folder of its
+  // own, and of what it leaves there only its one package is taken.
+  const apart = `${making}-engine`;
+  const volumeOf = (name: string) => `${own}-${name}`;
+  for (const { name, version } of engines) {
     const recipe = name.slice("yore-".length);
     const script = recipe.startsWith("wine") ? "build-wine.sh" : "build-emulators.sh";
-    run(join(source, "scripts/native/linux", script), [making, recipe], { env, ...inherit });
+    const volume = volumeOf(name);
+    const its = { ...env, YORE_WINE_VOLUME: volume, YORE_EMULATOR_VOLUME: volume };
+    rmSync(apart, { recursive: true, force: true });
+    mkdirSync(apart);
+    run(join(source, "scripts/native/linux", script), [apart, recipe], { env: its, ...inherit });
+    takePackage(apart, `${name}-${version}-aarch64.pkg.tar.zst`, making);
   }
+  rmSync(apart, { recursive: true, force: true });
   rmSync(packages, { recursive: true, force: true });
   renameSync(making, packages);
-  run("docker", ["volume", "rm", own, ...(engines.length ? [theirs] : [])]);
+  run("docker", ["volume", "rm", own, ...engines.map(({ name }) => volumeOf(name))]);
   run("docker", ["image", "rm", `${own}:build`]);
 }
 
@@ -884,7 +926,13 @@ async function release(state: string): Promise<void> {
     const there = existsSync(packages) ? packagesIn(packages).map(({ name }) => name) : [];
     if (there.length && engines.every((name) => there.includes(name)))
       say(`Its packages are built already: ${packages}`);
-    else build(source, commit, packages, engines);
+    else
+      build(
+        source,
+        commit,
+        packages,
+        engines.map((name) => ({ name, version: versions[name] ?? "" })),
+      );
     await publish({ ...publishing, packages, add: adder(source, commit, packages) });
   } finally {
     rmSync(source, { recursive: true, force: true });

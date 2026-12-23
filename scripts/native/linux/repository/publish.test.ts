@@ -10,6 +10,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,13 +23,16 @@ import {
   ENGINES,
   entriesOf,
   finish,
+  installable,
   lookAhead,
+  NEEDS,
   numbered,
   packagesIn,
   publish,
   readKeys,
   recipeOf,
   releaseOf,
+  takePackage,
   type Publishing,
 } from "./publish.ts";
 
@@ -94,6 +98,43 @@ test("only a finished release of an engine is published", () => {
   expect(recipeOf("pkgver=1\npkgrel=1\n_commit=@COMMIT@\n")).toEqual({
     missing: "its recipe names no commit yet",
   });
+});
+
+test("an engine is published with what it needs, or not at all", () => {
+  for (const name of ENGINES) {
+    const folder = join(import.meta.dirname, "../../../../packaging/arch", name.slice(5));
+    const recipe = readFileSync(join(folder, "PKGBUILD"), "utf8");
+    const depends = /^depends=\(([^)]*)\)/m.exec(recipe)?.[1] ?? "";
+    expect(depends.match(/yore(-[a-z]+)+/g) ?? []).toEqual(NEEDS[name] ? [NEEDS[name]] : []);
+  }
+  const said: string[] = [];
+  const say = (line: string) => {
+    said.push(line);
+  };
+  const both = ["yore-desktop", "yore-wine", "yore-wine-fex"];
+  expect(installable(both, [], say)).toEqual(both);
+  expect(installable(["yore-wine"], ["yore-wine-fex"], say)).toEqual(["yore-wine"]);
+  expect(said).toEqual([]);
+  expect(installable(["yore-desktop", "yore-wine"], [], say)).toEqual(["yore-desktop"]);
+  expect(said.join()).toContain("yore-wine, which needs yore-wine-fex");
+});
+
+test("of what an engine's build leaves only its one package is taken", () => {
+  const from = mkdtempSync(join(work, "e-"));
+  const to = mkdtempSync(join(work, "e-"));
+  const file = "yore-wine-12.0-1-aarch64.pkg.tar.zst";
+  const other = "yore-desktop-9-1-aarch64.pkg.tar.zst";
+  const take = () => {
+    takePackage(from, file, to);
+  };
+  writeFileSync(join(from, other), "");
+  expect(take).toThrow("was not built");
+  symlinkSync(other, join(from, file));
+  expect(take).toThrow("was not built");
+  rmSync(join(from, file));
+  writeFileSync(join(from, file), "");
+  take();
+  expect(readdirSync(to)).toEqual([file]);
 });
 
 test("a build has one package of each name, and nothing else", () => {

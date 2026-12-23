@@ -46,6 +46,7 @@ import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
 import * as files from "../system/files.ts";
 import { followById } from "../system/files/follow.ts";
 import {
+  chooseDocument,
   createDraft,
   isDocumentEdited,
   isDraftPath,
@@ -66,6 +67,7 @@ import {
 
 export {
   DocumentKind,
+  type DocumentKindContent,
   type DocumentKindSpec,
   type DocumentOpen,
   type DocumentStartOptions,
@@ -78,7 +80,11 @@ export {
  * name), `content` (`"text"`, the default, or `"json"` for a Map or List),
  * `exports` (Export ▸ formats, answered by `Program.onExport`), `share`
  * (YoreLink…) and `scheme` (the URL scheme its invites open with; needed to
- * share). The kind lasts as long as the program. Once it has started
+ * share). A program that only shows files of other programs gives
+ * `"content": "view"` and their extensions, `"exts": ["zip", "tar"]`, and no
+ * `type`: each window's document has a `path` for the program to read and no
+ * `value`, there are no drafts, Save…, Undo or Revert to ▸, and a launch with
+ * no file shows the Open dialog. The kind lasts as long as the program. Once it has started
  * (`start()`), it opens the files of its type the desktop asks the program
  * to open (and, when it shares, its invites), so those no longer reach
  * `Program.onOpen`; files of other types still do.
@@ -122,6 +128,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       return entry?.id ? entry.id : null;
     },
     createDraft: (cfg) => createDraft(cfg),
+    chooseDocument: (cfg) => chooseDocument(cfg, { signal }),
     restoreDrafts: (cfg) => restoreDrafts(cfg),
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
     documentsFolder: () => files.folder("documents"),

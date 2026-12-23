@@ -202,6 +202,16 @@ export function createDocumentHost(options: {
           }
           return opened;
         },
+        // The Open dialog, answered as a program's own is (Fake.dialogs):
+        // the path picked, or null.
+        chooseDocument: async (cfg) => {
+          const path = await promiseFrom(() =>
+            dialogs.take<string | null>("the open-file dialog", null),
+          );
+          if (!path) return false;
+          await cfg.open(path);
+          return true;
+        },
         isDraftPath,
         documentsFolder: () => vfsFolder("documents"),
         removeDraft: (path, edited) => {
@@ -213,8 +223,8 @@ export function createDocumentHost(options: {
         install: (win, doc) => {
           installed.set(win, doc);
           if (restoredEdited.delete(doc.inode)) setWindowDocumentEdited(win, true);
-          setWindowHistory(win, doc.history);
-          setWindowRevert(win, doc.revert);
+          if (doc.history) setWindowHistory(win, doc.history);
+          if (doc.revert) setWindowRevert(win, doc.revert);
         },
         instanceKey: (win) => installed.get(win)?.inode ?? null,
         onDesktop: (win) => windowSystem(win).onDesktop(),

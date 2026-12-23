@@ -240,7 +240,7 @@ export async function presentPackage(
         openLink: (url) => {
           openLink(url);
         },
-        async mount(environment, windowHost, preferences) {
+        async mount(environment, windowHost, preferences, text) {
           host = windowHost;
           const files = createRealFileSystem({
             ops: realFileOperations(),
@@ -251,6 +251,7 @@ export async function presentPackage(
           const owner = await startPackagedSession(pkg, files, {
             environment,
             kit: native.kit,
+            text,
             root: windowHost,
             platformName: name,
             platform: {

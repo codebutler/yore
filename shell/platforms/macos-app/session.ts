@@ -29,6 +29,7 @@ import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
 import type { SkiaApi } from "../../../sdk/platform/renderer/skia-api.ts";
+import type { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
@@ -36,6 +37,9 @@ export interface PackagedSessionOptions {
   readonly environment: UiEnvironment;
   /** What draws the app's windows, which decodes and encodes its pictures. */
   readonly kit: SkiaApi;
+  /** The text its windows draw, for an app that exports PDFs (absent: a
+   *  check that draws none). */
+  readonly text?: SkiaText;
   /** Where windows are realized; the environment itself when absent. */
   readonly root?: DesktopRootHost;
   readonly platform: DesktopHostPlatform;
@@ -158,6 +162,7 @@ export async function startPackagedSession(
       platform: options.platform,
       clipboard: options.clipboard ?? null,
       audio: options.audio ?? null,
+      drawing: options.text ? { kit: options.kit, text: options.text } : null,
       bindings: [...packagedBindings(options.platform, options.kit), ...options.bindings],
       platformName,
     });

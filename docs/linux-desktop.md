@@ -50,7 +50,9 @@ another volume is a whole copy first. Settings that every program reads are in
 `~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
-page to print to CUPS (`lp`). An app whose work a Linux machine cannot do yet is
+page to print to CUPS (`lp`). What is printed and what is saved as a PDF is the
+same document, drawn by the Skia renderer page by page with its text kept as
+text (`sdk/platform/renderer/document-pages.ts`), here as on macOS. An app whose work a Linux machine cannot do yet is
 left out of the package with its reason (`NOT_ON_LINUX`,
 `scripts/native/linux/build-apps.ts`), never shipped to pretend.
 A web link goes to the system's browser: Surf has no page engine here yet, so
@@ -305,7 +307,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.
-- A sheet as PDF, and a document of a Wrench app.
+- On paper and in a PDF, what a program paints on a canvas is a picture, not
+  text; so are icons. A code editor, a terminal, a web page or a movie inside
+  what is printed is refused, by name.
 
 **Desktop and files**
 - New documents from the right-click menu. Apps' own right-click actions

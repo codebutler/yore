@@ -16,7 +16,8 @@ const LETTER = { width: 612, height: 792 };
 const EXPORT_MARGIN = 36;
 const PRINT_MARGINS = { normal: 54, narrow: 28.8, none: 0 } as const;
 
-function pageGeometry(setup?: PdfPageSetup) {
+/** A page and its margin, points: letter, turned and spaced as `setup` says. */
+export function pageGeometry(setup?: PdfPageSetup) {
   const landscape = setup?.orientation === "landscape";
   return {
     width: landscape ? LETTER.height : LETTER.width,
@@ -26,24 +27,26 @@ function pageGeometry(setup?: PdfPageSetup) {
 }
 
 /** Where a picture `width` × `height` pixels tall is cut: each slice's top
- *  and height in pixels, one per page. */
+ *  and height in pixels, one per page. A page starts at each of `breaks`. */
 export function pdfPageSlices(
   width: number,
   height: number,
   setup?: PdfPageSetup,
   unbreakable: readonly { readonly top: number; readonly bottom: number }[] = [],
+  breaks: readonly number[] = [],
 ): readonly { readonly top: number; readonly height: number }[] {
   const page = pageGeometry(setup);
   const ratio = (page.width - page.margin * 2) / Math.max(1, width);
   const sliceMax = Math.max(1, Math.floor((page.height - page.margin * 2) / ratio));
   const slices: { top: number; height: number }[] = [];
   for (let top = 0; top < height; ) {
-    let bottom = Math.min(height, top + sliceMax);
+    const end = Math.min(height, ...breaks.filter((at) => at > top));
+    let bottom = Math.min(end, top + sliceMax);
     // End the page above a span it would cut (a line, an object), unless the
     // span starts on this page's top: one taller than a page is cut anyway.
     // Rows are whole pixels: a span that crosses the row by under a pixel
     // (the line above one moved to) is not cut.
-    for (let moved = true; moved && bottom < height; ) {
+    for (let moved = true; moved && bottom < end; ) {
       moved = false;
       for (const span of unbreakable)
         if (span.top < bottom && span.bottom - bottom > 1 && span.top > top) {
@@ -51,7 +54,7 @@ export function pdfPageSlices(
           moved = true;
         }
     }
-    if (bottom <= top) bottom = Math.min(height, top + sliceMax);
+    if (bottom <= top) bottom = Math.min(end, top + sliceMax);
     slices.push({ top, height: bottom - top });
     top = bottom;
   }
@@ -63,6 +66,12 @@ export function pdfPageSlices(
 export function pdfPrintableWidth(setup: PdfPageSetup): number {
   const page = pageGeometry(setup);
   return ((page.width - page.margin * 2) * 96) / 72;
+}
+
+/** The height a print's page leaves, CSS px. */
+export function pdfPrintableHeight(setup: PdfPageSetup): number {
+  const page = pageGeometry(setup);
+  return ((page.height - page.margin * 2) * 96) / 72;
 }
 
 /** One page: a JPEG slice `width` × `height` pixels. */

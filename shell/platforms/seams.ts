@@ -978,8 +978,9 @@ export const SEAMS = [
   {
     seam: "bindPdfExportHost",
     module: "sdk/platform/pdf-export.ts",
-    // A packaged app exports text and pictures (macos-app/services/pdf-export.ts,
-    // chosen by the build), not a sheet.
+    // A native desktop draws the pages with the Skia renderer
+    // (sdk/platform/native/pdf-export.ts), a packaged app through
+    // macos-app/services/pdf-export.ts, chosen by the build.
     owner: {
       yoreos: "shared",
       "macos-app": "platform",

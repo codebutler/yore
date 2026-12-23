@@ -270,7 +270,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
-      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      sheet: (sheet) => call<Blob>("pdfExport", "sheet", [sheet]),
       imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
     }),
   );

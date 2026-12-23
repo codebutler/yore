@@ -27,6 +27,7 @@ import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
+import type { NativePdfDrawing } from "../../../sdk/platform/native/pdf-export.ts";
 import {
   attachHostServices,
   type DockFloatHost,
@@ -108,6 +109,9 @@ export interface SingleAppHost {
   /** The sound output, opened on first use (the presenting host owns and
    *  closes it); null when the host has none. */
   readonly audio: (() => NativeAudioOutput) | null;
+  /** What draws the app's windows, for a binding that draws paper too; null
+   *  when nothing does (a check). */
+  readonly drawing: NativePdfDrawing | null;
   /** Fills one of the app's host services; the returned function empties it
    *  again. A service filled twice throws. */
   provide<K extends keyof SingleAppHostServices>(
@@ -138,6 +142,8 @@ export interface SingleAppRuntimeOptions {
   readonly clipboard?: ClipboardHost | null;
   /** The sound output a sound binding binds (absent: none). */
   readonly audio?: (() => NativeAudioOutput) | null;
+  /** What draws the app's windows (absent: nothing a binding may use). */
+  readonly drawing?: NativePdfDrawing | null;
   /** The optional seams the app's code reaches, bound in order after the
    *  window system and app runtime, released in reverse after the app quits. */
   readonly bindings: readonly SingleAppBinding[] /** The root presenting the app, named by what it does not provide
@@ -418,6 +424,7 @@ export async function createSingleAppRuntime(
       platformName,
       clipboard: options.clipboard ?? null,
       audio: options.audio ?? null,
+      drawing: options.drawing ?? null,
       provide: (service, value) => slots.provide(service, value),
     };
     for (const bind of options.bindings) releases.push(await bind(host));

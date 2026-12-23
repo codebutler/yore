@@ -32,7 +32,7 @@ import { fullGeneratedBindings } from "../../sdk/wren/full-generated-bindings.ts
 import { bindPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { bindPdfEngine } from "../../sdk/platform/pdf.ts";
 import { createPdfiumEngine } from "../../sdk/platform/pdfium/engine.ts";
-import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
 import { bindProgramDiscInstaller } from "../../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost } from "../../sdk/platform/compression.ts";
@@ -153,7 +153,6 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     // it, interpreted where a program loads it at run time (iOS has no JIT).
     push(bindWasmHost(engineWasmHost));
     push(bindCompressionHost(streamCompressionHost));
-    push(bindPdfExportHost(jsPdfExportHost));
     // PDFium in a worker, as on every host.
     const pdf = createPdfiumEngine();
     push(() => pdf.dispose());
@@ -319,6 +318,9 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
         };
         try {
           releases.push(bindPreferences(surface.preferences));
+          releases.push(
+            bindPdfExportHost(createNativePdfExport({ kit: native.kit, text: surface.text })),
+          );
           releases.push(
             bindLifecycleHost({
               onUnhandledRejection(callback) {

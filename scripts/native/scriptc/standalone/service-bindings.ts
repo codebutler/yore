@@ -35,8 +35,8 @@
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFium)          | pdf (PDFium in a worker; Bun builds   |
 // |                                 |   only)                               |
-// | bindPdfExportHost (jsPDF)       | pdf-export (text and pictures; Bun    |
-// |                                 |   builds only)                        |
+// | bindPdfExportHost (jsPDF)       | pdf-export (pages the app's own Skia  |
+// |                                 |   draws; Bun builds only)             |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | bindEditorWorkerFactories       | editor-workers (its run directions    |

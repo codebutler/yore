@@ -561,7 +561,8 @@ SMB, from Yore's own server (`yore-share`, no Samba):
   writes them. While a Mac's save writes over a file, the old one is beside it, in a
   folder `.yore-write-macs-…`. If the power goes meanwhile, the server settles
   it when it starts next: an empty file gets its old content back, and otherwise the
-  old file goes in the Trash, which the app's log says.
+  old file goes in the Trash, which the app's log says (on a disk that takes no Trash
+  it stays, in `.yore-write-old-…`).
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot

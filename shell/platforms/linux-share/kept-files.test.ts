@@ -15,11 +15,13 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { OWN_KEPT, putBackKept } from "./kept-files.ts";
 
 // (Files are reached through /proc.)
 const test = anywhere.skipIf(process.platform !== "linux");
 
+const { uid } = userInfo();
 let papers = "";
 let bin = "";
 let said: string[] = [];
@@ -48,10 +50,10 @@ function leave(mark: string, name: string, old = "old", folder = "") {
   return kept;
 }
 const look = (change = true) =>
-  putBackKept(
-    [{ name: "Papers", path: papers, change }],
-    createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
-  );
+  putBackKept([{ name: "Papers", path: papers, change }], {
+    trash: createXdgTrash({ home: join(bin, "Trash"), uid }),
+    renameNew: bunRenameNew(),
+  });
 const trashed = () =>
   existsSync(join(bin, "Trash")) ? readdirSync(join(bin, "Trash", "files")).sort() : [];
 const inTrash = (name: string) => readFileSync(join(bin, "Trash", "files", name), "utf8");
@@ -87,12 +89,26 @@ test("where a file has something in it, or is gone, the old one is in the Trash"
   expect(said).toHaveLength(3);
 });
 
+test("what no Trash takes stays, and is not looked at again", async () => {
+  leave("a", "note");
+  writeFileSync(at("note"), "new");
+  // No folder can be made there.
+  writeFileSync(join(bin, "Trash"), "");
+  await look();
+  expect(readdirSync(papers).sort()).toEqual([".yore-write-old-a-1-1-x", "note"]);
+  expect(text(".yore-write-old-a-1-1-x", "note")).toBe("old");
+  expect(said).toHaveLength(1);
+  writeFileSync(at("note"), "");
+  await look();
+  expect(text("note")).toBe("");
+  expect(said).toHaveLength(1);
+});
+
 test("a link in the place of the kept folder leads nowhere", async () => {
   const outside = join(bin, "outside");
   mkdirSync(outside);
   writeFileSync(join(outside, "key"), "secret");
   const kept = leave("a", "key");
-  const { getuid } = process;
   let swapped = 0;
   // Asked once the folder is open.
   const asked = spyOn(process as { getuid(): number }, "getuid").mockImplementation(() => {
@@ -100,13 +116,10 @@ test("a link in the place of the kept folder leads nowhere", async () => {
       renameSync(at(kept), at("aside"));
       symlinkSync(outside, at(kept));
     }
-    return getuid?.() ?? 0;
+    return uid;
   });
   try {
-    await putBackKept(
-      [{ name: "Papers", path: papers, change: true }],
-      createXdgTrash({ home: join(bin, "Trash"), uid: userInfo().uid }),
-    );
+    await look();
   } finally {
     asked.mockRestore();
   }

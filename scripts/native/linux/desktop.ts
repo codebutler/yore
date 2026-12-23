@@ -88,6 +88,7 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openRunDialog } from "../../../shell/run-dialog.ts";
 import { runStartupItems } from "../../../shell/startup.ts";
 import { createProgramWatch } from "../../../shell/platforms/linux-desktop/program-watch.ts";
 import { startAutostart } from "../../../shell/platforms/linux-desktop/autostart.ts";
@@ -827,6 +828,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Ses
               },
               raise: (pid) => {
                 made.raise(pid);
+              },
+              run: () => {
+                surface.environment.retirement.own(openRunDialog());
               },
             },
             lock,

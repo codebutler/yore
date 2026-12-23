@@ -76,6 +76,7 @@ import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
 import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
+import { onRunKey } from "../../run-key.ts";
 import { answerScripts } from "./scripts.ts";
 import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
@@ -314,6 +315,18 @@ export function bindLinuxAppSeams(options: {
   };
 }
 
+/** The Run key, where nothing in this program had a use for it. */
+async function askToRun(): Promise<void> {
+  try {
+    const bus = await connectDBus(sessionBusAddress());
+    await askDesktop(bus, "Run").finally(() => {
+      bus.close();
+    });
+  } catch {
+    // Another desktop has keys of its own.
+  }
+}
+
 export function linuxAppRoot(
   folders: XdgFolders,
   uid: number,
@@ -377,10 +390,17 @@ export function linuxAppRoot(
       },
       ...(attach ? { attach } : {}),
       opensByItself: () => !told,
-      started: () => {
+      started: async () => {
         // A session that starts again is the user's: it opens as usual.
         told = false;
-        return running ? answerScripts(running) : () => {};
+        const unhear = onRunKey(() => {
+          void askToRun();
+        });
+        const unanswer = running ? await answerScripts(running) : null;
+        return () => {
+          unhear();
+          unanswer?.();
+        };
       },
     },
   };

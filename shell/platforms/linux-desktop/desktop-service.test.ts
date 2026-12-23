@@ -8,6 +8,7 @@ import { serveDesktop, trackTokens } from "./desktop-service.ts";
 async function desktop(focused: number) {
   let served: readonly DBusInterface[] = [];
   const raised: number[] = [];
+  let runs = 0;
   const said: unknown[] = [];
   const bus = {
     call: ({ body }: { body?: readonly unknown[] }) =>
@@ -31,6 +32,7 @@ async function desktop(focused: number) {
       focusedPid: () => focused,
       raise: (pid) => void raised.push(pid),
       programs: () => ["text", "firefox", "text"],
+      run: () => void runs++,
       group(_pid, _title, _place, covered) {
         covered("bottom");
         covered(null);
@@ -42,7 +44,7 @@ async function desktop(focused: number) {
     Promise.resolve(
       served[0]?.methods?.[member]?.call(args, { sender: `:1.${String(pid)}` } as never),
     );
-  return { call, raised, said };
+  return { call, raised, said, runs: () => runs };
 }
 
 test("only the program the user is in may pass the focus on, and once", async () => {
@@ -54,6 +56,14 @@ test("only the program the user is in may pass the focus on, and once", async ()
   await it.call("Raise", 9, "t1");
   await it.call("Raise", 10, "t1");
   expect(it.raised).toEqual([9]);
+});
+
+test("only the program the user is in passes its Run key on", async () => {
+  const it = await desktop(7);
+  await it.call("Run", 8);
+  expect(it.runs()).toBe(0);
+  await it.call("Run", 7);
+  expect(it.runs()).toBe(1);
 });
 
 test("the desktop's own program is nobody's to speak for", async () => {

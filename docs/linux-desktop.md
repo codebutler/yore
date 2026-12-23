@@ -97,7 +97,9 @@ region's to say (`reach`, `surfaces.rs`); the desktop's hit test includes it
 
 **Programs and the desktop talk over D-Bus.** `computer.yore.Desktop` is the
 desktop's own service (raise, lock, savers, window groups). It asks who is
-calling by process, never by a name it was given. Scripting between apps
+calling by process, never by a name it was given. F2 opens Run from Yore's own
+programs too: one with no use for the key passes it on (`Run`). A program that
+is not Yore's keeps F2; Alt+F2 opens Run over every one. Scripting between apps
 (`Apps.tell`) goes peer to peer between the apps' own services.
 
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of

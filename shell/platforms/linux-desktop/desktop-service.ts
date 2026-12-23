@@ -31,6 +31,8 @@ export interface DesktopFocus {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** Asks what to run. */
+  run(): void;
   /** The programs with a window here, by the ids they are known by. */
   programs(): readonly string[];
 }
@@ -132,6 +134,16 @@ export async function serveDesktop(
           out: "",
           async call([token], { sender }) {
             if (focus.tokens.take(text(token))) focus.raise(await senderPid(bus, sender));
+            return undefined;
+          },
+        },
+        // The Run key, which the program the user is in had no use for.
+        Run: {
+          in: "",
+          out: "",
+          async call(_args, { sender }) {
+            const pid = await senderPid(bus, sender);
+            if (pid > 0 && pid === focus.focusedPid()) focus.run();
             return undefined;
           },
         },

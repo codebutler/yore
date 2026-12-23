@@ -1623,7 +1623,7 @@ function handleMessage(message: MainMessage): void {
         waiting.reject(
           message.errorCode === undefined
             ? new Error(message.error)
-            : new YoreError(message.error, message.errorCode),
+            : Object.assign(new Error(message.error), { code: message.errorCode }),
         );
       else waiting.resolve(message.result);
       return;

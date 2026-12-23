@@ -28,6 +28,7 @@
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { errorText } from "../std/errors.ts";
 import { environmentOf } from "../gui/environment.ts";
 import { appFolderIcon } from "./files.ts";
 import { boundFileSystem } from "./files/internal/files-binding.ts";
@@ -649,10 +650,6 @@ function savedAt(entry: unknown): number | undefined {
   return typeof at === "number" ? at : undefined;
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * The path menu of a document window's title icon: the file's folders from
  * the nearest out to `home`, the home folder (to the root for a file outside it). Choosing
@@ -999,7 +996,7 @@ async function openDocumentDialog(
     await chooseDocument(documentCfg, { parent: win, tab });
   } catch (error) {
     console.error("[document] open failed:", error);
-    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${String(error)}`, {
+    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${errorText(error)}`, {
       title: "Open",
       parent: win,
     });

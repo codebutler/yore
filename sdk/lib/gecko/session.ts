@@ -22,6 +22,7 @@
 // yore.gecko.engineEnv accepts
 // a JSON object of engine env overrides; GECKO_NOWASMJIT is ignored there
 // because yore.gecko.wasmJit alone controls the JIT.
+import { errorText } from "../../std/errors.ts";
 import type { Canvas } from "../../gui/toolkit.ts";
 import {
   transferCanvasToWorker,
@@ -632,7 +633,7 @@ export async function startGecko(
             },
             saveUrl: (displayUrl, options) =>
               void command("save", engineUrl(displayUrl), options).catch((error: unknown) => {
-                if (!isDisposed()) void controller.onSaveError?.(String(error), signal);
+                if (!isDisposed()) void controller.onSaveError?.(errorText(error), signal);
               }),
           },
         );

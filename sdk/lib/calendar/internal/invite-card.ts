@@ -15,6 +15,7 @@
 // preview registry. Mail owns its placement and lifecycle; this renderer owns
 // only calendar-specific composition and actions.
 
+import { errorText } from "../../../std/errors.ts";
 import {
   Box,
   Button,
@@ -295,7 +296,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
       void acceptCounter(message.payload, env?.from || "")
         .then(() => status.text("Time changed; attendees notified."))
         .catch((error: unknown) => {
-          status.text(String(error));
+          status.text(errorText(error));
           accept.enabled(true);
         });
     });

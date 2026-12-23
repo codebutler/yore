@@ -41,6 +41,7 @@ import { bindSystemUpdatesHost } from "../../../sdk/platform/system-updates.ts";
 import { linuxUpdates } from "../../../sdk/platform/native/linux/updates.ts";
 import type { CanvasPixels } from "../../../sdk/gui/toolkit.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
+import type { GlyphSpec } from "../../../sdk/system/icons.ts";
 import { getMasterVolume, isMuted, setMasterVolume, setMuted } from "../../../sdk/system/audio.ts";
 import { dispatchUrl } from "../../../sdk/system/urls.ts";
 import { bindSeam } from "../seams.ts";
@@ -114,6 +115,8 @@ export interface BusServicesOptions {
   readonly takesPowerKey: boolean;
   /** A program's name, by the id it gives the portal. */
   nameOf(app: string): string;
+  /** Its icon, by that id; null for a program that is not installed. */
+  iconOf(app: string): GlyphSpec | null;
   /** That of a process the desktop started; null for any other. */
   programOf(pid: number): string | null;
   /** Starts the desktop again, once the user's programs have closed. */
@@ -201,12 +204,20 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       for (const each of stops) each();
     };
   });
+  const namedPicture = async (program: string, name: string, size: number, folder = "") => {
+    const found = await options.icons.read(program, name, size, folder);
+    return found && themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, size));
+  };
   start("notifications", session, (bus) =>
     serveNotifications(bus, {
       activationToken: () => options.activationToken(),
       nameOf: (program) => options.nameOf(program),
       shows: (program, urgent) => showsNotice(noticeSettings(), program, urgent),
       log: notices,
+      pictures: {
+        ofProgram: (entry) => options.iconOf(entry),
+        named: namedPicture,
+      },
     }),
   );
   start("portal", session, (bus) =>
@@ -220,13 +231,7 @@ export function startBusServices(options: BusServicesOptions): BusServices {
   start("screen saver", session, (bus) => serveScreenSaver(bus, options.screen));
   start("tray", session, (bus) =>
     serveStatusItems(bus, {
-      async icon(name, folder, program) {
-        const found = await options.icons.read(program, name, TRAY_PICTURE, folder);
-        return (
-          found &&
-          themePicture(found.file, found.bytes, (bytes) => options.decode(bytes, TRAY_PICTURE))
-        );
-      },
+      icon: (name, folder, program) => namedPicture(program, name, TRAY_PICTURE, folder),
       gone: (program) => {
         options.icons.forget(program);
       },

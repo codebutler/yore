@@ -143,6 +143,7 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   const { shown, show } = noticeBoard();
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
     nameOf: () => "",
     programOf: () => null,
     shows: () => true,
@@ -179,6 +180,7 @@ test("what is not shown is kept to read later, and whoever waits hears that it i
   let settings = { quiet: true, muted: {} };
   const stop = await serveNotifications(await bus(), {
     activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
     nameOf: () => "Mailer",
     programOf: () => null,
     shows: (program, urgent) => showsNotice(settings, program, urgent),

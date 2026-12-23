@@ -168,6 +168,7 @@ import {
   reserveStrut,
   workingArea,
 } from "../../../sdk/system/windows/internal/index.ts";
+import { glyphForApp } from "../../../sdk/system/icons.ts";
 import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
 import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
@@ -1042,6 +1043,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             computer,
             takesPowerKey: options.display !== null,
             nameOf,
+            iconOf(app) {
+              const { app: id, unknown } = installed().identify(app, 0);
+              return unknown ? null : glyphForApp(id);
+            },
             programOf(pid) {
               const { label, unknown } = installed().identify("", pid);
               return unknown ? null : label;

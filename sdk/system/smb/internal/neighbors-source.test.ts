@@ -442,6 +442,26 @@ test("a file is read whole, or not at all", async () => {
   expect((await readWhole(share(7, [4, 3]), "a")).map((piece) => piece.length)).toEqual([4, 3]);
   const failure = await readWhole(share(7, [4]), "a").catch((error: unknown) => error);
   expect(failure).toMatchObject({ code: "EIO" });
+  // The server's word on the size, before anything is read.
+  let reads = 0;
+  const claims = (size: number) => ({
+    stat: () => Promise.resolve({ size } as never),
+    readRange: () => {
+      reads++;
+      return Promise.resolve(new Uint8Array(1));
+    },
+  });
+  const code = async (size: number) =>
+    readWhole(claims(size), "a").then(
+      () => "read",
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code(2 ** 30 + 1)).toBe("EFBIG");
+  expect(await code(2 ** 53)).toBe("EIO");
+  expect(await code(-1)).toBe("EIO");
+  expect(await code(NaN)).toBe("EIO");
+  expect(reads).toBe(0);
+  expect(await readWhole(share(7, [9]), "a").catch(() => "longer")).toBe("longer");
   const none = { ...share(0, []), stat: () => Promise.resolve(null) };
   expect(await readWhole(none, "a").catch((error: unknown) => error)).toMatchObject({
     code: "ENOENT",

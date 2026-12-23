@@ -154,6 +154,9 @@ const MAX_DIR_PAGES = 256;
 /** What one readRange gives at most. */
 const MAX_READ_BYTES = 64 * 1024 * 1024;
 
+/** The largest file held in memory whole. */
+const MAX_WHOLE_BYTES = 1024 * 1024 * 1024;
+
 /** A whole file, in pieces of at most `MAX_READ_BYTES`. As long as the server
  *  says it is, or an error: never part of one. */
 export async function readWhole(
@@ -162,6 +165,11 @@ export async function readWhole(
 ): Promise<Uint8Array[]> {
   const size = (await share.stat(relPath))?.size;
   if (size === undefined) throw new YoreError(`No such file: ${relPath}`, "ENOENT");
+  // The size is the server's word, so it is looked at before anything is read.
+  if (!Number.isSafeInteger(size) || size < 0)
+    throw new YoreError(`The server states no usable size for ${relPath}`, "EIO");
+  if (size > MAX_WHOLE_BYTES)
+    throw new YoreError(`${relPath} is too large to copy this way (over 1 GB)`, "EFBIG");
   const pieces: Uint8Array[] = [];
   let got = 0;
   while (got < size) {
@@ -169,6 +177,7 @@ export async function readWhole(
     if (piece.length === 0) break;
     pieces.push(piece);
     got += piece.length;
+    if (got > size) break; // more than was asked for
   }
   if (got !== size)
     throw new YoreError(

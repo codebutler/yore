@@ -1870,13 +1870,15 @@ pub extern "C" fn ys_window_set_rect(
         require(width > 0 && height > 0, "invalid window size")?;
         let host = get_host(w)?;
         let window = host.window.get();
-        if host.popup || !host.app.wayland {
-            require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
-        }
+        // The size first: a popup asks for its place with the size it has then,
+        // and takes the size of the answer.
         require(
             unsafe { SDL_SetWindowSize(window, width, height) },
             sdl_error(),
         )?;
+        if host.popup || !host.app.wayland {
+            require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
+        }
         host.geometry()?;
         Ok(1)
     })

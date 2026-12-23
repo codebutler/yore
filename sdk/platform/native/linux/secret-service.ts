@@ -31,6 +31,8 @@ const ALGORITHM = "dh-ietf1024-sha256-aes128-cbc-pkcs7";
 const isWrong = (error: unknown): boolean =>
   error instanceof DBusError &&
   (error.code === "org.gnome.keyring.Error.Denied" || /incorrect secret/i.test(error.message));
+/** What the specification calls "session". */
+const SESSION = `${SECRETS_PATH}/collection/session`;
 /** No object: nothing was made, or nobody has to be asked. */
 const NONE = "/";
 
@@ -215,6 +217,7 @@ export function openSecretService(bus: DBusConnection, changed?: () => void): Se
             label: text(held["Label"]),
             locked: held["Locked"] === true,
             isDefault: path === text(standard),
+            temporary: path === SESSION,
             size: list(held["Items"]).length,
           };
         }),

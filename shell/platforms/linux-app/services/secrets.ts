@@ -39,10 +39,11 @@ const bindSecrets: SingleAppBinding = () =>
             service.unlockWith(await keyring(), collection, password),
           async changePassword(collection, from, to) {
             const taker = await keyring();
-            // An open one would take any for the old one.
+            // An open one would take any for the old one. A wrong one leaves
+            // it locked: nothing else opens it.
             await service.lock([collection]);
             if (!(await service.unlockWith(taker, collection, from)))
-              return "The current password is not right.";
+              return "The current password is not right. The keyring stays locked until you type the right one.";
             const { problem } = await changeKeyringPassword(
               service,
               taker,

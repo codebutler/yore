@@ -127,6 +127,7 @@ test("a login keyring is asked about when it is locked and holds something", asy
     label: "Login",
     locked: true,
     isDefault: true,
+    temporary: false,
     size: 1,
   };
   const of = (...all: object[]) => ({

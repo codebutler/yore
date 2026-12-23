@@ -7,6 +7,8 @@ export interface SecretCollection {
   readonly locked: boolean;
   /** Where a program's passwords go when it names no collection. */
   readonly isDefault: boolean;
+  /** It goes when the session ends, and has no password. */
+  readonly temporary: boolean;
   /** How many items it holds: known of a locked one too. */
   readonly size: number;
 }

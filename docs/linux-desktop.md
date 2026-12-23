@@ -239,6 +239,21 @@ oo7's module writes its length to the system journal at each login and unlocking
 writing, unlocking, locking and changing the password. oo7 and GNOME Keyring
 also take a password directly (`unlockWith`), with no question of their own.
 
+*The Secrets panel* (`linux-programs/settings-secrets/`) shows what is kept, over
+`sdk/platform/secrets.ts`, which only a Linux app has
+(`linux-app/services/secrets.ts`). A password is read only when it is shown or
+copied, after the login password (`yore-pam-helper`), which is then good for five
+minutes: that is for somebody at the user's computer, and stops no program. One
+that is shown goes after a minute. For a copied one the panel tells the desktop
+(`ForgetCopied`, `clipboard.ts`): it keeps no copy, and clears the clipboard
+after 45 seconds unless something else was copied. Closing the panel ends the
+copy at once. On another desktop nobody clears it, and the panel says so. Unlocking and a new password are the panel's own
+questions, since oo7 0.7.1 asks no more after a No and calls a change that failed
+a No. A wrong current password leaves the keyring locked, as only a locked one
+tells a right password from a wrong one. A keyring that is not known asks for itself, and its password cannot be
+changed here. Adding one and editing its value are not there: a program does
+that.
+
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
 keeps its drafts and notes for next time (`windows/internal/session-end.ts`) and
@@ -433,7 +448,7 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - Rotating or mirroring a monitor, the main one, variable refresh, night light,
   colour profiles, HDR.
 - Past notifications, clipboard history. Users, date, language, updates.
-- A panel for the saved passwords. Yore's own secrets are not in the keyring:
+- Yore's own secrets are not in the keyring:
   the identity key, sync invites, a TURN password and the like are in its own
   files, which only the user can read. The identity key stays there: YoreNet
   works with a locked keyring.

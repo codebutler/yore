@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import type { SecretQuestion } from "../../../sdk/platform/native/linux/secret-prompter.ts";
 import { askAtLogin } from "./keyring-login.ts";
 
-const LOGIN = { path: "/login", label: "Login", locked: true, isDefault: true, size: 3 };
+const LOGIN = {
+  path: "/login",
+  label: "Login",
+  locked: true,
+  isDefault: true,
+  temporary: false,
+  size: 3,
+};
 const OO7 = { name: ":1.7", still: () => Promise.resolve(true) };
 const string = (value: Uint8Array | null) => value && new TextDecoder().decode(value);
 

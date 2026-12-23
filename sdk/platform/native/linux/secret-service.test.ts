@@ -199,7 +199,7 @@ test("a password is kept, found, read, changed and removed", async () => {
   const it = keeper();
   const secrets = openSecretService(it.bus);
   expect(await secrets.collections()).toEqual([
-    { path: LOGIN, label: "Login", locked: false, isDefault: true, size: 1 },
+    { path: LOGIN, label: "Login", locked: false, isDefault: true, temporary: false, size: 1 },
   ]);
   const item = await secrets.create(LOGIN, MAIL);
   if (item === null) throw new Error("not made");

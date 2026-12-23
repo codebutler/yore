@@ -12,6 +12,7 @@
     "../../../../sdk/platform/native/linux/cast.ts",
     "../../../../shell/platforms/linux-programs/table.ts",
     "../../../../shell/platforms/linux-app/services/screensaver.ts",
+    "../../../../shell/platforms/linux-app/services/secrets.ts",
     "../../linux/instance.ts",
     "../../linux/desktop-files.ts",
     "wren.ts",

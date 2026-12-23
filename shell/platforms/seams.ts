@@ -593,7 +593,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-camera.ts", BUN_DESKTOP],
     unbound: QUIET,

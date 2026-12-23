@@ -371,9 +371,15 @@ while it has the device open (`camera-use.ts`). Its driver's module is held once
 which says whether somebody was not found among the processes: that is "A
 program", until the camera is free. (A driver built into the kernel says
 nothing; then the openings heard without a closing count.) A short use stays
-shown for five seconds. One that gets the picture
-through PipeWire is not named: PipeWire is. The microphone is said to be muted
+shown for five seconds. Most programs get the picture through PipeWire, which
+has the device open for them: `pw-dump` says which they are (`camera-graph.ts`),
+by the process the kernel names, or by the app the portal let in. The microphone is said to be muted
 only when every one that is heard is.
+
+**The camera** in Yore's own apps (`linux/camera.ts`) is read by SDL, over
+PipeWire. The camera portal is asked first, as by an app in a sandbox, and keeps
+the user's answer for each app; where nothing on the computer asks, the app reads
+it as any program may. It takes the camera that was there first.
 
 **Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
 One that is not shown (Do Not Disturb, or a program that is off) is closed as
@@ -871,6 +877,8 @@ they saved with what was typed.
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
 - Game controllers.
+- Cam cannot take the background away: nothing here tells a person from it. It
+  has no choice between two cameras.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside
   what is printed is refused, by name.

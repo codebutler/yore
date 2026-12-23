@@ -227,6 +227,11 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screen-awake.ts",
     linuxOnly: true,
   },
+  {
+    service: "sdk/platform/camera.ts",
+    binding: "shell/platforms/linux-app/services/camera.ts",
+    linuxOnly: true,
+  },
   // The passwords other programs keep, for the panel that shows them.
   {
     service: "sdk/platform/secrets.ts",

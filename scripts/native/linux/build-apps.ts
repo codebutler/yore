@@ -77,7 +77,6 @@ export const NOT_ON_LINUX: Readonly<Record<string, string>> = {
   classicube: "its engine draws with WebGL, which a standalone app has none of",
   tuxracer: "its engine draws with WebGL, which a standalone app has none of",
   butler: "its models run on WebGPU, which a standalone app has none of",
-  cam: "no camera is read yet",
 };
 
 /** Schemes an app's manifest claims that it cannot open on Linux yet, and why:

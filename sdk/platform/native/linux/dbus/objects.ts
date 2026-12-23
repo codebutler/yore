@@ -24,7 +24,7 @@ export const list = (value: DBusValue | undefined): readonly DBusValue[] =>
   Array.isArray(value) ? (value as readonly DBusValue[]) : [];
 
 export async function readProperties(
-  bus: DBusConnection,
+  bus: Pick<DBusConnection, "call">,
   destination: string,
   path: string,
   iface: string,

@@ -40,6 +40,11 @@ export async function readFileRange(
   const part = (await files.readBlob(path)).slice(at, at + count);
   return new Uint8Array(await part.arrayBuffer());
 }
+/** Where `path` is once every symbolic link on the way is followed; null when
+ *  nothing is there. */
+export async function realPathOf(path: string): Promise<string | null> {
+  return current?.realPath ? current.realPath(path) : path;
+}
 /** Whether `path` is in the folder `root` once every symbolic link on the way
  *  is followed. One that is not there yet is where its folder is. */
 export async function isFileInside(path: string, root: string): Promise<boolean> {

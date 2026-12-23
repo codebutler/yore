@@ -122,6 +122,7 @@ jobs:
             writeFileSync(outPath, JSON.stringify({ truncated, files: [...files].sort() }));
             console.log(`Recorded ${files.size} changed PR file path(s) (truncated=${truncated})`);
           '
+      - run: bun install --frozen-lockfile
       # `docs=true` when the PR changes only prose and workflow files: then there
       # is nothing to lint, compile or test, and what checks workflows runs
       # instead. Anything else, or a branch without the script, runs every step.
@@ -132,7 +133,6 @@ jobs:
         env:
           CI_CHANGED_FILES_PATH: ${{ runner.temp }}/pr-changed-files.json
         run: if [ -f scripts/ci-scope.mjs ]; then bun scripts/ci-scope.mjs; fi
-      - run: bun install --frozen-lockfile
       - name: format
         if: ${{ !cancelled() }}
         run: bun run format:check

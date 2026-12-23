@@ -529,6 +529,37 @@ folder: one store for all programs, which only the user can read
 - **Restoring** first keeps what the file holds now, safely on the disk, or says
   why it cannot and asks.
 
+### Bringing a browser's profile
+
+Settings ▸ Security ▸ Profile Transfer opens a `.yoreprofile` that Yore exported in
+a browser (`shell/platforms/linux-app/profile-import/`). It is read twice: once to see
+that it is whole, once to bring what the user chose. Documents go into the user's own
+folders with their dates and versions, what apps keep into the apps' data folders,
+settings into the shared ones or `Profiles/@brought`, where an app finds what it has
+not set itself (`macos-app/brought-settings.ts`). At the end it says what was brought,
+what there were two of, and what stays in the archive and why.
+
+- **Nothing here is written over.** A file is written under a name of its own and
+  given its real one in a step that fails when something has it; then it gets a
+  number. Where an app's file differs, the user chose whose it goes on with, and the
+  other goes to `Documents/Yore Profile <date>`. Brought twice, it brings nothing.
+- **An archive may be anybody's.** Only the folders of apps that hold data alone are
+  taken (`DATA_ONLY` in `places.ts`); scripts, droplets, installed apps, the site's
+  pages, emulators' software and hidden files are put in `Set Aside`, where nothing
+  starts them, and named. A place is judged by where it really is, links followed
+  (`settled.ts`). Of the settings only looks and taste come (`settings.ts`), so none
+  that says what is loaded, run or let in. A new app's folder or setting is set aside
+  or left until it is named there.
+- **Who the user is** changes only after a question of its own, with the passphrase
+  of the export. What programs were allowed stays this computer's. The identity
+  before is kept in `identity.sqlite3` (`earlier:<key>`), to be again. Programs that run keep the old one until Yore is restarted.
+- **One person on two computers.** Both may be on YoreNet. A neighbor asks one of them
+  for the files of that key and goes on asking the same one for as long as it is heard
+  (`one-of-a-key.ts`); before, it was the one heard last, so an open folder became the
+  other computer's with every heartbeat. Mail and Buzz still reach the one that was
+  heard last. The archive's name for its device in Sync is never taken: two devices of
+  one name would take each other's changes for their own.
+
 ## Keys
 
 A turn of the desktop's loop also draws and runs JavaScript, and on a busy
@@ -876,7 +907,8 @@ they saved with what was typed.
   what is printed is refused, by name.
 
 **Desktop and files**
-- Talking Alerts. Profile Transfer.
+- Talking Alerts. Bringing a synced folder's settings, or a guest system's disk, out
+  of a browser's profile.
 
 **YoreNet**
 - Small pictures of files between neighbors: `yore-netd` shares the files and

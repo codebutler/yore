@@ -246,6 +246,8 @@ export class RemoteRoot implements WidgetRoot {
   #mirror: FrameMirror;
   #controlRevision = 0;
   #childrenSources = new Map<WidgetId, WidgetNode>();
+  /** Main applies and flushes each batch of patches on its own. */
+  #batches = 0;
   #coalesced = new Map<string, RenderPatch>();
   #ordered: RenderPatch[] = [];
   #knownGenerations = new Map<WidgetId, number>();
@@ -985,6 +987,10 @@ export class RemoteRoot implements WidgetRoot {
     });
   }
 
+  get batches(): number {
+    return this.#batches;
+  }
+
   flush(): void {
     if (this.#stopped || this.#flushing) return;
     if (!this.#coalesced.size && !this.#ordered.length) return;
@@ -1109,6 +1115,7 @@ export class RemoteRoot implements WidgetRoot {
       if (bulkDebug)
         flagLog("yore.apps.patchBulkDebug", "apps-patch", "worker batch", seq, summary);
       this.#lastSeq = seq;
+      this.#batches++;
       if (workerDebug) flagLog(APP_WORKER_DEBUG, "apps-worker", "worker patches", seq, summary);
     } finally {
       this.#flushing = false;

@@ -15,6 +15,11 @@
 // A frame asked for while the previous one is still being handled is
 // skipped, not queued: at most one more is remembered.
 //
+// The renderer drops the surface of a canvas taken out of its window
+// (`release`); mounted again, the canvas claims a new one and its picture is
+// drawn there (`remounted`). The handlers, the retained picture and a painter
+// worker's state are the canvas's, and outlive the surface.
+//
 // `localStorage["yore.wrench.frameDebug"]="1"` traces every frame
 // (`[wrench-frame]`).
 
@@ -84,6 +89,8 @@ export class CanvasPainting {
   readonly #paints = new Listeners<(e: CanvasPaintEvent) => void>();
   readonly #updates = new Listeners<(e: CanvasUpdateEvent) => void>();
   #thread: DrawingThread | null = null;
+  /** The thread came with the handlers, not from the window or the host. */
+  #ownThread = false;
   #surface: number | null = null;
   #size: DrawingSurfaceSize | null = null;
   #displayPaced = false;
@@ -93,9 +100,12 @@ export class CanvasPainting {
   #phase: "idle" | "update" | "paint" = "idle";
   #committed = false;
   #pending: Want = "none";
+  /** What was asked for while the canvas was between two parents. */
+  #owed: Want = "none";
   #lastUpdate: number | null = null;
   #tick: (() => void) | null = null;
   #window: Window | null = null;
+  /** What the claimed surface subscribed to. */
   #cleanups: (() => void)[] = [];
   #warned = false;
   /** A retained picture drawn whole in the thread instead of Paint events
@@ -141,7 +151,10 @@ export class CanvasPainting {
 
   onPaint(handler: (e: CanvasPaintEvent) => void, thread: DrawingThread | undefined): void {
     this.#paints.add(handler);
-    if (thread && !this.#thread) this.#thread = thread;
+    if (thread && !this.#thread) {
+      this.#thread = thread;
+      this.#ownThread = true;
+    }
     this.#claim();
   }
 
@@ -155,6 +168,7 @@ export class CanvasPainting {
   remote(thread: DrawingThread, release: () => void): void {
     if (this.#thread || this.#paints.size) throw new Error("Canvas: it already paints");
     this.#thread = thread;
+    this.#ownThread = true;
     this.#remote = true;
     this.#owned = release;
     this.#claim();
@@ -211,7 +225,7 @@ export class CanvasPainting {
    *  main-thread VM), the desktop's shared picture worker draws it. */
   picture(commands: readonly PictureCommand[]): void {
     this.#picture = commands;
-    if (!this.#claim()) this.#sendPicture();
+    if (!this.#claim()) this.#request("paint");
   }
 
   /** What the canvas shows now, as straight RGBA at its pixel size: read by
@@ -271,14 +285,44 @@ export class CanvasPainting {
     if (this.#animate) this.#request("update");
   }
 
+  /** The renderer dropped the surface with the canvas: let the thread's end
+   *  of it go, and forget the frame that was on its way there. */
+  release(): void {
+    for (const fn of this.#cleanups.splice(0)) fn();
+    this.#densityWatched = false;
+    this.#tick?.();
+    this.#tick = null;
+    const surface = this.#surface;
+    if (surface === null) return;
+    this.#surface = null;
+    this.#phase = "idle";
+    this.#pending = this.#owed = "none";
+    this.#committed = false;
+    this.#lastUpdate = null;
+    this.#window = null;
+    this.#nextAskedAt = null;
+    this.#skipped = 0;
+    this.#thread?.detach(surface);
+    // A window's or the host's thread is looked up again where it is next shown.
+    if (!this.#ownThread) this.#thread = null;
+    dbg(`release surface=${String(surface)}`);
+  }
+
+  /** The canvas is in a window again. */
+  remounted(): void {
+    // Laid out at the size it had, it may hear no resize to claim from.
+    if (this.#surface === null && this.#size && !this.#fixed)
+      this.#size = { ...this.#size, density: this.#density() };
+    if (this.#claim()) return;
+    const owed = this.#owed;
+    this.#owed = "none";
+    if (owed !== "none") this.#request(owed);
+  }
+
   dispose(): void {
     // Nothing will be painted: no one waits for it.
     for (const resolve of this.#painted.splice(0)) resolve();
-    for (const fn of this.#cleanups.splice(0)) fn();
-    this.#tick?.();
-    this.#tick = null;
-    if (this.#surface !== null) this.#thread?.detach(this.#surface);
-    this.#surface = null;
+    this.release();
     this.#owned?.();
     this.#owned = null;
   }
@@ -333,21 +377,25 @@ export class CanvasPainting {
     const software =
       (!!this.#picture && !this.#paints.size && !this.#remote) ||
       canvasModes(this.#canvas).drawsInSoftware();
-    this.#surface = this.#thread.attach(
+    // An answer about a surface released since is not about the next one.
+    let surface: number | null = null;
+    const current = () => surface === null || this.#surface === surface;
+    surface = this.#surface = this.#thread.attach(
       transfer,
       size,
       this.#appearance(),
       {
         picture: (value) => {
-          canvasModes(this.#canvas).drawingPicture(value);
+          if (current()) canvasModes(this.#canvas).drawingPicture(value);
         },
         committed: () => {
+          if (!current()) return;
           this.#committed = true;
           // The browser presents a self-paced surface itself: nothing to report.
           if (this.#displayPaced) canvasModes(this.#canvas).workerFrameCommitted();
         },
         idle: (timing) => {
-          this.#idle(timing);
+          if (current()) this.#idle(timing);
         },
       },
       { software },
@@ -414,6 +462,11 @@ export class CanvasPainting {
 
   #request(want: Want): void {
     if (this.#surface === null) return;
+    // Between two parents: `remounted` asks, if the surface stays.
+    if (this.#canvas.lifecycle !== "mounted") {
+      if (want === "update" || this.#owed === "none") this.#owed = want;
+      return;
+    }
     if (this.#picture) {
       this.#sendPicture();
       return;

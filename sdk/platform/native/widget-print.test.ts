@@ -105,6 +105,8 @@ async function printed(
   root: Widget,
   start: (root: Widget) => void,
   name: string,
+  /** The page whose red is counted. */
+  colored = 0,
 ): Promise<{
   pages: string[];
   sizes: readonly { width: number; height: number }[];
@@ -156,8 +158,8 @@ async function printed(
     const pages: string[] = [];
     for (let page = 0; page < doc.pageSizes.length; page++) pages.push(await doc.pageText(page));
     const sizes = doc.pageSizes;
-    // How much of the first page is the red the tests paint with.
-    const { data } = await engine.engine.rasterize(doc.id, 0, 1);
+    // How much of a page is the red the tests paint with.
+    const { data } = await engine.engine.rasterize(doc.id, colored, 1);
     let reds = 0;
     for (let at = 0; at < data.length; at += 4)
       if (data[at] === 0xcc && data[at + 1] === 0 && data[at + 2] === 0) reds++;
@@ -205,16 +207,37 @@ nativeTest(
 nativeTest(
   "one long text is cut between its lines",
   async () => {
-    const lines = Array.from({ length: 300 }, (_, at) => `line-${String(at + 1)}`);
+    // (Code is indented with tabs as often as not.)
+    const lines = Array.from({ length: 300 }, (_, at) => `\tline-${String(at + 1)}`);
     const { pages } = await printed(
       new Box()
         .h(100)
         .scrollY()
-        .child(new Text(lines.join("\n")).style("codeBlock").preWrap()),
+        // A file of code ends in a line break: its last line has nothing in it.
+        .child(new Text(`${lines.join("\n")}\n`).style("codeBlock").preWrap()),
       direct({ margin: "narrow", orientation: "landscape" }),
       "listing",
     );
-    expect(pages.join("")).toBe(lines.join(""));
+    expect(words(pages.join("")).join("")).toBe(words(lines.join("")).join(""));
+  },
+  60_000,
+);
+
+nativeTest(
+  "what comes before a new page leaves no shadow on it",
+  async () => {
+    const { pages, sizes, reds } = await printed(
+      new Box().children([
+        new Box().h(40).shadow(Color.hex("#cc0000"), 0, 20, 0),
+        new Box().child(new Text("Second")).pageBreakBefore(),
+      ]),
+      direct({}),
+      "break",
+      1,
+    );
+    expect(sizes).toHaveLength(2);
+    expect(pages[1]).toBe("Second");
+    expect(reds).toBe(0);
   },
   60_000,
 );

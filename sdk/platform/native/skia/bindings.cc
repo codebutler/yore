@@ -226,6 +226,10 @@ public:
   }
   void drawTextBlob(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
                     const SkPaintOrID &paint) override {
+    // A line with nothing in it (the last of a text that ends in a line
+    // break) has no blob.
+    if (!blob)
+      return;
     const auto &ink = std::get<SkPaint>(paint);
     SkTextBlob::Iter runs(*blob);
     SkTextBlob::Iter::ExperimentalRun run;
@@ -251,6 +255,8 @@ public:
   }
   void drawTextShadow(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
                       SkColor color, SkScalar blur) override {
+    if (!blob)
+      return;
     SkPaint paint;
     paint.setColor(color);
     paint.setAntiAlias(true);

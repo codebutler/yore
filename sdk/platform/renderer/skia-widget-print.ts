@@ -154,6 +154,9 @@ export interface PrintedPages {
   readonly unbreakable: readonly PageSpan[];
   readonly breaks: readonly number[];
   readonly links: readonly PageLink[];
+  /** Whether `id` and all in it ends before a new page that was asked for
+   *  at `top`: its shadow does not go on there. */
+  endsBefore(id: WidgetId, top: number): boolean;
 }
 
 const absolute = (href: string): string | null => (URL.canParse(href) ? new URL(href).href : null);
@@ -165,6 +168,7 @@ export function printedPages(at: PrintedLayout, id: WidgetId, width: number): Pr
   const unbreakable: PageSpan[] = [];
   const breaks: number[] = [];
   const links: PageLink[] = [];
+  const ends = new Map<WidgetId, number>();
   let right = width;
   let bottom = 0;
   const text = (node: LaidOutNode, value: string, styled: StyledParagraph["state"] | null) => {
@@ -201,6 +205,15 @@ export function printedPages(at: PrintedLayout, id: WidgetId, width: number): Pr
       });
     });
   };
+  /** Where the boxes of `child` and all in it end. */
+  const end = (child: WidgetId): number => {
+    const { rect, layout } = at.layout(child);
+    if (layout.hidden) return -Infinity;
+    let last = rect.bottom;
+    for (const each of at.scene.get(child).children) last = Math.max(last, end(each));
+    ends.set(child, last);
+    return last;
+  };
   const visit = (child: WidgetId, clip: Rect | null) => {
     const { kind, state, children } = at.scene.get(child);
     const node = at.layout(child);
@@ -226,5 +239,15 @@ export function printedPages(at: PrintedLayout, id: WidgetId, width: number): Pr
     for (const each of children) visit(each, clipped ? rect : clip);
   };
   visit(id, null);
-  return { width: right, height: bottom, unbreakable, breaks, links };
+  if (breaks.length) end(id);
+  return {
+    width: right,
+    height: bottom,
+    unbreakable,
+    breaks,
+    links,
+    // Pages are cut at half pixels.
+    endsBefore: (child, top) =>
+      breaks.some((at) => Math.abs(at - top) <= 0.5) && (ends.get(child) ?? Infinity) <= top + 0.5,
+  };
 }

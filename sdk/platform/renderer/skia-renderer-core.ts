@@ -11252,7 +11252,7 @@ export class SkiaWidgetRenderer
                 width: pages.width,
                 height: bottom - top,
               },
-              extent: (at) => extents.map.get(at),
+              extent: (at) => (pages.endsBefore(at, top) ? undefined : extents.map.get(at)),
             });
           },
         },

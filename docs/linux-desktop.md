@@ -1223,7 +1223,8 @@ the app `process.ts` and `sdk/lib/internal/engine-view.ts`:
 - Game controllers are read by the app (`sdk/platform/gamepads.ts`), for every app.
 
 A saved state is the console's own: one that the browser's build made of a NES
-game is not read here, as the core is another (its battery saves are).
+game is not read here, as the core is another (its battery saves are). What a
+Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
 ## Build
 

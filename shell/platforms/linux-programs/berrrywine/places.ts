@@ -28,6 +28,7 @@ import {
   guestPrefix,
   guestUnit,
   runningGuests,
+  sessionEnvironment,
   startGuest,
   stopGuest,
   watchGuest,
@@ -52,7 +53,6 @@ import {
   PREFIX,
   request,
   runBeside,
-  sessionEnvironment,
   tail,
   USER,
   WineBase,
@@ -203,8 +203,7 @@ export async function openPlaces(options: PlacesOptions) {
   const ran = (place: Place) => inside(place, "ran");
 
   const find = (id: string) => places.get().find((place) => place.id === id);
-  const isRunning = (place: Pick<Place, "id">) =>
-    runningGuests(guestPrefix(placeEntry(place.id)));
+  const isRunning = (place: Pick<Place, "id">) => runningGuests(guestPrefix(placeEntry(place.id)));
 
   async function save(place: Place): Promise<Place> {
     const { id, at, ...record } = place;
@@ -388,10 +387,14 @@ export async function openPlaces(options: PlacesOptions) {
     const sockets = join(runtime, "yore", APP);
     mkdirSync(sockets, { recursive: true, mode: 0o700 });
     const socket = join(sockets, name);
-    const wayland = openApartSocket(isAbsolute(display) ? display : join(runtime, display), socket, {
-      app: entry,
-      instance: name,
-    });
+    const wayland = openApartSocket(
+      isAbsolute(display) ? display : join(runtime, display),
+      socket,
+      {
+        app: entry,
+        instance: name,
+      },
+    );
     const sandbox = openSandbox(
       {
         folder: FOLDER,
@@ -442,11 +445,7 @@ export async function openPlaces(options: PlacesOptions) {
         // For nothing but to lay the changes over the base.
         ...["bwrap", "--dev-bind", "/", "/", "--overlay-src", join(folder, place.base)],
         ...["--overlay", inside(place, "changes"), inside(place, "work"), drive, "--"],
-        ...agentCommand(
-          inside(place, "more"),
-          place.registry ? REGISTRY_FILE : "",
-          command,
-        ),
+        ...agentCommand(inside(place, "more"), place.registry ? REGISTRY_FILE : "", command),
       ],
       files: [],
       environment,

@@ -16,6 +16,10 @@
 // and the read. One that has no folder to itself gets a copy in one, and so
 // does one with the user's files that lies on the Mac disk or on a neighbor's,
 // where others write. Its System Folder is its own too (`profile`).
+//
+// Where the engine is a program of the computer's (`native`), it reads the
+// folder itself, and nothing is taken into memory: `unchanged` says, just
+// before the start, whether what is there is still what was asked about.
 
 import {
   carryAnswer,
@@ -33,6 +37,7 @@ import {
   type DriveFiles,
   type EmulatedAccess,
 } from "../../sdk/system/emulated.ts";
+import { folder as namedFolder } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { isMacCode, isMacLibrary, readMacFile, type MacFile } from "./mac-code.ts";
 
@@ -51,6 +56,10 @@ export interface MacStart {
   /** The name of what it keeps for itself (System Folder, preferences), by its
    *  content: no Mac with other content or access uses it. Null: the Browser's. */
   readonly profile: string | null;
+  /** The program's folder, and whether all code in it is still what was asked
+   *  about. Null: the Browser. */
+  readonly folder: string | null;
+  unchanged(): Promise<boolean>;
   /** The Mac is off and all it wrote is stored. A program that changed its own
    *  file keeps its answer, if nobody else changed it. */
   ended(): Promise<void>;
@@ -81,9 +90,17 @@ interface Known {
   readonly digest: string;
   /** Whether it came with Yore. Then the digest is of it alone. */
   readonly ours: boolean;
+  /** The digest of the code beside it. */
+  readonly rest: string;
   /** The files it is made of, and those of all code: it, and what is beside it. */
   readonly main: readonly string[];
   readonly code: readonly string[];
+}
+
+/** A program's folder: as it was when it was taken, or as it is. */
+interface ProgramFolder {
+  readonly path: string;
+  over<F extends DriveFiles>(disk: F): F;
 }
 
 /** What a Mac's folder is called on its disk. */
@@ -124,6 +141,7 @@ export function createMacGate(
   files: Files,
   places: MacPlaces,
   bundled: () => Promise<readonly (readonly ContentPart[])[]>,
+  { native = false } = {},
 ): MacGate {
   let ours: Promise<ReadonlySet<string>> | null = null;
   const bundledDigests = (): Promise<ReadonlySet<string>> =>
@@ -135,14 +153,27 @@ export function createMacGate(
         return new Set<string>();
       }));
 
-  const take = (program: string, deep = true) =>
-    TakenFolder.take(programView(files, folderOf(program)), folderOf(program), { deep, program });
+  const take = async (program: string, deep = true): Promise<ProgramFolder> => {
+    const path = folderOf(program);
+    if (native) return { path, over: (disk) => disk };
+    return TakenFolder.take(programView(files, path), path, { deep, program });
+  };
   const copies = () => `${places.data()}/Programs`;
   /** The folder a program has to itself, or null. */
   const ownOf = (path: string): string | null =>
     [copies(), `${places.data()}/Kept`].includes(folderOf(folderOf(path)))
       ? folderOf(path)
       : ownFolder(path, places.disk());
+
+  /** Whether neighbors or other computers write to the folder it is in. */
+  const others = (path: string) =>
+    (["shared", "sync"] as const).some((name) => {
+      try {
+        return within(path, namedFolder(name));
+      } catch {
+        return false; // not every platform has them
+      }
+    });
 
   /** The program (path "") and the code beside it: all that is in its own
    *  folder; in a shared one the libraries, since the programs there are asked
@@ -176,6 +207,7 @@ export function createMacGate(
     const isOurs = (await bundledDigests()).has(content);
     return {
       digest: isOurs ? content : await codeDigest(code),
+      rest: native ? await codeDigest(code.slice(1)) : "",
       ours: isOurs,
       main: main.paths,
       code: [...new Set(code.flatMap(({ paths }) => paths))],
@@ -192,7 +224,9 @@ export function createMacGate(
         await files.copy(`${own}/${name}`, `${folder}/${name}`);
     for (const file of it.ours ? it.main : it.code) {
       const to = folder + file.slice(folderOf(path).length);
-      if (!(await files.stat(to).catch(() => null))) await files.copy(file, to);
+      if (await files.stat(to).catch(() => null)) continue;
+      await files.mkdir(folderOf(to)).catch(() => {});
+      await files.copy(file, to);
     }
   }
 
@@ -200,7 +234,7 @@ export function createMacGate(
     access: EmulatedAccess,
     path: string,
     it: Known,
-    folder: TakenFolder,
+    folder: ProgramFolder,
     /** The digest of the file it was copied from, or its own. */
     original: string,
     /** Whether this is a copy, and the user's answer about another file. */
@@ -223,6 +257,8 @@ export function createMacGate(
         return inHome ? [home] : [home, program];
       },
       profile: profileOf(access, it.digest),
+      folder: folder.path,
+      unchanged: async () => (await known(files, path, true))?.digest === it.digest,
       async ended() {
         if (copy && access === "own") return; // asked about by the original
         // What was taken with what it wrote, and what is there.
@@ -232,6 +268,9 @@ export function createMacGate(
           return;
         const before = it.ours ? null : it.digest;
         keepProfile(access, it.digest, mine.digest);
+        // Nobody can say who wrote what is there now. It was the program, unless
+        // there is other code than its own, or others write there too.
+        if (native && access === "files" && (mine.rest !== it.rest || others(path))) return;
         await carryAnswer(access, before, mine.digest, nameOf(path), !copy || before !== original);
       },
     };
@@ -288,6 +327,8 @@ export function createMacGate(
         { prefix: MAC_ROOT, rootDir: places.disk(), files: programView(all, places.disk()) },
       ],
       profile: null,
+      folder: null,
+      unchanged: () => Promise.resolve(true),
       ended: () => Promise.resolve(),
     }),
   };

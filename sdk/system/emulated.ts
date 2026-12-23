@@ -136,7 +136,7 @@ const folded = (path: string) =>
 
 /** The Library: where the apps keep what is theirs, the emulated programs' own
  *  folders and profiles included. */
-const libraries = () => [
+export const libraryFolders = (): string[] => [
   `${folder("home")}/Library`,
   parentOf(appDataFolder("programs")),
   ...yoreFolders(),
@@ -144,7 +144,7 @@ const libraries = () => [
 
 /** Whether a path is the Library or in it. */
 export function inLibrary(path: string): boolean {
-  return libraries().some((library) => within(folded(path), folded(library)));
+  return libraryFolders().some((library) => within(folded(path), folded(library)));
 }
 
 /**
@@ -170,7 +170,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
     if (!spelledOut(path) || !within(path, dir) || (!kept && inLibrary(path))) return false;
     try {
       const [at, top, ...hidden] = await Promise.all(
-        [path, dir, ...(kept ? [] : libraries())].map((it) => leads(it).then(folded)),
+        [path, dir, ...(kept ? [] : libraryFolders())].map((it) => leads(it).then(folded)),
       );
       return within(at ?? "", top ?? "") && !hidden.some((library) => within(at ?? "", library));
     } catch {
@@ -179,7 +179,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   };
   const above = (path: string) => dir.startsWith(path === "/" ? path : `${path}/`);
   const holdsLibrary = (path: string) =>
-    libraries().some((library) => within(folded(library), folded(path)));
+    libraryFolders().some((library) => within(folded(library), folded(path)));
   const only =
     <A extends unknown[], R>(does: (path: string, ...rest: A) => Promise<R>) =>
     async (path: string, ...rest: A): Promise<R> => {

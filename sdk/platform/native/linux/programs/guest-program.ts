@@ -44,6 +44,19 @@ export const guestPrefix = (id: string) => scopeName(id, "").slice(0, -".scope".
 /** A name for the scope the program `id` is about to be started in. */
 export const guestUnit = (id: string) => scopeName(id, randomBytes(4).toString("hex"));
 
+/** What `systemd-run` itself needs to reach the user's services. */
+export function sessionEnvironment(): Record<string, string> {
+  const of = (name: string) => {
+    const value = process.env[name];
+    return value === undefined ? {} : { [name]: value };
+  };
+  return {
+    PATH: "/usr/local/bin:/usr/bin",
+    ...of("XDG_RUNTIME_DIR"),
+    ...of("DBUS_SESSION_BUS_ADDRESS"),
+  };
+}
+
 /** Resolves once it runs; rejects when it cannot be started. */
 export async function startGuest(guest: GuestStart): Promise<Guest> {
   const { unit, description, command, folder, environment, files = [] } = guest;

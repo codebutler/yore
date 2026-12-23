@@ -34,16 +34,19 @@ export async function unpack(file: string, parent: string): Promise<string> {
       { cause: error },
     );
   }
-  // One that holds a single folder is that folder.
-  const [only, ...rest] = await readdir(folder, { withFileTypes: true });
-  if (only?.isDirectory() && !rest.length) {
-    const inner = join(folder, only.name);
-    const aside = `${folder}.unpacked`;
-    await rename(inner, aside);
-    await rm(folder, { recursive: true });
-    await rename(aside, folder);
-  }
+  await singleFolder(folder);
   return folder;
+}
+
+/** Makes a folder that holds a single folder be that folder. */
+export async function singleFolder(folder: string): Promise<void> {
+  const [only, ...rest] = await readdir(folder, { withFileTypes: true });
+  if (!only?.isDirectory() || rest.length) return;
+  const inner = join(folder, only.name);
+  const aside = `${folder}.unpacked`;
+  await rename(inner, aside);
+  await rm(folder, { recursive: true });
+  await rename(aside, folder);
 }
 
 /** Whether `folder` is there. */

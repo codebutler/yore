@@ -70,6 +70,19 @@ test("on Linux too a Windows program is started with what the gate says", () => 
   );
 });
 
+test("on Linux too a Mac program is started with what the gate says", () => {
+  const linux = "shell/platforms/linux-programs/executor";
+  expect(found(/(?<!function )\b(createMacGate|macCommand)\(/g)).toEqual([
+    "apps/executor/index.ts: createMacGate",
+    `${linux}/index.ts: createMacGate`,
+    `${linux}/index.ts: macCommand`,
+  ]);
+  expect(found(/\bgate\.(\w+)\(/g).filter((it) => it.startsWith(linux))).toEqual([
+    `${linux}/index.ts: browser`,
+    `${linux}/index.ts: mayStart`,
+  ]);
+});
+
 test("only the gates give a program the user’s files", () => {
   // access: "files", access = "files", or started("files", …
   expect(

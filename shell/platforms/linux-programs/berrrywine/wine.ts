@@ -15,6 +15,7 @@ import {
   guestPrefix,
   guestUnit,
   runningGuests,
+  sessionEnvironment,
   startGuest,
   watchGuest,
 } from "../../../../sdk/platform/native/linux/programs/guest-program.ts";
@@ -212,19 +213,6 @@ export async function runBeside(
   } finally {
     sandbox.close();
   }
-}
-
-/** What `systemd-run` itself needs to reach the user's services. */
-export function sessionEnvironment(): Record<string, string> {
-  const of = (name: string) => {
-    const value = process.env[name];
-    return value === undefined ? {} : { [name]: value };
-  };
-  return {
-    PATH: "/usr/local/bin:/usr/bin",
-    ...of("XDG_RUNTIME_DIR"),
-    ...of("DBUS_SESSION_BUS_ADDRESS"),
-  };
 }
 
 /** The end of a log. */

@@ -18,11 +18,14 @@ export interface OptionalPackage {
 export const OPTIONAL_PACKAGES = {
   bubblewrap: { label: "Bubblewrap", files: ["/usr/bin/bwrap"] },
   dosbox: { label: "DOSBox", files: ["/usr/bin/dosbox"] },
+  // Unpacks what old Macs packed.
+  unarchiver: { label: "The Unarchiver", files: ["/usr/bin/unar"] },
   scummvm: { label: "ScummVM", files: ["/usr/bin/scummvm"] },
   // Intel and AMD have it in their distribution's repositories, ARM in Yore's.
   wine: { label: "Wine", files: ["/usr/bin/wine"] },
   "wine-gecko": { label: "Wine’s web pages", files: ["/usr/share/wine/gecko"] },
   "wine-mono": { label: "Wine’s .NET", files: ["/usr/share/wine/mono"] },
+  "yore-executor": { label: "Executor", files: ["/usr/lib/yore/executor/executor"] },
   "yore-wine": { label: "Wine", files: ["/usr/bin/wine"] },
   "yore-wine-fex": {
     label: "Wine’s Intel translator",

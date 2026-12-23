@@ -6,6 +6,7 @@ import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as berrrywine } from "./berrrywine/manifest.ts";
 import { manifest as chooser } from "./chooser/manifest.ts";
 import { manifest as dosbox } from "./dosbox/manifest.ts";
+import { manifest as executor } from "./executor/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";
 import { manifest as scummvm } from "./scummvm/manifest.ts";
 import { manifest as settingsDisplays } from "./settings-displays/manifest.ts";
@@ -22,6 +23,7 @@ export const LINUX_PROGRAMS: Readonly<Record<string, AppManifest>> = {
   berrrywine,
   chooser,
   dosbox,
+  executor,
   "file-picker": filePicker,
   scummvm,
   "settings-displays": settingsDisplays,

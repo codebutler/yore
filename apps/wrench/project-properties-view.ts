@@ -714,6 +714,8 @@ export function projectPropertiesBody(
     creditRows.set([...creditRows.get(), { value }]);
     syncCredits();
   };
+  // The picker only adds: it goes back to its prompt after each pick.
+  const creditPick = signal("");
   const addCredit = new Box()
     .flexRow()
     .gap(6)
@@ -725,10 +727,12 @@ export function projectPropertiesBody(
             .map(([value, credit]) => ({ value, label: credit.name }))
             .sort((a, b) => a.label.localeCompare(b.label)),
         ])
-        .value("")
+        .bindValue(creditPick)
         .w(240)
         .ariaLabel("Add a credit from the catalog")
         .onChange((value) => {
+          creditPick.set(value);
+          creditPick.set("");
           if (value && !creditRows.get().some((r) => r.value === value)) addCreditRow(value);
         }),
       new Button("Add Other").onClick(() => {

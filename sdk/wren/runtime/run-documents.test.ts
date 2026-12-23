@@ -375,6 +375,22 @@ describe("a made document app (R8)", () => {
     }
   }, 60_000);
 
+  test("launched again for a new window, it opens a new document", async () => {
+    const run = start(project("Relaunched"));
+    try {
+      await run.pump(() => run.documents().length === 1, "a document window");
+      await run.pump(() => run.handle.state() === "running", "running");
+      await settle(run, 200);
+      run.handle.newWindow();
+      await run.pump(() => run.documents().length === 2, "a second document window");
+      const paths = run.documents().map((w) => w.document?.path);
+      expect(new Set(paths).size).toBe(2);
+      expect(run.output.filter((o) => o.kind === "error")).toEqual([]);
+    } finally {
+      await finish(run);
+    }
+  }, 60_000);
+
   test("the file follows a rename: the window's title and the document's path", async () => {
     const run = start(project("Renames"));
     try {

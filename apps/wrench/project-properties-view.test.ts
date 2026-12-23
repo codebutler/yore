@@ -149,6 +149,10 @@ test("Manifest edits credits: one from the catalog, one written out, its other f
   expect(f.app().credits).toEqual([own]);
   f.pick("Add a credit from the catalog", "yjs");
   expect(f.app().credits).toEqual([own, "yjs"]);
+  // The picker is ready for the next one, the one just removed included.
+  f.press(requiredFixtureValue(f.all("Remove this credit")[1], "the second credit's button"));
+  f.pick("Add a credit from the catalog", "yjs");
+  expect(f.app().credits).toEqual([own, "yjs"]);
   f.close();
 });
 

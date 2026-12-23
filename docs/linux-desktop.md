@@ -42,14 +42,15 @@ with no GPU. The Bun that compiled the program is the only one that can run it.
 
 ## What is real
 
-There is no Yore filesystem here. `/Home` is the user's home folder, the
-Trash is the desktop Trash, `~/Site` and `~/Sync` are folders. Settings that
-every program reads are in `~/.config/yore`. The Terminal is the user's own
-shell on a PTY. Sound, screens, network, Bluetooth, power, drives and printing
-go to the system's own services over D-Bus, spoken by our own TypeScript
-(`sdk/platform/native/linux/dbus/`). An app whose work a Linux machine cannot do
-yet is left out of the package with its reason (`NOT_ON_LINUX`,
-`scripts/native/linux/build-apps.ts`), never shipped to pretend.
+There is no Yore filesystem here. `/Home` is the user's home folder, the Trash
+is the desktop Trash, `~/Site` and `~/Sync` are folders. Settings that every
+program reads are in `~/.config/yore`. The Terminal is the user's own shell on a
+PTY. Network, power, drives and brightness go to the system's own services over
+D-Bus, spoken by our own TypeScript (`sdk/platform/native/linux/dbus/`). Sound
+goes to PipeWire, a page to print to CUPS (`lp`). An app whose work a Linux
+machine cannot do yet is left out of the package with its reason
+(`NOT_ON_LINUX`, `scripts/native/linux/build-apps.ts`), never shipped to
+pretend.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -222,8 +223,45 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 ## Not there yet
 
-- Video in Yore's own player (there is no decoder bound; it says so), a movie's
-  thumbnail, the apps in `NOT_ON_LINUX`, and a screen reader's view of Yore's
-  windows (AT-SPI).
-- Windows of guest programs (Wine, Executor) are placed by the desktop, not
-  relative to one another.
+**Apps**
+- The apps in `NOT_ON_LINUX`. Web pages, in Surf and in the previews of Spin,
+  Text, Beacon and Quick Look. Video in Yore's own player (there is no decoder
+  bound; it says so), and a movie's thumbnail.
+- Mac programs in Executor: what makes a file one is in its resource fork, and a
+  real file keeps none (`readFork` in `real-file-system.ts`).
+- Windows of guest programs (Wine, Executor, Champagne) are placed by the
+  desktop, not relative to one another. Where a program draws its own frame, as
+  Wine's do unless told otherwise, it takes the pointer to be where it is on the
+  desktop, and a click lands beside the pointer.
+- Machines: downloading a disk image, and locking the mouse into a guest.
+- Music in Groove, Tetris and a script's `Audio.synth()`. Game controllers.
+- A sheet as PDF, and a document of a Wrench app. Pictures placed in Burst and
+  Slide at their own size. A new picture in Chirp. In Mail, answering an
+  invitation and seeing directions.
+
+**Desktop and files**
+- New documents from the right-click menu. Apps' own right-click actions
+  (Extract, Subscribe). Choosing which program always opens a type of file.
+- Older versions of a file: Version History, Revert to, the Saved half of the
+  History panel.
+- Shut Down, Restart and Sleep. Screens that turn off when nobody is there.
+- Talking Alerts. Profile Transfer. Factory Reset is offered, then refused.
+
+**YoreNet**
+- Sharing this desktop, `~/Site` or a shell with neighbors: only files are.
+- YoreNet, Sharing and Sync in the tray, with their notices. AppleTalk and SMB.
+- Settings for the virtual network emulators use. Contact cards that follow a
+  neighbor.
+
+**The computer**
+- Bluetooth. VPNs, company Wi-Fi, hidden networks and fixed addresses. The
+  choice of speaker and microphone. The choice of printer, copies and
+  orientation.
+- Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
+  pens and touchpad swipes for other programs. The pointer locked by another
+  program's game.
+- Rotating or mirroring a monitor, the main one, variable refresh, night light,
+  colour profiles, HDR.
+- Past notifications, clipboard history. Users, date, language, updates.
+- A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
+  contrast. Global shortcuts and remote control for other programs.

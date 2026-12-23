@@ -258,6 +258,17 @@ export function createRemoteInput(options: {
     yield event(KEY_DOWN, { ...slots, 8: modifiers, 9: again ? 1 : 0 });
   }
 
+  function* made(next: Sample): Generator<RemoteEvent, void, undefined> {
+    if (next.type === "pointer") yield* pointed(next.sample);
+    else if (next.type === "wheel") yield* turned(next.sample);
+    else if (next.type === "key") yield* keyed(next.sample);
+    else if (next.event.values[0] === TEXT) {
+      const { text } = next.event;
+      yield event(TEXT, { [COMPOSED]: text === typed ? 0 : 1 }, text);
+      typed = "";
+    } else yield next.event;
+  }
+
   function* everythingUp(): Generator<RemoteEvent, void, undefined> {
     lettingGo = false;
     for (const evdev of Array.from(keys.keys()).reverse()) yield* released(evdev);
@@ -323,15 +334,13 @@ export function createRemoteInput(options: {
         if (gate.visiting() !== "yes") queue = [];
         const next = queue.shift();
         if (!next) return;
-        if (next.type === "pointer") yield* pointed(next.sample);
-        else if (next.type === "wheel") yield* turned(next.sample);
-        else if (next.type === "key") yield* keyed(next.sample);
-        else if (next.event.values[0] === TEXT) {
-          const { text } = next.event;
-          yield event(TEXT, { [COMPOSED]: text === typed ? 0 : 1 }, text);
-          typed = "";
+        try {
+          yield* made(next);
+        } catch (error) {
+          // It ends their visit, never the desktop.
+          console.error("[linux-desktop] what a visitor did:", error);
+          end();
         }
-        else yield next.event;
       }
     },
     dispose() {

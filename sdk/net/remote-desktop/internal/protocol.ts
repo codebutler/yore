@@ -234,6 +234,9 @@ function mods(
 }
 
 /** Parse untrusted control traffic before it reaches a renderer or router. */
+/** Control characters but a tab and a line's end. */
+const CONTROL = /[^\P{Cc}\t\n]/gu;
+
 export function parseRemoteInput(value: unknown, sid: string): RemoteInput | null {
   if (
     !record(value) ||
@@ -255,17 +258,16 @@ export function parseRemoteInput(value: unknown, sid: string): RemoteInput | nul
     lease: value.lease as number,
   };
   if (value.type === "text") {
-    if (
-      typeof sample.text !== "string" ||
-      !sample.text ||
-      new TextEncoder().encode(sample.text).length > 4096
-    )
+    if (typeof sample.text !== "string" || new TextEncoder().encode(sample.text).length > 4096)
       return null;
-    return { ...envelope, type: "text", sample: { text: sample.text } };
+    // What no text has: a NUL alone would end a string of the system's.
+    const text = sample.text.replace(CONTROL, "");
+    return text ? { ...envelope, type: "text", sample: { text } } : null;
   }
   if (value.type === "preedit") {
     if (
       typeof sample.text !== "string" ||
+      sample.text.search(CONTROL) >= 0 ||
       new TextEncoder().encode(sample.text).length > 4096 ||
       !Number.isSafeInteger(sample.start) ||
       !Number.isSafeInteger(sample.length) ||

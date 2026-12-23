@@ -2,6 +2,8 @@
 // Primary: same-origin SW `/media-proxy?url=…`. Secondary: blob: when a
 // CORS fetch already succeeds.
 
+import { createReadUrl } from "../../../platform/read-url.ts";
+
 const MAX_PROXY_BYTES = 12 * 1024 * 1024; // keep in sync with sw.js
 
 /** Build the SW media-proxy URL for an https remote. Relative to page base. */
@@ -36,7 +38,7 @@ export async function resolveMediaDisplayUrl(remoteUrl: string): Promise<string>
       if (len && len > MAX_PROXY_BYTES) throw new Error("too large");
       const blob = await res.blob();
       if (blob.size > MAX_PROXY_BYTES) throw new Error("too large");
-      return URL.createObjectURL(blob);
+      return (await createReadUrl(blob)).url;
     }
   } catch {
     /* fall through to proxy */

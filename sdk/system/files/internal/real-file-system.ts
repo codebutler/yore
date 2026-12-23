@@ -31,6 +31,7 @@ import {
   type RealFileOperations,
   type RealStat,
 } from "../../../platform/real-files.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FolderName, MkdirOptions, WriteOptions } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -1480,7 +1481,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held !== undefined) return held;
-      const url = URL.createObjectURL(await readBlob(path));
+      const { url } = await createReadUrl(await readBlob(path));
       urls.set(id, url);
       return url;
     },

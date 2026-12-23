@@ -209,6 +209,17 @@ test("the native composition reads site records and retains a URL until overwrit
     const second = await vfs.readURL(path);
     expect(second).not.toBe(first);
     expect(await (await fetch(second)).text()).toBe("second");
+    // A page's address is not one of the desktop's origin, typed or not.
+    for (const type of ["text/html", ""]) {
+      await vfs.write("/Home/Documents/page.html", {
+        type: "file",
+        blob: new Blob(["<p>page</p>"], { type }),
+      });
+      const page = await vfs.readURL("/Home/Documents/page.html");
+      expect(page).toStartWith("data:text/html;base64,");
+      expect(await (await fetch(page)).text()).toBe("<p>page</p>");
+      await vfs.remove("/Home/Documents/page.html");
+    }
     await vfs.dispose();
     await rejects(fetch(second));
   } finally {

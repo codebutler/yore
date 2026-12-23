@@ -34,7 +34,9 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 
 import { YoreError } from "../../../std/errors.ts";
 import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import { type FileEntry } from "./entries.ts";
+import { mimeForName } from "./mime.ts";
 import {
   createWriter,
   type LiveWriterRegistry,
@@ -1171,7 +1173,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         scheduleRevoke(id);
         return completed.lease.url;
       }
-      return cacheReadUrl(id, blob);
+      return cacheReadUrl(id, path, blob);
     }
     // Inline data URLs (Paint) are themselves a valid src — return as-is.
     if (typeof rec.body === "string" && rec.body.startsWith("data:")) return rec.body;
@@ -1187,11 +1189,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       : rec.blob instanceof Blob
         ? rec.blob
         : bodyToBlob(rec);
-    return cacheReadUrl(id, blob);
+    return cacheReadUrl(id, path, blob);
   }
 
-  function cacheReadUrl(id: string, blob: Blob): string {
-    const lease = fileContent().createReadUrl(blob);
+  async function cacheReadUrl(id: string, path: string, read: Blob): Promise<string> {
+    // A file kept without a type is what its name says.
+    const blob = read.type ? read : read.slice(0, read.size, mimeForName(basename(path)));
+    const made = createReadUrl(blob, (content) => fileContent().createReadUrl(content));
+    // No wait for an object URL: a read that finished meanwhile would make a
+    // second one. A page's data: URL holds nothing to release.
+    const lease = made instanceof Promise ? await made : made;
     liveUrls.set(id, { lease, timer: null });
     scheduleRevoke(id);
     return lease.url;

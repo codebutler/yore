@@ -14,6 +14,7 @@
 // underneath. (The VFS can write a writable backend's paths; no backend
 // mounted on real files is writable yet, so none is dispatched to.)
 import { YoreError } from "../../../std/errors.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FileEntry } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { withVfsIcon } from "./icons.ts";
@@ -198,7 +199,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held) return held.url;
-      const url = URL.createObjectURL(await readBlob(path));
+      const { url } = await createReadUrl(await readBlob(path));
       urls.set(id, { url, mount: m });
       return url;
     },

@@ -8,6 +8,7 @@ export interface LoginUser {
   readonly name: string;
   /** What they are called; the name where they said nothing. */
   readonly label: string;
+  readonly uid: number;
 }
 
 const NO_LOGIN = /\/(nologin|false|true|sync|halt|shutdown)$/;
@@ -32,7 +33,7 @@ export function parseUsers(
     if (!name || !uid || !(number >= least && number <= most) || NO_LOGIN.test(shell)) continue;
     const capital = name.charAt(0).toUpperCase() + name.slice(1);
     const label = gecos.split(",")[0]?.replaceAll("&", () => capital);
-    found.set(name, { name, label: label?.trim() || name });
+    found.set(name, { name, label: label?.trim() || name, uid: number });
   }
   return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
 }

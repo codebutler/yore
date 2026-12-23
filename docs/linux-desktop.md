@@ -372,23 +372,33 @@ as media keys only.
 
 A keyboard, mouse, gamepad or tablet picked in the Chooser is a yes, and so is
 the answer to its question about headphones that can type. The yes is an address
-in the user's file in `/var/lib/yore-keyboards`. A desktop goes by its user's
-own file and root's (`0`), the login screen by everybody's. While the folder is
-empty nobody was ever asked, and everything is heard, as before; the first
-desktop that finds it so lists the paired devices that are shown as something to
-type or point with. A file or a folder that cannot be read is another matter:
-what was last read from it holds, and with nothing read nobody is on the list.
+in `~/.config/yore/bluetooth-keyboards`. A desktop goes by that list and the
+administrator's, `/etc/yore/bluetooth-keyboards`. The login screen can read
+nobody's home: each user's list has a copy in `/var/lib/yore-keyboards`, and it
+opens those of the users it offers (64 at most, 16 KB each). Where it cannot list
+the users, as with a company's directory, it asks about every keyboard.
 
-Nobody is locked out by it. The login screen, the lock and the desktop show a
-six-digit number for a keyboard that is not listed, and it is let in once the
-number is typed on it: whoever types it can read the screen. The number is
-another after each wrong one, and after ten the keyboard is not listened to
-until the login screen or the desktop starts again. Digits are no sign that
-somebody is there until the whole number is right: they neither keep the screen
-from locking nor light it, which the power key or another key does. At the login and the lock
-it is let in only until the user is inside, where the desktop asks again and
-remembers the answer. A mouse is let in on the desktop only. The login in text
-and other desktops hear every device.
+A user with no list was never asked, and everything is heard, as before; the
+first desktop that finds none lists the paired devices that are shown as
+something to type or point with. A list that is there and cannot be read is
+another matter: what was last read from it holds, and with nothing read nobody
+is on it.
+
+Nobody is locked out by it. The login screen, the lock and the desktop show each
+keyboard that is not listed with a number of its own, the newest three, and it is
+let in once that number is typed on it: whoever types it can read the screen. The
+number is another after each wrong one, and after ten the keyboard gets one try
+every five minutes. Digits are no sign that somebody is there until the whole
+number is right: they neither keep the screen from locking nor light it, which
+the power key or another key does. At the login and the lock a keyboard is let in
+only until the user is inside, where the desktop asks again and remembers a yes;
+a no it remembers until it ends. A mouse is let in on the desktop only. The login
+in text and other desktops hear every device.
+
+The address is the kernel's word, and for two makes of game controller (its
+drivers `hid-playstation` and `hid-nintendo`) the kernel takes it from the device
+itself. A paired device that poses as one, and knows a listed address, is heard:
+as the buttons and the touchpad such a controller has, not as letters.
 
 ## Build
 

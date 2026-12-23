@@ -19,14 +19,14 @@ import {
   connectDBus,
   systemBusAddress,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
+import { openLoginKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
 import type { LinuxDisplay } from "../../../sdk/platform/native/linux/display.ts";
 import { cancelGreetd, connectGreetd } from "../../../sdk/platform/native/linux/greetd.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
-import { signal } from "../../../sdk/std/signal.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import { installDesktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { createDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
 import { listDesktops } from "../../../shell/platforms/linux-greeter/desktops.ts";
@@ -81,13 +81,16 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
   // Before the display is taken: with none there is nothing to show.
   const greetd = await connectGreetd(socket);
   const result: { how: GreeterEnd } = { how: "fault" };
+  /** Who can log in: whose keyboards are let in. Until it is known none is,
+   *  and none is asked about. */
+  const uids = signal<readonly number[] | null>(null);
   /** Before the devices are first heard. Whoever is let in here is so for this
    *  screen only: nobody is known to be the user yet. */
   const strangers =
     options.display &&
     createStrangers({
       letIn: options.display.letIn.bind(options.display),
-      list: openKeyboardList({ everybodys: true }),
+      list: openLoginKeyboardList({ users: () => uids.get() }),
       lasting: () => false,
     });
   strangers?.start();
@@ -232,14 +235,25 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
           windows,
           signal: ended.signal,
           async start() {
-            stops.push(openLoginView(surface.environment, greeter, strangers?.typing));
+            stops.push(
+              openLoginView(
+                surface.environment,
+                greeter,
+                computed(() => (uids.get() && strangers ? strangers.typing.get() : [])),
+              ),
+            );
             add(
               "users",
               listUsers().then(
-                (users) => ({ users }),
+                (users) => {
+                  uids.set(users.map((each) => each.uid));
+                  strangers?.start();
+                  return { users };
+                },
                 (error: unknown) => {
                   // One can still type a name.
                   choices.set({ ...choices.get(), users: [] });
+                  uids.set([]);
                   throw error;
                 },
               ),

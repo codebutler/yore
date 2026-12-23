@@ -41,8 +41,8 @@ const chooser = (label: string) => new Select().ariaLabel(label).grow().minW(0);
 export function openLoginView(
   environment: UiEnvironment,
   greeter: Greeter,
-  /** A keyboard that is not let in yet. */
-  stranger: ReadSignal<Stranger | null> = signal(null),
+  /** Keyboards that are not let in yet. */
+  strangers: ReadSignal<readonly Stranger[]> = signal([]),
 ): () => void {
   return root((dispose) => {
     const { login, choices, keyboard, capsLock } = greeter;
@@ -185,7 +185,7 @@ export function openLoginView(
           answer,
         ),
         logOnNote(note),
-        strangerRow(stranger),
+        strangerRow(strangers),
         logOnRow("Desktop:", desktops),
         logOnRow("Keyboard:", keyboards).bindVisible(computed(() => layouts.get().length > 0)),
       ],

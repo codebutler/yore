@@ -33,19 +33,24 @@ const said = (at: Widget): string =>
     .filter(Boolean)
     .join("\n");
 
-test("the login shows whose keyboard it is, its number and how far it is typed", () => {
-  const stranger = signal<Stranger | null>(null);
-  const row = strangerRow(stranger);
+const PAD: Stranger = { ...KEYS, address: "AA:00:00:00:00:01", name: "Pad", code: "100007" };
+
+test("the login shows a line for each keyboard, its number and how far it is typed", () => {
+  const strangers = signal<readonly Stranger[]>([]);
+  const row = strangerRow(strangers);
   expect(said(row)).toBe("");
-  stranger.set(KEYS);
-  expect(said(row)).toContain("“Field Keys” is a new Bluetooth keyboard");
-  expect(said(row)).toContain("482913");
-  stranger.set({ ...KEYS, typed: 2 });
-  expect(said(row)).toContain("••");
-  stranger.set({ ...KEYS, code: "000001", wrong: true });
-  expect(said(row)).toContain("That was another number.");
-  stranger.set({ ...KEYS, code: null, wrong: true });
-  expect(said(row)).toContain("Use another keyboard.");
+  strangers.set([KEYS]);
+  expect(said(row)).toContain("A new Bluetooth keyboard is not used yet.");
+  expect(said(row)).toContain("Field Keys\n482913");
+  strangers.set([PAD, { ...KEYS, typed: 2 }]);
+  expect(said(row)).toContain("Pad\n100007\nField Keys\n482913\n••");
+  expect(said(row)).not.toContain("more");
+  strangers.set([PAD, { ...KEYS, code: "000001", wrong: true }]);
+  expect(said(row)).toContain("Field Keys\n000001\nWrong.");
+  strangers.set([{ ...PAD, code: null, wrong: true }, KEYS]);
+  expect(said(row)).toContain("Pad\nToo many wrong. Wait five minutes\nField Keys\n482913");
+  strangers.set([...Array.from({ length: 4 }, () => PAD), KEYS]);
+  expect(said(row)).toContain("and 2 more");
   row.dispose();
 });
 
@@ -79,20 +84,20 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
       },
     }),
   );
-  const asked = signal<Stranger | null>(null);
+  const asked = signal<readonly Stranger[]>([]);
   const answers: string[] = [];
   const strangers: Strangers = {
     asked,
-    typing: computed(() => asked.get()),
+    typing: computed(() => asked.get().filter((each) => each.isKeyboard)),
     start() {},
     take: () => false,
     use(address) {
       answers.push(`use ${address}`);
-      asked.set(null);
+      asked.set(asked.get().filter((each) => each.address !== address));
     },
     leave(address) {
       answers.push(`leave ${address}`);
-      asked.set(null);
+      asked.set(asked.get().filter((each) => each.address !== address));
     },
     forgetGuests() {},
     dispose() {},
@@ -104,15 +109,15 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   };
 
   // Paired in the Chooser: on the list before anybody is asked.
-  asked.set(KEYS);
-  asked.set(null);
+  asked.set([KEYS]);
+  asked.set([]);
   expect(await shown()).toEqual([]);
 
-  asked.set(KEYS);
+  asked.set([KEYS]);
   const [first] = await shown();
   if (!first) throw new Error("Nobody was asked");
   // Typing its number does not ask again.
-  asked.set({ ...KEYS, typed: 3 });
+  asked.set([{ ...KEYS, typed: 3 }]);
   expect(await shown()).toEqual([]);
   expect(said(first)).toContain("•••");
   // The button that has the keys, for Enter and for Escape.
@@ -120,9 +125,18 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   await Bun.sleep(20);
   expect(answers).toEqual([`leave ${KEYS.address}`]);
 
-  asked.set({ ...KEYS, isKeyboard: false });
-  const [second] = await shown();
-  if (!second) throw new Error("Nobody was asked");
-  // A mouse cannot type a number.
-  expect(said(second)).not.toContain(KEYS.code ?? "");
+  // Each has a question of its own, and one does not take another's away.
+  asked.set([KEYS]);
+  const [keys] = await shown();
+  asked.set([{ ...PAD, isKeyboard: false }, KEYS]);
+  const [mouse] = await shown();
+  if (!keys || !mouse) throw new Error("Nobody was asked");
+  expect(said(keys)).toContain("482913");
+  // It covers the keyboard's question, for which there may be no other keyboard;
+  // a mouse has no number itself.
+  expect(said(mouse)).toContain("Field Keys\n482913");
+  expect(said(mouse)).not.toContain("100007");
+  asked.set([KEYS]);
+  await Bun.sleep(20);
+  expect([keys.isVisible(), mouse.isVisible()]).toEqual([true, false]);
 });

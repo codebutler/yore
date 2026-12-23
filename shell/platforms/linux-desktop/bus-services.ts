@@ -285,7 +285,8 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       if (!state) return;
       began();
       try {
-        if (keyboards.addresses() === null) keyboards.add(pairedInputs(state));
+        // Of nothing it still leaves the login screen its copy.
+        keyboards.add(keyboards.addresses() === null ? pairedInputs(state) : []);
       } catch (error) {
         console.warn("[bluetooth] the paired keyboards are not listed:", String(error));
       }

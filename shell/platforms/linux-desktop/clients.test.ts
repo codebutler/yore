@@ -369,6 +369,30 @@ function rig() {
     starts,
     shut: (on: boolean) => void (shut = on),
     tooLarge: (id: number) => void large.add(`wayland-${String(id)}`),
+    /** A press on window `id`'s own picture. */
+    pressOn(id: number) {
+      clients.press(() => {
+        pointers.get(`wayland-${String(id)}`)?.({
+          phase: "down",
+          clientX: 5,
+          clientY: 5,
+          pointerId: 1,
+          button: 0,
+          buttons: 1,
+        } as WaylandPointerSample);
+      });
+    },
+    /** A key while window `id` has the keyboard. */
+    typeInto(id: number) {
+      const sample = {
+        kind: "down",
+        key: "a",
+        modifiers: { ctrl: false, alt: false, shift: false, meta: false },
+      } as WaylandKeySample;
+      clients.key({ evdev: 30, down: true, repeat: false, time: 1 }, () => {
+        keys.get(`wayland-${String(id)}`)?.(sample);
+      });
+    },
     pressLayer() {
       clients.press(() =>
         layerPointer?.({
@@ -432,6 +456,160 @@ test("a program's next window has the keyboard when its last one had it", async 
   appear(3);
   await make();
   expect(calls).toContain("keyboard 3");
+});
+
+test("the next window of a program whose question was answered comes to the front", async () => {
+  const answered = async (
+    between: (d: ReturnType<typeof rig>) => void = () => {},
+    wait = 0,
+    byKey = false,
+  ) => {
+    const now = spyOn(performance, "now");
+    const d = rig();
+    try {
+      d.appear(1, 1);
+      await d.make();
+      // The question is its program's only window.
+      d.appear(2, 2);
+      await d.make();
+      d.windowOf(2).activate();
+      await Bun.sleep(2);
+      if (byKey) d.typeInto(2);
+      else d.pressOn(2);
+      d.say({ type: "destroyed", id: 2 });
+      // The desktop goes on with the window under it.
+      d.windowOf(1).activate();
+      await Bun.sleep(2);
+      between(d);
+      const real = performance.now();
+      if (wait) now.mockImplementation(() => real + wait);
+      d.calls.length = 0;
+      d.appear(3, 2);
+      await d.make();
+      return d.calls.includes("active wayland-3");
+    } finally {
+      now.mockRestore();
+    }
+  };
+  expect(await answered()).toBe(true);
+  expect(await answered(undefined, 0, true)).toBe(true);
+  expect(await answered(undefined, 4000)).toBe(true);
+  // Too late to be what they wait for.
+  expect(await answered(undefined, 6000)).toBe(false);
+  // They went on elsewhere: in the other program, or on the desktop.
+  expect(
+    await answered((d) => {
+      d.pressOn(1);
+    }),
+  ).toBe(false);
+  expect(
+    await answered((d) => {
+      d.clients.press(() => {});
+    }),
+  ).toBe(false);
+  expect(
+    await answered((d) => {
+      d.typeInto(1);
+    }),
+  ).toBe(false);
+  // Another program's window is not the one.
+  expect(
+    await answered((d) => {
+      d.appear(4, 4);
+      void d.make();
+    }),
+  ).toBe(true);
+});
+
+test("a window closed by its button leaves the keyboard to its program's next one", async () => {
+  const d = rig();
+  d.appear(1, 1);
+  d.appear(2, 2);
+  await d.make();
+  d.windowOf(2).activate();
+  await Bun.sleep(2);
+  // Its frame is the desktop's own: no program hears that press.
+  d.clients.press(() => {});
+  d.closing.get("wayland-2")?.();
+  d.say({ type: "destroyed", id: 2 });
+  d.windowOf(1).activate();
+  d.appear(3, 2);
+  await d.make();
+  expect(d.calls).toContain("active wayland-3");
+});
+
+test("the main window comes to the front after the picture shown while a program starts", async () => {
+  const started = async (typed: boolean) => {
+    const d = rig();
+    d.appear(1, 1);
+    await d.make();
+    d.windowOf(1).activate();
+    d.pressOn(1);
+    await Bun.sleep(2);
+    d.appear(2, 2);
+    d.say({ type: "focus-requested", id: 2 });
+    await d.make();
+    await Bun.sleep(2);
+    // It goes by itself.
+    d.say({ type: "destroyed", id: 2 });
+    d.windowOf(1).activate();
+    if (typed) d.typeInto(1);
+    d.appear(3, 2);
+    await d.make();
+    return d.calls.includes("active wayland-3");
+  };
+  expect(await started(false)).toBe(true);
+  expect(await started(true)).toBe(false);
+});
+
+test("a window a program opens by itself waits to be picked", async () => {
+  const d = rig();
+  d.appear(1, 1);
+  d.appear(2, 2);
+  await d.make();
+  // The user is in program 1; a window of program 2 comes and goes behind it.
+  d.windowOf(1).activate();
+  await Bun.sleep(2);
+  d.pressOn(1);
+  d.say({ type: "destroyed", id: 2 });
+  d.appear(3, 2);
+  await d.make();
+  expect(d.calls).not.toContain("active wayland-3");
+  // It is not kept for later either: one window is waited for, once.
+  d.windowOf(3).activate();
+  d.pressOn(3);
+  d.say({ type: "destroyed", id: 3 });
+  d.windowOf(1).activate();
+  d.appear(4, 2);
+  await d.make();
+  expect(d.calls).toContain("active wayland-4");
+  d.windowOf(1).activate();
+  d.appear(5, 2);
+  await d.make();
+  expect(d.calls).not.toContain("active wayland-5");
+});
+
+test("X11 windows wait for the next one of their own app, not of any", async () => {
+  const next = async (appId: string) => {
+    const d = rig();
+    const x11 = (id: number, app: string) => {
+      d.say({ type: "created", id, client: X11, pid: X11 }, { type: "app-id", id, appId: app });
+      d.draw(id, 100, 100);
+    };
+    d.appear(1, 1);
+    x11(2, "gimp");
+    await d.make();
+    d.windowOf(2).activate();
+    await Bun.sleep(2);
+    d.pressOn(2);
+    d.say({ type: "destroyed", id: 2 });
+    d.windowOf(1).activate();
+    x11(3, appId);
+    await d.make();
+    return d.calls.includes("active wayland-3");
+  };
+  expect(await next("gimp")).toBe(true);
+  expect(await next("xterm")).toBe(false);
 });
 
 test("an X11 window is of the program the user started, and has the keyboard if they waited", async () => {
@@ -1132,6 +1310,33 @@ test("a press a program turns into a move is the desktop's from then on", async 
     "drag wayland-1 7 20,5",
     "button 0 up",
   ]);
+});
+
+test("of two buttons that are down, a program hears that each is up", async () => {
+  const { calls, say, appear, make, pointers } = rig();
+  appear(1);
+  await make();
+  const pointer = (phase: "down" | "up" | "cancel", button: number) =>
+    pointers.get("wayland-1")?.({ phase, pointerId: 7, button, clientX: 20, clientY: 5 });
+  const said = () => calls.splice(0).filter((call) => call.startsWith("button"));
+  for (const other of [2, 3]) {
+    pointer("down", 0);
+    pointer("down", other);
+    pointer("up", other);
+    pointer("up", 0);
+    const name = `button ${String(other)}`;
+    expect(said()).toEqual(["button 0 down", `${name} down`, `${name} up`, "button 0 up"]);
+  }
+  // A move of the window takes both, and neither is told of twice.
+  pointer("down", 2);
+  pointer("down", 0);
+  say({ type: "move", id: 1 });
+  pointer("up", 0);
+  pointer("up", 2);
+  expect(said()).toEqual(["button 2 down", "button 0 down", "button 2 up", "button 0 up"]);
+  pointer("down", 0);
+  pointer("cancel", -1);
+  expect(said()).toEqual(["button 0 down", "button 0 up"]);
 });
 
 test("a program's window joins its group whenever it comes, and again when it comes back", async () => {

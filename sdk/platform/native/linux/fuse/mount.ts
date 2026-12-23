@@ -7,22 +7,8 @@ import { readdir, readlink } from "node:fs/promises";
 import { connect, type NetConnectOpts } from "node:net";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
+import { receive, socketPair } from "../open-files.ts";
 import { REQUEST_BYTES, type FuseServer } from "./wire.ts";
-
-interface LibC {
-  socketpair(domain: number, type: number, protocol: number, out: Uint8Array): number;
-  recvmsg(socket: number, message: Uint8Array, flags: number): number | bigint;
-}
-
-let libc: LibC | null = null;
-const c = (): LibC =>
-  (libc ??= (runtimeFFI.dlopen as unknown as (path: string, symbols: object) => { symbols: LibC })(
-    "libc.so.6",
-    {
-      socketpair: { args: ["i32", "i32", "i32", "ptr"], returns: "i32" },
-      recvmsg: { args: ["i32", "ptr", "i32"], returns: "i64" },
-    },
-  ).symbols);
 
 interface Reader {
   yore_fuse_read(device: number, size: number): number;
@@ -33,36 +19,9 @@ const reader = (library: string): Reader =>
     runtimeFFI.dlopen as unknown as (path: string, symbols: object) => { symbols: Reader }
   )(library, { yore_fuse_read: { args: ["i32", "u32"], returns: "i32" } }).symbols);
 
-const address = (bytes: Uint8Array): bigint =>
-  BigInt((runtimeFFI.ptr as unknown as (bytes: Uint8Array) => number)(bytes));
-
-const [AF_UNIX, SOCK_STREAM, SOCK_CLOEXEC] = [1, 1, 0o2000000];
-const [MSG_DONTWAIT, MSG_CMSG_CLOEXEC] = [0x40, 0x40000000];
-
 /** The open file waiting on `socket`; null while there is none. */
-function receiveFile(socket: number): number | null {
-  // One byte, and beside it a cmsghdr with one int (64-bit layout).
-  const byte = new Uint8Array(1);
-  const vector = new Uint8Array(16);
-  const control = new Uint8Array(24);
-  const message = new Uint8Array(56);
-  const view = new DataView(vector.buffer);
-  view.setBigUint64(0, address(byte), true);
-  view.setBigUint64(8, 1n, true);
-  const head = new DataView(message.buffer);
-  head.setBigUint64(16, address(vector), true);
-  head.setBigUint64(24, 1n, true);
-  head.setBigUint64(32, address(control), true);
-  head.setBigUint64(40, BigInt(control.length), true);
-  if (Number(c().recvmsg(socket, message, MSG_DONTWAIT | MSG_CMSG_CLOEXEC)) <= 0) return null;
-  const answer = new DataView(control.buffer);
-  const [SOL_SOCKET, SCM_RIGHTS] = [1, 1];
-  return head.getBigUint64(40, true) >= 20n &&
-    answer.getInt32(8, true) === SOL_SOCKET &&
-    answer.getInt32(12, true) === SCM_RIGHTS
-    ? answer.getInt32(16, true)
-    : null;
-}
+const receiveFile = (socket: number): number | null =>
+  receive(socket, new Uint8Array(1))?.files[0] ?? null;
 
 /** Whether a program of this user has the file at `path` open. Asked of what
  *  the kernel says they have open, so of no file. */
@@ -149,11 +108,7 @@ export async function mountFuse(
   /** `libyore-fuse.so` (reader.c). */
   library: string,
 ): Promise<FuseMount> {
-  const pair = new Uint8Array(8);
-  if (c().socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) !== 0)
-    throw new Error("no socket for fusermount3");
-  const ends = new DataView(pair.buffer);
-  const [ours, theirs] = [ends.getInt32(0, true), ends.getInt32(4, true)];
+  const [ours, theirs] = socketPair();
   const mounter = spawn(
     "fusermount3",
     [

@@ -92,6 +92,16 @@ export interface FileVersionContent {
   readonly bytes: Uint8Array;
 }
 
+/** A version that was kept of a file before it came to this computer. */
+export interface BroughtVersion {
+  readonly ts: number;
+  /** The file's name then. */
+  readonly name: string;
+  readonly reason: string;
+  readonly label: string | null;
+  readonly bytes: Uint8Array;
+}
+
 /** The history of one filesystem's files. What only tells it something
  *  returns at once and never throws: a save does not wait for its history,
  *  and is a save without one. */
@@ -136,6 +146,10 @@ export interface RealFileHistory {
     to: Pick<VersionedFile, "id" | "path" | "device">,
     stat: RealStat,
   ): Promise<void>;
+  /** Keeps `version` with the file's own, unless it is there. False when no
+   *  versions are kept of the file, or there is no space for this one beside
+   *  what was kept here: none of that goes for it. */
+  bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
@@ -234,4 +248,10 @@ export async function takeOverVersions(id: string): Promise<void> {
   if (!file || !attached) return;
   await attached.history.takeOver(file);
   attached.files.changed(id);
+}
+
+/** `RealFileHistory.bring` for the file `id`. */
+export async function bringVersion(id: string, version: BroughtVersion): Promise<boolean> {
+  const file = await fileOf(id);
+  return file && attached ? attached.history.bring(file, version) : false;
 }

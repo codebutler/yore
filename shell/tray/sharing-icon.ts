@@ -9,6 +9,7 @@
 // sessions. It reads each service's state and drives them only through their
 // own commands.
 
+import { shownName } from "../../sdk/std/shown-name.ts";
 import { Menu, foregroundColor, shareColor } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -68,20 +69,17 @@ function short(key: string): string {
   return key.length > 16 ? `${key.slice(0, 12)}…` : key;
 }
 
-// Names are chosen by the peer, so one can pose as someone else: strip
-// control and format characters (bidirectional overrides, zero-widths), and always pair the name
+// Names are chosen by the peer, so one can pose as someone else: always pair the name
 // with the identifier it cannot choose (its verified key, or the address). A peer
 // without a verified key is said to be that: its peer id is its own choice too.
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-
 function who(name: string, id: string): string {
-  const clean = name.replace(UNSAFE, "").trim().slice(0, 40);
+  const clean = shownName(name, 40);
   return clean ? `${clean} (${short(id)})` : short(id);
 }
 
 export function neighbor(client: RecentClient): string {
   if (client.key) return who(client.name, client.key);
-  return who("Unverified", client.peer.replace(UNSAFE, ""));
+  return who("Unverified", shownName(client.peer));
 }
 
 function openSettings(tab: string): void {

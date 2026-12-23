@@ -825,43 +825,26 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
   return work.finally(() => inflightApps.delete(appId));
 }
 
-/** @type {Map<string, Promise<Blob>>} */
-const inflightBlob: Map<string, Promise<Blob>> = new Map();
+const inflightFile = new Map<string, Promise<string>>();
 
 /**
- * Like {@link ensureDisc}, but for a package an app consumes DIRECTLY rather than
- * mounting as a /Discs volume: it runs the same Setup-wizard flow (fetch → verify
- * → persist in the discs folder, with the version/update check + offline
- * re-use), then returns the installed file as a **Blob**. The disc is never
- * mounted — an identity "mount" (overriding wireDeps' mountIso) hands back the
- * persisted path, which we read.
- *
- * Returns the disk-backed Blob, NOT one contiguous ArrayBuffer: a package can be
- * several GB, and `blob.arrayBuffer()` over ~2 GB throws "RangeError: Array
- * buffer allocation failed" (it exceeds the engine's max ArrayBuffer length) —
- * the same wall #396 eliminated for the mount path (#398). The caller reads
- * slice-by-slice via `Blob.slice(...).arrayBuffer()`, mirroring how the iso-fs
- * backend serves bytes lazily, so the whole file is never held in memory at once.
- *
- * Used by the Linux app for its base-system squashfs: the guest kernel mounts the
- * raw image off a virtio-blk device, so pc only needs the bytes, not a VFS mount.
- * Concurrent calls for the same pkgId share one in-flight promise.
- * @param {string} pkgId
- * @returns {Promise<Blob>}
+ * Like {@link ensureDisc}, but for a package an app reads as it is rather than
+ * mounts: the same Setup-wizard flow (fetch, verify, keep in the discs folder,
+ * check for a newer one), then the path of the image there. Read it in slices
+ * (`readBlob`): it can be several GB. Concurrent calls share one.
  */
-export function ensurePackageBlob(pkgId: string): Promise<Blob> {
-  if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
+export function ensurePackageFile(pkgId: string): Promise<string> {
+  const running = inflightFile.get(pkgId);
+  if (running) return running;
   const work = (async () => {
     const { resolvePackageEntry } = await import("./channel.ts");
-    const vfs = await import("../../files.ts");
     const { deps } = await wireDeps(await installerOwner(pkgId));
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
     const path = discPath(String(entry.isoName));
-    // Identity "mount": no /Discs volume — return the persisted path so
-    // installCore resolves; we then read the bytes for the guest's virtio-blk.
+    // Identity "mount": no /Discs volume, only the path of what was kept.
     await installCore(entry, { ...deps, mountIso: () => promiseFrom(() => path) });
-    return await vfs.readBlob(path);
+    return path;
   })();
-  inflightBlob.set(pkgId, work);
-  return work.finally(() => inflightBlob.delete(pkgId));
+  inflightFile.set(pkgId, work);
+  return work.finally(() => inflightFile.delete(pkgId));
 }

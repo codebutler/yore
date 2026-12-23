@@ -15,6 +15,11 @@
 // `YORE_IOS_INPUT_DEBUG=1` logs each touch, the gesture it made and what the
 // router answered, as `[ios-input]`.
 
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import type { NativeSkiaEvent } from "../../sdk/platform/native/skia/objects.ts";
 import type { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopInputAdmission } from "../../sdk/platform/desktop-input-routing.ts";
@@ -22,8 +27,6 @@ import type { DesktopPointerSample, RawInputSample } from "../../sdk/platform/in
 import {
   decodeNativePointer,
   decodeNativeSdlWheelRecord,
-  nativeMouseButton,
-  nativeMouseButtons,
 } from "../../sdk/platform/native/native-input-decoder.ts";
 import {
   isUnnamedKey,
@@ -138,8 +141,9 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
   );
 
   function mouse(kind: number, value: (index: number) => number) {
-    const { button, bit } = nativeMouseButton(value(4));
-    if (kind === 2) buttons = nativeMouseButtons(value(5));
+    const button = pointerButtonOfSdl(value(4));
+    const bit = pointerButtonBit(button);
+    if (kind === 2) buttons = pointerButtonsOfSdl(value(5));
     if (kind === 3) buttons |= bit;
     if (kind === 4) buttons &= ~bit;
     const at = { x: value(2), y: value(3) };

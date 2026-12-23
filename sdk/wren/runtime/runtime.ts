@@ -167,6 +167,7 @@ import {
   noteLaunchUrl,
   waitingIntents,
   type ProgramIntent,
+  type ProgramSource,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
 import { locateLibraryLine, type LibraryReader, type ResolvedLibraries } from "./libraries.ts";
@@ -361,6 +362,10 @@ export interface RunInfo {
   readonly shipped?: boolean;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
+  /** What is run, as its file has it (ProgramSpec.source). */
+  readonly source?: ProgramSource;
+  /** A packaged app (ProgramSpec.packaged). */
+  readonly packaged?: boolean;
   /** What a form with StartUpPosition "remember" keys its last place by,
    *  with its form id: the project (the IDE: its file's inode), or the made
    *  app's id. */
@@ -907,6 +912,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         throw new YoreError(`There is no ${name} in the project.`, "NOT_FOUND");
       }
     : externalResource;
+  // What it reads from the user's own library files as it starts; a made app
+  // has the texts it was made with, and those are part of its source.
+  const imported: string[] = [];
+  const readLibrary: LibraryReader =
+    info.readLibrary ??
+    (async (path) => {
+      const text = await readVfsText(path);
+      // Only what comes with Yore needs no question: a disc or a neighbor's
+      // folder is no more the user's for being read-only.
+      const ours =
+        path.startsWith("/Apps/") && (await browserVfs.stat(path).catch(() => null))?.shipped;
+      if (text !== null && ours !== true) imported.push(text);
+      return text;
+    });
   // The program Program answers for: the project (a made app's, too).
   const session = new ProgramSession({
     environment: desktopEnvironment(),
@@ -933,6 +952,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: info.title,
       path: info.path,
       app: info.app,
+      ...(info.source ? { source: () => ({ text: "", ...info.source, imported }) } : {}),
+      ...(info.packaged ? { packaged: true } : {}),
       ...(readResource ? { resource: readResource } : {}),
       // A terminal app's process streams are its Terminal (system/terminal).
       ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
@@ -1646,7 +1667,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     cb.output({ kind: "info", text: `// Run ${info.title}` });
     const preparation = await prepareProgram(project, {
       file: info.file,
-      readLibrary: info.readLibrary ?? readVfsText,
+      readLibrary,
       presentation: {
         mobile: isMobile(),
         rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",

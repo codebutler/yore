@@ -15,7 +15,6 @@ import {
   type SyncDevice,
   type SyncShare,
 } from "../../sdk/system/sync.ts";
-import { JOINED_SHARE_NAME, newShareRoot } from "../../sdk/system/sync/roots.ts";
 
 export type { SyncDevice, SyncShare };
 
@@ -37,12 +36,6 @@ export async function addShare(name: string, localRoot?: string): Promise<SyncSh
 
 export async function joinWithLink(link: string, localRoot?: string): Promise<SyncShare> {
   return joinShare(link, localRoot ? { localRoot } : {});
-}
-
-/** The folder a share joined by link would get now. */
-export async function folderForJoin(): Promise<string> {
-  const roots = (await shares()).map((share) => share.localRoot);
-  return newShareRoot(JOINED_SHARE_NAME, roots);
 }
 
 export async function syncDeviceFolder(

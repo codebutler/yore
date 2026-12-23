@@ -9,7 +9,8 @@ import type {
   ConflictRow,
   ShareStatusView,
 } from "../../sdk/system/sync/internal/status.ts";
-import { fileUrlForPath, renderSyncStatusBody, type SyncStatusActions } from "./sync-status.ts";
+import { fileUrlForPath } from "../../sdk/system/urls.ts";
+import { renderSyncStatusBody, type SyncStatusActions } from "./sync-status.ts";
 import { syncTrayState } from "./sync-icon.ts";
 
 function nodes(node: WidgetNode): WidgetNode[] {

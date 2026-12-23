@@ -883,6 +883,17 @@ class MarkdownView is Widget {
   // The resources the document's resource-keyed images resolve to.
   getResources() as List(of DocumentResource)
 
+  // For a document somebody else wrote: from now on its pictures from the web
+  // are not loaded, and this is the bar that says so. It shows only while the
+  // document has some; its Show Pictures loads them in this view from then on
+  // (`documentFrom`: whose). Place it above the view.
+  pictureBar() as Notice
+
+  // Whose the documents given from now on are, for the picture bar: `key`
+  // tells people apart and `name` is shown. A yes there covers the documents
+  // of that one only. Say it before the document.
+  documentFrom(key as String, name as String) as MarkdownView
+
   // Fills the `embed` blocks with `key` with a widget (null leaves them
   // empty). The view owns the widget from then on: it disposes the one a key
   // held before, and every one when it is itself disposed.
@@ -1205,6 +1216,18 @@ class WebView is Widget {
   // Draws the frame around the page (true, the default) or none, for a page
   // that sits flush in its pane.
   bordered=(value as Bool)
+
+  // For documents somebody else wrote (`document`): from now on nothing in
+  // them is loaded from the web, and this is the bar that says so. It shows
+  // only while the document has something there; its Show Pictures loads it
+  // in this view from then on. Place it above the view. A page shown by its
+  // address (`source`) is not held.
+  pictureBar() as Notice
+
+  // Whose the documents given from now on are, for the picture bar: `key`
+  // tells people apart and `name` is shown. A yes there covers the documents
+  // of that one only. Say it before the document.
+  documentFrom(key as String, name as String) as WebView
 
   // Shows the page at an address (null: nothing).
   source() as WebView

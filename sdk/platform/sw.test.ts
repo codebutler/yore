@@ -340,3 +340,17 @@ for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + 
 }
 `);
 });
+
+test("sw fetches what is elsewhere at one path only", async () => {
+  await runSwScript(`
+${harnessPreamble()}
+const went = [];
+fetchImpl = async (it) => {
+  went.push(typeof it === "string" ? it : it.url);
+  return new Response("x", { status: 200 });
+};
+for (const path of ["sdk/media-proxy", "xmedia-proxy"])
+  await dispatchFetch(new Request("https://yore.computer/" + path + "?url=https%3A%2F%2Fexample.com%2Fa"))?.promise;
+assert.ok(went.every((it) => it.startsWith("https://yore.computer/")), went.join(" "));
+`);
+});

@@ -47,6 +47,7 @@
 // Debug: localStorage["yore.appletalk.debug"]="1" — `[appletalk] mac …` and
 // `[appletalk] afp …` lines; `yoreAppleTalk.dump().macs`.
 
+import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { now as clockNow } from "../../../std/time.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
@@ -255,7 +256,7 @@ interface Mac {
 /** A host's display name before it is made unique. */
 function nameOf(mac: Mac): string {
   const name = mac.afp?.object ?? mac.workstation ?? `Mac ${mac.key}`;
-  return segmentForMacName(name).trim() || `Mac ${mac.key}`;
+  return shownName(segmentForMacName(name)) || `Mac ${mac.key}`;
 }
 
 function codeError(error: unknown, fallback = "EIO"): YoreError {
@@ -402,7 +403,7 @@ export class AppleTalkNeighbors implements ClientRole {
       if (attention.flags & 4 && mac.session) {
         message = await mac.session.serverMessage().catch(() => "");
       }
-      const extra = message ? ` “${message}”` : "";
+      const extra = message ? ` “${shownName(message, 200)}”` : "";
       if (attention.flags & 1) {
         if (attention.minutes === 0xfff) {
           mac.warned = false;

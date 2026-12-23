@@ -137,6 +137,8 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
     invite: string,
     options: { scheme?: string; signal: AbortSignal; program: Program },
   ): Promise<Session>;
+  /** Ask whether to join the document a link shares (sdk/net/yorelink/accept.ts). */
+  confirmJoin(): Promise<boolean>;
   noteParticipants(win: Window, people: SessionParticipant[]): void;
   /** Invite presentation belongs to the host, as the session's transport does. */
   showInvite(session: Session, win: Window | null): Promise<void>;
@@ -497,8 +499,9 @@ export class DocumentKind {
     claimIntents(this.#program, (intent) => this.#claim(intent), this.#signal);
     this.#launched = null;
     for (const path of launched.paths) await this.#openFile(path);
-    for (const invite of launched.joins) await this.#join(invite);
-    if (launched.paths.length + launched.joins.length > 0 || options.drafts === false) return;
+    let joined = 0;
+    for (const invite of launched.joins) if (await this.#followInvite(invite)) joined++;
+    if (launched.paths.length + joined > 0 || options.drafts === false) return;
     if (this.#views) {
       await this.choose();
       return;
@@ -532,12 +535,19 @@ export class DocumentKind {
     ) {
       if (this.#launched) this.#launched.joins.push(intent.url);
       else {
-        const work = this.#join(intent.url);
+        const work = this.#followInvite(intent.url);
         this.#deps.taskStarted?.(work);
       }
       return true;
     }
     return false;
+  }
+
+  /** An invite a link brought: joined once the user agrees. False when not. */
+  async #followInvite(invite: string): Promise<boolean> {
+    if (!(await this.#deps.confirmJoin())) return false;
+    await this.#join(invite);
+    return true;
   }
 
   /** Whether the file at `path` is one of this kind's: its extension is the

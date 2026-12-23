@@ -57,6 +57,11 @@ export async function lastingId(path: string): Promise<string | null> {
   if (files.lastingId) return files.lastingId(path);
   return (await files.stat(path))?.id ?? null;
 }
+/** Where `path` is once every symbolic link on the way is followed; null when
+ *  nothing is there. */
+export async function realPathOf(path: string): Promise<string | null> {
+  return current?.realPath ? current.realPath(path) : path;
+}
 export function fileOperation<K extends keyof FileOperations>(name: K): FileOperations[K] {
   if (!current) throw new Error("Desktop filesystem is not bound");
   const operation = current[name];

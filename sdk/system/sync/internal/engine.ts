@@ -66,7 +66,7 @@ import {
 } from "./disk.ts";
 import { libraryRoot } from "./folders.ts";
 import { walkLocalTree } from "./manifest.ts";
-import { joinShareRoom, type ShareRoom, type PeerInfo } from "./lobby.ts";
+import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
 import {
   listShares,
   loadShare,
@@ -142,6 +142,8 @@ interface Session {
   downloads: Map<string, DownloadState>;
   uploads: Map<string, TransferRow>;
   peerById: Map<string, PeerInfo>;
+  /** In the room, and not proven to be who they say. */
+  unproven: UnprovenPeer[];
   /** The versions each peer is known to have had (`hadKey`): it was given
    *  them, or told of them itself. With how many changes of its own it had
    *  made by then: only the ones after can be of that version. */
@@ -357,6 +359,7 @@ function shareViewFor(share: ShareRecord, session?: Session) {
           ...(p.sameAccount ? { sameAccount: true } : {}),
         }))
       : [],
+    unproven: session?.unproven.map(({ hostname, why }) => ({ hostname, why })) ?? [],
     lastSyncAt: share.lastSyncAt,
     paused: !!share.paused,
     offlineRelay: !!share.offlineRelay,
@@ -2064,6 +2067,12 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
       if (s) return onPeerJoined(s, peer);
       return undefined;
     },
+    onUnproven: (unproven) => {
+      const s = sessionRef.s;
+      if (!s || (!unproven.length && !s.unproven.length)) return;
+      s.unproven = unproven;
+      publishShares();
+    },
     onPeerLeave: (peerId) => {
       const s = sessionRef.s;
       if (!s) return;
@@ -2221,6 +2230,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     downloads: new Map(),
     uploads: new Map(),
     peerById: new Map(),
+    unproven: [],
     had: new Map(),
     hasty: new Map(),
     hastyTimer: null,

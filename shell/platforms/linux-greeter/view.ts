@@ -17,7 +17,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
 import {
   logOnButton,
-  logOnName,
+  logOnField,
   logOnNote,
   logOnOk,
   logOnQuestion,
@@ -35,7 +35,7 @@ const ACTIONS: readonly (readonly [ComputerAction, string])[] = [
 ];
 
 const keyOf = ({ layout, variant }: KeyboardChoice) => `${layout} ${variant}`;
-const chooser = (label: string) => new Select().ariaLabel(label).grow().minW(0);
+const chooser = (label: string) => logOnField(new Select().ariaLabel(label));
 
 /** Shows it until the returned function runs. */
 export function openLoginView(
@@ -60,16 +60,19 @@ export function openLoginView(
       return first && !more.length ? first.name : null;
     });
     const several = computed(() => (users.get()?.length ?? 0) > 1);
-    const nobody = computed(() => users.get()?.length === 0);
-    const typedName = new Input({ bare: true })
-      .flat()
-      .ariaLabel("User name")
-      .value(greeter.lastUser ?? "")
-      .grow()
-      .minW(0)
-      .bindVisible(nobody);
+    // One the computer does not list can log in too, so where there is no
+    // choice of names there is a field for one, with the only name in it.
+    const typedName = logOnField(new Input({ bare: true }).flat()).ariaLabel("User name");
+    /** The name put in the field, not typed. */
+    let given = "";
+    /** Whom the system was last asked for. */
+    let tried: string | null = null;
+    const give = (name: string) => {
+      if (typedName.getValue() !== given) return;
+      given = name;
+      typedName.value(name);
+    };
     const names: readonly Widget[] = [
-      logOnRow("User name:", logOnName().bindText(computed(() => only.get() ?? ""))),
       logOnRow(
         "User name:",
         chooser("User name")
@@ -83,20 +86,21 @@ export function openLoginView(
       ),
       logOnRow("User name:", typedName),
     ];
-    names[0]?.bindVisible(computed(() => !several.get() && !nobody.get()));
-    names[1]?.bindVisible(several);
-    names[2]?.bindVisible(nobody);
+    names[0]?.bindVisible(several);
+    names[1]?.bindVisible(computed(() => !several.get()));
 
-    const answer = new Input({ bare: true }).flat().grow().minW(0).type("password");
+    const answer = logOnField(new Input({ bare: true }).flat()).type("password");
     /** An answer is being looked at: PAM takes its time over a wrong one. */
     const isChecked = signal(false);
     const isAsked = computed(() => state.get().stage === "question");
     const submit = () => {
       failed.set("");
       const { stage, user: chosen } = state.get();
-      // After a refusal nobody is chosen, and one user is in no list.
-      const name = nobody.get() ? typedName.getValue().trim() : (chosen ?? only.get());
-      if (name && (name !== chosen || stage === "nobody")) login.choose(name);
+      // An answer goes to nobody but the one whose name is there.
+      const name = several.get() ? chosen : typedName.getValue().trim();
+      if (!name) {
+        if (!several.get()) typedName.focus();
+      } else if (name !== chosen || stage === "nobody") login.choose(name);
       else if (stage === "question") {
         const text = answer.getValue();
         // Nobody means to say nothing to a secret.
@@ -114,6 +118,19 @@ export function openLoginView(
       else onEnter(sample);
     });
     typedName.onKeyDown(onEnter);
+    // Another name is asked for its password as soon as it is there, not only
+    // once one has been typed.
+    typedName.onFocusChange((focused) => {
+      if (focused) return;
+      const name = typedName.getValue().trim();
+      if (!name) {
+        given = tried ?? only.get() ?? "";
+        typedName.value(given);
+      } else if (name !== tried) {
+        failed.set("");
+        login.choose(name);
+      }
+    });
 
     /** Changes when a choice is remembered: what it is, the greeter says. */
     const remembered = signal(0);
@@ -204,14 +221,19 @@ export function openLoginView(
       const all = users.get();
       if (!all) return;
       const last = all.find((each) => each.name === greeter.lastUser) ?? all[0];
+      give(last ? (only.get() ?? "") : (greeter.lastUser ?? ""));
       untrack(() => {
-        if (last && state.get().stage === "nobody") login.choose(last.name);
-        else if (!last) typedName.focus();
+        if (!last) typedName.focus();
+        else if (state.get().stage === "nobody") {
+          // Not while another name is typed.
+          if (several.get() || typedName.getValue() === last.name) login.choose(last.name);
+        }
       });
     });
     let asked: object | null = null;
     effect(() => {
-      const { stage, question } = state.get();
+      const { stage, user: chosen, question } = state.get();
+      if (chosen) tried = chosen;
       if (stage !== "asking") isChecked.set(false);
       answer.readOnly(!isAsked.get());
       if (stage === "starting") screen.hideDialog();

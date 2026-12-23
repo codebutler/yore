@@ -24,7 +24,10 @@ import {
   Style,
   Text,
   Badge,
+  type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { folderSharing } from "../../sdk/system/folder-sharing.ts";
+import { networkFolders } from "./network-folders.ts";
 import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -33,6 +36,7 @@ import {
   setSharingEnabled,
   sharingEnabledProp,
   getSharedPaths,
+  hostnameProp,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
   shellPeers,
@@ -83,8 +87,14 @@ import { folder } from "../../sdk/system/files.ts";
 
 // One row of a removable list (a shared folder, a blocked requester): its
 // glyph, its label, and a ghost × that removes it.
-function removableRow(icon: string, label: string, tooltip: string, onRemove: () => void): Box {
-  return new Box()
+function removableRow(
+  icon: string,
+  label: string,
+  tooltip: string,
+  onRemove: () => void,
+  beside?: Widget,
+): Box {
+  const row = new Box()
     .flexRow()
     .gap(8)
     .padY(4)
@@ -92,21 +102,22 @@ function removableRow(icon: string, label: string, tooltip: string, onRemove: ()
     .padR(10)
     .hover(new Style().background(accent(0.08)))
     .child(new Icon(icon).w(16).h(16).foreground(accent(0.8)).flexNone())
-    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label))
-    .child(
-      new Button()
-        .look("ghost")
-        .size(16)
-        .lineHeight(1)
-        .rounded(0)
-        .padY(0)
-        .padX(5)
-        .foreground(fg(0.6))
-        .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
-        .tooltip(tooltip)
-        .onClick(onRemove)
-        .child(new Icon("cancel")),
-    );
+    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label));
+  if (beside) row.child(beside);
+  return row.child(
+    new Button()
+      .look("ghost")
+      .size(16)
+      .lineHeight(1)
+      .rounded(0)
+      .padY(0)
+      .padX(5)
+      .foreground(fg(0.6))
+      .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
+      .tooltip(tooltip)
+      .onClick(onRemove)
+      .child(new Icon("cancel")),
+  );
 }
 
 const REMOTE_DESKTOP_GRANTS: Readonly<Record<string, string>> = {
@@ -626,8 +637,9 @@ export function buildSharingTabs(): SharingTabsHandle {
       okLabel: "Share",
     });
     if (!picked) return;
-    if (!picked.startsWith(`${folder("home")}/`)) {
-      notify("Only folders in your home folder can be shared.");
+    // Neighbors see the home folder's folders and nothing else.
+    if (picked !== folder("home") && !picked.startsWith(`${folder("home")}/`)) {
+      notify("Only a folder in your home folder can be shared.");
       return;
     }
     // A new folder restarts the AppleShare server (Macs see the new volume
@@ -666,12 +678,21 @@ export function buildSharingTabs(): SharingTabsHandle {
     onToggle: (on) => void toggleSharing(on),
   });
 
+  const server = folderSharing();
+  const others = server && networkFolders(server, () => hostnameProp.get());
+
   const folderRows = each(
     computed(() => (folders.get().length ? folders.get() : [" empty"])),
     (path) =>
       path === " empty"
         ? new EmptyState("No folders shared.").padY(8)
-        : removableRow("folder", path, "Stop sharing", () => void removeFolder(path)),
+        : removableRow(
+            "folder",
+            path,
+            "Stop sharing",
+            () => void removeFolder(path),
+            others?.changeBox(path),
+          ),
   )
     .flexCol()
     // Natural height with a scroll cap — growing this list instead pins the
@@ -706,6 +727,8 @@ export function buildSharingTabs(): SharingTabsHandle {
             .onClick(() => void addFolder()),
         ),
     );
+
+  if (others) foldersBlock.child(others.widget);
 
   // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
   // folders to classic Macs in Machines; its state, one line.

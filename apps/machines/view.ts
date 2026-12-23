@@ -31,7 +31,7 @@ import {
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
-import { BACKEND_LABELS } from "./backends/registry.ts";
+import { backendLabel } from "./backends/registry.ts";
 import { fmtMem, bootSource, mergeVmConfig } from "./store.ts";
 import type { VmNetInfo } from "./net-info.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
@@ -403,19 +403,21 @@ function machinesView(window: Window, opts: MachinesViewOpts): MachinesViewContr
         ["State", running ? "Running" : "Powered Off"],
       ]),
     );
-    const backendLabel = BACKEND_LABELS[sel.backendId] ?? sel.backendId;
+    const engine = backendLabel(sel.backendId);
     const systemRows: [string, string][] =
       sel.backendId === "minivmac"
         ? [
             ["Machine", "Macintosh Plus"],
             ["Display", "512×342 · 1-bit"],
-            ["Backend", backendLabel],
+            ["Backend", engine],
           ]
         : [
             ["Base Memory", fmtMem(c.memory_size)],
-            ["Video Memory", fmtMem(c.vga_memory_size)],
+            ...(c.vga_memory_size
+              ? [["Video Memory", fmtMem(c.vga_memory_size)] satisfies [string, string]]
+              : []),
             ["Boot Source", bootSource(c)],
-            ["Backend", backendLabel],
+            ["Backend", engine],
           ];
     box.child(detailSection("cpu", "System", systemRows));
     const net = propertyAt(netInfo.get(), sel.id);

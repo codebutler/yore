@@ -243,8 +243,8 @@ export function handleIrcConnection(socket: TcpConn): Promise<void> {
               numeric("401", [target, "No such nick"]);
               break;
             }
-            const ok = await sendImToPubkey(identity, entry.pubkey, text, { action });
-            if (!ok) numeric("401", [target, "Peer offline"]);
+            const problem = await sendImToPubkey(identity, entry.pubkey, text, { action });
+            if (problem) numeric("401", [target, problem]);
           }
           break;
         }

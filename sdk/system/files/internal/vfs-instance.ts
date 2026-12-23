@@ -668,6 +668,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = writableBackend("openWrite", path); // EROFS check up front
     // Such a file is made once and whole: it is sent when it is closed.
     const once = backend.fs.writesOnce?.(subPathFor(backend, path)) ?? false;
+    const { keepsParts } = backend.fs;
     const mime = opts.mime;
     return createWriter(
       path,
@@ -697,7 +698,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
             origName: basename(path),
             versioning: meta.versioning,
           };
-          await write(path, rec);
+          const entry = await write(path, rec);
+          return keepsParts ? recordParts(entry) : undefined;
         },
       },
       opts,

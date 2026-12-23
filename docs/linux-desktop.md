@@ -12,19 +12,23 @@ Not to be confused with the Linux app, which runs a guest Linux in a window.
 |---|---|---|
 | `yore-session` | What a login manager starts (`wayland-sessions/yore.desktop`): the environment, and the desktop, started again when it fails or asks | `scripts/native/linux/session/` |
 | `yore-greeter` | The login screen, for a greetd told to use it: the same compositor with nothing but the login in it (`--login`) | `scripts/native/linux/session/yore-greeter`, `scripts/native/linux/login.ts`, `shell/platforms/linux-greeter/` |
+| `yore-start-up` | Turns the start-up picture on and off (plymouth's, not a program of ours) | `scripts/native/linux/start-up/` |
 | `yore-compositor` | The desktop: taskbar, Start menu, icons, windows' frames, notifications, portal, lock screen. It loads no app | `scripts/native/linux/desktop.ts`, `shell/platforms/linux-desktop/` |
 | `yore-<app>` | One app, one process, in its own systemd scope | `scripts/native/linux/launcher.ts`, `shell/platforms/linux-app/` |
 | `yore-netd` | YoreNet for all of them, and the neighbors' folders (FUSE) | `shell/platforms/linux-netd/` |
 | `yore-mounts` | The folders of file servers (FUSE): runs only while one is connected | `shell/platforms/linux-mounts/` |
+| `yore-share` | The shared folders for other computers and for machines (SMB), only while somebody uses them | `shell/platforms/linux-share/` |
 | `yore-updates` | The one part that runs as root, and only while it is wanted: `pacman -Syu`, and the previous Yore back | `shell/platforms/linux-updates/` |
 | `yore-software-update` | The window of it | `shell/platforms/linux-programs/software-update/` |
 | `yore-wallpaper`, `yore-file-picker`, `yore-print-dialog` | A wallpaper or saver; the file picker and the Print dialog other programs get | `shell/platforms/linux-programs/` |
 | `yore-wap` | An app the user made in Wrench | `scripts/native/linux/wap-package.ts` |
+| `engines/*` | A console, a game or a player, for the app that started it | `sdk/platform/native/linux/engine/` |
 
 All of them run one shared Bun with one copy of the native libraries in
 `/usr/lib/yore`. `libyore-skia.so` holds the renderer, the input and the
 Wayland server (Smithay, in `yore-native/src/linux/`); `libyore-cast.so`
-(PipeWire) and `libyore-media.so` (FFmpeg) are opened when first needed.
+(PipeWire) and `libyore-media.so` (FFmpeg, in apps only) are opened when first
+needed.
 
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
@@ -33,10 +37,10 @@ Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it i
 of its JavaScript, and what the apps share is most of it. A program that has a
 bundle of its own (`apps/<id>/main.mjs`) runs that instead, with Bun's JIT:
 
-- The emulators and engines, `JUST_IN_TIME` in `just-in-time.ts`, with the reason
-  for each. A compiled program has no JIT, so code it makes or reads as it runs is
-  interpreted. A few of them make code; the others have not been measured compiled. So is WebAssembly that was not compiled into it: `build-program.ts`
-  puts in every module the apps name but the engines'.
+- Surf and the emulators that are still WebAssembly, `JUST_IN_TIME` in `just-in-time.ts`,
+  with the reason for each. A compiled program has no JIT, so code it makes or
+  reads as it runs is interpreted. So is WebAssembly that was not compiled into
+  it: `build-program.ts` puts in every module the apps name but the engines'.
 - What `dev-loop.sh` has just built.
 
 The Bun is ours (`vendor/bun/build-linux.sh`): upstream's, with a flag that lets a
@@ -339,7 +343,8 @@ screens is left alone.
 **Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
 desktop types by the layouts the user chose, or by the login's
 (`XKB_DEFAULT_*`: the login screen's, else the computer's, `localectl`, else the
-text console's) until they choose; Ctrl+Alt+Space goes to the next, and so does
+text console's; the login screen starts with those two as well,
+`session/login-keyboard`) until they choose; Ctrl+Alt+Space goes to the next, and so does
 an xkb `grp:` option. The lock always offers the login's beside the user's. There are two keyboard states, the desktop's own and the one
 programs are told of, and `keyboard.rs` changes both at once, with keys held.
 A shortcut goes by the key's letter; under a layout without Latin letters, by
@@ -353,6 +358,26 @@ libinput does the rest (`display/pointing.rs`), for each device as it comes.
 outputs, inputs, the programs that play, and the balance, which every change of
 the volume keeps. The taskbar's volume is that of the output in use, and its
 menu chooses the output, as the Chooser does; Settings ▸ Sound only names it.
+
+**Films** (`sdk/platform/native/video-surfaces.ts`). A `VideoPlayer`, and the
+picture of a film's icon, is the system's FFmpeg (`linux/ffmpeg/film.c`): it
+decodes in a thread of its own, four pictures ahead, and makes them as large as
+they are shown. The renderer has one at a time and is given the next once that
+was on the screen. The time is that of the film's sound, which plays as any other
+does; where the decoder is too slow for it, pictures are left out. In an app,
+films from 1280x720 on are decoded by the graphics card where it can (VA-API). The
+file itself is read; a film of the web is put into `/var/tmp` while it is played.
+
+What is in a film or a sound may bring its decoder down, so the desktop decodes
+none itself: Quick Look's, and the pictures of icons in any program, come from
+`yore-media` (`linux/apart.ts`, `linux/ffmpeg/apart.c`), one process for each.
+The kernel lets it read the file it was given and answer, and open, start or
+reach nothing else; it has 2 GB of memory at most, and its pictures come through
+a pipe. It does without the graphics card. An app that plays a film, Filer's
+Quick Look among them, decodes it in its own process. The films of a neighbor have
+no picture for an icon in any case: nobody asked to see them yet.
+`localStorage["yore.media.frameDebug"]="1"` says how many pictures of a film were
+shown.
 
 **Files that may never answer** (`near-files.ts`). A server that is gone, or a
 program that serves files and hangs, keeps whoever asks for a file there waiting
@@ -373,9 +398,17 @@ while it has the device open (`camera-use.ts`). Its driver's module is held once
 which says whether somebody was not found among the processes: that is "A
 program", until the camera is free. (A driver built into the kernel says
 nothing; then the openings heard without a closing count.) A short use stays
-shown for five seconds. One that gets the picture
-through PipeWire is not named: PipeWire is. The microphone is said to be muted
+shown for five seconds. Most programs get the picture through PipeWire, which
+has the device open for them: `pw-dump` says which they are (`camera-graph.ts`),
+by the process the kernel names, or by the app the portal says it let in. A
+reader that cannot be told, and a camera PipeWire keeps open for nobody it names,
+are "A program" too. The microphone is said to be muted
 only when every one that is heard is.
+
+**The camera** in Yore's own apps (`linux/camera.ts`) is read by SDL, over
+PipeWire. The camera portal is asked first, as by an app in a sandbox, and keeps
+the user's answer for each app; where nothing on the computer asks, the app reads
+it as any program may. It takes the camera that was there first.
 
 **Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
 One that is not shown (Do Not Disturb, or a program that is off) is closed as
@@ -450,8 +483,18 @@ does not beat for 15 is ended, and what greetd had begun with it is called off
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
 login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
-on. Only who was let in is remembered. It is installed and
-not switched on (`yore-login-screen`, below).
+on. Only who was let in is remembered, and it is light or dark as their desktop
+was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
+(`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
+below).
+
+**The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
+the ground of the Log On screen and its window, rolled up to the banner, from the
+first moment there is a display. The marks at both edges fill as the start goes
+on; the window unrolls for the password of a disk and for how far a disk check
+is. Its pictures are drawn from the login screen itself (`draw.ts`), at the
+scales a login has by itself. It is installed and not switched on
+(`yore-start-up`, below).
 
 **Computers** in the Chooser are those YoreNet finds and those of this network that
 share folders. `yore-netd` (`linux-netd/computers.ts`) puts together, by the key,
@@ -532,6 +575,13 @@ owner is really gone by then, since its program may ask about unsaved work
 first. A window of an X11 program is never asked this way: one that cannot be
 asked is closed by ending its program. A program that draws its own close button
 closes its own palettes; the desktop does not see that press.
+
+**Which new window comes to the front.** One of the program that has the
+keyboard; the first one of a program the user just started, if they pressed
+nothing since; and the next one of a program whose active window just closed:
+one the user pressed in last or closed, or one that showed itself while the
+program started and that they left alone. That holds for five seconds and one
+window, and ends with a key or a press. Any other window waits to be picked.
 
 **Popups and panels.** A Yore app's menus, popovers and tooltips are popup
 windows of the window they were opened from. So is what an `Overlay` with a
@@ -686,6 +736,90 @@ with its key's fingerprint. A password is given to `ssh` through a pipe, never a
 an argument. WebDAV checks the certificate, and sends no password without one. NFS
 folders are those an administrator mounted.
 
+### Machines
+
+The app has the gallery it has elsewhere, but its PCs, ARM and RISC-V machines
+run in the system's QEMU (`sdk/platform/native/linux/qemu/`), with KVM where the
+guest's processor is the computer's. Windows 95, 98 and ME are always emulated: a
+processor of today is too fast for them. The small Macs run in their WebAssembly
+emulators.
+QEMU's packages are optional; without them the app says which to install.
+
+- **One QEMU, one sandbox.** A machine may run anything, so each has a QEMU of its
+  own inside `bubblewrap`: it sees `/usr`, the machine's folder and the images it
+  starts from, none of the user's other files, no session bus and no network but its
+  port. QEMU's own `-sandbox` forbids it to start programs or gain rights. A disc
+  put in while it runs is handed over open, not by name.
+- **Picture, keys and sound** go over QEMU's D-Bus display, on socket pairs made
+  for this QEMU (`machine.ts`), not on the session's bus. The picture is memory QEMU
+  shares; a thread of the app's (`wire-worker.ts`) answers its calls, for QEMU stands
+  still until it has the answer. From inside the sandbox QEMU cannot see who is at the other end, so
+  each side is let in by a key in the machine's folder.
+- **The network** is a bridge, `yore-machines`, which NetworkManager makes, with
+  addresses and the way out by it (`dnsmasq`), and one port for each machine. All of
+  it is tied to the app's connection to the bus and is gone with the last machine, or
+  with the app. The machines get out to other networks, but not at what
+  listens on this computer: a guard (`yore-machines.service`, nftables), which udev
+  and systemd start with the bridge, lets through an address (DHCP), names (DNS), a
+  ping and shared folders, and drops what says it is from elsewhere. Between two
+  machines of the user's own nothing is checked. Without NetworkManager, `dnsmasq`,
+  `nftables` or the guard a machine has no network, and its lamp says why: QEMU's
+  own would reach everything here, what listens for this computer alone included.
+  Basilisk II's Mac has a port on it too (`plug.ts`), and sends only as itself.
+  Yore's virtual network is not used.
+- **Files.** Everything is in `~/.local/share/yore/apps/machines`: the images, which
+  are only read, and for each machine `disks/hda` (qcow2, what it changed) and
+  `snapshot` (its memory, after Power Off). A snapshot is removed once the machine runs from it, not
+  before; the disk goes on from there, and the two would not fit any more. Disks and
+  snapshots of the WebAssembly emulators cannot be read; the app says so and leaves
+  them.
+
+### Shared folders
+
+Settings ▸ YoreNet ▸ File Sharing lists the folders this computer shares. Neighbors
+get them over YoreNet; two switches below give the same folders to others, over
+SMB, from Yore's own server (`yore-share`, no Samba):
+
+- **Computers on this network** (Windows, macOS, Linux): SMB 2.0.2 to 3.1.1, never
+  SMB1. Nobody is a guest: there is one name and one password, chosen there, of
+  8 letters or more, and not the login's. Yore keeps its NT hash, which is as good
+  as the password for this server and for nothing else, in
+  `~/.config/yore/file-sharing.json` (only the user reads it). Every message is
+  signed; with SMB 3.1.1 (Windows 10 and newer, macOS, Linux) it is also encrypted
+  (AES-128-GCM). Only computers in a private network or one this computer is in
+  are heard. Five wrong passwords end a connection, 20 from one address or 300
+  from all within 10 minutes turn new tries away.
+- **Machines on this computer**: on `yore-machines` alone, without a password, SMB1
+  too, on ports 445 and 139, with the names and announcements old Windows looks for
+  (137 and 138), so it is in their Network Neighborhood.
+
+- **Old Macs** know neither: a small Mac in Machines finds the folders shared with
+  machines in its Chooser, under AppleShare (`shell/platforms/linux-share/old-macs.ts`).
+  That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
+  app with a port on `yore-machines` of its own, and only while such a Mac runs. A
+  file's resource fork, type and creator are in `._<name>` beside it, as macOS
+  writes them.
+
+**Others may change it** at a folder lets all change what is in it; without it they
+only look. Links are neither shown nor followed. Files whose names begin with a dot
+are hidden files for the network and not there for machines.
+
+How it runs: systemd holds the ports (`yore-share@<uid>.socket`,
+`yore-share-machines@<uid>.socket`, enabled by the switches, for which polkit asks
+an administrator) and starts `yore-share` as the user when somebody comes; it has no
+capabilities, and leaves after 10 minutes with nobody there. The first is there
+while the user is logged in, the second while the machines' network is. What to
+share it reads in `$XDG_RUNTIME_DIR/yore/sharing.json`, which `yore-netd` writes. One
+user of a computer can have each switch on.
+
+A firewall has to let it through: with firewalld, `firewall-cmd --add-service=samba`
+in the network's zone, and in `nm-shared` for machines. Not there: notice of changes
+(an open Explorer window shows them after F5), waiting for a lock, encryption with
+SMB 3.0, and being found by itself in Windows' Network or the Finder's sidebar
+(type `\\<address>` or `smb://<address>`). For old Macs: Finder comments and icons
+are kept only while the server runs, a Mac's own shared folders are not in Filer,
+and a Mac in QEMU finds none.
+
 ### Older versions of files
 
 Yore keeps older versions of the files its own apps save, and of what another
@@ -726,6 +860,50 @@ folder: one store for all programs, which only the user can read
   here), nothing goes and the month starts anew.
 - **Restoring** first keeps what the file holds now, safely on the disk, or says
   why it cannot and asks.
+
+### Bringing a browser's profile
+
+Settings ▸ Security ▸ Profile Transfer opens a `.yoreprofile` that Yore exported in
+a browser (`shell/platforms/linux-app/profile-import/`). It is read twice: once to see
+that it is whole, once to bring what the user chose. Documents go into the user's own
+folders with their dates and versions, what apps keep into the apps' data folders,
+settings into the shared ones or `Profiles/@brought`, where an app finds what it has
+not set itself (`macos-app/brought-settings.ts`). At the end it says what was brought,
+what there were two of, and what stays in the archive and why.
+
+- **Nothing here is written over.** A file is written under a name of its own and
+  given its real one in a step that fails when something has it; then it gets a
+  number. Where an app's file differs, the user chose whose it goes on with, and the
+  other goes to `Documents/Yore Profile <date>`. Brought twice, it brings nothing.
+- **The rule.** An archive brings the user's own content and taste. Whatever gives
+  somebody rights, runs by itself, lowers a protection or speaks for another person
+  does not come in unasked, since an archive may be anybody's. So everything is
+  named that is taken: the folders of apps that hold data alone (`DATA` in
+  `places.ts`), the settings and the rows of the services (`settings.ts`). Scripts,
+  droplets, installed apps, the site's pages, emulators' software, letters waiting to
+  be sent and anything hidden, at any depth, are put in `Set Aside`, where nothing
+  starts them, and named in the report. A place is judged by where it really is, links
+  followed (`settled.ts`). A new app's folder or setting is set aside or left until it
+  is judged by the rule and named there.
+- **Letters, contacts, calendars, chats and posts** are put in place only when the
+  archive is proven to be the user's: its passphrase opens keys that are this
+  computer's, or that the user takes on with it. Of posts only that key's own come;
+  others' are fetched again. Buddies of an unproven one are asked about, by name.
+  So do files for `Shared`, and folders and files of the home folder itself, where
+  other programs read some names (`~/node_modules`). What was in Sync is set aside
+  in any case: it comes by itself once the folder is joined. The passphrase shows
+  whose the keys are, not that nobody changed the rest: the export signs nothing yet.
+- **Older versions** fill the store to its half at most, and none that was kept here
+  goes for them, whatever time or name they say they have.
+- **Who the user is** changes only after a question of its own, with the passphrase
+  of the export. What programs were allowed stays this computer's. The identity
+  before is kept in `identity.sqlite3` (`earlier:<key>`), to be again. Programs that run keep the old one until Yore is restarted.
+- **One person on two computers.** Both may be on YoreNet. A neighbor asks one of them
+  for the files of that key and goes on asking the same one for as long as it is heard
+  (`one-of-a-key.ts`); before, it was the one heard last, so an open folder became the
+  other computer's with every heartbeat. Mail and Buzz still reach the one that was
+  heard last. The archive's name for its device in Sync is never taken: two devices of
+  one name would take each other's changes for their own.
 
 ## Keys
 
@@ -951,10 +1129,73 @@ script itself is, hangs or is gone with the package, or when greetd was started
 three times in 40 seconds, greetd gets its own configuration (`journalctl -u
 greetd` says why).
 
-`systemctl restart greetd` ends the session that is on it. Its log is
+`systemctl restart greetd` ends the session that is on it. The next desktop, the
+login screen's too, takes the display only when the one before has gone, for at
+most twelve seconds (`console-handover.ts`): when that one ends, logind gives the
+text console its keyboard back, whoever is on it by then, and what is typed would
+reach the console as well. Its log is
 `/var/lib/yore-greeter/greeter.log`. After two faults it is the login in text for
 ten minutes, or until the computer restarts or `/run/yore-greeter/faults` is
 deleted.
+
+### The start-up picture
+
+`yore-start-up on`, as root, puts it into the image the computer starts from;
+`off` takes it out, and `status` says what there is. It needs plymouth and
+mkinitcpio, with systemd-boot or GRUB. It takes a minute. What it changes:
+
+| Where | What |
+|---|---|
+| The boot menu | First of all, an entry "... (start as text)", never the one that starts by itself. It starts the same image with `plymouth.enable=0`. For systemd-boot it is a file `-yore-text-*.conf` for each entry, and pacman's hook (`95-yore-start-up.hook`) looks after them when a kernel comes or goes. For GRUB it is `/etc/grub.d/42_yore_text` |
+| `/etc/mkinitcpio.conf.d/zz-yore-start-up.conf` | plymouth in the image, only while all of its files are there |
+| `/etc/initcpio/{install,hooks}/yore-start-up` | How far a disk check is, and the entry's way without plymouth in an image without systemd. Only there while the picture is on, for a file of the package among mkinitcpio's would make every image anew at each update of Yore |
+| `/etc/plymouth/plymouthd.conf` | Which picture: light or dark, and the scale, as the login screen was last shown. One that was there is kept as `.before-yore` |
+| `/etc/systemd/system/plymouth-quit*.service.d/yore.conf` | The way to the login screen |
+| `/etc/systemd/system/sysinit.target.wants/yore-disk-check.socket` | How far a disk check is |
+| `/var/lib/yore-start-up/` | That it is on, and the words it put into the kernel's line |
+
+The entry has no image of its own. That one would have to be made again with
+every kernel, could be stale on the day it is needed, and would take the room in
+`/boot` that the next kernel needs. What plymouth puts into an image is programs
+and pictures, no module of the kernel; with `plymouth.enable=0` none of it runs.
+What this does not cover is an image that does not start at all: then it is
+another image (some presets have a fallback), or a start from a USB stick.
+
+What it holds to:
+
+- Every image is built elsewhere and looked into before it takes a place, and
+  the way back is on the disk before that. What fails or is interrupted halfway
+  is taken back.
+- The entry goes only when each image was looked into and none has the picture.
+  A look that fails proves nothing.
+- GRUB's menu is only replaced where it is, letter for letter, what
+  `grub-mkconfig` makes, and a copy is kept beside it (`grub.cfg.before-yore`).
+  Otherwise `on` changes nothing and says which lines to add.
+- With a `/boot` that is in `/etc/fstab` and not mounted every command refuses.
+- One runs at a time; a second one waits.
+- Where there would be no way back in the boot menu, as with one file of kernel
+  and image, nothing is changed.
+
+The picture is only seen with `splash` in the kernel's line. That is a command of
+its own, `yore-start-up line on`: it shows the line as it is and as it would be,
+and asks. `line off` takes out what it had put in.
+
+**When the computer does not start with it**, choose "... (start as text)" in the
+boot menu (hold Space for systemd-boot's, Esc or Shift for GRUB's), or type
+`plymouth.enable=0` at the end of the kernel's line there (`e`). Then
+`yore-start-up off`. Esc shows the text of a start at any time.
+
+A display belongs to one program at a time, so plymouth stays until the login
+screen asks for the display (`start-up/hand-over`), gives it away, and quits once
+that one is shown. Whatever else comes, a login in text or none, plymouth quits and
+takes its picture with it, and a login in text waits for that. Each step has
+an end: with a hand-over that hangs the login is there after 20 seconds, and
+where nobody asks the picture goes after 15.
+
+What it does not do: another size or colour of the login screen is followed by
+the next `on` only, for the picture is in the image. An image that starts without
+systemd (`udev` in `HOOKS`) checks the root disk without saying how far it is.
+And with a serial console in the kernel's line plymouth shows text.
 
 ### Bluetooth keyboards
 
@@ -1017,13 +1258,52 @@ in. Yore prints by a printer's address. Other programs ask for it by its name
 (`….local`), which needs `mdns_minimal [NOTFOUND=return]` before `resolve` in the
 `hosts:` line of `/etc/nsswitch.conf`; that file is not the package's to change.
 
+## Engines
+
+In a browser an engine is WebAssembly in a worker. Here it is a program, and the
+app and all of its windows stay as they are: each engine has a slot
+(`sdk/lib/internal/engine-slot.ts`) that the platform fills, the others with the
+browser's session (`shell/platforms/engines/`), Linux with its own
+(`shell/platforms/linux-app/services/`).
+
+| Program | Is | From |
+|---|---|---|
+| `libretro` | Retro's consoles, `engine/libretro.c` | Arch's own `libretro-*` packages, one for each console, installed when a game wants it: the app says which is missing |
+| `doom` | Doom, `engine/doom/` | the source its WebAssembly is built from |
+| `wasm4` | A WASM-4 cartridge, `engine/wasm4.c` | Wasmtime's C library and the console's own drawing and sound |
+| `flash` | A Flash movie, `engine/flash/` (Rust) | Ruffle's source, on Vulkan or OpenGL ES |
+| `milkdrop` | Amp's MilkDrop, `engine/milkdrop.c` | projectM's source, on OpenGL ES 3 |
+
+`build-natives.sh engines` builds them, from sources pinned by their digest, none
+of them changed. What they share is `engine.c`, which `engine.h` describes, and in
+the app `process.ts` and `sdk/lib/internal/engine-view.ts`:
+
+- One process for each game. Messages go over its input and output; its pictures
+  are in memory both have, three of them, each the engine's until it is shown and
+  again once the app has taken it. It ends when its input does, so never outlives
+  the app. One that crashes is named in the app, which goes on.
+- It is shut in before it is given anything a stranger made: no network, no other
+  program, no signal to another process (seccomp), and no file but those it is
+  given (Landlock). What a game keeps it hands to the app, which writes it where
+  the browser's build does. Only Doom writes files, its settings and saved games,
+  in a folder of its own; where the kernel's Landlock is missing or too old to
+  keep it there (before Linux 6.2) it does not start, and says why. A card's own
+  driver is loaded before.
+- A WASM-4 cartridge has the console's calls and no others, one page of memory,
+  and ten seconds for a turn. A Flash movie has no network, opens no link, and has
+  4 GB of memory and Ruffle's 15 seconds for a script.
+- Game controllers are read by the app (`sdk/platform/gamepads.ts`), for every app.
+
+A saved state is the console's own: one that the browser's build made of a NES
+game is not read here, as the core is another (its battery saves are).
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.
@@ -1043,7 +1323,9 @@ differs from a whole one. Before that it holds web pages to their rules in the
 real WebKit (`scripts/e2e/linux-web.ts`): pages that try to reach a site or a
 file, a page process that has been taken over (`linux-web-liar.c`), WebViews,
 downloads, a page that talks without end. It names each rule that is gone.
-`.github/workflows/linux-desktop.yml` runs it on demand.
+`bun scripts/e2e/linux-engines.ts <folder of the engines>` runs the engines with
+no window: each plays, is heard, keeps what it has to and ends, and what is broken
+or hostile is named or stopped. `.github/workflows/linux-desktop.yml` runs it on demand.
 
 The pointer is on the hardware's cursor plane. Where there is none, or it is too
 small for the cursor, the desktop draws the pointer into each screen's picture
@@ -1079,8 +1361,9 @@ they saved with what was typed.
 ## Not there yet
 
 **Apps**
-- The apps in `NOT_ON_LINUX`. Video in Yore's own player (there is no decoder
-  bound; it says so), and a movie's thumbnail.
+- The apps in `NOT_ON_LINUX`.
+- A film's colours are those of an ordinary screen: one made for HDR looks pale.
+  Its first sound track is the one that plays, and subtitles are not shown.
 - In web pages: drag and drop, rich clipboard, notifications, and going on past
   a doubtful certificate. The desktop's own process has no web engine, so Quick
   Look from a desktop icon says so.
@@ -1090,13 +1373,18 @@ they saved with what was typed.
   desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
-- Game controllers.
+- Cam cannot take the background away: nothing here tells a person from it. It
+  has no choice between two cameras.
+- Machines: systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,
+  Chokanji, ForthOS, SerenityOS. KVM has not been tried: there was no computer for it. A
+  machine in QEMU can pose as another of the same user's on their network.
 - On paper and in a PDF, what a program paints on a canvas is a picture, not
   text; so are icons. A code editor, a terminal, a web page or a movie inside
   what is printed is refused, by name.
 
 **Desktop and files**
-- Talking Alerts. Profile Transfer.
+- Talking Alerts. Bringing a synced folder's settings, or a guest system's disk, out
+  of a browser's profile.
 
 **YoreNet**
 - Small pictures of files between neighbors: `yore-netd` shares the files and

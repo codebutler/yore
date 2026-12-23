@@ -97,7 +97,8 @@ export interface VmViewOpts {
   onInsertCd: () => void | Promise<void>;
   onEjectCd: () => void | Promise<void>;
   /** Fetch a mirrored tools disc (apps/machines/tools-discs.ts) and
-   *  hot-insert it — index.ts runs ensurePackageBlob(pkgId) → insertCd. */
+   *  hot-insert it — index.ts runs ensurePackageFile(pkgId), then
+   *  the backend's insertCd. */
   onInsertToolsDisc: (pkgId: string) => void | Promise<void>;
   onPowerOff: () => void;
   /** A line the user entered in the Debug Console — index.ts writes it to the

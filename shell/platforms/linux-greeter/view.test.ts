@@ -87,3 +87,93 @@ test("one who was refused before a question can try again, however many there ar
     }
   }
 });
+
+test("where one user is listed another name can be typed, and gets no answer meant for the first", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "yore-login-view-"));
+  const created: string[] = [];
+  const answered: (string | null)[] = [];
+  const host = recordingEnvironment(800);
+  const field = (label: "User name" | "Password") => {
+    const find = (at: Shown["root"]): Shown["root"] | null =>
+      at.kind === "text-field" &&
+      (at.state.control.inputType === "password") === (label === "Password")
+        ? at
+        : at.children.reduce<Shown["root"] | null>((found, child) => found ?? find(child), null);
+    for (const mount of host.renderer.mounts) {
+      const found = find(mount.root);
+      if (found) return { mount, id: found.id };
+    }
+    throw new Error(`There is no ${label}`);
+  };
+  const focus = (label: "User name" | "Password", focused: boolean) => {
+    const { mount, id } = field(label);
+    mount.inputs.event({ type: "focus", id, focused });
+  };
+  const type = (label: "User name" | "Password", value: string) => {
+    const { mount, id } = field(label);
+    mount.inputs.event({ type: "input", id, value });
+  };
+  try {
+    const greeter = createGreeter({
+      greetd: {
+        create(user): Promise<GreetdStep> {
+          created.push(user);
+          return Promise.resolve({ kind: "question", text: "Password: ", secret: true });
+        },
+        answer(text) {
+          answered.push(text);
+          return Promise.reject(new GreetdError("AUTH_ERR", true));
+        },
+        start: () => Promise.reject(new Error("nothing is started")),
+        cancel: () => Promise.resolve(),
+        close() {},
+      },
+      run: folder,
+      memory: join(folder, "choices.json"),
+      choices: signal<GreeterChoices>({
+        users: [{ name: "ada", label: "ada" }],
+        desktops: [YORE],
+        layouts: [],
+        actions: [],
+      }),
+      keyboard: { layout: "", variant: "" },
+      typeBy() {},
+      capsLock: signal(false),
+      act: () => Promise.resolve(),
+      end() {},
+    });
+    const close = openLoginView(host.environment, greeter);
+    await settle();
+    expect(created).toEqual(["ada"]);
+    // Nothing is changed: nothing is asked again.
+    focus("User name", true);
+    focus("User name", false);
+    // The password is typed first, then the name.
+    type("Password", "secret");
+    type("User name", "eve");
+    pressOk(host);
+    await settle();
+    expect(created).toEqual(["ada", "eve"]);
+    expect(answered).toEqual([]);
+    focus("User name", true);
+    type("User name", "bob");
+    focus("User name", false);
+    await settle();
+    expect(created).toEqual(["ada", "eve", "bob"]);
+    // Emptied, it is the last name again, and nobody is given the answer.
+    focus("User name", true);
+    type("User name", "");
+    type("Password", "secret");
+    pressOk(host);
+    focus("User name", false);
+    await settle();
+    expect([created.length, answered.length]).toEqual([3, 0]);
+    type("Password", "secret");
+    pressOk(host);
+    await settle();
+    expect(answered).toEqual(["secret"]);
+    close();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

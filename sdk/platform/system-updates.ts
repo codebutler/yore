@@ -25,9 +25,10 @@ export interface UpdateQuestion {
 
 export type UpdatePhase = "preparing" | "downloading" | "checking" | "installing" | "finishing";
 
-/** An update, or a way back, that runs or has just ended. */
+/** An update, a way back, or packages an app needs (`optional-packages.ts`),
+ *  that runs or has just ended. */
 export interface UpdateRun {
-  readonly kind: "update" | "go-back";
+  readonly kind: "update" | "go-back" | "install";
   readonly phase: UpdatePhase;
   /** What it does at the moment ("upgrading mesa"). */
   readonly step: string;

@@ -30,6 +30,9 @@ export type HeadReader = (count: number) => Promise<Uint8Array | null>;
 // `object` (each backend keeps its own record type); reshape() is the
 // single place they're widened to FileEntry.
 export type BackendFs = {
+  /** The Blobs of a record it returns name what it has stored: written again,
+   *  they are not stored again. */
+  readonly keepsParts?: boolean;
   name?: string;
   readOnly?: boolean;
   /** How many independent creates the backend overlaps usefully (folder
@@ -54,6 +57,8 @@ export type BackendFs = {
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;
+    /** `readBlob` of it does not read it either: its Blob does, when asked. */
+    readonly blobReadsLater?: boolean;
     read(offset: number, length: number): Promise<Uint8Array>;
     close(): Promise<void>;
   }>;

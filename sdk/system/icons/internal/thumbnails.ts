@@ -97,7 +97,7 @@ async function movieSource(path: string): Promise<ThumbnailSource | null> {
   const source = await openReadSource(path);
   if (source instanceof Blob) return { kind: "video", bytes: source };
   await source.close();
-  if (source.size > MAX_READ_MOVIE_BYTES) return null;
+  if (source.size > MAX_READ_MOVIE_BYTES && !source.blobReadsLater) return null;
   return { kind: "video", bytes: await readBlob(path) };
 }
 

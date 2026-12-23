@@ -33,11 +33,16 @@ import type { Program } from "../../program/internal/program.ts";
 import * as trystero from "../../../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../../platform/network-probe.ts";
 import { peerConnectionClass } from "../../../platform/webrtc-host.ts";
-import { watchedPeerConnection } from "../../../platform/connection-prints.ts";
+import {
+  type PeerConnectionClass,
+  watchedPeerConnection,
+} from "../../../platform/connection-prints.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { getTurnServer } from "../../yorenet-turn.ts";
 import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
 import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
+import { createRelayAnswers } from "./relay-answers.ts";
+import { countRelaysWith } from "./relay-count.ts";
 import { createRelayObserver, type RelaySocket } from "./relay-observer.ts";
 import { yoreNetWorkerTransport } from "./transport.ts";
 
@@ -143,7 +148,9 @@ let trysteroMod: typeof trystero | null = null;
 
 /** Pinned Trystero exposes its live WebSocket registry through an untyped
  * bound manager method. Check that boundary without cloning or rebinding sockets. */
-function relaySockets(module: typeof trystero): Record<string, RelaySocket> {
+function relaySockets(
+  module: typeof trystero,
+): Record<string, RelaySocket & Pick<WebSocket, "send">> {
   const read: unknown = module.getRelaySockets;
   if (typeof read !== "function") throw new TypeError("Trystero relay registry is unavailable");
   const sockets: unknown = Reflect.apply(read, module, []);
@@ -158,11 +165,13 @@ function relaySockets(module: typeof trystero): Record<string, RelaySocket> {
       !("addEventListener" in socket) ||
       typeof socket.addEventListener !== "function" ||
       !("removeEventListener" in socket) ||
-      typeof socket.removeEventListener !== "function"
+      typeof socket.removeEventListener !== "function" ||
+      !("send" in socket) ||
+      typeof socket.send !== "function"
     )
       throw new TypeError("Invalid Trystero relay socket");
   }
-  return sockets as Record<string, RelaySocket>;
+  return sockets as Record<string, RelaySocket & Pick<WebSocket, "send">>;
 }
 
 const relayObserver = createRelayObserver(
@@ -175,6 +184,14 @@ const relayObserver = createRelayObserver(
 (globalThis as { yoreNetRelays?: { dump: typeof relayObserver.dump } }).yoreNetRelays = {
   dump: relayObserver.dump,
 };
+
+const relayAnswers = createRelayAnswers({
+  sockets: () => relaySockets(trystero),
+  // Whoever shows YoreNet's figures reads the relays with them.
+  changed: () => {
+    notifyPeerStats();
+  },
+});
 
 // Persistent opt-in diagnostics for discovery without logging message payloads.
 // Enable with localStorage["yore.network.discoveryDebug"] = "1".
@@ -341,8 +358,7 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
   };
-  const host =
-    (given.rtcPolyfill as ReturnType<typeof peerConnectionClass>) ?? peerConnectionClass();
+  const host = (given.rtcPolyfill as PeerConnectionClass | undefined) ?? peerConnectionClass();
   // Watched, so that a peer can prove its key on the connection itself
   // (peer-proof.ts).
   const rtcPolyfill = host ? watchedPeerConnection(host) : undefined;
@@ -766,6 +782,7 @@ const STUN_URLS = [
 // real signaling relays (which need the internet), so the online state and
 // Status-window stats can be exercised headless / in the visual harness.
 // Only the reachability probes short-circuit; setState('online') still runs.
+// With a relay of the test's own, only the WebRTC one does.
 // Strictly opt-in via the query param; no effect otherwise.
 const MOCK_NET =
   TEST_RELAY !== null ||
@@ -776,6 +793,10 @@ const MOCK_NET =
       return false;
     }
   })();
+
+/** A test's own relay is reached, or not, like any other. */
+const MOCK_RELAYS = MOCK_NET && TEST_RELAY === null;
+const MOCK_RELAY_COUNT = 3;
 
 async function probeWebrtc(opts: {
   timeoutMs?: number;
@@ -816,10 +837,10 @@ async function probeRelays(
   opts: { timeoutMs?: number; onProgress?: (p: { openCount: number; total: number }) => void },
 ) {
   const { timeoutMs = 4000, onProgress } = opts;
-  if (MOCK_NET) {
+  if (MOCK_RELAYS) {
     discoveryDebug("relay-probe-bypassed");
     try {
-      onProgress?.({ openCount: 3, total: 3 });
+      onProgress?.({ openCount: MOCK_RELAY_COUNT, total: MOCK_RELAY_COUNT });
     } catch {}
     return true;
   }
@@ -834,7 +855,8 @@ async function probeRelays(
   }
   try {
     relayObserver.observe();
-    const urls = YORENET_RELAYS;
+    relayAnswers.start();
+    const urls = TEST_RELAY ? [TEST_RELAY] : YORENET_RELAYS;
     // Keep every probe alive for instrumentation, while online waits only
     // for the first delivered event or for all attempts to fail.
     return await firstDeliveredRelay(
@@ -948,6 +970,7 @@ async function runConnect() {
 }
 
 function failConnect(code: string, message: string) {
+  relayAnswers.stop();
   setConnectProgress("", 0);
   // Land in offline (same as a clean hangup) but stash the error so the
   // Status window can show "Last attempt failed: …" + a Retry button, and
@@ -963,6 +986,7 @@ function failConnect(code: string, message: string) {
 function cancelledConnect() {
   // If Status is open, leave it — setState('offline') flips buttons back
   // to Connect so the user can immediately retry.
+  relayAnswers.stop();
   setState("offline");
   const reject = connectReject;
   connectPromise = null;
@@ -1051,6 +1075,7 @@ async function disconnectNetwork(): Promise<void> {
     await pending?.catch(() => {});
   }
   trysteroMod = null;
+  relayAnswers.stop();
   setState("offline");
   // State subscribers begin leaving their rooms synchronously. Also close
   // any remaining rooms, and await their transport cleanup before retiring
@@ -1086,15 +1111,14 @@ export function noteActivity(direction?: string): void {
   busEmit(TOPIC_NETWORK_ACTIVITY, direction ?? null);
 }
 
-/** How many of the relays that introduce peers to each other are connected (0 offline). */
+/** How many of the relays that introduce peers to each other answer now (0
+ *  offline). Online with none, the desktop keeps the peers it has and finds no
+ *  new ones until a relay answers again. */
 export function getRelayCount(): number {
   const remote = yoreNetWorkerTransport();
   if (remote) return remote.getRelayCount();
-  try {
-    const sockets = trysteroMod ? relaySockets(trysteroMod) : {};
-    return Object.values(sockets).filter((socket) => socket.readyState === 1).length;
-  } catch {
-    return 0;
-  }
+  if (state !== "online") return 0;
+  return MOCK_RELAYS ? MOCK_RELAY_COUNT : relayAnswers.count();
 }
+countRelaysWith(getRelayCount);
 import { YoreError } from "../../../std/errors.ts";

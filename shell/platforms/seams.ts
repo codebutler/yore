@@ -233,6 +233,18 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindOptionalPackagesHost",
+    module: "sdk/platform/optional-packages.ts",
+    // Where an app stands on software of the system's.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindBluetoothHost",
     module: "sdk/platform/bluetooth.ts",
     // The Linux desktop's (its tray) and its apps'.
@@ -381,6 +393,28 @@ export const SEAMS = [
       "linux-app": "platform",
     },
     adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindFolderSharingHost",
+    module: "sdk/platform/folder-sharing.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
+    seam: "bindMachineHost",
+    module: "sdk/platform/machine-host.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
     unbound: PROBED,
   },
   {
@@ -645,7 +679,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: ["shell/bootstrap-camera.ts", BUN_DESKTOP],
     unbound: QUIET,
@@ -714,6 +748,21 @@ export const SEAMS = [
       "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
+  },
+  {
+    seam: "bindVideoMedia",
+    module: "sdk/platform/video-media.ts",
+    // The system's FFmpeg, for an app whose code reaches a VideoPlayer
+    // (linux-app/services/video.ts) and for the Linux desktop. The browser's
+    // renderers play films with the page's own media elements.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
   },
   {
     seam: "bindAudioTasks",
@@ -859,7 +908,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: QUIET,
@@ -883,7 +932,7 @@ export const SEAMS = [
       yoreos: "platform",
       "macos-app": "unavailable",
       "ios-app": "unavailable",
-      "linux-app": "unavailable",
+      "linux-app": "platform",
     },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,

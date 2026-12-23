@@ -3,11 +3,10 @@
 import { closeSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import {
-  decodeMessage,
   encodeMessage,
   MAY_ASK,
   MESSAGE,
-  messageSize,
+  messageStream,
   NO_REPLY,
   Variant,
   type DBusMessage,
@@ -464,24 +463,7 @@ export async function connectDBus(
     else call.reject(new DBusError(message.error ?? "unknown", asText(message.body?.[0])));
   };
 
-  let pending: Uint8Array[] = [];
-  let held = 0;
-  let need = 16;
-  const receive = (bytes: Uint8Array) => {
-    pending.push(bytes);
-    held += bytes.length;
-    if (held < need) return;
-    let all = pending.length === 1 ? bytes : new Uint8Array(Buffer.concat(pending, held));
-    for (;;) {
-      const size = messageSize(all);
-      need = size ?? 16;
-      if (size === null || all.length < size) break;
-      hear(decodeMessage(all.subarray(0, size)));
-      all = all.subarray(size);
-    }
-    pending = all.length ? [all] : [];
-    held = all.length;
-  };
+  const receive = messageStream(hear);
 
   const end = (error: Error) => {
     if (closed) return;

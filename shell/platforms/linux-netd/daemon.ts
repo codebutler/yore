@@ -60,6 +60,7 @@ import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-s
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
+import { publishSharing } from "./shared-folders.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
 /** How long to wait before trying again to connect: longer each time. */
@@ -232,6 +233,14 @@ export async function runYoreNetDaemon(options: {
     await neighbors.startNeighbors({ files: !options.away });
     push(neighbors.stop);
     push(() => disconnect());
+    if (folders.runtime && !options.away)
+      push(
+        publishSharing({
+          home: folders.home,
+          settings: own.settings,
+          runtime: folders.runtime,
+        }),
+      );
     const connection = stayConnected(options.away);
     push(() => {
       connection.stop();

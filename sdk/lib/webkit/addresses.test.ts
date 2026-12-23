@@ -166,7 +166,13 @@ test("a page at the other host is sent to its own", async () => {
   const readable = async (address: string, from: string) =>
     (await ask(address, "GET", {}, { page: from })).headers?.["access-control-allow-origin"];
   const near = "yore-file://site/home/u/Site/drawing.svg";
-  expect(await readable(near, site)).toBe("yore-file://site");
+  // The site's home page too, opened at its folder.
+  for (const from of [site, "yore-file://site/home/u/Site/", "yore-file://site/home/u/Site"]) {
+    expect([from, await readable(near, from)]).toEqual([from, "yore-file://site"]);
+    const headers = { origin: "yore-file://site" };
+    const post = { address: site, method: "POST", headers, body: new Uint8Array() };
+    expect([from, refused({ ...post, page: from, next: true })]).toEqual([from, null]);
+  }
   expect(await readable(near, page)).toBeUndefined();
   expect(await readable("yore-file://site/home/u/near.js", site)).toBeUndefined();
   expect(await readable("yore-file://local/home/u/near.js", page)).toBeUndefined();

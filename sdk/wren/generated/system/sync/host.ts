@@ -42,7 +42,7 @@ export const bindings: readonly ServiceBinding[] = [
     },
     devices: async (_a, _c) => {
       const r = await M.devices();
-      return [...r];
+      return r.map((x) => x);
     },
     joinFromDevice: async (a, c) =>
       await M.joinFromDevice(a.deviceId, a.roomId, {

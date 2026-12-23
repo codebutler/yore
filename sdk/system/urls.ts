@@ -36,7 +36,7 @@ import { propertyAt } from "../std/record.ts";
 import { portableLinkBase } from "../platform/portable-link-base.ts";
 import { APPS, loadAppModule, openApp, startApp } from "./apps.ts";
 import { reportLaunchFailure } from "./apps/internal/launch-alert.ts";
-import { alertDialog } from "./dialog.ts";
+import { alertDialog, confirmDialog } from "./dialog.ts";
 import { urlsWorkerTransport } from "./urls/internal/transport.ts";
 
 const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
@@ -94,6 +94,17 @@ function schemeIndex() {
   return idx;
 }
 
+/** The `file:///` URL of a VFS path. Opened, it shows the file in Filer,
+ *  selected, and runs nothing: what a link in somebody's document may do. */
+export function fileUrlForPath(absPath: string): string {
+  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
+  const encoded = normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `file://${encoded}`;
+}
+
 export function appForScheme(scheme: string) {
   if (!scheme) return null;
   return schemeIndex().get(scheme.toLowerCase()) || null;
@@ -117,7 +128,12 @@ export async function dispatchUrl(raw: string) {
   const remote = urlsWorkerTransport();
   if (remote) return remote.dispatchUrl(raw);
   const unwrapped = fromExternalLink(raw);
-  if (unwrapped) raw = unwrapped; // accept the web-link form too
+  if (unwrapped) {
+    // The web-link form is the address in it, with the same questions; one
+    // that looks like another site's page first says what it is.
+    if (!(await mayUnwrap(raw, unwrapped))) return true;
+    raw = unwrapped;
+  }
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
   return route(raw, parsed);
@@ -212,6 +228,21 @@ async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
   return false;
 }
 
+/** Yore's own site, whose links every desktop opens (toExternalLink). */
+const YORE_ORIGIN = "https://yore.computer";
+
+/** Asks about a web link that names another site and opens an app here. */
+async function mayUnwrap(link: string, inner: string): Promise<boolean> {
+  const { host, origin } = new URL(link);
+  if (origin === YORE_ORIGIN || origin === new URL(portableLinkBase()).origin) return true;
+  const appId = appForScheme(parseSchemeUrl(inner)?.scheme ?? "");
+  const app = (appId && propertyAt(APPS, appId)?.label) || "an app";
+  return confirmDialog(
+    `Open this link in ${app}?\n\nIt names the website ${host}, and carries an address for ${app}. Only open it when you know who wrote it.`,
+    { title: "Open in App?", okLabel: "Open", defaultButton: "cancel" },
+  );
+}
+
 // True when `raw` begins with a scheme this registry can route.
 export function isInternalUrl(raw: string) {
   const parsed = parseSchemeUrl(raw);
@@ -230,9 +261,11 @@ export function toExternalLink(internalUrl: string) {
 
 // Inverse of toExternalLink. Returns the inner internal URL, or null if
 // `raw` isn't one of our wrappers or the payload isn't a routable
-// internal URL (so unrelated #fragments are never mangled).
+// internal URL (so unrelated #fragments are never mangled). A web address in
+// a web address stays what it is: toExternalLink wraps none. Any site's address
+// can carry one, so dispatchUrl asks about those that are not Yore's own.
 export function fromExternalLink(raw: string) {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string" || !/^https?:\/\//i.test(raw) || !URL.canParse(raw)) return null;
   const hash = raw.indexOf("#link=");
   if (hash === -1) return null;
   let inner;
@@ -241,5 +274,5 @@ export function fromExternalLink(raw: string) {
   } catch {
     return null;
   }
-  return isInternalUrl(inner) ? inner : null;
+  return isInternalUrl(inner) && !/^https?:/i.test(inner) ? inner : null;
 }

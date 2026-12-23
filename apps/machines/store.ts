@@ -2,7 +2,8 @@
 // + a VFS-backed library under /Home/Library/machines/vms/<id>/:
 //   vm.json       — VmRecord metadata
 //   snapshot      — opaque save-state Blob (RAM/device; whole-file replace)
-//   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW)
+//   disks/hda     — sparse dirty-block overlay (CBHD; VirtualBox-style COW);
+//                   on Linux the disk of the system's QEMU (qcow2)
 //   nvram         — opaque non-volatile settings memory (a Mac's PRAM)
 //
 // Formerly IndexedDB `yore-machines` (vms + snapshots). Phase 2 of the VFS
@@ -54,6 +55,7 @@ export function bootSource(config: {
   cdrom?: unknown;
   hda?: unknown;
   bzimage?: unknown;
+  shipped?: unknown;
   multiboot?: unknown;
   filesystem?: unknown;
   state?: unknown;
@@ -61,7 +63,7 @@ export function bootSource(config: {
   if (config.fda) return "Floppy";
   if (config.cdrom) return "CD/DVD-ROM";
   if (config.hda) return "Hard Disk";
-  if (config.bzimage || config.multiboot) return "Kernel (direct)";
+  if (config.bzimage || config.shipped || config.multiboot) return "Kernel (direct)";
   if (config.filesystem) return "9p root filesystem";
   if (config.state) return "Saved state";
   return "—";

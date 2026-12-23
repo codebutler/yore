@@ -373,6 +373,42 @@ test("locked under Russian, it is switched to type a Latin password", async () =
   expect([given, it.lock.locked()]).toEqual([["sesame"], false]);
 });
 
+test("the password is edited as in any field, and what was selected is replaced", async () => {
+  const given: string[] = [];
+  const it = open((password) => {
+    given.push(password);
+    return Promise.resolve({ right: false });
+  });
+  const [DELETE, HOME, LEFT, KEY_A] = [127, 0x4000004a, 0x40000050, 4];
+  it.lock.lock();
+  it.event(8, {}, "xsesamee");
+  it.press(HOME);
+  it.press(DELETE);
+  expect(it.shown.at(-1)).toMatchObject({ typed: 7, caret: 0, selected: [0, 0] });
+  it.press(0x4000004d);
+  it.press(LEFT);
+  it.press(DELETE);
+  it.press(13);
+  await settle();
+  expect(it.shown.at(-1)).toMatchObject({ mode: "refused", typed: 0, caret: 0 });
+  // To move in it does not take away what is said of the last one.
+  it.press(HOME);
+  expect(it.shown.at(-1)).toMatchObject({ mode: "refused" });
+  it.event(8, {}, "wrong");
+  it.event(6, { 6: 97, 7: KEY_A, 8: CTRL });
+  expect(it.shown.at(-1)).toMatchObject({ mode: "waiting", caret: 5, selected: [0, 5] });
+  it.event(8, {}, "good");
+  // In a layout with no Latin letters Ctrl+A is the same key; no other is.
+  it.event(6, { 6: 0x44f, 7: 29, 8: CTRL });
+  expect(it.shown.at(-1)).toMatchObject({ typed: 4, selected: [4, 4] });
+  it.event(6, { 6: 0x444, 7: KEY_A, 8: CTRL });
+  expect(it.shown.at(-1)).toMatchObject({ typed: 4, selected: [0, 4] });
+  it.event(8, {}, "sesame");
+  it.press(13);
+  await settle();
+  expect(given).toEqual(["sesame", "sesame"]);
+});
+
 test("Super+L locks, and no other key with an L in it", () => {
   const key = (of: Partial<KeyInput>) =>
     isLockKey({ kind: "down", key: "l", code: "KeyL", meta: true, ...of } as KeyInput);

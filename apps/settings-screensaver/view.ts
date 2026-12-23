@@ -32,6 +32,7 @@ import {
   setSaverEnabled,
   setSaverLocks,
   previewSaver,
+  allowSaver,
 } from "../../sdk/system/screensaver.ts";
 import { saverOptedOut } from "../../sdk/system/environment.ts";
 
@@ -87,13 +88,26 @@ function screensaverView(
     const map: Partial<Record<string, boolean>> = {};
     for (const id of ids) map[id] = propertyAt(cfg.enabled, id) !== false;
     enabledMap.set(map);
+    // One made from a file that was never asked about is not picked yet: the
+    // idle wait passes it over.
+    for (const id of ids)
+      if (map[id])
+        void allowSaver(id, false).then((yes) => {
+          if (!yes) enabledMap.set({ ...enabledMap.get(), [id]: false });
+        });
     timeoutValue.set(cfg.timeoutSec == null ? "null" : String(cfg.timeoutSec));
     selected.set(ids.find((id) => map[id]) ?? null);
     locks.set(cfg.locks);
   }
 
-  function preview(id: string | null): void {
-    if (!id) return;
+  function pick(id: string, on: boolean): void {
+    setSaverEnabled(id, on);
+    enabledMap.set({ ...enabledMap.get(), [id]: on });
+  }
+
+  async function preview(id: string | null): Promise<void> {
+    // One made from a file may ask first, while its question can be seen.
+    if (!id || !(await allowSaver(id))) return;
     // Don't hide the settings window unless the takeover actually starts —
     // with ?saver=0, previewSaver is a no-op and hiding would leave an empty
     // desktop with no saver and no obvious way back.
@@ -110,8 +124,11 @@ function screensaverView(
             .bindChecked(computed(() => !!enabledMap.get()[id]))
             .onClick(() => ({ type: "stop-propagation" }))
             .onChange((on) => {
-              setSaverEnabled(id, on);
-              enabledMap.set({ ...enabledMap.get(), [id]: on });
+              pick(id, on);
+              if (on)
+                void allowSaver(id).then((yes) => {
+                  if (!yes) pick(id, false);
+                });
             }),
         )
         // App-specific extra: a 1px accent ring around the selected row (on top
@@ -151,7 +168,7 @@ function screensaverView(
         })
         .onItemDoubleClick((id) => {
           if (typeof id !== "string") return;
-          preview(id);
+          void preview(id);
         })
         .onRowNeeded(({ key, row }) => {
           if (typeof key === "string") saverRow(key, row);
@@ -184,7 +201,7 @@ function screensaverView(
     .bindEnabled(computed(() => !(selected.get() == null || previewBlocked)))
     .bindOpacity(computed(() => (selected.get() == null || previewBlocked ? 0.5 : 1)))
     .onClick(() => {
-      preview(selected.get());
+      void preview(selected.get());
     });
 
   const timeoutRow = new Box()

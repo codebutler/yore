@@ -14,18 +14,13 @@
 /** Apps that are not compiled ahead of time. */
 export const JUST_IN_TIME: Readonly<Record<string, string>> = {
   champagne: "translates the guest's x86 to WebAssembly as it runs",
-  machines: "QEMU and v86 translate the guest's code to WebAssembly as they run",
+  machines: "engines not measured compiled: the small Macs' (PCs run in the system's QEMU)",
   surf: "not measured compiled since its engine became the system's WebKit",
-  wasm4: "each game is a WebAssembly file the user opens",
 
-  amp: "an engine not measured compiled: projectM, its visualizer",
   berrrywine: "an engine not measured compiled: an x86 interpreter",
-  doom: "an engine not measured compiled, whose script is read from the disk",
   dosbox: "an engine not measured compiled, whose script is read from the disk",
   executor: "an engine not measured compiled: a 68k interpreter",
-  flash: "an engine not measured compiled: Ruffle, whose script makes small functions",
   pumpkin: "an engine not measured compiled: Palm OS",
-  retro: "engines not measured compiled: game consoles",
   scummvm: "an engine not measured compiled, whose script is read from the disk",
 };
 
@@ -35,15 +30,11 @@ const ENGINES = [
   "basiliskii",
   "berrry-wine",
   "champagne",
-  "doom",
   "dosbox",
-  "emulatorjs",
   "executor",
   "minivmac",
-  "projectm",
   "pumpkin",
   "qemu",
-  "ruffle",
   "scummvm",
   "tinyemu",
   "unkernel",

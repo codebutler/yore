@@ -52,6 +52,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { BackendFs } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
+import { sendableRecord } from "../../files/internal/written-content.ts";
 
 /** Where a host stands. "connected" means its folder lists what it offers;
  *  every other state lists an empty folder and says why through the host's
@@ -239,6 +240,8 @@ export interface NeighborHostFs {
   readFork?(host: string, remote: string, name: string): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
+  /** A file is made there once and whole, and cannot be changed later. */
+  readonly writesOnce?: boolean;
   /** Synchronous, from what the source already holds (the VFS asks per
    *  record while reshaping a listing), asked only inside a mounted,
    *  writable volume. Absent: nothing of the source's is writable. */
@@ -403,6 +406,7 @@ export type NeighborsFs = BackendFs & {
   stat(sub: string): Promise<object | null>;
   read(sub: string): Promise<object>;
   write(sub: string, record: object, ctx?: WriteCtx): Promise<object>;
+  writesOnce(sub: string): boolean;
   mkdir(sub: string, opts?: object): Promise<object | null>;
   patch(sub: string, partial?: object, ctx?: WriteCtx): Promise<object | null>;
   move(srcSub: string, dstSub?: string): Promise<object | null>;
@@ -1371,7 +1375,21 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       if (!isWritablePath(sub)) throwErofs(sub);
       const fs = placed.state.source.fs;
       if (!fs.write) throwErofs(sub);
-      return stamp(segment, await fs.write(placed.host.id, remote, record, ctx));
+      // Its content comes in one of two forms, whoever wrote it in whichever.
+      const sent = sendableRecord(record) as { blob?: Blob };
+      const made = await fs.write(placed.host.id, remote, sent, ctx);
+      const size = made["size"];
+      if (sent.blob && typeof size === "number" && size !== sent.blob.size)
+        throw new YoreError(
+          `Only ${String(size)} of ${String(sent.blob.size)} bytes of ${sub} arrived`,
+          "EIO",
+        );
+      return stamp(segment, made);
+    },
+
+    writesOnce(sub: string) {
+      const { segment } = splitSub(sub);
+      return (segment !== null && resolve(segment)?.state.source.fs.writesOnce) === true;
     },
 
     async mkdir(sub: string, opts?: object) {

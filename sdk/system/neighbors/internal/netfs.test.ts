@@ -487,8 +487,53 @@ describe("netFS writes", () => {
       path: "/Bob/Shared/a.txt",
     });
     expect(typeof rec.modifiedAt).toBe("number");
-    await netFS.write("/Bob/Shared/b", {});
-    expect(calls[1]).toBe(`write b /Shared/b {"type":"page"}`);
+    // Without content it would be an empty file there.
+    await rejects(netFS.write("/Bob/Shared/b", {}), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "ENOTSUP" });
+      return true;
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a file kept as bytes arrives whole, or is refused before anything is sent", async () => {
+    await openShare();
+    calls.length = 0;
+    const png = new Uint8Array([137, 80, 78, 71, 0, 255]);
+    const sent = async (name: string, record: object) => {
+      calls.length = 0;
+      await netFS.write(`/Bob/Shared/${name}`, record);
+      return JSON.parse(calls[0]?.replace(/^write b [^ ]+ /, "") ?? "null") as unknown;
+    };
+    const body = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
+    const type = "image/png";
+    expect(await sent("a.png", { type: "image", blob: new Blob([png], { type }) })).toEqual({
+      type: "image",
+      body,
+    });
+    // In the parts openWrite saves, and of no type but what its name says.
+    const parts = [new Blob([png.slice(0, 2)]), new Blob([png.slice(2)])];
+    expect(await sent("b.png", { type: "file", blobs: parts })).toEqual({ type: "file", body });
+    expect(await sent("c.txt", { type: "txt", blob: new Blob(["Milk é"]) })).toEqual({
+      type: "txt",
+      body: "Milk é",
+    });
+    calls.length = 0;
+    const refused = (name: string, record: object) =>
+      netFS.write(`/Bob/Shared/${name}`, record).then(
+        () => "sent",
+        (error: unknown) => (error as { code?: string }).code,
+      );
+    expect(await refused("d.pdf", { type: "file", blob: new Blob([png]) })).toBe("ENOTSUP");
+    expect(await refused("e", { type: "file", blob: new Blob(["data:text/plain,x"]) })).toBe(
+      "ENOTSUP",
+    );
+    const large = new Blob([new Uint8Array(800_000)]);
+    expect(await refused("f.png", { type: "image", blob: large })).toBe("ETOOBIG");
+    expect(await refused("g.txt", { type: "txt", body: "x".repeat(1024 * 1024 + 1) })).toBe(
+      "ETOOBIG",
+    );
+    expect(await refused("h", { type: "alias", target: "/Home/x" })).toBe("ENOTSUP");
+    expect(calls).toEqual([]);
   });
 
   test("write refuses read-only paths, unmounted shares and offline peers", async () => {

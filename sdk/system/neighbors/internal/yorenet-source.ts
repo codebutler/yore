@@ -33,7 +33,10 @@ import { promiseFrom } from "../../../std/promise.ts";
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 // ('netfs:' alone is the /Neighbors folder, sources.ts's NEIGHBORS_ROOT_ID.)
 
+import { YoreError } from "../../../std/errors.ts";
+import { contentOf } from "../../files/internal/written-content.ts";
 import * as client from "./client.ts";
+import { sentBody } from "./sent-content.ts";
 import { getRoster } from "./lobby.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
 import { TOPIC_ROSTER_CHANGED } from "./protocol.ts";
@@ -342,6 +345,9 @@ export const yoreNetSource: NeighborSource = {
       return shapeRemoteEntry(rec as RemoteEntry, pubkey);
     },
 
+    // The host takes new files, each in one request.
+    writesOnce: true,
+
     async write(
       pubkey: string,
       remote: string,
@@ -349,17 +355,21 @@ export const yoreNetSource: NeighborSource = {
     ) {
       // The host only accepts `body` (+ optional type/creator). Strip
       // anything else to keep the wire payload predictable.
-      const payload: { type: string; body: unknown; creator?: string } = {
-        type: record.type || "page",
-        body: record.body,
+      const type = record.type || "page";
+      const content = contentOf(record);
+      if (content === null) throw new YoreError(`${remote} has no content to send`, "EINVAL");
+      const name = remote.slice(remote.lastIndexOf("/") + 1);
+      const payload: { type: string; body: string; creator?: string } = {
+        type,
+        body: await sentBody(content, type, name),
       };
       if (typeof record.creator === "string") payload.creator = record.creator;
       await client.write(pubkey, remote, payload);
       // Synthesize the new entry locally — the host only echoes the path.
       return {
         id: idFor(pubkey, remote),
-        name: remote.slice(remote.lastIndexOf("/") + 1),
-        type: payload.type,
+        name,
+        type,
         path: remote,
         modifiedAt: Date.now(),
       };

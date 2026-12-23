@@ -16,7 +16,7 @@
 // message, before the certificate it was shown (yore-native's rtc_shown.cpp)
 // is found in the description. A connection without it fails and is closed.
 //
-// libdatachannel reports from its own threads; yore-rtc.c queues what it
+// libdatachannel reports from its own threads; yore-native's rtc.rs queues what it
 // says, and one poller on this thread drains the queue while any connection
 // is alive. The `yore.rtc.debug` setting ("1") traces every call and event
 // as `[native-rtc]` lines.

@@ -390,7 +390,12 @@ an administrator: it is kept in `~/.config/yore/printers.json`, and CUPS makes a
 queue for it at each use, as it does for any printer other programs find. The
 default is CUPS's own for a user (`~/.cups/lpoptions`), so other programs go by
 it. What was last chosen with a printer (paper, two-sided, color) is kept with it.
-The queues an administrator made are there too and cannot be removed.
+The queues an administrator made are there too and cannot be removed. A printer
+is kept with the number it announces (its `UUID`). Another one that has the same
+name, on another network for instance, is not printed on: the Print dialog says
+that it is another one, and the Chooser can add it, too. That tells apart what has
+one name by chance, and is no proof: a number can be copied. A queue of the
+computer's has no number here; what it leads to is for CUPS to say.
 
 CUPS is started by who prints and ends when it is idle. The desktop follows it
 only while systemd says that it runs (`running.ts`), so watching never starts it.
@@ -412,6 +417,11 @@ are made, so there is no orientation to choose, and CUPS takes out those chosen
 and fits them on the paper. The document comes as
 an open file over D-Bus. Bun's sockets drop those, so the portal's connection
 goes through the native library (`dbus/files.ts`, `yore-native/src/linux/bus.rs`).
+The portal is part of the desktop's process, so what programs hand over is bounded:
+eight dialogs and files are open at once, a document is read only after the user
+has said yes, and one after the other, so that one of them at most is in memory. A
+file belongs to what reads it until the read has ended, also when the program has
+taken the request back.
 
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice, and printers are one model: kinds, the things found of each, and what can be
@@ -843,6 +853,7 @@ sudo systemctl enable --now cups.socket avahi-daemon
 
 The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
 systemd is asked over D-Bus, and polkit for an administrator's password, once.
+Avahi also tells the network the computer's name, and the Chooser says so.
 
 A printer on a USB cable is driven by `ipp-usb`, which starts when one is plugged
 in. Yore prints by a printer's address. Other programs ask for it by its name

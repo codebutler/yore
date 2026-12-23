@@ -112,7 +112,7 @@ test("an app in a process of its own is asked to quit, and its package stays unl
     // One that refuses the call is not taken for one that quit.
     up = true;
     answer = () => Promise.reject(new Error("refused"));
-    expect(await stopRunningOwner("atlas-1992").catch((error: Error) => error.message)).toBe(
+    expect(await stopRunningOwner("atlas-1992").catch((error: unknown) => (error as Error).message)).toBe(
       "refused",
     );
   } finally {

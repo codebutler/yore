@@ -167,6 +167,17 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/screensaver.ts",
     linuxOnly: true,
   },
+  {
+    service: "sdk/platform/battery.ts",
+    binding: "shell/platforms/linux-app/services/battery.ts",
+    linuxOnly: true,
+  },
+  // The desktop shows every program's notifications, and remembers them.
+  {
+    service: "sdk/platform/notices.ts",
+    binding: "shell/platforms/linux-app/services/notices.ts",
+    linuxOnly: true,
+  },
   // The desktop knows who keeps the screen on.
   {
     service: "sdk/platform/screen-holders.ts",

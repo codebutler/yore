@@ -4,6 +4,7 @@
 // answers, and its own rules decide.
 import type { DBusConnection } from "./dbus/connection.ts";
 import type { DBusValue } from "./dbus/wire.ts";
+import type { Notice } from "../../notices.ts";
 import type { ScreenHolder } from "../../screen-holders.ts";
 import { list, number, text } from "./dbus/objects.ts";
 
@@ -69,6 +70,37 @@ export async function screenHolders(bus: DBusConnection): Promise<readonly Scree
   return list(all).map((each) => {
     const [who = "", why = ""] = list(each).map(text);
     return { who, why };
+  });
+}
+
+/** What programs have told the user, the newest first. */
+export async function readNotices(bus: DBusConnection): Promise<readonly Notice[]> {
+  const [all] = await bus.call({
+    destination: DESKTOP_BUS,
+    path: DESKTOP_PATH,
+    interface: DESKTOP_BUS,
+    member: "Notices",
+  });
+  return list(all).map((each) => {
+    const [id, program, programName, title, words, at, shown] = list(each);
+    return {
+      id: number(id),
+      program: text(program),
+      programName: text(programName),
+      title: text(title),
+      text: text(words),
+      at: number(at),
+      shown: shown === true,
+    };
+  });
+}
+
+export async function clearNotices(bus: DBusConnection): Promise<void> {
+  await bus.call({
+    destination: DESKTOP_BUS,
+    path: DESKTOP_PATH,
+    interface: DESKTOP_BUS,
+    member: "ClearNotices",
   });
 }
 

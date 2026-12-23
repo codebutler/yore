@@ -5,7 +5,6 @@
 import {
   Box,
   Checkbox,
-  Frame,
   FormRow,
   Select,
   Text,
@@ -14,7 +13,6 @@ import {
 } from "../../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../../sdk/gui/view.ts";
 import { computed, onCleanup, signal } from "../../../../sdk/std/signal.ts";
-import { confirmDialog } from "../../../../sdk/system/dialog.ts";
 import {
   MONITOR_ROTATIONS,
   monitors,
@@ -26,7 +24,8 @@ import {
   type MonitorRotation,
 } from "../../../../sdk/system/monitors.ts";
 import { arrangement } from "./arrangement.ts";
-import { monitorTrial, TRIAL_MS } from "./monitor-trial.ts";
+import { askToKeep } from "./keep-question.ts";
+import { monitorTrial } from "./monitor-trial.ts";
 
 const ROTATIONS: Readonly<Record<MonitorRotation, string>> = {
   0: "None",
@@ -64,18 +63,7 @@ function displaysView(cx: ViewCx): { root: Window } {
       .map(({ name }) => name)
       .sort()
       .indexOf(monitor.name) + 1;
-  const attempt = monitorTrial((stop) =>
-    confirmDialog(
-      `Keep this setting? It goes back by itself in ${String(TRIAL_MS / 1000)} seconds.`,
-      {
-        title: "Displays",
-        okLabel: "Keep",
-        cancelLabel: "Go Back",
-        parent: cx.window,
-        signal: stop,
-      },
-    ),
-  );
+  const attempt = monitorTrial((over) => askToKeep(cx.window, over));
   const change = (what: MonitorChange) => {
     const monitor = current.get();
     if (monitor) void attempt(monitor.name, what);

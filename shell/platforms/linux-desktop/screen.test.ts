@@ -238,10 +238,15 @@ test("the power key is the desktop's: no program hears it, and one that woke it 
   jest.advanceTimersByTime(2000);
   key(6);
   expect(said()).toHaveLength(3);
+  // It never slept, and nobody said so.
+  screen.sleeping();
+  jest.advanceTimersByTime(30_000);
+  key(6);
+  expect(said()).toHaveLength(4);
   // Under a dark screen it only lights it.
   jest.advanceTimersByTime(600_000);
   key(6);
-  expect(said()).toHaveLength(3);
+  expect(said()).toHaveLength(4);
 });
 
 test("so with a press, and with a locked screen's password", () => {

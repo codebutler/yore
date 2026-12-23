@@ -397,3 +397,23 @@ for (const [scale, thick] of [
       }
     }
   });
+
+test("nothing shows between a filled line and the boxes beside it, at any scale", () => {
+  const white = rgbColor(255, 255, 255);
+  for (const scale of [1.1, 1.25, 1.5, 1.75])
+    for (let at = 0; at < 20; at++) {
+      const strip = (top: number, high: number, color: ReturnType<typeof rgbColor>) =>
+        new Box().absolute().left(0).top(top).w(20).h(high).background(color);
+      const height = Math.round(50 * scale);
+      const pixel = render(
+        [strip(0, 10 + at, white), strip(10 + at, 1, rgbColor(0, 0, 0)), strip(11 + at, 10, white)],
+        10,
+        height,
+        scale,
+      );
+      const end = Math.round((21 + at) * scale);
+      const column = Array.from({ length: end }, (_, y) => pixel(5, y)[0] ?? -1);
+      expect(column.filter((red) => red !== 0 && red !== 255)).toEqual([]);
+      expect(column).toContain(0);
+    }
+});

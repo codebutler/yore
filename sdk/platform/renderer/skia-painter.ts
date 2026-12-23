@@ -1626,7 +1626,7 @@ export class SkiaPainter {
               title.width && title.height ? title : null,
               grid?.line(frame.border.width) ?? frame.border.width,
             ))
-              canvas.drawRect(this.#rect(grid?.rect(edge) ?? edge), paint);
+              canvas.drawRect(this.#rect(grid?.stroke(edge) ?? edge), paint);
           }
           if (indeterminateProgress) {
             const paint = getPaint();
@@ -2421,7 +2421,7 @@ export class SkiaPainter {
             paint.setAntiAlias(false);
             for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
               paint.setColor(this.#color(edge.stroke.color, foreground));
-              canvas.drawRect(this.#rect(grid?.rect(edge.rect) ?? edge.rect), paint);
+              canvas.drawRect(this.#rect(grid?.stroke(edge.rect) ?? edge.rect), paint);
             }
           }
           if (

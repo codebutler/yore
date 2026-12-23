@@ -152,13 +152,16 @@ export function createSessionEnd(options: SessionEndOptions): SessionEnd {
     return "logoff";
   };
 
+  /** The last one said while another was still being called off. */
+  let wanted: EndPurpose | null = null;
   const ask = (purpose: EndPurpose): Promise<void> => {
     if (over) return over;
     if (asking) {
-      if (asking.purpose === purpose) return asking.done;
+      if (asking.purpose === purpose && !asking.calledOff.signal.aborted) return asking.done;
       // What the user says last is what they want.
       asking.calledOff.abort();
-      const again = () => ask(purpose);
+      wanted = purpose;
+      const again = () => (wanted === purpose ? ask(purpose) : undefined);
       return asking.done.then(again, again);
     }
     const calledOff = new AbortController();

@@ -1,20 +1,13 @@
 // The computer's battery (UPower) and its screen's brightness (the kernel's
 // backlight, set through logind, which lets the user at the screen).
 import { readdirSync, readFileSync } from "node:fs";
+import type { Battery } from "../../battery.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { number, readProperties, type Properties } from "./dbus/objects.ts";
 
 const UPOWER = "org.freedesktop.UPower";
 /** What UPower shows for all of the computer's batteries as one. */
 const DISPLAY = `/org/freedesktop/UPower/devices/DisplayDevice`;
-
-export interface Battery {
-  /** 0 to 100. */
-  readonly level: number;
-  readonly charging: boolean;
-  /** Minutes until it is empty, or full; null while that is not known. */
-  readonly minutes: number | null;
-}
 
 /** Null on a computer that has no battery. */
 export function readBattery(device: Properties): Battery | null {

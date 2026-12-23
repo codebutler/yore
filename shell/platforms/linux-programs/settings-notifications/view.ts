@@ -1,0 +1,152 @@
+// What programs told the user, and which of them may. The desktop shows and
+// keeps the notifications (shell/platforms/linux-desktop/notifications.ts);
+// this shows what it kept, and what is chosen.
+import {
+  Box,
+  Button,
+  Checkbox,
+  computed,
+  each,
+  Frame,
+  foregroundColor as fg,
+  signal,
+  Text,
+  type Window,
+} from "../../../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";
+import { noticesHost, type Notice } from "../../../../sdk/platform/notices.ts";
+import {
+  noticeSettings,
+  onNoticeSettingsChange,
+  setNoticeSettings,
+  type NoticeSettings,
+} from "../../../../sdk/system/notices.ts";
+import { note, PANEL_WIDTH, rows } from "../panel-parts.ts";
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+/** The programs that told something, and those that may not, by name. */
+export function programsOf(
+  notices: readonly Notice[],
+  { muted }: NoticeSettings,
+): readonly { readonly program: string; readonly name: string }[] {
+  const names = new Map(Object.entries(muted));
+  for (const { program, programName } of notices) names.set(program, programName);
+  return [...names]
+    .map(([program, name]) => ({ program, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function buildNotificationsView(win: Window): { dispose(): void } {
+  const { dispose } = mountView(win, notificationsView);
+  return { dispose };
+}
+
+function notificationsView(cx: ViewCx): { root: Window } {
+  const settings = signal(noticeSettings());
+  onCleanup(
+    onNoticeSettingsChange(() => {
+      settings.set(noticeSettings());
+    }),
+  );
+  const change = (what: Partial<NoticeSettings>) => {
+    setNoticeSettings(what);
+    settings.set(noticeSettings());
+  };
+  const notices = signal<readonly Notice[]>([]);
+  const host = noticesHost();
+  if (host) {
+    const read = () => {
+      host.read().then(
+        (now) => {
+          notices.set(now);
+        },
+        () => {
+          // Another desktop: it does not say.
+          notices.set([]);
+        },
+      );
+    };
+    onCleanup(host.subscribe(read));
+    read();
+  }
+  const programs = computed(() => programsOf(notices.get(), settings.get()));
+  const none = computed(() => notices.get().length === 0);
+
+  const entry = (notice: Notice) =>
+    new Box()
+      .flexCol()
+      .gap(2)
+      .padY(6)
+      .padX(8)
+      .borderBottom(fg(0.12))
+      .child(
+        new Box()
+          .flexRow()
+          .gap(8)
+          .child(
+            new Text(notice.programName).size(14).foreground(fg(0.65)).grow().minW(0).ellipsis(),
+          )
+          .child(
+            new Text(clock.format(notice.at) + (notice.shown ? "" : ", not shown"))
+              .size(14)
+              .foreground(fg(0.65))
+              .flexNone(),
+          ),
+      )
+      .child(new Text(notice.title).size(16))
+      .children(notice.text ? [new Text(notice.text).size(14).preWrap().lineHeight(1.3)] : []);
+
+  return {
+    root: cx.window
+      .title("Notifications")
+      .flexCol()
+      .gap(12)
+      .p(12)
+      .child(
+        new Frame().section("bell-off", "Quiet").child(
+          rows(
+            new Checkbox("Do Not Disturb")
+              .bindChecked(computed(() => settings.get().quiet))
+              .onChange((quiet) => {
+                change({ quiet });
+              }),
+            note("Only what cannot wait is shown, such as a battery that is almost empty."),
+          ),
+        ),
+      )
+      .child(
+        new Frame().section("bell", "Since you logged in").child(
+          rows(
+            each(notices, entry, new Box().flexCol().h(190).scrollY().border(fg(0.2))).bindVisible(
+              computed(() => !none.get()),
+            ),
+            note("Nothing yet.").bindVisible(none),
+            new Box().flexRow().child(
+              new Button("Clear").bindEnabled(computed(() => !none.get())).onClick(() => {
+                void host?.clear();
+              }),
+            ),
+          ),
+        ),
+      )
+      .child(
+        new Frame().section("app", "Programs").child(
+          rows(
+            each(
+              programs,
+              ({ program, name }) =>
+                new Checkbox(name)
+                  .bindChecked(computed(() => !Object.hasOwn(settings.get().muted, program)))
+                  .onChange((may) => {
+                    const { [program]: _was, ...others } = settings.get().muted;
+                    change({ muted: may ? others : { ...others, [program]: name } });
+                  }),
+              new Box().flexCol().gap(4).maxH(96).scrollY().w(PANEL_WIDTH),
+            ),
+            note("A program is listed here once it has told you something."),
+          ),
+        ),
+      ),
+  };
+}

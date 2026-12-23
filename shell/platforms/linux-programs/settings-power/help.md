@@ -16,6 +16,8 @@ A screen that has been off for a minute is locked, and asks for your password.
 
 ## On battery
 
+This part is there on a computer that has a battery, and says how full it is.
+
 **Go to sleep after** is how long a computer that runs on its battery waits
 before it sleeps. It is **Never** until you choose. A computer that is plugged
 in does not go to sleep by itself.

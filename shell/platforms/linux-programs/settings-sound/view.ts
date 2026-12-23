@@ -1,0 +1,256 @@
+// What plays and what listens, and how loud each is. The sound server keeps
+// all of it (sdk/platform/native/linux/sound.ts); this shows and changes it.
+import {
+  Box,
+  Button,
+  computed,
+  each,
+  foregroundColor as fg,
+  Frame,
+  Icon,
+  Select,
+  signal,
+  Slider,
+  Text,
+  type Widget,
+  type Window,
+} from "../../../../sdk/gui/toolkit.ts";
+import type { ReadSignal } from "../../../../sdk/std/signal.ts";
+import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";
+import {
+  systemSoundHost,
+  type SoundDevice,
+  type SoundLevel,
+  type SoundPart,
+} from "../../../../sdk/platform/system-sound.ts";
+import { alertDialog } from "../../../../sdk/system/dialog.ts";
+import { note, range, row, rows } from "../panel-parts.ts";
+
+const SILENT: SoundLevel = { volume: 0, muted: true, balance: null };
+
+type Device = ReadSignal<SoundDevice | undefined>;
+
+export function buildSoundView(win: Window): { dispose(): void } {
+  const { dispose } = mountView(win, soundView);
+  return { dispose };
+}
+
+function soundView(cx: ViewCx): { root: Window } {
+  const host = systemSoundHost();
+  const devices = signal(host?.devices() ?? null);
+  if (host)
+    onCleanup(
+      host.subscribeDevices(() => {
+        devices.set(host.devices());
+      }),
+    );
+  const outputs = computed(() => devices.get()?.outputs ?? []);
+  const inputs = computed(() => devices.get()?.inputs ?? []);
+  const programs = computed(() => devices.get()?.programs ?? []);
+  const output = computed(() => outputs.get().find((one) => one.chosen));
+  const input = computed(() => inputs.get().find((one) => one.chosen));
+
+  const chooser = (
+    label: string,
+    all: ReadSignal<readonly SoundDevice[]>,
+    chosen: Device,
+    choose: (id: string) => Promise<void> | undefined,
+  ) =>
+    new Select()
+      .grow()
+      .minW(0)
+      .ariaLabel(label)
+      .bindEntries(computed(() => all.get().map((one) => ({ value: one.id, label: one.label }))))
+      .bindValue(computed(() => chosen.get()?.id ?? ""))
+      .onChange((id) => {
+        choose(id)?.catch((error: unknown) => {
+          void alertDialog(error instanceof Error ? error.message : String(error), {
+            title: "Sound",
+            parent: cx.window,
+          });
+        });
+      });
+
+  /** How loud a part is, and the button that silences it. */
+  const loudness = (
+    name: string,
+    glyphs: { readonly on: "volume" | "mic"; readonly off: "volume-x" | "mic" },
+    level: ReadSignal<SoundLevel>,
+    part: () => SoundPart | null,
+  ): Widget => {
+    const change = (what: Partial<SoundLevel>) => {
+      const of = part();
+      if (of) host?.setLevel(of, what);
+    };
+    const muted = computed(() => level.get().muted);
+    return new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .grow()
+      .minW(0)
+      .child(
+        new Button()
+          .look("tool")
+          .ariaLabel(`Mute ${name}`)
+          .tooltip("Mute")
+          .child(
+            new Icon(glyphs.on).bindIconName(computed(() => glyphs[muted.get() ? "off" : "on"])),
+          )
+          .bindSelected(muted)
+          .onClick(() => {
+            change({ muted: !muted.get() });
+          }),
+      )
+      .child(
+        new Slider({ min: 0, max: 1, step: 0.01 })
+          .grow()
+          .minW(0)
+          .ariaLabel(`Volume of ${name}`)
+          .bindValue(computed(() => level.get().volume))
+          .onInput((volume) => {
+            change({ volume, ...(muted.get() && volume > 0 ? { muted: false } : {}) });
+          }),
+      )
+      .child(
+        new Text()
+          .size(14)
+          .foreground(fg(0.65))
+          .w(34)
+          .textAlign("right")
+          .flexNone()
+          .bindText(computed(() => `${String(Math.round(level.get().volume * 100))}%`)),
+      );
+  };
+  const PLAYS = { on: "volume", off: "volume-x" } as const;
+  const levelOf = (chosen: Device) => computed(() => chosen.get()?.level ?? SILENT);
+  const partOf = (kind: "output" | "input", chosen: Device) => (): SoundPart | null => {
+    const device = chosen.get();
+    return device ? { kind, id: device.id } : null;
+  };
+  const outputPart = partOf("output", output);
+
+  const testing = signal(false);
+  const test = () => {
+    const device = output.get();
+    if (!host || !device) return;
+    testing.set(true);
+    void host.playTest(device.id).finally(() => {
+      testing.set(false);
+    });
+  };
+
+  const programRows = each(
+    computed(() => programs.get().map(({ id }) => id)),
+    (id) => {
+      const program = computed(() => programs.get().find((one) => one.id === id));
+      return new Box()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .child(
+          new Text()
+            .size(16)
+            .w(150)
+            .flexNone()
+            .nowrap()
+            .ellipsis()
+            .bindText(
+              computed(() => {
+                const now = program.get();
+                return now ? [now.label, now.plays].filter(Boolean).join(": ") : "";
+              }),
+            ),
+        )
+        .child(
+          loudness(
+            program.get()?.label ?? "the program",
+            PLAYS,
+            computed(() => program.get()?.level ?? SILENT),
+            () => ({ kind: "program", id }),
+          ),
+        );
+    },
+    new Box().flexCol().gap(4).maxH(132).scrollY(),
+  );
+
+  const listens = computed(() => inputs.get().length > 0);
+  return {
+    root: cx.window
+      .title("Sound")
+      .flexCol()
+      .gap(12)
+      .p(12)
+      .child(
+        new Frame().section("speaker", "Plays").child(
+          rows(
+            row(
+              "Through",
+              chooser("Plays through", outputs, output, (id) => host?.chooseOutput(id)),
+            ),
+            row("Volume", loudness("the output", PLAYS, levelOf(output), outputPart)),
+            range({
+              label: "Balance",
+              from: "Left",
+              to: "Right",
+              min: -1,
+              max: 1,
+              step: 0.1,
+              live: true,
+              value: computed(() => output.get()?.level.balance ?? 0),
+              change: (balance) => {
+                const part = outputPart();
+                if (part) host?.setLevel(part, { balance });
+              },
+            }).bindVisible(computed(() => typeof output.get()?.level.balance === "number")),
+            new Box()
+              .flexRow()
+              .items("center")
+              .gap(8)
+              .child(
+                new Button("Test")
+                  .bindEnabled(computed(() => !testing.get() && output.get() !== undefined))
+                  .onClick(test),
+              )
+              .child(
+                new Text("A note at the left, then one at the right.")
+                  .size(14)
+                  .foreground(fg(0.65)),
+              ),
+          ),
+        ),
+      )
+      .child(
+        new Frame()
+          .section("mic", "Listens")
+          .child(
+            rows(
+              row(
+                "Through",
+                chooser("Listens through", inputs, input, (id) => host?.chooseInput(id)),
+              ),
+              row(
+                "Volume",
+                loudness(
+                  "the microphone",
+                  { on: "mic", off: "mic" },
+                  levelOf(input),
+                  partOf("input", input),
+                ),
+              ),
+            ).bindVisible(listens),
+          )
+          .child(rows(note("There is no microphone.")).bindVisible(computed(() => !listens.get()))),
+      )
+      .child(
+        new Frame()
+          .section("app", "Programs")
+          .child(
+            rows(
+              programRows,
+              note("Nothing plays now.").bindVisible(computed(() => programs.get().length === 0)),
+            ),
+          ),
+      ),
+  };
+}

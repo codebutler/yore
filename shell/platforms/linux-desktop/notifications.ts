@@ -4,6 +4,8 @@
 import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import type { DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type { NoticeLog } from "./notice-log.ts";
+import * as time from "../../../sdk/std/time.ts";
 import { notifyGuest, type GuestNotification } from "../../../sdk/system/notify/internal/guest.ts";
 
 const NAME = "org.freedesktop.Notifications";
@@ -42,6 +44,11 @@ export async function serveNotifications(
   options: {
     /** Lets the program answering an action bring its window forward. */
     activationToken(): string;
+    /** What a program is called, by its desktop entry. */
+    nameOf(entry: string): string;
+    /** Whether a program's notifications are shown now. */
+    shows(program: string, urgent: boolean): boolean;
+    readonly log: NoticeLog;
     show?: typeof notifyGuest;
   },
 ): Promise<() => void> {
@@ -78,15 +85,41 @@ export async function serveNotifications(
         Notify: {
           in: "susssasa{sv}i",
           out: "u",
-          call([, replaces, , summary, body, actions, hints, expires]) {
-            const replaced = shown.get(number(replaces));
-            const id = replaced ? number(replaces) : (last = (last % 0xffff_ffff) + 1);
+          call([name, replaces, , summary, body, actions, hints, expires]) {
+            const before = number(replaces);
+            const replaced = shown.get(before);
+            // One that was not shown is still the same one when it changes.
+            const known = replaced ?? options.log.all().some((each) => each.id === before);
+            const id = known ? before : (last = (last % 0xffff_ffff) + 1);
             // Its closing is not the new one's.
             shown.delete(id);
             replaced?.dismiss();
             const { whole, buttons } = readActions(actions);
-            const urgency = number(properties(hints)["urgency"] ?? 1);
+            const about = properties(hints);
+            const urgency = number(about["urgency"] ?? 1);
             const timeout = number(expires);
+            const entry = text(about["desktop-entry"] ?? "").replace(/\.desktop$/, "");
+            const program = entry || text(name);
+            const shows = options.shows(program, urgency === 2);
+            // One that is news only for a moment is not looked up later.
+            if (about["transient"] !== true)
+              options.log.put({
+                id,
+                program,
+                programName: text(name) || (entry && options.nameOf(entry)) || "A program",
+                title: text(summary),
+                text: plainBody(text(body)),
+                at: time.now(),
+                shown: shows,
+              });
+            if (!shows) {
+              // Whoever waits for an answer hears that there is none, once
+              // they know which it is.
+              setTimeout(() => {
+                bus.emit(PATH, NAME, "NotificationClosed", { signature: "uu", body: [id, 1] });
+              });
+              return [id];
+            }
             const notice = show(
               plainBody(text(body)) || text(summary),
               {

@@ -200,6 +200,24 @@ dark and the sleep off, but never a lock that is already due, and does not light
 a dark screen. What lights the screen does nothing else. Another user's session at the
 screens is left alone.
 
+**Keyboards, mice and touchpads** (`sdk/system/input.ts`, `typing.ts`). The
+desktop types by the layouts the user chose, or by the login's
+(`XKB_DEFAULT_*`) until they choose; Ctrl+Alt+Space goes to the next, and so does
+an xkb `grp:` option. There are two keyboard states, the desktop's own and the one
+programs are told of, and `keyboard.rs` changes both at once, with keys held.
+libinput does the rest (`display/devices.rs`), for each device as it comes.
+
+**The sound** (`sdk/platform/native/linux/sound.ts`) is read and set with `pactl`:
+outputs, inputs, the programs that play, and the balance, which every change of
+the volume keeps. The taskbar's volume is that of the output in use.
+
+**Notifications** (`notifications.ts`, `notice-log.ts`, `sdk/system/notices.ts`).
+One that is not shown (Do Not Disturb, or a program that is off) is closed as
+expired, so that a program that waits goes on. The last fifty are kept in memory
+and given to Settings over `computer.yore.Desktop`; one marked `transient` is not
+kept. A critical one breaks through Do Not Disturb. The desktop's own (a battery
+running out) do not pass here and are always shown.
+
 **What is nearby** (`sdk/system/nearby.ts`). Networks, headphones and speakers,
 keyboards and mice are one model: kinds, the things found of each, and what can be
 done with one (connect, answer, cancel, disconnect, forget). It stands on
@@ -448,18 +466,16 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 
 **The computer**
 - VPNs, Wi-Fi with a company's login (802.1X) or a hidden name, and fixed
-  addresses. The choice of microphone. The choice of printer, copies and
-  orientation.
+  addresses. The choice of printer, copies and orientation.
 - Printers and shared folders in the Chooser.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
 - The login screen does not turn idle screens off and offers no X11 session.
-- Mouse and touchpad settings, the keyboard layout and its repeat rate. Touch,
-  pens and touchpad swipes for other programs. A tablet's pen moves the pointer
+- Touch, pens and touchpad swipes for other programs. A tablet's pen moves the pointer
   to the edge of the screen and no further while a program holds the pointer;
   with Yore in another desktop's window, a held pointer is not kept inside.
 - Mirroring a monitor, variable refresh, night light, colour profiles, HDR.
-- Past notifications, clipboard history. Users, date, language, updates.
+- Clipboard history. Users, date, language, updates.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.
 

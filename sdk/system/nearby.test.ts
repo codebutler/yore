@@ -56,6 +56,7 @@ const speakers: SoundDevice = {
   builtIn: true,
   bluetooth: null,
   chosen: true,
+  level: { volume: 1, muted: false, balance: 0 },
 };
 
 /** A computer with what the test gives it. */
@@ -125,6 +126,9 @@ function computer(has: {
       devices: outputs.read,
       subscribeDevices: outputs.subscribe,
       chooseOutput: (id) => done(`play ${id}`),
+      chooseInput: () => Promise.resolve(),
+      setLevel() {},
+      playTest: () => Promise.resolve(),
     }),
     bindInputDevicesHost({
       layouts: () => Promise.resolve([]),

@@ -1,10 +1,12 @@
 // When the screen goes off and the computer sleeps. The desktop does it
 // (shell/platforms/linux-desktop/rest.ts); this shows what is chosen.
 import {
+  Box,
   computed,
   foregroundColor as fg,
   FormRow,
   Frame,
+  Icon,
   Select,
   signal,
   Text,
@@ -12,6 +14,8 @@ import {
 } from "../../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";
 import { screenHoldersHost, type ScreenHolder } from "../../../../sdk/platform/screen-holders.ts";
+import { batteryHost, type Battery } from "../../../../sdk/platform/battery.ts";
+import { batteryLook } from "../../linux-desktop/battery-look.ts";
 import { sayEach } from "../../linux-desktop/say-each.ts";
 import {
   onPowerSettingsChange,
@@ -72,6 +76,18 @@ function powerView(cx: ViewCx): { root: Window } {
     onCleanup(host.subscribe(read));
     read();
   }
+  const battery = signal<Battery | null>(null);
+  const power = batteryHost();
+  if (power)
+    onCleanup(
+      power.follow((now) => {
+        battery.set(now);
+      }),
+    );
+  const look = computed(() => {
+    const now = battery.get();
+    return now ? batteryLook(now) : null;
+  });
   const held = computed(() => holders.get().length > 0);
   const choice = (label: string, key: keyof PowerSettings) => {
     const now = computed(() => settings.get()[key]);
@@ -122,6 +138,21 @@ function powerView(cx: ViewCx): { root: Window } {
       .child(
         new Frame()
           .section("battery-medium", "On battery")
+          .bindVisible(computed(() => battery.get() !== null))
+          .child(
+            new Box()
+              .flexRow()
+              .items("center")
+              .gap(8)
+              .p(8)
+              .padB(0)
+              .child(
+                new Icon("battery-medium").bindIconName(
+                  computed(() => (look.get()?.icon ?? "px-battery").replace("px-", "")),
+                ),
+              )
+              .child(new Text().size(16).bindText(computed(() => look.get()?.label ?? ""))),
+          )
           .child(choice("Go to sleep after", "batterySleepSec").p(8).padB(0))
           .child(
             note("Programs stay open while the computer sleeps. Any of them may keep it awake.").p(

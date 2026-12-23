@@ -3,6 +3,7 @@ import type {
   DBusConnection,
   DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import { createNoticeLog } from "./notice-log.ts";
 import { serveDesktop, trackTokens } from "./desktop-service.ts";
 
 async function desktop(focused: number) {
@@ -44,6 +45,7 @@ async function desktop(focused: number) {
       holders: () => [{ who: "Films", why: "Playing" }],
       onHolders: () => () => {},
     },
+    createNoticeLog(),
   );
   const call = (member: string, pid: number, ...args: unknown[]) =>
     Promise.resolve(

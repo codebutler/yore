@@ -242,6 +242,7 @@ export async function buildLinuxDesktop(root: string, sources?: string): Promise
       ["yore-portals.conf", "share/xdg-desktop-portal/yore-portals.conf"],
       ["yore-session.target", "lib/systemd/user/yore-session.target"],
       ["yore-netd.service", "lib/systemd/user/yore-netd.service"],
+      ["yore-netd-away.service", "lib/systemd/user/yore-netd-away.service"],
       ["computer.yore.YoreNet.service", "share/dbus-1/services/computer.yore.YoreNet.service"],
       ["yore-mounts.service", "lib/systemd/user/yore-mounts.service"],
       [

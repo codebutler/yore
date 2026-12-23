@@ -1,7 +1,11 @@
 // The YoreNet service on the session bus (`computer.yore.YoreNet`): what
 // `yore-netd` says of itself, and how an app reads and switches it.
 import { readFile } from "node:fs/promises";
-import type { YoreNetServiceHost, YoreNetServiceState } from "../../yorenet-service.ts";
+import type {
+  YoreNetAway,
+  YoreNetServiceHost,
+  YoreNetServiceState,
+} from "../../yorenet-service.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { number, properties, text, type Properties } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
@@ -134,6 +138,7 @@ function stateOf(held: Properties): YoreNetServiceState {
  *  not run) by the first that reads it. */
 export function linuxYoreNetService(
   connection: () => Promise<DBusConnection>,
+  away?: YoreNetAway,
 ): YoreNetServiceHost & { dispose(): void } {
   const listeners = new Set<() => void>();
   let held: Properties | null = null;
@@ -207,6 +212,7 @@ export function linuxYoreNetService(
     },
     connect: () => ask("Connect"),
     disconnect: () => ask("Disconnect"),
+    ...(away ? { away } : {}),
     dispose() {
       listeners.clear();
       for (const stop of stops) stop();

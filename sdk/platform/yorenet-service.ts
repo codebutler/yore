@@ -24,6 +24,14 @@ export interface YoreNetServiceState {
   readonly rxBytes: number;
 }
 
+/** Whether the synced folders and the web site go on once the user has logged
+ *  out. Nothing else does. */
+export interface YoreNetAway {
+  read(): Promise<boolean>;
+  /** Rejects with why it stays as it is. */
+  set(on: boolean): Promise<void>;
+}
+
 export interface YoreNetServiceHost {
   /** What it can offer; anything else is not available on this computer. */
   readonly offers: ReadonlySet<YoreNetOffer>;
@@ -32,6 +40,8 @@ export interface YoreNetServiceHost {
   subscribe(listener: () => void): () => void;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
+  /** Where it can. */
+  readonly away?: YoreNetAway;
 }
 
 let current: YoreNetServiceHost | null = null;

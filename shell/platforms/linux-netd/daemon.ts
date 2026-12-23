@@ -103,10 +103,10 @@ const files: NeighborFiles = {
   write: client.write,
 };
 
-/** Keeps the computer connected as the user has it set: at login, and again
- *  when it could not be (no network yet) or was lost. */
-function stayConnected() {
-  let wanted = getAutoConnect();
+/** Keeps the computer connected as the user has it set, or `always`: from the
+ *  start, and again when it could not be (no network yet) or was lost. */
+function stayConnected(always: boolean) {
+  let wanted = always || getAutoConnect();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let wait = RETRY_FIRST_MS;
   const attempt = async () => {
@@ -171,6 +171,9 @@ export async function runYoreNetDaemon(options: {
   readonly rtc: string;
   /** What reads the mount's requests (fuse/reader.c). */
   readonly fuse: string;
+  /** Nobody is logged in: the synced folders and the web site go on, and
+   *  nothing else does. */
+  readonly away: boolean;
   readonly ended: AbortSignal;
 }): Promise<void> {
   const { folders, ended } = options;
@@ -225,10 +228,11 @@ export async function runYoreNetDaemon(options: {
 
     // Nothing here draws: neighbors keep their glyphs for this computer's files.
     push(useThumbnailMaker(() => "none"));
-    await neighbors.startNeighbors();
+    // The site has its name from here, so also when no file is shared.
+    await neighbors.startNeighbors({ files: !options.away });
     push(neighbors.stop);
     push(() => disconnect());
-    const connection = stayConnected();
+    const connection = stayConnected(options.away);
     push(() => {
       connection.stop();
     });
@@ -265,7 +269,7 @@ export async function runYoreNetDaemon(options: {
       for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
-    const desktop = runtime ? await startRemoteDesktop({ runtime, bus }) : null;
+    const desktop = runtime && !options.away ? await startRemoteDesktop({ runtime, bus }) : null;
     if (desktop) push(() => desktop.stop());
     // It reads what was set as it is loaded.
     const { startSharingService } = await import("./sharing.ts");
@@ -277,6 +281,17 @@ export async function runYoreNetDaemon(options: {
       }),
     );
 
+    const over = new Promise<void>((done) => {
+      if (ended.aborted) done();
+      ended.addEventListener("abort", () => {
+        done();
+      });
+    });
+    if (options.away) {
+      console.log("[yore-netd] nobody is logged in: the synced folders and the web site go on");
+      await over;
+      return;
+    }
     const folder = neighborsFolder(folders);
     if (!folder) throw new Error("XDG_RUNTIME_DIR is not set: there is no session");
     const { startComputersService } = await import("./computers.ts");
@@ -308,12 +323,7 @@ export async function runYoreNetDaemon(options: {
       mount.ended.then(() => {
         throw new Error(`${folder} was unmounted`);
       }),
-      new Promise<void>((done) => {
-        if (ended.aborted) done();
-        ended.addEventListener("abort", () => {
-          done();
-        });
-      }),
+      over,
     ]);
   } finally {
     for (const release of releases.reverse()) {
@@ -339,6 +349,7 @@ export async function main(folders: XdgFolders, lib: string): Promise<void> {
       folders,
       rtc: join(lib, "libyore-rtc.so"),
       fuse: join(lib, "libyore-fuse.so"),
+      away: process.argv.includes("--away"),
       ended: ended.signal,
     });
   } catch (error) {

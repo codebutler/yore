@@ -19,6 +19,12 @@ off to start offline. Changes are saved for the next boot and do not change
 the current connection; use **Connect / Disconnect** for that. Apps can still
 connect to YoreNet when needed.
 
+On a Linux desktop, **Go on with sync and the web site after I log out** keeps
+those two going while nobody is logged in, also from when the computer starts.
+It is off until you switch it on. Shared folders, the remote shell and the
+remote desktop stay out of reach until you log in. If your home folder is
+locked until then, nothing can go on before your first login.
+
 ### TURN relay
 
 If a direct connection cannot reach another desktop, enter a TURN URL,

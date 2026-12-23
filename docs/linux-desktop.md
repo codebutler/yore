@@ -475,6 +475,14 @@ with a switch, both off at first, whatever apps run. (`linux-netd/sharing.ts`)
   minute, and has the four switches (`shell/tray/sharing-icon.ts`, as in YoreOS).
   Whoever sees the desktop or has a shell has an icon of their own (`visitors.ts`).
 
+**After logging out** `yore-netd` ends, unless the user has sync and the web site go
+on (Settings ▸ YoreNet ▸ Status; off at first). Then systemd keeps the user's services
+(`loginctl enable-linger`) and runs it as `yore-netd-away.service`, also from when the
+computer starts: with `--away` it is known by its name, but has no neighbors' folders,
+shares no file, and gives nobody the desktop or a shell. The next login takes over from
+it. A home folder that is locked until the user logs in has nothing to serve before.
+(`sdk/platform/native/linux/yorenet-away.ts`)
+
 **Remote Desktop** (Settings ▸ YoreNet) shows this desktop to another Yore, in its
 Porthole, and lets it be used from there once the user agrees. Two processes do it:
 - `yore-netd` (`linux-netd/remote-desktop.ts`) has the network, the peer's proof, the

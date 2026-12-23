@@ -73,6 +73,7 @@ import {
   type LinuxPrograms,
 } from "../linux-desktop/programs.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
+import { yoreNetAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { linuxYoreNetService } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { bindYoreNetServiceHost } from "../../../sdk/platform/yorenet-service.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
@@ -100,6 +101,9 @@ import { groupWindows } from "./window-groups.ts";
 import { bindSeam } from "../seams.ts";
 import type { StandaloneRoot } from "../macos-app/presentation.ts";
 import type { PackagedAppRoot } from "../macos-app/run.ts";
+
+/** The user's services are kept after logging out for YoreNet alone. */
+const KEPT_FOR_AWAY = "yore.yorenet.kept-for-away";
 
 /** NetworkManager, asked by the first that reads the network: the Network
  *  panel, and no other app. */
@@ -336,7 +340,21 @@ export function bindLinuxAppSeams(options: {
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
   const sessionBus = () => (session ??= connectDBus(sessionBusAddress()));
-  const yoreNet = linuxYoreNetService(sessionBus);
+  const yoreNet = linuxYoreNetService(
+    sessionBus,
+    yoreNetAway({
+      session: sessionBus,
+      system,
+      uid: userInfo().uid,
+      kept: {
+        get: () => storageHost().local.get(KEPT_FOR_AWAY) === "1",
+        set(on) {
+          if (on) storageHost().local.set(KEPT_FOR_AWAY, "1");
+          else storageHost().local.delete(KEPT_FOR_AWAY);
+        },
+      },
+    }),
+  );
   const servers = linuxFileServers({
     bus: sessionBus,
     systemBus: system,

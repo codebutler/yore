@@ -6,9 +6,10 @@
 //   python3 dev-server.py 8846        # in this worktree
 //   node scripts/e2e/surf-local-pages-probe.mjs http://127.0.0.1:8846 OUT_DIR
 //
-// One muted browser with a fresh profile (agent-browser), offline to YoreNet
-// (`mocknet=1`), closed at the end. It installs the disc the registry names and
-// opens only files it writes itself, plus Welcome to YoreNet. The same page of
+// One muted browser with a fresh profile (agent-browser), closed at the end. It
+// reaches no computer but this one and the host of the engine's disc, so it never
+// joins YoreNet (`mocknet=1` skips only the check of the way out). It opens
+// only files it writes itself, plus Welcome to YoreNet. The same page of
 // attempts runs twice: in the user's own site, where they must succeed (so the
 // attempts are real ones), and in /Home/Documents, where none may.
 // OUT_DIR gets report.json, console.txt, screenshots and pointer.json, the
@@ -26,6 +27,7 @@ if (!baseArg || !outputArg) throw new Error("Usage: surf-local-pages-probe.mjs B
 const base = baseArg;
 const out = resolve(outputArg);
 mkdirSync(out, { recursive: true });
+const DISC_HOST = "pc-previews.eric-c6b.workers.dev";
 const cli = resolve("node_modules/.bin/agent-browser");
 const scope = spawnSync(cli, ["session", "id", "--scope", "worktree", "--prefix", "localpages"], {
   encoding: "utf8",
@@ -47,7 +49,8 @@ function command(args, input) {
       maxBuffer: 16 * 1024 * 1024,
       env: {
         ...process.env,
-        AGENT_BROWSER_ARGS: "--mute-audio,--enable-features=CanvasDrawElement",
+        // Every other address goes to a proxy that is not there.
+        AGENT_BROWSER_ARGS: `--mute-audio,--enable-features=CanvasDrawElement,--proxy-server=127.0.0.1:9,--proxy-bypass-list=${new URL(base).hostname};${DISC_HOST}`,
       },
     },
   );
@@ -57,10 +60,11 @@ function command(args, input) {
 /** @param {string} source @returns {unknown} */
 const evaluate = (source) =>
   unwrapAgentBrowserResponse(command(["--json", "eval", "--stdin"], source));
-/** In the page Surf shows. @param {string} source @returns {unknown} */
+/** In the page Surf shows; null when the engine does not answer, as while it
+ * waits for a save dialog. @param {string} source @returns {unknown} */
 const guest = (source) =>
   evaluate(
-    `geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)}).then(JSON.parse)`,
+    `Promise.race([geckoProbeEngine.evalChrome(${JSON.stringify(`JSON.stringify((${source}) ?? null)`)}).then(JSON.parse), new Promise((done) => setTimeout(done, 5000, null))])`,
   );
 /** @template T @param {string} what @param {() => T} probe @param {number} [timeout] */
 async function until(what, probe, timeout = 45_000) {
@@ -147,6 +151,7 @@ async function save(selector, label, name) {
     ["find", "role", "button", "click", "--name", "Save", "--exact"],
     /** @type {Record<string, unknown>} */ ({}),
   );
+  await until("the save dialog to close", () => !snapshot().includes('textbox "File name"'));
   return z
     .string()
     .parse(await until(`the saved ${name}`, () => read(`/Home/Documents/${name}`), 30_000));
@@ -256,8 +261,8 @@ function onePagePdf() {
 const DOCUMENTS = "/Home/Documents/local-pages";
 const SHOWN = ["script", "style", "picture", "font"];
 const ATTEMPTS = ["fetch", "no-cors", "xhr", "frame", "blob-worker", "picture-pixels", "storage"];
-/** The attempts the control must show working; the others are reported when
- *  this engine build does not have them. */
+/** The attempts the control must show working. The others may be too slow on a
+ *  busy computer; `unproven` names those that did not work there. */
 const REQUIRED = ["fetch", "no-cors", "xhr", "frame"];
 /** @param {string} path */
 async function attemptsOf(path) {
@@ -302,6 +307,8 @@ try {
       "import('/sdk/system/packages/internal/registry.ts').then(({ getPackage }) => { const { version, url, bytes, sha256 } = getPackage('gecko'); return { version, image: { url, bytes, sha256 } }; })",
     ),
   );
+  if (!process.env.GECKO_PROBE_ISO_URL && new URL(pointer.image.url).hostname !== DISC_HOST)
+    throw new Error(`The disc moved to ${pointer.image.url}: name its host in DISC_HOST`);
   writeFileSync(join(out, "pointer.json"), JSON.stringify(pointer, null, 2) + "\n");
   evaluate(
     `import('/scripts/e2e/gecko-probe-setup.mjs').then(async (m) => { await m.setup(${JSON.stringify({ pointer, isoUrl: process.env.GECKO_PROBE_ISO_URL, fixture: "", installOnly: true })}); m.instrumentGeckoSessions({}); return true; })`,
@@ -343,15 +350,20 @@ try {
   );
   await until("the engine", () => guest("document.title") === "Beside", 180_000);
 
-  for (const [name, url, heading] of [
-    ["Welcome to YoreNet", "file:///System/Web/Welcome%20to%20YoreNet.html", "Welcome"],
-    ["a local note", `file://${DOCUMENTS}/note.md`, "A local note"],
+  for (const [name, url, heading, fonts] of [
+    [
+      "Welcome to YoreNet",
+      "file:///System/Web/Welcome%20to%20YoreNet.html",
+      "Welcome",
+      ["VT323", "Instrument Serif"],
+    ],
+    ["a local note", `file://${DOCUMENTS}/note.md`, "A local note", ["Cairo", "Workbench"]],
   ])
     await step(`${String(name)} shows in Yore's fonts`, async () => {
       open(String(url));
       await until(`${String(name)}'s fonts`, () =>
         guest(
-          `document.querySelector('h1')?.textContent.includes(${JSON.stringify(heading)}) && ['Cairo', 'Workbench'].every((family) => Array.from(document.fonts).some((f) => f.family.includes(family) && f.status === 'loaded'))`,
+          `document.querySelector('h1')?.textContent.includes(${JSON.stringify(heading)}) && ${JSON.stringify(fonts)}.every((family) => Array.from(document.fonts).some((f) => f.family.includes(family) && f.status === 'loaded'))`,
         ),
       );
       command(["screenshot", join(out, `${String(name).replaceAll(" ", "-")}.png`)]);
@@ -363,7 +375,7 @@ try {
     check(
       "the attempts work in the user's own site",
       origin.startsWith("http://local.") && [...SHOWN, ...REQUIRED].every((n) => got.includes(n)),
-      { origin, got, notInThisBuild: ATTEMPTS.filter((n) => !got.includes(n)) },
+      { origin, got, unproven: ATTEMPTS.filter((n) => !got.includes(n)) },
     );
   });
   await step("a local page", async () => {
@@ -435,6 +447,11 @@ try {
       ),
     );
   });
+
+  check(
+    "the browser met nobody on YoreNet",
+    evaluate("import('/sdk/system/web.ts').then((w) => w.getServers().every((s) => s.isSelf))"),
+  );
 
   // Last, since a build without a viewer offers to save the file instead.
   await step("a local PDF is shown or offered to save", async () => {

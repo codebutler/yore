@@ -33,7 +33,7 @@ function numberRow(stranger: ReadSignal<Stranger | null>): Box {
       new Text().size(22).letterSpacing(0.15).flexNone().bindText(code),
       new Text().size(14).grow().minW(0).role("status").bindText(progress),
     ])
-    .bindVisible(computed(() => code.get() !== ""));
+    .bindVisible(computed(() => stranger.get()?.isKeyboard === true && code.get() !== ""));
 }
 
 /** For the dialog of a login, which has no keyboard yet to press a button. */
@@ -85,9 +85,7 @@ export function askAboutStrangers(strangers: Strangers, settleMs = SETTLE_MS): (
               }),
             )
             .bindVisible(computed(() => asked.get()?.isKeyboard === true)),
-          numberRow(asked).bindVisible(
-            computed(() => asked.get()?.isKeyboard === true && asked.get()?.code !== null),
-          ),
+          numberRow(asked),
         ]);
       const dialog = customDialog({
         title: `New Bluetooth ${kind === "keyboard" ? "Keyboard" : "Device"}`,

@@ -353,5 +353,7 @@ test("a file is cut to a length in place, and a volume says what is free", async
   expect(await readFile(path, "utf8")).toBe("0123");
   expect((await stat(path)).ino).toBe(before.ino);
   // A folder that is not made yet is on its parent's volume.
-  expect(await ops().freeBytes?.(join(root, "not", "yet"))).toBeGreaterThan(0);
+  const space = await ops().space?.(join(root, "not", "yet"));
+  expect(space?.free).toBeGreaterThan(0);
+  expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
 });

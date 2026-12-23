@@ -189,6 +189,16 @@ class MemoryStorage implements UserFsStorage {
           return [...versions.values()].filter((version) => version.recordId === recordId);
         });
       },
+      versionSizes: () => {
+        return fixturePromise(() => {
+          assertActive();
+          return [...versions.values()].map(({ vid, recordId, size, label }) => ({
+            recordId,
+            named: !!label,
+            parts: [{ hash: `version ${String(vid)}`, bytes: size }],
+          }));
+        });
+      },
     };
     const write: UserFsWriteTransaction = {
       ...read,

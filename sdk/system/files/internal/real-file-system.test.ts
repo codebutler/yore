@@ -2141,11 +2141,12 @@ test("a large file is opened as a Blob where the host can, a small one is read",
 });
 
 test("a download is refused only when it does not fit, or nobody can say", async () => {
-  const space = (freeBytes?: () => Promise<number>) => {
+  const space = (free?: () => Promise<number>) => {
     const ops = testOps(root, root);
-    Reflect.deleteProperty(ops, "freeBytes");
+    Reflect.deleteProperty(ops, "space");
+    const all = async () => ({ free: (await free?.()) ?? 0, total: 100 * 1024 ** 3 });
     return createRealFileSystem({
-      ops: freeBytes ? { ...ops, freeBytes } : ops,
+      ops: free ? { ...ops, space: all } : ops,
       appDataRoot: join(root, "support"),
     });
   };

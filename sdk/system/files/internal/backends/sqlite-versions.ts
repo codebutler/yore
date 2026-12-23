@@ -6,6 +6,10 @@
 // of them. A version is made first and its content is written after, in small
 // transactions, so no program waits long for another: until the last of it is
 // there the row carries its program (`owner`) and is not listed.
+//
+// What the user deletes is really gone: a deleted row is overwritten
+// (`secure_delete`), and the pages it left are given back to the disk
+// (`auto_vacuum`, `giveBack`).
 
 import { createSqliteOwner } from "./sqlite-owner.ts";
 import type { SqliteDatabase, SqliteFileHost, SqliteRow, SqliteValue } from "./sqlite-host.ts";
@@ -18,7 +22,8 @@ import type { PruneRow, RecordVersionState, SessionRow } from "../versions-polic
 const SCHEMA_VERSION = 1;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (
-  id TEXT PRIMARY KEY, path TEXT NOT NULL, signature TEXT NOT NULL, let_go REAL);
+  id TEXT PRIMARY KEY, path TEXT NOT NULL, device INTEGER NOT NULL, signature TEXT NOT NULL,
+  let_go REAL);
 CREATE INDEX IF NOT EXISTS files_path ON files(path);
 CREATE TABLE IF NOT EXISTS versions (
   vid INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, ts REAL NOT NULL,
@@ -36,6 +41,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   sid TEXT PRIMARY KEY, record_id TEXT NOT NULL, ended INTEGER NOT NULL, payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_record ON sessions(record_id);`;
 
+/** The pages given back at once: about 4 MB. */
+const GIVE_BACK_PAGES = 1000;
+
 /** How long a transaction waits for another program's, in all. */
 const BUSY_MS = 10_000;
 
@@ -47,6 +55,7 @@ function fileOf(row: SqliteRow): VersionedFile {
   return {
     id: text(row.id),
     path: text(row.path),
+    device: Number(row.device),
     signature: text(row.signature),
     letGoAt: row.let_go === null ? null : Number(row.let_go),
   };
@@ -221,14 +230,19 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       return row ? fileOf(row) : null;
     },
     filesAt: (path) => all("SELECT * FROM files WHERE path = ?", path).map(fileOf),
-    putFile(id, path, signature) {
+    putFile({ id, path, device, signature }) {
       run(
-        `INSERT INTO files (id, path, signature) VALUES (?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET path = excluded.path, signature = excluded.signature`,
+        `INSERT INTO files (id, path, device, signature) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           path = excluded.path, device = excluded.device, signature = excluded.signature`,
         id,
         path,
+        device,
         signature,
       );
+    },
+    setPath(id, path) {
+      run("UPDATE files SET path = ? WHERE id = ?", path, id);
     },
     movePaths(from, to) {
       const [where, bindings] = under(from);
@@ -239,16 +253,18 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         ...bindings,
       );
     },
-    forgetPath(path) {
-      const [where, bindings] = under(path);
-      for (const { id } of all(`SELECT id FROM files WHERE ${where}`, ...bindings)) {
-        const file = text(id);
-        for (const { vid } of all("SELECT vid FROM versions WHERE record_id = ?", file))
+    forget(ids) {
+      let known = false;
+      for (const id of ids) {
+        if (!get("SELECT 1 AS there FROM files WHERE id = ?", id)) continue;
+        known = true;
+        for (const { vid } of all("SELECT vid FROM versions WHERE record_id = ?", id))
           deleteVersion(Number(vid));
-        run("DELETE FROM sessions WHERE record_id = ?", file);
-        run("DELETE FROM version_state WHERE record_id = ?", file);
-        run("DELETE FROM files WHERE id = ?", file);
+        run("DELETE FROM sessions WHERE record_id = ?", id);
+        run("DELETE FROM version_state WHERE record_id = ?", id);
+        run("DELETE FROM files WHERE id = ?", id);
       }
+      return known;
     },
     rename(from, to) {
       run("UPDATE versions SET record_id = ? WHERE record_id = ?", to, from);
@@ -293,6 +309,39 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         ts: Number(row.ts),
         label: textOrNull(row.label),
       })),
+    unnamedBytes: () =>
+      Number(
+        get(
+          `SELECT COALESCE(SUM(bytes), 0) AS bytes FROM chunks WHERE hash NOT IN (
+             SELECT part.hash FROM version_chunks part JOIN versions ON versions.vid = part.vid
+             WHERE versions.label IS NOT NULL)`,
+        )?.bytes,
+      ),
+    sizes() {
+      const parts = new Map<number, ChunkRef[]>();
+      for (const row of all(
+        `SELECT part.vid, part.hash, chunks.bytes FROM version_chunks part
+         JOIN chunks ON chunks.hash = part.hash`,
+      )) {
+        const vid = Number(row.vid);
+        const list = parts.get(vid) ?? [];
+        list.push({ hash: text(row.hash), bytes: Number(row.bytes) });
+        parts.set(vid, list);
+      }
+      return all("SELECT vid, record_id, label FROM versions WHERE owner IS NULL").map((row) => ({
+        recordId: text(row.record_id),
+        named: row.label !== null,
+        parts: parts.get(Number(row.vid)) ?? [],
+      }));
+    },
+    filesWithHistory: () =>
+      all(
+        `SELECT record_id AS id FROM versions
+         UNION SELECT id FROM files WHERE let_go IS NOT NULL`,
+      ).map((row) => text(row.id)),
+    forgetLetGo(id) {
+      run("UPDATE files SET let_go = NULL WHERE id = ?", id);
+    },
     letGo(vid, now) {
       run(
         "UPDATE files SET let_go = ? WHERE id = (SELECT record_id FROM versions WHERE vid = ?)",
@@ -301,9 +350,11 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       );
       return deleteVersion(vid);
     },
-    isFull: () => get("SELECT 1 AS there FROM notes WHERE name = 'full'") !== null,
-    setFull(full) {
-      run(full ? "INSERT OR IGNORE INTO notes VALUES ('full')" : "DELETE FROM notes");
+    note(name, on) {
+      const was = get("SELECT 1 AS there FROM notes WHERE name = ?", name) !== null;
+      if (was !== on)
+        run(on ? "INSERT INTO notes VALUES (?)" : "DELETE FROM notes WHERE name = ?", name);
+      return was !== on;
     },
     openSessions: () =>
       all("SELECT record_id, payload FROM sessions WHERE ended = 0").map(sessionOf),
@@ -347,13 +398,15 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
 
   async function open(): Promise<SqliteDatabase> {
     if (database) return database;
-    const opened = await patiently(() => host.open(path, { create: true }));
+    const opened = await patiently(() => host.open(path, { create: true, folder: "private" }));
     try {
       // This program does other work while it waits (`patiently`).
       opened.exec("PRAGMA busy_timeout=0");
       await patiently(() => {
+        // (Before the first table, or it does nothing.)
+        opened.exec("PRAGMA auto_vacuum=INCREMENTAL");
         opened.query("PRAGMA journal_mode=WAL").get();
-        opened.exec("PRAGMA synchronous=NORMAL");
+        opened.exec("PRAGMA synchronous=NORMAL;PRAGMA secure_delete=FAST;");
       });
       await patiently(() => {
         const version = Number(opened.query("PRAGMA user_version").get()?.user_version);
@@ -373,12 +426,18 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
     return opened;
   }
 
+  /** Runs `work` on the database, after every earlier work. */
+  function next<T>(work: (sql: SqliteDatabase) => Promise<T>): Promise<T> {
+    if (disposed) return Promise.reject(new Error("The version store is closed"));
+    const result = tail.then(async () => work(await open()));
+    tail = result.catch(() => undefined);
+    return result;
+  }
+
   return {
     owner: owner.id,
-    run<T>(operation: (transaction: VersionTransaction) => Promise<T> | T): Promise<T> {
-      if (disposed) return Promise.reject(new Error("The version store is closed"));
-      const result = tail.then(async () => {
-        const sql = await open();
+    run: <T>(operation: (transaction: VersionTransaction) => Promise<T> | T): Promise<T> =>
+      next(async (sql) => {
         await patiently(() => {
           sql.exec("BEGIN IMMEDIATE");
         });
@@ -394,9 +453,42 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
           }
           throw error;
         }
-      });
-      tail = result.catch(() => undefined);
-      return result;
+      }),
+    // (A commit is on the disk by itself only under FULL, which each save
+    // would wait for. One such commit takes all before it along.)
+    sync: () =>
+      next((sql) =>
+        patiently(() => {
+          sql.exec("PRAGMA synchronous=FULL");
+          try {
+            sql.exec("INSERT OR REPLACE INTO notes VALUES ('synced')");
+          } finally {
+            sql.exec("PRAGMA synchronous=NORMAL");
+          }
+        }),
+      ),
+    async giveBack() {
+      const free = (sql: SqliteDatabase) =>
+        Number(sql.query("PRAGMA freelist_count").get()?.freelist_count);
+      for (let before = Infinity; ; ) {
+        const left = await next((sql) =>
+          patiently(() => {
+            sql.exec(`PRAGMA incremental_vacuum(${String(GIVE_BACK_PAGES)})`);
+            return free(sql);
+          }),
+        );
+        // (Nothing more to give, or another program made as much again.)
+        if (left === 0 || left >= before) break;
+        before = left;
+        await pause(0);
+      }
+      // The log still has the pages as they were. (While another program
+      // reads them they stay, until one of its own next writes.)
+      await next((sql) =>
+        patiently(() => {
+          sql.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
+        }),
+      );
     },
     alive: (owners) => owner.alive(owners),
     dispose: () =>

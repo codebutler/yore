@@ -46,14 +46,7 @@ There is no Yore filesystem here. `/Home` is the user's home folder, the Trash
 is the desktop Trash, `~/Site` and `~/Sync` are folders. What is trashed on
 another volume stays on it, in its `.Trash-<uid>`; the Trash lists, restores and
 empties those too. A move never replaces another file unasked, and one to
-another volume is a whole copy first. Yore keeps older versions of the files its
-own apps save, in `versions.sqlite3` in its data folder: one store for all
-programs, by what the file is and not where, so a rename or a save that replaces
-the file keeps them. A change another program made is kept when Yore sees it.
-They take 2 GB at most: the oldest unnamed ones go first, a file's only one last,
-one the user named never, and the History panel says so. A save never waits for
-them. A file of 64 MB or more has none, nor one on a volume without birth times
-(`sdk/system/files/internal/real-file-history.ts`). Settings that every program reads are in
+another volume is a whole copy first. Settings that every program reads are in
 `~/.config/yore`. The Terminal is the user's own shell on a PTY. Network, power,
 drives and brightness go to the system's own services over D-Bus, spoken by our
 own TypeScript (`sdk/platform/native/linux/dbus/`). Sound goes to PipeWire, a
@@ -222,6 +215,34 @@ Every X11 program's window comes from one process, `xwayland-satellite`, and man
 give a name no desktop file has. Such a window is taken for that of the program
 that is starting, when there is only one: it has its icon, and the keyboard
 unless the user went on to something else.
+
+### Older versions of files
+
+Yore keeps older versions of the files its own apps save, and of what another
+program changed when Yore sees it, in `History/versions.sqlite3` in its data
+folder: one store for all programs, which only the user can read
+(`sdk/system/files/internal/real-file-history.ts`). A save never waits for it.
+
+- **Whose they are.** A version is of a file: its inode, born when it was. The
+  path is only where to look for it. So a rename keeps the versions, and a new
+  file at an old name starts with none, unless it took the old one's place in one
+  step (a save by another program) or is mostly the same text. The kernel finds a
+  file by its inode only while it is held open; else Yore looks in the folder it
+  was in and in the Trash. What is not found is under **Files That Are Gone** in
+  Settings ▸ Security ▸ File History, to be restored or cleared.
+- **The space.** Versions without a name take 2 GB at most: the oldest go first,
+  a file's only one last. Those with a name never go, and are counted beside that.
+  With less than 1 GB or 5 % of the disk free no new ones are made.
+- **What has none:** files of 64 MB or more; keys, keyrings and the stores of
+  password managers (`kept-paths.ts`); volumes that say no birth time; and
+  volumes other than the home's that are encrypted, can be taken away or are on
+  another computer (`sdk/platform/native/linux/foreign-volume.ts`).
+- **Deleting.** Deleting a file for good, or emptying the Trash, deletes its
+  versions at once, and the store gives the space back, overwritten. Of a file
+  that another program certainly deleted (Yore held it open) the versions
+  without a name go after a month; of one that is only not found, none.
+- **Restoring** first keeps what the file holds now, safely on the disk, or says
+  why it cannot and asks.
 
 ## Try it
 

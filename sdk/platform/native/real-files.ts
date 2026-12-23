@@ -67,6 +67,7 @@ function realStat(info: Stats): RealStat {
     device: info.dev,
     inode: info.ino,
     ...(BIRTH_TIMES && info.birthtimeMs > 0 ? { createdAt: info.birthtimeMs } : {}),
+    ...(info.isFile() && info.nlink > 1 ? { links: info.nlink } : {}),
   };
 }
 
@@ -265,10 +266,14 @@ export function bunRealFileOperations(
       }
     },
     truncate: (path, length) => truncate(path, length),
-    async freeBytes(path) {
+    async space(path) {
       for (let at = path; ; at = dirname(at)) {
         try {
-          return availableDiskBytes(await statfs(at, { bigint: true }));
+          const volume = await statfs(at, { bigint: true });
+          return {
+            free: availableDiskBytes(volume),
+            total: Number(volume.blocks * volume.bsize),
+          };
         } catch (error) {
           // A folder to be made is on the volume of the one it is made in.
           if (code(error) !== "ENOENT" || dirname(at) === at) throw error;
@@ -380,7 +385,7 @@ export function bunRealFileOperations(
           if (closed) return null;
           try {
             const now = fstatSync(held.fd);
-            return { ...realStat(now), links: now.nlink };
+            return { ...realStat(now), links: now.nlink, changedAt: now.ctimeMs };
           } catch {
             return null;
           }

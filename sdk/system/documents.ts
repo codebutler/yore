@@ -84,6 +84,7 @@ import {
   moveDocumentFile,
   moveToFreeName,
 } from "./documents/internal/document-move.ts";
+import { restoreOrAsk } from "./documents/internal/restore-version.ts";
 import { saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
@@ -877,7 +878,9 @@ async function doRevert(
 ) {
   try {
     await getWindowRevert(win)?.flush?.();
-    await documentVfs(documentCfg).restoreVersionById(inode, vid);
+    const vfs = documentVfs(documentCfg);
+    if (!(await restoreOrAsk((options) => vfs.restoreVersionById(inode, vid, options), win)))
+      return;
     getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that

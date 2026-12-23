@@ -4,6 +4,7 @@
 // accounted for.
 
 import type { EncodedChunk } from "./chunk-codec.ts";
+import type { VersionSize } from "./history-usage.ts";
 import type { LedgerStore, LedgerVersion } from "./version-ledger.ts";
 import type { CapRow } from "./versions-cap.ts";
 import type { SessionRow } from "./versions-policy.ts";
@@ -11,8 +12,10 @@ import type { SessionRow } from "./versions-policy.ts";
 /** What the store knows of a file. */
 export interface VersionedFile {
   readonly id: string;
-  /** Where it was last known to be. */
+  /** Where it was last known to be: to look for it and to show it, never to
+   *  tell which file it is. */
   readonly path: string;
+  readonly device: number;
   /** Its modified time and size when it was last accounted for. */
   readonly signature: string;
   /** When versions of it were let go for the store's size, or null. */
@@ -27,11 +30,12 @@ export interface VersionTransaction extends LedgerStore {
   readonly added: readonly number[];
   file(id: string): VersionedFile | null;
   filesAt(path: string): VersionedFile[];
-  putFile(id: string, path: string, signature: string): void;
+  putFile(file: Omit<VersionedFile, "letGoAt">): void;
+  setPath(id: string, path: string): void;
   /** The files at `from`, and in it, are at `to` now. */
   movePaths(from: string, to: string): void;
-  /** Forgets the files at `path` and in it, with their versions. */
-  forgetPath(path: string): void;
+  /** Forgets files, with their versions; whether any was known. */
+  forget(ids: readonly string[]): boolean;
   /** What was kept of the file `from` is the file `to`'s. */
   rename(from: string, to: string): void;
   /** The versions of a file that have their content. */
@@ -46,13 +50,19 @@ export interface VersionTransaction extends LedgerStore {
   chunk(hash: string): Pick<EncodedChunk, "data" | "enc"> | null;
   /** The bytes all chunks take. */
   storedBytes(): number;
+  /** Of those, what no version with a name has. */
+  unnamedBytes(): number;
   capRows(): CapRow[];
+  sizes(): VersionSize[];
+  /** The files that have versions, or had some that were let go. */
+  filesWithHistory(): string[];
+  /** That versions of the file were let go does not matter any more. */
+  forgetLetGo(id: string): void;
   /** Lets a version go for the store's size, and notes it with its file;
    *  the bytes that frees. */
   letGo(vid: number, now: number): number;
-  /** Whether the last new version was not kept: named ones fill the store. */
-  isFull(): boolean;
-  setFull(full: boolean): void;
+  /** Sets or takes away a note every program sees; whether that changed it. */
+  note(name: string, on: boolean): boolean;
   openSessions(): SessionRow[];
   /** Some of the files whose newest version is from before `ts`. */
   quietFiles(ts: number, most: number): VersionedFile[];
@@ -67,6 +77,11 @@ export interface RealFileVersionStore {
   /** Runs `operation` in one transaction, after every earlier one. Waits for
    *  another program's, without blocking this one. */
   run<T>(operation: (transaction: VersionTransaction) => Promise<T> | T): Promise<T>;
+  /** What was written so far is on the disk, whatever happens now. */
+  sync(): Promise<void>;
+  /** Gives the space of what was deleted back to the disk, a part at a time
+   *  between other transactions. Nothing of it is left in the store. */
+  giveBack(): Promise<void>;
   /** Which of `owners` still run. */
   alive(owners: readonly string[]): Promise<ReadonlySet<string>>;
   dispose(): Promise<void>;

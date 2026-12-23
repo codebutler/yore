@@ -41,6 +41,7 @@ import type {
   MkdirOptions,
   MoveOptions,
   SessionOptions,
+  RestoreOptions,
   WriteOptions,
 } from "../../files.ts";
 import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
@@ -53,7 +54,13 @@ import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
 import type { VersionRow, WriteCtx } from "./file-records.ts";
 import { createFileSession, type FileSession } from "./file-session.ts";
-import { realFileHistory, type FileMoment, type VersionedFiles } from "./real-file-versions.ts";
+import {
+  NOT_KEPT,
+  realFileHistory,
+  type FileMoment,
+  type VersionedFiles,
+  type Whereabouts,
+} from "./real-file-versions.ts";
 import { createWindowSessions } from "./window-sessions.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
@@ -509,6 +516,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // are still settled by their birth, and one let go keeps its id.
   const HOLD_LIMIT = 128;
   const kept = new Map<string, RealFileHold>();
+  // The files this backend held when they lost their last name, and when.
+  const ended = new Map<string, number>();
   // Ids of files on volumes without birth times this session has handed out.
   const bound = new Set<string>();
   // Opens one file at a time: never more than HOLD_LIMIT + 1 held at once.
@@ -583,9 +592,17 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return kept.has(id) && !heldAt(id, stat);
   }
 
+  /** When the file `id` lost its last name, if this backend held it then. */
+  function endOf(id: string): number | null {
+    const last = kept.get(id)?.stat();
+    return last?.links === 0 ? last.changedAt : (ended.get(id) ?? null);
+  }
+
   /** `id` names nothing any more. */
   function retire(id: string): void {
     gone.add(id);
+    const end = endOf(id);
+    if (end !== null) ended.set(id, end);
     letGo(id);
     const held = current.get(id);
     if (held && canonical.get(inodeKey(held)) === id) canonical.delete(inodeKey(held));
@@ -811,6 +828,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const old = current.get(id) ?? inodeOfId(id);
     if (old && canonical.get(inodeKey(old)) === id) canonical.delete(inodeKey(old));
     gone.delete(id);
+    ended.delete(id);
     // Kept even when the id is the inode's own: a document back at its first
     // inode number (a host that gives numbers out again) is still the
     // document, whatever the records say about where it was.
@@ -1193,6 +1211,40 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   // ── Versions ─────────────────────────────────────────────────────────
+  /** Where a file with versions is. One whose path the host cannot find by
+   *  its inode is looked for where it was and in the Trash. */
+  async function find({
+    id,
+    path,
+    device,
+  }: Parameters<VersionedFiles["find"]>[0]): Promise<Whereabouts> {
+    const known = gone.has(id) ? null : (records.byId(id) ?? inodeOfId(id));
+    const isIt = (stat: RealStat) =>
+      known !== null &&
+      !stat.link &&
+      stat.inode === known.inode &&
+      stat.device === device &&
+      sameMoment(known.createdAt, stat.createdAt);
+    const last = await ops.stat(path).catch(() => null);
+    if (last && isIt(last)) return { state: "here", path };
+    const at = await resolvePath(id);
+    if (at !== null) return { state: "here", path: at };
+    const there = (at: string) => ops.stat(at).catch(() => null);
+    let near = dirname(path);
+    let info = await there(near);
+    while (!info && near !== "/") info = await there((near = dirname(near)));
+    if (info?.device !== device) return { state: "away" };
+    if (endOf(id) !== null) return { state: "gone" };
+    // Whether the host finds inodes on this volume at all.
+    if (!ops.pathNeedsHold && (await ops.pathOfInode(info.device, info.inode)) !== null)
+      return { state: "gone" };
+    if (known)
+      for (const place of new Set([dirname(path), folder("trash")]))
+        for (const { name, stat } of await ops.list(place).catch(() => []))
+          if (isIt(stat)) return { state: "here", path: join(place, name) };
+    return { state: "lost" };
+  }
+
   const versioned: VersionedFiles = {
     ops,
     idAt(path, stat) {
@@ -1201,6 +1253,20 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return idFor(stat, path);
     },
     pathOf: resolvePath,
+    find,
+    replaced(id, stat) {
+      const born = stat.createdAt;
+      if (born === undefined) return false;
+      // The new file was made before the old one lost its name. (Linux's
+      // clock for files stands still for some milliseconds: made and renamed
+      // within one is the same moment.)
+      const end = endOf(id);
+      if (end !== null) return born <= end;
+      // (Where a safe save gives the new file the old one's birth time.)
+      const before = records.byId(id)?.createdAt ?? inodeOfId(id)?.createdAt;
+      return before === born;
+    },
+    space: async () => (await ops.space?.(appDataRoot)) ?? null,
     between: (path, run) => inOrder(order, [path], run),
     changed(id) {
       const path = seen.get(id)?.path;
@@ -1221,7 +1287,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const past = historyHere();
     const path = await requirePath(id);
     const stat = await ops.stat(path);
-    if (!stat || !past.keeps(stat)) throw unsupported("Version history of this file");
+    if (!stat || !past.keeps(path, stat)) throw unsupported("Version history of this file");
     return past;
   }
 
@@ -1265,17 +1331,30 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     };
   }
 
-  async function restoreVersionById(id: string, vid: number, opts?: WriteOptions) {
-    const version = await (await historyOf(id)).read(id, vid);
+  async function restoreVersionById(id: string, vid: number, opts?: RestoreOptions) {
+    const past = await historyOf(id);
+    const version = await past.read(id, vid);
     if (!version) throw notFound(`version ${String(vid)} of id ${id}`);
     const context: WriteCtx = {
       ...windowSessions.context(opts),
       force: true,
       reason: "restore",
     };
-    return atIdPath(order, id, (path) =>
-      writeBytes(path, version.bytes, { id, context, versioned: true }),
-    );
+    return atIdPath(order, id, async (path) => {
+      const stat = await ops.stat(path);
+      if (!stat) throw notFound(path);
+      // What it holds now is replaced only once it can be had back.
+      if (opts?.anyway !== true) {
+        persistIdentity(path, stat, id);
+        try {
+          await past.secure(await past.moment(id, path, stat));
+        } catch (error) {
+          const why = error instanceof Error ? error.message : String(error);
+          throw new YoreError(`What the file holds now could not be kept: ${why}`, NOT_KEPT);
+        }
+      }
+      return writeBytes(path, version.bytes, { id, context, versioned: true });
+    });
   }
 
   async function beginSessionById(id: string, opts?: SessionOptions): Promise<FileSession> {
@@ -1312,6 +1391,33 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function deleteVersionById(id: string, vid: number): Promise<void> {
     await (await historyOf(id)).delete(id, vid);
     versioned.changed(id);
+  }
+
+  async function clearVersionsById(id: string): Promise<void> {
+    // (Of a file that is gone too.)
+    await historyHere().clear(id);
+    versioned.changed(id);
+  }
+
+  /** Makes the file `id`, which is no more, again at `path`, of its newest
+   *  version. Its other versions are the new file's. */
+  async function restoreGoneFile(id: string, path: string): Promise<FileEntry> {
+    path = normalize(path);
+    const past = historyHere();
+    const at = await resolvePath(id);
+    if (at !== null) throw new YoreError(`The file is not gone: it is at ${at}`, "EEXIST");
+    const [newest] = await past.versions(id);
+    const version = newest && (await past.read(id, newest.vid));
+    if (!version) throw notFound(`a version of id ${id}`);
+    return inOrder(order, [path], async () => {
+      if (await ops.stat(path)) throw new YoreError(`EEXIST: ${path}`, "EEXIST");
+      const entry = await writeBytes(path, version.bytes, { versioned: false });
+      const stat = await ops.stat(path);
+      if (!stat || !entry.id) throw notFound(path);
+      persistIdentity(path, stat, entry.id);
+      await past.give(id, { id: entry.id, path, device: stat.device }, stat);
+      return entry;
+    });
   }
 
   const listVersionsById = async (id: string) => (await historyOf(id)).versions(id);
@@ -1496,7 +1602,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     unclaimed.delete(path);
     if (id) await carry(id, record, before, path, after);
     const written = id ?? idFor(after, path);
-    if (past?.keeps(after))
+    if (past?.keeps(path, after))
       past.saved({ id: written, path, before: replaced, after, bytes, context: how.context });
     else replaced?.content?.close();
     track(written, path, after);
@@ -1765,6 +1871,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const id = idFor(info, from); // the id it holds, which the move reports
     if (opts.acrossVolumes && !info.link) track(id, from, info);
     const replaced = opts.overwrite ? await ops.stat(to) : null;
+    const replacedId = replaced && forgottenId(to, replaced);
     const documents = opts.acrossVolumes ? await documentsIn(from) : [];
     await ops.move(from, to, {
       overwrite: opts.overwrite === true,
@@ -1774,7 +1881,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const [before, now] = [replaced && own(replaced), own(info)];
     if (before && !(before.device === now.device && before.inode === now.inode)) {
       forget(to, before);
-      if (!replaced?.link) history()?.removed(to);
+      if (replacedId) history()?.removed([replacedId]);
     }
     records.movePaths(from, to);
     unclaimed.delete(from);
@@ -1802,7 +1909,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     } else {
       const id = idFor(moved, to);
       const past = history();
-      past?.moved(from, to, past.keeps(moved) ? await past.moment(id, to, moved) : undefined);
+      past?.moved(from, to, past.keeps(to, moved) ? await past.moment(id, to, moved) : undefined);
       notifyMove(from, to, id, moved);
     }
     return entryFor(to, moved);
@@ -1834,7 +1941,31 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return entry;
   }
 
-  async function removeTree(path: string, info: RealStat): Promise<void> {
+  /** Whether an item is no more when its name is deleted: a file with
+   *  another (a hard link) goes on under that. */
+  const isLast = (stat: RealStat) => (stat.links ?? 1) === 1;
+
+  /** The id of the file at `path` when its history goes with it: with its
+   *  last name, and not with a link to it. */
+  const forgottenId = (path: string, stat: RealStat): string | null =>
+    stat.kind === "file" && !stat.link && isLast(stat) ? idFor(stat, path) : null;
+
+  /** The ids of the files at and in `path`, by where each is. (Of what may
+   *  not be read, none.) */
+  async function* filesFrom(path: string, stat: RealStat): AsyncGenerator<[string, string]> {
+    const id = forgottenId(path, stat);
+    if (id !== null) yield [path, id];
+    if (stat.kind !== "directory" || stat.link) return;
+    for (const item of await ops.list(path).catch(() => []))
+      yield* filesFrom(join(path, item.name), item.stat);
+  }
+
+  /** Says each file it deleted to `deleted`. */
+  async function removeTree(
+    path: string,
+    info: RealStat,
+    deleted: (id: string) => void = () => {},
+  ): Promise<void> {
     // A link goes by itself; what it leads to is not in this folder.
     if (info.link) {
       await ops.remove(path);
@@ -1842,9 +1973,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return;
     }
     if (info.kind === "directory")
-      for (const item of await ops.list(path)) await removeTree(join(path, item.name), item.stat);
+      for (const item of await ops.list(path))
+        await removeTree(join(path, item.name), item.stat, deleted);
+    const id = forgottenId(path, info);
     await ops.remove(path);
-    forget(path, info);
+    if (isLast(info)) forget(path, info);
+    if (id !== null) deleted(id);
   }
 
   async function remove(path: string): Promise<void> {
@@ -1859,9 +1993,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return;
     }
     const id = idFor(info, path);
-    await removeTree(path, info);
-    history()?.removed(path);
-    retire(id);
+    const deleted: string[] = [];
+    try {
+      await removeTree(path, info, (file) => deleted.push(file));
+    } finally {
+      // (What a folder held when it could not be deleted whole, too.)
+      if (deleted.length) history()?.removed(deleted);
+    }
+    if (isLast(info)) retire(id);
     seen.delete(id);
     vacate(path);
     notify(path, { kind: "remove", id });
@@ -2065,7 +2204,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       checkByteCount(bytesNeeded);
       if (bytesNeeded === 0) return null;
       try {
-        return storageShortfall(bytesNeeded, await ops.freeBytes?.(appDataRoot), "disk space");
+        return storageShortfall(bytesNeeded, (await ops.space?.(appDataRoot))?.free, "disk space");
       } catch (error) {
         console.error("[files] the free space could not be read:", error);
         return SHORTFALL_UNCHECKED;
@@ -2089,9 +2228,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       inOrder(order, [normalize(path)], () => restoreFromTrash(normalize(path))),
     async emptyTrash() {
       if (!options.trash) throw unsupported("Emptying the Trash");
-      const elsewhere = (await options.trash.elsewhere?.()) ?? [];
-      await options.trash.empty();
-      for (const path of [folder("trash"), ...elsewhere]) history()?.removed(path);
+      const past = history();
+      const files = new Map<string, string>();
+      if (past)
+        for (const path of [folder("trash"), ...((await options.trash.elsewhere?.()) ?? [])]) {
+          const stat = await ops.stat(path).catch(() => null);
+          if (stat) for await (const [at, id] of filesFrom(path, stat)) files.set(at, id);
+        }
+      try {
+        await options.trash.empty();
+      } finally {
+        const deleted: string[] = [];
+        for (const [path, id] of files) {
+          unclaimed.delete(path);
+          if (!(await ops.stat(path).catch(() => null))) deleted.push(id);
+        }
+        if (deleted.length) past?.removed(deleted);
+      }
       notify(folder("trash"), { kind: "remove" });
     },
     uniqueName,
@@ -2117,5 +2270,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     readVersionById,
     restoreVersionById,
     deleteVersionById,
+    clearVersionsById,
+    clearAllVersions: async () => historyHere().clear(),
+    restoreGoneFile,
+    historyUsage: async () => (await history()?.usage()) ?? null,
   };
 }

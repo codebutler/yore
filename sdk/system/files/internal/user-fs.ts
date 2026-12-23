@@ -818,6 +818,16 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
       check();
       return reqAsync<VersionRow[]>(databaseStore(t, VERSIONS).index(INDEX_BY_RECORD).getAll(id));
     },
+    versionSizes: async () => {
+      check();
+      const rows = await reqAsync<StoredVersion[]>(databaseStore(t, VERSIONS).getAll());
+      return rows.map(({ vid, recordId, label, streams, size }) => ({
+        recordId,
+        named: !!label,
+        // One still to be packed is whole.
+        parts: (streams && flatParts(streams)) ?? [{ hash: `version ${String(vid)}`, bytes: size }],
+      }));
+    },
     putRecord: async (rec) => {
       check();
       if (!writable) throw new Error("Readonly transaction");

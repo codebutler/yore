@@ -9,6 +9,7 @@ export type {
   WriteCtx,
 } from "./file-records.ts";
 import type {
+  HistoryUsage,
   UserRecord,
   VersionRow,
   VersionListRow,
@@ -16,6 +17,7 @@ import type {
   WriteCtx,
   SessionParticipant,
 } from "./file-records.ts";
+import type { VersionSize } from "./history-usage.ts";
 import type { LedgerStore, sweepSessions } from "./version-ledger.ts";
 import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
 
@@ -33,6 +35,8 @@ export interface UserFsReadTransaction {
   listChildren(parentId: string): Promise<UserRecord[]>;
   getVersion(vid: number): Promise<VersionRow | null>;
   listVersions(recordId: string): Promise<VersionRow[]>;
+  /** Every version, by what it is stored as. */
+  versionSizes(): Promise<VersionSize[]>;
 }
 
 export interface UserFsWriteTransaction extends UserFsReadTransaction {
@@ -116,6 +120,11 @@ export interface UserFsBackend {
   listVersionsById(id: string): Promise<VersionListRow[]>;
   readVersionById(id: string, vid: number): Promise<VersionRow | null>;
   deleteVersionById(id: string, vid: number): Promise<void>;
+  clearVersionsById(id: string): Promise<void>;
+  /** The ids of the records it had versions of. */
+  clearAllVersions(): Promise<readonly string[]>;
+  /** (Each file's path in this filesystem.) */
+  historyUsage(): Promise<HistoryUsage>;
   restoreVersionById(
     id: string,
     vid: number,

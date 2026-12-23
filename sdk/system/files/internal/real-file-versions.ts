@@ -3,21 +3,46 @@
 // over a store of its own); without it real files keep no versions, and
 // asking for them rejects with ENOTSUP.
 
-import type { RealFileOperations, RealStat } from "../../../platform/real-files.ts";
-import type { SessionParticipant, SessionInfo, VersionListRow, WriteCtx } from "./file-records.ts";
+import type { RealFileOperations, RealSpace, RealStat } from "../../../platform/real-files.ts";
+import type {
+  HistoryUsage,
+  SessionParticipant,
+  SessionInfo,
+  VersionListRow,
+  WriteCtx,
+} from "./file-records.ts";
+import type { VersionedFile } from "./version-store.ts";
 
 /** What the history asks of the filesystem it is of. */
 export interface VersionedFiles {
   readonly ops: RealFileOperations;
   /** The id of the file `stat` describes, at `path`. */
   idAt(path: string, stat: RealStat): string;
-  /** Where the file `id` is, or null when it is gone. */
+  /** Where the file `id` is, or null when that is not known. */
   pathOf(id: string): Promise<string | null>;
+  /** The same of a file the history knows, looking for it where it was, and
+   *  what became of it when it is not found. */
+  find(file: Pick<VersionedFile, "id" | "path" | "device">): Promise<Whereabouts>;
+  /** Whether the file `stat` describes took the place of the file `id` in one
+   *  step: a save that writes a new file and gives it the old one's name. */
+  replaced(id: string, stat: RealStat): boolean;
+  /** The space of the volume Yore's data is on. */
+  space(): Promise<RealSpace | null>;
   /** Runs `run` between two changes this program makes at `path`. */
   between(path: string, run: () => Promise<void>): Promise<void>;
   /** The file's versions are not what they were. */
   changed(id: string): void;
 }
+
+/** The code of a restore that was refused because what the file holds now
+ *  could not be kept first (`RestoreOptions.anyway` does it without). */
+export const NOT_KEPT = "ENOTKEPT";
+
+/** Where a file is: "gone" was deleted for certain, "lost" was deleted or
+ *  moved to where it is not found, "away" is on a volume that is not here. */
+export type Whereabouts =
+  | { readonly state: "here"; readonly path: string }
+  | { readonly state: "gone" | "lost" | "away" };
 
 /** The content of a file as it was: a save by replacement leaves it there. */
 export interface FileContent {
@@ -57,8 +82,8 @@ export interface FileVersionContent {
  *  returns at once and never throws: a save does not wait for its history,
  *  and is a save without one. */
 export interface RealFileHistory {
-  /** Whether versions of the file `stat` describes are kept. */
-  keeps(stat: RealStat): boolean;
+  /** Whether versions of the file at `path` are kept. */
+  keeps(path: string, stat: RealStat): boolean;
   /** The file as it is now, its content to be read later. */
   moment(id: string, path: string, stat: RealStat): Promise<FileMoment>;
   saved(save: FileSave): void;
@@ -66,8 +91,8 @@ export interface RealFileHistory {
   moved(from: string, to: string, file?: FileMoment): void;
   /** The file `id` is at `path` now, as `stat` says. */
   carried(id: string, path: string, stat: RealStat): void;
-  /** The item at `path`, and all in it, was deleted. */
-  removed(path: string): void;
+  /** These files were deleted for good. */
+  removed(ids: readonly string[]): void;
   /** The file at `path` was changed, but not by a save: by another program,
    *  or by `app` a part at a time. */
   changed(path: string, app?: string): void;
@@ -77,8 +102,17 @@ export interface RealFileHistory {
   sessions(id: string): Promise<SessionInfo[]>;
   read(id: string, vid: number): Promise<FileVersionContent | null>;
   checkpoint(file: FileMoment, label: string | null): Promise<VersionListRow>;
+  /** Keeps the file as it is, and waits until that is safely on the disk;
+   *  rejects when it cannot be. */
+  secure(file: FileMoment): Promise<void>;
   label(id: string, vid: number, label: string): Promise<VersionListRow | null>;
   delete(id: string, vid: number): Promise<void>;
+  /** Deletes every version of the file, or of all files, named ones too. */
+  clear(id?: string): Promise<void>;
+  /** What was kept of the file `id`, which is no more, is the history of the
+   *  file `to`, made of its newest version. */
+  give(id: string, to: Omit<VersionedFile, "letGoAt" | "signature">, stat: RealStat): Promise<void>;
+  usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
     options: { readonly app: string; readonly participants?: SessionParticipant[] | undefined },

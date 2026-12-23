@@ -266,7 +266,7 @@ export function openPackagedStorage(
   settings: string = appDataRoot,
 ) {
   const profile = join(appDataRoot, "Profiles", appId);
-  mkdirSync(profile, { recursive: true });
+  mkdirSync(profile, { recursive: true, mode: 0o700 });
   const shared = openSharedYoreStore(appDataRoot, platform.sqlite, settings);
   let files: RealFileRecords;
   try {

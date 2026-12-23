@@ -3,7 +3,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
-import type { WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
+import type { HistoryUsage, WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
   MountInfo,
   WriteOptions,
@@ -1409,6 +1409,41 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     await notifyHistory(id);
   }
 
+  async function clearVersionsById(id: string): Promise<void> {
+    if (isListingId(id)) return;
+    const backend = backendForId(id);
+    if (!backend?.fs.clearVersionsById) return;
+    await backend.fs.clearVersionsById(id);
+    await notifyHistory(id);
+  }
+
+  async function clearAllVersions(): Promise<void> {
+    for (const { fs } of MOUNTS)
+      for (const id of (await fs.clearAllVersions?.()) ?? []) await notifyHistory(id);
+  }
+
+  async function historyUsage(): Promise<HistoryUsage | null> {
+    const kept: HistoryUsage[] = [];
+    for (const { fs, path: top } of MOUNTS) {
+      const usage = await fs.historyUsage?.();
+      if (!usage) continue;
+      const files = usage.files.map((file) => ({ ...file, path: top + file.path }));
+      kept.push({ ...usage, files });
+    }
+    if (kept.length === 0) return null;
+    return {
+      bytes: kept.reduce((sum, { bytes }) => sum + bytes, 0),
+      namedBytes: kept.reduce((sum, { namedBytes }) => sum + namedBytes, 0),
+      limit: null,
+      files: kept.flatMap(({ files }) => files).sort((a, b) => b.bytes - a.bytes),
+    };
+  }
+
+  /** Only where a file's versions outlive it: not on Yore's own disk. */
+  function restoreGoneFile(id: string, _path: string): Promise<FileEntry> {
+    return Promise.reject(new Error("ENOENT: id " + id));
+  }
+
   // Path lookup for a held id. Returns the full path (with mount prefix)
   // or null if the id is gone.
   async function pathFor(id: string): Promise<string | null> {
@@ -1816,6 +1851,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     readVersionById,
     restoreVersionById,
     deleteVersionById,
+    clearVersionsById,
+    clearAllVersions,
+    historyUsage,
+    restoreGoneFile,
   };
 
   let disposed = false;
@@ -1913,6 +1952,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     readVersionById: live(vfs.readVersionById),
     restoreVersionById: live(vfs.restoreVersionById),
     deleteVersionById: live(vfs.deleteVersionById),
+    clearVersionsById: live(vfs.clearVersionsById),
+    clearAllVersions: live(vfs.clearAllVersions),
+    historyUsage: live(vfs.historyUsage),
+    restoreGoneFile: live(vfs.restoreGoneFile),
     dispose() {
       if (disposePromise) return disposePromise;
       disposed = true;

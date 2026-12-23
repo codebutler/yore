@@ -596,6 +596,10 @@ export function createWorkerServiceHandlers(
       const { activateSaver } = await import("../../../screensaver/internal/policy.ts");
       activateSaver(id as string);
     },
+    "screensaver.allow": async (id, ask) => {
+      const { allowSaver } = await import("../../../screensaver/internal/policy.ts");
+      return allowSaver(id as string, ask as boolean);
+    },
     "screensaver.lock": async () => {
       const { lockScreen } = await import("../../../screensaver/internal/policy.ts");
       lockScreen();

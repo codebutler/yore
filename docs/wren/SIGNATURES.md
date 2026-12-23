@@ -9624,6 +9624,8 @@ The screen saver: its pool of savers, its idle wait, preview and lock.
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
 - `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static allowSaver(_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
+- `static allowSaver(_,_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String, ask as Bool) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn as Fn(ActiveChangeEvent))`. Fires each time active changes, for as long as the program runs.
 
 ## SaverInfo (value, import "system/screensaver")

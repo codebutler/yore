@@ -189,3 +189,35 @@ export async function checkMayStart(program: FileProgram, ask = askPermission): 
     throw error;
   }
 }
+
+/** Answers given ahead of a start (a saver, whose own start would ask behind
+ *  the saver): the program each app id may start with, once. */
+const ahead = new Map<string, string>();
+
+/** Whether app `id` may start with this program, asking now when `ask`. An
+ *  answer of Once holds for its next start (`checkStartAhead`). */
+export async function mayStartAhead(
+  id: string,
+  program: FileProgram,
+  ask: boolean,
+  question = askPermission,
+): Promise<boolean> {
+  const hash = await programDigest(program.text, program.libraries);
+  if (ahead.get(id) === hash) return true;
+  if (!ask) return (await mayStart(program)) === "yes";
+  await checkMayStart(program, question);
+  if ((await mayStart(program)) !== "yes") ahead.set(id, hash);
+  return true;
+}
+
+/** `checkMayStart` for an app that may have been asked about ahead. */
+export async function checkStartAhead(
+  id: string,
+  program: FileProgram,
+  question = askPermission,
+): Promise<void> {
+  const hash = await programDigest(program.text, program.libraries);
+  const asked = ahead.get(id) === hash;
+  ahead.delete(id);
+  if (!asked) await checkMayStart(program, question);
+}

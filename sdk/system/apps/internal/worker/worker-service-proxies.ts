@@ -681,6 +681,7 @@ export function installWorkerServiceProxies(options: {
         if (screensaverState.active || saverOptedOut()) return;
         void call("screensaver", "lock", []).catch(() => undefined);
       },
+      allowSaver: (id, ask) => call<boolean>("screensaver", "allow", [id, ask]),
     }),
   );
 

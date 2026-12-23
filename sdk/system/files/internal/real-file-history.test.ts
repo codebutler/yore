@@ -573,6 +573,23 @@ test("a month after a file was found to be deleted only its named versions are l
   expect(await left()).toEqual([[named, 1, 1]]);
 }, 30_000);
 
+test("many deleted files with named versions are not in the way of the others", async () => {
+  const names = Array.from({ length: 55 }, (_, i) => join(docs, `${String(i)}.txt`));
+  const plain = join(docs, "plain.txt");
+  for (const path of [...names, plain]) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path, path === plain ? {} : { label: "Sent" });
+  }
+  await stop();
+  for (const path of [...names, plain]) await rm(path);
+  // All are found to be gone at once, and a month passes.
+  start({ held: false });
+  expect(await gone()).toHaveLength(56);
+  await stop();
+  await later(31);
+  expect((await gone())?.sort()).toEqual(names.sort());
+}, 30_000);
+
 test("that a file was deleted is known to the programs after the one that held it", async () => {
   await restart({ held: true });
   const [deleted, lost] = [join(docs, "a.txt"), join(docs, "b.txt")];

@@ -636,11 +636,17 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function sweep(): Promise<void> {
     await forgetSecrets();
     const now = Date.now();
-    const found = await store.run((tx) => ({
-      sessions: tx.openSessions(),
-      unfinished: tx.unfinished(),
-      files: tx.files(),
-    }));
+    const found = await store.run(async (tx) => {
+      const files = tx.files();
+      // Those with versions to let go.
+      const over = new Set<VersionedFile>();
+      for (const file of files)
+        if (file.goneAt !== null && file.goneAt <= now - GONE_KEPT_MS) {
+          const kept = await tx.versionMeta(file.id);
+          if (!kept.length || kept.some(({ label }) => !label)) over.add(file);
+        }
+      return { sessions: tx.openSessions(), unfinished: tx.unfinished(), files, over };
+    });
     const alive = await store.alive([
       ...found.sessions.flatMap(({ tab }) => (tab ? [tab] : [])),
       ...found.unfinished.map(({ owner }) => owner),
@@ -660,14 +666,13 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         }),
       );
     }
-    const isOver = ({ goneAt }: VersionedFile) => goneAt !== null && goneAt <= now - GONE_KEPT_MS;
-    const others = found.files.filter((file) => !isOver(file));
+    const others = found.files.filter((file) => !found.over.has(file));
     for (let i = others.length - 1; i > 0; i--) {
       const at = Math.floor(Math.random() * (i + 1));
       [others[i], others[at]] = [others[at], others[i]] as [VersionedFile, VersionedFile];
     }
     const lists: FolderLists = new Map();
-    for (const file of [...found.files.filter(isOver), ...others].slice(0, SWEEP_FILES))
+    for (const file of [...found.over, ...others].slice(0, SWEEP_FILES))
       await askAfter(file, now, lists);
   }
 

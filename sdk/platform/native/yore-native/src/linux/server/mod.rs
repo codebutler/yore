@@ -214,15 +214,16 @@ struct Event {
 static NEXT_CLIENT: AtomicU32 = AtomicU32::new(1);
 
 /// What keeps a client from the rest of the computer.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Kept {
     /// Nothing.
     Not,
     /// A sandbox: it came through the socket that one made for it
     /// (`wp_security_context`).
     Sandboxed,
-    /// A sandbox of Yore's, for a program the user does not trust (`apart.rs`).
-    Apart,
+    /// A sandbox of Yore's, for a program the user does not trust (`apart.rs`):
+    /// what it is known as, by who started it.
+    Apart(Arc<str>),
 }
 
 struct Client {

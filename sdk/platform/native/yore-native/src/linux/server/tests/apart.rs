@@ -3,6 +3,7 @@
 
 use std::io::Read;
 
+use super::super::apart::known_as;
 use super::wire::Say::{Number, Object, Text};
 use super::*;
 
@@ -14,6 +15,10 @@ const A: u32 = 30;
 const DATA_OFFER: u16 = 0;
 const ENTER: u16 = 1;
 const SELECTION: u16 = 5;
+
+fn apart() -> Kept {
+    Kept::Apart("berrrywine.game".into())
+}
 
 /// A program with a window, and what it hears of the clipboard by.
 struct Pasting {
@@ -98,6 +103,17 @@ fn paste(server: &mut Server) {
 }
 
 #[test]
+fn a_program_kept_apart_is_known_as_who_started_it_said() {
+    let mut server = server();
+    let program = Pasting::connect(&mut server, apart());
+    let surface = server.state.shown[&program.window].surface.clone();
+    assert_eq!(known_as(&surface).as_deref(), Some("berrrywine.game"));
+    let other = Pasting::connect(&mut server, Kept::Sandboxed);
+    let surface = server.state.shown[&other.window].surface.clone();
+    assert_eq!(known_as(&surface), None);
+}
+
+#[test]
 fn a_flatpak_has_the_clipboard_with_the_keyboard() {
     let mut server = server();
     desktop_copies(&mut server, "a");
@@ -110,7 +126,7 @@ fn a_flatpak_has_the_clipboard_with_the_keyboard() {
 #[test]
 fn a_program_kept_apart_is_handed_what_the_user_pastes_and_no_more() {
     let mut server = server();
-    let mut program = Pasting::connect(&mut server, Kept::Apart);
+    let mut program = Pasting::connect(&mut server, apart());
     desktop_copies(&mut server, "first");
     server.state.activate(Some(program.window));
     desktop_copies(&mut server, "second");
@@ -132,7 +148,7 @@ fn a_program_kept_apart_is_handed_what_the_user_pastes_and_no_more() {
 #[test]
 fn a_program_kept_apart_is_not_handed_what_is_pasted_elsewhere() {
     let mut server = server();
-    let mut apart = Pasting::connect(&mut server, Kept::Apart);
+    let mut apart = Pasting::connect(&mut server, apart());
     let mut other = Pasting::connect(&mut server, Kept::Not);
     desktop_copies(&mut server, "a");
     server.state.activate(Some(other.window));
@@ -144,7 +160,7 @@ fn a_program_kept_apart_is_not_handed_what_is_pasted_elsewhere() {
 #[test]
 fn a_program_kept_apart_copies_only_in_answer_to_the_user() {
     let mut server = server();
-    let mut program = Pasting::connect(&mut server, Kept::Apart);
+    let mut program = Pasting::connect(&mut server, apart());
     desktop_copies(&mut server, "the user's");
     server.state.activate(Some(program.window));
     assert_eq!(program.copy(&mut server), 1);
@@ -163,7 +179,7 @@ fn a_program_kept_apart_copies_only_in_answer_to_the_user() {
 
 #[test]
 fn a_drag_passes_over_a_program_kept_apart() {
-    for (kept, entered) in [(Kept::Not, 1), (Kept::Apart, 0)] {
+    for (kept, entered) in [(Kept::Not, 1), (apart(), 0)] {
         let mut server = server();
         let mut program = Pasting::connect(&mut server, kept);
         let surface = server.state.shown[&program.window].surface.clone();

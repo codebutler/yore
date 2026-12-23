@@ -853,7 +853,8 @@ through a socket that says so (`wayland/apart-socket.ts`,
 told of no copy and no selection, and no drag reaches it (`server/apart.rs`).
 Ctrl+V or Shift+Insert in its window hands it the text or picture that was
 copied last, once. What it copies is taken for three seconds after a key or a
-click in its window. Paste chosen from a menu of its own gives nothing: the
+click in its window. Its windows have the name and the icon of the entry whose id
+the socket was made with, whatever `app_id` they give. Paste chosen from a menu of its own gives nothing: the
 desktop cannot see that it was chosen.
 
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.

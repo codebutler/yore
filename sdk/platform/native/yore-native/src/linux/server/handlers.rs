@@ -241,7 +241,9 @@ impl State {
     }
 
     fn publish_app_id(&mut self, id: u32, toplevel: &ToplevelSurface) {
-        if let Some(app) = Self::toplevel_text(toplevel, |data| data.app_id.clone()) {
+        if let Some(app) = apart::known_as(toplevel.wl_surface()) {
+            self.emit(Kind::AppId, id, &[], app.as_bytes());
+        } else if let Some(app) = Self::toplevel_text(toplevel, |data| data.app_id.clone()) {
             self.emit(Kind::AppId, id, &[], app.as_bytes());
         }
     }
@@ -685,12 +687,12 @@ impl SecurityContextHandler for State {
     /// A sandbox (Flatpak, or Yore's own) made a socket for its program.
     fn context_created(&mut self, source: SecurityContextListenerSource, of: SecurityContext) {
         let kept = match of.sandbox_engine.as_deref() {
-            Some(apart::ENGINE) => Kept::Apart,
+            Some(apart::ENGINE) => Kept::Apart(of.app_id.unwrap_or_default().into()),
             _ => Kept::Sandboxed,
         };
         let source = Contained::new(source, "a sandbox's socket", false);
         let listening = self.handle.insert_source(source, move |stream, (), state| {
-            if let Err(error) = state.admit(stream, kept) {
+            if let Err(error) = state.admit(stream, kept.clone()) {
                 eprintln!("[wayland] a sandboxed client could not connect: {error}");
             }
         });

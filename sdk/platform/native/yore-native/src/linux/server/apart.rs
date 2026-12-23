@@ -4,6 +4,7 @@
 //! copy at all. The user's own Ctrl+V hands one over, and what they copy is
 //! taken only in answer to a key or a click.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use smithay::input::keyboard::{Keysym, KeysymHandle, ModifiersState};
@@ -42,7 +43,16 @@ const ANSWER: Duration = Duration::from_secs(3);
 pub(super) fn is_apart(client: &WaylandClient) -> bool {
     client
         .get_data::<Client>()
-        .is_some_and(|data| data.kept == Kept::Apart)
+        .is_some_and(|data| matches!(data.kept, Kept::Apart(_)))
+}
+
+/// What the desktop knows the program of a window kept apart as. It cannot say
+/// itself that it is another.
+pub(super) fn known_as(window: &WlSurface) -> Option<Arc<str>> {
+    match &window.client()?.get_data::<Client>()?.kept {
+        Kept::Apart(app) => Some(Arc::clone(app)),
+        Kept::Not | Kept::Sandboxed => None,
+    }
 }
 
 /// Whether the user pastes with this key.

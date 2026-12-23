@@ -38,9 +38,10 @@ export interface UpdateRun {
    *  goes; empty until it is worked out. */
   readonly packages: readonly string[];
   readonly question: UpdateQuestion | null;
-  /** Null while it runs. */
-  readonly outcome: "done" | "nothing" | "cancelled" | "failed" | null;
-  /** Why it failed; "" otherwise. */
+  /** Null while it runs. One that was cancelled has changed no package; of one
+   *  that is "lost" it is not known how it goes on. */
+  readonly outcome: "done" | "nothing" | "cancelled" | "failed" | "lost" | null;
+  /** Why it failed, or was lost; "" otherwise. */
   readonly error: string;
 }
 

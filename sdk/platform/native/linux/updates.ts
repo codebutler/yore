@@ -182,7 +182,7 @@ export function linuxUpdates(options: {
 
   const readKept = () => {
     installed = installedVersion(DATABASE);
-    past = passedOver();
+    past = passedOver(installed);
     previous = previousPackage(installed)?.version ?? null;
     try {
       found = readFound(readFileSync(file, "utf8")) ?? found;
@@ -405,11 +405,16 @@ export function linuxUpdates(options: {
     check,
     async update() {
       agreed = state.waiting;
-      await ask((made) => made.start("update"));
+      try {
+        await ask((made) => made.start("update"));
+      } catch (error) {
+        // Nor to what somebody else begins later.
+        agreed = null;
+        throw error;
+      }
     },
     async goBack() {
       if (!previous) throw new Error("No earlier version of Yore is kept on this computer.");
-      agreed = [{ name: YORE_PACKAGE, version: previous, from: installed, size: 0 }];
       await ask((made) => made.start("go-back"));
     },
     answer: (question, answer) => ask((made) => made.answer(question, answer)),

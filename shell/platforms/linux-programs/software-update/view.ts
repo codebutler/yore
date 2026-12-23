@@ -62,7 +62,8 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
   );
   /** The user has read how the last run ended. One that ended before the
    *  window opened is old news, unless it failed. */
-  const seen = signal(state.get().run?.outcome !== "failed" && state.get().run?.outcome !== null);
+  const before = state.get().run?.outcome;
+  const seen = signal(before !== "failed" && before !== "lost" && before !== null);
   const clock = signal(now());
   const tick = setInterval(() => {
     clock.set(now());
@@ -171,7 +172,10 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
   };
   choice.onEnter(replyChoice);
   const isChoice = computed(() => question.get()?.kind === "number");
-  const unshown = computed(() => notShown(run.get()?.packages ?? [], waiting.get()));
+  const unshown = computed(() => {
+    const now = run.get();
+    return now ? notShown(now, waiting.get()) : "";
+  });
   const asks = new Notice()
     .flexCol()
     .gap(8)

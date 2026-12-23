@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lockedBy } from "./daemon.ts";
+import { endingOf, lockedBy, offeredVersion } from "./daemon.ts";
 import { startTransaction } from "./transaction.ts";
 
 let root = "";
@@ -85,8 +85,22 @@ read answer || { echo; echo "error: nobody" >&2; exit 1; }
 touch "$1/installed"
 `);
   await until(() => transaction.read().question !== null);
-  expect(transaction.cancel()).toBe(true);
+  expect(transaction.cancel()).toBe("refused");
   expect(await transaction.ended).toBe(1);
+  expect(existsSync(join(root, "installed"))).toBe(false);
+});
+
+test("stopped while another process of its own downloads, it goes no further", async () => {
+  const { transaction, until } = start(`
+trap : INT
+echo ':: Retrieving packages...'
+sleep 3
+[ $? -le 128 ] || exit 130
+touch "$1/installed"
+`);
+  await until(() => transaction.read().phase === "downloading");
+  expect(transaction.cancel()).toBe("interrupted");
+  expect(await transaction.ended).toBe(130);
   expect(existsSync(join(root, "installed"))).toBe(false);
 });
 
@@ -97,7 +111,7 @@ echo 'upgrading a...'
 while [ ! -e "$1/go" ]; do sleep 0.05; done
 `);
   await until(() => transaction.read().phase === "installing");
-  expect(transaction.cancel()).toBe(false);
+  expect(transaction.cancel()).toBeNull();
   writeFileSync(join(root, "go"), "");
   expect(await transaction.ended).toBe(0);
 });
@@ -125,6 +139,38 @@ test("a program that is not there ends it", async () => {
   });
   expect(await transaction.ended).not.toBe(0);
   expect(transaction.text()).toContain("ENOENT");
+});
+
+test("a run is only called cancelled when it was, and has changed nothing", () => {
+  const of = (
+    status: number,
+    changed: number,
+    stopped: "refused" | "interrupted" | null,
+    { declined = false, errors = [] as string[] } = {},
+  ) => {
+    const packages = ["a-1-1", "b-1-1"];
+    const ended = { status, changed, packages, errors, nothingToDo: false };
+    const { outcome, error } = endingOf(ended, stopped, declined);
+    return error ? `${String(outcome)}: ${error}` : outcome;
+  };
+  expect(of(0, 2, null)).toBe("done");
+  expect(of(130, 0, "interrupted")).toBe("cancelled");
+  // The signal came too late to matter, or between two packages.
+  expect(of(0, 2, "interrupted")).toBe("done");
+  expect(of(0, 0, "interrupted")).toBe("cancelled");
+  expect(of(0, 1, "interrupted")).toBe("failed: It was stopped in the middle. Update again.");
+  // It went on, and broke for a reason of its own.
+  expect(of(1, 0, "interrupted", { errors: ["no room"] })).toBe("failed: no room");
+  expect(of(1, 1, "interrupted", { errors: ["no room"] })).toBe("failed: no room");
+  // A question refused: what it says then is why it cannot go on without.
+  expect(of(1, 0, "refused", { errors: ["conflicts"] })).toBe("cancelled");
+  expect(of(1, 0, null, { declined: true })).toBe("cancelled");
+  expect(of(1, 0, null, { declined: true, errors: ["conflicts"] })).toBe("failed: conflicts");
+});
+
+test("Yore's own version is told from those of what it needs", () => {
+  expect(offeredVersion("newdep 9-1\nyore-desktop 3-1\n")).toBe("3-1");
+  expect(offeredVersion("yore-desktop-extras 9-1\n")).toBeNull();
 });
 
 test("pacman's lock says whether something is installing, and is never taken away", () => {

@@ -12,6 +12,8 @@ import {
 
 const LOOK_MS = 100;
 
+export type Stopped = "refused" | "interrupted";
+
 export interface Transaction {
   read(): PacmanReport;
   /** Bytes of this download that are here. */
@@ -20,8 +22,11 @@ export interface Transaction {
   text(): string;
   /** False when `question` is not what it waits for. */
   answer(question: number, answer: string): boolean;
-  /** Stops it; false once it may be changing the computer. */
-  cancel(): boolean;
+  /** Stops it: its question is refused, or it is interrupted. Null once it may
+   *  be changing the computer. */
+  cancel(): Stopped | null;
+  /** Its process; 0 when it could not be started. */
+  readonly pid: number;
   /** Its exit status; null when it could not be started, or a signal ended it. */
   readonly ended: Promise<number | null>;
 }
@@ -56,6 +61,8 @@ export function startTransaction(options: {
   /** The file it writes to; what was in it is dropped. */
   readonly output: string;
   readonly caches: readonly string[];
+  /** The number of the last question there was: an answer to it is to no other. */
+  readonly asked?: number;
   changed(): void;
 }): Transaction {
   const [program, ...args] = options.command;
@@ -69,7 +76,7 @@ export function startTransaction(options: {
   });
   closeSync(written);
   const { stdin: input } = child;
-  const pacman = followPacman();
+  const pacman = followPacman(options.asked);
   const decoder = new TextDecoder();
   const chunk = new Uint8Array(65536);
   let text = "";
@@ -128,14 +135,27 @@ export function startTransaction(options: {
       return true;
     },
     cancel() {
-      if (!running) return false;
+      if (!running) return null;
+      // What was read last may be old by now.
+      look();
       const { question, phase } = pacman.read();
-      // With nobody to answer it says no to itself, puts back its lock, and ends.
-      if (question) input?.end();
-      else if (phase === "preparing" || phase === "downloading") child.kill("SIGINT");
-      else return false;
-      return true;
+      if (question) {
+        // With nobody to answer it says no to itself, puts back its lock, and ends.
+        input?.end();
+        return "refused";
+      }
+      if ((phase !== "preparing" && phase !== "downloading") || !child.pid) return null;
+      try {
+        // Its whole group, as Ctrl+C in a terminal does. It downloads in a
+        // process of its own (`DownloadUser`), and hears nothing meanwhile.
+        process.kill(-child.pid, "SIGINT");
+      } catch {
+        // It has just ended.
+        return null;
+      }
+      return "interrupted";
     },
+    pid: child.pid ?? 0,
     ended,
   };
 }

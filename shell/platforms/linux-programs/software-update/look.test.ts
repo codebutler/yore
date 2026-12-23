@@ -68,8 +68,29 @@ test("how long ago", () => {
 });
 
 test("a question says what it would do beside what was agreed to", () => {
-  expect(notShown(["mesa-2-1"], [one])).toBe("");
-  expect(notShown(["mesa-2-1", "old-1-1 [removal]", "new-1-1"], [one])).toBe(
+  const plan = (...packages: string[]) => notShown(run({ packages }), [one]);
+  expect(plan("mesa-2-1")).toBe("");
+  expect(plan("mesa-2-1", "old-1-1 [removal]", "new-1-1")).toBe(
     "Not in the list below: old-1-1 (removed), new-1-1",
   );
+  // Nobody is asked to agree to nothing at all.
+  const asks = (text: string) =>
+    notShown(run({ question: { id: 1, text, kind: "yes-no", preset: "y" } }), [one]);
+  expect(asks("Proceed with installation?")).toContain("could not be read");
+  expect(asks("Replace old with t/repl?")).toBe("");
+});
+
+test("the end of a run says what was changed, and what was not", () => {
+  const detail = (changes: Partial<UpdateRun>) =>
+    updateLook(state({ run: run(changes) }), false, NOW).detail;
+  const some = { done: 1, total: 3 };
+  expect(detail({ outcome: "cancelled" })).toBe("No package was changed.");
+  expect(detail({ outcome: "failed", phase: "downloading", ...some })).toBe(
+    "No package was changed.",
+  );
+  expect(detail({ outcome: "failed", phase: "installing", ...some })).toBe(
+    "1 of 3 packages changed before it ended.",
+  );
+  // pacman may still be at work.
+  expect(detail({ outcome: "lost", phase: "installing", ...some })).toBe("");
 });

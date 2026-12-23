@@ -130,6 +130,42 @@ Enter a number (default=1): `);
   });
 });
 
+test("a plan in a table (VerbosePkgLists) says the same", () => {
+  const pacman = followPacman();
+  pacman.feed(`:: Replace old with t/repl? [Y/n] y
+resolving dependencies...
+looking for conflicting packages...
+
+Package (4)  Old Version  New Version  Net Change  Download Size
+
+t/foo        1-1          2-1            0.00 MiB       2.87 MiB
+t/newdep                  1-1            2.86 MiB       2.87 MiB
+old          1-1                        -2.86 MiB
+t/repl                    1-1            2.86 MiB       2.87 MiB
+
+Total Download Size:   8.61 MiB
+Total Installed Size:  8.58 MiB
+Net Upgrade Size:      2.86 MiB
+
+:: Proceed with installation? [Y/n] `);
+  const { packages, downloadBytes, question } = pacman.read();
+  expect(packages).toEqual(["foo-2-1", "newdep-1-1", "old-1-1 [removal]", "repl-1-1"]);
+  expect(downloadBytes).toBe(Math.round(8.61 * 1024 ** 2));
+  expect(question?.text).toBe("Proceed with installation?");
+
+  const back = followPacman();
+  back.feed(`loading packages...
+warning: foo-1-1 is up to date -- reinstalling
+
+Package (1)  Old Version  New Version  Net Change
+
+foo          1-1          1-1            0.00 MiB
+
+Total Installed Size:  2.86 MiB
+`);
+  expect(back.read().packages).toEqual(["foo-1-1"]);
+});
+
 test("nothing to do is no failure", () => {
   const pacman = followPacman();
   pacman.feed(":: Starting full system upgrade...\n there is nothing to do\n");

@@ -1,5 +1,6 @@
 // The packages of Yore kept to go back to, and which version is installed.
 // Anybody may read them; only the update service (root) changes them.
+import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   linkSync,
@@ -59,17 +60,36 @@ function versionIn(file: string): string | null {
   }
 }
 
-/** The version that was gone back from. */
-export function passedOver(folder = KEPT_FOLDER): string | null {
-  return versionIn(join(folder, PASSED_OVER));
+/** Whether version `a` comes after `b`, as pacman orders them. */
+export function newerVersion(a: string, b: string): boolean {
+  return Number(spawnSync("vercmp", [a, b], { encoding: "utf8" }).stdout) > 0;
+}
+
+/** The version that was gone back from, when `installed` is there now. Whoever
+ *  went back by hand (`pacman -U`) wrote nothing down, but a kept package newer
+ *  than what is installed has been installed, and was left. */
+export function passedOver(
+  installed: string | null,
+  folder = KEPT_FOLDER,
+  newer: (a: string, b: string) => boolean = newerVersion,
+): string | null {
+  const said = versionIn(join(folder, PASSED_OVER));
+  if (said) return said === installed ? null : said;
+  if (!installed) return null;
+  for (const name of names(folder)) {
+    const version = packageVersion(name);
+    if (version && version !== installed && newer(version, installed)) return version;
+  }
+  return null;
 }
 
 /** The kept package that can be gone back to, when `installed` is there now. */
 export function previousPackage(
   installed: string | null,
   folder = KEPT_FOLDER,
+  newer?: (a: string, b: string) => boolean,
 ): { readonly version: string; readonly file: string } | null {
-  const past = passedOver(folder);
+  const past = passedOver(installed, folder, newer);
   const replaced = versionIn(join(folder, REPLACED));
   let other: { version: string; file: string } | null = null;
   for (const name of names(folder)) {

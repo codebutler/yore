@@ -1,5 +1,6 @@
 // What the window says of each state.
 import type { SystemUpdatesState, UpdateRun } from "../../../../sdk/platform/system-updates.ts";
+import { PROCEED } from "../../../../sdk/platform/native/linux/pacman.ts";
 import { byteSize } from "../../../../sdk/std/number-format.ts";
 
 const MINUTE = 60_000;
@@ -47,9 +48,17 @@ function runLook(run: UpdateRun): UpdateLook {
   const what = back ? "The previous version of Yore" : "The update";
   switch (run.outcome) {
     case "cancelled":
-      return { headline: `${what} was not installed`, detail: "Nothing was changed." };
+      return { headline: `${what} was not installed`, detail: "No package was changed." };
     case "failed":
-      return { headline: `${what} could not be installed`, detail: "" };
+      return {
+        headline: `${what} could not be installed`,
+        detail:
+          run.phase === "installing" || run.phase === "finishing"
+            ? `${String(run.done)} of ${count(run.total, "package")} changed before it ended.`
+            : "No package was changed.",
+      };
+    case "lost":
+      return { headline: "It is not known how it goes on", detail: "" };
     case "nothing":
       return { headline: "Everything is up to date", detail: "" };
     case "done":
@@ -84,12 +93,16 @@ export function updateLook(state: SystemUpdatesState, dismissed: boolean, now: n
   };
 }
 
-/** What pacman is about to do (`packages`) that is not in the list the user
- *  agreed to, as one line; "" when that is all of it. */
+/** What pacman is about to do that is not in the list the user agreed to, as
+ *  one line; "" when that is all of it. */
 export function notShown(
-  packages: readonly string[],
+  { packages, question }: Pick<UpdateRun, "packages" | "question">,
   waiting: SystemUpdatesState["waiting"],
 ): string {
+  if (!packages.length)
+    return question && PROCEED.test(question.text)
+      ? "What it would change could not be read: Show Details has it in pacman's own words."
+      : "";
   const listed = new Set(waiting.map(({ name, version }) => `${name}-${version}`));
   const more = packages.filter((each) => !listed.has(each));
   return more.length

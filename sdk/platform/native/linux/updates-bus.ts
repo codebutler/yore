@@ -220,7 +220,7 @@ export function openUpdatesService(
         hear({
           ...last,
           question: null,
-          outcome: "failed",
+          outcome: "lost",
           error:
             "The update service ended in the middle of it. pacman may still be at work: /var/log/pacman.log says what it did.",
         });

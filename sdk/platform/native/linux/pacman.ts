@@ -43,8 +43,9 @@ const UNITS: Readonly<Record<string, number>> = {
   TiB: 1024 ** 4,
 };
 
-/** Follows one pacman from what it prints: its two outputs, as one text. */
-export function followPacman() {
+/** Follows one pacman from what it prints: its two outputs, as one text. Its
+ *  questions are numbered on from `asked`. */
+export function followPacman(asked = 0) {
   let phase: UpdatePhase = "preparing";
   let step = "";
   let changed = 0;
@@ -54,15 +55,30 @@ export function followPacman() {
   let question: UpdateQuestion | null = null;
   let nothingToDo = false;
   let errors: readonly string[] = [];
-  let asked = 0;
+  /** Where the columns of a plan in a table are (`VerbosePkgLists`). */
+  let table: { readonly from: number; readonly to: number; readonly end: number } | null = null;
   /** What has no end of line yet. */
   let rest = "";
   /** The lines since the last blank one: a choice is listed above its question. */
   let above: string[] = [];
 
+  /** A row of that table: a package with no new version goes. */
+  const row = (text: string, { from, to, end }: NonNullable<typeof table>): string => {
+    const name = text.slice(0, from).trim();
+    const version = text.slice(to, end).trim();
+    const plain = name.slice(name.lastIndexOf("/") + 1);
+    return version ? `${plain}-${version}` : `${plain}-${text.slice(from, to).trim()} [removal]`;
+  };
+
   const line = (text: string) => {
     if (!text.trim()) {
       above = [];
+      // There is one under its header too.
+      if (packages.length) table = null;
+      return;
+    }
+    if (table) {
+      packages = [...packages, row(text, table)];
       return;
     }
     above.push(text);
@@ -88,6 +104,12 @@ export function followPacman() {
     const plan = /^Packages \(\d+\)\s+(.*)$/.exec(text);
     if (plan?.[1]) {
       packages = plan[1].trim().split(/\s{2,}/);
+      return;
+    }
+    if (/^Package \(\d+\) .*New Version/.test(text)) {
+      const to = text.indexOf("New Version");
+      table = { from: text.indexOf("Old Version"), to, end: text.indexOf("Net Change") };
+      packages = [];
       return;
     }
     const size = /^Total Download Size:\s+([\d.]+) (\w+)$/.exec(text);

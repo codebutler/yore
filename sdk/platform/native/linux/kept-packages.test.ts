@@ -16,6 +16,8 @@ import {
 let root = "";
 let cache = "";
 let kept = "";
+/** (`vercmp` is pacman's: these versions compare as numbers do.) */
+const newer = (a: string, b: string) => parseFloat(a) > parseFloat(b);
 const file = (version: string) => `yore-desktop-${version}-aarch64.pkg.tar.zst`;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "yore-kept-packages-"));
@@ -49,10 +51,13 @@ test("the way back outlives pacman's cache, and takes no room of its own", () =>
   expect(keepPackage("1-1", [cache], kept)).toBe(true);
   expect(statSync(join(kept, file("1-1"))).nlink).toBe(2);
   rmSync(cache, { recursive: true });
-  expect(previousPackage("2-1", kept)).toEqual({ version: "1-1", file: join(kept, file("1-1")) });
+  expect(previousPackage("2-1", kept, newer)).toEqual({
+    version: "1-1",
+    file: join(kept, file("1-1")),
+  });
   expect(readdirSync(kept).sort()).toEqual([file("1-1"), `${file("1-1")}.sig`]);
   // It is no way back from itself.
-  expect(previousPackage("1-1", kept)).toBeNull();
+  expect(previousPackage("1-1", kept, newer)).toBeNull();
   expect(keepPackage("2-1", [cache], kept)).toBe(false);
 });
 
@@ -70,12 +75,29 @@ test("what was gone back from is no way back, and older packages go", () => {
   keepOnly(["2-1", "3-1"], kept);
   expect(readdirSync(kept).sort()).toEqual([file("2-1"), file("3-1")]);
   setPassedOver("3-1", kept);
-  expect(passedOver(kept)).toBe("3-1");
-  expect(previousPackage("2-1", kept)).toBeNull();
+  expect(passedOver("2-1", kept, newer)).toBe("3-1");
+  expect(previousPackage("2-1", kept, newer)).toBeNull();
   keepOnly(["2-1"], kept);
-  expect(passedOver(kept)).toBe("3-1");
+  expect(passedOver("2-1", kept, newer)).toBe("3-1");
+  // Installed all the same, it is not left out any more.
+  expect(passedOver("3-1", kept, newer)).toBeNull();
   setPassedOver(null, kept);
-  expect(passedOver(kept)).toBeNull();
+  expect(passedOver("2-1", kept, newer)).toBeNull();
+});
+
+test("a version gone back from by hand is left out too", () => {
+  for (const version of ["1-1", "2-1"]) {
+    writeFileSync(join(cache, file(version)), version);
+    keepPackage(version, [cache], kept);
+  }
+  setReplaced("1-1", kept);
+  expect(passedOver("2-1", kept, newer)).toBeNull();
+  // `pacman -U` of the kept one, in a terminal.
+  expect(passedOver("1-1", kept, newer)).toBe("2-1");
+  expect(previousPackage("1-1", kept, newer)).toBeNull();
+  // One installed over both, by whomever.
+  expect(passedOver("3-1", kept, newer)).toBeNull();
+  expect(passedOver(null, kept, newer)).toBeNull();
 });
 
 test("the way back is the version the last update replaced, whatever else was left there", () => {
@@ -84,8 +106,8 @@ test("the way back is the version the last update replaced, whatever else was le
     keepPackage(version, [cache], kept);
   }
   setReplaced("3-1", kept);
-  expect(previousPackage("10-1", kept)?.version).toBe("3-1");
+  expect(previousPackage("10-1", kept, newer)?.version).toBe("3-1");
   // An update that brought no new Yore replaced nothing.
   keepOnly(["1-1", "3-1"], kept);
-  expect(previousPackage("3-1", kept)?.version).toBe("1-1");
+  expect(previousPackage("3-1", kept, newer)?.version).toBe("1-1");
 });

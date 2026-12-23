@@ -29,14 +29,18 @@ import {
   setReplaced,
   YORE_PACKAGE,
 } from "../../../sdk/platform/native/linux/kept-packages.ts";
-import { PACMAN_ENVIRONMENT } from "../../../sdk/platform/native/linux/pacman.ts";
+import {
+  PACMAN_ENVIRONMENT,
+  PROCEED,
+  type PacmanReport,
+} from "../../../sdk/platform/native/linux/pacman.ts";
 import {
   serveUpdates,
   UPDATE_ACTIONS,
   UPDATES_ERROR,
 } from "../../../sdk/platform/native/linux/updates-bus.ts";
 import type { UpdateRun } from "../../../sdk/platform/system-updates.ts";
-import { startTransaction, type Transaction } from "./transaction.ts";
+import { startTransaction, type Stopped, type Transaction } from "./transaction.ts";
 
 /** How long it stays with nothing to do. A desktop that was started again
  *  meanwhile still learns how an update ended. */
@@ -114,18 +118,60 @@ async function userOf(bus: DBusConnection, sender: string): Promise<number> {
   return number(uid);
 }
 
-/** Keeps the computer from sleeping and being switched off; the function it
- *  gives lets go. (logind's lock is an open file, which its own tool holds.) */
-function stayOn(why: string): () => void {
+/** Keeps the computer from sleeping and being switched off while process `pid`
+ *  runs, whatever becomes of this one. (logind's lock is an open file, which
+ *  its own tool holds.) */
+function stayOn(why: string, pid: number): void {
+  const inhibit = ["--what=shutdown:sleep", "--mode=block", "--who=Yore", `--why=${why}`];
   const child = spawn(
     "systemd-inhibit",
-    ["--what=shutdown:sleep", "--mode=block", "--who=Yore", `--why=${why}`, "cat"],
-    { stdio: ["pipe", "ignore", "ignore"], env: { ...PACMAN_ENVIRONMENT } },
+    [...inhibit, "tail", `--pid=${String(pid)}`, "-f", "/dev/null"],
+    { stdio: "ignore", detached: true, env: { ...PACMAN_ENVIRONMENT } },
   );
   child.on("error", () => {});
-  child.stdin.on("error", () => {});
-  return () => {
-    child.stdin.end();
+  child.unref();
+}
+
+/** What Yore's version would be, by `pacman -S --print` ("name version" a line:
+ *  what it needs is listed too). */
+export function offeredVersion(printed: string): string | null {
+  const line = printed.split("\n").find((each) => each.startsWith(`${YORE_PACKAGE} `));
+  return line?.slice(YORE_PACKAGE.length + 1).trim() ?? null;
+}
+
+/** How a run ended, from how its pacman did. `stopped` is how somebody stopped
+ *  it, `declined` whether its last question was answered with no. */
+export function endingOf(
+  {
+    status,
+    nothingToDo,
+    errors,
+    changed,
+    packages,
+  }: Pick<PacmanReport, "nothingToDo" | "errors" | "changed" | "packages"> & {
+    readonly status: number | null;
+  },
+  stopped: Stopped | null,
+  declined: boolean,
+): Pick<UpdateRun, "outcome" | "error"> {
+  if (status === 0) {
+    // One that is interrupted between two packages ends as if all was well.
+    if (stopped !== "interrupted" || changed >= packages.length)
+      return { outcome: nothingToDo ? "nothing" : "done", error: "" };
+    if (!changed) return { outcome: "cancelled", error: "" };
+    return { outcome: "failed", error: "It was stopped in the middle. Update again." };
+  }
+  const ended =
+    // What Ctrl+C has ended leaves 130.
+    (stopped === "interrupted" && status === 130) ||
+    stopped === "refused" ||
+    (declined && !errors.length);
+  if (ended && !changed) return { outcome: "cancelled", error: "" };
+  return {
+    outcome: "failed",
+    error:
+      errors.join("\n") ||
+      `pacman ended ${status === null ? "before it was done" : `with status ${String(status)}`}.${changed ? " What it had begun may be half installed: update again." : ""}`,
   };
 }
 
@@ -145,10 +191,15 @@ export async function runUpdatesDaemon(options: {
   let transaction: Transaction | null = null;
   /** What an earlier part of the same run said. */
   let said = "";
-  /** Whose run it is: only they answer. */
-  let owner = -1;
-  let starting = false;
-  let cancelled = false;
+  /** Whose run it is: the connection to the bus that began it, or was allowed
+   *  to take it over, and its user. Only that one answers. */
+  let owner = "";
+  let ownerUser = -1;
+  /** From when a run is allowed until it has ended. */
+  let running = false;
+  /** Callers whose user is being asked for a password. */
+  let asking = 0;
+  let stopped: Stopped | null = null;
   /** A question was answered with no: pacman ends without another word. */
   let declined = false;
   let done = () => {};
@@ -158,15 +209,35 @@ export async function runUpdatesDaemon(options: {
   let idle: ReturnType<typeof setTimeout> | undefined;
   const rest = () => {
     clearTimeout(idle);
-    if (!transaction && !starting) idle = setTimeout(done, idleMs);
+    if (!running && !asking) idle = setTimeout(done, idleMs);
   };
   let unanswered: ReturnType<typeof setTimeout> | undefined;
   let waitingFor = 0;
+  let asked = 0;
+
+  /** Stops the run; false when it is too late. */
+  const stop = () => {
+    // Between two pacmans there is none to interrupt: the next does not begin.
+    const how = transaction ? transaction.cancel() : "interrupted";
+    if (how) stopped = how;
+    return how !== null;
+  };
+  /** All that a way back changes: who asked for it has said yes to that. */
+  let wayBack = "";
 
   const look = () => {
     if (!transaction || !run) return;
-    const now = transaction.read();
+    let now = transaction.read();
+    if (
+      wayBack &&
+      now.question &&
+      PROCEED.test(now.question.text) &&
+      now.packages.join() === wayBack &&
+      transaction.answer(now.question.id, "y")
+    )
+      now = transaction.read();
     const { phase, step, packages, question } = now;
+    asked = now.question?.id ?? asked;
     const [ready, total] =
       phase === "downloading"
         ? [transaction.downloaded(), now.downloadBytes]
@@ -175,10 +246,7 @@ export async function runUpdatesDaemon(options: {
     if ((question?.id ?? 0) !== waitingFor) {
       waitingFor = question?.id ?? 0;
       clearTimeout(unanswered);
-      if (waitingFor)
-        unanswered = setTimeout(() => {
-          transaction?.cancel();
-        }, ANSWER_MS);
+      if (waitingFor) unanswered = setTimeout(stop, ANSWER_MS);
     }
     served?.changed();
   };
@@ -190,9 +258,11 @@ export async function runUpdatesDaemon(options: {
       command: ["stdbuf", "-oL", "pacman", ...args, "--color", "never"],
       output: join(runtime, "output"),
       caches,
+      asked,
       changed: look,
     });
     transaction = made;
+    if (made.pid) stayOn("Installing software", made.pid);
     const status = await made.ended;
     look();
     clearTimeout(unanswered);
@@ -209,16 +279,18 @@ export async function runUpdatesDaemon(options: {
       said += `There is no package of Yore ${before} to go back to: pacman has none in its cache.\n\n`;
     if (before) setReplaced(before, kept);
     let ended: Ended;
-    const past = passedOver(kept);
+    const past = passedOver(before, kept);
     if (past) {
       // The version the user went back from does not come again: a newer one does.
       ended = await pacman("-Sy");
       if (ended.status === 0) {
-        const offered = spawnSync(
-          "pacman",
-          ["-S", "--print", "--print-format", "%v", YORE_PACKAGE],
-          { env: { ...PACMAN_ENVIRONMENT }, encoding: "utf8" },
-        ).stdout.trim();
+        if (stopped) return { ...ended, status: 130 };
+        const offered = offeredVersion(
+          spawnSync("pacman", ["-S", "--print", "--print-format", "%n %v", YORE_PACKAGE], {
+            env: { ...PACMAN_ENVIRONMENT },
+            encoding: "utf8",
+          }).stdout,
+        );
         ended = await pacman("-Su", ...(offered === past ? [`--ignore=${YORE_PACKAGE}`] : []));
       }
     } else ended = await pacman("-Syu");
@@ -236,6 +308,7 @@ export async function runUpdatesDaemon(options: {
     const from = installedVersion(database);
     const previous = previousPackage(from, kept);
     if (!previous) throw failed("No earlier version of Yore is kept on this computer.");
+    wayBack = `${YORE_PACKAGE}-${previous.version}`;
     const ended = await pacman("-U", previous.file);
     if (from && installedVersion(database) === previous.version) {
       setPassedOver(from, kept);
@@ -244,32 +317,53 @@ export async function runUpdatesDaemon(options: {
     return ended;
   };
 
+  /** Refuses `sender` a say in this run, unless it is theirs or polkit gives it
+   *  to them: a window that was closed is followed by another. */
+  const admit = async (sender: string) => {
+    const none = () => failed("Nothing is being installed now.");
+    if (!running || !run) throw none();
+    if (sender === owner) return;
+    const user = await userOf(bus, sender);
+    if (user !== ownerUser && user !== 0) throw refused("Another user began this.");
+    const { kind } = run;
+    if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind]))) throw refused("It was not allowed.");
+    if (!running || run.kind !== kind) throw none();
+    owner = sender;
+  };
+
   const served = await serveUpdates(bus, {
     read: () => run,
     async start(kind, sender) {
       const busy = () => {
-        if (transaction || starting) throw failed("An update is already going on.");
+        if (running) throw failed("An update is already going on.");
       };
       busy();
-      starting = true;
+      asking++;
       clearTimeout(idle);
+      let user: number;
       try {
-        const uid = await userOf(bus, sender);
+        user = await userOf(bus, sender);
         if (!(await permitted(bus, sender, UPDATE_ACTIONS[kind])))
           throw refused("It was not allowed. Nothing was changed.");
-        const locked = lockedBy(database.replace(/\/+$/, ""));
-        if (locked) throw failed(locked);
-        if (kind === "go-back" && !previousPackage(installedVersion(database), kept))
-          throw failed("No earlier version of Yore is kept on this computer.");
-        owner = uid;
-      } catch (error) {
-        starting = false;
+      } finally {
+        asking--;
         rest();
-        throw error;
       }
+      // Another may have begun while the password was typed. From here on nobody
+      // comes between.
+      busy();
+      const locked = lockedBy(database.replace(/\/+$/, ""));
+      if (locked) throw failed(locked);
+      if (kind === "go-back" && !previousPackage(installedVersion(database), kept))
+        throw failed("No earlier version of Yore is kept on this computer.");
+      running = true;
+      clearTimeout(idle);
+      owner = sender;
+      ownerUser = user;
       said = "";
-      cancelled = false;
+      stopped = null;
       declined = false;
+      wayBack = "";
       run = {
         kind,
         phase: "preparing",
@@ -281,28 +375,16 @@ export async function runUpdatesDaemon(options: {
         outcome: null,
         error: "",
       };
-      const release = stayOn(kind === "update" ? "Installing updates" : "Putting Yore back");
       (kind === "update" ? update() : goBack())
         .then(
-          ({ status, nothingToDo, errors, changed }): Pick<UpdateRun, "outcome" | "error"> =>
-            status === 0
-              ? { outcome: nothingToDo ? "nothing" : "done", error: "" }
-              : cancelled || (declined && !errors.length)
-                ? { outcome: "cancelled", error: "" }
-                : {
-                    outcome: "failed",
-                    error:
-                      errors.join("\n") ||
-                      `pacman ended ${status === null ? "before it was done" : `with status ${String(status)}`}.${changed ? " What it had begun may be half installed: update again." : ""}`,
-                  },
+          (ended) => endingOf(ended, stopped, declined),
           (error: unknown): Pick<UpdateRun, "outcome" | "error"> => ({
             outcome: "failed",
             error: error instanceof Error ? error.message : String(error),
           }),
         )
         .then((ending) => {
-          release();
-          starting = false;
+          running = false;
           transaction = null;
           if (run) run = { ...run, question: null, ...ending };
           served?.changed();
@@ -316,24 +398,20 @@ export async function runUpdatesDaemon(options: {
       served?.changed();
     },
     async answer(question, answer, sender) {
-      const uid = await userOf(bus, sender);
-      if (uid !== owner && uid !== 0) throw refused("Another user began this update.");
+      await admit(sender);
       if (!transaction?.answer(question, answer)) throw failed("That is not being asked.");
       declined = answer === "n";
     },
     async cancel(sender) {
-      const uid = await userOf(bus, sender);
-      if (uid !== owner && uid !== 0) throw refused("Another user began this update.");
-      if (!transaction?.cancel())
-        throw failed("It is too late to stop: the packages are being changed.");
-      cancelled = true;
+      await admit(sender);
+      if (!stop()) throw failed("It is too late to stop: the packages are being changed.");
     },
     output: () => said + (transaction?.text() ?? ""),
   });
   if (!served) throw new Error("Another yore-updates runs already");
   bus.onLost(() => {
     // Nobody can answer any more, and what has begun must still end.
-    transaction?.cancel();
+    if (running) stop();
     if (!transaction) done();
     else void transaction.ended.then(done, done);
   });

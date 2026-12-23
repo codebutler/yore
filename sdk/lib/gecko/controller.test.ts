@@ -104,7 +104,8 @@ test("a neighbor's page, its form and its links go through this computer's gatew
   // The engine follows it here again.
   expect(new URL(location).pathname).toBe("/other");
   expect(isYoreSite(new URL(location).hostname, 80, listProxyDnsZones())).toBe(true);
-  await request("GET", `/.yore/open/${encodeURIComponent("mail:compose")}`);
+  const going = "Upgrade-Insecure-Requests: 1\r\nPriority: u=0, i\r\n";
+  await request("GET", `/.yore/open/${encodeURIComponent("mail:compose")}`, going);
   expect(asked).toEqual([
     `page ${NEIGHBOR} /notes`,
     `post ${NEIGHBOR} /book {"name":"me"}`,

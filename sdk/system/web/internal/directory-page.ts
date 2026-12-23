@@ -45,9 +45,7 @@ export function hostLooksLikeAddress(hostHeader: string | undefined): boolean {
   const host = stripHostPort(hostHeader);
   if (!host) return true;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
-  // Compressed/full IPv6 (has a colon; hostnames in our zones do not).
-  if (host.includes(":")) return true;
-  return false;
+  return /^[0-9a-f.]*:[0-9a-f:.]*(%.*)?$/.test(host);
 }
 
 function escapeHtml(s: string): string {

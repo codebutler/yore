@@ -45,9 +45,36 @@ import {
   isSameLocalOrigin,
   matchLocalFileHost,
 } from "./local-gateway-host.ts";
+import { isPageNavigation } from "./navigation.ts";
 import { signPost } from "../post-signature.ts";
 import { PAGE_FAILED } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
+
+/** The Host without its port and the dot that may end a full name. */
+const hostName = (hostHeader: string | undefined) =>
+  stripHostPort(hostHeader ?? "").replace(/\.$/, "");
+
+/** `host` without the zone of Yore's that it is in; null when it is in none. */
+function withinZone(host: string): string | null {
+  for (const zone of listProxyDnsZones()) {
+    if (host === zone) return "";
+    if (host.endsWith(`.${zone}`)) return host.slice(0, -zone.length - 1);
+  }
+  return null;
+}
+
+/**
+ * Whether this gateway answers for a Host: an address, a computer's name (one
+ * label), a name in a zone of Yore's or a record of the user's own. A page of
+ * the Internet whose name was made to lead here has another one.
+ */
+async function answersForHost(hostHeader: string | undefined): Promise<boolean> {
+  if (hostLooksLikeAddress(hostHeader)) return true;
+  const host = hostName(hostHeader);
+  if (!host.includes(".") || withinZone(host) !== null) return true;
+  const { getConfig } = await import("../../vnet.ts");
+  return (getConfig().dnsRecords ?? []).some(({ name }) => name.toLowerCase() === host);
+}
 
 /** Whether a form came from the site itself or another page in Yore's own
  *  names. A browser always says where a form came from. */
@@ -55,18 +82,18 @@ function isFromYorePage(origin: string | undefined, host: string | undefined): b
   if (!origin) return false;
   if (host && isSameLocalOrigin(host, origin)) return true;
   try {
-    const from = new URL(origin).hostname;
-    return listProxyDnsZones().some((zone) => from === zone || from.endsWith(`.${zone}`));
+    return withinZone(new URL(origin).hostname) !== null;
   } catch {
     return false;
   }
 }
 
 function peerKeyFromHost(hostHeader: string | undefined): string | null {
-  if (!hostHeader) return null;
-  const host = stripHostPort(hostHeader);
-  if (!host || hostLooksLikeAddress(hostHeader)) return null;
-  const labels = host.split(".");
+  if (hostLooksLikeAddress(hostHeader)) return null;
+  // A key in a name counts only in a zone of Yore's: any domain can have one.
+  const inZone = withinZone(hostName(hostHeader));
+  if (!inZone) return null;
+  const labels = inZone.split(".");
   // A 64-hex key cannot fit one 63-char DNS label, so every name this system
   // emits spans the FIRST TWO labels: `<name>-<32>.<32>.<zone>`, or
   // `<32>.<32>.pk.<zone>` with no display name. Reading only labels[0] would
@@ -76,7 +103,7 @@ function peerKeyFromHost(hostHeader: string | undefined): string | null {
     const split = pubkeyFromSplitDnsRest(`${String(labels[0])}.${String(labels[1])}`);
     if (split) return split;
   }
-  return pubkeyFromDnsLabel(labels[0] ?? host);
+  return pubkeyFromDnsLabel(labels[0] ?? "");
 }
 
 /** Host names a peer we can serve on this connection (yore6 must match dest). */
@@ -95,7 +122,8 @@ async function routablePeerKey(
   // select the same full identity as DNS, including on the receiving peer.
   // Keep unknown names on the directory path, and reject an ambiguous name
   // on the IPv4 gateway rather than arbitrarily choosing a publisher.
-  const host = stripHostPort(hostHeader ?? "");
+  const host = hostName(hostHeader);
+  if (host.includes(".")) return null;
   try {
     const nw = await loadNetWeb();
     const keys = new Set(
@@ -153,8 +181,7 @@ export function setAppLinkHandlerForTests(handler: ((url: string) => Promise<unk
 }
 
 async function handleAppLink(
-  path: string,
-  method: string,
+  { path, method, headers }: { path: string; method: string; headers: Record<string, string> },
   writable: WritableStream<Uint8Array>,
 ): Promise<boolean> {
   const match = /^\/\.yore\/open\/(.+)$/.exec(path);
@@ -165,11 +192,23 @@ async function handleAppLink(
   } catch {
     return false;
   }
-  const { parseSchemeUrl, dispatchUrl, hasScheme } = await import("../../urls.ts");
+  const { parseSchemeUrl, dispatchUrl, hasScheme, fromExternalLink } =
+    await import("../../urls.ts");
   const parsed = parseSchemeUrl(target);
   if (!parsed || parsed.scheme === "yore") return false;
   if (method !== "GET") {
     await writeHttpResponse(writable, { status: 405, body: "Method Not Allowed" });
+    return true;
+  }
+  // What a page only shows or fetches opens no app.
+  if (!isPageNavigation(headers)) {
+    await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
+    return true;
+  }
+  // The dispatcher would open the address inside, and the question below is
+  // about the one outside.
+  if (fromExternalLink(target) !== null) {
+    await writeHttpResponse(writable, { status: 400, body: "Bad Request" });
     return true;
   }
   if (appLinkHandlerOverride) {
@@ -287,6 +326,12 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  const effectiveHost = req.headers.host || conn.tlsSni;
+  if (!(await answersForHost(effectiveHost))) {
+    await writeHttpResponse(conn.socket.writable, { status: 421, body: "" });
+    return;
+  }
+
   // Another computer gets this one's published site and nothing else: no files,
   // no app links, no other computer's pages, nothing signed as this one's user.
   const neighbor = !conn.ownSide;
@@ -310,8 +355,6 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  const effectiveHost = req.headers.host || conn.tlsSni;
-
   // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
   // Checked before peer-key / directory routing so the reserved label never
   // falls through as an unknown Host.
@@ -328,7 +371,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
     }
-    if (await handleAppLink(req.path, req.method, conn.socket.writable)) return;
+    if (await handleAppLink(req, conn.socket.writable)) return;
     const { serveLocalFileRequest } = await import("./local-gateway.ts");
     const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
     const auth = post
@@ -407,7 +450,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
 
   conn.peerKey = key;
 
-  if (!neighbor && (await handleAppLink(req.path, req.method, conn.socket.writable))) return;
+  if (!neighbor && (await handleAppLink(req, conn.socket.writable))) return;
 
   const nw = await loadNetWeb();
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);

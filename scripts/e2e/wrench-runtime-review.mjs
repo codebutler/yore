@@ -347,11 +347,16 @@ assert.equal(evaluate(`window.__step56.run.windows().length`), 0);
 console.log("pass failing Unload still closes the form and Continue ends the run");
 
 await reset();
-const storm = z
-  .looseObject({ errors: z.array(z.string()), sheets: z.number() })
-  .parse(await probe("oneErrorSheetProbe"));
-assert.ok(storm.errors.length >= 2, JSON.stringify(storm));
-assert.equal(storm.sheets, 1);
+await probe("oneErrorSheetSetup");
+// Waits here, not in the page: a busy machine can take many seconds to start
+// the run, and one page evaluation may not take that long.
+await waitFor(
+  "two timer errors",
+  `window.__step56.log.filter((line) => line.includes("Runtime error in")).length >= 2`,
+  60_000,
+);
+assert.equal(evaluate(`document.querySelectorAll(".yore-dialog").length`), 1);
+evaluate(`window.__step56.run.end(); true`);
 console.log("pass timer errors keep one error sheet open and report every error");
 
 await reset();

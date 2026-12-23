@@ -794,11 +794,13 @@ export function createSqliteUserFsStorage({
     }
   };
 
+  // It reads the links once: they are not indexed by blob, so asking for each blob
+  // would read all of them each time.
   const collectUnreferencedBlobs = (sql: SqliteDatabase) => {
     sql.exec(`
       DELETE FROM blobs
-      WHERE NOT EXISTS (SELECT 1 FROM record_blobs WHERE record_blobs.blob_id = blobs.id)
-        AND NOT EXISTS (SELECT 1 FROM version_blobs WHERE version_blobs.blob_id = blobs.id)
+      WHERE id NOT IN (SELECT blob_id FROM record_blobs)
+        AND id NOT IN (SELECT blob_id FROM version_blobs)
     `);
   };
 
@@ -1090,10 +1092,18 @@ export function createSqliteUserFsStorage({
               record.modifiedAt,
               encoded.payload,
             );
-          sql.query("DELETE FROM record_blobs WHERE record_id = ?").run(record.id);
+          const linked = new Set(
+            sql
+              .query("SELECT blob_id FROM record_blobs WHERE record_id = ?")
+              .all(record.id)
+              .map((row) => row.blob_id as string),
+          );
           const link = sql.query("INSERT INTO record_blobs(record_id, blob_id) VALUES (?, ?)");
-          for (const blobId of encoded.blobs.keys()) link.run(record.id, blobId);
-          collectUnreferencedBlobs(sql);
+          for (const blobId of encoded.blobs.keys())
+            if (!linked.delete(blobId)) link.run(record.id, blobId);
+          const unlink = sql.query("DELETE FROM record_blobs WHERE record_id = ? AND blob_id = ?");
+          for (const blobId of linked) unlink.run(record.id, blobId);
+          if (linked.size > 0) collectUnreferencedBlobs(sql);
           return record;
         });
       },

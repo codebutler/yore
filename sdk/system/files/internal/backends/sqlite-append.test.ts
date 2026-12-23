@@ -16,6 +16,8 @@ let vfs: VfsInstance;
 /** Bytes of content that went into the database, and that came out of it. */
 let stored = 0;
 let read = 0;
+/** Rows that were made, changed or taken away. */
+let rows = 0;
 /** No more content fits. */
 let isFull = false;
 
@@ -39,7 +41,9 @@ const counting: SqliteFileHost = {
             const bytes = bytesIn(bindings);
             if (isFull && bytes > 0) throw new Error("database or disk is full");
             stored += bytes;
-            return statement.run(...bindings);
+            const result = statement.run(...bindings);
+            rows += result.changes;
+            return result;
           },
           get(...bindings) {
             const row = statement.get(...bindings);
@@ -47,9 +51,9 @@ const counting: SqliteFileHost = {
             return row;
           },
           all(...bindings) {
-            const rows = statement.all(...bindings);
-            for (const row of rows) read += bytesIn(Object.values(row));
-            return rows;
+            const found = statement.all(...bindings);
+            for (const row of found) read += bytesIn(Object.values(row));
+            return found;
           },
         };
       },
@@ -64,7 +68,7 @@ const open = async () => {
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "yore-append-"));
   await open();
-  stored = read = 0;
+  stored = read = rows = 0;
   isFull = false;
 });
 afterEach(async () => {
@@ -93,6 +97,9 @@ test("each piece of a growing file is stored once", async () => {
     expect(stored).toBe((n + 1) * PIECE);
     // Only the piece itself, which is compared with what was sent.
     expect(read).toBe((n + 1) * PIECE);
+    // The file, the piece, and that it is the file's.
+    if (n > 0) expect(rows).toBe(3);
+    rows = 0;
   }
   await file.close();
   expect(await content("/Home/a.bin")).toEqual(pieces(40));

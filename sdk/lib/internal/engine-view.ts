@@ -107,7 +107,8 @@ export function createEngineSound(): {
     null;
   return {
     play(rate, channels, samples) {
-      if (muted || closed || !channels) return;
+      // An engine says these itself, and may say anything.
+      if (muted || closed || channels < 1 || channels > 8 || rate < 1000 || rate > 384_000) return;
       if (pcm?.rate !== rate || pcm.channels !== channels) {
         pcm?.stream.close();
         pcm = { stream: createPcmStream(), rate, channels };

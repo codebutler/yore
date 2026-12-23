@@ -5,13 +5,16 @@
 #include "engine.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,6 +38,8 @@ static void *another(void *elsewhere) {
   return NULL;
 }
 
+static void *nothing(void *given) { return given; }
+
 int main(int count, char **words) {
   if (count < 5) return 2;
   const char *readable = strcmp(words[1], "-") ? words[1] : NULL;
@@ -50,6 +55,9 @@ int main(int count, char **words) {
   }
   say("read-elsewhere", opens(words[3], NULL, O_RDONLY));
   say("empty-elsewhere", opens(words[3], NULL, O_RDONLY | O_TRUNC));
+  say("chmod-elsewhere", chmod(words[3], 0) == 0);
+  // By its number: the C library may not know it.
+  say("chmod-elsewhere-anew", syscall(452, AT_FDCWD, words[3], 0, 0) == 0);
   if (readable) {
     say("read", opens(readable, "file", O_RDONLY));
     say("write-readable", opens(readable, "file", O_WRONLY));
@@ -69,6 +77,15 @@ int main(int count, char **words) {
   pid_t other = (pid_t)atoi(words[4]);
   say("signal", kill(other, 0) == 0);
   say("signal-thread", syscall(SYS_tgkill, other, other, 0) == 0);
+  struct rlimit limit;
+  say("limit-another", syscall(SYS_prlimit64, other, RLIMIT_CPU, NULL, &limit) == 0);
+  pid_t child = fork();
+  if (!child) _exit(0);
+  say("fork", child > 0);
+  // A call that comes with a later Linux.
+  say("newer-call", syscall(9999) == 0 || errno != ENOSYS);
+  say("own-limit", getrlimit(RLIMIT_CPU, &limit) == 0);
+  say("start-thread", pthread_create(&thread, NULL, nothing, NULL) == 0 && pthread_join(thread, NULL) == 0);
   // Not refused: an engine that gives up says so by a signal of its own.
   say("abort", syscall(SYS_tgkill, getpid(), getpid(), 0) == 0);
   execl("/bin/true", "true", (char *)NULL);

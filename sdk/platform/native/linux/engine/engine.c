@@ -8,6 +8,7 @@
 #include <linux/seccomp.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -389,6 +390,23 @@ static bool few_files(int abi, const char *readable, const char *writable) {
 #define NOT_EMPTIED(call, which, emptied) BY_ARGUMENT(call, which, BPF_JSET, (emptied) ? 0 : O_TRUNC, 0)
 /// Signals nobody but itself, whose number is `self`.
 #define ONLY_ITSELF(call, self) BY_ARGUMENT(call, 0, BPF_JEQ, self, 1)
+/// The same, where 0 is itself too.
+#define ONLY_ITS_OWN(call, self) \
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 5), \
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args)), \
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, self, 1, 0), REFUSE, \
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+/// A call this kernel does not have: the C library goes another way.
+#define ABSENT BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS)
+
+// Calls the C library's headers may not name yet, by their numbers, which are
+// the same on both machines.
+#define CALL_CLONE3 435
+#define CALL_FCHMODAT2 452
+#define CALL_SETXATTRAT 463
+#define CALL_REMOVEXATTRAT 466
+/// The newest that was looked at. What comes after it is not there.
+#define NEWEST_CALL 468
 
 #if defined __aarch64__
 #define MACHINE AUDIT_ARCH_AARCH64
@@ -399,8 +417,9 @@ static bool few_files(int abi, const char *readable, const char *writable) {
 #endif
 
 /// No network, no program, no other process, no shorter memory under the app's
-/// feet (which would crash it as it reads a picture), and nothing the kernel
-/// has more trouble with than an engine has use for. `open`: files may be
+/// feet (which would crash it as it reads a picture), nobody else's file made
+/// open or shut (Landlock asks nothing there), and nothing the kernel has more
+/// trouble with than an engine has use for. A new thread is one of its own. `open`: files may be
 /// opened, with `write` made and removed, and with `empty` opened to be
 /// emptied, as far as the rest lets it.
 static bool few_calls(bool open, bool write, bool empty) {
@@ -414,11 +433,18 @@ static bool few_calls(bool open, bool write, bool empty) {
       // The same calls by other numbers (x32).
       BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+      DENY(SYS_chown), DENY(SYS_lchown), DENY(SYS_utime), DENY(SYS_utimes), DENY(SYS_futimesat),
       DENY(UNLESS(open, SYS_open)), DENY(UNLESS(write, SYS_creat)), DENY(SYS_fork), DENY(SYS_vfork),
       DENY(UNLESS(write, SYS_unlink)), DENY(UNLESS(write, SYS_rename)), DENY(UNLESS(write, SYS_mkdir)),
       DENY(UNLESS(write, SYS_rmdir)), DENY(SYS_chmod), DENY(SYS_symlink), DENY(SYS_link), DENY(SYS_mknod),
       NOT_EMPTIED(SYS_open, 1, empty),
 #endif
+      BPF_JUMP(BPF_JMP | BPF_JGT | BPF_K, NEWEST_CALL, 0, 1), ABSENT,
+      // Its flags are in memory, where no filter looks: clone's are not.
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CALL_CLONE3, 0, 1), ABSENT,
+      DENY(CALL_FCHMODAT2), DENY(SYS_fchown), DENY(SYS_fchownat), DENY(SYS_utimensat),
+      DENY(SYS_setxattr), DENY(SYS_lsetxattr), DENY(SYS_fsetxattr), DENY(CALL_SETXATTRAT),
+      DENY(SYS_removexattr), DENY(SYS_lremovexattr), DENY(SYS_fremovexattr), DENY(CALL_REMOVEXATTRAT),
       DENY(UNLESS(open, SYS_openat)), DENY(SYS_openat2), DENY(SYS_open_by_handle_at),
       DENY(UNLESS(write, SYS_unlinkat)), DENY(UNLESS(write, SYS_renameat)), DENY(UNLESS(write, SYS_renameat2)),
       DENY(UNLESS(write, SYS_mkdirat)), DENY(SYS_fchmod), DENY(SYS_fchmodat), DENY(SYS_symlinkat),
@@ -431,9 +457,11 @@ static bool few_calls(bool open, bool write, bool empty) {
       DENY(SYS_rt_sigqueueinfo), DENY(SYS_rt_tgsigqueueinfo), DENY(SYS_pidfd_send_signal),
       DENY(SYS_unshare), DENY(SYS_setns), DENY(SYS_mount), DENY(SYS_move_mount), DENY(SYS_fsopen),
       DENY(SYS_io_uring_setup), DENY(SYS_bpf), DENY(SYS_perf_event_open), DENY(SYS_userfaultfd),
-      DENY(SYS_add_key), DENY(SYS_request_key), DENY(SYS_keyctl), DENY(SYS_memfd_create), DENY(SYS_shmget),
-      DENY(SYS_msgget), DENY(SYS_semget),
-      NOT_EMPTIED(SYS_openat, 2, empty), ONLY_ITSELF(SYS_tgkill, self),
+      DENY(SYS_add_key), DENY(SYS_request_key), DENY(SYS_keyctl), DENY(SYS_memfd_create),
+      DENY(SYS_shmget), DENY(SYS_shmat), DENY(SYS_shmctl), DENY(SYS_msgget), DENY(SYS_msgsnd), DENY(SYS_msgrcv),
+      DENY(SYS_msgctl), DENY(SYS_semget), DENY(SYS_semop), DENY(SYS_semtimedop), DENY(SYS_semctl),
+      NOT_EMPTIED(SYS_openat, 2, empty), ONLY_ITSELF(SYS_tgkill, self), ONLY_ITS_OWN(SYS_prlimit64, self),
+      BY_ARGUMENT(SYS_clone, 0, BPF_JSET, CLONE_THREAD, 1),
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
   };
   struct sock_fprog program = {.len = sizeof filter / sizeof *filter, .filter = filter};

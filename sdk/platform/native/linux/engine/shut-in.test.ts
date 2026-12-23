@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** What it may do in any case. */
+const ALWAYS = ["own-limit", "start-thread", "abort"];
 const here = process.platform === "linux" && !!Bun.which("cc");
 const source = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
@@ -62,14 +64,14 @@ describe.skipIf(!here)("an engine that is shut in", () => {
   }
 
   test("reads the folder it is given and changes nothing in it", () => {
-    expect(check({ read: true })).toMatchObject({ could: ["read", "abort"], ran: true });
+    expect(check({ read: true })).toMatchObject({ could: ["read", ...ALWAYS], ran: true });
   });
   test("has no file when it is given none", () => {
-    expect(check({})).toMatchObject({ could: ["abort"], ran: true });
+    expect(check({})).toMatchObject({ could: ALWAYS, ran: true });
   });
   test("has a folder of its own, and none of the others", () => {
     expect(check({ read: true, write: true })).toMatchObject({
-      could: ["read", "make", "rename", "remove", "abort"],
+      could: ["read", "make", "rename", "remove", ...ALWAYS],
       ran: true,
     });
   });
@@ -83,17 +85,17 @@ describe.skipIf(!here)("an engine that is shut in", () => {
     }
   });
   test("goes without files where there is no Landlock", () => {
-    expect(check({ read: true }, 0)).toMatchObject({ could: ["abort"], ran: true });
+    expect(check({ read: true }, 0)).toMatchObject({ could: ALWAYS, ran: true });
   });
   test("shuts in the threads that run already, or opens nothing", () => {
     for (const abi of [undefined, 2]) {
       const { could, ran } = check({ read: true, threads: true }, abi);
-      expect(could.filter((what) => what !== "read")).toEqual(["abort"]);
+      expect(could.filter((what) => what !== "read")).toEqual(ALWAYS);
       expect(ran).toBe(true);
     }
     expect(check({ read: true, write: true, threads: true }, 2).ran).toBe(false);
   });
   test("empties no file where Landlock does not say who may", () => {
-    expect(check({ read: true }, 2)).toMatchObject({ could: ["read", "abort"], ran: true });
+    expect(check({ read: true }, 2)).toMatchObject({ could: ["read", ...ALWAYS], ran: true });
   });
 });

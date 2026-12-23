@@ -316,6 +316,21 @@ test("a question for a password waits for whoever is here, and the visit with it
   expect(heard()).toEqual(["down 48"]);
 });
 
+test("a visit goes on as soon as the question is off the screen", async () => {
+  const question = Promise.withResolvers<undefined>();
+  gate.keepPrivate()(question.promise);
+  expect(gate.visiting()).toBe("waits");
+  question.resolve(undefined);
+  await question.promise;
+  await Promise.resolve();
+  expect(gate.visiting()).toBe("yes");
+  // And once only, though its time comes too.
+  const next = gate.keepPrivate();
+  jest.advanceTimersByTime(5000);
+  expect(gate.visiting()).toBe("waits");
+  next();
+});
+
 test("locked is over, whatever is asked meanwhile", () => {
   const told: string[] = [];
   gate.onChange((visiting) => told.push(visiting));

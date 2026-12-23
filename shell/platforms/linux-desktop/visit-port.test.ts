@@ -84,8 +84,10 @@ beforeEach(async () => {
       add: (spec) => void (icon = spec),
       remove: () => void (icon = null),
     },
-    ask: (question, signal) =>
-      new Promise((answer) => void questions.push({ question, signal, answer })),
+    ask: (question, signal) => ({
+      answer: new Promise((answer) => void questions.push({ question, signal, answer })),
+      gone: Promise.resolve(),
+    }),
     notify: (text) => void told.push(text),
   });
 });

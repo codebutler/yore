@@ -18,6 +18,7 @@ import { askAboutVisit } from "./visit-question.ts";
 
 let win: Window;
 let answered: VisitAnswer | undefined;
+let gone: boolean;
 let over: AbortController;
 let releases: (() => void)[];
 
@@ -75,11 +76,16 @@ beforeEach(async () => {
   ];
   answered = undefined;
   over = new AbortController();
-  void askAboutVisit(
+  gone = false;
+  const asked = askAboutVisit(
     { title: "Remote Desktop", message: "Ada wants to see your desktop." },
     over.signal,
-  ).then((answer) => {
+  );
+  void asked.answer.then((answer) => {
     answered = answer;
+  });
+  void asked.gone.then(() => {
+    gone = true;
   });
   await settle();
   if (!mounted) throw new Error("The question does not show");
@@ -95,7 +101,7 @@ test("Escape says no, and no key agrees", async () => {
   expect(win.pressWindowAction("default")).toBe(false);
   expect(win.pressWindowAction("cancel")).toBe(true);
   await settle();
-  expect(answered).toBe("deny");
+  expect([answered, gone]).toEqual(["deny", true]);
 });
 
 test("it can be agreed to only once it could be read", () => {
@@ -116,5 +122,5 @@ test("closing it says no", async () => {
 test("one nobody has a use for any more goes, unanswered", async () => {
   over.abort();
   await settle();
-  expect([win.isClosed(), answered]).toEqual([true, undefined]);
+  expect([win.isClosed(), answered, gone]).toEqual([true, undefined, true]);
 });

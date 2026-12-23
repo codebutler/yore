@@ -1906,6 +1906,11 @@ function handleMessage(message: MainMessage): void {
     case "mail-peers":
       serviceProxies?.updateMailPeers(message.peers);
       return;
+    case "room-proof":
+      serviceProxies?.handleRoomProof(message.roomId, message.peerId, message.proof);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
     case "room-event":
       serviceProxies?.handleRoomEvent(message.roomId, message.event, message.peerId);
       for (const remote of windows.values()) remote.root.flush();

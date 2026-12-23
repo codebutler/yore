@@ -70,16 +70,6 @@ const DOOM_FRAME_H = 480;
 
 type DoomMode = "sp" | "host" | "join";
 
-// One lobby match row (net.js is checkJs:false — typed at the seam).
-interface LobbyMatch {
-  matchId: string;
-  hostPeerId?: string;
-  hostPubkey?: string;
-  label?: string;
-  currentPlayers?: number | null;
-  maxPlayers?: number | null;
-}
-
 export interface DoomDriver {
   /** Re-show: reveal the mode picker (no-op if an engine is already booted). */
   showPicker(): void;
@@ -305,7 +295,7 @@ export function createDoomDriver(
     modesPlaceholder.display("flex");
   }
 
-  async function onJoinPick(matchId: string, hostPubkey: string | null): Promise<void> {
+  async function onJoinPick(matchId: string, hostPubkey: string): Promise<void> {
     stopJoinScan();
     await joinMatch(matchId, hostPubkey);
   }
@@ -424,9 +414,9 @@ export function createDoomDriver(
 
     status.text("Connecting…").foreground(hex("#eee")).opacity(0.7);
 
-    let lobbyState: { matches: Map<string, LobbyMatch> } | null;
+    let lobbyState: Pick<Awaited<ReturnType<typeof net.joinLobby>>, "listed">;
     try {
-      lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
+      lobbyState = await net.joinLobby();
     } catch (err) {
       if (!isCurrent()) return;
       const e = err as { code?: string; message?: string } | null;
@@ -448,8 +438,8 @@ export function createDoomDriver(
     };
     const tick = () => {
       if (!alive || !isCurrent() || stage.lifecycle !== "mounted") return;
-      const entries = lobbyState ? [...lobbyState.matches.values()] : [];
-      const key = entries.map((m) => m.matchId + ":" + String(m.hostPeerId)).join("|");
+      const entries = lobbyState.listed();
+      const key = entries.map((m) => [m.matchId, m.hostPeerId, m.unproven].join(":")).join("|");
       if (key !== lastKey) {
         lastKey = key;
         renderMatches(entries);
@@ -467,7 +457,7 @@ export function createDoomDriver(
     }
   }
 
-  function renderMatches(entries: LobbyMatch[]): void {
+  function renderMatches(entries: net.ListedMatch[]): void {
     for (const row of matchRows) row.dispose();
     matchRows = [];
     matches.clearChildren();
@@ -485,19 +475,23 @@ export function createDoomDriver(
       return;
     }
     for (const m of entries) {
-      let text = m.label || "match " + m.matchId;
+      let text = m.label;
       if (m.currentPlayers != null) {
         text +=
           "  (" + String(m.currentPlayers) + (m.maxPlayers ? "/" + String(m.maxPlayers) : "") + ")";
       }
-      const row = new Box()
-        .text(text)
-        .padY(4)
-        .padX(8)
-        .cursor("pointer")
-        .align("left")
-        .hover(new Style().background(rgb(216, 59, 44, 0.25)))
-        .onClick(() => onJoinPick(m.matchId, m.hostPubkey ?? null));
+      if (m.unproven) text += "  " + m.unproven;
+      const row = new Box().text(text).padY(4).padX(8).align("left");
+      if (m.unproven)
+        row
+          .opacity(0.5)
+          .cursor("default")
+          .tooltip("The computer that hosts this match has not proven whose it is.");
+      else
+        row
+          .cursor("pointer")
+          .hover(new Style().background(rgb(216, 59, 44, 0.25)))
+          .onClick(() => onJoinPick(m.matchId, m.hostPubkey));
       matchRows.push(row);
       matches.child(row);
     }

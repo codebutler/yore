@@ -1,5 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { Room } from "../../sdk/net/rooms.ts";
+import { noteNativeRoom } from "../../sdk/net/internal/room-proof.ts";
+import { decidedProof } from "../../sdk/system/yorenet/internal/testing/fake-connections.ts";
 import * as rooms from "../../sdk/net/rooms.ts";
 import * as identity from "../../sdk/system/identity.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -54,6 +56,12 @@ function fixture(options: { join?: Promise<Room>; onSend?: (name: string) => voi
   const candidate: unknown = Reflect.construct(Room, ["wire-test", native, "self"]);
   if (!(candidate instanceof Room)) throw new Error("Room constructor did not produce a Room");
   const room = candidate;
+  noteNativeRoom(room, {
+    native,
+    app: "yore-wire",
+    name: "wire-test",
+    proof: decidedProof(new Map()),
+  });
   const card: identity.PublicIdentity = {
     pubkey: "a".repeat(64),
     screenName: "Tester",

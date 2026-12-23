@@ -32,6 +32,7 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { peerReadOnlyBanner } from "../../sdk/net/yorelink/collab.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
@@ -51,6 +52,7 @@ interface CollabStatus {
   memberCount: number;
   hostName: string;
   hostDocName: string;
+  hostProblem: string;
 }
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
@@ -285,13 +287,7 @@ export function create() {
     if (hostDocName) entry.win.title(hostDocName);
     const editable = state === "connected";
     entry.view.setEditable(editable);
-    entry.view.setBanner(
-      state === "connected"
-        ? null
-        : state === "connecting"
-          ? "Connecting to host…"
-          : "Host disconnected — this session is read only.",
-    );
+    entry.view.setBanner(peerReadOnlyBanner(state, s.hostProblem));
   }
 
   function onShareStopped(entry: PageEntry): void {

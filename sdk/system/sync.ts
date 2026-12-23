@@ -76,6 +76,8 @@ export interface SyncDevice {
   readonly online: boolean;
   /** Folders synced on that device. */
   readonly shares: SyncDeviceShare[];
+  /** Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours. */
+  readonly unproven?: string;
 }
 
 /** Who is asking, and where a new share's folder goes. */

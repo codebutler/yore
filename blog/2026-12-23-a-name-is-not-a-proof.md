@@ -115,6 +115,21 @@ it, with no word as to why.
 File sharing, web sites, the remote shell and the remote desktop ask for the proof, each
 time they act on whose computer the other one is.
 
+Folder sync, YoreLink, chat and Wire came after, and brought a question the first four
+did not have. A message or a download is one person's own business, so Buzz and Wire do
+not simply refuse an unproven computer: they ask, and the person may go on. My first
+version kept that yes under the peer id. A peer id is a name a computer gives itself,
+which is the first paragraph of this post, and I had walked past it again. The same
+review found the first half of a file, kept while the download is paused, going on from
+whichever computer came back. Both are kept for the connection now. A file whose first
+half came from somebody unproven starts over when the person's own computer appears.
+
+Testing that turned up something older. Resuming a download in Wire had never worked:
+the sender numbers the pieces of each request from zero, and the receiver took piece
+zero for one it already had. My repair for that kept the number of the request, so a
+piece of the first request that was only late would have passed for one of the second.
+Each request has a number of its own now.
+
 ## Lessons
 
 - **Ask who chose the value.** A signature over something the other side picks for

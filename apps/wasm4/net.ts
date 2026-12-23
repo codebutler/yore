@@ -39,6 +39,7 @@ export interface Wasm4NetplayController {
 
 interface SlotMessage {
   readonly type: "slots";
+  /** Who hosts, as older versions read it; the sender is what counts. */
   readonly hostPeerId: string;
   readonly slots: Record<string, number>;
 }
@@ -116,6 +117,7 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
     readonly sync: ByteChannel;
     readonly peerSlots: Map<string, number>;
     playerIndex: number;
+    /** A guest's host: whoever says first that it hosts, until it leaves. */
     hostPeerId: string | null;
     lastLocalMask: number;
   }
@@ -244,7 +246,8 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
       }
       if (!isSlotMessage(data)) return;
       if (role === "guest") {
-        session.hostPeerId = data.hostPeerId || from;
+        if (data.hostPeerId !== from || (session.hostPeerId ?? from) !== from) return;
+        session.hostPeerId = from;
         session.peerSlots.clear();
         for (const [peerId, slot] of Object.entries(data.slots)) {
           if (typeof slot === "number" && Number.isInteger(slot) && slot >= 0 && slot < MAX_PLAYERS)
@@ -258,16 +261,16 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
 
     inputs.onMessage(({ from, bytes }) => {
       if (active !== session || bytes.length < 2) return;
-      const declaredSlot = bytes[0] ?? 0;
       const mask = (bytes[1] ?? 0) & 0xf3;
-      const mappedSlot = session.peerSlots.get(from);
-      const slot = mappedSlot ?? declaredSlot;
-      if (slot < 0 || slot >= MAX_PLAYERS || slot === session.playerIndex) return;
+      // The place the host gave the sender, whatever it says itself.
+      const slot = session.peerSlots.get(from);
+      if (slot === undefined || slot === session.playerIndex) return;
       hooks.onRemoteGamepad(slot, mask);
     });
 
-    sync.onMessage(({ bytes, meta }) => {
+    sync.onMessage(({ from, bytes, meta }) => {
       if (active !== session || role !== "guest" || !isSyncMeta(meta)) return;
+      if (from !== session.hostPeerId) return;
       const state = unpackState(bytes, meta);
       if (!state) return;
       void hooks.importState(state).catch((error: unknown) => {
@@ -296,17 +299,17 @@ export function createWasm4Netplay(hooks: Wasm4NetplayHooks): Wasm4NetplayContro
 
     room.onLeave((peerId) => {
       if (active !== session) return;
+      const hostLeft = role === "guest" && peerId === session.hostPeerId;
+      if (hostLeft) session.hostPeerId = null;
       const freed = session.peerSlots.get(peerId);
       if (freed !== undefined) {
         session.peerSlots.delete(peerId);
         hooks.onRemoteGamepad(freed, 0);
         if (role === "host") broadcastSlots(session);
-        hooks.onNotice?.(`Player ${String(freed + 1)} left`);
-        emitStatus();
-      } else if (role === "guest" && peerId === session.hostPeerId) {
-        hooks.onNotice?.("Netplay host disconnected");
-        emitStatus();
+        if (!hostLeft) hooks.onNotice?.(`Player ${String(freed + 1)} left`);
       }
+      if (hostLeft) hooks.onNotice?.("Netplay host disconnected");
+      if (hostLeft || freed !== undefined) emitStatus();
     });
 
     if (role === "host") {

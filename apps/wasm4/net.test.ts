@@ -16,7 +16,7 @@ if (!isolated) {
       new Response(child.stderr).text(),
     ]);
     expect(exitCode, `${stdout}\n${stderr}`).toBe(0);
-    expect(`${stdout}\n${stderr}`).toContain("4 pass");
+    expect(`${stdout}\n${stderr}`).toContain("5 pass");
   });
 } else {
   interface FakePeerRoom {
@@ -286,6 +286,69 @@ if (!isolated) {
       p4.leave();
       p3.leave();
       p2.leave();
+      host.leave();
+    }
+  });
+
+  test("a guest takes the game from its host alone, and each input as its sender's", async () => {
+    const state = (first: number): Wasm4SavedState => ({
+      memory: Uint8Array.of(first, 0, 0, 0),
+      globals: {},
+      disk: new Uint8Array(),
+    });
+    const taken: number[] = [];
+    const remotes: [number, number][] = [];
+    const notices: string[] = [];
+    const host = createWasm4Netplay({
+      onStatus() {},
+      onRemoteGamepad() {},
+      exportState: () => Promise.resolve(state(1)),
+      importState: () => Promise.resolve(),
+    });
+    const guest = createWasm4Netplay({
+      onStatus() {},
+      onRemoteGamepad: (slot, mask) => remotes.push([slot, mask]),
+      exportState: () => Promise.reject(new Error("guest does not export")),
+      importState: (given) => {
+        taken.push(given.memory[0] ?? -1);
+        return Promise.resolve();
+      },
+      onNotice: (message) => notices.push(message),
+    });
+    try {
+      await host.host("trio");
+      await guest.join("trio");
+      await flush();
+      expect(new Set(taken)).toEqual(new Set([1]));
+      const before = taken.length;
+      const other = hub.join("yore-wasm4-trio");
+      const says = (hostPeerId: string) => {
+        other.channel("ctrl").send({ type: "slots", hostPeerId, slots: { [other.peerId]: 0 } });
+        other.byteChannel("sync").send(Uint8Array.of(7, 0, 0, 0), undefined, {
+          type: "sync",
+          globals: {},
+          diskLength: 0,
+        });
+      };
+      says(other.peerId);
+      says("peer-1");
+      remotes.length = 0;
+      // Not known to the guest yet: no place, whatever it says.
+      other.byteChannel("in").send(Uint8Array.of(0, 1));
+      await flush();
+      expect(taken).toHaveLength(before);
+      expect(guest.status()).toMatchObject({ playerIndex: 1, players: 3 });
+      expect(remotes).toEqual([]);
+      // The host has given it the third place by now.
+      other.byteChannel("in").send(Uint8Array.of(0, 1));
+      await flush();
+      expect(remotes).toEqual([[2, 1]]);
+      host.leave();
+      await flush();
+      expect(notices.at(-1)).toBe("Netplay host disconnected");
+      other.leave();
+    } finally {
+      guest.leave();
       host.leave();
     }
   });

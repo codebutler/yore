@@ -8,6 +8,7 @@
 // you see yourself.
 
 import { ZONE_SERVICE_LABELS } from "../../vnet/internal/proxy/dns.ts";
+import { UNSEEN } from "../../../std/shown-name.ts";
 
 export interface Peer {
   hostname: string;
@@ -22,7 +23,6 @@ const KEY_DIGITS = [4, 8, 16, FULL_DIGITS];
 /** The mark, and the characters that look like it. */
 const MARKS =
   /[·\u0387\u05c5\u0701\u119e\u1427\u16eb\u2022\u2024\u2027\u2219\u22c5\u25cf\u2981\u2e30\u2e31\u2e33\u30fb\ua78f\u{10101}\u{1091f}]/gu;
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 /** Numbers are addresses to some programs, and a key names a computer itself. */
 const ADDRESS_OR_KEY = /^(\d+|0x[0-9a-f]*|[0-9a-f]{32}|[0-9a-f]{64})$/i;
 const YORE_NAMES = new Set([...ZONE_SERVICE_LABELS, "localhost", "gateway", "internal", "yore"]);

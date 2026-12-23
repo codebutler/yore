@@ -19,6 +19,7 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 - **Read-only invites:** Click **Copy read-only** to share a folder that recipients can mirror without pushing edits back.
 - **`.syncignore`:** Place a `.syncignore` file in any synced folder root using `.gitignore`-style patterns (`*.tmp`, `build/`, `!important.tmp`) to exclude paths from syncing.
 - **Your other devices:** Desktops signed into the same Yore/Nostr account discover each other automatically over a private key-derived room and can join each other's synced folders in one click.
+- **Verified computers:** Files and changes go only to a computer that has proven whose it is. One that has not is listed as **Unverified**, or as **Needs a newer Yore** when it runs an older Yore and has to update or reload.
 - **Synced badges & tray:** Idle synced files wear a quiet checkmark corner overlay in Filer; the Sync tray icon reports up-to-date status, live transfers, and conflicts.
 - **Blossom offline relay (opt-in):** Toggle **Relay: On** on a share to encrypt file blobs and manifests with the share secret and relay them through configured Blossom / Nostr servers when peers do not overlap online.
 

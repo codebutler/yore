@@ -7760,6 +7760,7 @@ Someone in a room.
 
 - `pubkey` — `pubkey as String`. Their public key.
 - `screenName` — `screenName as String`. Their screen name.
+- `unproven` — `unproven as String`. Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ChatLine (value, import "net/chat")
@@ -8270,9 +8271,10 @@ A text everyone in a session edits together: edits made at once merge, character
 Someone in a session.
 
 - `name` — `name as String`. Their screen name.
-- `pubkey` — `pubkey as String or Null`. Their public key, or null when they have not said.
+- `pubkey` — `pubkey as String or Null`. Their public key, or null while they have not proven it.
 - `role` — `role as String`. "host" or "peer".
 - `isSelf` — `isSelf as Bool`. Whether this is the user.
+- `unproven` — `unproven as String`. What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "".
 
 ## SessionStatus (value, import "net/yorelink")
 
@@ -8280,6 +8282,7 @@ Where a session is.
 
 - `state` — `state as String`. "connecting", "connected", "disconnected" or "left".
 - `hostName` — `hostName as String`. The host's screen name, once they have proved who they are ("" before).
+- `hostProblem` — `hostProblem as String`. Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong).
 - `memberCount` — `memberCount as Num`. How many people are in it, the user included.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -9443,6 +9446,7 @@ Who is on YoreNet: the buddies online, their status, and this user's own status.
 - `static getRoster()` → `system/presence.Presence.getRoster` — `getRoster() as List(of RosterEntry)`. Everyone on YoreNet who has announced themselves now: `buddies`' current value.
 - `static findPeerByPubkey(_)` → `system/presence.Presence.findPeerByPubkey` — `findPeerByPubkey(pubkey as String) as String or Null`. The peer id `pubkey` is reachable at now, or null when they are not online.
 - `static getByPubkey(_)` → `system/presence.Presence.getByPubkey` — `getByPubkey(pubkey as String) as RosterEntry or Null`. The roster entry for `pubkey`, or null when they are not online.
+- `static whenProven(_)` → `system/presence.Presence.whenProven` — `whenProven(pubkey as String) as Bool`. Waits until the computer `pubkey` is at has proven to be theirs (true), or has not in time (false).
 - `static getRecord(_)` → `system/presence.Presence.getRecord` — `getRecord(peerId as String) as RosterEntry or Null`. The first roster entry that comes from `peerId`, or null.
 - `static recordsForPeer(_)` → `system/presence.Presence.recordsForPeer` — `recordsForPeer(peerId as String) as List(of RosterEntry)`. Every roster entry that comes from `peerId`.
 - `static getStatus()` → `system/presence.Presence.getStatus` — `getStatus() as String`. This user's own status: "available", "away", "idle" or "offline".
@@ -9476,6 +9480,8 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `card` — `card as ContactCard or Null`. Their My Card, or null when they publish none.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
+- `proven` — `proven as Bool`. Whether the computer they are at has proven to be theirs.
+- `unproven` — `unproven as String`. What to say of one that has not: "Needs a newer Yore", "Unverified", or "" (it has, or still may).
 
 ## BuddiesChangeEvent (value, import "system/presence")
 
@@ -9915,6 +9921,7 @@ Another desktop discovered under the same Yore/Nostr account.
 - `hostname` — `hostname as String`. The remote device's computer name.
 - `online` — `online as Bool`. Whether the device is currently online.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
+- `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
 
 ## SyncDeviceShare (value, import "system/sync")
 

@@ -51,7 +51,12 @@ import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
+import {
+  notableParticipants,
+  peerReadOnlyBanner,
+  peerSessionEditable,
+  type LinkParticipant,
+} from "../../sdk/net/yorelink/collab.ts";
 import {
   isDraftPath,
   launchDocumentDialog,
@@ -1667,7 +1672,8 @@ export function create() {
     readonly memberCount: number;
     readonly hostName: string;
     readonly hostDocName: string;
-    readonly participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
+    readonly hostProblem: string;
+    readonly participants?: readonly LinkParticipant[];
   }
 
   // Forward the WHOLE payload to the chip and the info sheet — never
@@ -1678,10 +1684,7 @@ export function create() {
     entry.shareInfo?.update(s);
     // The file's history records who took part in this session.
     if (s.role === "host" && s.participants?.length) {
-      noteDocumentParticipants(
-        entry.win,
-        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
-      );
+      noteDocumentParticipants(entry.win, notableParticipants(s.participants));
     }
     if (s.role !== "peer") return;
     if (s.hostDocName) {
@@ -1690,7 +1693,7 @@ export function create() {
     }
     // A peer edits only while a verified host is connected.
     entry.store.readOnly.set(!peerSessionEditable(s.state));
-    entry.view.setBanner(peerReadOnlyBanner(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state, s.hostProblem));
   }
 
   function onShareStopped(entry: WrenchEntry): void {

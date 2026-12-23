@@ -144,6 +144,54 @@ letter again; `wl_keyboard` 10, where the desktop repeats, would end that
 (`lock.ts`). A drive plugged in while it is up is mounted after it
 (`mountWaiting`, `drives.ts`). A desktop that crashes locked starts again locked.
 
+**Programs' passwords** are kept by oo7 (`org.freedesktop.secrets`, the Secret
+Service that libsecret speaks), a package Yore's depends
+on. It comes with no file by which the bus could start it, so the desktop has
+systemd start `oo7-daemon.service` for the user (`startKeyring`, `keyring.ts`).
+Whoever owns the name on the bus keeps it, GNOME Keyring and KWallet too. oo7
+copies the files of those two when it starts and when it is unlocked (it deletes
+none, and leaves a `.migrated` beside each), so where the user has such files
+that are not copied yet the desktop does not start it, and says so in its log.
+Who wants them copied starts it once: `systemctl --user enable --now oo7-daemon`.
+
+*The login password unlocks it.* oo7's PAM module takes it at a login, and a
+change of password changes the keyring's. PAM has a file for each way in and
+other packages own `login`, `greetd` and `passwd`, so the package's pacman hooks
+add lines to these, marked `# yore-keyring`, and take them out with the package
+or once GNOME Keyring is installed (`session/yore-keyring-pam`). The lines are
+optional, are passed over where the module is missing, and come after all that
+decides who gets in. pacman takes such a file for one the user has edited: an
+update of it may come as `.pacnew`. Other login managers (SDDM, GDM, LightDM)
+are not set up; there, and after an automatic login, the keyring stays locked.
+The lock screen's own file has the module too: its helper first says whether
+the password was right and only then lets the module have it, so that nothing the
+keyring does can hold the lock (`yore-pam-helper.c`). A password that root sets
+for a user does not reach the keyring, which keeps the old one.
+
+*A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
+(`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
+desktop's own (`keyring-dialog.ts`), over every window and with the keyboard;
+another program's virtual keyboard does not reach it. One question is up at a
+time, those for an administrator's password (`polkit.ts`) included. What is
+typed crosses the bus encrypted, and is in no log. The first line says who asks,
+which the desktop finds out itself: "the password keyring" is the process that
+owns `org.freedesktop.secrets` and runs the file a package installed, looked at
+again before it gets the answer. Anyone else is named by the path of its
+program, and is said not to be the keyring. Which program wanted the password
+the keyring does not say, so neither does the dialog. A caller's own words stand
+below that line, without control or direction characters, cut to a length and in
+a box that scrolls.
+
+*What this does not protect from* is a program of the same user that means
+harm. It can put itself into the keyring's process (`LD_PRELOAD` in an override
+of the unit, a debugger), read any password once the keyring is unlocked, or
+ask oo7's login helper for the login password in the two minutes that it keeps
+it for the daemon. The buffers a password was in are wiped; the text of the
+field it was typed in is JavaScript's, and goes when that is collected.
+
+`secret-service.ts` is the client: collections and items, searching, reading,
+writing, unlocking, locking and changing the password.
+
 **Ending the session** (`session-end.ts`). Programs lose the display with the
 desktop, so they go first. Log Off and Restart tell each Yore app to quit, which
 keeps its drafts and notes for next time (`windows/internal/session-end.ts`) and
@@ -338,6 +386,9 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - Rotating or mirroring a monitor, the main one, variable refresh, night light,
   colour profiles, HDR.
 - Past notifications, clipboard history. Users, date, language, updates.
+- A panel for the saved passwords. Yore's own secrets are not in the keyring:
+  the identity key, sync invites, a TURN password and the like are in its own
+  files.
 - A screen reader's view of Yore's windows (AT-SPI), zoom, sticky keys, high
   contrast. Global shortcuts and remote control for other programs.
 
@@ -353,6 +404,13 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - SDL takes another program's copy, announced as one is made here, for the later
   one. Others can paste what was copied here (`sdl_clipboard.rs` keeps it); the
   app itself cannot until something is copied again.
+- With a locked keyring (an automatic login), a program that only looks a
+  password up is told that there is none: oo7 0.7.1 asks for the keyring's
+  password when something is stored or a program has it unlocked, not on a search.
+- Once the user has cancelled oo7 0.7.1's question, it asks no more until it is
+  started again (`systemctl --user restart oo7-daemon`), and `secret-tool store`
+  can hang on the refusal. After five wrong passwords it stops asking.
+- A program that gives up waiting does not take the keyring's question back.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.

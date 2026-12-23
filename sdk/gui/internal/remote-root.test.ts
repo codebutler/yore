@@ -2914,11 +2914,46 @@ test("an editor moved in a worker's tree keeps what the user typed since", async
   h.remote.child(pane);
   type("c");
   await h.settle();
+  const heard: string[] = [];
+  editor.onChange((document) => void heard.push(document));
   type("o");
   pane.child(editor.separators([1]));
   await h.settle();
   expect(live()?.document).toBe("co");
   expect(live()?.separators).toEqual([1]);
+  // The program has what the user sees, and was told, so that it saves it.
+  expect(editor.getValue()).toBe("co");
+  expect(heard).toEqual(["co"]);
+  h.dispose();
+});
+
+test("editor state a worker sends with older breakpoints keeps the lines an edit moved", async () => {
+  const { h, editor, type, live } = await typedEditor("editor-older-breakpoints");
+  const shadow = h.shadowOf(editor.id);
+  const marked = (): number[] => {
+    const now = shadow._root?.editing(shadow.id, { input: { type: "read" } });
+    return (now?.lineMarkers ?? [])
+      .filter((mark) => mark.kind === "breakpoint")
+      .map((mark) => now?.document.slice(0, mark.from).split("\n").length ?? 0);
+  };
+  editor.setValue("one\ntwo\nthree").breakpoints([2]);
+  // A program stores the list and sets it, as Scribe does.
+  editor.onBreakpointsMoved((lines) => void editor.breakpoints([...lines]));
+  await h.settle();
+  shadow._root?.editing(shadow.id, { input: { type: "select", anchor: 0, focus: 0 } });
+  type("x\n");
+  editor.separators([1]);
+  await h.settle();
+  expect(live()?.breakpoints).toEqual([3]);
+  expect(marked()).toEqual([3]);
+  expect(editor.getBreakpoints()).toEqual([3]);
+  // Lines the program sets while an edit moves the old ones are its own.
+  type("y\n");
+  editor.breakpoints([1, 3]);
+  await h.settle();
+  expect(live()?.breakpoints).toEqual([1, 3]);
+  expect(marked()).toEqual([1, 3]);
+  expect(editor.getBreakpoints()).toEqual([1, 3]);
   h.dispose();
 });
 

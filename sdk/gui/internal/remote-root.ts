@@ -760,14 +760,19 @@ export class RemoteRoot implements WidgetRoot {
       this.#codeSelections.set(event.id, event.selection);
     } else if (event.type === "code-editor-chrome") {
       this.#editingSessions.set(event.id, event.chrome.session);
-    } else if (
-      event.type === "code-editor-change" &&
-      event.documentWrites !== undefined &&
-      event.documentWrites < (widgetKernel(target).state.content.codeEditor?.documentWrites ?? 0)
-    ) {
-      // Typed into a document the program has replaced since; main drops that
-      // text when the new document reaches it.
-      return answerDefault();
+    }
+    const edited =
+      event.type === "code-editor-change" || event.type === "code-editor-breakpoints-moved";
+    if (edited) {
+      // Made in a document (or on breakpoints) the program has replaced since;
+      // main drops it too when the program's own reaches it.
+      const state = widgetKernel(target).state.content.codeEditor;
+      if (
+        (event.documentWrites ?? Infinity) < (state?.documentWrites ?? 0) ||
+        (event.type === "code-editor-breakpoints-moved" &&
+          (event.breakpointWrites ?? Infinity) < (state?.breakpointWrites ?? 0))
+      )
+        return answerDefault();
     }
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       path.push(current);
@@ -777,6 +782,12 @@ export class RemoteRoot implements WidgetRoot {
       )
         break;
     }
+    // An edit is the editor's text now, wherever the program has moved the
+    // editor since: dropped, the program would save less than the user sees.
+    if (edited)
+      route = path
+        .map((node) => ({ id: node.id, generation: node._attachmentGeneration }))
+        .reverse();
     // The route is root first; the path target first.
     if (path.length !== route.length) return answerDefault();
     for (let index = 0; index < path.length; index++) {

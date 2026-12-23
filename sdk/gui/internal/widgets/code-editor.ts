@@ -94,6 +94,7 @@ export class CodeEditor extends Widget {
     diagnostics: [],
     separators: [],
     breakpoints: null,
+    breakpointWrites: 0,
     testMarks: null,
     executionLine: null,
     dataTips: false,
@@ -220,10 +221,15 @@ export class CodeEditor extends Widget {
         changes.document.length,
       );
     const writes = changes.document !== undefined && changes.document !== this.#state.document;
+    // The program storing the list an edit moved, and setting it, is no write.
+    const marks =
+      changes.breakpoints !== undefined &&
+      JSON.stringify(changes.breakpoints) !== JSON.stringify(this.#state.breakpoints);
     this.#state = {
       ...this.#state,
       ...changes,
       documentWrites: this.#state.documentWrites + (writes ? 1 : 0),
+      breakpointWrites: this.#state.breakpointWrites + (marks ? 1 : 0),
     };
     if (this.#fit && changes.document !== undefined) this.#fitHeight();
     if (

@@ -1377,6 +1377,9 @@ export type WidgetEvent =
       readonly type: "code-editor-breakpoints-moved";
       readonly id: WidgetId;
       readonly lines: readonly number[];
+      /** Set on the way to an app worker, as for `code-editor-change`. */
+      readonly documentWrites?: number;
+      readonly breakpointWrites?: number;
     }
   /** With dataTips on: the pointer rests on an expression, or left it (null). */
   | {

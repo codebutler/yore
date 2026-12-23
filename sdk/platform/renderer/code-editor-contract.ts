@@ -429,6 +429,9 @@ export interface CodeEditorState {
    *  all (the default: an editor that never debugs stays pixel-identical).
    *  An empty list shows the gutter with no marks, so lines can be clicked. */
   readonly breakpoints: readonly number[] | null;
+  /** How many breakpoint lists the program has written, as `documentWrites`
+   *  counts documents: a list that an edit moved keeps the count. */
+  readonly breakpointWrites: number;
   /** Run marks (a ▶ beside each test, tinted by its last result), or null
    *  for no run gutter at all (the default: an editor without tests stays
    *  pixel-identical). An empty list keeps the gutter with no marks. */

@@ -989,30 +989,28 @@ export class ShadowTree {
     this.#sentControl.set(workerId, sent);
   }
 
-  /** Main's editing session owns a code editor's text. The worker sends the
-   *  editor's state whole (completions, colours, marks), with the text it had
-   *  last heard of: older than main's while the user types. Only a document
-   *  the program wrote replaces main's; a copy takes the text main has. */
+  /** Main's editing session owns a code editor's text, and its breakpoints,
+   *  which follow the text. The worker sends the editor's state whole
+   *  (completions, colours, marks), with the text and lines it had last heard
+   *  of: older than main's while the user types. Only what the program wrote
+   *  replaces main's; for a copy main keeps its own. */
   #keepTypedText(node: WidgetNode, changes: Partial<ContentState>): Partial<ContentState> {
     const sent = changes.codeEditor;
     const live = widgetKernel(node).state.content.codeEditor;
-    if (
-      !sent ||
-      !live ||
-      sent.documentWrites !== live.documentWrites ||
-      sent.document === live.document
-    )
-      return changes;
-    flagLog(
-      APP_WORKER_DEBUG,
-      "apps-worker",
-      "older editor text not taken",
-      node.id,
-      sent.document.length,
-      "for",
-      live.document.length,
-    );
-    return { ...changes, codeEditor: { ...sent, document: live.document } };
+    if (!sent || !live || sent.documentWrites !== live.documentWrites) return changes;
+    if (sent.document !== live.document)
+      flagLog(
+        APP_WORKER_DEBUG,
+        "apps-worker",
+        "older editor text not taken",
+        node.id,
+        sent.document.length,
+        "for",
+        live.document.length,
+      );
+    const breakpoints =
+      sent.breakpointWrites === live.breakpointWrites ? live.breakpoints : sent.breakpoints;
+    return { ...changes, codeEditor: { ...sent, document: live.document, breakpoints } };
   }
 
   /** Bring an allocated node to its snapshot. A new node takes every area;
@@ -1352,6 +1350,13 @@ export class ShadowTree {
     } else if (relayed.type === "code-editor-change") {
       const writes = node && widgetKernel(node).state.content.codeEditor?.documentWrites;
       relayed = { ...relayed, documentWrites: writes };
+    } else if (relayed.type === "code-editor-breakpoints-moved") {
+      const live = node && widgetKernel(node).state.content.codeEditor;
+      if (live) {
+        widgetKernel(node).content({ codeEditor: { ...live, breakpoints: relayed.lines } });
+        const { documentWrites, breakpointWrites } = live;
+        relayed = { ...relayed, documentWrites, breakpointWrites };
+      }
     } else if (relayed.type === "code-editor-chrome") {
       const session = relayed.chrome.session;
       let token = this.#editingSessionTokens.get(session);

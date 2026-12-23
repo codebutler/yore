@@ -341,7 +341,8 @@ function withHostConfig(args: JoinRoomArgs): JoinRoomArgs {
     rtcConfig?: Record<string, unknown>;
     rtcPolyfill?: unknown;
   };
-  const host = (given.rtcPolyfill as typeof RTCPeerConnection | undefined) ?? peerConnectionClass();
+  const host =
+    (given.rtcPolyfill as ReturnType<typeof peerConnectionClass>) ?? peerConnectionClass();
   // Watched, so that a peer can prove its key on the connection itself
   // (peer-proof.ts).
   const rtcPolyfill = host ? watchedPeerConnection(host) : undefined;

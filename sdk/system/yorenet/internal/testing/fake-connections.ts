@@ -20,7 +20,7 @@ class FakeConnection {
 }
 
 const Watched = watchedPeerConnection(
-  FakeConnection as unknown as typeof RTCPeerConnection,
+  FakeConnection as unknown as Parameters<typeof watchedPeerConnection>[0],
 ) as unknown as new () => FakeConnection;
 
 export type FakePeerConnection = FakeConnection;

@@ -297,6 +297,8 @@ test("a neighbor reads the published site, and only that", async () => {
     for (const [method, host, path, more, body] of [
       ["GET", "local.yore.internal", "/Home/Documents/diary.txt", "", ""],
       ["GET", "local.yore.internal", "/Home/Documents/diary.txt", forged, ""],
+      ["GET", "site.yore.internal", "/Home/Site/book.md", "", ""],
+      ["GET", "site.yore.internal", "/Home/Documents/diary.txt", forged, ""],
       ["POST", "local.yore.internal", "/Home/Site/book.md", forged, "name=me"],
       ["GET", "local.yore.internal", "/.yore/open/buzz%3Ahello", forged, ""],
       ["GET", MY_SITE, "/.yore/open/buzz%3Ahello", GOING, ""],

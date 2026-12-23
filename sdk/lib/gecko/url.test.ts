@@ -89,6 +89,14 @@ describe("toEngineUrl / fromEngineUrl round-trip", () => {
     });
   });
 
+  test("a page of the user's own site is a file as well", () => {
+    expect(fromEngineUrl(`http://site.${ZONE}/Home/Sites/index.html?a=1`, [ZONE])).toEqual({
+      kind: "file",
+      url: "file:///Home/Sites/index.html?a=1",
+      path: "/Home/Sites/index.html?a=1",
+    });
+  });
+
   test("https identity both ways", () => {
     const u = "https://example.com/a?b=1";
     expect(toEngineUrl(u, { zone: ZONE })).toBe(u);
@@ -116,6 +124,7 @@ test("a visit to a YoreNet site is told from any other connection", () => {
     "example.com",
     `friend-${a}.${b}.example.com`,
     "local.yore.internal",
+    "site.yore.internal",
     "yore.internal",
     "10.0.2.1",
     "fdcb:0:9:2:ffee:ddcc:bbaa:9988",

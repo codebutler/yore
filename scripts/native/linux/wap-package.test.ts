@@ -16,3 +16,12 @@ test("yore-wap runs the app its file holds", () => {
 test("without a file it says how it is used", () => {
   expect(() => readWapPackage({})).toThrow("usage: yore-wap");
 });
+
+test("a Wren script is an app of its own", () => {
+  const pkg = readWapPackage({
+    YORE_WAP: "/home/u/Hello You.wren",
+    YORE_APP: "wap.hello-you.wren",
+  });
+  expect(pkg.initialApp).toBe("wap.hello-you.wren");
+  expect(pkg.catalog["wap.hello-you.wren"]).toMatchObject({ label: "Hello You", kind: "app" });
+});

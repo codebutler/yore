@@ -75,6 +75,8 @@ import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, wasLocked } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLockScreen } from "../../../shell/platforms/linux-desktop/lock-view.ts";
 import { bindFileOpenersHost } from "../../../sdk/platform/file-openers.ts";
+import { neighborsFolder } from "../../../shell/platforms/linux-app/folders.ts";
+import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
 import { createProgramIcons } from "../../../shell/platforms/linux-desktop/program-icons.ts";
 import { trackTokens } from "../../../shell/platforms/linux-desktop/desktop-service.ts";
 import { processAge } from "../../../sdk/platform/native/linux/processes.ts";
@@ -637,6 +639,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   const started = startLinuxPrograms({
                     dataFolders: [folders.data, ...folders.dataDirs],
                     configFolders: [folders.config, ...folders.configDirs],
+                    neighbors: neighborsFolder(folders),
                     locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
                     environment,
                     watch,
@@ -667,7 +670,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   programs = started;
                   programIcons.update(started.all());
                   const unbind = bindFileOpenersHost(started);
+                  const chooser = provideOpenWithChooser(() =>
+                    import("../../../shell/file-manager/open-with-dialog.ts").then(
+                      (module) => module.openWithDialog,
+                    ),
+                  );
                   return () => {
+                    chooser();
                     unbind();
                     started.dispose();
                   };

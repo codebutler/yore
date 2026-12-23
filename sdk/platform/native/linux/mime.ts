@@ -1,7 +1,7 @@
 // The system's content types (the freedesktop.org Shared MIME-info database)
 // and which program the user has each opened with (`mimeapps.list`).
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 export interface MimeDatabase {
   /** The type of a file by its name, or null when no name says. */
@@ -80,6 +80,23 @@ export function readMimeDatabase(
   };
 }
 
+/** What the system calls a type ("PDF document"); the type itself when it does
+ *  not say. */
+export function typeLabel(
+  type: string,
+  dataFolders: readonly string[],
+  file: (path: string) => string = read,
+): string {
+  for (const folder of dataFolders) {
+    const comment = /<comment>([^<]+)<\/comment>/.exec(file(join(folder, "mime", `${type}.xml`)));
+    if (comment?.[1])
+      return comment[1].replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => {
+        return { lt: "<", gt: ">", quot: '"', apos: "'" }[name] ?? "&";
+      });
+  }
+  return type;
+}
+
 export interface MimeApps {
   /** Desktop file ids (without `.desktop`), the most wanted first. */
   readonly defaults: ReadonlyMap<string, readonly string[]>;
@@ -132,6 +149,77 @@ export function readMimeApps(
     added: tables["Added Associations"],
     removed: tables["Removed Associations"],
   };
+}
+
+/** The text of a `mimeapps.list` after the user chose program `id` for
+ *  `type`: its default, and among those that open it whatever its own file
+ *  says. Every other line stays as it is. */
+export function withDefaultApp(text: string, type: string, id: string): string {
+  const file = `${id}.desktop`;
+  const lines = text ? text.replace(/\n$/, "").split("\n") : [];
+  const change = (group: string, next: (now: readonly string[]) => readonly string[]) => {
+    const header = lines.findIndex((line) => line.trim() === `[${group}]`);
+    const after = lines.findIndex((line, i) => i > header && line.startsWith("["));
+    const end = after < 0 ? lines.length : after;
+    const has = (line: string, i: number) =>
+      header >= 0 && i > header && i < end && line.split("=", 1)[0]?.trim() === type;
+    const at = lines.findIndex(has);
+    const now = lines
+      .filter(has)
+      .flatMap((line) => line.slice(line.indexOf("=") + 1).split(";"))
+      .map((each) => each.trim())
+      .filter(Boolean);
+    const ids = [...new Set(next(now))];
+    const line = `${type}=${ids.join(";")};`;
+    if (at >= 0) {
+      const rest = lines
+        .slice(at + 1, end)
+        .filter((each) => each.split("=", 1)[0]?.trim() !== type);
+      lines.splice(at, end - at, ...(ids.length ? [line] : []), ...rest);
+    } else if (ids.length && header >= 0) {
+      lines.splice(header + 1, 0, line);
+    } else if (ids.length) {
+      if (lines.length && lines.at(-1)?.trim()) lines.push("");
+      lines.push(`[${group}]`, line);
+    }
+  };
+  change("Default Applications", () => [file]);
+  change("Added Associations", (now) => [file, ...now]);
+  change("Removed Associations", (now) => now.filter((each) => each !== file));
+  return `${lines.join("\n")}\n`;
+}
+
+/** Has program `id` open every file of `type`, in the user's own list. */
+export function setDefaultApp(options: {
+  readonly desktop: string;
+  /** `$XDG_CONFIG_HOME`. */
+  readonly config: string;
+  readonly type: string;
+  readonly id: string;
+}): void {
+  const { desktop, config, type, id } = options;
+  const write = (path: string) => {
+    // One kept elsewhere is a link: the file it leads to is the list.
+    let file = path;
+    try {
+      file = realpathSync(path);
+    } catch {
+      // Not there yet.
+    }
+    mkdirSync(dirname(file), { recursive: true });
+    const next = `${file}.yore-new`;
+    writeFileSync(next, withDefaultApp(read(path), type, id));
+    renameSync(next, file);
+  };
+  write(join(config, "mimeapps.list"));
+  // The user's list for this desktop alone is asked first.
+  const own = join(config, `${desktop}-mimeapps.list`);
+  if (
+    read(own)
+      .split("\n")
+      .some((line) => line.split("=", 1)[0]?.trim() === type)
+  )
+    write(own);
 }
 
 /** The programs that open `types` (a file's lineage), the best first. `claims`

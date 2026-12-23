@@ -82,7 +82,13 @@ import { bindSystemVolumeHost } from "../../../sdk/platform/system-volume.ts";
 import { restoreAudioPreferences } from "../../../sdk/system/audio/internal/volume.ts";
 import { bindRemoteAppsHost } from "../../../sdk/platform/remote-apps.ts";
 import { linuxRemoteApps } from "../../../sdk/platform/native/linux/scripting-bus.ts";
-import { linuxNamedFolders, linuxYoreFolders, mountedNeighbors } from "./folders.ts";
+import { provideOpenWithChooser } from "../../../sdk/system/files/internal/open-with-chooser.ts";
+import {
+  linuxNamedFolders,
+  linuxYoreFolders,
+  mountedNeighbors,
+  neighborsFolder,
+} from "./folders.ts";
 import { linuxNetwork } from "./network.ts";
 import { answerScripts } from "./scripts.ts";
 import { bindSeam } from "../seams.ts";
@@ -163,7 +169,17 @@ function otherPrograms(
     ),
   );
   const unbind = bindSeam("bindFileOpenersHost", () =>
-    bindFileOpenersHost({ openers: (file) => started?.openers(file) ?? [] }),
+    bindFileOpenersHost({
+      openers: (file) => started?.openers(file) ?? [],
+      kindOf: (file) => started?.kindOf(file) ?? null,
+      async runScript(path, files) {
+        if (!started) throw new Error("The programs are not known yet");
+        await started.runScript(path, files);
+      },
+    }),
+  );
+  const chooser = provideOpenWithChooser(() =>
+    import("../../file-manager/open-with-dialog.ts").then((module) => module.openWithDialog),
   );
   const uninstaller = bindSeam("bindAppInstallerHost", () =>
     bindAppInstallerHost(
@@ -203,6 +219,7 @@ function otherPrograms(
       const programs = startLinuxPrograms({
         dataFolders: [folders.data, ...folders.dataDirs],
         configFolders: [folders.config, ...folders.configDirs],
+        neighbors: neighborsFolder(folders),
         locale: process.env["LC_ALL"] ?? process.env["LANG"] ?? "",
         environment: () => childEnvironment(process.env),
         activationToken: () => bus().then(requestActivationToken, () => ""),
@@ -228,6 +245,7 @@ function otherPrograms(
   return () => {
     unregister();
     uninstaller();
+    chooser();
     unbind();
     others();
   };

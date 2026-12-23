@@ -89,6 +89,8 @@ export interface ClientIdentity {
   readonly app: string;
   /** What the app is called, for a window that says no title. */
   readonly label: string;
+  /** A glyph of its own, for a program that is not one of the installed. */
+  readonly icon?: string;
   /** No program here goes by what the window says it is. */
   readonly unknown?: true;
 }
@@ -818,6 +820,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       app: identity.app,
       instanceKey: `wayland-${String(top.id)}`,
       title: title || identity.label,
+      ...(identity.icon ? { icon: identity.icon } : {}),
       clientDecorated: top.clientDecorated,
       // A dialog belongs to its parent's button.
       hideFromTaskbar: hideFromTaskbar(title || identity.label) || top.parent !== 0,

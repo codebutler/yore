@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { openersOf, readMimeApps, readMimeDatabase } from "./mime.ts";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  openersOf,
+  readMimeApps,
+  readMimeDatabase,
+  setDefaultApp,
+  typeLabel,
+  withDefaultApp,
+} from "./mime.ts";
 
 const files = (all: Record<string, string>) => (path: string) => all[path] ?? "";
 
@@ -68,4 +78,88 @@ test("the user's default opens a file, then who else can", () => {
     "computer.yore.text",
   ]);
   expect(openersOf(["image/png"], apps, claims)).toEqual([]);
+});
+
+test("choosing a program for good leaves every other line of the user's list alone", () => {
+  const before = [
+    "# mine",
+    "[Added Associations]",
+    "text/plain=vim.desktop;ide.desktop;",
+    "",
+    "[Default Applications]",
+    "image/png=gimp.desktop",
+    "text/plain=vim.desktop",
+    "",
+    "[Removed Associations]",
+    "text/plain=ide.desktop;foot.desktop;",
+    "audio/mpeg=foot.desktop;",
+    "",
+  ].join("\n");
+  expect(withDefaultApp(before, "text/plain", "ide")).toBe(
+    [
+      "# mine",
+      "[Added Associations]",
+      "text/plain=ide.desktop;vim.desktop;",
+      "",
+      "[Default Applications]",
+      "image/png=gimp.desktop",
+      "text/plain=ide.desktop;",
+      "",
+      "[Removed Associations]",
+      "text/plain=foot.desktop;",
+      "audio/mpeg=foot.desktop;",
+      "",
+    ].join("\n"),
+  );
+  expect(withDefaultApp("", "text/plain", "ide")).toBe(
+    "[Default Applications]\ntext/plain=ide.desktop;\n\n[Added Associations]\ntext/plain=ide.desktop;\n",
+  );
+});
+
+test("what the user chose comes before the session's own defaults", () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-mime-"));
+  try {
+    const config = join(home, "config");
+    const system = join(home, "share");
+    mkdirSync(config);
+    mkdirSync(join(system, "applications"), { recursive: true });
+    writeFileSync(
+      join(system, "applications/yore-mimeapps.list"),
+      "[Default Applications]\ntext/plain=computer.yore.text.desktop\n",
+    );
+    // Kept in another folder, as many keep such files.
+    writeFileSync(join(home, "kept.list"), "[Default Applications]\nimage/png=gimp.desktop\n");
+    symlinkSync(join(home, "kept.list"), join(config, "mimeapps.list"));
+    const opener = () =>
+      openersOf(
+        ["text/plain"],
+        readMimeApps({ desktop: "yore", configFolders: [config], dataFolders: [system] }),
+        [
+          { id: "computer.yore.text", types: ["text/plain"] },
+          { id: "vim", types: [] },
+        ],
+      )[0];
+    expect(opener()).toBe("computer.yore.text");
+    setDefaultApp({ desktop: "yore", config, type: "text/plain", id: "vim" });
+    expect(opener()).toBe("vim");
+    expect(readFileSync(join(home, "kept.list"), "utf8")).toContain("image/png=gimp.desktop");
+    // The user's list for this desktop alone would hide it.
+    writeFileSync(
+      join(config, "yore-mimeapps.list"),
+      "[Default Applications]\ntext/plain=computer.yore.text.desktop\n",
+    );
+    setDefaultApp({ desktop: "yore", config, type: "text/plain", id: "vim" });
+    expect(opener()).toBe("vim");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a type goes by the name the system gives it", () => {
+  const read = files({
+    "/usr/share/mime/image/png.xml":
+      '<mime-type><comment xml:lang="de">PNG-Bild</comment><comment>PNG &amp; image</comment></mime-type>',
+  });
+  expect(typeLabel("image/png", ["/usr/share"], read)).toBe("PNG & image");
+  expect(typeLabel("text/x-new", ["/usr/share"], read)).toBe("text/x-new");
 });

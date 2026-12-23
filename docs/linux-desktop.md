@@ -59,6 +59,20 @@ guest image names Firefox in `/etc/xdg/mimeapps.list`. What a type opens in
 until the user says is in our `yore-mimeapps.list`, written from the manifests
 (`defaultApps`, `scripts/native/linux/desktop-files.ts`). An app that merely can
 open one (`secondaryOpens`) does not claim it: it is offered last, by Yore only.
+"Always use it for this kind of file" in Open With writes the user's own
+`mimeapps.list`, a line of it, so every other program follows it too.
+
+**What an app offers in a file's menu.** The desktop and Filer know Yore's apps
+by their `.desktop` files, which cannot say what an app makes (New) or does to a
+file (Extract, Subscribe in Calendar). That is in the file `X-Yore-Dictionary`
+names, beside the app's scripting verbs, and is written from the manifests
+(`appDeclarations`, `desktop-files.ts`; read by `linux-desktop/declared.ts`).
+What takes the app's own code is asked of its process over the bus, which starts
+without a window for it. An app the user made has "Open in Wrench".
+
+**Scripts.** A `.wren` file opens in the editor. Run in its menu, or files dropped
+on its icon, start it as a program of its own (`yore-wap`), whose window is its
+console. "Save as Droplet" puts one on the desktop.
 
 **Frames.** A Yore app draws its own frame; the desktop draws the same frame,
 from the same code, around any program that lets it (`xdg-decoration`). Which
@@ -293,6 +307,10 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
   give it the keyboard (a script, another desktop's terminal) paints its window
   as the active one until the keyboard next goes to it and leaves: Wayland does
   not say that a request to come forward was refused.
+- A droplet opened by a double-click shows its source, not its console: a file on
+  a disk does not say that it was saved as one. Run and a drop start it.
+- What an app made in Wrench can make is not under New: its document types are
+  not registered with the system.
 - Text opens a file that is not UTF-8 read only.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.

@@ -3,6 +3,7 @@
 // window: a To: line, the note being answered (if any), the text, and Send.
 // index.ts mounts the window (mountToolkitWindow) and closes it on `onDone`.
 
+import { createReadUrl } from "../../sdk/system/files/read-url.ts";
 import {
   Box,
   Button,
@@ -213,13 +214,18 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
       const h = "h" in prepared ? prepared.h : undefined;
       await putMedia(prepared.hash, { blob: prepared.blob, mime: prepared.mime, w, h });
       if (!isLive()) return;
+      const { url, release } = await createReadUrl(prepared.blob);
+      if (!isLive()) {
+        release();
+        return;
+      }
       clearAttachment();
       pendingMedia.set({
         hash: prepared.hash,
         mime: prepared.mime,
         w,
         h,
-        url: URL.createObjectURL(prepared.blob),
+        url,
       });
     } catch (e) {
       if (!isLive()) {

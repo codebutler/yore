@@ -1,4 +1,5 @@
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { createReadUrl } from "../../sdk/system/files/read-url.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Chirp's main window: a narrow pager. Top to bottom: the
 // "What's happening?" line (an action — it opens the New Chirp window), the
@@ -293,11 +294,15 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       let rec = (await hasMedia(media.hash)) ? await getMedia(media.hash) : null;
       if (!rec) rec = await netRequestMedia(ev.author, media.hash);
       if (!rec || !isSlotLive()) return;
-      const url = URL.createObjectURL(rec.blob);
+      const { url, release } = await createReadUrl(rec.blob);
+      if (!isSlotLive()) {
+        release();
+        return;
+      }
       if (kind === "video" || kind === "audio") {
         mediaUrls.add(url);
         slot.own(() => {
-          if (mediaUrls.delete(url)) URL.revokeObjectURL(url);
+          if (mediaUrls.delete(url)) release();
         });
       }
       if (kind === "video") {
@@ -328,7 +333,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         const reclaim = () => {
           if (reclaimed) return;
           reclaimed = true;
-          URL.revokeObjectURL(url);
+          release();
         };
         slot.own(reclaim);
         img.onLoad(reclaim).onError(reclaim);

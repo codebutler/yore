@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
-import { createScreen, type Screen } from "./screen.ts";
+import { bindInputObservers, onIdleResetActivity } from "../../../sdk/platform/input.ts";
+import { observeInput } from "../observed-input.ts";
+import { createRemoteInput } from "./remote-input.ts";
+import { createScreen, type Screen, type ScreenOptions } from "./screen.ts";
+import { createVisitorGate } from "./visitor-gate.ts";
 
 let screen: Screen;
 let locked: boolean;
 let asked: boolean;
 let calls: string[];
+let options: ScreenOptions;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -20,7 +25,7 @@ beforeEach(() => {
   locked = false;
   asked = false;
   calls = [];
-  screen = createScreen({
+  options = {
     lock: {
       locked: () => locked,
       lock() {
@@ -44,7 +49,8 @@ beforeEach(() => {
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
     now: () => 0,
-  });
+  };
+  screen = createScreen(options);
 });
 afterEach(() => {
   screensaverActive.set(false);
@@ -158,4 +164,44 @@ test("a finger is the user's doing, and the one that takes a saver away does not
   expect(screen.take(finger(2, 3))).toBe(true);
   expect(screen.take(finger(3, 3))).toBe(true);
   expect(screen.take(finger(1, 3))).toBe(false);
+});
+
+test("whoever uses the desktop from afar keeps the saver away, as whoever sits here does", () => {
+  const observed = observeInput({ background: () => true, inText: () => false });
+  const unbind = bindInputObservers(observed.observers);
+  let resets = 0;
+  const unwatch = onIdleResetActivity(() => void resets++);
+  const mine = createScreen({ ...options, observed });
+  const remote = createRemoteInput({
+    gate: createVisitorGate({ away: () => locked }),
+    area: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    wake() {},
+    ended() {},
+  });
+  const acts = () => {
+    calls = [];
+    resets = 0;
+    for (const each of remote.events()) if (each) mine.take(each);
+    return [resets > 0, calls.includes("active")];
+  };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const move = (x: number) => {
+    remote.input.pointer({ type: "move", x, y: 9, buttons: 0, pointerId: 1, modifiers });
+  };
+  try {
+    remote.start();
+    // A mouse that only moves is someone too.
+    move(10);
+    move(80);
+    expect(acts()).toEqual([true, true]);
+    expect(acts()).toEqual([false, false]);
+    remote.stop();
+    move(300);
+    expect(acts()).toEqual([false, false]);
+  } finally {
+    remote.dispose();
+    mine.dispose();
+    unwatch();
+    unbind();
+  }
 });

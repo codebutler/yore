@@ -67,12 +67,12 @@ function worded(question: VisitQuestion): Shown {
   return question.grant === "control"
     ? {
         title: "Remote Desktop",
-        message: `${someone} wants to use your desktop.\n\nWhoever uses it can do everything you can: open and change your files, run programs, and send things in your name.\n\nAlways Allow lets them in from now on without asking, also when nobody is here.`,
+        message: `${someone} wants to use your desktop.\n\nWhoever uses it can do everything you can: open and change your files, run programs, and send things in your name.\n\nAlways Allow lets them in from now on without asking, also when nobody is here, unless the screen is locked.`,
         buttons,
       }
     : {
         title: "Remote Desktop",
-        message: `${someone} wants to see your desktop, with everything on it.\n\nAlways Allow lets them see it from now on without asking, also when nobody is here.`,
+        message: `${someone} wants to see your desktop, with everything on it.\n\nAlways Allow lets them see it from now on without asking, also when nobody is here, unless the screen is locked.`,
         buttons,
       };
 }

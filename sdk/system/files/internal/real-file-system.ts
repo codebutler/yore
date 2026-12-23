@@ -35,6 +35,8 @@ import {
   type RealStat,
 } from "../../../platform/real-files.ts";
 import { createReadUrl } from "../../../platform/read-url.ts";
+import { createBlobAddress } from "../../../platform/blob-files.ts";
+import type { FileContentUrl } from "../../../platform/file-content.ts";
 import type {
   CheckpointOptions,
   FileBase,
@@ -1577,6 +1579,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (!info) throw notFound(path);
     return {
       size: info.size,
+      blobReadsLater: ops.openBlob !== undefined && info.size >= LARGE_FILE,
       read: (offset: number, length: number) => ops.readAt(path, offset, length),
       close: () => Promise.resolve(),
     };
@@ -1600,13 +1603,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The addresses given out, by file. An address does not keep its Blob,
    *  and a large file's is a held file (real-file-blobs.ts). */
-  const urls = new Map<string, { readonly url: string; readonly blob: Blob }>();
+  const urls = new Map<string, { readonly blob: Blob; readonly made: FileContentUrl }>();
   function dropUrl(id: string | undefined): void {
     if (!id) return;
     const held = urls.get(id);
     if (!held) return;
     urls.delete(id);
-    URL.revokeObjectURL(held.url);
+    held.made.release();
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -2246,11 +2249,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       const entry = await readEntry(path);
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
-      if (held) return held.url;
+      if (held) return held.made.url;
       const blob = await readBlob(path);
-      const made = createReadUrl(blob);
+      const made = createReadUrl(blob, (content) => {
+        const { address, ...held } = createBlobAddress(content);
+        return { url: address, ...held };
+      });
       if (made instanceof Promise) return (await made).url;
-      urls.set(id, { url: made.url, blob });
+      urls.set(id, { blob, made });
       return made.url;
     },
     readFork: () => Promise.resolve(null),

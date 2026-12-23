@@ -175,6 +175,18 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
+  // A film's pictures, and its sound; and what an AudioPlayer plays.
+  ...["video-player", "audio-player"].flatMap((player): ServiceBinding[] =>
+    [
+      `${SERVICES}/sound.ts`,
+      `${SERVICES}/audio-media.ts`,
+      ...(player === "video-player" ? ["shell/platforms/linux-app/services/video.ts"] : []),
+    ].map((binding) => ({
+      service: `sdk/gui/internal/widgets/${player}.ts`,
+      binding,
+      linuxOnly: true,
+    })),
+  ),
   { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/audio-tasks.ts` },
   { service: "sdk/platform/audio-assets.ts", binding: `${SERVICES}/audio-assets.ts` },
   // The MIDI synthesizer plays in an audio task of its own.

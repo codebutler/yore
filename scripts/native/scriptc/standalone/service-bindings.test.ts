@@ -76,6 +76,15 @@ test("Filer is given the thumbnail engine and the workers it draws in", async ()
   expect(named(await reachedBindings("apps/text/manifest.ts", linux))).toContain("thumbnails.ts");
 });
 
+test("an app that shows films is given what plays them, on Linux", async () => {
+  const linux = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true, linux: true });
+  const chirp = named(await reachedBindings("apps/chirp/manifest.ts", linux));
+  for (const binding of ["video.ts", "audio-media.ts", "sound.ts"])
+    expect(chirp).toContain(binding);
+  const mac = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true });
+  expect(named(await reachedBindings("apps/chirp/manifest.ts", mac))).not.toContain("video.ts");
+});
+
 test("an app that speaks is given speech", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/speaking-app.ts`, SERVICE_BINDINGS));
   expect(reached).toContain("speech.ts");

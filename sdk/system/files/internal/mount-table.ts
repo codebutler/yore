@@ -57,6 +57,8 @@ export type BackendFs = {
   /** Range reader for mounted files whose readBlob would materialize all bytes. */
   openReadSource?(sub: string): Promise<{
     readonly size: number;
+    /** `readBlob` of it does not read it either: its Blob does, when asked. */
+    readonly blobReadsLater?: boolean;
     read(offset: number, length: number): Promise<Uint8Array>;
     close(): Promise<void>;
   }>;

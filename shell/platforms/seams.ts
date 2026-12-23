@@ -724,6 +724,21 @@ export const SEAMS = [
     adapters: [BROWSER_HOST, BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
+    seam: "bindVideoMedia",
+    module: "sdk/platform/video-media.ts",
+    // The system's FFmpeg, for an app whose code reaches a VideoPlayer
+    // (linux-app/services/video.ts) and for the Linux desktop. The browser's
+    // renderers play films with the page's own media elements.
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
     seam: "bindAudioTasks",
     module: "sdk/platform/audio-task.ts",
     // Bound for an app whose code reaches it (macos-app/services/audio-tasks.ts,

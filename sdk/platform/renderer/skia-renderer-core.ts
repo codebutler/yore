@@ -9909,7 +9909,13 @@ export class SkiaWidgetRenderer
       }
       this.#deliverWorkerFrames(presented, trees, occluded);
       for (const tree of presented) {
-        for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
+        for (const id of tree.presentedCanvases) {
+          const video = tree.videos.get(tree, id);
+          if (!video) continue;
+          const box = tree.layout.has(id) ? tree.layout.get(id).contentRect : null;
+          const { scale } = tree.target;
+          video.presented((box?.width ?? 0) * scale, (box?.height ?? 0) * scale);
+        }
         tree.noteFirstFrame("frame");
       }
       return { drawn: true, damage };

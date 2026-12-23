@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -141,4 +142,38 @@ test.skipIf(!library)("the native library draws them in a worker", async () => {
     await thumbnails.dispose();
     await release();
   }
+});
+
+test("a film's picture comes from a little way in; one that cannot be decoded, or is somebody else's, has none", async () => {
+  const asked: string[] = [];
+  let broken = false;
+  const thumbnails = createNativeThumbnails(join("no", "library"), {
+    films: (source) => {
+      asked.push(`open ${String(source.length)}`);
+      return {
+        format: () => ({ width: 8, height: 8, duration: 5, sound: false }),
+        fit: (width) => asked.push(`fit ${String(width)}`),
+        made: () =>
+          broken ? Promise.reject(new Error("The decoder stopped")) : Promise.resolve(true),
+        seek: (seconds) => asked.push(`seek ${String(seconds)}`),
+        // There is no library to draw it with here.
+        take: () => null,
+        next: () => null,
+        over: () => false,
+        close: () => asked.push("close"),
+      };
+    },
+  });
+  const bytes = new Blob(["film"]);
+  expect(thumbnails.engine.movies).toBe(true);
+  expect(await thumbnails.engine.render({ kind: "video", bytes }, 32)).toBeNull();
+  expect(asked.splice(0)).toEqual(["open 4", "fit 64", "seek 0.5", "close"]);
+  broken = true;
+  expect(await thumbnails.engine.render({ kind: "video", bytes }, 32)).toBeNull();
+  expect(asked.splice(0)).toEqual(["open 4", "fit 64", "close"]);
+  expect(
+    await thumbnails.engine.render({ kind: "video", bytes }, 32, { untrusted: true }),
+  ).toBeNull();
+  expect(asked).toEqual([]);
+  await thumbnails.dispose();
 });

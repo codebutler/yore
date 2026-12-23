@@ -157,6 +157,7 @@ export function treeProblems(root) {
     "usr/lib/yore/engines/milkdrop",
     "usr/lib/yore/engines/presets/cream-of-the-crop.pack",
     "usr/lib/yore/engines/doom1.wad",
+    "usr/lib/yore/yore-media",
     "usr/share/wayland-sessions/yore.desktop",
     "usr/share/xdg-desktop-portal/portals/yore.portal",
     "usr/share/xdg-desktop-portal/yore-portals.conf",

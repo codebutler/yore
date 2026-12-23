@@ -11,6 +11,7 @@ lib="$root/usr/lib/yore"
 mkdir -p "$lib"
 install -m 755 "$bun" "$lib/bun"
 install -m 755 "$native/libyore-skia.so" "$native/libyore-yoga.so" "$native/libyore-rtc.so" "$native/libyore-cast.so" "$native/libyore-media.so" "$native/libyore-web.so" "$lib/"
+install -m 755 -s "$native/yore-media" "$lib/yore-media"
 install -m 755 "$native/libSDL3.so.0" "$lib/libSDL3.so.0"
 # In a folder of its own: WebKit loads every module it finds in one.
 install -Dm 755 "$native/web/libyore-web-process.so" "$lib/web/libyore-web-process.so"

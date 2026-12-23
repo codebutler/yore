@@ -210,6 +210,11 @@ small for the cursor, the desktop draws the pointer into each screen's picture
 A screenshot is taken before that, so it holds a pointer only when asked for one.
 `YORE_SOFTWARE_CURSOR=1` has it drawn on any hardware.
 
+Other programs take pictures of the screen with `ext_image_copy_capture_v1`, or
+the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
+user. `ext_image_copy_capture_v1` offers the screen, with or without the
+pointer, but neither a single window nor the pointer alone.
+
 Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 `YORE_FRAME_DEBUG=1` logs frames, `YORE_RESIZE_DEBUG=1` how many frames of each
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
@@ -220,6 +225,5 @@ partial frame, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 - Video in Yore's own player (there is no decoder bound; it says so), a movie's
   thumbnail, the apps in `NOT_ON_LINUX`, and a screen reader's view of Yore's
   windows (AT-SPI).
-- `ext_image_copy_capture`. `wlr-screencopy` and the portal are there.
 - Windows of guest programs (Wine, Executor) are placed by the desktop, not
   relative to one another.

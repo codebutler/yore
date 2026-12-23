@@ -11,6 +11,7 @@
 //! geometry, in logical pixels: a client's own shadow is outside it.
 
 mod capture;
+mod capture_session;
 mod clipboard;
 mod dmabuf;
 mod drag;
@@ -889,6 +890,7 @@ impl State {
         self.output
             .change_current_state(Some(mode), None, Some(scale), None);
         self.output.set_preferred(mode);
+        self.capture_sizes();
     }
 
     fn command(&mut self, op: i32, id: u32, [a, b, c, d]: [f64; 4]) -> Result<(), String> {

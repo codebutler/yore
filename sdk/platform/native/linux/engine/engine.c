@@ -326,6 +326,18 @@ static int landlock_abi(void) {
 #endif
 }
 
+/// From this version on it can shut in every thread there is, not one alone.
+#define EVERY_THREAD 8
+#ifndef LANDLOCK_RESTRICT_SELF_TSYNC
+#define LANDLOCK_RESTRICT_SELF_TSYNC (1u << 3)
+#endif
+
+/// Whether this thread is the only one (a folder has a link from each in it).
+static bool one_thread(void) {
+  struct stat threads;
+  return stat("/proc/self/task", &threads) == 0 && threads.st_nlink == 3;
+}
+
 /// Lets files below `path` be used as `access` says.
 static bool allow(int ruleset, const char *path, uint64_t access) {
   int folder = path ? open(path, O_PATH | O_DIRECTORY | O_CLOEXEC) : -1;
@@ -357,7 +369,8 @@ static bool few_files(int abi, const char *readable, const char *writable) {
   int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
   if (ruleset < 0) return false;
   bool done = allow(ruleset, readable, reads) && allow(ruleset, writable, reads | writes) &&
-              syscall(SYS_landlock_restrict_self, ruleset, 0) == 0;
+              syscall(SYS_landlock_restrict_self, ruleset,
+                      abi >= EVERY_THREAD ? LANDLOCK_RESTRICT_SELF_TSYNC : 0) == 0;
   close(ruleset);
   return done;
 }
@@ -424,7 +437,7 @@ static bool few_calls(bool open, bool write, bool empty) {
       BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
   };
   struct sock_fprog program = {.len = sizeof filter / sizeof *filter, .filter = filter};
-  return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &program) == 0;
+  return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) == 0;
 }
 
 void engine_shut_in(const char *readable, const char *writable) {
@@ -434,8 +447,10 @@ void engine_shut_in(const char *readable, const char *writable) {
   if (writable && abi < 3)
     engine_fail("This computer's Linux %s Landlock, without which this could reach all of your files",
                 abi ? "has too old a" : "has no");
+  bool all = abi >= EVERY_THREAD || one_thread();
+  if (writable && !all) engine_fail("This computer's Linux has too old a Landlock to shut this in");
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) engine_fail("It could not be shut in: %s", strerror(errno));
   if (abi && !few_files(abi, readable, writable)) engine_fail("It could not be shut in: %s", strerror(errno));
-  if (!few_calls(abi && (readable || writable), writable, writable))
+  if (!few_calls(abi && all && (readable || writable), writable, writable))
     engine_fail("It could not be shut in: %s", strerror(errno));
 }

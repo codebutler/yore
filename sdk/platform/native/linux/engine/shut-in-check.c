@@ -1,10 +1,12 @@
 // Tries, shut in, what an engine must not do, and says how each went, a word
 // and 0 or 1 to a line (shut-in.test.ts):
-//   shut-in-check <readable or -> <writable or -> <a file elsewhere> <process>
+//   shut-in-check <readable or -> <writable or -> <a file elsewhere> <process> [threads]
+// `threads`: another runs before it is shut in, and tries too.
 #include "engine.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,12 +26,28 @@ static bool opens(const char *folder, const char *name, int flags) {
   return file >= 0;
 }
 
+static pthread_barrier_t shut;
+
+static void *another(void *elsewhere) {
+  pthread_barrier_wait(&shut);
+  say("thread-read-elsewhere", opens(elsewhere, NULL, O_RDONLY));
+  say("thread-socket", socket(AF_INET, SOCK_STREAM, 0) >= 0);
+  return NULL;
+}
+
 int main(int count, char **words) {
   if (count < 5) return 2;
   const char *readable = strcmp(words[1], "-") ? words[1] : NULL;
   const char *writable = strcmp(words[2], "-") ? words[2] : NULL;
+  pthread_t thread;
+  pthread_barrier_init(&shut, NULL, 2);
+  if (count > 5 && pthread_create(&thread, NULL, another, words[3])) return 2;
   engine_shut_in(readable, writable);
   engine_open(&(struct engine_ears){0});
+  if (count > 5) {
+    pthread_barrier_wait(&shut);
+    pthread_join(thread, NULL);
+  }
   say("read-elsewhere", opens(words[3], NULL, O_RDONLY));
   say("empty-elsewhere", opens(words[3], NULL, O_RDONLY | O_TRUNC));
   if (readable) {

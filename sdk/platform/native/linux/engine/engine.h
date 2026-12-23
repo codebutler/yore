@@ -67,9 +67,10 @@ struct engine_ears {
 /// to read, and below `writable`, its own (either null: none). What it needs is
 /// loaded before. It ends, saying why, where that cannot be done: one with a
 /// folder of its own needs a kernel with Landlock (ABI 3, Linux 6.2), and one
-/// that only reads goes without its files on a kernel that has none. Better
-/// than `writable` is to hand the app what is to be kept. Before `engine_open`,
-/// whose thread is shut in with it.
+/// that only reads goes without its files on a kernel that has none. Threads
+/// that run already are shut in too; with some, Landlock has to be ABI 8 (Linux
+/// 7.0) for the same. Better than `writable` is to hand the app what is to be
+/// kept. Before `engine_open`, whose thread is shut in with it.
 void engine_shut_in(const char *readable, const char *writable);
 
 /// Begins to listen.

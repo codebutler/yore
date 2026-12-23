@@ -34,7 +34,7 @@ describe.skipIf(!here)("an engine that is shut in", () => {
 
   /** Runs it in folders of its own; answers what it could do, and what it said
    *  as it gave up. */
-  function check(uses: { read?: boolean; write?: boolean }, abi?: number) {
+  function check(uses: { read?: boolean; write?: boolean; threads?: boolean }, abi?: number) {
     const home = mkdtempSync(join(folder, "home-"));
     const at = (name: string) => join(home, name);
     mkdirSync(at("read"));
@@ -48,6 +48,7 @@ describe.skipIf(!here)("an engine that is shut in", () => {
         uses.write ? at("write") : "-",
         at("elsewhere"),
         String(process.pid),
+        ...(uses.threads ? ["threads"] : []),
       ],
       { input: "", encoding: "utf8" },
     );
@@ -83,6 +84,14 @@ describe.skipIf(!here)("an engine that is shut in", () => {
   });
   test("goes without files where there is no Landlock", () => {
     expect(check({ read: true }, 0)).toMatchObject({ could: ["abort"], ran: true });
+  });
+  test("shuts in the threads that run already, or opens nothing", () => {
+    for (const abi of [undefined, 2]) {
+      const { could, ran } = check({ read: true, threads: true }, abi);
+      expect(could.filter((what) => what !== "read")).toEqual(["abort"]);
+      expect(ran).toBe(true);
+    }
+    expect(check({ read: true, write: true, threads: true }, 2).ran).toBe(false);
   });
   test("empties no file where Landlock does not say who may", () => {
     expect(check({ read: true }, 2)).toMatchObject({ could: ["read", "abort"], ran: true });

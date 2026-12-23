@@ -86,13 +86,13 @@ test("segmentIcons gives labelled segments their glyphs, whichever is set first"
   const glyphs = (seg: Segmented) =>
     seg.childNodes
       .filter((c) => !(c as Widget).isHidden())
-      .map((c) => ((c as Widget).childNodes[0] as Icon).getSpec());
+      .map((c) => ((c as Widget).childNodes[0] as Icon).getIconName());
   const labels = ["List", "Icons", "Columns"];
   const icons = ["bulletlist", "grid-2x2", "view-columns"];
   const labelsFirst = new Segmented().variant("icons").segmentLabels(labels).segmentIcons(icons);
   const iconsFirst = new Segmented().segmentIcons(icons).segmentLabels(labels).variant("icons");
   expect(glyphs(iconsFirst)).toEqual(glyphs(labelsFirst));
-  expect(new Set(glyphs(labelsFirst)).size).toBe(3);
+  expect(glyphs(labelsFirst)).toEqual(icons);
   expect(labelsFirst.getSegmentIcons()).toEqual(icons);
   // A segment's own glyph wins.
   expect(glyphs(twin("icons").segmentIcons(["file", "file"]))).toEqual(glyphs(twin("icons")));

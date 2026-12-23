@@ -3040,7 +3040,8 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       tree.events({ type: "web-view-navigation", id: attachment.id, navigation });
     };
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.contentWindow) return;
+      // Both are null for a sender that is gone and a frame that is out.
+      if (!event.source || event.source !== frame.contentWindow) return;
       const navigation = reportedNavigation(event.data);
       if (navigation) onNavigation(navigation);
       else if (isWebViewMessage(event.data)) {
@@ -4175,8 +4176,9 @@ function installEventRouting(
     }
     const exported = result.export?.download;
     if (exported) {
+      // Only bytes: the type is told below, and a page would be one of ours.
       const blob = new Blob([Uint8Array.from(exported.bytes).buffer], {
-        type: exported.mime,
+        type: "application/octet-stream",
       });
       const url = URL.createObjectURL(blob);
       source.fileDragBlobUrl = url;

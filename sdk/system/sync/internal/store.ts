@@ -37,6 +37,11 @@ export interface ShareRecord {
   localSeq: number;
   /** Last known synced entry per relative path. */
   synced: Record<string, SyncEntry>;
+  /** The folder's id when it was last in step. */
+  rootId?: string;
+  /** Files that were not there at the last look, and when that was: deleted
+   *  only once a second look says the same. */
+  missing?: Record<string, number>;
   /** Last acknowledged vector clock per known peer pubkey (for tombstone GC). */
   peerClocks?: Record<string, VectorClock>;
   lastSyncAt: number | null;

@@ -2,6 +2,7 @@ import { propertyAt } from "../../../std/record.ts";
 // Reactive sync status for Filer overlays + tray + device roster. No network I/O.
 
 import { property as busProperty } from "../../bus.ts";
+import type { ProblemReason, StopReason } from "./disk.ts";
 import type { ShareRole } from "./protocol.ts";
 import { syncWorkerTransport } from "./transport.ts";
 
@@ -30,6 +31,30 @@ export interface SharePeerView {
   sameAccount?: boolean;
 }
 
+/** A share that waits for the user before it goes on. */
+export interface ShareStop {
+  /** Which question this is: an answer is one to this and no other. */
+  question: number;
+  why: StopReason;
+  /** How many of its files are not there (or were deleted elsewhere). */
+  files: number;
+  /** How many of its folders are not there, of another folder in its place. */
+  folders?: number;
+  /** How many files it had. */
+  known: number;
+  /** The computer that deleted them; absent: they are missing here. */
+  from?: string;
+}
+
+/** What the user says to a stop: "delete" the files on the other computers
+ *  too, "keep" them (what is not here comes back), or look "again". */
+export type StopAnswer = "delete" | "keep" | "again";
+
+export interface ShareProblem {
+  path: string;
+  why: ProblemReason;
+}
+
 export interface ShareStatusView {
   id: string;
   name: string;
@@ -42,6 +67,9 @@ export interface ShareStatusView {
   paused: boolean;
   offlineRelay?: boolean;
   ignoreRuleCount?: number;
+  stopped?: ShareStop;
+  /** Files that are not in step, and why. */
+  problems?: ShareProblem[];
 }
 
 export interface ConflictRow {
@@ -248,6 +276,7 @@ export interface SyncServiceActions {
   setSharePaused(shareId: string, paused: boolean): Promise<void>;
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
+  answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
 }
 
 let serviceActions: SyncServiceActions | null = null;
@@ -292,4 +321,14 @@ export async function joinSyncShareFromDevice(
     throw new Error("Folder Sync device pairing action is unavailable.");
   }
   await serviceActions.joinFromDevice(deviceId, roomId, localRoot);
+}
+
+/** Answers a share that stopped (`ShareStatusView.stopped`). */
+export async function answerSyncShareStop(
+  shareId: string,
+  question: number,
+  answer: StopAnswer,
+): Promise<void> {
+  if (!serviceActions?.answerStop) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.answerStop(shareId, question, answer);
 }

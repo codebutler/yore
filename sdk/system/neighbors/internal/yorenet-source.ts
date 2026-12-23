@@ -170,14 +170,14 @@ const nameIn = (remote: string) => remote.slice(remote.lastIndexOf("/") + 1);
 
 /** A file in parts. */
 const partsOf = (pubkey: string, remote: string) =>
-  openParts((at, count) => client.readPart(pubkey, remote, at, count));
+  openParts(remote, (at, count) => client.readPart(pubkey, remote, at, count));
 
 /** The record of a file that is too long for one answer; null when its
  *  computer cannot give it in parts. */
 async function readLong(pubkey: string, remote: string): Promise<NeighborRecord | null> {
   const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
   const parts = rec && (await partsOf(pubkey, remote));
-  if (!parts || parts.size > MAX_FILE_BYTES) return null;
+  if (!parts) return null;
   const known = knownFields(rec);
   const type = String(known["type"]);
   const mime = mimeForName(nameIn(remote));

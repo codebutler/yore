@@ -44,8 +44,22 @@ export type PieceSource =
       close(): Promise<void>;
     };
 
-/** Gives all of a file to `write`, a piece at a time. A file that ends before
- *  its size is an error. */
+/** The longest file that is taken from another computer whole. */
+export const MAX_FAR_BYTES = 1024 * 1024 * 1024;
+
+/** The length another computer says a file has, or an error when no file has
+ *  such a one. */
+export function statedSize(size: unknown, path: string): number {
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)
+    throw new YoreError(`The size of ${path} is not known there`, "EIO");
+  return size;
+}
+
+export const closeSource = (source: PieceSource): Promise<void> =>
+  source instanceof Blob ? Promise.resolve() : source.close();
+
+/** Gives all of a file to `write`, a piece at a time, and closes it: exactly as
+ *  many bytes as it said it has, or an error. */
 export async function pour(
   source: PieceSource,
   write: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>,
@@ -60,11 +74,13 @@ export async function pour(
           : await source.read(at, count);
       if (bytes.length === 0)
         throw new YoreError(`Only ${String(at)} of ${String(size)} bytes could be read`, "EIO");
+      if (bytes.length > count)
+        throw new YoreError(`More than ${String(size)} bytes came of a file that long`, "EIO");
       await write(bytes as Uint8Array<ArrayBuffer>);
       at += bytes.length;
     }
   } finally {
-    if (!(source instanceof Blob)) await source.close();
+    await closeSource(source);
   }
 }
 

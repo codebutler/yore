@@ -50,6 +50,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import { now as clockNow } from "../../../std/time.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { pour } from "../../files/internal/piece-writer.ts";
 import type {
   NeighborCredentials,
   NeighborHost,
@@ -1169,19 +1170,12 @@ export class AppleTalkNeighbors implements ClientRole {
   }
 
   async readBlob(id: string, remote: string): Promise<Blob> {
-    const reader = await this.openReadSource(id, remote);
-    try {
-      const parts: BlobPart[] = [];
-      for (let at = 0; at < reader.size; ) {
-        const bytes = await reader.read(at, Math.min(MAX_TRANSFER, reader.size - at));
-        if (!bytes.length) break;
-        parts.push(bytes as BlobPart);
-        at += bytes.length;
-      }
-      return new Blob(parts, { type: mimeForName(remote) });
-    } finally {
-      await reader.close();
-    }
+    const parts: BlobPart[] = [];
+    await pour(await this.openReadSource(id, remote), (bytes) => {
+      parts.push(bytes);
+      return Promise.resolve();
+    });
+    return new Blob(parts, { type: mimeForName(remote) });
   }
 
   async readFork(id: string, remote: string, name: string): Promise<Blob | null> {

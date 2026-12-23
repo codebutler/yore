@@ -171,8 +171,8 @@ describe("to a neighbor", () => {
     await mine.write(`${AT}/long.png`, { type: "image", body });
     expect(await theirs.stat("/Home/Shared/long.png")).toMatchObject({ type: "image" });
     expect(await content(theirs, "/Home/Shared/long.png")).toEqual(picture);
-    // Copied from here, its record counts the data URL.
-    await mine.write("/Home/long.png", { type: "image", body });
+    // Copied from here, though its record counts the data URL.
+    await mine.write("/Home/long.png", { type: "image", body, size: body.length });
     await mine.copy("/Home/long.png", `${AT}/copied.png`);
     expect(await content(theirs, "/Home/Shared/copied.png")).toEqual(picture);
     // And back.
@@ -285,11 +285,49 @@ describe("from a neighbor", () => {
     expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
   });
 
-  test("no room here: nothing is fetched", async () => {
+  test("what a host says of a file is held to what came", async () => {
+    await theirs.write("/Home/Shared/said.bin", pdf(LONG));
+    const parts = { bytes: 0 };
+    const says = (change: (data: Json, at: number) => Json) => {
+      parts.bytes = 0;
+      onRequest = (request) => {
+        if (request["kind"] !== "bytes") return null;
+        parts.bytes++;
+        const { at, count } = request["payload"] as { at: number; count: number };
+        const bytes = Buffer.from(LONG.subarray(at, at + count)).toString("base64");
+        const data = { bytes, size: LONG.length, modifiedAt: 1 };
+        return { ok: true, data: { ...data, ...change(data, at) } };
+      };
+      return Promise.all([
+        code(mine.copy(`${AT}/said.bin`, "/Home/said.bin")),
+        code(mine.openReadSource(`${AT}/said.bin`)),
+      ]);
+    };
+    for (const size of [-1, 1.5, 2 ** 60]) {
+      expect(await says(() => ({ size }))).toEqual(["EIO", "EIO"]);
+      expect(parts.bytes).toBe(2);
+    }
+    expect(await says(() => ({ size: 2 ** 40 }))).toEqual(["EFBIG", "EFBIG"]);
+    // Another size than it had just before: the copy is refused, a reader is not.
+    const size = LONG.length + 1;
+    expect(await says(() => ({ size }))).toEqual(["ESTALE", ""]);
+    expect(parts.bytes).toBe(2);
+    // A part that is longer or shorter than what was asked for.
+    const more = Buffer.from(bytesOf(MAX_PART_BYTES + 3)).toString("base64");
+    for (const bytes of [more, "AAAA"]) {
+      expect(await says(() => ({ bytes }))).toEqual(["EIO", "EIO"]);
+      expect((await says((_, at) => (at ? { bytes } : {})))[0]).toBe("EIO");
+    }
+    expect(await mine.stat("/Home/said.bin")).toBeNull();
+    const names = (await mine.list("/Home", { hidden: true })).map((entry) => entry.name);
+    expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+  });
+
+  test("no room here: no more is fetched than its first part", async () => {
     await theirs.write("/Home/Shared/big.bin", pdf(LONG));
     room = 1000;
     expect(await code(mine.copy(`${AT}/big.bin`, "/Home/big.bin"))).toBe("ENOSPC");
-    expect(kinds().has("bytes")).toBe(false);
+    expect(requests.filter((request) => request["kind"] === "bytes")).toHaveLength(1);
   });
 });
 

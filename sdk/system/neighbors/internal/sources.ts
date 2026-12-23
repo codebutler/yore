@@ -53,7 +53,11 @@ import { YoreError } from "../../../std/errors.ts";
 import type { ThumbnailAsk } from "../../files/internal/file-thumbnail.ts";
 import type { BackendFs, HeadReader } from "../../files/internal/mount-table.ts";
 import type { WriteCtx } from "../../files/internal/file-records.ts";
-import type { PieceWriter, PieceWriterAsk } from "../../files/internal/piece-writer.ts";
+import {
+  statedSize,
+  type PieceWriter,
+  type PieceWriterAsk,
+} from "../../files/internal/piece-writer.ts";
 import { sendableRecord } from "../../files/internal/written-content.ts";
 
 /** Where a host stands. "connected" means its folder lists what it offers;
@@ -1544,7 +1548,27 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     async openReadSource(sub: string) {
       const t = await readTarget(sub);
       const fs = t.state.source.fs;
-      if (fs.openReadSource) return fs.openReadSource(t.host.id, t.remote);
+      if (fs.openReadSource) {
+        const source = await fs.openReadSource(t.host.id, t.remote);
+        const close = () => source.close();
+        let size: number;
+        try {
+          size = statedSize(source.size, sub);
+        } catch (error) {
+          await close();
+          throw error;
+        }
+        return {
+          size,
+          async read(offset: number, length: number) {
+            const bytes = await source.read(offset, length);
+            if (bytes.length > length)
+              throw new YoreError(`More of ${sub} came than was asked for`, "EIO");
+            return bytes;
+          },
+          close,
+        };
+      }
       // A source with readBlob only: the whole file, read from in ranges.
       if (!fs.readBlob) throw new Error("Neighbor source has no blob reader");
       const blob = await fs.readBlob(t.host.id, t.remote);

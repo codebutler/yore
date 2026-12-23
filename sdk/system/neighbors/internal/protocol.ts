@@ -1,6 +1,8 @@
 // Wire protocol for the net-fs subsystem. Four Trystero actions share the
 // `yore-netfs` room: presence, request/response file sharing, and raw IPv6.
 
+import { MAX_FAR_BYTES } from "../../files/internal/piece-writer.ts";
+
 export const ROOM = "yore-netfs";
 export const APP_ID = "yore-netfs";
 
@@ -80,7 +82,7 @@ export const TOPIC_ROSTER_CHANGED = "yore.netfs.roster-changed";
 export const MAX_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 256 * 1024;
 /** The longest file sent or read in pieces. */
-export const MAX_FILE_BYTES = 1024 * 1024 * 1024;
+export const MAX_FILE_BYTES = MAX_FAR_BYTES;
 export const REQ_TIMEOUT_MS = 8000;
 /** The host may have to store what came, or a whole file, before it answers. */
 export const PUT_TIMEOUT_MS = 60_000;

@@ -1050,3 +1050,81 @@ test("a record from another computer names no file of this site, nor does its co
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a large copy from elsewhere holds its computer to what it says, and closes it", async () => {
+  const MB = 1024 * 1024;
+  const root = mkdtempSync(join(tmpdir(), "yore-elsewhere-"));
+  let free = 100 * MB;
+  const asked: number[] = [];
+  const vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: root }),
+    storageEstimate: () => fixturePromise(() => ({ kind: "disk" as const, available: free })),
+  });
+  const file = { id: "far:1", name: "a.bin", type: "file", path: "/a.bin", size: 2 * MB };
+  /** What it says when it is opened, and how much it gives of what is asked. */
+  let says = file.size;
+  let gives = (count: number) => count;
+  let open = 0;
+  const far: BackendFs = {
+    elsewhere: true,
+    list: () => fixturePromise(() => [file]),
+    stat: (sub) => fixturePromise(() => (sub === file.path ? file : null)),
+    read: () => fixturePromise(() => file),
+    readsRanges: () => true,
+    openReadSource: () =>
+      fixturePromise(() => {
+        open++;
+        return {
+          size: says,
+          read: (_at: number, count: number) =>
+            fixturePromise(() => {
+              asked.push(count);
+              return new Uint8Array(gives(count));
+            }),
+          close: () => fixturePromise(() => void open--),
+        };
+      }),
+  };
+  const copy = async () => {
+    asked.length = 0;
+    const why = await vfs.copy("/Far/a.bin", "/Home/a.bin").then(
+      () => "copied",
+      (error: unknown) => (error as { code?: string }).code,
+    );
+    expect(open).toBe(0);
+    expect(
+      (await vfs.list("/Home", { hidden: true })).some((e) => e.name?.startsWith(".copy")),
+    ).toBe(false);
+    return why;
+  };
+  try {
+    await vfs.init();
+    vfs.mount("/Far", far, {});
+    // Room is asked for what is to be read, and what is read is what was there.
+    for (says of [3 * MB, MB]) expect(await copy()).toBe("ESTALE");
+    says = file.size = 2 ** 31;
+    expect(await copy()).toBe("EFBIG");
+    says = file.size = 2 * MB;
+    free = MB;
+    expect(await copy()).toBe("ENOSPC");
+    expect(asked).toEqual([]);
+    free = 100 * MB;
+    gives = (count) => count + 1;
+    expect(await copy()).toBe("EIO");
+    let left = MB + 5;
+    gives = (count) => {
+      const now = Math.min(count, left);
+      left -= now;
+      return now;
+    };
+    expect(await copy()).toBe("EIO");
+    expect(await vfs.stat("/Home/a.bin")).toBeNull();
+    // Less at a time than it was asked for is no error.
+    gives = (count) => Math.min(count, 700_000);
+    expect(await copy()).toBe("copied");
+    expect((await vfs.stat("/Home/a.bin"))?.size).toBe(2 * MB);
+  } finally {
+    await vfs.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

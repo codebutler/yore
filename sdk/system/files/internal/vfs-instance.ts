@@ -45,7 +45,16 @@ import {
   type FileWriter,
 } from "./open-write.ts";
 import { checkContent, contentOf } from "./written-content.ts";
-import { PIECE_BYTES, pour, writeThrough, writeWhole, type PieceSource } from "./piece-writer.ts";
+import {
+  closeSource,
+  MAX_FAR_BYTES,
+  PIECE_BYTES,
+  pour,
+  writeThrough,
+  writeWhole,
+  type PieceSource,
+  type PieceWriter,
+} from "./piece-writer.ts";
 import { mimeForName } from "./mime.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
@@ -1041,25 +1050,31 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     for (const key of ["body", "blob", "blobs", "file"]) Reflect.deleteProperty(payload, key);
     if (typeof payload.mime !== "string") payload.mime = mimeForName(srcPath);
     await fetchForks(payload, srcPath);
-    if (!fs.elsewhere) {
-      if (fs === userFs) await roomFor(rec.size ?? 0);
-      return copyHere(dstPath, payload, await openReadSource(srcPath));
-    }
-    // What is read says how long it is: a record may count its content as it is
-    // stored (a picture's data URL), or be older than the file.
     const source = await openReadSource(srcPath);
-    const release = () => (source instanceof Blob ? Promise.resolve() : source.close());
-    const { size } = source;
-    const sub = subPathFor(backend, dstPath);
-    const writer = await fs
-      .openWriter?.(sub, { append: false, size, record: { ...payload, size } })
-      .catch(async (error: unknown) => {
-        await release();
-        throw error;
-      });
-    if (!writer) {
-      await release();
-      return null;
+    let writer: PieceWriter | null = null;
+    let poured = false;
+    try {
+      // What is read says how long it is. A record here may count its content as
+      // it is stored (a picture's data URL); one there is of the same bytes.
+      const { size } = source;
+      if (from?.fs.elsewhere) {
+        if (size > MAX_FAR_BYTES)
+          throw new YoreError(`${srcPath} is too long to be copied (over 1 GB)`, "EFBIG");
+        if (size !== rec.size)
+          throw new YoreError(`${srcPath} has just changed: copy it again`, "ESTALE");
+      }
+      if (fs === userFs) await roomFor(size);
+      if (fs.elsewhere) {
+        const record = { ...payload, size };
+        writer =
+          (await fs.openWriter?.(subPathFor(backend, dstPath), { append: false, size, record })) ??
+          null;
+        if (!writer) return null;
+      }
+      poured = true; // which closes it
+      if (!writer) return await copyHere(dstPath, payload, source);
+    } finally {
+      if (!poured) await closeSource(source);
     }
     const entry = reshapeOne(backend, await writeWhole(writer, source));
     notifyChange(dstPath, { id: entry.id });
@@ -1077,7 +1092,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const folder = dirname(dstPath);
     const staging = `${folder === "/" ? "" : folder}/.copy-${crypto.randomUUID()}`;
     const mime = typeof payload.mime === "string" ? payload.mime : undefined;
-    const writer = await openWrite(staging, { mime, deferPersistence: true });
+    const writer = await openWrite(staging, { mime, deferPersistence: true }).catch(
+      async (error: unknown) => {
+        await closeSource(source);
+        throw error;
+      },
+    );
     try {
       let stored = 0;
       await pour(source, async (bytes) => {

@@ -138,7 +138,8 @@ export type WebRespData = WebInfoData | WebPageData;
 // sendAndWait / host.ts's handleRequest).
 export type WebResp =
   | { ok: true; data: WebRespData; error?: undefined }
-  | { ok: false; error: string; data?: undefined };
+  /** `why`: for the site's owner alone, never sent to a visitor. */
+  | { ok: false; error: string; why?: string; data?: undefined };
 export type WebRespPayload = WebResp & { v: number; reqId: string };
 
 // Host-enforced limits.

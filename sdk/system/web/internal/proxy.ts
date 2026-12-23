@@ -448,10 +448,11 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     const code =
       (err as { code?: string } | null | undefined)?.code ||
       (err instanceof Error ? err.message : String(err));
-    const status = code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
+    const failed = code === "ERENDER";
+    const status = failed ? 500 : code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
     await writeHttpResponse(conn.socket.writable, {
       status,
-      body: code,
+      body: failed && err instanceof Error ? err.message : code,
     });
   }
 }

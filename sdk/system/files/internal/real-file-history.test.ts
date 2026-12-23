@@ -535,13 +535,13 @@ test("a file that is gone can be had again, with its versions", async () => {
 });
 
 /** A program begins `days` later, and looks after the files (`sweep`). */
-async function later(days: number): Promise<void> {
+async function later(days: number, held = false): Promise<void> {
   setSystemTime(Date.now() + days * 24 * HOUR);
-  start({ held: false });
+  start({ held });
   await historyUsage();
   await Bun.sleep(5200);
   // (Its end waits for what it began.)
-  await restart({ held: false });
+  await restart({ held });
 }
 
 test("a month after a file was found to be deleted only its named versions are left", async () => {
@@ -572,6 +572,22 @@ test("a month after a file was found to be deleted only its named versions are l
   await later(2);
   expect(await left()).toEqual([[named, 1, 1]]);
 }, 30_000);
+
+test("that a file was deleted is known to the programs after the one that held it", async () => {
+  await restart({ held: true });
+  const [deleted, lost] = [join(docs, "a.txt"), join(docs, "b.txt")];
+  for (const path of [deleted, lost]) {
+    await fs.writeText(path, "one");
+    await fs.checkpoint(path);
+  }
+  await rm(deleted);
+  expect(await gone()).toEqual([deleted]);
+  await stop();
+  await rm(lost);
+  await later(31, true);
+  // The other is only not found: it may be anywhere.
+  expect(await gone()).toEqual([lost]);
+}, 15_000);
 
 test("versions go to the file that was saved anew before any of them goes", async () => {
   const path = join(docs, "a.txt");

@@ -45,6 +45,7 @@ import type {
   RealFileHistory,
   RealFileVersions,
   VersionedFiles,
+  Whereabouts,
 } from "./real-file-versions.ts";
 import {
   addParticipants,
@@ -488,8 +489,22 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   /** The volume a file is on, as the store names it. */
   const volumeOf = (stat: RealStat) => (stat.device === homeDevice ? HOME_VOLUME : stat.device);
 
-  const whereIs = (file: VersionedFile, lists?: FolderLists) =>
-    filesOf().find(file.device === HOME_VOLUME ? { ...file, device: homeDevice } : file, lists);
+  async function whereIs(file: VersionedFile, lists?: FolderLists): Promise<Whereabouts> {
+    const at = await filesOf().find(
+      file.device === HOME_VOLUME ? { ...file, device: homeDevice } : file,
+      lists,
+    );
+    // That it was deleted only the program that held it may know (Linux): it
+    // is noted, and true for the next one, which does not find it.
+    let { goneAt } = file;
+    if (at.state === "gone") goneAt ??= Date.now();
+    else if (at.state === "here") goneAt = null;
+    if (goneAt !== file.goneAt)
+      await store.run((tx) => {
+        tx.setGone(file.id, goneAt);
+      });
+    return at.state === "lost" && goneAt !== null ? { state: "gone" } : at;
+  }
 
   async function findHome(): Promise<void> {
     const { ops } = filesOf();
@@ -661,10 +676,9 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
   async function askAfter(file: VersionedFile, now: number, lists: FolderLists): Promise<void> {
     const at = await whereIs(file, lists);
     if (at.state === "here") {
-      if (at.path !== file.path || file.goneAt !== null)
+      if (at.path !== file.path)
         await store.run((tx) => {
           tx.setPath(file.id, at.path);
-          tx.setGone(file.id, null);
         });
       return;
     }
@@ -676,9 +690,8 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       await adopt({ id: filesOf().idAt(path, stat), path, stat });
       if (await store.run((tx) => tx.file(file.id) === null)) return;
     }
+    if (file.goneAt === null || file.goneAt > now - GONE_KEPT_MS) return;
     await store.run(async (tx) => {
-      if (file.goneAt === null) tx.setGone(file.id, now);
-      if (file.goneAt === null || file.goneAt > now - GONE_KEPT_MS) return;
       const kept = await tx.versionMeta(file.id);
       for (const { vid, label } of kept) if (!label) await tx.deleteVersion(vid);
       if (!kept.some(({ label }) => label)) tx.forget([file.id]);

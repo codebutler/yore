@@ -118,7 +118,7 @@ export function declarationsOf(id: string): Record<string, unknown> | null {
 
 export function linuxManifest(id: string): LinuxManifest {
   const manifest = APP_TABLE[id];
-  const { schemes, ...bundled } = bundleManifest(id);
+  const { schemes, ...bundled } = bundleManifest(id, true);
   const claimed = schemes?.filter((each) => !NOT_CLAIMED[id]?.schemes.includes(each));
   const base = { ...bundled, ...(claimed ? { schemes: claimed } : {}) };
   if (manifest) {

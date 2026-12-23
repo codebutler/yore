@@ -1,5 +1,7 @@
-// Programs of the Linux desktop's own that are packaged as apps are, and are
-// no app of YoreOS: each folder here is one, by its id.
+// Programs of the Linux desktop's own that are packaged as apps are: each
+// folder here is one, by its id. Most are no app of YoreOS. One with an app's
+// id is what that app is on Linux: an app whose engine is WebAssembly
+// elsewhere, and here a program of the system's.
 import type { AppManifest } from "../../../sdk/system/apps.ts";
 import { manifest as chooser } from "./chooser/manifest.ts";
 import { manifest as filePicker } from "./file-picker/manifest.ts";

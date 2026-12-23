@@ -1159,3 +1159,26 @@ test(
   },
   LIMIT,
 );
+
+test.skipIf(!folds)(
+  "the user's list is not replaced under another spelling of its name",
+  async () => {
+    const pair = await together({ ...letter, ".syncignore": "Private/\n" });
+    const { b } = pair;
+    await b.write("Private/diary.txt", "mine");
+    const entry = { type: "file", size: 6, mtime: 9, hash: "0".repeat(64), peer: "a", seq: 9 };
+    const { roomId } = await b.share();
+    const from = { v: 2, shareId: roomId, pubkey: "a", sig: "", vectorClock: { a: 9 } };
+    const entries = [{ ...entry, path: ".SYNCIGNORE" }];
+    await b.ask("wire", { kind: "chg", payload: { ...from, entries } });
+    await pair.rest();
+    // It is not even asked for.
+    expect(saidOf(b, "SYNCIGNORE").filter(({ kind }) => kind === "need")).toEqual([]);
+    expect((await b.status()).shares[0]?.problems).toEqual([
+      { path: ".SYNCIGNORE", why: "spelling" },
+    ]);
+    expect((await b.files())[".syncignore"]).toBe("Private/\n");
+    expect(saidOf(b, "Private")).toEqual([]);
+  },
+  LIMIT,
+);

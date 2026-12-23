@@ -49,6 +49,27 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
   }
 }
 
+/** What a folder lists: the names, and the name of each by its id. */
+interface Listing {
+  readonly names: ReadonlySet<string>;
+  readonly byId: ReadonlyMap<unknown, string>;
+}
+
+/** Lists folders, each once: for looking at many paths in one go. */
+export function listOnce(): (dir: string) => Promise<Listing> {
+  const listed = new Map<string, Promise<Listing>>();
+  return (dir) => {
+    const known = listed.get(dir);
+    if (known) return known;
+    const listing = list(dir, { hidden: true }).then((entries) => ({
+      names: new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
+      byId: new Map(entries.map((entry) => [entry.id, String(entry.name)])),
+    }));
+    listed.set(dir, listing);
+    return listing;
+  };
+}
+
 /** What is at `rel`, or the last folder on the way that is there, by the name
  *  it has here; null when that is spelled as in `rel`. A disk may take
  *  "Private" and "private" for one. `known` paths are not looked up. */
@@ -56,6 +77,7 @@ export async function spelledHere(
   localRoot: string,
   rel: string,
   known: (rel: string) => boolean,
+  listing = listOnce(),
 ): Promise<string | null> {
   const asked: string[] = [];
   const here: string[] = [];
@@ -66,11 +88,9 @@ export async function spelledHere(
     if (!known(asked.join("/"))) {
       const entry = await stat(`${dir}/${name}`);
       if (!entry) break;
-      const listed = await list(dir, { hidden: true });
-      const plain = name.normalize("NFC");
-      const exact = listed.some((each) => String(each.name).normalize("NFC") === plain);
-      if (!exact && entry.id !== undefined)
-        own = String(listed.find((each) => each.id === entry.id)?.name ?? name);
+      const { names, byId } = await listing(dir);
+      if (!names.has(name.normalize("NFC")) && entry.id !== undefined)
+        own = byId.get(entry.id) ?? name;
     }
     here.push(own);
     dir += `/${own}`;
@@ -84,17 +104,12 @@ export async function spelledHere(
 export function listedPaths(
   localRoot: string,
 ): (rel: string) => Promise<DiskState["at"] | "link" | null> {
-  const listed = new Map<string, Promise<Set<string> | null>>();
-  const namesIn = (dir: string) => {
-    const known = listed.get(dir);
-    if (known) return known;
-    const names = list(dir, { hidden: true }).then(
-      (entries) => new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
+  const listing = listOnce();
+  const namesIn = (dir: string) =>
+    listing(dir).then(
+      ({ names }) => names,
       () => null,
     );
-    listed.set(dir, names);
-    return names;
-  };
   return async (rel) => {
     let dir = localRoot.replace(/\/+$/, "");
     for (const name of rel.split("/")) {

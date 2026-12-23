@@ -53,6 +53,7 @@ import {
 } from "./merge.ts";
 import {
   listedPaths,
+  listOnce,
   lookAt,
   lookAtRoot,
   spelledHere,
@@ -219,7 +220,13 @@ async function loadIgnore(share: ShareRecord): Promise<SyncIgnoreMatcher> {
   const held = (share.heldLists ?? []).filter((each) => letOut(each, now).length);
   if (held.length) share.heldLists = held;
   else delete share.heldLists;
-  return anyIgnores([now, ...held].map((each) => compileSyncIgnore(each, folds)));
+  // Read without regard to case an exception lets out more too, so what either
+  // reading ignores is.
+  return anyIgnores(
+    [now, ...held].flatMap((each) =>
+      (folds ? [true, false] : [false]).map((folded) => compileSyncIgnore(each, folded)),
+    ),
+  );
 }
 
 /** Keeps `list` in force beside `next`, which takes its place and was not
@@ -583,7 +590,9 @@ async function versionNamed(session: Session, rel: string): ReturnType<typeof ve
     problems.set(rel, "unreadable");
     return null;
   }
-  if (here !== null && !known(here)) {
+  // The list of what is not synced is replaced under its own name only, where
+  // the rules it had stay in force.
+  if (here !== null && (!known(here) || here === SYNC_IGNORE_FILE)) {
     problems.set(rel, "spelling");
     return null;
   }
@@ -1645,6 +1654,7 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
     // Newly un-ignored files, and what a folder that came brought along, are
     // found by looking at everything.
     let all = !rels || ignoreChanged;
+    const listing = listOnce();
     for (const rel of all ? [] : withNewFolders(share, rels ?? [])) {
       const noted = propertyAt(share.synced, rel) ?? null;
       const wasBlocked = session.problems.get(rel);
@@ -1662,7 +1672,8 @@ async function takeLocalChanges(session: Session, paths: readonly string[] | nul
       }
       delete share.missing?.[rel];
       if (!here.ours || here.ours === noted) continue;
-      if (!noted && (await spelledHere(share.localRoot, rel, (at) => shared(share, at)))) {
+      const known = (at: string) => shared(share, at);
+      if (!noted && (await spelledHere(share.localRoot, rel, known, listing))) {
         // A look at everything finds it by the name it has.
         all = true;
         continue;

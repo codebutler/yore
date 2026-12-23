@@ -11,6 +11,11 @@ export const END_STATUS: Readonly<Record<DesktopEnd, number>> = {
   fault: 70,
 };
 
+/** How a login screen ends that has started no session, as its script reads it
+ *  (yore-greeter): to be started again with another keyboard, or because the
+ *  user wants a login in text. */
+export const LOGIN_STATUS = { again: 75, text: 76 } as const;
+
 const ENDING_MS = 5000;
 
 /** The login must come back whatever happens: a desktop that does not finish

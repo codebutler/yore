@@ -39,6 +39,7 @@ const files = {
   },
   move: async (from, to, opts) => {
     if (disk.has(to) && !opts?.overwrite) throw new Error(`EEXIST: ${to}`);
+    disk.delete(to);
     for (const [it, { record, text }] of Array.from(disk))
       if (it === from || it.startsWith(`${from}/`)) {
         disk.delete(it);
@@ -163,6 +164,30 @@ test("a program puts a finished file in the place of the old one, as the disk le
     expect(await read(it, "/Home/Game/game")).toBe("new code");
     expect(await names(it, "/Home/Game")).toEqual(["Levels", "game"]);
   }
+});
+
+test("a move goes over no folder that has something in it, whoever put it there", async () => {
+  const drive = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  const over = { overwrite: true };
+  await drive.remove("/Home/Game/Levels/one");
+  put("/Home/Game/Levels/two", "2");
+  await drive.mkdir("/Home/Game/New");
+  const code = async (from: string, to: string) =>
+    drive.move(from, to, over).then(
+      () => "moved",
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code("/Home/Game/New", "/Home/Game/Levels")).toBe("ENOTEMPTY");
+  expect(await code("/Home/Game/game", "/Home/Game/Levels")).toBe("EISDIR");
+  expect(await code("/Home/Game/New", "/Home/Game/game")).toBe("ENOTDIR");
+  expect(await read(files, "/Home/Game/Levels/two")).toBe("2");
+  await files.remove("/Home/Game/Levels/two");
+  expect(await code("/Home/Game/New", "/Home/Game/Levels")).toBe("moved");
+  // A link to a folder is a file: another takes its place, and the folder stays.
+  put("/Home/Game/link", "", { type: "folder", linkTarget: "/Home/Game/Levels" });
+  const again = (await TakenFolder.take(files, "/Home/Game")).over(files);
+  await again.move("/Home/Game/game", "/Home/Game/link", over);
+  expect(await names(files, "/Home/Game")).toEqual(["Levels", "link"]);
 });
 
 test("a folder that somebody else put something in stays", async () => {

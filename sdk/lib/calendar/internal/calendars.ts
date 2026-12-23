@@ -70,6 +70,7 @@ export function parseCalendarInfo(text: string): CalendarInfo | null {
     return {
       v: 1,
       id: info.id,
+      // As it is in the file: a change of colour writes it back.
       name: info.name,
       color: info.color,
       ...(isSubscription(info.subscription) ? { subscription: info.subscription } : {}),

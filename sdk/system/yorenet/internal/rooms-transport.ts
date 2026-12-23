@@ -3,6 +3,8 @@
 // tier) and sdk/system/apps/internal/worker/worker-service-proxies.ts can
 // import it without pointing up the layer ladder.
 
+import type { RoomProof } from "./peer-proof.ts";
+
 export type RemoteRoomSend = (data: unknown, target?: unknown, meta?: unknown) => unknown;
 export type RemoteRoomReceive = (
   handler: (data: unknown, peerId: unknown, meta: unknown) => void,
@@ -13,6 +15,8 @@ export interface RemoteTrysteroRoom {
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
   getPeers(): Record<string, unknown> | null | undefined;
+  /** Whose computers its peers are, as the page has it proven to itself. Once. */
+  prove(): RoomProof;
   leave(): void;
 }
 

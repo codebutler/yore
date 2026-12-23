@@ -13,6 +13,7 @@ import {
   accentColor as accent,
   each,
   foregroundColor as fg,
+  warningColor as warning,
   Style,
   Text,
   Badge,
@@ -330,6 +331,15 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
           .child(new Text().style("inline").text(target.playingGame)),
       );
     }
+    if (target.unproven)
+      textCol.child(
+        new Text()
+          .size(11)
+          .foreground(warning())
+          .ellipsis()
+          .text(target.unproven)
+          .tooltip("The computer that goes by this name has not proven that it is theirs."),
+      );
     const meeting = meetingText(target.meetingUntil || 0, target.meetingLabel, Date.now());
     if (meeting)
       textCol.child(

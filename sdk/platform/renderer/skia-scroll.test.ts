@@ -668,6 +668,44 @@ test("rounded scroll viewport agrees with native border and corner hit boundarie
   }
 });
 
+test("what is laid over a padded pane adds nothing to its scroll range", () => {
+  const over = new Box().absolute().left(0).top(0).right(0).bottom(0);
+  const root = new Box().relative().w(80).h(80).padding(10).scroll().child(over);
+  const surface = requireFixture(kit.MakeSurface(80, 80), "a surface");
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 80,
+        viewportHeight: 80,
+        containingWidth: 80,
+        containingHeight: 80,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  try {
+    tree.flush();
+    expect(tree.scrollMetrics(root.id)).toMatchObject({ scrollWidth: 80, scrollHeight: 80 });
+    root.scrollTo(99, 99);
+    expect(tree.scrollOffsets.get(root.id)?.top ?? 0).toBe(0);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
 test("transformed overflow extends scroll ranges and scroll-into-view uses projected geometry", () => {
   for (const kind of transformedScrollCases) {
     const { root, child, expectedTop, expectedVisualTop } = transformedScrollFixture(kind);

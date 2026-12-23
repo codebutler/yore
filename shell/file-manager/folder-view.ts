@@ -784,7 +784,7 @@ export function createFolderView(opts: {
               const tile = tiles.get(id);
               if (tile)
                 dispatchFolderAction(() => {
-                  return commitFileTileRename(tile, onCommit);
+                  return commitFileTileRename(tile, onCommit, { folder: entry.type === "folder" });
                 });
             }
           },
@@ -1088,7 +1088,9 @@ export function createFolderView(opts: {
               const label = rowLabels.get(entry.path);
               if (label)
                 dispatchFolderAction(() => {
-                  return commitIconGridLabelRename(label, onCommit);
+                  return commitIconGridLabelRename(label, onCommit, {
+                    folder: entry.type === "folder",
+                  });
                 });
             },
             parent: opts.parent ?? null,
@@ -1349,7 +1351,9 @@ export function createFolderView(opts: {
                 const label = columns.find((c) => c.labels.has(entry.path))?.labels.get(entry.path);
                 if (label)
                   dispatchFolderAction(() => {
-                    return commitIconGridLabelRename(label, onCommit);
+                    return commitIconGridLabelRename(label, onCommit, {
+                      folder: entry.type === "folder",
+                    });
                   });
               },
               parent: opts.parent ?? null,

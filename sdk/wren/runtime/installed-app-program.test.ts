@@ -6,7 +6,8 @@ import { createNativeVfs } from "../../system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../system/files/internal/files-binding.ts";
 import { setCode } from "./form-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
-import { installedAppProgram } from "./made-app.ts";
+import type { FileProgram } from "../../system/scripting/internal/script-run.ts";
+import { installedAppProgram, type AdmitProgram } from "./made-app.ts";
 import { setImportRoots } from "../module-names.ts";
 import { addModule, blankProject, serializeProject, setModuleCode } from "./project-model.ts";
 
@@ -45,7 +46,34 @@ test("an installed app runs its saved relative libraries after the Home library 
     });
     await vfs.remove(libraryPath);
 
-    const program = await installedAppProgram("/Apps/Program.wap", "Program", "/Apps")();
+    const asked: FileProgram[] = [];
+    const load = (admit?: AdmitProgram) =>
+      installedAppProgram(
+        "/Apps/Program.wap",
+        "Program",
+        "/Apps",
+        undefined,
+        undefined,
+        false,
+        admit,
+      )();
+    const program = await load((it) => {
+      asked.push(it);
+      return Promise.resolve();
+    });
+    // Asked about all it runs, before it has it.
+    expect(asked).toEqual([
+      {
+        kind: "app",
+        name: "Program",
+        path: "/Apps/Program.wap",
+        text: serializeProject(project),
+        libraries: { [libraryPath]: originalLibrary },
+      },
+    ]);
+    const refused = new Error("no");
+    expect(await load(() => Promise.reject(refused)).catch((e: unknown) => e)).toBe(refused);
+    expect(await load().catch(String)).toContain("nothing here can ask");
     expect(program.file).toBe(sourcePath);
     expect(program.libraries).toEqual({ [libraryPath]: originalLibrary });
   } finally {
@@ -119,6 +147,7 @@ test("a shipped project is trusted only when every library it runs ships too", a
       type: "wrench",
       body: serializeProject(library),
     });
+    const asked: string[] = [];
     const load = (name: string, shipped: boolean) =>
       installedAppProgram(
         `/Apps/Accessories/${name}.wap`,
@@ -127,11 +156,17 @@ test("a shipped project is trusted only when every library it runs ships too", a
         undefined,
         undefined,
         shipped,
+        (it) => {
+          asked.push(it.name);
+          return Promise.resolve();
+        },
       )();
     expect((await load("Plain", true)).shipped).toBe(true);
+    expect(asked).toEqual([]);
     // The user's library is the user's code: the program is not trusted.
     expect((await load("Importing", true)).shipped).toBeUndefined();
     expect((await load("Plain", false)).shipped).toBeUndefined();
+    expect(asked).toEqual(["Importing", "Plain"]);
   } finally {
     unbind();
     await vfs.dispose();

@@ -1,5 +1,5 @@
 import { required } from "../../../std/testing/required.ts";
-import { loadTcpipTestModule, type TcpipTestModule } from "./tcpip-test.ts";
+import { loadTcpipTestModule, type NetworkStack, type TcpipTestModule } from "./tcpip-test.ts";
 // Tests for the vnet host-services seam (sdk/system/vnet/internal/services.js) — the registry
 // mechanics against a fake stack, plus a REAL end-to-end pass over the
 // vendored tcpip.js lwIP stack: the /Ctl protocol (sdk/lib/emulator/internal/guest-ctl/tcp.js) and
@@ -11,12 +11,18 @@ import {
   registerUdpService,
   setServiceHandler,
   attachAll,
+  openWayIn,
   detachAll,
   listServices,
   connSurface,
   unregisterService,
+  trackOpener,
+  noteUdpOpener,
+  type TcpConn,
 } from "./services.ts";
-import { ownSide } from "./own-side.ts";
+import { heldAddress } from "./own-side.ts";
+import { parseIp } from "./wan/codecs.ts";
+import type { Opener, ServiceName } from "./reach.ts";
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { CTL_PORT } from "./guest-ctl/protocol.ts";
@@ -54,12 +60,15 @@ async function readUntil(
   return buf;
 }
 
-/** This computer without a key, on the default LAN. */
-const own = ownSide({
-  pubkey: () => null,
-  gatewayCidr: "10.0.2.1/24",
-  gatewayCidr6: "fdcb:0:0:2::1/64",
-});
+/** Only loopback is up on these stacks. */
+const held = heldAddress(() => []);
+
+/** A connection of this computer's own, opened for `opener`. */
+function connectAs(stack: NetworkStack, opener: Opener, port: number, host = "127.0.0.1") {
+  const connecting = stack.tcp.connect({ host, port });
+  trackOpener(stack, opener, connecting);
+  return connecting;
+}
 
 describe("vnet services registry", () => {
   test("duplicate port registration throws; unregister frees it", () => {
@@ -77,15 +86,16 @@ describe("vnet services registry", () => {
     const seen = [];
     const svc = registerService({
       port: 7801,
+      service: "program",
       label: "echo",
       onConnection(conn) {
         seen.push(conn);
       },
     });
-    await attachAll(stack, own);
+    await attachAll(stack, held);
     expect(listServices().find((s) => s.port === 7801)?.listening).toBe(true);
 
-    const c = await stack.tcp.connect({ host: "127.0.0.1", port: 7801 });
+    const c = await connectAs(stack, "program", 7801);
     // Give the accept loop a tick to dispatch.
     await new Promise((r) => setTimeout(r, 50));
     expect(seen.length).toBe(1);
@@ -99,22 +109,64 @@ describe("vnet services registry", () => {
       .catch(() => {});
   });
 
+  test("a port that is given up and taken again is served by the new one", async () => {
+    const stack = await createStack();
+    const served: string[] = [];
+    const listen = (label: string) =>
+      registerService({
+        port: 7803,
+        service: "program",
+        label,
+        onConnection: () => served.push(label),
+      });
+    const connect = async () => {
+      const conn = await connectAs(stack, "program", 7803);
+      await new Promise((r) => setTimeout(r, 50));
+      return conn;
+    };
+    const first = listen("first");
+    await attachAll(stack, held);
+    await connect();
+    first.unregister();
+    // Nobody listens: the connection ends, and is nobody's later.
+    const ended = await (await connect()).readable.getReader().read();
+    expect(ended.done).toBe(true);
+    const second = listen("second");
+    await connect();
+    await connect();
+    expect(served).toEqual(["first", "second", "second"]);
+    // An old registration does not take the port from the new one.
+    first.unregister();
+    await connect();
+    expect(served).toHaveLength(4);
+    expect(listServices().find((s) => s.port === 7803)?.listening).toBe(true);
+    // Nor does a stack that takes over leave it with the one before.
+    const next = await createStack();
+    await attachAll(next, held);
+    await connectAs(next, "program", 7803);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(served).toHaveLength(5);
+    second.unregister();
+    detachAll();
+  });
+
   test("setServiceHandler rebinds without a second listen", async () => {
     const stack = await createStack();
     const first = [];
     const second = [];
     const svc = registerService({
       port: 7802,
+      service: "program",
       label: "a",
       onConnection(conn) {
         first.push(conn);
       },
     });
-    await attachAll(stack, own);
+    await attachAll(stack, held);
     setServiceHandler(7802, (conn) => second.push(conn), "b");
     expect(listServices().find((s) => s.port === 7802)?.label).toBe("b");
 
-    const c = await stack.tcp.connect({ host: "127.0.0.1", port: 7802 });
+    const c = await connectAs(stack, "program", 7802);
     await new Promise((r) => setTimeout(r, 50));
     expect(first.length).toBe(0);
     expect(second.length).toBe(1);
@@ -137,6 +189,7 @@ describe("vnet services registry", () => {
     }[] = [];
     const svc = registerUdpService({
       port: 7803,
+      service: "program",
       label: "UDP echo",
       async onDatagram(datagram) {
         seen.push({
@@ -148,11 +201,12 @@ describe("vnet services registry", () => {
         await datagram.reply(datagram.data);
       },
     });
-    await attachAll(stack, own);
+    await attachAll(stack, held);
     const status = listServices().find((s) => s.protocol === "udp" && s.port === 7803);
     expect(status).toMatchObject({ label: "UDP echo", listening: true });
 
     const client = await stack.udp.open();
+    noteUdpOpener(client.local.port, "program");
     await client.writable.getWriter().write({
       host: "::1",
       port: 7803,
@@ -181,6 +235,310 @@ describe("vnet services registry", () => {
   });
 });
 
+describe("who opened a connection", () => {
+  /** A listener for guests that counts whom it served. */
+  async function guestsOnly(port: number) {
+    const stack = await createStack();
+    let served = 0;
+    const svc = registerService({
+      port,
+      service: "ctl",
+      label: "guests only",
+      onConnection() {
+        served++;
+      },
+    });
+    await attachAll(stack, held);
+    return {
+      stack,
+      served: () => served,
+      async close() {
+        detachAll();
+        svc.unregister();
+        await stack.dispose();
+      },
+    };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  test("the listener refuses what it cannot tell, whatever went before", async () => {
+    const at = await guestsOnly(7810);
+    // Nobody noted this one.
+    await at.stack.tcp.connect({ host: "127.0.0.1", port: 7810 });
+    await settle();
+    expect(at.served()).toBe(0);
+    await connectAs(at.stack, "guest", 7810);
+    await settle();
+    expect(at.served()).toBe(1);
+    // The note was for that connection only.
+    await at.stack.tcp.connect({ host: "127.0.0.1", port: 7810 });
+    await connectAs(at.stack, "program", 7810);
+    await settle();
+    expect(at.served()).toBe(1);
+    await at.close();
+  });
+
+  test("a connection accepted before it is noted waits for the note", async () => {
+    const at = await guestsOnly(7811);
+    const late = (opener: Opener) => {
+      const connecting = at.stack.tcp.connect({ host: "127.0.0.1", port: 7811 });
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      trackOpener(
+        at.stack,
+        opener,
+        held.then(() => connecting),
+      );
+      return answer;
+    };
+    const guest = late("guest");
+    const program = late("program");
+    await settle();
+    expect(at.served()).toBe(0);
+    program();
+    await settle();
+    expect(at.served()).toBe(0);
+    guest();
+    await settle();
+    expect(at.served()).toBe(1);
+    await at.close();
+  });
+
+  test("a listener without a service answers nobody", async () => {
+    const stack = await createStack();
+    let served = 0;
+    const svc = registerService({
+      port: 7812,
+      label: "unnamed",
+      onConnection() {
+        served++;
+      },
+    });
+    await attachAll(stack, held);
+    for (const opener of ["guest", "terminal", "desktop", "shipped", "program"] as const)
+      await connectAs(stack, opener, 7812);
+    await settle();
+    expect(served).toBe(0);
+    detachAll();
+    svc.unregister();
+    await stack.dispose();
+  });
+});
+
+/** A stack that accepts the connections it is told to. */
+function scriptedStack() {
+  const accepted = new TransformStream<TcpConn & { close(): Promise<void> }>();
+  const writer = accepted.writable.getWriter();
+  const unused = () => Promise.reject(new Error("no datagrams here"));
+  return {
+    stack: {
+      tcp: {
+        listen: () =>
+          Promise.resolve({
+            async *[Symbol.asyncIterator]() {
+              const reader = accepted.readable.getReader();
+              for (;;) {
+                const next = await reader.read();
+                if (next.done) return;
+                yield next.value;
+              }
+            },
+          }),
+      },
+      udp: { open: unused },
+    },
+    /** A connection from `from` to `to`, on ports that name it. */
+    accept: async (from: string, fromPort: number, to: string, toPort: number) => {
+      let closed = false;
+      await writer.write({
+        readable: new ReadableStream(),
+        writable: new WritableStream(),
+        remote: { address: from, port: fromPort },
+        local: { address: to, port: toPort },
+        close: () => {
+          closed = true;
+          return Promise.resolve();
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return closed;
+    },
+  };
+}
+
+/** A TCP packet in its Ethernet frame. */
+function tcpFrame(from: string, fromPort: number, to: string, toPort: number, flags = 0x02) {
+  const [src, dst] = [parseIp(from), parseIp(to)];
+  const v4 = src.length === 4;
+  const header = v4 ? 20 : 40;
+  const frame = new Uint8Array(14 + header + 20);
+  const view = new DataView(frame.buffer);
+  view.setUint16(12, v4 ? 0x0800 : 0x86dd);
+  frame[14] = v4 ? 0x45 : 0x60;
+  frame[14 + (v4 ? 9 : 6)] = 6;
+  frame.set(src, 14 + (v4 ? 12 : 8));
+  frame.set(dst, 14 + (v4 ? 16 : 24));
+  view.setUint16(14 + header, fromPort);
+  view.setUint16(14 + header + 2, toPort);
+  frame[14 + header + 13] = flags;
+  return frame;
+}
+
+describe("the way a connection came in", () => {
+  const GATEWAY = "10.0.2.1";
+  const GATEWAY_LINK = "fe80::5054:ff:fecb:1";
+  const PORT = 7820;
+
+  async function listening(service: ServiceName = "ctl") {
+    const { stack, accept } = scriptedStack();
+    const served: Opener[] = [];
+    const svc = registerService({
+      port: PORT,
+      label: service,
+      service,
+      onConnection: (_conn, opener) => served.push(opener),
+    });
+    await attachAll(
+      stack,
+      heldAddress(() => [`${GATEWAY}/24`, GATEWAY_LINK]),
+    );
+    const card = openWayIn("guest");
+    return {
+      served,
+      card,
+      accept: (from: string, fromPort: number, to: string) => accept(from, fromPort, to, PORT),
+      close() {
+        card.close();
+        detachAll();
+        svc.unregister();
+      },
+    };
+  }
+
+  test("a guest is whoever a machine's network card brought in, whatever its address", async () => {
+    const at = await listening();
+    let port = 40000;
+    for (const [from, to] of [
+      ["10.0.2.15", GATEWAY],
+      ["192.168.7.7", GATEWAY],
+      ["fdcb:0:0:2::50", "fdcb:0:0:2::1"],
+      ["fe80::5054:ff:fecb:7701", GATEWAY_LINK],
+    ] as const) {
+      port++;
+      // The address alone is not enough.
+      expect(await at.accept(from, port, to)).toBe(true);
+      // An answer to somebody is not a connection asked for.
+      at.card.frame(tcpFrame(from, port, to, PORT, 0x12));
+      at.card.frame(tcpFrame(from, port, to, PORT, 0x10));
+      // Nor is one asked for from or at another port, or of another address.
+      at.card.frame(tcpFrame(from, port - 1, to, PORT));
+      at.card.frame(tcpFrame(from, port, to, PORT + 1));
+      at.card.frame(tcpFrame(to, port, from, PORT));
+      expect(await at.accept(from, port, to)).toBe(true);
+      expect(at.served).toEqual([]);
+      at.card.frame(tcpFrame(from, port, to, PORT));
+      expect(await at.accept(from, port, to)).toBe(false);
+      expect(at.served.splice(0)).toEqual(["guest"]);
+    }
+    // The stack may name the interface a link-local address belongs to.
+    at.card.frame(tcpFrame("fe80::9", 41000, GATEWAY_LINK, PORT));
+    expect(await at.accept("fe80::9%2", 41000, `${GATEWAY_LINK}%2`)).toBe(false);
+    at.close();
+  });
+
+  test("this computer's own addresses are nobody's to send from", async () => {
+    const at = await listening();
+    let port = 42000;
+    for (const own of [GATEWAY, "127.0.0.1", "::1", GATEWAY_LINK])
+      for (const to of [own, GATEWAY]) {
+        port++;
+        at.card.frame(
+          own.includes(":") === to.includes(":")
+            ? tcpFrame(own, port, to, PORT)
+            : tcpFrame(own, port, own, PORT),
+        );
+        expect([own, to, await at.accept(own, port, to)]).toEqual([own, to, true]);
+      }
+    expect(at.served).toEqual([]);
+    at.close();
+  });
+
+  test("a connection both of whose ends are this computer is known by its note", async () => {
+    const { stack, accept } = scriptedStack();
+    const served: Opener[] = [];
+    const svc = registerService({
+      port: PORT,
+      label: "shell",
+      service: "shell",
+      onConnection: (_conn, opener) => served.push(opener),
+    });
+    await attachAll(
+      stack,
+      // Even where the list of addresses knows nothing.
+      () => false,
+    );
+    const open = (address: string, port: number, opener: Opener) => {
+      trackOpener(
+        stack,
+        opener,
+        Promise.resolve({
+          readable: new ReadableStream<Uint8Array>(),
+          writable: new WritableStream<Uint8Array>(),
+          local: { address, port },
+          remote: { address, port: PORT },
+        }),
+      );
+    };
+    let port = 43000;
+    for (const address of [GATEWAY, "::1", GATEWAY_LINK, "fdcb:a000::5"]) {
+      port += 3;
+      open(address, port, "program");
+      expect([address, await accept(address, port, address, PORT)]).toEqual([address, true]);
+      open(address, port + 1, "terminal");
+      expect([address, await accept(address, port + 1, address, PORT)]).toEqual([address, false]);
+      expect([address, await accept(address, port + 2, address, PORT)]).toEqual([address, true]);
+    }
+    expect(served).toEqual(["terminal", "terminal", "terminal", "terminal"]);
+    detachAll();
+    svc.unregister();
+  });
+
+  test("a machine that has gone away is nobody", async () => {
+    const at = await listening();
+    at.card.frame(tcpFrame("10.0.2.15", 44000, GATEWAY, PORT));
+    at.card.close();
+    expect(await at.accept("10.0.2.15", 44000, GATEWAY)).toBe(true);
+    // Another machine with the same address starts afresh.
+    const next = openWayIn("guest");
+    expect(await at.accept("10.0.2.15", 44000, GATEWAY)).toBe(true);
+    next.frame(tcpFrame("10.0.2.15", 44000, GATEWAY, PORT));
+    expect(await at.accept("10.0.2.15", 44000, GATEWAY)).toBe(false);
+    next.close();
+    at.close();
+  });
+
+  test("a neighbor is whoever came in from YoreNet", async () => {
+    const at = await listening("http");
+    const yoreNet = openWayIn("neighbor");
+    const arrive = (from: string, port: number) => {
+      yoreNet.packet(tcpFrame(from, port, "fdcb:a000::1", PORT).subarray(14));
+      return at.accept(from, port, "fdcb:a000::1");
+    };
+    expect(await arrive("fdcb:a000::9", 45000)).toBe(false);
+    // With a guest's address it is a neighbor all the same.
+    expect(await arrive("fdcb:0:0:2::50", 45001)).toBe(false);
+    expect(at.served).toEqual(["neighbor", "neighbor"]);
+    // Of two ways in for one flow, the last counts, whichever was opened first.
+    at.card.frame(tcpFrame("fdcb:a000::9", 45002, "fdcb:a000::1", PORT));
+    expect(await arrive("fdcb:a000::9", 45002)).toBe(false);
+    expect(at.served).toEqual(["neighbor", "neighbor", "neighbor"]);
+    yoreNet.close();
+    at.close();
+  });
+});
+
 describe("guest services over the real stack (loopback)", () => {
   // vnet.enable() in sibling files (recycle-delivery, pool-exhaustion) can
   // leave ensureGuestServices' :564/:1024/:80 registrations in this process;
@@ -206,9 +564,9 @@ describe("guest services over the real stack (loopback)", () => {
       notify: () => {},
     });
     expect(svc.port).toBe(CTL_PORT);
-    await attachAll(stack, own);
+    await attachAll(stack, held);
 
-    const c = await stack.tcp.connect({ host: "127.0.0.1", port: CTL_PORT });
+    const c = await connectAs(stack, "guest", CTL_PORT);
     const w = c.writable.getWriter();
     const r = c.readable.getReader();
 
@@ -248,9 +606,9 @@ describe("guest services over the real stack (loopback)", () => {
     const server = createNinePServer({ vfs, msize: 65536 });
     const svc = serveNinePTcp(server);
     expect(svc.port).toBe(NINEP_TCP_PORT);
-    await attachAll(stack, own);
+    await attachAll(stack, held);
 
-    const c = await stack.tcp.connect({ host: "127.0.0.1", port: NINEP_TCP_PORT });
+    const c = await connectAs(stack, "guest", NINEP_TCP_PORT);
     const w = c.writable.getWriter();
     const r = c.readable.getReader();
 

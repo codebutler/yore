@@ -13,12 +13,15 @@ export const SessionStatus = defineValue("SessionStatus", {
   fields: {
     state: t.string,
     hostName: t.string,
+    hostProblem: t.string,
     memberCount: t.num,
     source: t.typeParam("T", t.optional(t.handle(classRef("Session")))),
   },
   fieldDocs: {
     state: '"connecting", "connected", "disconnected" or "left".',
     hostName: 'The host\'s screen name, once they have proved who they are ("" before).',
+    hostProblem:
+      'Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong).',
     memberCount: "How many people are in it, the user included.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },

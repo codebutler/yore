@@ -64,7 +64,7 @@ interface WorkerScope {
 const scope = globalThis as unknown as WorkerScope;
 let runtime: Wasm4Runtime | null = null;
 let apu: Wasm4Apu | null = null;
-let savedState: Wasm4SavedState | null = null;
+let savedState: { state: Wasm4SavedState; visiting: boolean } | null = null;
 let restarting: Promise<void> | null = null;
 let stopped = false;
 let pending = false;
@@ -134,7 +134,7 @@ scope.onmessage = (event) => {
   }
   if (message.type === "save-state") {
     try {
-      savedState = runtime?.saveState() ?? null;
+      savedState = runtime ? { state: runtime.saveState(), visiting: runtime.visiting } : null;
       scope.postMessage({ type: "notice", message: "State saved" });
     } catch (error) {
       fail(error);
@@ -147,7 +147,7 @@ scope.onmessage = (event) => {
         scope.postMessage({ type: "notice", message: "Save a state first" });
         return;
       }
-      runtime?.restoreState(savedState);
+      runtime?.restoreState(savedState.state, savedState.visiting);
       apu = new Wasm4Apu();
       scope.postMessage({ type: "notice", message: "State loaded" });
     } catch (error) {
@@ -158,7 +158,7 @@ scope.onmessage = (event) => {
   if (message.type === "export-disk") {
     try {
       if (!runtime) throw new Error("No cartridge is running");
-      scope.postMessage({ type: "disk-result", id: message.id, bytes: runtime.disk() });
+      scope.postMessage({ type: "disk-result", id: message.id, bytes: runtime.ownDisk() });
     } catch (error) {
       scope.postMessage({ type: "disk-result", id: message.id, error: String(error) });
     }
@@ -169,6 +169,14 @@ scope.onmessage = (event) => {
       if (!runtime) throw new Error("No cartridge is running");
       if (restarting) throw new Error("Cartridge is restarting");
       runtime.replaceDisk(message.bytes);
+      if (runtime.visiting) {
+        scope.postMessage({ type: "disk-result", id: message.id });
+        scope.postMessage({
+          type: "notice",
+          message: "Disk saved; it is there when you restart",
+        });
+        return;
+      }
       if (timer) clearTimeout(timer);
       timer = null;
       restarting = runtime.restart();
@@ -208,7 +216,8 @@ scope.onmessage = (event) => {
   if (message.type === "import-state") {
     try {
       if (!runtime) throw new Error("No cartridge is running");
-      runtime.restoreState(message.state);
+      // Another player's, to play on together.
+      runtime.restoreState(message.state, true);
       apu = new Wasm4Apu();
       scope.postMessage({ type: "state-result", id: message.id });
     } catch (error) {

@@ -35,6 +35,8 @@ test("statusLabel", () => {
   expect(statusLabel("transferring")).toBe("Transferring");
   expect(statusLabel("failed", 0, "EHASH")).toBe("Failed (EHASH)");
   expect(statusLabel("complete")).toBe("Complete");
+  expect(statusLabel("complete", 0, "", "size")).toBe("Size checked");
+  expect(statusLabel("complete", 0, "", null)).toBe("Not checked");
 });
 
 test("wire link round-trip", () => {

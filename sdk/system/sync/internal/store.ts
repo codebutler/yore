@@ -37,6 +37,16 @@ export interface ShareRecord {
   localSeq: number;
   /** Last known synced entry per relative path. */
   synced: Record<string, SyncEntry>;
+  /** The folder's id when it was last in step. */
+  rootId?: string;
+  /** Files that were not there at the last look, and when that was: deleted
+   *  only once a second look says the same. */
+  missing?: Record<string, number>;
+  /** The text of the folder's `.syncignore` as it was last read. */
+  ignoreList?: string;
+  /** Lists that were in force here before one from elsewhere that ignores
+   *  less: what they ignore stays here until the user agrees. */
+  heldLists?: string[];
   /** Last acknowledged vector clock per known peer pubkey (for tombstone GC). */
   peerClocks?: Record<string, VectorClock>;
   lastSyncAt: number | null;
@@ -217,11 +227,13 @@ export function inviteUrlFor(rec: ShareRecord, opts: { role?: ShareRole } = {}):
   if (requestedRole === "read-only") {
     return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
       role: "read-only",
+      name: rec.name,
       ...(rec.writePubkey ? { writePubkey: rec.writePubkey } : {}),
     });
   }
   return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
     role: "read-write",
+    name: rec.name,
     ...(rec.writeKey ? { writeKey: rec.writeKey } : {}),
   });
 }

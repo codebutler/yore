@@ -34,7 +34,9 @@ import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 
 import { YoreError } from "../../../std/errors.ts";
 import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import { type FileEntry } from "./entries.ts";
+import { mimeForName } from "./mime.ts";
 import {
   createWriter,
   type LiveWriterRegistry,
@@ -675,6 +677,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = writableBackend("openWrite", path); // EROFS check up front
     // Such a file is made once and whole: it is sent when it is closed.
     const once = backend.fs.writesOnce?.(subPathFor(backend, path)) ?? false;
+    const { keepsParts } = backend.fs;
     const mime = opts.mime;
     const through = await openThrough(backend, path, opts, once);
     if (through) return through;
@@ -706,7 +709,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
             origName: basename(path),
             versioning: meta.versioning,
           };
-          await write(path, rec);
+          const entry = await write(path, rec);
+          return keepsParts ? recordParts(entry) : undefined;
         },
         ...(backend.fs === userFs ? { room: roomFor } : {}),
       },
@@ -1409,7 +1413,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
         scheduleRevoke(id);
         return completed.lease.url;
       }
-      return cacheReadUrl(id, blob);
+      return cacheReadUrl(id, path, blob);
     }
     // Inline data URLs (Paint) are themselves a valid src — return as-is.
     if (typeof rec.body === "string" && rec.body.startsWith("data:")) return rec.body;
@@ -1425,14 +1429,19 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       : rec.blob instanceof Blob
         ? rec.blob
         : bodyToBlob(rec);
-    return cacheReadUrl(id, blob);
+    return cacheReadUrl(id, path, blob);
   }
 
-  function cacheReadUrl(id: string, blob: Blob): string {
-    const lease = fileContent().createReadUrl(blob);
-    liveUrls.set(id, { lease, timer: null });
+  async function cacheReadUrl(id: string, path: string, read: Blob): Promise<string> {
+    // A file kept without a type is what its name says.
+    const blob = read.type ? read : read.slice(0, read.size, mimeForName(basename(path)));
+    const made = createReadUrl(blob, (content) => fileContent().createReadUrl(content));
+    // A page's is made while the file may be written, and holds nothing to
+    // release: it is this read's only.
+    if (made instanceof Promise) return (await made).url;
+    liveUrls.set(id, { lease: made, timer: null });
     scheduleRevoke(id);
-    return lease.url;
+    return made.url;
   }
 
   async function remove(path: string) {

@@ -234,6 +234,9 @@ export interface AppManifest {
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
   contextItems?: () => readonly AppContextItem[];
+  /** A saver made from a user's file: whether it may start, asking the user
+   *  when `ask`. Absent: there is nothing to ask. */
+  mayStart?: (ask: boolean) => Promise<boolean>;
   scriptClass?: string;
   /** The app's own Wren module, named after its id (`import "buzz" for
    *  Chat`): the source of what the app's script VMs import. Editors read
@@ -242,6 +245,9 @@ export interface AppManifest {
   proxy?: ProxyManifest;
   /** Visible path for an installed editable app file. */
   installedPath?: string;
+  /** Shipped with the desktop: set from the file the row came from
+   *  (`FileEntry.shipped`), never by what a file says of itself. */
+  shipped?: boolean;
   _dynamic?: boolean;
 }
 

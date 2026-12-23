@@ -881,8 +881,10 @@ windows:
         openUrl(url as String) {
           var news = _news
           if (news == null) return
-          var target = news.openLink(url)
           this.show()
+          var who = news.linkFollows(url)
+          if (who != null && !Dialog.confirm("Follow this feed?\n\n%(who)\n\nIts posts are kept here, and it is caught up over YoreNet.", {"title": "Follow This Feed?", "okLabel": "Follow", "defaultButton": "cancel"})) return
+          var target = news.openLink(url)
           if (target.post != null) {
             feed.set("all")
             open_(target.post)
@@ -1381,5 +1383,18 @@ tests:
           form["split"].phonePane = "first"
           form.app.openUrl(first)
           Expect.value(form["split"].phonePane).toEqual("second")
+        }
+        it.should("ask before it follows the feed a link names") {
+          var grace = FakeNet.news.peer("Grace")
+          var form = TestRun.open("BeaconWindow")
+          Fake.dialogs.answer("Follow this feed?", false)
+          form.app.openUrl("beacon:follow?k=" + grace.pubkey)
+          Expect.value(form["feedList"].value).toEqual("all")
+          Fake.dialogs.answer("Follow this feed?", true)
+          form.app.openUrl("beacon:follow?k=" + grace.pubkey)
+          Expect.value(form["feedList"].value).toEqual(grace.pubkey)
+          // Followed already: nothing to ask.
+          form.app.openUrl("beacon:follow?k=" + grace.pubkey)
+          Expect.value(form["feedList"].value).toEqual(grace.pubkey)
         }
       }

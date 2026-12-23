@@ -37,6 +37,8 @@ const PUBKEY_RE = /^[0-9a-f]{64}$/;
 interface ServerRow {
   hostname: string;
   pubkey: string;
+  /** What is said of a computer that has not proven its key. */
+  unproven?: string;
 }
 
 /**
@@ -73,7 +75,8 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   let refresh = () => {};
   let rosterTopic = "";
   try {
-    const { listRemoteShells } = await import("../../sdk/system/shell-server/p2p-client.ts");
+    const { listRemoteShells, listUnprovenShells } =
+      await import("../../sdk/system/shell-server/p2p-client.ts");
     const { ensureOnline } = await import("../../sdk/system/yorenet.ts");
     const {
       start: startLobby,
@@ -82,9 +85,10 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     } = await import("../../sdk/system/shell-server/lobby.ts");
     rosterTopic = TOPIC_ROSTER_CHANGED;
     refresh = () => {
-      servers.set(
-        listRemoteShells().map((r: ServerRow) => ({ hostname: r.hostname, pubkey: r.pubkey })),
-      );
+      servers.set([
+        ...listRemoteShells().map(({ hostname, pubkey }) => ({ hostname, pubkey })),
+        ...listUnprovenShells(),
+      ]);
     };
     await ensureOnline().catch(() => {});
     if (!isStarted()) await startLobby().catch(() => {});
@@ -97,6 +101,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     servers.get().map((s) => ({
       id: s.pubkey,
       label: `${s.hostname} — ${s.pubkey.slice(0, 12)}…`,
+      ...(s.unproven ? { detail: s.unproven, muted: true } : {}),
     })),
   );
 

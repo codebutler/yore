@@ -1,5 +1,7 @@
 // The visual editor's small, round-trippable vocabulary for Record rules.
 // Rules outside this vocabulary remain intact as custom rules.
+import { wrenString } from "../../sdk/std/wren-literal.ts";
+
 export type RecordCheck = "not-empty" | "empty" | "contains" | "equals" | "not-equals";
 export interface RecordCondition {
   field: string;
@@ -15,7 +17,8 @@ export interface RecordConditionGroup {
 function literal(text: string): string | null {
   if (/^"(?:[^"\\]|\\.)*"$/.test(text)) {
     try {
-      return JSON.parse(text) as string;
+      // Wren's escapes are JSON's, and `\%` (wrenString).
+      return JSON.parse(text.replace(/\\./g, (pair) => (pair === "\\%" ? "%" : pair))) as string;
     } catch {
       return null;
     }
@@ -76,7 +79,7 @@ export function formatRecordCondition(
         return `${field}${condition.trim === false ? "" : ".trim()"} == ""`;
       const value =
         fieldTypes.get(condition.field) === "String" || condition.check === "contains"
-          ? JSON.stringify(condition.value)
+          ? wrenString(condition.value)
           : condition.value;
       if (condition.check === "contains") return `${field}.contains(${value})`;
       return `${field} ${condition.check === "equals" ? "==" : "!="} ${value}`;

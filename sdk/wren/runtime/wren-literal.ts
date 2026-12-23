@@ -2,24 +2,9 @@
 // emitted controls and the event arguments the host sends all spell their
 // values with these.
 
-/** A string as a Wren string literal (`%` escaped, so it never
- *  interpolates). */
-export function wrenString(text: string): string {
-  let out = '"';
-  for (const ch of text) {
-    // Only ASCII controls need a numeric escape; all other code points pass through.
-    const code = ch.charCodeAt(0);
-    if (ch === "\\") out += "\\\\";
-    else if (ch === '"') out += '\\"';
-    else if (ch === "%") out += "\\%";
-    else if (ch === "\n") out += "\\n";
-    else if (ch === "\r") out += "\\r";
-    else if (ch === "\t") out += "\\t";
-    else if (code < 0x20) out += `\\x${code.toString(16).padStart(2, "0")}`;
-    else out += ch;
-  }
-  return out + '"';
-}
+import { wrenString } from "../../std/wren-literal.ts";
+
+export { wrenString };
 
 /** A JSON-ish value as Wren source: event arguments. Lists and plain
  *  objects become Wren lists and maps; a number that is not finite, and

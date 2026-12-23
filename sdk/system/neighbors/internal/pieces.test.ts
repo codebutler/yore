@@ -61,7 +61,9 @@ const leaving = new Set<(peer: string) => void>();
 await mock.module("./lobby.ts", () => ({
   getActions: () => actions,
   getRoster: () => roster,
+  getUnproven: () => [],
   findPeerByPubkey: () => "p-bob",
+  findByPeerId: (peer: string) => roster.find((one) => one.peerId === peer) ?? null,
   provenKey: (peer: string) => (peer === "p-me" ? proven : null),
   onPeerLeave: (fn: (peer: string) => void) => {
     leaving.add(fn);

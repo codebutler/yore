@@ -6,32 +6,16 @@ import { folderPolicyForPath } from "../../files/policy.ts";
 import { sha256Blob } from "./hash.ts";
 import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { libraryRoot } from "./folders.ts";
-import { joinRoot, relFromRoot, sanitizeRelPath } from "./paths.ts";
-import {
-  compileSyncIgnore,
-  EMPTY_SYNC_IGNORE,
-  SYNC_IGNORE_FILE,
-  type SyncIgnoreMatcher,
-} from "./ignore.ts";
+import { isOwnName, relFromRoot, sanitizeRelPath } from "./paths.ts";
+import { EMPTY_SYNC_IGNORE, type SyncIgnoreMatcher } from "./ignore.ts";
 
 export interface LocalTreeScan {
   entries: Map<string, SyncEntry>;
   /** Paths (including directory prefixes) that were present but could not be scanned. */
   unavailable: Set<string>;
+  /** Files over `MAX_FILE_BYTES`. */
+  large: Set<string>;
   rootAvailable: boolean;
-}
-
-/** Load and compile `${localRoot}/.syncignore`, or an empty matcher when absent. */
-export async function loadSyncIgnore(localRoot: string): Promise<SyncIgnoreMatcher> {
-  try {
-    const ignorePath = joinRoot(localRoot, SYNC_IGNORE_FILE);
-    const st = await stat(ignorePath);
-    if (!st || st.type !== "file") return EMPTY_SYNC_IGNORE;
-    const blob = await readBlob(ignorePath);
-    return compileSyncIgnore(await blob.text());
-  } catch {
-    return EMPTY_SYNC_IGNORE;
-  }
 }
 
 export async function walkLocalTree(
@@ -43,6 +27,7 @@ export async function walkLocalTree(
 ): Promise<LocalTreeScan> {
   const out = new Map<string, SyncEntry>();
   const unavailable = new Set<string>();
+  const large = new Set<string>();
   async function walk(abs: string): Promise<void> {
     // Never walk the Library sync sidecars or sync-excluded subtrees.
     const library = libraryRoot();
@@ -60,7 +45,7 @@ export async function walkLocalTree(
     for (const e of entries) {
       const rel = relFromRoot(localRoot, e.path as string);
       if (rel == null || rel === "") continue;
-      if (!sanitizeRelPath(rel)) continue;
+      if (!sanitizeRelPath(rel) || isOwnName(rel)) continue;
       if (e.type === "folder") {
         if (ignore.isIgnored(rel, true)) continue;
         out.set(rel, {
@@ -79,7 +64,7 @@ export async function walkLocalTree(
       const listedSize = typeof e.size === "number" ? e.size : null;
       const listedMtime = typeof e.modifiedAt === "number" ? e.modifiedAt : null;
       if (listedSize !== null && listedSize > MAX_FILE_BYTES) {
-        unavailable.add(rel);
+        large.add(rel);
         continue;
       }
       const prev = propertyAt(prior, rel);
@@ -99,7 +84,7 @@ export async function walkLocalTree(
       try {
         const blob = await readBlob(e.path as string);
         if (blob.size > MAX_FILE_BYTES) {
-          unavailable.add(rel);
+          large.add(rel);
           continue;
         }
         const hash = await sha256Blob(blob);
@@ -121,32 +106,11 @@ export async function walkLocalTree(
   try {
     const root = await stat(localRoot);
     if (!root || root.type !== "folder") {
-      return { entries: out, unavailable, rootAvailable: false };
+      return { entries: out, unavailable, large, rootAvailable: false };
     }
   } catch {
-    return { entries: out, unavailable, rootAvailable: false };
+    return { entries: out, unavailable, large, rootAvailable: false };
   }
   await walk(localRoot);
-  return { entries: out, unavailable, rootAvailable: !unavailable.has("") };
-}
-
-export async function hashFileAt(
-  absPath: string,
-): Promise<{ hash: string; size: number; mtime: number } | null> {
-  try {
-    const s = await stat(absPath);
-    if (!s || s.type === "folder") {
-      return s?.type === "folder"
-        ? { hash: "", size: 0, mtime: Number(s.modifiedAt) || Date.now() }
-        : null;
-    }
-    const blob = await readBlob(absPath);
-    return {
-      hash: await sha256Blob(blob),
-      size: blob.size,
-      mtime: Number(s.modifiedAt) || Date.now(),
-    };
-  } catch {
-    return null;
-  }
+  return { entries: out, unavailable, large, rootAvailable: !unavailable.has("") };
 }

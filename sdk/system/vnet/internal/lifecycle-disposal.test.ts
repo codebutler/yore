@@ -59,7 +59,6 @@ mock.module(root + "sdk/system/neighbors/internal/overlay.ts", () => ({
 }));
 mock.module(root + "sdk/system/vnet/internal/services.ts", () => ({
   attachAll: async () => {}, listServices: () => [],
-  fromOwnSide: () => true,
   registerService: () => ({ unregister: () => {} }),
   detachAll: () => { calls.push("services"); if (failServices) throw new Error("services failed"); },
 }));

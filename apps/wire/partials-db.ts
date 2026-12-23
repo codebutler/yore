@@ -13,6 +13,8 @@ import type { FileEntry, FileRecord, FileWriter, OpenWriteOpts } from "../../sdk
 export interface WirePartialMeta {
   reqId: string;
   peerPubkey: string;
+  /** Whether the bytes are from a computer that had proven to be `peerPubkey`'s. */
+  proven: boolean;
   peerScreenName: string;
   sourcePath: string;
   name: string;
@@ -74,7 +76,10 @@ export function partialDirName(reqId: string): string {
   return encodeURIComponent(reqId).replace(/\./g, "%2E");
 }
 
-function isWirePartialMeta(value: unknown): value is WirePartialMeta {
+/** `proven` is missing from what an older Wire kept. */
+type StoredPartialMeta = Omit<WirePartialMeta, "proven"> & { proven?: unknown };
+
+function isWirePartialMeta(value: unknown): value is StoredPartialMeta {
   if (!value || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
   return (
@@ -141,6 +146,7 @@ async function readRecordFromDir(fs: PartialsVfs, dir: string): Promise<WirePart
   }
   return {
     ...parsed,
+    proven: parsed.proven === true,
     receivedBytes: blob.size,
     blob,
   };
@@ -232,6 +238,7 @@ export function createPartialsStore(fs: PartialsVfs = defaultVfs): WirePartialsS
     await writeMeta(fs, metaPath, {
       reqId: record.reqId,
       peerPubkey: record.peerPubkey,
+      proven: record.proven,
       peerScreenName: record.peerScreenName,
       sourcePath: record.sourcePath,
       name: record.name,

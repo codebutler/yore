@@ -10,14 +10,23 @@ export type {
   Snippet,
 } from "./scripting/internal/dictionary-model.ts";
 export {
+  EMULATED_DOING,
   PERMISSIONS_PREF_KEY,
   PROGRAM_ACTIONS,
+  SCRIPT_RUN_DOING,
   decisionSubject,
   loadPermissions,
   setPermission,
   type SavedPermission,
   type SavedDecisionSubject,
 } from "./scripting/internal/permissions.ts";
+export {
+  checkMayStart,
+  mayStart,
+  noteAppMade,
+  noteScriptEdited,
+  programDigest,
+} from "./scripting/internal/script-run.ts";
 export { tell as tellApp, type TellOptions } from "./scripting/apps.ts";
 export {
   verb,

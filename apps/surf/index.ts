@@ -14,6 +14,7 @@ import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { ensureNetworkForBrowse } from "../../sdk/system/web.ts";
+import { fileAddress } from "./address.ts";
 import { createSurfTabPosition } from "./tabs.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
@@ -103,7 +104,7 @@ export function create(context: AppFactoryContext) {
   }
 
   async function openFile(entry?: { path?: string; file?: string }): Promise<void> {
-    const url = entry?.path ? "file://" + entry.path : entry?.file;
+    const url = entry?.path ? fileAddress(entry.path) : entry?.file;
     if (!url) return;
     await openInFront(url);
   }

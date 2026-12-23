@@ -3,9 +3,12 @@
 
 import { stripHostPort } from "./directory-page.ts";
 
+/** Every file, each with an origin of its own when it is opened as a page. */
 export const LOCAL_FILE_LABEL = "local";
+/** The user's own site and nothing else: one origin for its pages. */
+export const OWN_SITE_LABEL = "site";
 
-/** Return the matched DNS zone when Host is `local.<zone>`, else null. */
+/** Return the matched DNS zone when Host is `local.<zone>` or `site.<zone>`, else null. */
 export function matchLocalFileHost(
   hostHeader: string | undefined,
   zones: readonly string[],
@@ -15,20 +18,29 @@ export function matchLocalFileHost(
   for (const zone of zones) {
     const z = (zone || "").trim().toLowerCase().replace(/\.$/, "");
     if (!z) continue;
-    if (host === `${LOCAL_FILE_LABEL}.${z}`) return z;
+    if (host === `${LOCAL_FILE_LABEL}.${z}` || host === `${OWN_SITE_LABEL}.${z}`) return z;
   }
   return null;
+}
+
+/** Whether a host of the gateway is the one for the user's own site. */
+export function isOwnSiteHost(host: string): boolean {
+  return host.toLowerCase().startsWith(`${OWN_SITE_LABEL}.`);
+}
+
+/** The gateway's other host: of the files for the site's, and the reverse. */
+export function otherLocalHost(host: string): string {
+  return `${isOwnSiteHost(host) ? LOCAL_FILE_LABEL : OWN_SITE_LABEL}${host.slice(host.indexOf("."))}`;
 }
 
 /**
  * Normalize the HTTP path to an absolute VFS path — collapses `//` and
  * resolves `..` segments (popping the preceding segment, clamped at root).
- * This does NOT scope the result to any subtree: the gateway intentionally
- * serves the whole VFS namespace by design (mirroring real file:// browsing),
- * and every path this can produce is already directly reachable by its own
- * plain request path with no `..` involved — resolving `..` grants no wider
- * access than the gateway already exposes. Access control (who may reach
- * this host at all) is `isSameLocalOrigin` below, not path shape.
+ * This does NOT scope the result to any subtree: `local.<zone>` intentionally
+ * serves the whole VFS namespace (mirroring real file:// browsing), and which
+ * paths `site.<zone>` has is decided on the result (local-gateway.ts). Access
+ * control (who may reach a host at all) is `answersLocalRequest` below, not
+ * path shape.
  */
 export function vfsPathFromRequestPath(path: string): string {
   let p = path || "/";
@@ -85,11 +97,15 @@ const YORE_FONT = /^\/\.yore\/fonts(\.css$|\/[^/]+$)/;
  * Whether this gateway answers a request, going by the page it says it is from:
  * one of the gateway's own, or none (an address the user typed).
  *
- * A local page outside the user's own site has an origin of its own, which the
+ * A page at `local.<zone>` has an origin of its own, which the
  * engine writes as `null`: what its scripts and forms send is refused like
  * another site's, the bundled fonts excepted. What it shows (pictures, styles,
  * scripts, links) is asked for with no Origin, and the engine lets no script of
  * the page read it.
+ *
+ * A link or a picture may lead from one of the gateway's two hosts to the other,
+ * so a GET may say it is from either; what a page's script reads, or a form
+ * sends, stays on the page's own host.
  *
  * A POST must say where it is from. Every POST of such a page has the Origin
  * `null`, whatever sends it; a browser too old to send an Origin says it with
@@ -100,7 +116,8 @@ export function answersLocalRequest(
   request: { method: string; path: string; origin?: string; referer?: string },
 ): boolean {
   const { method, origin } = request;
-  if (!isSameLocalOrigin(host, request.referer)) return false;
+  const fromOther = method !== "POST" && isSameLocalOrigin(otherLocalHost(host), request.referer);
+  if (!fromOther && !isSameLocalOrigin(host, request.referer)) return false;
   if (method === "POST" && !origin && !request.referer) return false;
   if (origin === "null" && method !== "POST" && YORE_FONT.test(request.path)) return true;
   return isSameLocalOrigin(host, origin);

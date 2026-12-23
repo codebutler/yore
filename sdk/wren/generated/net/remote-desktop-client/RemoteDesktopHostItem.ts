@@ -7,12 +7,13 @@ import { t } from "../../../bindings/types.ts";
 export const RemoteDesktopHostItem = defineValue("RemoteDesktopHostItem", {
   module: "net/remote-desktop-client",
   wire: "net/remote-desktop-client.RemoteDesktopHostItem",
-  description: "A verified host advertisement formatted for a picker list.",
+  description: "A host advertisement formatted for a picker list.",
   docs: "",
   fields: { key: t.string, name: t.string, detail: t.string },
   fieldDocs: {
-    key: "The verified public key used to connect to this desktop.",
+    key: "The public key used to connect to this desktop.",
     name: "The host's advertised display name.",
-    detail: "A short key hint shown alongside the display name.",
+    detail:
+      "A short key hint shown alongside the display name, or why this desktop cannot be used: it needs a newer Yore, or did not prove its key.",
   },
 });

@@ -11,6 +11,7 @@ import { createVM } from "../../../sdk/wren/index.ts";
 import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
+import { wrenString } from "../../../sdk/std/wren-literal.ts";
 import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/system/prefs/storage.ts";
@@ -86,16 +87,9 @@ function flashChannel(chan: string, requestAttentionForChannel: (chan: string) =
 }
 
 // Embed a JS value as a Wren string literal carrying its JSON encoding
-// (the same double-stringify + \%-escape the bus bridge uses — Wren
-// interpolates %(...) inside string literals, and alias args are
-// user-typed text).
+// (alias args are user-typed text).
 function wrenJsonLiteral(value: { chan: string; text?: string; args?: readonly string[] }) {
-  return wrenStr(JSON.stringify(value));
-}
-
-// Embed a JS string as a plain Wren string literal.
-function wrenStr(s: string) {
-  return JSON.stringify(s).replace(/%/g, "\\%");
+  return wrenString(JSON.stringify(value));
 }
 
 /**
@@ -103,11 +97,13 @@ function wrenStr(s: string) {
  * @param {string} source Wren source to run after the prelude
  * @param {(chan: string) => void} requestAttentionForChannel window-attention
  *   seam for Chat.flash, injected by the app-level index.ts
+ * @param {string} folder the folder its file is in
  */
 export async function loadScript(
   name: string,
   source: string,
   requestAttentionForChannel: (chan: string) => void,
+  folder = "",
 ) {
   const aliases = new Set<string>();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
@@ -332,7 +328,7 @@ export async function loadScript(
     stdlib: true,
     // The module reaches the host through the stdlib's bridge in "main".
     modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
-    program: { title: () => name },
+    program: { title: () => name, path: () => folder },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
@@ -369,7 +365,7 @@ export async function loadScript(
     },
     runAlias: (aliasName: string, chan: string, args: readonly string[]) =>
       vm.interpret(
-        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenStr(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenString(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
       ),
     dispose: async () => {
       for (const t of timers.values()) {

@@ -7,6 +7,7 @@
 // kept as bytes as a data URL, a note's words included.
 
 import { base64ToBytes } from "../../../std/internal/base64.ts";
+import { HOME } from "../../files/internal/vfs-folders.ts";
 
 type Fields = Record<string, unknown>;
 
@@ -66,7 +67,7 @@ export function sharedTarget(sent: Fields, shared: readonly string[]): string | 
   const { type, target } = sent as { type?: unknown; target?: unknown };
   if ((type !== "alias" && type !== "shortcut") || !isPath(target)) return null;
   if (isInside(target, shared)) return target;
-  const inHome = target.startsWith("/Home/") ? target.slice("/Home".length) : null;
+  const inHome = target.startsWith(HOME + "/") ? target.slice(HOME.length) : null;
   return inHome !== null && isInside(inHome, shared) ? inHome : null;
 }
 

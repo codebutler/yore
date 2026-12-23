@@ -43,6 +43,7 @@ await probe("fresh-service-no-wan", async () => {
   const banner = new TextEncoder().encode("probe-ok");
   const handle = sockets.registerService({
     port,
+    service: "program",
     label: "probe",
     onConnection(conn) {
       const w = conn.writable.getWriter();
@@ -55,7 +56,7 @@ await probe("fresh-service-no-wan", async () => {
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      sockets.hostConnect("10.0.2.1", port),
+      sockets.hostConnect("10.0.2.1", port, "program"),
       new Promise(
         /** @param {(value:never)=>void} _ */ (_, rej) =>
           setTimeout(() => {
@@ -94,7 +95,7 @@ await probe("ctl-1024-no-wan", async () => {
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      sockets.hostConnect("10.0.2.1", 1024),
+      sockets.hostConnect("10.0.2.1", 1024, "guest"),
       new Promise(
         /** @param {(value:never)=>void} _ */ (_, rej) =>
           setTimeout(() => {
@@ -138,7 +139,7 @@ await probe("telnet-with-serving", async () => {
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      sockets.hostConnect("10.0.2.1", 23),
+      sockets.hostConnect("10.0.2.1", 23, "terminal"),
       new Promise(
         /** @param {(value:never)=>void} _ */ (_, rej) =>
           setTimeout(() => {

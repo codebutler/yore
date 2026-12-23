@@ -12,7 +12,9 @@ import { promiseFrom } from "../../../std/promise.ts";
 //               change pushes for it; unmount tells the peer to stop
 //               (KIND_UNWATCH), and disconnect stops everything
 //   error       the connect failed: it did not answer in time, is not
-//               online, or refused (the reason is the host's message)
+//               online, or refused (the reason is the host's message); or
+//               the computer has not proven the key it announces, and then
+//               nothing is sent to it
 //
 // This desktop's own entry (self) is `permanent`: always connected, its
 // shared folders (read from the identity, no request) always mounted and not
@@ -45,7 +47,8 @@ import { mimeForName } from "../../files/internal/mime.ts";
 import * as client from "./client.ts";
 import { sentBody } from "./sent-content.ts";
 import { openParts } from "./remote-parts.ts";
-import { getRoster } from "./lobby.ts";
+import { getRoster, getUnproven, type UnprovenEntry } from "./lobby.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
 import {
   dataUrl,
@@ -330,6 +333,18 @@ function notify(pubkey?: string) {
   for (const fn of changeListeners) fn(pubkey);
 }
 
+/** A computer whose key is only its word: listed with the reason, never used. */
+function unprovenHost(peer: UnprovenEntry): NeighborHost {
+  const { label, reason } = UNPROVEN[peer.standing];
+  return {
+    id: peer.pubkey,
+    name: peer.hostname,
+    state: "error",
+    headline: `${peer.hostname}: ${label}`,
+    message: reason,
+  };
+}
+
 function isSelf(pubkey: string): boolean {
   return getSharingEnabledSync() && getIdentitySync()?.pubkey === pubkey;
 }
@@ -418,6 +433,9 @@ export const yoreNetSource: NeighborSource = {
       if (me && peer.pubkey === me.pubkey) continue;
       out.push(hostFor(peer.pubkey, name));
     }
+    for (const peer of getUnproven()) {
+      if (peer.pubkey !== me?.pubkey) out.push(unprovenHost(peer));
+    }
     return out;
   },
 
@@ -441,6 +459,8 @@ export const yoreNetSource: NeighborSource = {
   // shared folders. It also starts the peer's pushes for that list.
   async connect(pubkey: string) {
     if (isSelf(pubkey)) return { ok: true };
+    const unproven = getUnproven().find((peer) => peer.pubkey === pubkey);
+    if (unproven) return { error: UNPROVEN[unproven.standing].reason };
     let entries: unknown[];
     try {
       entries = await client.list(pubkey, "/");

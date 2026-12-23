@@ -16,6 +16,7 @@ import { propertyAt } from "../../std/record.ts";
 import { mapHostResult } from "../host-result.ts";
 import { YoreError } from "../../std/errors.ts";
 import { promiseFrom } from "../../std/promise.ts";
+import { wrenString } from "../../std/wren-literal.ts";
 import { typeMatches, validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, programSpec, type Program } from "../../system/program/internal/program.ts";
 import { desktopEnvironment } from "../../system/environment.ts";
@@ -280,11 +281,6 @@ export function subscribeHostEvent(
  *  against `String or Num` built 5,000 errors (about 28 ms an update). */
 function validates(ty: WrenType, value: unknown): boolean {
   return typeMatches(ty, value);
-}
-
-/** A string as a Wren string literal (Wren interpolates `%(`, so escape `%`). */
-export function wrenLiteral(text: string): string {
-  return JSON.stringify(text).replace(/%/g, "\\%");
 }
 
 const td = new TextDecoder();
@@ -636,7 +632,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const dispatch = ++nextDispatch;
     queuedRuns.add(run);
     return queue(
-      `Callbacks_.fireQueue_(${String(dispatch)}, ${String(id)}, ${wrenLiteral(json)}, ${String(run)})`,
+      `Callbacks_.fireQueue_(${String(dispatch)}, ${String(id)}, ${wrenString(json)}, ${String(run)})`,
       "fire",
       id,
       dispatch,

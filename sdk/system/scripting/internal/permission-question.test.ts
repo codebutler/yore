@@ -1,0 +1,127 @@
+// The permission question itself, in a mounted dialog: what a key pressed as it
+// appears does, and what each way out of it answers.
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
+import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
+import { Button, Text, type Widget, type Window } from "../../../gui/toolkit.ts";
+import { bindAppRuntime } from "../../apps.ts";
+import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { createDesktopWindowMounts } from "../../windows/internal/browser-window-mounts.ts";
+import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
+import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
+import { createMountedWindowHost } from "../../windows/internal/mounted-window-host.ts";
+import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
+import { bindWindowMounts } from "../../windows/mount.ts";
+import { confirmDialog } from "../../dialog.ts";
+import { askPermission, createPermissionGate, PermissionError } from "./permissions.ts";
+
+let host: ReturnType<typeof recordingWindowEnvironment>;
+let opened: Promise<Window>;
+let releases: (() => void)[];
+
+beforeEach(() => {
+  host = recordingWindowEnvironment(1024, 720, {
+    host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
+  });
+  const system = new DesktopWindowSystem(host.scheduler, {
+    windowsChanged() {},
+    windowOpened() {},
+    windowClosing() {},
+    windowClosed() {},
+  });
+  releases = [
+    installDesktopEnvironment(host.environment),
+    bindDesktopWindowSystem(system),
+    bindAppRuntime({ APPS: {}, captureProcessScope: () => null } as unknown as AppRuntime),
+  ];
+  const mounts = createDesktopWindowMounts({
+    environment: host.environment,
+    windowSystem: system,
+    geometry: { load: () => null, save() {} },
+    root: environmentRootHost(host.environment),
+  });
+  const mounted = Promise.withResolvers<Window>();
+  opened = mounted.promise;
+  releases.unshift(
+    bindWindowMounts({
+      ...mounts,
+      async mountExistingWindow(existing, manifest, scope) {
+        const win = await mounts.mountExistingWindow(existing, manifest, scope);
+        mounted.resolve(win);
+        return win;
+      },
+    }),
+    () => {
+      mounts.dispose();
+    },
+    () => {
+      system.dispose();
+    },
+  );
+});
+
+afterEach(() => {
+  for (const release of releases) release();
+  host.environment.dispose();
+});
+
+const buttons = (node: Widget): Button[] => [
+  ...(node instanceof Button ? [node] : []),
+  ...node.childNodes.flatMap(buttons),
+];
+
+function gate(transient = false) {
+  const saved: Record<string, string> = {};
+  const check = createPermissionGate({
+    load: () => ({ ...saved }),
+    save: (map) => {
+      Object.assign(saved, map);
+    },
+    ask: (_id, label) =>
+      askPermission("Run Script", "Allow ", String(label), " to run?", {
+        transient,
+        path: "/Home/Downloads/Sort.wren",
+      }),
+  });
+  return { saved, asked: check.check("run:1/Sort", "run", "Sort") };
+}
+
+test.each([false, true])(
+  "no button answers Enter as it opens (transient=%s)",
+  async (transient) => {
+    const { saved, asked } = gate(transient);
+    const refused = asked.catch((error: unknown) => error);
+    const win = await opened;
+    expect(buttons(win).filter((button) => button.isDefaultButton())).toEqual([]);
+    expect(win.pressWindowAction("default")).toBe(false);
+    expect(win.lifecycle).toBe("mounted");
+    // The close box, which Escape presses: not now.
+    windowSystem(win).pressCloseBox();
+    expect(await refused).toBeInstanceOf(PermissionError);
+    expect(saved).toEqual({});
+  },
+);
+
+test("a question a link raised: Cancel answers Enter and Escape", async () => {
+  const answer = confirmDialog("Join?", { okLabel: "Join", defaultButton: "cancel" });
+  const win = await opened;
+  const defaults = buttons(win).filter((button) => button.isDefaultButton());
+  expect(defaults.map((button) => button.getText())).toEqual(["Cancel"]);
+  expect(win.pressWindowAction("default")).toBe(true);
+  expect(await answer).toBe(false);
+});
+
+test("the file is named on a line of its own", async () => {
+  const { asked } = gate();
+  const win = await opened;
+  const texts = (node: Widget): string[] =>
+    node instanceof Text ? [node.getText()] : node.childNodes.flatMap(texts);
+  expect(texts(win)).toContain("/Home/Downloads/Sort.wren");
+  buttons(win)
+    .find((button) => button.getText() === "Once")
+    ?.activate();
+  await asked;
+});

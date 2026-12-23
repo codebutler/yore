@@ -12,6 +12,7 @@
 //   3. Optional TCP :445 negotiate-only probe for guests with NetBIOS disabled
 //      (e.g., Linux running Samba with `disable netbios = yes` or modern Windows).
 
+import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { contentBlob } from "../../files/internal/record-content.ts";
@@ -166,12 +167,12 @@ export class SmbNeighbors implements NeighborSource {
     if (!listSelf() && this.#transport.ownNames().has(upper)) return;
 
     const hasServer = (ev.serverType & SV_TYPE.SERVER) !== 0;
+    const name = shownName(ev.serverName) || ev.ip;
     const existing = this.#hosts.get(ev.ip);
-    const changed =
-      !existing || existing.name !== ev.serverName || existing.hasFileServer !== hasServer;
+    const changed = !existing || existing.name !== name || existing.hasFileServer !== hasServer;
     this.#hosts.set(ev.ip, {
       id: ev.ip,
-      name: ev.serverName.trim(),
+      name,
       ip: ev.ip,
       workgroup: ev.workgroup,
       comment: ev.comment,
@@ -218,7 +219,7 @@ export class SmbNeighbors implements NeighborSource {
         const wg = nb.entries.find(
           (e) => e.group && e.active && e.suffix === NB_SUFFIX.WORKSTATION,
         );
-        const hostName = (fileSrv?.name ?? ws?.name ?? ip).trim();
+        const hostName = shownName(fileSrv?.name ?? ws?.name) || ip;
         if (!listSelf() && ownNames.has(hostName.toUpperCase())) continue;
 
         let hasFileServer = Boolean(fileSrv);

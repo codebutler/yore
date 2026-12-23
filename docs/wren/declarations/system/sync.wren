@@ -107,6 +107,10 @@ class SyncDevice {
 
   // Folders synced on that device.
   shares as List(of SyncDeviceShare)
+
+  // Why nothing can be synced from it yet: it needs a newer Yore, or did not
+  // prove that it is yours.
+  unproven as String or Null
 }
 
 // A folder offered by another desktop signed into the same Yore/Nostr

@@ -6,6 +6,7 @@ import {
   fileToEngineUrl,
   toEngineUrl,
   fromEngineUrl,
+  isYoreSite,
 } from "./url.ts";
 
 const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -88,6 +89,14 @@ describe("toEngineUrl / fromEngineUrl round-trip", () => {
     });
   });
 
+  test("a page of the user's own site is a file as well", () => {
+    expect(fromEngineUrl(`http://site.${ZONE}/Home/Sites/index.html?a=1`, [ZONE])).toEqual({
+      kind: "file",
+      url: "file:///Home/Sites/index.html?a=1",
+      path: "/Home/Sites/index.html?a=1",
+    });
+  });
+
   test("https identity both ways", () => {
     const u = "https://example.com/a?b=1";
     expect(toEngineUrl(u, { zone: ZONE })).toBe(u);
@@ -100,4 +109,27 @@ describe("toEngineUrl / fromEngineUrl round-trip", () => {
       url: "http://other.example/x",
     });
   });
+});
+
+test("a visit to a YoreNet site is told from any other connection", () => {
+  const zones = ["yore.internal"];
+  const a = "a".repeat(32);
+  const b = "b".repeat(32);
+  for (const host of [`friend-${a}.${b}.yore.internal`, `${a}.${b}.pk.yore.internal`]) {
+    expect(isYoreSite(host, 80, zones)).toBe(true);
+    expect(isYoreSite(host, 443, zones)).toBe(true);
+    expect(isYoreSite(host, 8080, zones)).toBe(false);
+  }
+  for (const host of [
+    "example.com",
+    `friend-${a}.${b}.example.com`,
+    "local.yore.internal",
+    "site.yore.internal",
+    "yore.internal",
+    "10.0.2.1",
+    "fdcb:0:9:2:ffee:ddcc:bbaa:9988",
+    "localhost",
+    "",
+  ])
+    expect([host, isYoreSite(host, 80, zones)]).toEqual([host, false]);
 });

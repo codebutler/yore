@@ -4,7 +4,8 @@ import { itemAt } from "../sdk/std/array.ts";
 import { appPath, type AppManifest } from "../sdk/system/apps.ts";
 import { madeAppRegistryFields } from "../sdk/system/scripting/internal/droplet-manifest.ts";
 import { defaultRunTarget, type ProjectDoc } from "../sdk/wren/runtime/project-model.ts";
-import type { CarriedProject } from "../sdk/wren/runtime/made-app.ts";
+import type * as MadeApp from "../sdk/wren/runtime/made-app.ts";
+import type { AdmitProgram, CarriedProject } from "../sdk/wren/runtime/made-app.ts";
 
 type MadeKind = "app" | "wallpaper" | "saver";
 
@@ -24,19 +25,40 @@ function installedApp(
   manifest: Omit<AppManifest, "module">,
   carried?: CarriedProject,
   shipped = false,
+  admit?: AdmitProgram,
 ): AppManifest {
   const kind = madeKind(id, manifest.kind);
   const verbNames = Object.keys(manifest.verbs ?? {});
+  // A saver from the user's files is asked about before it covers the screen.
+  const ahead = kind === "saver" && !shipped && admit !== undefined;
+  const program = (runtime: typeof MadeApp, ask = admit) =>
+    runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried, shipped, ask);
+  const startAhead: AdmitProgram = async (file) => {
+    const start = await import("../sdk/system/scripting/internal/script-run.ts");
+    await start.checkStartAhead(id, file);
+  };
   return {
     ...manifest,
     module: () =>
       import("../sdk/wren/runtime/made-app.ts").then((runtime) =>
-        runtime.installedAppModule(
-          id,
-          kind,
-          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried, shipped),
-        ),
+        runtime.installedAppModule(id, kind, program(runtime, ahead ? startAhead : admit)),
       ),
+    ...(ahead
+      ? {
+          mayStart: async (ask: boolean) => {
+            const [runtime, droplets] = await Promise.all([
+              import("../sdk/wren/runtime/made-app.ts"),
+              import("../sdk/wren/droplets.ts"),
+            ]);
+            return droplets.saverMayStart(
+              id,
+              manifest.label,
+              (asked) => program(runtime, asked)(),
+              ask,
+            );
+          },
+        }
+      : {}),
     ...(verbNames.length
       ? {
           scripting: () =>
@@ -52,12 +74,14 @@ function installedApp(
  *  `carried` is the project when it is not a file at `path` (a packaged
  *  app's resources: its text and libraries); without it a launch reads
  *  `path`. `shipped`: the file is one the desktop ships (a bundled `.wap`
- *  the /Apps volume serves), so its program is trusted like a native app. */
+ *  the /Apps volume serves), so its program is trusted like a native app;
+ *  `admit` is asked about any other before it runs. */
 export function installedWrapRows(
   path: string,
   project: ProjectDoc,
   carried?: CarriedProject,
   shipped = false,
+  admit?: AdmitProgram,
 ): Array<[string, AppManifest]> {
   const icon = project.project.icon;
   const { app } = project.project;
@@ -87,6 +111,6 @@ export function installedWrapRows(
         : {}),
       installedPath: path,
     };
-    return [entry.id, installedApp(entry.id, path, manifest, carried, shipped)];
+    return [entry.id, installedApp(entry.id, path, manifest, carried, shipped, admit)];
   });
 }

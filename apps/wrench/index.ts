@@ -24,13 +24,18 @@ import {
 } from "../../sdk/system/files.ts";
 import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
+import { changeByScript, changeFromElsewhere, noteSave, type Provenance } from "./provenance.ts";
 import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
 import { bootPreview } from "./live-preview.ts";
-import { editableInstalledCopy, snapshotLibraries } from "../../sdk/wren/runtime/libraries.ts";
+import {
+  editableInstalledCopy,
+  snapshotLibraries,
+  textRecord,
+} from "../../sdk/wren/runtime/libraries.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
@@ -47,7 +52,12 @@ import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
+import {
+  notableParticipants,
+  peerReadOnlyBanner,
+  peerSessionEditable,
+  type LinkParticipant,
+} from "../../sdk/net/yorelink/collab.ts";
 import {
   isDraftPath,
   launchDocumentDialog,
@@ -76,7 +86,7 @@ import {
 } from "../../sdk/system/apps/installed-paths.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
-import type { AppsRegistry } from "../../sdk/system/scripting.ts";
+import { noteAppMade, noteScriptEdited, type AppsRegistry } from "../../sdk/system/scripting.ts";
 import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../sdk/wren/language/desktop.ts";
 import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
@@ -174,7 +184,7 @@ interface TestRunStarting {
   readonly starting: true;
 }
 
-interface WrenchEntry {
+interface WrenchEntry extends Provenance {
   win: WinHandle;
   view: WrenchViewHandle;
   store: ProjectStore;
@@ -183,6 +193,8 @@ interface WrenchEntry {
   /** The file's path, for the Explorer's root row and Program.title. */
   pathSignal: Signal<string>;
   saveTimer: ReturnType<typeof setTimeout> | null;
+  /** The libraries its file keeps beside it (a made app's own file). */
+  libraries: Record<string, string>;
   unfollow: (() => void) | null;
   unlistenEdit: (() => void) | null;
   /** This designer's one Run, while it lives. */
@@ -338,26 +350,33 @@ function isWinVisible(win: WinHandle): boolean {
 // Read the record body off VFS (native docs store `body` inline; a file that
 // arrived another way — drag-in, terminal — is a generic record whose bytes
 // live in a blob).
-async function readFileBody(id: string, path: string): Promise<string> {
+async function readFileBody(id: string, path: string) {
   const rec = await readById(id);
-  if (typeof rec.body === "string") return rec.body;
+  const libraries = textRecord(rec["libraries"]);
+  if (typeof rec.body === "string") return { text: rec.body, libraries };
   const blob = await vfsReadBlob(path);
-  return await blob.text();
+  return { text: await blob.text(), libraries };
 }
 
 /** Read + parse, never collapsing a failed read into a blank project. */
 async function loadDocument(
   id: string,
   path: string,
-): Promise<{ ok: true; project: ProjectDoc } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; project: ProjectDoc; text: string; libraries: Record<string, string> }
+  | { ok: false; message: string }
+> {
   let outcome: { ok: true; text: string } | { ok: false; error: unknown };
+  let file = { text: "", libraries: {} };
   try {
-    outcome = { ok: true, text: await readFileBody(id, path) };
+    file = await readFileBody(id, path);
+    outcome = { ok: true, text: file.text };
   } catch (error) {
     console.error("[wrench] load failed:", error);
     outcome = { ok: false, error };
   }
-  return projectFromRead(outcome);
+  const read = projectFromRead(outcome);
+  return read.ok ? { ...read, ...file } : read;
 }
 
 export function create() {
@@ -646,6 +665,8 @@ export function create() {
       .find((e) => e?.id === id);
     draftDebug("mount", startPath, "id", id, cached ? "(cached entry)" : "(new entry)");
     let project: ProjectDoc = blankProject();
+    let saved = "";
+    let libraries: Record<string, string> = {};
     if (!cached) {
       // A failed read must not become a blank Form1. flushSave writes the
       // in-memory model on close, hide, and pagehide, so opening that blank
@@ -666,6 +687,8 @@ export function create() {
         return false;
       }
       project = loaded.project;
+      saved = loaded.text;
+      libraries = loaded.libraries;
     }
     const store =
       cached?.store ??
@@ -746,6 +769,8 @@ export function create() {
         store,
         id,
         path: startPath,
+        saved,
+        libraries,
         pathSignal,
         runState,
         appliedCode,
@@ -802,6 +827,8 @@ export function create() {
     store: ProjectStore;
     id: string;
     path: string;
+    saved?: string;
+    libraries?: Record<string, string>;
     pathSignal: Signal<string>;
     runState: Signal<"idle" | RunState>;
     appliedCode: Signal<ReadonlyMap<string, string> | null>;
@@ -845,6 +872,10 @@ export function create() {
       path: init.path,
       pathSignal: init.pathSignal,
       saveTimer: null,
+      saved: init.saved ?? "",
+      libraries: init.libraries ?? {},
+      changedElsewhere: false,
+      ownText: null,
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -1416,13 +1447,15 @@ export function create() {
       entry.store.restore(packaged, "Make App");
       await vfs.patchById(entry.id, { body });
       await ensureParentFolders(backingPath);
+      const made = serializeProject(withoutTests(packaged));
+      await noteAppMade(id, made, libraries.texts);
       await vfsWrite(backingPath, {
         type: "wap",
         launchable: true,
         creator: "wrench",
         mime: "application/x-yore-wap",
         // A made app carries no tests; the project (body above) keeps them.
-        body: serializeProject(withoutTests(packaged)),
+        body: made,
         appId: id,
         label: picked.name,
         icon: { base: icon ? (icon.startsWith("px-") ? icon : `px-${icon}`) : "px-wrench" },
@@ -1533,6 +1566,7 @@ export function create() {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
     entry.unlistenEdit = entry.store.onEdit((project, info) => {
+      if (info.remote) changeFromElsewhere(entry);
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
@@ -1559,6 +1593,7 @@ export function create() {
       apply: async () => {
         const loaded = await loadDocument(entry.id, entry.path);
         if (loaded.ok) {
+          changeFromElsewhere(entry);
           entry.store.restore(loaded.project, "Restore");
           checkProject(entry, loaded.project);
         } else
@@ -1634,7 +1669,8 @@ export function create() {
     readonly memberCount: number;
     readonly hostName: string;
     readonly hostDocName: string;
-    readonly participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
+    readonly hostProblem: string;
+    readonly participants?: readonly LinkParticipant[];
   }
 
   // Forward the WHOLE payload to the chip and the info sheet — never
@@ -1645,10 +1681,7 @@ export function create() {
     entry.shareInfo?.update(s);
     // The file's history records who took part in this session.
     if (s.role === "host" && s.participants?.length) {
-      noteDocumentParticipants(
-        entry.win,
-        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
-      );
+      noteDocumentParticipants(entry.win, notableParticipants(s.participants));
     }
     if (s.role !== "peer") return;
     if (s.hostDocName) {
@@ -1657,7 +1690,7 @@ export function create() {
     }
     // A peer edits only while a verified host is connected.
     entry.store.readOnly.set(!peerSessionEditable(s.state));
-    entry.view.setBanner(peerReadOnlyBanner(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state, s.hostProblem));
   }
 
   function onShareStopped(entry: WrenchEntry): void {
@@ -1826,14 +1859,14 @@ export function create() {
   /** `wrench:join?s=…&k=…` — an invite; anything else just opens Wrench. */
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = u ? parseJoinParams(u) : null;
-    if (!params) {
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = u ? await acceptInvite(u, "Wrench") : null;
+    if (invite === "declined") return;
+    if (!invite) {
       await show();
       return;
     }
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    await mountPeerWindow(invite);
   }
 
   // ── Run / End / Restart ────────────────────────────────────────────────
@@ -2412,7 +2445,7 @@ export function create() {
    *  one version per burst of autosaves). */
   async function saveNow(entry: WrenchEntry | undefined): Promise<void> {
     if (!entry) return;
-    await flushSave(entry);
+    await flushSave(entry, true);
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     try {
       await checkpointById(entry.id);
@@ -2428,7 +2461,7 @@ export function create() {
     if (saving) retirement.own(saving);
   }
 
-  function flushSave(entry: WrenchEntry | undefined): Promise<unknown> | undefined {
+  function flushSave(entry: WrenchEntry | undefined, byHand = false): Promise<unknown> | undefined {
     if (!entry) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -2438,11 +2471,16 @@ export function create() {
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     // The body only: a made app opened on its own file keeps its launch stamp
     // (creator), icon and Start-menu choice (F10).
-    return patchById(entry.id, { body: entry.store.serialize() }, { window: entry.win }).catch(
-      (e: unknown) => {
-        console.error("[wrench] save failed:", e);
-      },
-    );
+    const body = entry.store.serialize();
+    // What was written here runs without a question (script-run.ts).
+    const edit = noteSave(entry, body, byHand);
+    if (edit)
+      void noteScriptEdited(entry.id, edit.from, edit.to, entry.libraries).catch((e: unknown) => {
+        console.warn("[wrench] could not note the edit:", e);
+      });
+    return patchById(entry.id, { body }, { window: entry.win }).catch((e: unknown) => {
+      console.error("[wrench] save failed:", e);
+    });
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
@@ -2541,8 +2579,16 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
+  /** The front project, about to be changed by a script: what the user typed
+   *  is saved as theirs first, and what follows is not until they save. */
+  function scriptedEntry(): WrenchEntry {
+    const entry = frontEntry();
+    void flushSave(entry);
+    changeByScript(entry);
+    return entry;
+  }
   function addControl(args: { type: string; name?: string; form?: string }): string {
-    return verbs.addControl(frontEntry().store, args);
+    return verbs.addControl(scriptedEntry().store, args);
   }
   function setProperty(args: {
     object?: string;
@@ -2550,10 +2596,10 @@ export function create() {
     value: unknown;
     form?: string;
   }): void {
-    verbs.setProperty(frontEntry().store, args);
+    verbs.setProperty(scriptedEntry().store, args);
   }
   function insertCode(args: { code: string; into?: string; line?: number }): number {
-    return verbs.insertCode(frontEntry().store, args);
+    return verbs.insertCode(scriptedEntry().store, args);
   }
   function startProject(): void {
     const entry = frontEntry();

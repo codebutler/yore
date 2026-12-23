@@ -217,7 +217,8 @@ await b.page.evaluate(() => {
   sockets.registerService({
     port: 18081,
     label: "mesh echo",
-    neighbors: true,
+    // The site's row is the one that answers neighbors (vnet/internal/reach.ts).
+    service: "http",
     onConnection(conn) {
       void (async () => {
         const reader = conn.readable.getReader();
@@ -233,7 +234,7 @@ await b.page.evaluate(() => {
   sockets.registerUdpService({
     port: 18082,
     label: "mesh UDP echo",
-    neighbors: true,
+    service: "http",
     onDatagram(datagram) {
       return datagram.reply(datagram.data);
     },
@@ -243,7 +244,7 @@ await b.page.waitForTimeout(100);
 
 dropNextATcpSyn = true;
 const nodeTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081, "desktop");
   /** @type {Promise<string>} */
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -261,7 +262,7 @@ check("host TCP reaches peer lwIP listener", nodeTcp === "node-tcp", JSON.string
 check("lwIP retransmits after a dropped overlay TCP SYN", droppedATcpSyns === 1);
 
 const gatewayTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081, "desktop");
   /** @type {Promise<string>} */
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -280,7 +281,7 @@ const gatewayTcp = await a.page.evaluate(async (host) => {
 check("host TCP reaches peer keyed gateway", gatewayTcp === "gateway-tcp", gatewayTcp);
 
 const nodeUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082, "desktop");
   /** @type {Promise<string>} */
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -299,7 +300,7 @@ const nodeUdp = await a.page.evaluate(async (host) => {
 check("host UDP reaches peer lwIP listener", nodeUdp === "node-udp", JSON.stringify(nodeUdp));
 
 const gatewayUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082, "desktop");
   /** @type {Promise<string>} */
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => {

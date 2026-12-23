@@ -44,15 +44,22 @@ import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { DEFAULT_APP_SPEC, parseProject, type AppSpec, type ProjectDoc } from "./project-model.ts";
 import type { ProgramIntent } from "../../system/program/internal/program.ts";
-import { snapshotLibraries } from "./libraries.ts";
+import { snapshotLibraries, textRecord } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
 import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
+import { isLaunchCancellation } from "../../system/apps/internal/launch-failure.ts";
+import type { FileProgram } from "../../system/scripting/internal/script-run.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { terminalIO } from "./terminal-io.ts";
 import type { DesktopLayerKind } from "../../system/wallpaper/internal/desktop-layer.ts";
+
+/** Asks whether a program read from a file may start (script-run.ts
+ *  `checkMayStart`), and rejects when it may not. The desktop passes it in: a
+ *  packaged app carries its project and never asks. */
+export type AdmitProgram = (program: FileProgram) => Promise<void>;
 
 export interface MadeAppProgram {
   readonly project: ProjectDoc;
@@ -136,7 +143,9 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     hooks.ended();
-    await deps.alert(`The app could not be opened: ${message}`, id);
+    // The user said it may not run: nothing to tell them.
+    if (!isLaunchCancellation(error))
+      await deps.alert(`The app could not be opened: ${message}`, id);
     if (hooks.quitAfterError()) deps.quit();
     return;
   }
@@ -395,24 +404,20 @@ export function madeAppModule(
   };
 }
 
-/** A record's libraries field: only its string entries. */
-function textRecord(value: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (value && typeof value === "object")
-    for (const [k, v] of Object.entries(value)) if (typeof v === "string") out[k] = v;
-  return out;
-}
-
 /** A made app whose project is a file (the Droplets folder's `.wrench`),
  *  read fresh at each launch so a re-made app runs its new build. */
-export function madeAppFileModule(id: string, inode: string) {
-  return madeAppModule(id, fileProgram(inode), (entry) => entry.appId === id || entry.id === inode);
+export function madeAppFileModule(id: string, inode: string, admit: AdmitProgram) {
+  return madeAppModule(
+    id,
+    fileProgram(inode, admit),
+    (entry) => entry.appId === id || entry.id === inode,
+  );
 }
 
 /** A terminal project runs as a command when `open` is called from a shell.
  * Desktop launch opens a Terminal tab attached directly to the command. */
-export function madeTerminalFileModule(id: string, inode: string) {
-  const load = fileProgram(inode);
+export function madeTerminalFileModule(id: string, inode: string, admit: AdmitProgram) {
+  const load = fileProgram(inode, admit);
   const encoder = new TextEncoder();
   return {
     create() {
@@ -461,7 +466,13 @@ export function madeTerminalFileModule(id: string, inode: string) {
           },
           args: string[],
         ): Promise<number> {
-          const program = await load();
+          const program = await load().catch((error: unknown) => {
+            if (!runs.size)
+              queueMicrotask(() => {
+                maybeQuit(id);
+              });
+            throw error;
+          });
           if (program.project.project.app.kind !== "terminal")
             throw new Error("This is not a terminal app.");
           const io = terminalIO(args, context.stdin, context.stdout);
@@ -522,12 +533,17 @@ export function madeTerminalFileModule(id: string, inode: string) {
 }
 
 /** A made visual whose project is a file (G5): see madeAppFileModule. */
-export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: string) {
+export function madeVisualFileModule(
+  id: string,
+  kind: DesktopLayerKind,
+  inode: string,
+  admit: AdmitProgram,
+) {
   const isSelf = (entry: { id?: unknown; appId?: unknown }) =>
     entry.appId === id || entry.id === inode;
   return {
     create: (): MadeVisualInstance =>
-      madeVisualInstance(id, kind, systemDeps(id, fileProgram(inode), isSelf)),
+      madeVisualInstance(id, kind, systemDeps(id, fileProgram(inode, admit), isSelf)),
   };
 }
 
@@ -541,7 +557,9 @@ export interface CarriedProject {
   readonly libraries: Readonly<Record<string, string>>;
 }
 
-/** Load an installed project's current revision for a new app run. */
+/** Load an installed project's current revision for a new app run. One the
+ *  desktop does not ship is the user's file, so `admit` is asked; a packaged
+ *  app's (`carried`) is the package. */
 export function installedAppProgram(
   file: string,
   title: string,
@@ -549,11 +567,13 @@ export function installedAppProgram(
   entry?: string,
   carried?: CarriedProject,
   shipped = false,
+  admit?: AdmitProgram,
 ): () => Promise<MadeAppProgram> {
   return async () => {
     // A carried project has no file record, and so no saved source path;
     // its libraries came with it (none is read from this machine's files).
-    let project = parseProject(carried ? await carried.text() : await readText(file));
+    const text = carried ? await carried.text() : await readText(file);
+    let project = parseProject(text);
     if (carried) {
       const entries = project.project.app.entries;
       if (entries.length) {
@@ -592,17 +612,21 @@ export function installedAppProgram(
       throw new Error(
         `libraries: ${libraries.problems.map((problem) => problem.message).join("; ")}`,
       );
+    // Trusted only when everything it runs ships too: a library read from
+    // a writable folder (the user's @libraries) is the user's code.
+    const trusted = shipped && Object.keys(libraries.texts).every((p) => !isWritablePath(p));
+    if (!trusted) {
+      if (!admit) throw new Error("nothing here can ask whether it may run.");
+      const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.wap$/i, "");
+      await admit({ kind: "app", name, path: file, text, libraries: libraries.texts });
+    }
     return {
       project,
       title,
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
-      // Trusted only when everything it runs ships too: a library read from
-      // a writable folder (the user's @libraries) is the user's code.
-      ...(shipped && Object.keys(libraries.texts).every((p) => !isWritablePath(p))
-        ? { shipped: true }
-        : {}),
+      ...(trusted ? { shipped: true } : {}),
     };
   };
 }
@@ -621,8 +645,9 @@ export function installedAppModule(
   };
 }
 
-/** Reads a made app's project from its file, fresh at each launch. */
-function fileProgram(inode: string): () => Promise<MadeAppProgram> {
+/** Reads a made app's project from its file, fresh at each launch, and asks
+ *  `admit` before it gives it. */
+export function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppProgram> {
   return async () => {
     const path = (await pathFor(inode)) ?? "";
     const rec = (await readById(inode)) as {
@@ -631,14 +656,18 @@ function fileProgram(inode: string): () => Promise<MadeAppProgram> {
       libraries?: unknown;
     } | null;
     if (!rec) throw new Error("its file is gone.");
-    const project = parseProject(typeof rec.body === "string" ? rec.body : "");
+    const text = typeof rec.body === "string" ? rec.body : "";
+    const project = parseProject(text);
     const file = path.slice(path.lastIndexOf("/") + 1);
+    const libraries = textRecord(rec.libraries);
+    // Its file's name, not the one it gives itself.
+    await admit({ kind: "app", name: dropletStem(file), path, text, libraries });
     return {
       project,
       title: project.project.name || dropletStem(file),
       path: path.slice(0, path.lastIndexOf("/")) || "/",
       ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
-      libraries: textRecord(rec.libraries),
+      libraries,
     };
   };
 }

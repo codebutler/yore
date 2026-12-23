@@ -1175,6 +1175,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
       ...(meta.verbs !== undefined ? { verbs: meta.verbs } : {}),
       ...(meta.events !== undefined ? { events: meta.events } : {}),
       ...(meta.dynamic ? { _dynamic: true } : {}),
+      ...(meta.shipped ? { shipped: true } : {}),
       module: () => Promise.reject(unavailable(`APPS.${meta.id}.module`)),
     }) as AppManifest;
   }
@@ -1904,6 +1905,11 @@ function handleMessage(message: MainMessage): void {
       return;
     case "mail-peers":
       serviceProxies?.updateMailPeers(message.peers);
+      return;
+    case "room-proof":
+      serviceProxies?.handleRoomProof(message.roomId, message.peerId, message.proof);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
       return;
     case "room-event":
       serviceProxies?.handleRoomEvent(message.roomId, message.event, message.peerId);

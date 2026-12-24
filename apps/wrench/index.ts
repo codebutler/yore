@@ -25,8 +25,11 @@ import {
 import { controlsFolder, watchControlPacks, watchLibraries } from "./library-watch.ts";
 import * as verbs from "./verbs.ts";
 import {
+  agreeTo,
   askToRun,
+  mayRunUnasked,
   readRunText,
+  standsFor,
   type RunText,
   changeByScript,
   changeFromElsewhere,
@@ -39,7 +42,7 @@ import { followById } from "../../sdk/system/files/follow.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { terminalIO } from "../../sdk/wren/runtime/terminal-io.ts";
-import { bootPreview } from "./live-preview.ts";
+import { bootPreview, NOT_AGREED, type PreviewAnswer } from "./live-preview.ts";
 import {
   editableInstalledCopy,
   snapshotLibraries,
@@ -98,6 +101,7 @@ import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import {
   checkMayStart,
+  mayStart,
   noteAppMade,
   noteScriptEdited,
   wasWrittenHere,
@@ -225,7 +229,7 @@ interface WrenchEntry extends Provenance {
   /** Edit and Continue's typing-pause apply. */
   applyTimer: ReturnType<typeof setTimeout> | null;
   /** The question whether it may run, while it is open. */
-  asking: Promise<void> | null;
+  asking: Promise<RunText> | null;
   /** The restart reason already reported in Output for a pause apply. */
   restartNoted: string | null;
   /** Live compile checks while typing; a Run's marks between edits. They
@@ -298,6 +302,13 @@ function projectCode(project: ProjectDoc): Map<string, string> {
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
+}
+
+/** The library files a run has, by path. */
+function libraryTexts({ files }: RunText): Map<string, string> {
+  return new Map(
+    Object.entries(files).flatMap(([path, text]) => (text === null ? [] : [[path, text] as const])),
+  );
 }
 
 /** Whether the program runs exactly the code the editors hold. */
@@ -807,6 +818,7 @@ export function create() {
       });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
+      retryPreviews(entry);
       draftDebug("entry set", startPath, "label", win.label());
       checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
@@ -904,6 +916,8 @@ export function create() {
       scripts: [],
       unasked: false,
       allowedCode: new Map(),
+      agreed: false,
+      agreedLibraries: new Set(),
       unfollow: null,
       unlistenEdit: null,
       run: null,
@@ -1027,6 +1041,11 @@ export function create() {
       projectTitle: title,
       projectPath: path,
       previewBoundValues: bootPreview,
+      mayPreview: () => {
+        const entry = entryOf();
+        return entry ? previewText(entry) : "later";
+      },
+      previewAgain: previewAgain(store),
       isPeer,
       onMakeApp: () => {
         const entry = entryOf();
@@ -1820,6 +1839,7 @@ export function create() {
     });
     setWindowInstance(win, wrenchWindowInstanceKey, entry);
     entryRef = entry;
+    retryPreviews(entry);
     checkProject(entry, store.snapshot());
     entry.unlistenEdit = store.onEdit((project, info) => {
       if (info.remote) changeFromElsewhere(entry);
@@ -1965,9 +1985,8 @@ export function create() {
     how: { debug?: boolean; onSave?: boolean } = {},
   ): Promise<void> {
     if (entry.testRun) return;
-    const snapshot = entry.store.snapshot();
     const plan = testOutputPlan({ onSave: !!how.onSave, programRunning: isRunning(entry) });
-    if (!snapshot.tests.length) {
+    if (!entry.store.snapshot().tests.length) {
       if (!plan.sayNoTests) return;
       entry.view.dock.show("output").activatePanel("output");
       entry.view.output({
@@ -1996,12 +2015,15 @@ export function create() {
     /** A Run-time error sheet still up when the run ends goes with it. */
     const sheets = new AbortController();
     try {
-      const [{ runTests }, libraries] = await Promise.all([
-        import("../../sdk/wren/runtime/testing/runner.ts"),
-        // The libraries as Make App reads them; the runner reports any that
-        // do not resolve.
-        snapshotLibraries(snapshot, entry.path, (p) => vfsReadText(p).catch(() => null)),
-      ]);
+      // A test runs the program: that asks as a start does. Tests on save
+      // never ask.
+      const made = await (how.onSave ? unaskedRunText(entry) : allowedRunText(entry));
+      if (!made) {
+        show({ kind: "info", text: `// The tests did not run on save. ${NOT_AGREED}` });
+        return;
+      }
+      const { project: snapshot } = made;
+      const { runTests } = await import("../../sdk/wren/runtime/testing/runner.ts");
       // Closed (or stopped) while the runner loaded.
       if (entry.testRun !== mine) return;
       if (plan.clear) entry.view.clearOutput();
@@ -2026,7 +2048,8 @@ export function create() {
         files: snapshot.tests.map((t) => ({ id: t.id, name: t.name, code: t.code })),
         filter: filters,
         file: entry.path,
-        libraries: new Map(Object.entries(libraries.texts)),
+        // The runner reports any that do not resolve.
+        libraries: libraryTexts(made),
         onResult: (r) => {
           model.result(r);
           if (r.failure?.line) entry.showMarks();
@@ -2109,6 +2132,8 @@ export function create() {
         text: `// ${wasStopped() ? "Stopped. " : ""}${String(summary.passed)} passed, ${String(summary.failed)} failed, ${String(summary.skipped)} skipped (${String(Math.round(summary.ms))} ms)`,
       });
     } catch (error) {
+      // The user just said no.
+      if (error instanceof YoreError && error.code === "CANCELLED") return;
       show({
         kind: "error",
         text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
@@ -2136,39 +2161,99 @@ export function create() {
     return path.startsWith("/Apps/") && (await vfs.stat(path).catch(() => null))?.shipped === true;
   }
 
-  /** What the project is made of now, once all of it may run; rejects when it
-   *  may not. Only that is then run, whatever changes meanwhile. */
-  async function allowedRunText(entry: WrenchEntry): Promise<RunText> {
-    void flushSave(entry);
-    const made = await readRunText(
+  /** What the project is made of now. */
+  function runTextOf(entry: WrenchEntry): Promise<RunText> {
+    return readRunText(
       { text: entry.store.serialize(), project: entry.store.snapshot(), path: entry.path },
       (path) => vfsReadText(path).catch(() => null),
       (path, text) => isKnownLibrary(entry, path, text),
     );
+  }
+
+  /** The project with the libraries its file keeps; an import by itself. */
+  function partOf(entry: WrenchEntry, path: string | null, text: string) {
+    return path === null ? { text, libraries: entry.libraries } : { text };
+  }
+
+  /** Whether nobody has to be asked about the project (null) or a library as
+   *  they are now: the user's or Yore's, or allowed always or in this window.
+   *  A Never stands above all of it. */
+  function knownIn(entry: WrenchEntry): (path: string | null, text: string) => Promise<boolean> {
+    const { agreed } = entry;
     const { assets } = environmentOf(entry.win).services;
-    // The project with the libraries its file keeps; an import by itself.
-    const partOf = (path: string | null, text: string) =>
-      path === null ? { text, libraries: entry.libraries } : { text };
-    await askToRun(
-      made,
-      async (path, text) =>
-        (path === null && (await isShippedLibrary(assets, entry.path, text))) ||
-        (await wasWrittenHere(partOf(path, text)).catch((error: unknown) => {
-          console.warn("[wrench] not known whose the project is:", error);
-          return false;
-        })),
-      (path, text) =>
-        checkMayStart({
-          ...partOf(path, text),
-          kind: path === null ? "app" : "library",
-          name:
-            path === null
-              ? projectTitle(made.project, entry.path)
-              : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
-          path: path ?? entry.path,
-          ...(path === null ? { changedBy: entry.scripts } : {}),
-        }),
+    return async (path, text) => {
+      const part = partOf(entry, path, text);
+      try {
+        const answer = await mayStart(part);
+        if (answer !== "ask") return answer === "yes";
+        if (path === null ? agreed : entry.agreedLibraries.has(text)) return true;
+        if (await wasWrittenHere(part)) return true;
+      } catch (error) {
+        console.warn("[wrench] not known whose the project is:", error);
+        return false;
+      }
+      return path === null && isShippedLibrary(assets, entry.path, text);
+    };
+  }
+
+  /** What the project is made of now when all of it may run with nobody asked,
+   *  else null: for what starts by itself. */
+  async function unaskedRunText(entry: WrenchEntry): Promise<RunText | null> {
+    const known = knownIn(entry);
+    const project = entry.isPeer ? null : standsFor(entry, entry.store.serialize());
+    const made = await runTextOf(entry);
+    const may = await mayRunUnasked(made, (path, text) =>
+      known(path, path === null ? (project ?? text) : text),
     );
+    return may ? made : null;
+  }
+
+  /** What the designer may boot for a preview. */
+  async function previewText(entry: WrenchEntry): Promise<PreviewAnswer> {
+    const made = await unaskedRunText(entry);
+    return made ? { project: made.project, libraries: libraryTexts(made) } : "no";
+  }
+
+  /** Previews that were not allowed look again: the user said yes, or the
+   *  project is theirs by now. By project, for its view is there first. */
+  const previewsAgain = new WeakMap<ProjectStore, Signal<number>>();
+  function previewAgain(store: ProjectStore): Signal<number> {
+    let again = previewsAgain.get(store);
+    if (!again) previewsAgain.set(store, (again = signal(0)));
+    return again;
+  }
+  function retryPreviews(entry: WrenchEntry): void {
+    const again = previewAgain(entry.store);
+    again.set(untrack(() => again.get()) + 1);
+  }
+
+  /** What the project is made of now, once all of it may run; rejects when it
+   *  may not. Only that is then run, whatever changes meanwhile. One question
+   *  at a time: whatever else is started until it is answered has that answer. */
+  function allowedRunText(entry: WrenchEntry): Promise<RunText> {
+    return (entry.asking ??= askForRunText(entry).finally(() => {
+      entry.asking = null;
+    }));
+  }
+
+  async function askForRunText(entry: WrenchEntry): Promise<RunText> {
+    void flushSave(entry);
+    const known = knownIn(entry);
+    const made = await runTextOf(entry);
+    await askToRun(made, known, (path, text) =>
+      checkMayStart({
+        ...partOf(entry, path, text),
+        kind: path === null ? "app" : "library",
+        name:
+          path === null
+            ? projectTitle(made.project, entry.path)
+            : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
+        path: path ?? entry.path,
+        ...(path === null ? { changedBy: entry.scripts } : {}),
+      }),
+    );
+    agreeTo(entry, made, entry.store.serialize());
+    retryPreviews(entry);
     return made;
   }
 
@@ -2207,16 +2292,12 @@ export function create() {
     if (refuseSession(entry, "run")) return Promise.resolve();
     const chosen = target ?? defaultRunTarget(entry.store.snapshot());
     if (!chosen || entry.runState.get() === "starting") return Promise.resolve();
-    // One question at a time; a second Start is the same one.
-    return (entry.asking ??= allowedRunText(entry)
-      .then((made) => {
-        // Closed, or a test is debugged, since.
-        if (!liveWindows().includes(entry.win) || refuseSession(entry, "run")) return;
-        startAllowed(entry, made, breakAtFirstLine, chosen);
-      })
-      .finally(() => {
-        entry.asking = null;
-      }));
+    return allowedRunText(entry).then((made) => {
+      // Started by another Start, closed, or a test is debugged, since.
+      if (entry.run || entry.runState.get() === "starting") return;
+      if (!liveWindows().includes(entry.win) || refuseSession(entry, "run")) return;
+      startAllowed(entry, made, breakAtFirstLine, chosen);
+    });
   }
 
   function startAllowed(
@@ -2303,8 +2384,6 @@ export function create() {
     entry.allowedCode = projectCode(snapshot);
     entry.appliedCode.set(entry.allowedCode);
     entry.restartNoted = null;
-    // What changed since the question has not been asked about.
-    if (entry.store.serialize() === made.text) entry.unasked = false;
     let handle: RunHandle | null = null;
     // A peer's window runs the host's project: that text is asked about, and
     // not a name that anybody can give it.
@@ -2469,15 +2548,10 @@ export function create() {
     if (entry.unasked) {
       // What somebody else put in waits for the user, and Apply asks about it.
       if (!explicit || entry.asking) return;
-      const ask = async () => {
+      try {
         let asked: string;
         do asked = (await allowedRunText(entry)).text;
         while (entry.run === run && entry.store.serialize() !== asked);
-      };
-      try {
-        await (entry.asking = ask().finally(() => {
-          entry.asking = null;
-        }));
       } catch (error) {
         await sayNotStarted(entry, error);
         return;
@@ -2574,7 +2648,10 @@ export function create() {
    *  one version per burst of autosaves). */
   async function saveNow(entry: WrenchEntry | undefined): Promise<void> {
     if (!entry) return;
-    await flushSave(entry, true);
+    const saved = flushSave(entry, true);
+    // It may be the user's now.
+    retryPreviews(entry);
+    await saved;
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     try {
       await checkpointById(entry.id);

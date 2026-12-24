@@ -13,11 +13,14 @@ import {
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import {
+  agreeTo,
   askToRun,
   changeByScript,
   changeFromElsewhere,
+  mayRunUnasked,
   noteSave,
   readRunText,
+  standsFor,
   takeCode,
   type Provenance,
 } from "./provenance.ts";
@@ -29,6 +32,8 @@ const fresh = (): Provenance => ({
   scripts: [],
   unasked: false,
   allowedCode: new Map(),
+  agreed: false,
+  agreedLibraries: new Set(),
 });
 
 test("an edit made here is noted, and an unchanged save is not", () => {
@@ -200,4 +205,41 @@ test("a start that is refused stops at the first no", async () => {
   );
   expect(await start.catch((error: unknown) => error)).toBe(refused);
   expect(asked).toEqual([null]);
+});
+
+test("one yes is for that text, until somebody else changes it", async () => {
+  const { run } = await started(null);
+  const entry = fresh();
+  entry.unasked = true;
+  // It changed while the question was open: its libraries only.
+  agreeTo(entry, run, "changed");
+  expect([entry.agreed, entry.unasked]).toEqual([false, true]);
+  expect([...entry.agreedLibraries]).toEqual([CONTACTS, NAMES]);
+  agreeTo(entry, run, run.text);
+  expect([entry.agreed, entry.unasked]).toEqual([true, false]);
+  noteSave(entry, "typed on", false);
+  expect(entry.agreed).toBe(true);
+  changeByScript(entry, "Tidy");
+  expect(entry.agreed).toBe(false);
+  agreeTo(entry, run, run.text);
+  changeFromElsewhere(entry);
+  expect(entry.agreed).toBe(false);
+});
+
+test("what starts by itself runs only what nobody has to be asked about", async () => {
+  const { run } = await started(null);
+  const may = (...known: string[]) =>
+    mayRunUnasked(run, (_path, text) => Promise.resolve(known.includes(text)));
+  expect(await may(run.text, CONTACTS, NAMES)).toBe(true);
+  expect(await may(run.text, CONTACTS)).toBe(false);
+  expect(await may(CONTACTS, NAMES)).toBe(false);
+});
+
+test("an edit that is not saved yet stands as the file does, and a script's by itself", () => {
+  const entry = fresh();
+  expect(standsFor(entry, "mine, typed")).toBe("mine");
+  changeByScript(entry, "Tidy");
+  expect(standsFor(entry, "mine + script")).toBe("mine + script");
+  noteSave(entry, "mine + script", false);
+  expect(standsFor(entry, "mine + script, typed")).toBe("mine + script");
 });

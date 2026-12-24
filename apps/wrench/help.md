@@ -1396,7 +1396,11 @@ right-click.
 - Start asks first about a project that was not written on this computer, or
   that a script or a partner changed, and about each library it imports from
   somebody else. **Always** keeps the answer for that text, and what you write
-  from there on is yours. **Save** takes over what a script put in.
+  from there on is yours. **Save** takes over what a script put in. Run
+  Tests asks the same question, and one yes is enough for both, and for the
+  designer's previews, until somebody else changes the project. What starts by
+  itself never asks: tests on save and previews stay off until you say yes, and
+  Output says so.
 - Closing a form's window runs its Unload handler; **End** closes every
   window at once; closing the designer ends its run.
 

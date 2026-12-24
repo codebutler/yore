@@ -23,12 +23,18 @@ export interface Provenance {
   /** The code a running program may take, by form and module: as it was when
    *  there was last nothing to ask about. */
   allowedCode: ReadonlyMap<string, string>;
+  /** The user said yes to it in this window, and only they changed it since:
+   *  a start, its tests and the designer's previews need no other yes. */
+  agreed: boolean;
+  /** The texts of libraries the user said yes to in this window. */
+  agreedLibraries: ReadonlySet<string>;
 }
 
 /** A peer changed it, or a version was put back: no save here answers for that. */
 export function changeFromElsewhere(entry: Provenance): void {
   entry.changedElsewhere = true;
   entry.unasked = true;
+  entry.agreed = false;
   entry.ownText = null;
 }
 
@@ -38,6 +44,7 @@ export function changeByScript(entry: Provenance, script: string): void {
   // A peer's change that was not asked about yet is in the saved text.
   const own = !entry.unasked && !entry.changedElsewhere;
   entry.unasked = true;
+  entry.agreed = false;
   entry.changedElsewhere = true;
   if (own) entry.ownText ??= entry.saved;
 }
@@ -87,6 +94,21 @@ export interface RunText {
   readonly imported: Readonly<Record<string, string>>;
 }
 
+/** The user said yes to all of `run`. `now`: the project's text as it is. */
+export function agreeTo(entry: Provenance, run: RunText, now: string): void {
+  entry.agreedLibraries = new Set([...entry.agreedLibraries, ...Object.values(run.imported)]);
+  // What changed since the question has not been asked about.
+  if (now !== run.text) return;
+  entry.agreed = true;
+  entry.unasked = false;
+}
+
+/** The text whose standing the project has without a save: the one in its file
+ *  while only the user has edited it since, as noteSave has it. */
+export function standsFor(entry: Provenance, now: string): string {
+  return entry.changedElsewhere ? now : entry.saved || now;
+}
+
 /** Reads what the project is made of now. */
 export async function readRunText(
   now: { readonly text: string; readonly project: ProjectDoc; readonly path: string },
@@ -115,4 +137,14 @@ export async function askToRun(
 ): Promise<void> {
   for (const [path, text] of [[null, run.text] as const, ...Object.entries(run.imported)])
     if (!(await known(path, text))) await ask(path, text);
+}
+
+/** Whether all of it may run with nobody asked, for what starts by itself. */
+export async function mayRunUnasked(
+  run: RunText,
+  known: (path: string | null, text: string) => Promise<boolean>,
+): Promise<boolean> {
+  for (const [path, text] of [[null, run.text] as const, ...Object.entries(run.imported)])
+    if (!(await known(path, text))) return false;
+  return true;
 }

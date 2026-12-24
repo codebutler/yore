@@ -112,9 +112,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
   view.handle.setStatus({ line: 2, col: 3, words: 1, chars: 5 });
   view.handle.setShareStatus({ state: "connected", memberCount: 2 });
   // The page, under a policy that keeps its scripts and foreign pictures out.
-  expect(preview?.state.content.webDocument).toMatch(
-    /^<meta http-equiv="Content-Security-Policy" content="script-src 'none';.*><p>hello<\/p>$/,
-  );
+  const policy = '<meta http-equiv="Content-Security-Policy" content="script-src \'none\';';
+  expect(preview?.state.content.webDocument?.startsWith(policy)).toBe(true);
+  expect(preview?.state.content.webDocument?.endsWith("><p>hello</p>")).toBe(true);
   expect(nodes.some((node) => node.state.content.text === "Line 2, Col 3")).toBe(true);
 
   view.handle.setPreview({
@@ -126,10 +126,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     descendants(view.handle.root).some((node) => node.state.content.text === "Markdown preview"),
   ).toBe(true);
   view.handle.setPreview({ kind: "html", html: "<p>Back to HTML</p>" });
-  expect(
-    descendants(view.handle.root).find((node) => node.kind === "web-view")?.state.content
-      .webDocument,
-  ).toBe("<p>Back to HTML</p>");
+  const back = descendants(view.handle.root).find((node) => node.kind === "web-view");
+  expect(back?.state.content.webDocument?.startsWith(policy)).toBe(true);
+  expect(back?.state.content.webDocument?.endsWith("><p>Back to HTML</p>")).toBe(true);
 
   renderer.emit({
     type: "code-editor-change",

@@ -2,6 +2,7 @@
 // sharing settings, the VFS and the station worker. Loaded lazily by
 // startAppleTalk() (sdk/system/appletalk.ts) — never at boot.
 
+import { mayServe } from "../../sharing/internal/where-it-leads.ts";
 import { onPageHide } from "../../../platform/lifecycle.ts";
 import { on as busOn } from "../../bus.ts";
 import { notify } from "../../notify.ts";
@@ -138,6 +139,7 @@ export async function wireAppleTalk(
       },
     },
     vfs,
+    mayServe,
     desktopDb,
     spawn: (handlers) => createStationClient(handlers),
     setStatus,

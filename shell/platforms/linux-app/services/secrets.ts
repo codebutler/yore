@@ -37,8 +37,8 @@ const bindSecrets: SingleAppBinding = () =>
         const bus = await connectDBus(sessionBusAddress());
         const files = guardKeyrings(keyringFolder(xdgFolders(process.env, homedir()).data));
         const service = openSecretService(bus, changed, files.saving);
-        // Passwords are typed and shown as long as this is open.
-        const release = keepOutOfDumps();
+        // Passwords are typed and shown here.
+        keepOutOfDumps();
         const keyring = async () => {
           const known = await knownKeyring(bus);
           if (!known)
@@ -106,7 +106,6 @@ const bindSecrets: SingleAppBinding = () =>
           },
           dispose() {
             service.dispose();
-            release();
             bus.close();
           },
         };

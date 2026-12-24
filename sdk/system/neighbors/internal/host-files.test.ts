@@ -9,6 +9,7 @@ import {
   realpath,
   rm,
   symlink,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -95,6 +96,39 @@ test("an entry's own icon goes with it: its two glyphs and nothing else", () => 
   expect(icon({ base: "px-note", owner: "me" })).toEqual({ base: "px-note" });
   expect(icon({ base: "px-note", inside: { secret: 1 } })).toEqual({ base: "px-note" });
   for (const none of [undefined, null, {}, { base: 3 }, 7]) expect(icon(none)).toBeUndefined();
+});
+
+test("a shared folder that is a link is not served once it leads to a hidden folder", async () => {
+  await mkdir(join(home, ".keys/Sub"), { recursive: true });
+  await writeFile(join(home, ".keys/id"), "secret");
+  await writeFile(join(home, ".keys/Sub/id"), "secret");
+  const link = join(home, "Given");
+  const shared = ["/Given"];
+  const given = async (kind: string, path: string, payload?: unknown) =>
+    (await answerFiles(kind, path, payload, shared, friend)) ?? { ok: false };
+  try {
+    await symlink("Public", link);
+    expect(await given("stat", "/Given/note.txt")).toMatchObject({ ok: true });
+    expect(await given("list", "/")).toMatchObject({ data: [{ name: "Given" }] });
+    for (const place of [".keys", ".keys/Sub", "nowhere"]) {
+      await unlink(link);
+      await symlink(place, link);
+      for (const kind of ["list", "stat"])
+        expect(await given(kind, "/Given")).toMatchObject({ ok: false, error: "ENOENT" });
+      expect(await given("read", "/Given/id")).toMatchObject({ error: "ENOENT" });
+      expect(await given("bytes", "/Given/id", { at: 0, count: 9 })).toMatchObject({
+        error: "ENOENT",
+      });
+      expect(await given("list", "/")).toMatchObject({ data: [] });
+      expect(await given("write", "/Given/new", { type: "page", body: "x" })).toMatchObject({
+        error: "EROFS",
+      });
+    }
+    expect((await readdir(join(home, ".keys"))).sort()).toEqual(["Sub", "id"]);
+  } finally {
+    await rm(link, { force: true });
+    await rm(join(home, ".keys"), { recursive: true });
+  }
 });
 
 test("a link out of the shared folder leads nowhere", async () => {

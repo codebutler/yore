@@ -9,6 +9,20 @@ import type { Readable, Writable } from "node:stream";
 export const isOneLine = (value: string): boolean =>
   !["\r", "\n", "\0"].some((end) => value.includes(end));
 
+/** What was typed, a line each, as bytes for a helper: gone from memory once
+ *  `use` is done with them. */
+export async function withLines<T>(
+  lines: readonly string[],
+  use: (bytes: Uint8Array) => Promise<T>,
+): Promise<T> {
+  const bytes = new TextEncoder().encode(lines.map((line) => `${line}\n`).join(""));
+  try {
+    return await use(bytes);
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 export interface PamAnswers {
   readonly signal: AbortSignal;
   /** The answer to a question; null gives up. */
@@ -59,7 +73,16 @@ export function converse(
         options.answer(said.trim(), kind === "PAM_PROMPT_ECHO_OFF").then((answer) => {
           // A line of its own ends the answer, so one may not hold another.
           if (answer === null || !isOneLine(answer)) stop();
-          else if (!done) helper.input.write(`${answer}\n`);
+          else if (!done)
+            void withLines(
+              [answer],
+              (bytes) =>
+                new Promise<void>((written) => {
+                  helper.input.write(bytes, () => {
+                    written();
+                  });
+                }),
+            );
         }, fail);
       else if (kind === "PAM_ERROR_MSG" || kind === "PAM_TEXT_INFO") options.say?.(said);
       else if (kind === "SUCCESS" || kind === "FAILURE")

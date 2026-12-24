@@ -147,7 +147,8 @@ async function askSecret(
     };
     cancelled.addEventListener("abort", dismiss, { once: true });
     if (cancelled.aborted) dismiss();
-    const yes = await dialog.result().finally(fields.length ? keepOutOfDumps(signal) : null);
+    if (fields.length) keepOutOfDumps();
+    const yes = await dialog.result();
     cancelled.removeEventListener("abort", dismiss);
     const [first = "", second = first] = fields.map(({ input }) => input.getValue());
     if (!yes) return null;

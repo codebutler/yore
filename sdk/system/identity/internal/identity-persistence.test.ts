@@ -13,6 +13,7 @@ import {
   removeSharedPath,
   setSharingEnabled,
   silentPathsProp,
+  tellOfStoppedShares,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -119,11 +120,88 @@ test("a folder that really is Yore's own leaves the shared list, whoever put it 
   });
   const release = bindIdentityPersistence(store.persistence);
   try {
-    // One whose disk does not answer stays on it.
-    expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
+    // One whose disk cannot say is not served, and stays stored.
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared"]);
+    expect(silentPathsProp.get()).toEqual(["/away"]);
     expect(await addSharedPath("/link")).toBe("reserved");
     expect(await addSharedPath("/Music")).toBe("added");
-    expect(getSharedPathsSync()).toEqual(["/away", "/Shared", "/Music"]);
+    expect(getSharedPathsSync()).toEqual(["/Shared", "/Music"]);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/away", "/Shared", "/Music"]);
+  } finally {
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
+  }
+});
+
+test("a hidden folder that was shared is not any more, whatever it is called, and that is said once", async () => {
+  releaseFolders();
+  const releaseFiles = bindVfsFolders({
+    realPath: (path) => Promise.resolve(path === "/Home/keys" ? "/Home/.ssh" : path),
+    mayGive: () => Promise.resolve(),
+  });
+  const store = records();
+  store.store({
+    pubkey: "",
+    hostname: "Porch",
+    sharedPaths: ["/.gnupg", "/keys", "/Shared"],
+    sharingEnabled: true,
+  });
+  const told: string[] = [];
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+  let release = bindIdentityPersistence(store.persistence);
+  try {
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared"]);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared"]);
+    expect(await addSharedPath("/keys")).toBe("hidden");
+    expect(await addSharedPath("/.ssh")).toBe("hidden");
+    // Nobody was there to say it: it is kept for who comes next.
+    release();
+    release = bindIdentityPersistence(store.persistence);
+    await neighborIdentity();
+    const stop = tellOfStoppedShares((path) => told.push(path));
+    await settled();
+    expect(told).toEqual(["/.gnupg", "/keys"]);
+    stop();
+    release();
+    release = bindIdentityPersistence(store.persistence);
+    await neighborIdentity();
+    tellOfStoppedShares((path) => told.push(path))();
+    await settled();
+    expect(told).toHaveLength(2);
+    expect(store.neighbor()).not.toHaveProperty("stopped");
+  } finally {
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
+  }
+});
+
+test("a folder that nobody can find is not served, and is asked for again until it can be", async () => {
+  releaseFolders();
+  // Neither the folder nor the home folder is there, then only the one.
+  const gone = new Set(["/Home", "/Home/later"]);
+  const releaseFiles = bindVfsFolders({
+    realPath: (path) => Promise.resolve(gone.has(path) ? null : path),
+    mayGive: () => Promise.resolve(),
+  });
+  const store = records();
+  store.store(shares(["/later"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    expect((await neighborIdentity()).sharedPaths).toEqual([]);
+    gone.delete("/Home");
+    // Another that cannot be found is on the list too, and nobody is told of it.
+    gone.add("/Home/Music");
+    expect(await addSharedPath("/Music")).toBe("added");
+    expect(getSharedPathsSync()).toEqual([]);
+    expect(silentPathsProp.get()).toEqual(["/later", "/Music"]);
+    expect(store.neighbor()).not.toHaveProperty("stopped");
+    gone.clear();
+    for (let i = 0; i < 100 && getSharedPathsSync().length < 2; i++)
+      await new Promise((done) => setTimeout(done, 50));
+    expect(getSharedPathsSync()).toEqual(["/later", "/Music"]);
+    expect(silentPathsProp.get()).toEqual([]);
   } finally {
     release();
     releaseFiles();

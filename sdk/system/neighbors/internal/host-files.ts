@@ -14,6 +14,7 @@ import {
 } from "../../files.ts";
 import type { FileIcon } from "../../files/internal/entries.ts";
 import { isFileInside } from "../../files/internal/files-binding.ts";
+import { mayServe } from "../../sharing/internal/where-it-leads.ts";
 import { toVfsIcon } from "../../files/internal/icons.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
 import { openReadSource } from "../../files/internal/open-read-source.ts";
@@ -121,10 +122,18 @@ export function isVisible(remotePath: string, shared: SharedPaths) {
 }
 
 // Visible, and still inside the shared folder once links are followed: a
-// link in it to somewhere else shares nothing.
+// link in it to somewhere else shares nothing. The folder itself is asked about
+// each time, too: what it was a link to when it was shared may be another now.
 export async function isShared(remotePath: string, shared: SharedPaths): Promise<boolean> {
+  return (await servedRoot(remotePath, shared)) !== null;
+}
+
+/** The shared folder that what is at `remotePath` is served from; null when it
+ *  is not. */
+async function servedRoot(remotePath: string, shared: SharedPaths): Promise<string | null> {
   const root = shared.find((sp) => isInside(remotePath, [sp]));
-  return root !== undefined && (await isFileInside(toLocal(remotePath), toLocal(root)));
+  if (root === undefined || !(await mayServe(toLocal(root)))) return null;
+  return (await isFileInside(toLocal(remotePath), toLocal(root))) ? toLocal(root) : null;
 }
 
 // Inside a shared root (strictly deeper than the shared folder itself).
@@ -159,6 +168,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     const out: SanitizedEntry[] = [];
     for (const sp of shared) {
       try {
+        if (!(await mayServe(toLocal(sp)))) continue;
         const s = (await vfsStat(toLocal(sp))) as FileEntry | null;
         if (s && s.type === "folder") out.push(sanitizeEntry(s, home().length));
       } catch {
@@ -167,7 +177,8 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     }
     return { ok: true, data: out };
   }
-  if (!(await isShared(remotePath, shared))) return { ok: false, error: "ENOENT" };
+  const root = await servedRoot(remotePath, shared);
+  if (root === null) return { ok: false, error: "ENOENT" };
   let entries: FileEntry[];
   try {
     entries = (await vfsList(toLocal(remotePath))) as FileEntry[];
@@ -175,7 +186,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     return { ok: false, error: "ENOENT" };
   }
   const kept = await Promise.all(
-    entries.map(async (e) => ((await isShared(e.path.slice(home().length), shared)) ? e : null)),
+    entries.map(async (e) => ((await isFileInside(e.path, root)) ? e : null)),
   );
   return {
     ok: true,
@@ -323,6 +334,7 @@ export async function refusedThere(
   if (rel === ".." || rel === ".") return "EINVAL";
   if (rel.length > MAX_LABEL) return "ENAMETOOLONG";
   const localPath = toLocal(remotePath);
+  if (!(await mayServe(toLocal(parent)))) return "EROFS";
   if (!(await isFileInside(localPath, toLocal(parent)))) return "EROFS";
   // Defense in depth: confirm the VFS agrees this is writable.
   return isWritablePath(localPath) ? null : "EROFS";

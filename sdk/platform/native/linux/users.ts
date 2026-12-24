@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import type { ComputerUser, ComputerUsersHost } from "../../computer-users.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { list, number } from "./dbus/objects.ts";
-import { checkPassword, isOneLine, uncounted } from "./pam.ts";
+import { checkPassword, isOneLine, uncounted, withLines } from "./pam.ts";
 import { listUsers, type LoginUser } from "./passwd.ts";
 
 const LOGIN = "org.freedesktop.login1";
@@ -204,10 +204,8 @@ export function computerUsers(options: {
     },
     async add({ name, label, password, isAdministrator }) {
       return done(
-        await ask(
-          "yore-users",
-          ["add", name, isAdministrator ? "yes" : "no", label],
-          `${password}\n`,
+        await withLines([password], (typed) =>
+          ask("yore-users", ["add", name, isAdministrator ? "yes" : "no", label], typed),
         ),
       );
     },
@@ -215,7 +213,9 @@ export function computerUsers(options: {
       return done(await ask("yore-users", ["administrator", name, on ? "yes" : "no"]));
     },
     async setPassword(name, password) {
-      return done(await ask("yore-users", ["password", name], `${password}\n`));
+      return done(
+        await withLines([password], (typed) => ask("yore-users", ["password", name], typed)),
+      );
     },
     async setOwnPassword(from, to) {
       // `passwd` says the same of a wrong password and of one it will not take.
@@ -225,7 +225,9 @@ export function computerUsers(options: {
       });
       if (!right) throw new Error(message ?? "Your current password is wrong. Try again.");
       if (!isOneLine(to)) throw new Error("A password can’t have line breaks.");
-      const { status, errors } = await start("passwd", [], `${from}\n${to}\n${to}\n`);
+      const { status, errors } = await withLines([from, to, to], (typed) =>
+        start("passwd", [], typed),
+      );
       if (status !== 0) throw new Error(passwordProblem(errors));
     },
     async setPicture(user, png) {

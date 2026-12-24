@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, watch, type FSWatcher }
 import { isIP, type Socket } from "node:net";
 import { basename, join } from "node:path";
 import { addressOfName } from "../../../sdk/platform/native/linux/avahi.ts";
+import { keepOutOfDumps } from "../../../sdk/platform/native/linux/core-dumps.ts";
 import {
   connectDBus,
   sessionBusAddress,
@@ -394,6 +395,8 @@ export async function runMounts(options: {
 
 /** `yore-mounts`, run by the shared Bun beside its libraries. */
 export async function main(folders: XdgFolders, lib: string): Promise<void> {
+  // The servers' passwords come through here.
+  keepOutOfDumps();
   const ended = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => {

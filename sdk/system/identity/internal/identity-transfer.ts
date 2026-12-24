@@ -121,6 +121,7 @@ function validNeighbors(value: unknown, pubkey: string): NetFsIdentity | null {
     "hostname",
     "sharedPaths",
     "sharingEnabled",
+    "stopped",
     "createdTs",
   ]);
   if (
@@ -130,6 +131,8 @@ function validNeighbors(value: unknown, pubkey: string): NetFsIdentity | null {
     !Array.isArray(row.sharedPaths) ||
     row.sharedPaths.some((part) => typeof part !== "string") ||
     typeof row.sharingEnabled !== "boolean" ||
+    (row.stopped !== undefined &&
+      !(Array.isArray(row.stopped) && row.stopped.every((part) => typeof part === "string"))) ||
     (row.createdTs !== undefined &&
       (typeof row.createdTs !== "number" || !Number.isFinite(row.createdTs)))
   )

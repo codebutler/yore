@@ -1300,6 +1300,21 @@ export const SEAMS = [
     adapters: [LINUX_DESKTOP],
   },
   {
+    seam: "bindCallingContext",
+    module: "sdk/system/program/internal/calling.ts",
+    // The file system asks which program opens a file. Where files are the
+    // computer's own (kept-files.ts) it refuses what is hidden while nobody can
+    // say; in a VFS of Yore's own the services' records are closed to a
+    // stranger's program (closed-records.ts).
+    owner: {
+      yoreos: "platform",
+      "macos-app": "platform",
+      "ios-app": "platform",
+      "linux-app": "platform",
+    },
+    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
+  },
+  {
     seam: "bindSerializationHost",
     module: "sdk/platform/serialization.ts",
     owner: {

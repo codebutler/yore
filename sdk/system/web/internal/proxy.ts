@@ -1,4 +1,4 @@
-import { shownName } from "../../../std/shown-name.ts";
+import { quotedName } from "../../../std/shown-name.ts";
 import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. Key-bearing DNS labels are
@@ -189,8 +189,8 @@ async function siteName(site: string, from?: string): Promise<string> {
   const start = site.slice(0, 8);
   const server = (await loadNetWeb()).getServers().find(({ pubkey }) => pubkey === site);
   // A name it gave itself: it cannot end the quotation.
-  const name = shownName(server?.hostname.replace(/["“”„‟«»〝〞〟＂]/g, ""));
-  return name ? `the site of “${name}” (${start})` : `the site ${start}…`;
+  const name = quotedName(server?.hostname);
+  return name ? `the site of ${name} (${start})` : `the site ${start}…`;
 }
 
 /** What is asked of a site: the path, and the query as it is sent on. */

@@ -71,7 +71,11 @@ beforeEach(async () => {
   home = join(root, "home");
   appData = join(root, "app-support");
   await mkdir(join(home, "Documents"), { recursive: true });
-  fs = createRealFileSystem({ ops: testOps(root, home), appDataRoot: appData });
+  fs = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
 });
 /** Listeners a watcher test started and has not stopped. */
 const listening = new Set<() => void>();
@@ -120,7 +124,11 @@ test("a reader of parts of a file never reads the whole", async () => {
   writeFileSync(path, "0123456789");
   const ops = testOps(root, home);
   const whole = spyOn(ops, "read");
-  const source = await createRealFileSystem({ ops, appDataRoot: appData }).openReadSource(path);
+  const source = await createRealFileSystem({
+    ops,
+    appDataRoot: appData,
+    closed: { yore: [] },
+  }).openReadSource(path);
   if (source instanceof Blob) throw new Error("the whole file was read");
   expect(source.size).toBe(10);
   expect(new TextDecoder().decode(await source.read(3, 4))).toBe("3456");
@@ -393,7 +401,7 @@ test("a document moved to another volume is the same document there", async () =
     }),
     homeDirectory: () => home,
   };
-  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const folder = `${home}/Documents/F`;
   await files.mkdir(folder);
   const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
@@ -441,7 +449,7 @@ test("the host's word that the original is gone does not end a document on its w
       await new Promise((done) => setTimeout(done, 10));
     },
   };
-  const files = createRealFileSystem({ ops, appDataRoot: appData });
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   await files.mkdir(folder);
   const id = (await files.writeText(`${folder}/doc.txt`, "one")).id ?? "";
   const ends: string[] = [];
@@ -465,6 +473,14 @@ test("openWrite appends to the file", async () => {
   await more.write(new Uint8Array([4]));
   await more.close();
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
+});
+
+test("openWrite says when a folder did not take what was written", async () => {
+  // A server that is full: closing the file fails, and nobody is told.
+  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const writer = await files.openWrite(`${home}/Documents/log.bin`);
+  expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
 });
 
 test("mutations made through the backend notify its watchers", async () => {
@@ -773,7 +789,7 @@ function racingOps(slowAfter: string) {
 test("overlapping saves of one file keep its id on the file", async () => {
   const path = `${home}/Documents/doc.txt`;
   const race = racingOps("first");
-  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData });
+  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData, closed: { yore: [] } });
   const id = (await fs.writeText(path, "zero")).id ?? "";
   const first = fs.writeById(id, { type: "note", body: "first" });
   // The second save starts while the first one's stat-after-write is held.
@@ -792,7 +808,7 @@ test("overlapping saves of one file keep its id on the file", async () => {
 test("a path write during a save does not give the file a second id", async () => {
   const path = `${home}/Documents/doc.txt`;
   const race = racingOps("first");
-  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData });
+  fs = createRealFileSystem({ ops: race.ops, appDataRoot: appData, closed: { yore: [] } });
   const id = (await fs.writeText(path, "zero")).id ?? "";
   const first = fs.writeById(id, { type: "note", body: "first" });
   await gateOr(race.opened, 200);
@@ -834,7 +850,7 @@ test("a watcher report of a save, before the save finishes, adds no id and no ev
       };
     },
   };
-  fs = createRealFileSystem({ ops, appDataRoot: appData });
+  fs = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const id = (await fs.writeText(path, "one")).id ?? "";
   const events: string[] = [];
   const watch = fs.watch(docs, (event) => {
@@ -863,6 +879,7 @@ test("following a document watches its folder, never a folder only looked at", a
       },
     },
     appDataRoot: appData,
+    closed: { yore: [] },
   });
   // Looking at a folder (here, the home's Documents) must not make its
   // parent — the whole home — a watched tree.
@@ -897,6 +914,7 @@ function recordingFs(fake = false) {
       },
     },
     appDataRoot: appData,
+    closed: { yore: [] },
   });
   return { files, watched, reporters };
 }
@@ -969,6 +987,7 @@ test(
         },
       },
       appDataRoot: appData,
+      closed: { yore: [] },
     });
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -1015,6 +1034,7 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
         homeDirectory: () => home,
       },
       appDataRoot: appData,
+      closed: { yore: [] },
     });
     const path = join(home, "Documents", "note.txt");
     await withAttributes.write(path, { type: "file", body: "one" });
@@ -1131,7 +1151,11 @@ test("no receipt is kept where the volume reports no birth times", async () => {
   async () => {
     const attributes = yoreAttributes;
     if (!attributes) return;
-    const fs1 = createRealFileSystem({ ops: withAttributeOps(attributes), appDataRoot: appData });
+    const fs1 = createRealFileSystem({
+      ops: withAttributeOps(attributes),
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
     const path = join(home, "Documents", "downloaded.iso");
     writeFileSync(path, new Uint8Array(2048));
     await attributes.set(
@@ -1157,7 +1181,7 @@ function session(
   records: RealFileRecords,
   ops: RealFileOperations = testOps(root, home),
 ): FileSystemHost {
-  return createRealFileSystem({ ops, appDataRoot: appData, records });
+  return createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] }, records });
 }
 
 /** Records that count their writes. */
@@ -1366,7 +1390,7 @@ test("where only held files can be found, an open document is followed after a s
     pathOfInode: async (device, inode) =>
       open.has(`${String(device)}:${String(inode)}`) ? base.pathOfInode(device, inode) : null,
   };
-  const linux = createRealFileSystem({ ops, appDataRoot: appData });
+  const linux = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const path = `${home}/Documents/doc.txt`;
   const { id = "" } = await linux.writeText(path, "one");
   await linux.writeById(id, { type: "note", body: "two" });
@@ -2002,6 +2026,7 @@ test("a host's own folder names are the folders, and the rest keep the usual one
   const named = createRealFileSystem({
     ops: testOps(root, home),
     appDataRoot: appData,
+    closed: { yore: [] },
     folders: { desktop: "/home/a/Schreibtisch", trash: "/home/a/.local/share/Trash/files" },
   });
   expect(named.folder("desktop")).toBe("/home/a/Schreibtisch");
@@ -2015,6 +2040,7 @@ test("restoring from the Trash keeps the file's id and reports the move", async 
   const withTrash = createRealFileSystem({
     ops: testOps(root, home),
     appDataRoot: appData,
+    closed: { yore: [] },
     trash: {
       restore: (path) => {
         renameSync(path, back);
@@ -2040,6 +2066,7 @@ test("what is in another volume's trash is in the Trash folder's listing, and le
   const withTrash = createRealFileSystem({
     ops: testOps(root, home),
     appDataRoot: appData,
+    closed: { yore: [] },
     folders: { trash: join(home, "Trash/files") },
     trash: {
       restore: (path) => Promise.resolve(path),
@@ -2094,6 +2121,7 @@ test("telling a file's type reads its first bytes, not the file", async () => {
       },
     },
     appDataRoot: appData,
+    closed: { yore: [] },
   });
   const source = await files.openReadSource(path);
   if (source instanceof Blob) throw new Error("the whole file was read");
@@ -2160,7 +2188,11 @@ test("a large file is opened as a Blob where the host can, a small one is read",
       return Promise.resolve(new Blob(["opened"], { type }));
     },
   };
-  const files = createRealFileSystem({ ops, appDataRoot: join(root, "support") });
+  const files = createRealFileSystem({
+    closed: { yore: [] },
+    ops,
+    appDataRoot: join(root, "support"),
+  });
   writeFileSync(join(root, "small.iso"), "read");
   writeFileSync(join(root, "large.iso"), "read");
   expect(await (await files.readBlob(join(root, "small.iso"))).text()).toBe("read");
@@ -2174,6 +2206,7 @@ test("a download is refused only when it does not fit, or nobody can say", async
     Reflect.deleteProperty(ops, "space");
     const all = async () => ({ free: (await free?.()) ?? 0, total: 100 * 1024 ** 3 });
     return createRealFileSystem({
+      closed: { yore: [] },
       ops: free ? { ...ops, space: all } : ops,
       appDataRoot: join(root, "support"),
     });
@@ -2197,6 +2230,7 @@ test.skipIf(process.platform !== "linux")(
   async () => {
     const blobs = createFileBlobs({ idleMs: 100 });
     const files = createRealFileSystem({
+      closed: { yore: [] },
       ops: { ...testOps(root, home), openBlob: blobs.open },
       appDataRoot: appData,
     });
@@ -2228,7 +2262,11 @@ test("a folder is known again after a restart, at home by its inode and birth al
       const found = await ops.stat(at);
       return found && { ...found, device: apart && at === path ? device + 1 : device };
     };
-    return createRealFileSystem({ ops: { ...ops, stat }, appDataRoot: appData });
+    return createRealFileSystem({
+      closed: { yore: [] },
+      ops: { ...ops, stat },
+      appDataRoot: appData,
+    });
   };
   const known = await files(7).lastingId(path);
   expect(await files(9).lastingId(path)).toBe(known);

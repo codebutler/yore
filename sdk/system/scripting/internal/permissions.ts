@@ -18,7 +18,9 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
-import { programSpec, type Program } from "../../program/internal/program.ts";
+import { quotedName, shownName } from "../../../std/shown-name.ts";
+import { forDesktop } from "../../program/internal/calling.ts";
+import { cameWithYore, programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -50,7 +52,7 @@ export function createPermissionGate({
 }: {
   load(this: void): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
   save(this: void, map: PermissionsMap): unknown;
-  ask(this: void, appId: string, label: unknown): unknown;
+  ask(this: void, appId: string, label: unknown, path?: string): unknown;
   /** The refusal's message (default: the app-control wording). */
   denied?: (key: string, verb: string) => string;
 }) {
@@ -62,7 +64,8 @@ export function createPermissionGate({
     await save({ ...cur, [appId]: value });
   }
 
-  async function check(appId: string, verb: string, label: unknown = appId) {
+  /** `path`: the file the question is about, when it names one. */
+  async function check(appId: string, verb: string, label: unknown = appId, path?: string) {
     const map: PermissionsMap = (await load()) || {};
     const saved = map[appId];
     if (saved === "always") return;
@@ -71,7 +74,7 @@ export function createPermissionGate({
 
     let prompt = pending.get(appId);
     if (!prompt) {
-      prompt = Promise.resolve(ask(appId, label)).finally(() => pending.delete(appId));
+      prompt = Promise.resolve(ask(appId, label, path)).finally(() => pending.delete(appId));
       pending.set(appId, prompt);
     }
     const answer = await prompt;
@@ -141,7 +144,9 @@ interface QuestionDetail {
   /** The program has no file to remember it by: Allow / Don't Allow, for its run. */
   readonly transient?: boolean;
   /** The file it is about, on a line of its own. */
-  readonly path?: string;
+  readonly path?: string | undefined;
+  /** What a yes comes to, where the sentence alone does not say it. */
+  readonly about?: string | undefined;
 }
 
 /**
@@ -154,12 +159,28 @@ export async function askPermission(
   lead: string,
   subject: string,
   tail: string,
-  { transient = false, path }: QuestionDetail = {},
+  { transient = false, path, about }: QuestionDetail = {},
+): Promise<unknown> {
+  return forDesktop(() => showQuestion(title, lead, subject, tail, { transient, path, about }));
+}
+
+/** The question itself. The program that waits for the answer has no part in
+ *  what the dialog reads and shows. */
+async function showQuestion(
+  title: string,
+  lead: string,
+  subject: string,
+  tail: string,
+  { transient, path, about }: QuestionDetail,
 ): Promise<unknown> {
   const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
-  const body = new Box().child(new TextLabel(lead, run(subject).bold(), tail));
-  if (path) body.child(new TextLabel(path).wordBreak("break-word"));
+  // A name is whatever the file is called: it cannot end the quotation, nor the
+  // line.
+  const name = quotedName(subject) || "a program";
+  const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
+  if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
+  if (about) body.child(new TextLabel(about));
   body.child(
     new TextLabel()
       .text(
@@ -177,6 +198,8 @@ export async function askPermission(
       cancel: false,
       defaultButton: "none",
       okLabel: "Allow",
+      // The program chose the moment, not the user (in-front.ts).
+      agree: ["Allow"],
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
   // Screen modal by design: a permission is a system-level grant, and the
@@ -189,6 +212,7 @@ export async function askPermission(
     cancel: false,
     defaultButton: "none",
     okLabel: "Always",
+    agree: ["Always", "Once"],
     extraButtons: [
       { label: "Never", value: "never" },
       { label: "Once", value: "once" },
@@ -258,7 +282,14 @@ export const PROGRAM_ACTIONS = {
     title: "Install Programs",
     doing: "install and remove packages (large downloads and their data)",
   },
-} as const;
+  "hidden-files": {
+    title: "Open Hidden Files",
+    doing: "open the hidden files in your home folder",
+    about: "Such files start programs when you log in, and hold passwords and keys.",
+  },
+} as const satisfies Readonly<
+  Record<string, { readonly title: string; readonly doing: string; readonly about?: string }>
+>;
 
 /** A way a program may act as the user (a `PROGRAM_ACTIONS` key). */
 export type ProgramAction = keyof typeof PROGRAM_ACTIONS;
@@ -275,12 +306,13 @@ export function isProgramAction(action: string): action is ProgramAction {
  * stable name to remember an answer by) never saves one: it asks each run.
  */
 function createProgramActionGate(action: ProgramAction, transient: boolean) {
-  const { title, doing } = PROGRAM_ACTIONS[action];
+  const { title, doing, about }: { title: string; doing: string; about?: string } =
+    PROGRAM_ACTIONS[action];
   return createPermissionGate({
     load: transient ? () => ({}) : loadSaved,
     save: transient ? () => {} : saveSaved,
-    ask: (_key: string, label: unknown) =>
-      askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient }),
+    ask: (_key: string, label: unknown, path?: string) =>
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient, path, about }),
     denied: (key) =>
       `${key.slice(action.length + 1).replace(/^[0-9a-f]{64}\//, "")} is not allowed to ${doing} ("${action}" denied)`,
   });
@@ -299,12 +331,18 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 export async function checkProgramMay(
   program: Program | undefined,
   action: ProgramAction,
-  /** What the answer is saved under, when that is not its name and folder. */
-  key?: string,
+  {
+    key,
+    path,
+  }: {
+    /** What the answer is saved under, when that is not its name and folder. */
+    readonly key?: string;
+    /** The file it is about, which the question names. */
+    readonly path?: string;
+  } = {},
 ): Promise<void> {
-  if (!program) return;
+  if (!program || cameWithYore(program)) return;
   const spec = programSpec(program);
-  if (spec.trusted || spec.shipped) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,
@@ -315,7 +353,7 @@ export async function checkProgramMay(
   const byPlace = programActionKey(action, spec);
   const transient = !spec.path && (key ?? byPlace) === byPlace;
   if (!gate) gates.set(program, (gate = createProgramActionGate(action, transient)));
-  await gate.check(key ?? byPlace, action, spec.title || spec.path);
+  await gate.check(key ?? byPlace, action, spec.title || spec.path, path);
 }
 
 /** What a saved decision about running a script lets it do, as Settings words it. */

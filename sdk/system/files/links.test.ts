@@ -16,7 +16,9 @@ beforeAll(async () => {
   await symlink(home, join(home, "Public/up"));
   await symlink(join(home, "not-there"), join(home, "Public/dangling"));
   const ops = { ...bunRealFileOperations(), homeDirectory: () => home };
-  unbind = bindFileSystem(createRealFileSystem({ ops, appDataRoot: join(home, ".data") }));
+  unbind = bindFileSystem(
+    createRealFileSystem({ ops, appDataRoot: join(home, ".data"), closed: { yore: [] } }),
+  );
 });
 afterAll(async () => {
   unbind();

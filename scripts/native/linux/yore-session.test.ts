@@ -21,6 +21,24 @@ afterEach(() => {
   for (const path of made.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
+/** Whether a program of this group lives. One that has ended counts for a signal
+ *  until its parent asks for it, which in a container may be never. */
+function livesInGroup(group: number): boolean {
+  if (!existsSync("/proc/self/stat"))
+    return spawnSync("pgrep", ["-g", String(group)]).stdout.length > 0;
+  return readdirSync("/proc").some((pid) => {
+    if (!/^\d+$/.test(pid)) return false;
+    try {
+      // After the name, which may have anything in it: state, parent, group.
+      const [, rest = ""] = /^.*\) (.*)/s.exec(readFileSync(`/proc/${pid}/stat`, "utf8")) ?? [];
+      const [state = "", , its] = rest.split(" ");
+      return Number(its) === group && !"ZX".includes(state);
+    } catch {
+      return false; // it has gone meanwhile
+    }
+  });
+}
+
 /** Runs a login whose desktops end with `statuses`, the last one over again;
  *  how many there were, and the login's own status. */
 function login(statuses: readonly number[], before = "") {
@@ -360,14 +378,7 @@ test("a login told to end leaves no program behind, which turning off would wait
     },
   });
   const ended = new Promise((next) => login.once("exit", next));
-  const group = -(login.pid ?? 0);
-  const isLeft = () => {
-    try {
-      return process.kill(group, 0);
-    } catch {
-      return false;
-    }
-  };
+  const isLeft = () => livesInGroup(login.pid ?? 0);
   const until = async (isSo: () => boolean) => {
     for (const end = performance.now() + 5000; !isSo() && performance.now() < end; )
       await Bun.sleep(20);

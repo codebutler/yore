@@ -1,3 +1,4 @@
+import { YoreError } from "../../../std/errors.ts";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { bindIdentityPersistence, type IdentityPersistence } from "./identity-persistence.ts";
@@ -91,6 +92,37 @@ test("a stored share list loads in the one form neighbors are served, without wh
     expect(await setSharedPaths(["Library", "/Home", "/", "/Music"])).toEqual(["/Music"]);
   } finally {
     release();
+  }
+});
+
+test("a folder that really is Yore's own leaves the shared list, whoever put it there", async () => {
+  releaseFolders();
+  const answers: Record<string, Error> = {
+    "/Home/link": new YoreError("EACCES: Yore's own, and not open to programs", "EACCES"),
+    "/Home/away": new Error("EIO"),
+  };
+  const releaseFiles = bindVfsFolders({
+    mayGive(path) {
+      const error = answers[path];
+      return error ? Promise.reject(error) : Promise.resolve();
+    },
+  });
+  const store = records();
+  store.store({
+    pubkey: "",
+    hostname: "Porch",
+    sharedPaths: ["/link", "/away", "/Shared"],
+    sharingEnabled: true,
+  });
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    // One whose disk does not answer stays on it.
+    expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
+    expect(await setSharedPaths(["/link", "/Music"])).toEqual(["/Music"]);
+  } finally {
+    release();
+    releaseFiles();
+    releaseFolders = bindVfsFolders();
   }
 });
 

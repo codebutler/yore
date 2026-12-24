@@ -71,6 +71,7 @@ function recordedOps(root: string, home: string) {
     move: at(ops.move.bind(ops)),
     copy: at(ops.copy.bind(ops)),
     remove: at(ops.remove.bind(ops)),
+    placeOf: at(ops.placeOf.bind(ops)),
     pathOfInode: ops.pathOfInode.bind(ops),
     isWritable: at(ops.isWritable.bind(ops)),
     homeDirectory: () => home,
@@ -94,7 +95,11 @@ for (const id of ["glyphs"]) {
     await writeAppPackage(id, path);
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
     const recorded = recordedOps(root, home);
-    const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: appData });
+    const files = createRealFileSystem({
+      ops: recorded.ops,
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
     const storage = createNativeStorage(profile);
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);

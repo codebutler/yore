@@ -41,6 +41,14 @@ A Windows program in Berrrywine or a classic Mac one in Executor that did not co
 
 On Linux, Windows programs run in the system's Wine. There **Run** gives one no sound either, and one that runs with your files can do whatever you can: Wine is no wall. Everything you open in Yore is asked about, wherever it came from. A terminal does not ask: a program you start there by its name, or with `wine`, runs with all your files.
 
+## Hidden files
+
+On a computer of your own, the hidden files at the top of your home folder (those whose names begin with a dot, and on a Mac the Library folder) start programs when you log in, and hold the passwords and keys of other programs. A program that did not come with Yore is asked about once before it opens one, for reading as for changing, and the question names the file. The answer is good for all of them and is a row of its own in the list; no other yes covers it. A file you pick yourself in an Open or Save dialog is not asked about, and a program may see that the files are there.
+
+Yore's own settings, your key and your answers here are open to no program at all, and there is no question about them.
+
+The records that hold the keys of your synced folders are closed in the same way, in a browser too, to every program that did not come with Yore. Sync asks you before it gives a program such a key. In a browser no other app opens these records either once such a program has run, until Yore is reloaded.
+
 ## Profile Transfer
 
 On Linux, **Choose a Profile…** opens an archive that Yore exported in a web browser and brings what is in it to this computer. It is read through first, so a damaged or incomplete one brings nothing. Then you choose:

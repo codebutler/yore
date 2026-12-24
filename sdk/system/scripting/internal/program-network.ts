@@ -80,7 +80,7 @@ export async function checkMayUseNetwork(program: Program | undefined): Promise<
       `${spec.title || spec.path} is not allowed to use the network: the question was closed`,
     );
   try {
-    await checkProgramMay(program, "internet", key);
+    await checkProgramMay(program, "internet", { key });
   } catch (error) {
     // A program that tries again does not ask again until its next run. A saved
     // Never is looked up each time instead, since it can be taken back.

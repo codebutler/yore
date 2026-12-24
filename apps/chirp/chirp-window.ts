@@ -8,6 +8,7 @@
 // app. So this file only ever calls typed, DOM-free platform seams and
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
+import { createReadUrl } from "../../sdk/system/files/read-url.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity as current, setScreenName } from "../../sdk/system/identity.ts";
@@ -147,7 +148,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
       if (!rec) rec = (await netRequestMedia(myPk, avatarHash)) as MediaRec | null;
       if (rec && rec.blob) {
         hasCustomAvatar = true;
-        preview.source(URL.createObjectURL(rec.blob));
+        preview.source((await createReadUrl(rec.blob)).url);
       }
     })().catch((error: unknown) => {
       console.warn("[chirp] profile avatar failed:", error);
@@ -177,8 +178,9 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
             h: media.h,
           });
           stagedAvatar = { hash: media.hash, mime: media.mime, w: media.w, h: media.h };
+          const { url } = await createReadUrl(media.blob);
           if (stagedUrl) URL.revokeObjectURL(stagedUrl);
-          stagedUrl = URL.createObjectURL(media.blob);
+          stagedUrl = url;
           hasCustomAvatar = true;
           preview.source(stagedUrl);
         } catch (err) {

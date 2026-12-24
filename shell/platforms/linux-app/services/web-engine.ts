@@ -10,6 +10,7 @@ import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { preferences } from "../../../../sdk/platform/preferences.ts";
 import type { WebHost } from "../../../../sdk/lib/webkit/page-canvas.ts";
 import type { SingleAppBinding, SingleAppHost } from "../../macos-app/runtime.ts";
+import { createPageAsker, type PageAsker } from "../../../../sdk/lib/webkit/asker.ts";
 import { linuxYoreFolders } from "../folders.ts";
 
 /** Whether WebKit's processes can be shut in: without that it ends the whole
@@ -31,6 +32,7 @@ function sandboxWorks(): Promise<boolean> {
 async function start(
   app: SingleAppHost,
   graphics: string,
+  asker: PageAsker,
 ): Promise<{ engine: WebEngine; dispose: () => void }> {
   const lib = dirname(process.execPath);
   const library = join(lib, "libyore-web.so");
@@ -60,7 +62,7 @@ async function start(
     languages: [(process.env["LC_ALL"] ?? process.env["LANG"] ?? "").replace(/\..*$/, "")]
       .filter((name) => /^[a-z]{2,3}(_|$)/i.test(name))
       .map((name) => name.replace("_", "-")),
-    request: (request) => answerAddress(request, documents, read),
+    request: (request) => asker.answer(() => answerAddress(request, documents, read)),
     copied: (text) => {
       void import("../../../../sdk/system/clipboard.ts").then((clipboard) =>
         clipboard.writeSystemClipboardRaw(text),
@@ -84,9 +86,11 @@ const bindWebEngine: SingleAppBinding = (app) => {
   const { ffiLibrary, pictures } = app;
   if (!ffiLibrary || !pictures) return () => {};
   let started: ReturnType<typeof start> | null = null;
+  const asker = createPageAsker();
   const host: WebHost = {
     async engine() {
-      started ??= start(app, ffiLibrary);
+      asker.opened();
+      started ??= start(app, ffiLibrary, asker);
       try {
         return (await started).engine;
       } catch (error) {

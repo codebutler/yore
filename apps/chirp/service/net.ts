@@ -415,25 +415,6 @@ export async function requestMedia(
   }
 }
 
-export async function mediaDisplayUrl(media: {
-  hash?: string;
-  url?: string;
-  mime?: string;
-}): Promise<string | null> {
-  if (media.hash) {
-    const local = await getMedia(media.hash);
-    if (local) return URL.createObjectURL(local.blob);
-  }
-  const remote = (media as { url?: string }).url;
-  if (remote && /^https?:\/\//i.test(remote)) {
-    return resolveMediaDisplayUrl(remote);
-  }
-  if (media.hash && /^https?:\/\//i.test(media.hash)) {
-    return resolveMediaDisplayUrl(media.hash);
-  }
-  return null;
-}
-
 // ── Compatibility shims (old mesh API) ──────────────────────────────────
 // Backfill/relay helpers are no-ops on relays (subscriptions already cover
 // follows). Kept so index.ts compiles until call sites are cleaned.

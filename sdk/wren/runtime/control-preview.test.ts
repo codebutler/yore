@@ -63,7 +63,7 @@ class PreviewCanvas extends Canvas {
   }
 }
 
-function preview(body: string, top = "") {
+function preview(body: string, top = "", mayRun = true) {
   const project = clock();
   const original = strictFixture(project.userControls[0], "expected project.userControls[0]");
   const unit = {
@@ -104,6 +104,7 @@ class ${original.doc.form.name} is UserControl {
     image,
     (e) => errors.push(e),
     BUILTIN_CONTROLS,
+    () => Promise.resolve(mayRun),
   );
   return {
     canvas,
@@ -116,6 +117,20 @@ class ${original.doc.form.name} is UserControl {
     },
   };
 }
+
+test("code that may not run paints nothing and is no error", async () => {
+  const p = preview("p.drawRect(0, 0, p.width, p.height, Paint.new().color(Color.red))", "", false);
+  try {
+    await tick();
+    p.canvas.refresh();
+    p.handle.update({ hour: 4 });
+    await tick();
+    expect([p.canvas.pictures, p.errors]).toEqual([[], []]);
+    expect(p.image.childNodes).toHaveLength(1);
+  } finally {
+    p.stop();
+  }
+});
 
 test("the preview repaints literal property data through the worker and stops on disposal", async () => {
   const p = preview('p.drawRect(data["hour"], 0, p.width, p.height, Paint.new().color(Color.red))');
@@ -341,6 +356,7 @@ class ${original.doc.form.name} is UserControl {
     image,
     (e) => errors.push(e),
     types,
+    () => Promise.resolve(true),
   );
   try {
     await until(() => canvas.pictures.length > 0 || errors.length > 0, "preview frame");
@@ -362,6 +378,7 @@ class ${original.doc.form.name} is UserControl {
     otherImage,
     () => {},
     without,
+    () => Promise.resolve(true),
   );
   await tick();
   expect(other.handler).toBeUndefined();

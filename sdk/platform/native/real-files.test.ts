@@ -1,3 +1,4 @@
+import { rejection } from "../../std/testing/promise.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -93,6 +94,31 @@ test("the real path follows links and says when nothing is there", async () => {
   expect(await real("link.txt")).toBe(join(root, "real.txt"));
   expect(await real("nothing")).toBeNull();
   expect((await Promise.allSettled([real("nowhere")]))[0].status).toBe("rejected");
+});
+
+test("the place of a path is where it really leads", async () => {
+  const at = ops();
+  const placeOf = (path: string, itself?: boolean) => at.placeOf(path, itself);
+  const file = join(root, "folder", "file.txt");
+  await mkdir(join(root, "folder"));
+  await writeFile(file, "one");
+  await symlink(join(root, "folder"), join(root, "to folder"));
+  await symlink("folder/file.txt", join(root, "to file"));
+  await symlink(join(root, "to file"), join(root, "to link"));
+  expect(await placeOf(file)).toBe(file);
+  expect(await placeOf(join(root, "to folder", "file.txt"))).toBe(file);
+  expect(await placeOf(join(root, "to link"))).toBe(file);
+  // The link itself, wherever the folder it is in really is.
+  expect(await placeOf(join(root, "to link"), true)).toBe(join(root, "to link"));
+  // What is not there yet is where it would be made, through a link as well.
+  expect(await placeOf(join(root, "to folder", "new", "a.txt"))).toBe(
+    join(root, "folder", "new", "a.txt"),
+  );
+  await symlink("to folder/made", join(root, "to nothing"));
+  expect(await placeOf(join(root, "to nothing"))).toBe(join(root, "folder", "made"));
+  await symlink("ring b", join(root, "ring a"));
+  await symlink("ring a", join(root, "ring b"));
+  expect(await rejection(placeOf(join(root, "ring a")))).toMatchObject({ code: "ELOOP" });
 });
 
 test("a save of a hard-linked file writes in place: every name sees it", async () => {

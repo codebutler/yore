@@ -42,6 +42,7 @@ test("the launcher's own files stay out of the app's data folder", async () => {
   const files = createRealFileSystem({
     ops: bunRealFileOperations(() => Promise.resolve(null)),
     appDataRoot,
+    closed: { yore: [] },
   });
   expect(await entries(files.appDataFolder("stickies"))).toEqual([]);
   expect(await entries(join(appDataRoot, "Profiles", "stickies"))).toContain(

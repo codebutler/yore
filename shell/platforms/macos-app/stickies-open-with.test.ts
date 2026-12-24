@@ -108,6 +108,7 @@ async function stickiesSession() {
   const files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: support,
+    closed: { yore: [] },
   });
 
   const session = await startPackagedSession(

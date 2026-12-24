@@ -882,7 +882,11 @@ on a thread of its own, `files.ts` answers them.
   server has it. WebDAV cannot do that: it takes whole files only, so a file that
   is written to is one of this computer (`~/.cache/yore/sending`) until its program
   closes it or syncs it, and that is where a failure is heard. One that was not
-  taken is kept in Downloads, with a notice. Two programs that write to one file
+  taken is kept in Downloads, with a notice; one that was still open when Yore or
+  the computer stopped is, too, with the next login (`yore-unsent.service`). Yore
+  sends neither again by itself. Yore's own programs do not hear what closing a
+  file says, so a save syncs, and a copy looks whether all of it arrived before
+  the original goes. Two programs that write to one file
   there at once have the same copy; another computer that does is overwritten.
 - **Nothing goes that was not seen to be meant.** A WebDAV server deletes a folder
   with all that is in it, so Yore asks for it only when the server's answer was read

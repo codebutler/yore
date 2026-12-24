@@ -472,6 +472,7 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
+    save: (win) => flushSave(entryOf(win)),
     // The document dialog (New Project at a launch, the New… and Open…
     // document commands): its templates, the installed apps, Help.
     fileAccept: ".wrench,.wap",

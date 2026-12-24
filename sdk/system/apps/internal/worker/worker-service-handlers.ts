@@ -173,6 +173,19 @@ export function rehydrateWorkerDocumentCfg(
           };
         })()
       : {}),
+    ...(raw.saveId !== undefined
+      ? {
+          save: async (win: Window) => {
+            const ref = ctx.resolveWindowRef(win);
+            if (ref === null || raw.saveId === undefined) return;
+            await ctx.invokeDocumentCallback({
+              type: "save",
+              callbackId: raw.saveId,
+              window: ref,
+            });
+          },
+        }
+      : {}),
     ...(raw.beforeCloseId !== undefined
       ? {
           beforeClose: async (win: Window, { discards }: DocumentClosing) => {

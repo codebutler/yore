@@ -506,14 +506,12 @@ export function createBrushDriver(
       // failure after that tail instead of replacing it; an older write's
       // eventual rejection cannot overwrite this newer revision's failure.
       recordSaveFailure(revision, error);
-      const failed = saveTail.then(
-        () => {
-          throw error;
-        },
-        () => {
-          throw error;
-        },
-      );
+      // Told after the older write, whose success must not take it back.
+      const fail = () => {
+        documentSaveFailed(entry.win, error);
+        throw error;
+      };
+      const failed = saveTail.then(fail, fail);
       void failed.catch(() => {});
       saveTail = failed;
       return failed;

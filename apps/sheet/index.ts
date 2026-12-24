@@ -155,6 +155,7 @@ export function create() {
     folderIcon: "px-data-table",
     draftBody: () => ({ type: "sheet", creator: "sheet", body: emptyBodyJson() }),
     open: (p: string) => show(p),
+    save: (win) => getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave(),
     exporter: {
       formats: ["pdf", "csv"],
       async build(win, format: string) {

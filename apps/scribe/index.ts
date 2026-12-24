@@ -167,6 +167,7 @@ export function create() {
     folderIcon: "px-script",
     draftBody: { type: "wren", creator: "scribe", body: "" },
     open: (p: string) => show(p),
+    save: (win) => flushSave(getWindowInstance(win, scribeWindowInstanceKey)),
   };
 
   function isVisible(): boolean {
@@ -183,7 +184,7 @@ export function create() {
     const failures: unknown[] = [];
     const steps: Array<() => void> = [
       () => {
-        flushSave(entry);
+        void flushSave(entry);
       },
       () => {
         entry.unfollow?.();
@@ -268,7 +269,7 @@ export function create() {
           onRun: () => {
             if (!entry || !entryIsLive(entry)) return undefined;
             // Whose text runs is settled now: the file moves on while it does.
-            flushSave(entry);
+            void flushSave(entry);
             const text = entry.view.getEditorValue();
             entry.running = { text, own: wasWrittenHere({ text }), edited: true };
             return track(runEditor(entry));
@@ -310,7 +311,7 @@ export function create() {
           inspectGlobals: async () =>
             entry?.vm?.inspectGlobals ? await entry.vm.inspectGlobals() : null,
           onSave: () => {
-            if (entry) flushSave(entry);
+            if (entry) void flushSave(entry);
           },
           // Move the script into /Home/Library/scripts/Droplets/ and register
           // it as a launchable pseudo-app (issue #60). The move is
@@ -404,7 +405,7 @@ export function create() {
     if (!isLive()) return;
     for (const win of liveScribes()) {
       if (isWinVisible(win)) {
-        flushSave(getWindowInstance(win, scribeWindowInstanceKey));
+        void flushSave(getWindowInstance(win, scribeWindowInstanceKey));
         hideWindowGroup(win);
       }
     }
@@ -424,7 +425,7 @@ export function create() {
     });
   }
   async function saveAsDroplet(entry: ScribeEntry): Promise<void> {
-    flushSave(entry);
+    void flushSave(entry);
     try {
       const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
       entry.creator = await saveAsDroplet(entry.id);
@@ -489,11 +490,11 @@ export function create() {
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => {
-      flushSave(entry);
+      void flushSave(entry);
     }, SAVE_DEBOUNCE_MS);
   }
 
-  function flushSave(entry: ScribeEntry | undefined | null): void {
+  function flushSave(entry: ScribeEntry | undefined | null): Promise<void> | undefined {
     if (!entry?.loaded) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -514,11 +515,11 @@ export function create() {
       entry.saved = body;
     }
     entry.typed = false;
-    retirement.own(
-      entry.saves.save(body).catch((e: unknown) => {
-        console.error("[scribe] save failed:", e);
-      }),
-    );
+    const saving = entry.saves.save(body).catch((e: unknown) => {
+      console.error("[scribe] save failed:", e);
+    });
+    retirement.own(saving);
+    return saving;
   }
 
   function onQuit(): Promise<void> {

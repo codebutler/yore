@@ -1,0 +1,33 @@
+// Every app that writes documents says how (`DocumentCfg.save`): the document
+// window runs it as it closes, and closes only once it succeeded. An app
+// without one would lose the edits of a save that fails then. A reader
+// (`canCreate: false`) writes nothing.
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const DECLARED = /: DocumentCfg = \{\n([\s\S]*?)\n {2}\};/g;
+
+const configs = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+  .flatMap((file) =>
+    [...readFileSync(join(import.meta.dir, file), "utf8").matchAll(DECLARED)].map((found) => ({
+      app: file.split(/[\\/]/)[0],
+      text: found[1] ?? "",
+    })),
+  );
+
+test("the document apps are found", () => {
+  const apps = configs.map((config) => config.app);
+  for (const app of ["brush", "burst", "groove", "page", "scribe", "sheet", "slide", "text"])
+    expect(apps).toContain(app);
+  expect(apps).toContain("viewer");
+  expect(apps).toContain("wrench");
+});
+
+test("every app that writes its documents saves them as the window closes", () => {
+  const without = configs
+    .filter(({ text }) => !/^ {4}canCreate: false,/m.test(text) && !/^ {4}save: /m.test(text))
+    .map((config) => config.app);
+  expect(without).toEqual([]);
+});

@@ -347,6 +347,27 @@ describe("sharing (G7.3)", () => {
     expect(hostOpen.history.canUndo()).toBe(true);
   });
 
+  test("closing a shared document leaves the session, then writes what the others changed", async () => {
+    const hub = createTestSessionHub();
+    const files = fakeFiles("eggs");
+    const hostOpen = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Shopping", scheme: "jotter" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(SPEC, hub.sessions(BOB).join(session.invite));
+    await settle();
+    peerOpen.document.set("eggs, milk");
+    await settle();
+    let sharedAtWrite: boolean | null = null;
+    const write = files.deps.writeById;
+    files.deps.writeById = (id, rec, opts) => {
+      sharedAtWrite = hostOpen.session() !== null;
+      return write(id, rec, opts);
+    };
+    await hostOpen.close();
+    expect(sharedAtWrite).toBe(false);
+    expect(files.writes.map((w) => w.body)).toEqual(["eggs, milk"]);
+  });
+
   test("a JSON document is shared by key: two people's keys both stay", async () => {
     const hub = createTestSessionHub();
     const spec = { ...SPEC, content: "json" as const };

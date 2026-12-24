@@ -115,6 +115,8 @@ const RULES: { readonly [Name in keyof Operations]: Rule<Parameters<Operations[N
   clearVersionsById: withId,
   // The records' too.
   clearAllVersions: () => inPlace("/"),
+  trashLeftovers: () => inPlace("/"),
+  deleteLeftovers: () => inPlace("/"),
   restoreGoneFile: (id, path) => [{ id, whole: true }, ...inPlace(path)],
   checkpoint: atPath,
   checkpointById: withId,
@@ -142,6 +144,7 @@ const RULES: { readonly [Name in keyof Operations]: Rule<Parameters<Operations[N
   unmount: "free",
   storageQuotaShortfall: "free",
   historyUsage: "free",
+  leftovers: "free",
   folder: "free",
   appDataFolder: "free",
   appDataRoot: "free",

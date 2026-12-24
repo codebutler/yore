@@ -13,9 +13,10 @@ import {
 } from "./version-ledger.ts";
 import type { HistoryFile, WriteCtx, SessionInfo } from "./file-records.ts";
 import { usageOf } from "./history-usage.ts";
+import { isEngineFile, isLeftOver, leftoverGroups, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { contentChanged } from "./versions-policy.ts";
+import { contentChanged, payloadSize } from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
 import {
@@ -43,6 +44,10 @@ function dirname(path: string) {
   const index = path.lastIndexOf("/");
   return index <= 0 ? "/" : path.slice(0, index);
 }
+
+/** How many records are read for their size at a time: what is saved meanwhile
+ *  waits for these only. */
+const SIZES_AT_ONCE = 200;
 
 /** How many paths in one folder make statMany list the folder instead of
  *  looking each name up. */
@@ -205,6 +210,42 @@ export function createUserFs({
   function staysFolder(existing: UserRecord | null, next: UserRecord) {
     if (existing?.type === "folder" && next.type !== "folder")
       throw new YoreError(`EISDIR: ${existing.name || "/"} is a folder`, "EISDIR");
+  }
+
+  /** The records' sizes, or null where one is Yore's own. */
+  async function sizesOf(ids: readonly string[]) {
+    const sizes = new Map<string, number>();
+    for (let at = 0; at < ids.length; at += SIZES_AT_ONCE) {
+      const areUsers = await storage.read(async (tx) => {
+        for (const id of ids.slice(at, at + SIZES_AT_ONCE)) {
+          const record = await tx.getRecord(id);
+          if (!record) continue;
+          if (isEngineFile(record)) return false;
+          sizes.set(id, payloadSize(record));
+        }
+        return true;
+      });
+      if (!areUsers) return null;
+    }
+    return sizes;
+  }
+
+  /** Does `work` to each item of `ids` that is left over still, one at a time: a
+   *  save made meanwhile waits for one only, and a file's bytes, which a browser
+   *  may store again when its record is written, are there twice for one only. */
+  async function withLeftovers(
+    ids: readonly string[],
+    work: (tx: UserFsWriteTransaction, record: UserRecord) => Promise<void>,
+  ) {
+    const found = new Set((await backend.leftovers())?.map(({ id }) => id));
+    for (const id of ids) {
+      if (!found.has(id)) continue;
+      await storage.write(async (tx) => {
+        const record = await tx.getRecord(id);
+        if (record && isLeftOver(record, await tx.getRecord(String(record.parentId))))
+          await work(tx, record);
+      });
+    }
   }
 
   const backend: UserFsBackend = {
@@ -543,6 +584,42 @@ export function createUserFs({
         if (path !== null) files.push({ id: recordId, path, state: "here", ...kept });
       }
       return { bytes, namedBytes, limit: null, files };
+    },
+
+    async leftovers() {
+      if (storage.deletesTrees) return null;
+      const left: Leftover[] = [];
+      for (const group of leftoverGroups(await storage.read((tx) => tx.allRecordHeaders()))) {
+        const sizes = await sizesOf(group.flatMap(({ all }) => all));
+        if (!sizes) continue;
+        for (const { top, files } of group)
+          left.push({
+            id: top.id,
+            name: top.name,
+            type: top.type,
+            modifiedAt: top.modifiedAt,
+            files: files.length,
+            bytes: files.reduce((sum, id) => sum + (sizes.get(id) ?? 0), 0),
+          });
+      }
+      return left.sort((a, b) => b.bytes - a.bytes);
+    },
+
+    adoptLeftovers(ids, subPath) {
+      return withLeftovers(ids, async (tx, record) => {
+        const folder = await resolveSubPath(tx, subPath);
+        if (folder?.type !== "folder") throw new Error("ENOENT: " + subPath);
+        const [, stem = record.name, ending = ""] = /^(.+?)(\.[^.]+)?$/.exec(record.name) ?? [];
+        let { name } = record;
+        for (let n = 2; await tx.getChild(folder.id, name); n++)
+          name = `${stem} (${String(n)})${ending}`;
+        // Its date, its versions and its sessions stay as they are.
+        await tx.putRecord({ ...record, parentId: folder.id, name });
+      });
+    },
+
+    deleteLeftovers(ids) {
+      return withLeftovers(ids, (tx, { id }) => deleteTree(tx, id));
     },
 
     async restoreVersionById(id, vid, ctx) {

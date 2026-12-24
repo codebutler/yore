@@ -375,3 +375,105 @@ test("recovery cannot sweep a session admitted after its liveness snapshot", asy
   expect((await fs.getSession(opened))?.endedAt).toBeNull();
   await fs.dispose();
 });
+
+describe("what belongs to no folder any more", () => {
+  /** Home as an older Yore left it: a deleted folder's contents, and what a
+   *  folder held that a file was written over. */
+  async function leftHome() {
+    const storage = new MemoryStorage();
+    const fs = createBackend(storage);
+    await fs.init();
+    await fs.mkdir("/Trash");
+    await fs.mkdir("/Documents");
+    await fs.mkdir("/Library");
+    const kept = await fs.write("/Documents/kept", { type: "file", body: "kept" });
+    const over = await fs.write("/Documents/over", { type: "file", body: "file now" });
+    const service = await fs.write("/Library/service", { type: "file", body: "file now" });
+    const put = (id: string, parentId: string | null, more: object = {}) =>
+      storage.write((tx) =>
+        tx.putRecord({
+          id,
+          parentId,
+          name: `${id}.txt`,
+          type: "file",
+          modifiedAt: 7,
+          body: "12345",
+          ...more,
+        }),
+      );
+    const folder = { type: "folder", body: undefined };
+    await put("lost", "deleted");
+    await put("letters", "deleted", { ...folder, name: "letters" });
+    await put("letter", "letters", { body: "1234567890" });
+    await put("hidden", over.id);
+    return { storage, fs, put, folder, kept, over, service };
+  }
+  const idsOf = async (fs: ReturnType<typeof createBackend>) =>
+    (await fs.leftovers())?.map(({ id }) => id).sort();
+
+  test("is found with its size and its date, a folder with what is in it", async () => {
+    const { fs } = await leftHome();
+    expect(await fs.leftovers()).toEqual([
+      { id: "letters", name: "letters", type: "folder", modifiedAt: 7, files: 1, bytes: 10 },
+      { id: "lost", name: "lost.txt", type: "file", modifiedAt: 7, files: 1, bytes: 5 },
+      { id: "hidden", name: "hidden.txt", type: "file", modifiedAt: 7, files: 1, bytes: 5 },
+    ]);
+  });
+
+  test("what is uncertain, and Yore's own, is not in it, nor what was beside that", async () => {
+    const { fs, put, folder, service } = await leftHome();
+    await put("rootless", null);
+    await put("nameless", "gone", { name: "" });
+    await put("round", "about", folder);
+    await put("about", "round", folder);
+    await put("app", service.id);
+    // A synced folder's record holds its key, and is told by its name.
+    await put("share", "sync", { name: "share.json" });
+    await put("staging", "sync", folder);
+    // The files of the engine's profile are told by how they are written.
+    await put("deep", "profile", folder);
+    await put("beside", "profile");
+    await put("cookies", "deep", {
+      name: "cookies",
+      origName: "cookies",
+      mime: "application/octet-stream",
+      versioning: false,
+    });
+    expect(await idsOf(fs)).toEqual(["hidden", "letters", "lost"]);
+  });
+
+  test("goes into a folder, as it was", async () => {
+    const { fs, put, kept } = await leftHome();
+    await put("other", "elsewhere", { name: "lost.txt" });
+    await fs.mkdir("/Trash/Left");
+    // What has a folder is not moved, whoever asks.
+    await fs.adoptLeftovers(["lost", "other", "letters", "hidden", kept.id], "/Trash/Left");
+    expect(await fs.leftovers()).toEqual([]);
+    expect((await fs.list("/Trash/Left")).map(({ name }) => name).sort()).toEqual([
+      "hidden.txt",
+      "letters",
+      "lost (2).txt",
+      "lost.txt",
+    ]);
+    const letter = await fs.read("/Trash/Left/letters/letter.txt");
+    expect(letter).toMatchObject({ id: "letter", modifiedAt: 7, body: "1234567890" });
+    expect(await fs.pathFor(kept.id)).toBe("/Documents/kept");
+  });
+
+  test("is deleted for good, and nothing else", async () => {
+    const { storage, fs, kept, over } = await leftHome();
+    await fs.deleteLeftovers(["letters", "hidden", kept.id, over.id]);
+    expect(await idsOf(fs)).toEqual(["lost"]);
+    const ids = (await storage.read((tx) => tx.allRecordHeaders())).map(({ id }) => id);
+    expect(ids).not.toContain("letter");
+    expect(ids).toContain(kept.id);
+    expect((await fs.read("/Documents/over")).body).toBe("file now");
+  });
+
+  test("is not looked for where a folder goes with what is in it", async () => {
+    const { storage } = await leftHome();
+    expect(await createBackend(Object.assign(storage, { deletesTrees: true })).leftovers()).toBe(
+      null,
+    );
+  });
+});

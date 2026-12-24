@@ -3,6 +3,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import type { FileContentHost, FileContentUrl } from "../../../platform/file-content.ts";
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import type { Leftover } from "./leftovers.ts";
 import type { HistoryUsage, WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
 import type {
   MountInfo,
@@ -1688,6 +1689,35 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     };
   }
 
+  const homeFs = () => MOUNTS.find(({ path }) => path === "/Home")?.fs;
+
+  /** What belongs to no folder of Home any more (leftovers.ts); null where there
+   *  can be nothing of the kind. */
+  async function leftovers(): Promise<readonly Leftover[] | null> {
+    return (await homeFs()?.leftovers?.()) ?? null;
+  }
+
+  /** Puts them, by their ids, into a new folder in the Trash. Its path, or null
+   *  when there was nothing to put there. */
+  async function trashLeftovers(ids: readonly string[]): Promise<string | null> {
+    const fs = homeFs();
+    if (!fs?.adoptLeftovers || ids.length === 0) return null;
+    const made = `${TRASH}/${await uniqueName(TRASH, "Left over from deleted folders")}`;
+    await mkdir(made);
+    try {
+      await fs.adoptLeftovers(ids, made.slice("/Home".length));
+    } finally {
+      const { length } = await list(made, { hidden: true });
+      if (length === 0) await remove(made);
+      else notifyChange(made);
+    }
+    return (await stat(made)) ? made : null;
+  }
+
+  async function deleteLeftovers(ids: readonly string[]): Promise<void> {
+    await homeFs()?.deleteLeftovers?.(ids);
+  }
+
   /** Only where a file's versions outlive it: not on Yore's own disk. */
   function restoreGoneFile(id: string, _path: string): Promise<FileEntry> {
     return Promise.reject(new Error("ENOENT: id " + id));
@@ -2107,6 +2137,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     clearVersionsById,
     clearAllVersions,
     historyUsage,
+    leftovers,
+    trashLeftovers,
+    deleteLeftovers,
     restoreGoneFile,
   };
 
@@ -2211,6 +2244,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     clearVersionsById: live(vfs.clearVersionsById),
     clearAllVersions: live(vfs.clearAllVersions),
     historyUsage: live(vfs.historyUsage),
+    leftovers: live(vfs.leftovers),
+    trashLeftovers: live(vfs.trashLeftovers),
+    deleteLeftovers: live(vfs.deleteLeftovers),
     restoreGoneFile: live(vfs.restoreGoneFile),
     dispose() {
       if (disposePromise) return disposePromise;

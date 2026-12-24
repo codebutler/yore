@@ -271,6 +271,19 @@ test("the words of what is gone are erased from the disk", () => {
   setSystemTime();
   expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
   expect(db.find(["common"], "/h", 999)).toHaveLength(299);
+
+  // What is dropped while that is under way is not forgotten.
+  db.put("/h/7", { modified: 7, size: 1 }, "zebrafinch");
+  db.drop("/h/8");
+  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  expect(db.erase()).toBe(true);
+  db.drop("/h/7");
+  while (db.erase());
+  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  expect(db.hasToErase()).toBe(true);
+  while (db.erase());
+  setSystemTime();
+  expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
   db.close();
 });
 

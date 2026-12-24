@@ -107,6 +107,8 @@ export function openWordsDb(path: string): WordsDb {
     db = open();
   }
   let isErasing = false;
+  /** When something was dropped that the erasing under way may have passed. */
+  let droppedSince: number | null = null;
   const changes = () => (db.query("SELECT total_changes() AS n").get() as { n: number }).n;
   const drop = (each: string) => {
     const was = db.query("SELECT id FROM files WHERE path = ?").get(each) as { id: number } | null;
@@ -114,6 +116,7 @@ export function openWordsDb(path: string): WordsDb {
     db.query("DELETE FROM words WHERE rowid = ?").run(was.id);
     db.query("DELETE FROM files WHERE id = ?").run(was.id);
     db.query("INSERT OR IGNORE INTO erase VALUES (1, ?)").run(Date.now());
+    if (isErasing) droppedSince ??= Date.now();
   };
   return {
     files: () =>
@@ -171,7 +174,9 @@ export function openWordsDb(path: string): WordsDb {
       );
       isErasing = changes() - before >= 2;
       if (isErasing) return true;
-      db.query("DELETE FROM erase").run();
+      if (droppedSince === null) db.query("DELETE FROM erase").run();
+      else db.query("UPDATE erase SET since = ?").run(droppedSince);
+      droppedSince = null;
       // The journal has the old pages, too.
       db.query("PRAGMA wal_checkpoint(TRUNCATE)").get();
       return false;

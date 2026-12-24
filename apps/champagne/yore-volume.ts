@@ -138,6 +138,7 @@ export interface VolumeFiles {
 
 const TIMES_WINDOW_MS = 2000;
 const FLUSH_DELAY_MS = 300;
+const RETRY_MS = 10_000;
 const OWN_CHANGE_MS = 3000;
 const NS_PER_MS = 1_000_000n;
 // A new file with one of these names starts as text, as Yore's editors make
@@ -237,6 +238,8 @@ interface Pending {
   mtimeNs: bigint;
   timer: ReturnType<typeof setTimeout> | null;
   flushing: Promise<void> | null;
+  /** The last try to save it went wrong; another follows. */
+  isUnsaved: boolean;
 }
 
 /** How the volume is set up. */
@@ -249,6 +252,11 @@ export interface YoreVolumeOptions {
   trace?: (op: string, path: string, ms: number) => void;
   /** Delay before saving the id map after a change (500 ms). */
   saveDelayMs?: number;
+  /** Told once per file that what the guest wrote to it could not be saved. It
+   *  is kept and tried again. */
+  onUnsaved?: (path: string, error: unknown) => void;
+  /** Delay before the next try (10 s). */
+  retryMs?: number;
 }
 
 /** The volume over `files`; its id map is kept in `folder`/volume-ids.json. */
@@ -273,6 +281,7 @@ export function createYoreVolume(
   );
   const pending = new Map<string, Pending>();
   const own = new Map<string, number>(); // path → when the volume last changed it
+  const toldUnsaved = new Set<string>(); // their ids
   let pruned = false;
 
   function touched(...paths: string[]): void {
@@ -418,7 +427,8 @@ export function createYoreVolume(
   async function startWriting(raw: string): Promise<Pending> {
     const known = pending.get(trim(raw));
     if (known) {
-      if (known.flushing) await known.flushing;
+      // What was written before is not on the disk: the guest hears it now.
+      if (known.flushing || known.isUnsaved) await flushOne(known);
       const still = pending.get(known.path);
       if (still) return still;
     }
@@ -434,6 +444,7 @@ export function createYoreVolume(
       mtimeNs: BigInt(now()) * NS_PER_MS,
       timer: null,
       flushing: null,
+      isUnsaved: false,
     };
     pending.set(path, p);
     return p;
@@ -442,16 +453,20 @@ export function createYoreVolume(
   function wrote(p: Pending): void {
     p.mtimeNs = BigInt(now()) * NS_PER_MS;
     touched(p.path);
+    flushIn(p, FLUSH_DELAY_MS);
+  }
+
+  function flushIn(p: Pending, ms: number): void {
     if (p.timer) clearTimeout(p.timer);
     p.timer = setTimeout(() => {
       p.timer = null;
-      void flushOne(p).catch((error: unknown) => {
-        console.warn(`[champagne] could not save ${p.path}:`, error);
-      });
-    }, FLUSH_DELAY_MS);
+      // (It told of what went wrong.)
+      void flushOne(p).catch(() => {});
+    }, ms);
   }
 
-  // Puts a file's written bytes into YoreFS: one patch for the whole burst.
+  // Puts a file's written bytes into YoreFS: one patch for the whole burst. When
+  // that fails they stay here and are tried again, unless the file is gone.
   function flushOne(p: Pending): Promise<void> {
     if (p.timer) {
       clearTimeout(p.timer);
@@ -465,19 +480,47 @@ export function createYoreVolume(
           macTimes: { atime: mtime, mtime, setAt: now() },
         });
         touched(p.path);
-      } finally {
         pending.delete(p.path);
+        toldUnsaved.delete(p.id);
+      } catch (error) {
+        console.warn(`[champagne] could not save ${p.path}:`, error);
+        const isGone = (await files.pathFor(p.id).catch(() => p.path)) === null;
+        if (isGone) pending.delete(p.path);
+        else if (pending.get(p.path) === p) {
+          p.isUnsaved = true;
+          flushIn(p, options.retryMs ?? RETRY_MS);
+        }
+        if (!toldUnsaved.has(p.id)) {
+          toldUnsaved.add(p.id);
+          options.onUnsaved?.(p.path, error);
+        }
+        throw error;
+      } finally {
+        p.flushing = null;
       }
     })();
     return p.flushing;
   }
 
-  /** Puts any bytes written under `prefix` (a file or folder) into YoreFS. */
+  /** Puts any bytes written under `prefix` (a file or folder) into YoreFS: all
+   *  that can be, then it fails with what went wrong first. */
   async function settle(...prefixes: string[]): Promise<void> {
     const due = [...pending.values()].filter((p) =>
       prefixes.some((prefix) => within(p.path, trim(prefix))),
     );
-    for (const p of due) await flushOne(p);
+    const failed = await settleAll(due);
+    if (failed) throw failed.error;
+  }
+
+  async function settleAll(due: readonly Pending[]): Promise<{ error: unknown } | null> {
+    let failed: { error: unknown } | null = null;
+    for (const p of due)
+      try {
+        await flushOne(p);
+      } catch (error) {
+        failed ??= { error };
+      }
+    return failed;
   }
 
   // The fields that carry one file's contents and attributes onto another
@@ -588,7 +631,10 @@ export function createYoreVolume(
         const writing = pending.get(path);
         if (writing?.timer) clearTimeout(writing.timer);
         pending.delete(path);
-        await settle("/"); // it may be the old form of a file that is being written
+        // It may be the old form of a file that is being written. (One that the
+        // user knows is not saved stops nobody from making room for it.)
+        const failed = await settleAll([...pending.values()].filter((p) => !p.isUnsaved));
+        if (failed) throw failed.error;
         await files.remove(path);
         // In the Trash, or under its old name again, it keeps its number.
         const id = str(e.id);
@@ -675,7 +721,7 @@ export function createYoreVolume(
     },
 
     getxattr: async (raw: string, attr: string) => {
-      await settle(raw);
+      await settle(raw).catch(() => {}); // (reading works all the same)
       const { path, e } = await entryAt(raw);
       const fork = recordForks(e)[xattrFork(attr)];
       if (attr === FINDER_INFO_XATTR && !isDir(e)) {
@@ -699,7 +745,7 @@ export function createYoreVolume(
     },
 
     listxattr: async (raw: string) => {
-      await settle(raw);
+      await settle(raw).catch(() => {}); // (reading works all the same)
       const { e } = await entryAt(raw);
       return isDir(e)
         ? Object.keys(recordForks(e)).flatMap((fork) =>
@@ -791,8 +837,11 @@ export function createYoreVolume(
 
     /** Puts every write in progress into YoreFS and saves the id map. */
     async flush(): Promise<void> {
-      await settle("/");
-      await ids.flush();
+      try {
+        await settle("/");
+      } finally {
+        await ids.flush();
+      }
     },
   };
 }

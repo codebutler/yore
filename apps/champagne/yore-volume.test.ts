@@ -18,6 +18,7 @@ function fakeYore() {
   let seq = 0;
   const calls: string[] = [];
   let failPatch: string | null = null;
+  let isFull = false;
   const now = () => (clock += 10);
   const newId = () => `uuid-${String(++seq)}`;
   recs.set("root", { id: "root", parentId: null, name: "", type: "folder", modifiedAt: now() });
@@ -78,6 +79,7 @@ function fakeYore() {
     },
     patchById: (id, partial) => {
       calls.push("patch " + (pathOf(id) ?? id));
+      if (isFull) return Promise.reject(Object.assign(new Error("full"), { code: "ENOSPC" }));
       if (failPatch !== null && pathOf(id) === failPatch) {
         failPatch = null;
         return Promise.reject(Object.assign(new Error("storage full"), { code: "ENOSPC" }));
@@ -123,6 +125,9 @@ function fakeYore() {
     clock: () => clock,
     failNextPatch: (path: string) => {
       failPatch = path;
+    },
+    fill: (full: boolean) => {
+      isFull = full;
     },
   };
 }
@@ -458,6 +463,64 @@ describe("the Yore volume", () => {
     const saved = String(y.resolve(LIB + "/volume-ids.json")?.body);
     expect(saved).not.toContain("ghost");
     expect(saved).toContain('"next":42');
+  });
+
+  test("what cannot be saved is kept, told once, and saved when there is room", async () => {
+    const y = await setup();
+    const told: string[] = [];
+    const volume = createYoreVolume(y.files, LIB, {
+      now: y.clock,
+      saveDelayMs: 0,
+      retryMs: 5,
+      onUnsaved: (path, error) => told.push(`${path} ${String(errnoOf(error))}`),
+    });
+    const note = "/Home/Documents/note.txt";
+    y.fill(true);
+    await volume.write(note, 0, enc("Jello"));
+    await volume.flush().catch(() => {});
+    // The program hears it at its next write, and reads what it wrote.
+    expect(await rejects(volume.write(note, 5, enc("!")))).toBe(errno.ENOSPC);
+    expect(dec(await volume.read(note, 0, 100))).toBe("Jello\n");
+    expect(await rejects(volume.rename(note, "/Home/Documents/other.txt"))).toBe(errno.ENOSPC);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(told).toEqual([`${note} ${String(errno.ENOSPC)}`]);
+    expect(y.resolve(note)?.body).toBe("Hello\n");
+    y.fill(false);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(y.resolve(note)?.body).toBe("Jello\n");
+    await volume.write(note, 0, enc("C"));
+    await volume.flush();
+    expect(y.resolve(note)?.body).toBe("Cello\n");
+  });
+
+  test("one file that cannot be saved holds up neither the others nor making room", async () => {
+    const { files, volume, resolve, failNextPatch } = await setup();
+    await files.write("/Home/Documents/b.txt", text("b.txt", "b"));
+    await files.write("/Home/Documents/c.txt", text("c.txt", "c"));
+    const note = "/Home/Documents/note.txt";
+    await volume.write(note, 0, enc("J"));
+    await volume.write("/Home/Documents/b.txt", 0, enc("B"));
+    failNextPatch(note);
+    await volume.flush().then(
+      () => {
+        throw new Error("did not refuse");
+      },
+      () => {},
+    );
+    expect(resolve("/Home/Documents/b.txt")?.body).toBe("B");
+    await volume.remove("/Home/Documents/c.txt");
+    expect(resolve("/Home/Documents/c.txt")).toBeUndefined();
+    await volume.flush();
+    expect(resolve(note)?.body).toBe("Jello\n");
+  });
+
+  test("a file that is gone takes what was written to it along", async () => {
+    const { volume, recs, resolve } = await setup();
+    const note = "/Home/Documents/note.txt";
+    await volume.write(note, 0, enc("J"));
+    recs.delete(resolve(note)?.id ?? "");
+    await volume.flush().catch(() => {});
+    await volume.flush(); // nothing is left to save
   });
 
   test("the volume knows the paths it just changed, so a watcher can skip them", async () => {

@@ -5,6 +5,7 @@ import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.t
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import * as iconMenu from "./icon-menu.ts";
+import * as operations from "./file-operations.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as binding from "../../sdk/system/files/internal/files-binding.ts";
@@ -632,6 +633,43 @@ for (const mode of ["icons", "list", "columns"] as const) {
       expect(folder.fields()).toEqual([]);
       expect(folder.shown()).toEqual(["a.txt", "b.txt", "c.txt"]);
     } finally {
+      folder.close();
+    }
+  });
+
+  test(`${mode} keep a file selected that gets another name`, async () => {
+    const folder = followed(mode);
+    const rename = spyOn(operations, "renameItem").mockResolvedValue();
+    try {
+      await folder.settle();
+      folder.view.setSelection(["/Home/Docs/a.txt"]);
+      await folder.settle();
+      folder.view.renameSelected();
+      await folder.settle();
+      const [field] = folder.fields();
+      if (!field) throw new Error("no name is edited");
+      field.editValue("z.txt", 5, 5);
+      folder.host.renderer.emit({
+        type: "key",
+        id: field.id,
+        kind: "down",
+        key: "Enter",
+        code: "Enter",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      await folder.settle();
+      expect(rename.mock.calls.map(([, name]) => name)).toEqual(["z.txt"]);
+      // Its folder is listed after that, and may be more than once.
+      for (const size of [3, 4]) {
+        await folder.change([folder.entry("b.txt", size), folder.entry("z.txt")]);
+        expect(folder.shown()).toEqual(["b.txt", "z.txt"]);
+        expect([...folder.view.getSelection()]).toEqual(["/Home/Docs/z.txt"]);
+        expect(folder.view.canRename()).toBe(true);
+      }
+    } finally {
+      rename.mockRestore();
       folder.close();
     }
   });

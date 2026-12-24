@@ -844,16 +844,38 @@ export function createFolderView(opts: {
   const editName =
     (path: string): EditName =>
     (onCommit) => {
-      const folder = getEntry(path)?.type === "folder";
+      const entry = getEntry(path);
+      const chosen = selectionSet;
+      // (One named from its menu is selected then, unless the user chose
+      // another meanwhile.)
+      const isAlone = entry && !chosen.has(path) && isGridEntrySelectable(entry);
+      const commit = async (name: string) => {
+        await onCommit(name);
+        followRename(path, name, isAlone && selectionSet === chosen);
+      };
       dispatchFolderAction(async () => {
         const release = hold();
         try {
-          await startRename(path, onCommit, { folder });
+          await startRename(path, commit, { folder: entry?.type === "folder" });
         } finally {
           release();
         }
       });
     };
+
+  /** What was selected stays selected under its new name. */
+  function followRename(from: string, name: string, isAlone = false): void {
+    const to = joinPath(parentOf(from), name);
+    const now = (path: string) =>
+      path === from || isUnder(path, from) ? to + path.slice(from.length) : path;
+    const focused = isAlone ? to : focus.get();
+    const next = isAlone ? [to] : [...selectionSet].map(now);
+    if (focused !== null) focus.set(now(focused));
+    if (_anchor !== null) _anchor = now(_anchor);
+    selectionSet = new Set(next);
+    notifySelection();
+    void syncColumns();
+  }
 
   /** The one selected entry, when its name may be changed. */
   function renamable() {
@@ -1454,9 +1476,10 @@ export function createFolderView(opts: {
         if (byPath.has(path)) continue;
         nameCells.delete(path);
         rowLabels.delete(path);
-        sel.delete(path);
       }
-      if (anch && !byPath.has(anch)) anch = null;
+      sel.clear();
+      for (const path of selectionSet) if (byPath.has(path)) sel.add(path);
+      if (anch && !byPath.has(anch)) anch = [...sel][0] ?? null;
       grid.data(rowsNow());
     };
 
@@ -1992,7 +2015,7 @@ export function createFolderView(opts: {
 
   function navigate(path: string) {
     currentPath = path;
-    selectionSet.clear();
+    selectionSet = new Set();
     _anchor = null;
     focus.set(null);
     notifySelection();

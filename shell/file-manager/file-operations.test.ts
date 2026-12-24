@@ -297,7 +297,7 @@ async function trashWith(names: readonly string[]) {
     files,
     said,
     confirm,
-    async end() {
+    end: async () => {
       confirm.mockRestore();
       notify.mockRestore();
       release();

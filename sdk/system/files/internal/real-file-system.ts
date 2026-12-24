@@ -1645,23 +1645,25 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const listSessionsById = async (id: string) => (await historyOf(id)).sessions(id);
 
   // ── Reads ────────────────────────────────────────────────────────────
-  /** The entry with its text, which is that of the same file. A link that
-   *  cannot be followed is given as the link it is, unless it is to be read. */
-  const textAt = (path: string, most: number, isRead: boolean): Promise<FileEntry | null> =>
-    onItsItem(async () => {
-      const at = normalize(path);
-      const info = await ops.stat(at);
-      const broken = info?.link?.broken;
-      if (!info || (isRead && broken === "gone")) return null;
-      const entry = await entryFor(at, info);
-      return broken && !isRead ? entry : withBody(entry, most, info);
-    });
+  /** The entry of the item `was`, with its text. A link that cannot be
+   *  followed is given as the link it is, unless it is to be read. */
+  async function textOfItem(
+    path: string,
+    was: RealStat & SeenItem,
+    most: number,
+    isRead: boolean,
+  ): Promise<FileEntry> {
+    const broken = was.link?.broken;
+    if (isRead && broken === "gone") throw notFound(path);
+    const entry = await entryFor(path, was);
+    return broken && !isRead ? entry : withBody(entry, most, was);
+  }
 
-  const textById = (id: string, most: number): Promise<FileEntry> =>
+  const textById = (id: string, most: number, isRead: boolean): Promise<FileEntry> =>
     onItsItem(async () => {
       const path = await requirePath(id);
       const info = await documentAt(id, path);
-      return withBody(await entryFor(path, info), most, { ...info, exact: true });
+      return textOfItem(path, { ...info, exact: true }, most, isRead);
     });
 
   /** The entry with its text as `body`, the shape the VFS gives a text
@@ -1689,13 +1691,20 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return body === null ? entry : { ...entry, body };
   }
 
-  const stat = (path: string): Promise<FileEntry | null> => textAt(path, STAT_BODY_MAX, false);
+  const stat = (path: string): Promise<FileEntry | null> =>
+    onItsItem(async () => {
+      const at = normalize(path);
+      const info = await ops.stat(at);
+      return info && textOfItem(at, info, STAT_BODY_MAX, false);
+    });
 
-  async function read(path: string): Promise<FileEntry> {
-    const entry = await textAt(path, READ_BODY_MAX, true);
-    if (!entry) throw notFound(path);
-    return entry;
-  }
+  const read = (path: string): Promise<FileEntry> =>
+    onItsItem(async () => {
+      const at = normalize(path);
+      const info = await ops.stat(at);
+      if (!info) throw notFound(at);
+      return textOfItem(at, info, READ_BODY_MAX, true);
+    });
 
   /** `read` without the content, for a mutation's result. */
   async function readEntry(path: string): Promise<FileEntry> {
@@ -1900,8 +1909,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function writeNow(path: string, bytes: Uint8Array, how: WriteHow): Promise<Written> {
     // A broken link is written through: what it leads to is a new file.
-    const before =
-      how.id === undefined ? ledTo(await ops.stat(path)) : await documentAt(how.id, path);
+    const before = ledTo(
+      how.id === undefined ? await ops.stat(path) : await documentAt(how.id, path),
+    );
     if (before?.kind === "directory") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
     const id = how.id ?? (before ? idFor(before, path) : null);
     // The document keeps its id across the replacement, in this session and
@@ -2077,7 +2087,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntry> {
     path = normalize(path);
-    const existed = await ops.stat(path);
+    // (A link to a folder that is not there yet: that folder is made.)
+    const existed = ledTo(await ops.stat(path));
     if (existed && existed.kind !== "directory")
       throw new YoreError(`EEXIST: ${path} is a file`, "EEXIST");
     if (!existed) await ops.mkdir(path, true);
@@ -2776,13 +2787,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     invalidate: notify,
     async statById(id: string) {
       if ((await resolvePath(id)) === null) return null;
-      return textById(id, STAT_BODY_MAX).catch((error: unknown) => {
+      return textById(id, STAT_BODY_MAX, false).catch((error: unknown) => {
         // It went since, or its folder never stays where it is.
         if (foundAnother(error) || errorCode(error) === "ENOENT") return null;
         throw error;
       });
     },
-    readById: (id: string) => textById(id, READ_BODY_MAX),
+    readById: (id: string) => textById(id, READ_BODY_MAX, true),
     writeById,
     patchById,
     removeById,

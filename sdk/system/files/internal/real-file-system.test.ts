@@ -2617,3 +2617,26 @@ test("a link that cannot be followed is listed as a link, for everyone", async (
     await links.open();
   }
 });
+
+test("a link that leads nowhere is read, saved and made a folder by its own rules", async () => {
+  const docs = join(home, "links");
+  await mkdir(docs);
+  await symlink("nothing.txt", join(docs, "gone.txt"));
+  await symlink("nothing.png", join(docs, "gone.png"));
+  await symlink("../made/later", join(docs, "Music"));
+  const ids = new Map((await fs.list(docs)).map((entry) => [entry.name, String(entry.id)]));
+  const idOf = (name: string) => ids.get(name) ?? "";
+  for (const name of ["gone.txt", "gone.png"]) {
+    expect(await fs.statById(idOf(name))).toMatchObject({ name });
+    expect((await failure(() => fs.read(join(docs, name))))?.code).toBe("ENOENT");
+    expect((await failure(() => fs.readById(idOf(name))))?.code).toBe("ENOENT");
+  }
+  // A save goes through it, by its id as by its path, and it keeps that id.
+  const saved = await fs.writeById(idOf("gone.txt"), { type: "note", body: "new" });
+  expect(saved.id).toBe(idOf("gone.txt"));
+  expect(await readFile(join(docs, "nothing.txt"), "utf8")).toBe("new");
+  expect(await fs.readById(idOf("gone.txt"))).toMatchObject({ name: "gone.txt", body: "new" });
+  // The folder a link leads to is made where it leads.
+  expect(await fs.mkdir(join(docs, "Music"))).toMatchObject({ type: "folder", name: "Music" });
+  expect(await readdir(join(home, "made"))).toEqual(["later"]);
+});

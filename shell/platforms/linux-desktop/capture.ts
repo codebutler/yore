@@ -303,13 +303,13 @@ export function createCapture(options: CaptureOptions): Capture {
       if (options.locked()) return null;
       const found = offers(screens, windows);
       const picked =
-        (last === undefined ? undefined : found.get(last)) ??
+        (last === undefined || signal.aborted ? undefined : found.get(last)) ??
         (await pick(found, program, signal, {
           title: "Share the Screen",
           message: `${program.name} wants to see your screen. What may it see?`,
           okLabel: "Share",
         }));
-      if (!picked || signal.aborted) return null;
+      if (!picked) return null;
       const { source, win } = picked;
       const first = await pixels.still(source, { pointer });
       const area = picked.area();

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { DBusError, type DBusCall } from "./dbus/connection.ts";
+import { text } from "./dbus/objects.ts";
 import { Variant, type DBusValue } from "./dbus/wire.ts";
 import { portalPermissionStore } from "./portal-permissions.ts";
 
@@ -13,7 +14,7 @@ const setUp = (kept: Readonly<Record<string, ReadonlyMap<string, readonly string
             calls.push([member, ...body]);
             return Promise.resolve([]);
           }
-          const apps = kept[body.join("/")];
+          const apps = kept[body.map(text).join("/")];
           if (!apps)
             return Promise.reject(new DBusError("org.freedesktop.portal.Error.NotFound", ""));
           return Promise.resolve([

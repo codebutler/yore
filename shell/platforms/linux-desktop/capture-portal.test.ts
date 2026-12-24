@@ -142,7 +142,7 @@ test("pictures, colours and questions are answered", async () => {
   ]);
 });
 
-test("nobody but the portal asks for a program", async () => {
+test("nobody but the portal asks for a program", () => {
   const { call, confirmed, served } = setUp();
   for (const [member, args] of [
     ["CreateSession", ["/r/1", "/s", "meet", NONE]],
@@ -150,14 +150,14 @@ test("nobody but the portal asks for a program", async () => {
     ["PickColor", ["/r/1", "meet", "", NONE]],
     ["AccessDialog", ["/r/1", "meet", "", "Use the camera?", "", "", NONE]],
   ] as const)
-    await expect(call("/", member, args, ":1.66")).rejects.toThrow("Only the portal");
+    expect(call("/", member, args, ":1.66")).rejects.toThrow("Only the portal");
   expect(confirmed).toEqual([]);
   expect(served.has("/s")).toBe(false);
 });
 
-test("a user who is left alone gave no answer that the portal could keep", async () => {
+test("a user who is left alone gave no answer that the portal could keep", () => {
   const { call, confirmed, served } = setUp({}, undefined, { ask: () => Promise.resolve(null) });
-  await expect(
+  expect(
     call("/", "AccessDialog", ["/r/1", "cheese", "", "Use the camera?", "", "", NONE]),
   ).rejects.toThrow("not asked now");
   expect(confirmed).toEqual([]);

@@ -3,7 +3,7 @@
 // (`flatpak permissions` shows the same).
 import type { PortalPermission, PortalPermissionsHost } from "../../portal-permissions.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
-import { list, text } from "./dbus/objects.ts";
+import { list, properties, text } from "./dbus/objects.ts";
 import type { DBusValue } from "./dbus/wire.ts";
 
 const STORE = "org.freedesktop.impl.portal.PermissionStore";
@@ -42,9 +42,7 @@ export function portalPermissionStore(
       if (error instanceof DBusError && NONE.has(error.code)) return [];
       throw error;
     }
-    if (!(apps instanceof Map)) return [];
-    return [...apps].flatMap(([key, said]) => {
-      const app = text(key);
+    return Object.entries(properties(apps)).flatMap(([app, said]) => {
       const value = ANSWERS[text(list(said)[0])];
       return value ? [{ app, name: nameOf(app), what, value }] : [];
     });

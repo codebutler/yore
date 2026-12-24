@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
-import { Box, Button, type Widget, Window } from "../../../gui/toolkit.ts";
+import { Box, Button, Window } from "../../../gui/toolkit.ts";
+import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { bindScreenLockHost } from "../../../platform/screen-lock.ts";
 import { required } from "../../../std/testing/required.ts";
@@ -115,7 +116,7 @@ async function settle(): Promise<void> {
   }
 }
 
-const buttons = (node: Widget): Button[] => [
+const buttons = (node: WidgetNode): Button[] => [
   ...(node instanceof Button ? [node] : []),
   ...node.childNodes.flatMap(buttons),
 ];

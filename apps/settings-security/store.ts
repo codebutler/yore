@@ -71,7 +71,7 @@ export const setProgramDecision = (
 
 /** By program, then by what they do. */
 export const inOrder = (programs: readonly ProgramDecision[]): ProgramDecision[] =>
-  programs.toSorted(
+  [...programs].sort(
     (a, b) =>
       a.title.localeCompare(b.title) ||
       a.path.localeCompare(b.path) ||

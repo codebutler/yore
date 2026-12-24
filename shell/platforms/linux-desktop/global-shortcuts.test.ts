@@ -152,7 +152,7 @@ test("it is asked once, and again only for what is new", async () => {
 });
 
 test("only the portal asks for a program and hears of its keys", async () => {
-  await expect(
+  expect(
     ask("CreateSession", "oosa{sv}", ["/request/a", "/s/2", "talk", new Map()], stranger),
   ).rejects.toThrow("Only the portal");
   await bind("talk", "/s/1", { mute: "CTRL+ALT+m" });

@@ -48,7 +48,7 @@ test("a program has one question open at a time, and another program its own", a
   const second = open("second");
   void open("other", { app: "other", name: "Other" });
   await Bun.sleep(0);
-  expect(order.toSorted()).toEqual(["first", "other"]);
+  expect([...order].sort()).toEqual(["first", "other"]);
   for (const answer of answers.splice(0)) answer(true);
   expect(await first).toBe(true);
   await Bun.sleep(0);

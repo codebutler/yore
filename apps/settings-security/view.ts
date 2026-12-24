@@ -94,6 +94,15 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     ]);
   }
 
+  /** (As it is, when it could not be saved.) */
+  async function shownAfter(saving: Promise<void>): Promise<void> {
+    try {
+      await saving;
+    } finally {
+      await refresh();
+    }
+  }
+
   const choice = (
     value: PermValue,
     save: (value: PermValue | "ask") => Promise<void>,
@@ -107,8 +116,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       .flexNone()
       .w(80)
       .value(value)
-      // (Shown again as it is, when it could not be saved.)
-      .onChange((v) => void save(v as PermValue | "ask").finally(refresh));
+      .onChange((v) => void shownAfter(save(v as PermValue | "ask")));
 
   // ── header band ──
   const summaryLine = computed(() => {

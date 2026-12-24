@@ -14,7 +14,6 @@ import {
   NativeSkiaGeometryChanged,
   type createNativeSkiaFromBindings,
   type NativeSkiaApp,
-  type NativeSkiaEvent,
   type NativeSkiaStatus,
   type NativeSkiaWindow,
 } from "../../../sdk/platform/native/skia/objects.ts";

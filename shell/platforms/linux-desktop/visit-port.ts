@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import {
   ALIVE_MS,
+  CLIPBOARD_BYTES,
   readVisits,
   sendVisit,
   SILENT_MS,
@@ -21,6 +22,7 @@ import {
   MAX_PIXELS,
   parseRemoteInput,
 } from "../../../sdk/net/remote-desktop/internal/protocol.ts";
+import type { LinuxClipboard } from "./clipboard.ts";
 import { toldSize, type RemoteInput } from "./remote-input.ts";
 import type { PictureTrack, ScreenPixels } from "./screen-pixels.ts";
 import type { VisitorGate } from "./visitor-gate.ts";
@@ -84,6 +86,7 @@ export async function openVisitPort(options: {
   /** Asks the user something a visitor wants. */
   readonly ask: Parameters<typeof createVisitors>[0]["show"];
   notify(text: string): void;
+  readonly clipboard: Pick<LinuxClipboard, "onText" | "bring">;
   /** The part of the desktop a visitor sees. */
   area(): DesktopRect;
 }): Promise<VisitPort> {
@@ -104,6 +107,11 @@ export async function openVisitPort(options: {
   let gone: ReadonlySet<string> = new Set();
   let named: readonly string[] = [];
   let heardAt = 0;
+  /** What is copied here is wanted there. */
+  let copies = false;
+  /** Whether the clipboard is the visitor's too: only while they use the
+   *  desktop, and never while something is asked that is not theirs to see. */
+  const sharesClipboard = () => remote.active() && gate.visiting() === "yes";
   let listening: ReturnType<typeof setInterval> | undefined;
 
   const say = (news: VisitNews, bytes?: Uint8Array) => {
@@ -163,6 +171,7 @@ export async function openVisitPort(options: {
     line = null;
     gone = new Set();
     named = [];
+    copies = false;
     end();
   };
 
@@ -215,12 +224,13 @@ export async function openVisitPort(options: {
       : null;
   };
 
-  function hear(message: unknown) {
+  function hear(message: unknown, bytes: Uint8Array) {
     if (typeof message !== "object" || message === null) return;
     heardAt = performance.now();
     const order = message as {
       type?: unknown;
       visitors?: unknown;
+      copies?: unknown;
       id?: unknown;
       question?: unknown;
       input?: unknown;
@@ -229,6 +239,7 @@ export async function openVisitPort(options: {
     switch (order.type) {
       case "visitors": {
         const said = readVisitors(order.visitors);
+        copies = order.copies === true;
         named = said.map(({ id }) => id);
         // Behind the lock nobody's visit begins, nor goes on after it.
         gone = new Set(named.filter((id) => gate.visiting() === "no" || gone.has(id)));
@@ -278,6 +289,10 @@ export async function openVisitPort(options: {
       case "cancel":
         remote.input.cancel();
         return;
+      case "clipboard":
+        if (bytes.length && sharesClipboard())
+          options.clipboard.bring(new TextDecoder().decode(bytes));
+        return;
       case "input": {
         const input = parseRemoteInput(
           { ...(order.input as object | null), sid: "", frame: 1, seq: 1, lease: 1 },
@@ -303,9 +318,9 @@ export async function openVisitPort(options: {
       unknown.delete(secret);
       if (line === socket) over();
     });
-    const read = readVisits(0, (message) => {
+    const read = readVisits(CLIPBOARD_BYTES, (message, bytes) => {
       // Nobody is heard before it is known.
-      if (line === socket) hear(message);
+      if (line === socket) hear(message, bytes);
       else socket.destroy();
     });
     socket.on("data", (chunk: Buffer) => {
@@ -342,6 +357,17 @@ export async function openVisitPort(options: {
     if (asked) void picture();
   });
 
+  const unhear = options.clipboard.onText((text) => {
+    if (!copies || !sharesClipboard()) return;
+    const [to, by] = [line, controller];
+    void text.then((copied) => {
+      // Theirs is what was copied while they used it, not what is by then.
+      if (!copied || line !== to || controller !== by || !copies || !sharesClipboard()) return;
+      const bytes = new TextEncoder().encode(copied);
+      if (bytes.length <= CLIPBOARD_BYTES) say({ type: "clipboard" }, bytes);
+    });
+  });
+
   return {
     claim(secret) {
       const caller = unknown.get(secret);
@@ -363,6 +389,7 @@ export async function openVisitPort(options: {
     },
     dispose() {
       unfollow();
+      unhear();
       server.close();
       for (const { socket } of unknown.values()) socket.destroy();
       const last = line;

@@ -262,4 +262,8 @@ or takes the control back. A key or a click of yours takes the control back too.
   password you type into another program's window or a web page is not hidden:
   the desktop cannot tell it from any other text.
 - With several monitors a visitor sees the main one.
-- The clipboard and sound do not go across.
+- **Clipboard sync** is off until you choose a direction. Text (up to 64 KB)
+  then goes across, only to and from whoever uses the desktop, not to those who
+  look, and not while the screen is locked or a password is asked for. What a
+  password manager marks as a password stays here.
+- Sound does not go across.

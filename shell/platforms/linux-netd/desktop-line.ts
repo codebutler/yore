@@ -10,6 +10,7 @@ import type {
 import type { DesktopRemoteInput } from "../../../sdk/platform/desktop-remote-input.ts";
 import {
   ALIVE_MS,
+  CLIPBOARD_BYTES,
   readVisits,
   sendVisit,
   type VisitNews,
@@ -31,8 +32,11 @@ export interface DesktopLine {
   readonly capture: DesktopCaptureSource;
   readonly input: DesktopRemoteInput;
   /** Everyone who is here now, for the user to see: nobody else gets a
-   *  picture, and only one with control uses the desktop. */
-  visitors(visitors: readonly Visitor[]): void;
+   *  picture, and only one with control uses the desktop. `copies`: that one
+   *  gets what is copied there. */
+  visitors(visitors: readonly Visitor[], copies?: boolean): void;
+  /** What whoever has control copied: it is on the desktop's clipboard then. */
+  bring(text: string): void;
   /** Asks the user; null when nobody was asked or nobody answered. */
   ask(question: VisitQuestion, signal?: AbortSignal): Promise<VisitAnswer | null>;
   /** What a visit waits for: the desktop asks its user something that is not
@@ -122,6 +126,8 @@ export function openDesktopLine(options: {
   }): Promise<Uint8Array>;
   /** What the visits wait for is another. */
   waiting?(waits: Waits | null): void;
+  /** Text was copied on the desktop, while somebody has control. */
+  copied?(text: string): void;
   /** The user ended a visit, or takes only the control. */
   stop(visitor: string, what: "control" | "visit"): void;
   /** The visitor does not use the desktop any more; `taken`: whoever is at it
@@ -214,8 +220,8 @@ export function openDesktopLine(options: {
         order({ type: "cancel" });
       },
     },
-    visitors(visitors) {
-      order({ type: "visitors", visitors });
+    visitors(visitors, copies = false) {
+      order({ type: "visitors", visitors, copies });
       const now = new Set(visitors.filter(({ shell }) => !shell).map(({ id }) => id));
       if (waiting.length && [...now].some((id) => !viewers.has(id))) another = true;
       viewers = now;
@@ -225,6 +231,10 @@ export function openDesktopLine(options: {
         alive = setInterval(() => {
           order({ type: "alive" });
         }, ALIVE_MS);
+    },
+    bring(text) {
+      const bytes = new TextEncoder().encode(text);
+      if (open && bytes.length <= CLIPBOARD_BYTES) sendVisit(socket, { type: "clipboard" }, bytes);
     },
     ask(question, signal) {
       if (!open || signal?.aborted) return Promise.resolve(null);
@@ -290,6 +300,9 @@ export function openDesktopLine(options: {
           return;
         case "changed":
           changed();
+          return;
+        case "clipboard":
+          options.copied?.(new TextDecoder().decode(bytes));
           return;
         case "picture": {
           const { width, height, logicalWidth, logicalHeight } = news;

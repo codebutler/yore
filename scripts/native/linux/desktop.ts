@@ -1065,6 +1065,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               pixels,
               tray,
               ask: askAboutVisit,
+              clipboard,
               notify(text) {
                 notify(text, { title: "YoreNet" });
               },

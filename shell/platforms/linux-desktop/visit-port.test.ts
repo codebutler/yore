@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import { inYoreNetUnit } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
-import { readVisits, sendVisit } from "../../../sdk/platform/native/linux/visit-wire.ts";
+import {
+  CLIPBOARD_BYTES,
+  readVisits,
+  sendVisit,
+} from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { VisitAnswer, Visitor } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import {
@@ -33,6 +37,11 @@ let lines: DesktopLine[];
 /** What the lines of this test heard: one of the last test may end late. */
 let heard: { ended: number; taken: number; closed: number; stopped: string[] };
 let icon: TrayIconSpec | null;
+/** What a visitor's clipboard brought, and the desktop's own. */
+let brought: string[];
+let copy: (text: string | Promise<string | null>) => void;
+/** What the lines heard of the desktop's. */
+let copied: string[];
 let told: string[];
 let questions: {
   question: Shown;
@@ -50,6 +59,8 @@ beforeEach(async () => {
   away = false;
   heard = { ended: 0, taken: 0, closed: 0, stopped: [] };
   icon = null;
+  brought = [];
+  copied = [];
   questions = [];
   told = [];
   lines = [];
@@ -90,6 +101,17 @@ beforeEach(async () => {
       gone: Promise.resolve(),
     }),
     notify: (text) => void told.push(text),
+    clipboard: {
+      onText(listener) {
+        copy = (text) => {
+          listener(Promise.resolve(text));
+        };
+        return () => {
+          copy = () => {};
+        };
+      },
+      bring: (text) => brought.push(text) > 0,
+    },
   });
 });
 afterEach(() => {
@@ -111,6 +133,7 @@ async function open(claims = claim): Promise<DesktopLine> {
       mine.ended++;
       if (taken) mine.taken++;
     },
+    copied: (text) => void copied.push(text),
     stop: (visitor, what) => void mine.stopped.push(`${what} of ${visitor}`),
     closed: () => void mine.closed++,
   });
@@ -543,6 +566,42 @@ test("whoever comes while a question leaves does not see it", async () => {
   visitors.set([ada]);
   visitors.set([ada, eve]);
   expect(gate.visiting()).toBe("yes");
+});
+
+test("the clipboard goes across both ways while a visitor uses the desktop", async () => {
+  const line = await open();
+  const ada2 = { ...ada, control: true };
+  line.visitors([ada], true);
+  line.bring("too early");
+  copy("too early");
+  line.visitors([ada2]);
+  await until(() => remote.active());
+  // It goes there only where the user has it so.
+  copy("not wanted");
+  line.visitors([ada2], true);
+  line.bring("gr\u00fc\u00dfe\n");
+  await until(() => brought.length === 1);
+  copy("back");
+  copy("x".repeat(CLIPBOARD_BYTES + 1));
+  await until(() => copied.length === 1);
+  expect(brought).toEqual(["gr\u00fc\u00dfe\n"]);
+  // A question that is not theirs, or the lock: neither way, nor afterwards.
+  const letGo = gate.keepPrivate();
+  copy("secret");
+  line.bring("typed into it");
+  let give: (text: string) => void = () => {};
+  await quiet();
+  letGo(Promise.resolve());
+  await until(() => gate.visiting() === "yes");
+  copy(new Promise((resolve) => (give = resolve)));
+  away = true;
+  gate.changed();
+  give("slow");
+  copy("locked");
+  line.bring("locked");
+  await quiet();
+  expect(copied).toEqual(["back"]);
+  expect(brought).toHaveLength(1);
 });
 
 test("whoever comes gets no picture that was asked for before", async () => {

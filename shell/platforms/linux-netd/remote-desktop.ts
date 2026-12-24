@@ -21,6 +21,7 @@ import {
 } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { compressedPngBytesFromRgba } from "../../../sdk/platform/pixels-png.ts";
 import { streamCompressionHost } from "../../../sdk/platform/stream-compression.ts";
+import type { ClipboardSyncMode } from "../../../sdk/system/remote-desktop/internal/config.ts";
 import type { PeerPolicy } from "../../../sdk/system/yorenet/internal/peer-policy.ts";
 import type { PeerAnswer, PeerRequest } from "../../../sdk/system/yorenet/internal/peer-request.ts";
 import { bindSeam } from "../seams.ts";
@@ -125,6 +126,7 @@ export async function startRemoteDesktop(options: {
     };
   };
   const waiting = new Set<() => void>();
+  const copying = new Set<(text: string) => void>();
   push(
     bindSeam("bindDesktopCapture", () =>
       bindDesktopCapture({
@@ -153,7 +155,7 @@ export async function startRemoteDesktop(options: {
   const server = await import("../../../sdk/net/remote-desktop/internal/server.ts");
   const config = await import("../../../sdk/system/remote-desktop/internal/config.ts");
   const { remoteDesktopAvailability } = await import("../../../sdk/system/remote-desktop.ts");
-  const { access, enabled, maxViewers } = config;
+  const { access, clipboardSync, enabled, maxViewers } = config;
 
   const admission = createAdmission(
     access,
@@ -166,15 +168,18 @@ export async function startRemoteDesktop(options: {
   const sessions = () => server.activeRemoteDesktopSessions();
   const controlled = () => sessions().some(({ control }) => control);
   const sayWho = () => {
-    line?.visitors([
-      ...sessions().map(({ sid, name, pubkey, control }) => ({
-        id: sid,
-        name,
-        key: pubkey,
-        control,
-      })),
-      ...(guests?.here() ?? []),
-    ]);
+    line?.visitors(
+      [
+        ...sessions().map(({ sid, name, pubkey, control }) => ({
+          id: sid,
+          name,
+          key: pubkey,
+          control,
+        })),
+        ...(guests?.here() ?? []),
+      ],
+      ["host-to-client", "bidirectional"].includes(clipboardSync.get()),
+    );
   };
 
   /** It is there while a service needs it. (One that is switched off has ended
@@ -213,6 +218,9 @@ export async function startRemoteDesktop(options: {
       encodePng: ({ width, height, data }) => compressedPngBytesFromRgba(width, height, data),
       waiting() {
         for (const listener of Array.from(waiting)) listener();
+      },
+      copied(text) {
+        for (const listener of Array.from(copying)) listener(text);
       },
       stop(sid, what) {
         if (guests?.here().some(({ id }) => id === sid)) {
@@ -267,6 +275,7 @@ export async function startRemoteDesktop(options: {
       enabled: enabled.get(),
       availability: availability === "capture-unavailable" ? "desktop-unavailable" : availability,
       maxViewers: maxViewers.get(),
+      clipboard: clipboardSync.get(),
       ...access.state.get(),
       sessions: sessions(),
     };
@@ -276,6 +285,7 @@ export async function startRemoteDesktop(options: {
     // Whoever uses the desktop from afar has its Settings too.
     setEnabled: (on) => (on && controlled() ? false : config.setEnabled(on)),
     setMaxViewers: (count) => !controlled() && config.setMaxViewers(count),
+    setClipboard: (mode) => !controlled() && config.setClipboardSync(mode as ClipboardSyncMode),
     forget: (pubkey) => !controlled() && access.forget(pubkey),
     invite: () =>
       controlled()
@@ -293,7 +303,14 @@ export async function startRemoteDesktop(options: {
       sayWho();
       served.changed();
     },
-    features: new Set(["private"]),
+    features: new Set(["private", "clipboard"]),
+    clipboard: {
+      write: (text) => line?.bring(text),
+      onCopied(listener) {
+        copying.add(listener);
+        return () => copying.delete(listener);
+      },
+    },
     waiting: {
       get: () => line?.waits() ?? null,
       onChanged(listener) {
@@ -327,6 +344,10 @@ export async function startRemoteDesktop(options: {
   );
   for (const each of [
     maxViewers.on(news),
+    clipboardSync.on(() => {
+      sayWho();
+      news();
+    }),
     access.state.on(news),
     networkState.on(news),
     enabled.on(() => {

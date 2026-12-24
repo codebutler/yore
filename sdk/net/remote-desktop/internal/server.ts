@@ -101,6 +101,12 @@ export interface RemoteDesktopHostParts {
   changed(): void;
   /** The protocol's extras this desktop has; every one when it is not said. */
   readonly features?: ReadonlySet<RemoteFeature>;
+  /** The desktop's clipboard, where it is not this program's: only whoever has
+   *  control has a part in it. */
+  readonly clipboard?: {
+    write(text: string): void;
+    onCopied(listener: (text: string) => void): () => void;
+  };
   /** Where a question can hold the picture back. */
   readonly waiting?: {
     get(): PrivateQuestion | null;
@@ -401,6 +407,7 @@ function broadcastClipboard(text: string, excludeSid?: string): void {
       !current.peerBound ||
       !current.peerJoined ||
       !current.features.has("clipboard") ||
+      (host?.clipboard && !current.control) ||
       current.sid === excludeSid
     )
       continue;
@@ -472,10 +479,13 @@ function ensureSharedSubscriptions(): void {
     });
   }
   if (!stopSharedClipboard) {
-    stopSharedClipboard = onClipboardCopied((text) => {
+    const copied = (text: string) => {
       const mode = clipboardSync.get();
       if (mode === "host-to-client" || mode === "bidirectional") broadcastClipboard(text);
-    });
+    };
+    stopSharedClipboard = host?.clipboard
+      ? host.clipboard.onCopied(copied)
+      : onClipboardCopied(copied);
   }
   syncAudioTapSubscription();
 }
@@ -578,7 +588,8 @@ function closeSession(expected: HostedSession | null, why?: HostGone): void {
   if (expected.healthTimer) clearInterval(expected.healthTimer);
   if (expected.timer) clearTimeout(expected.timer);
   if (expected.ackTimer) clearTimeout(expected.ackTimer);
-  if (why) expected.room.channel("close").send({ v: VERSION, sid: expected.sid, why }, expected.peer);
+  if (why)
+    expected.room.channel("close").send({ v: VERSION, sid: expected.sid, why }, expected.peer);
   expected.room.channel("close").send(expected.sid, expected.peer);
   expected.room.leave();
   releaseSharedSubscriptionsIfEmpty();
@@ -1374,8 +1385,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         seq: message.seq,
         bytes: new TextEncoder().encode(message.text).length,
       });
-      rememberCopiedSilent(message.text);
-      if (clipboardHostBound()) {
+      if (host?.clipboard) host.clipboard.write(message.text);
+      else rememberCopiedSilent(message.text);
+      if (!host?.clipboard && clipboardHostBound()) {
         void writeClipboardText(message.text).catch((error: unknown) => {
           console.warn("[remote-desktop] remote clipboard write failed", error);
         });

@@ -566,6 +566,11 @@ says has changed is read back, sent and compared (`ScreenPixels.track`), and a
 desktop larger than the protocol takes (4096 pixels a side, 8 megapixels) is made
 smaller. While a visitor moves the pointer it is green.
 
+The clipboard goes along only while a visitor may use the desktop, is there and
+nothing is hidden from them: what is copied here goes to them, what they copy comes
+here, as text (`visit-port.ts`, `clipboard.ts`). A text a program marks as a password
+stays here. It is off until switched on in Settings.
+
 **Dialogs.** A Yore app asks for a sheet by making a window a modal child of
 another of its own (`setParent(…, true)`, `xdg_dialog_v1.set_modal`). The
 desktop takes such a window for a sheet when its app id is Yore's
@@ -1556,8 +1561,8 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
-  pointer. A sign of the visitor's keyboard that the key at its place does not
+- Remote Desktop's sound, a size the visitor chooses, and a held pointer. Its
+  clipboard takes text, up to 64 KiB, and no pictures or files. A sign of the visitor's keyboard that the key at its place does not
   type here is written where a program says it has a text field; elsewhere (X11
   programs, games) that program gets the key, and an accent put together or an
   emoji is lost. Signs a Mac makes with Option are its Alt+letters, but for

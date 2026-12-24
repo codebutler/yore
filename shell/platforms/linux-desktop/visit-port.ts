@@ -83,6 +83,8 @@ export async function openVisitPort(options: {
   readonly remote: Pick<RemoteInput, "input" | "start" | "stop" | "active" | "sinceHere">;
   readonly pixels: Pick<ScreenPixels, "track">;
   readonly tray: Parameters<typeof createVisitors>[0]["tray"];
+  /** Lights screens that are off, for such a question. */
+  light(): void;
   /** Asks the user something a visitor wants. */
   readonly ask: Parameters<typeof createVisitors>[0]["show"];
   notify(text: string): void;
@@ -140,6 +142,9 @@ export async function openVisitPort(options: {
   const visitors: Visitors = createVisitors({
     gate,
     tray: options.tray,
+    light() {
+      options.light();
+    },
     show: options.ask,
     notify(text) {
       options.notify(text);

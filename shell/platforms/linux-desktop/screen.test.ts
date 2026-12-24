@@ -403,6 +403,22 @@ test("the dark is told of as it comes and goes, and a program does not end it", 
   expect(darks).toEqual([true, false]);
 });
 
+test("a question lights the dark, and is no sign of anybody", () => {
+  jest.advanceTimersByTime(600_000);
+  calls = [];
+  screen.light();
+  expect([darks, calls]).toEqual([[true, false], ["lit"]]);
+  // They are lit: the press that answers it is not spent on that.
+  expect(screen.take(event(3))).toBe(false);
+  jest.advanceTimersByTime(599_000);
+  calls = [];
+  jest.advanceTimersByTime(1000);
+  expect(calls).toEqual(["dark"]);
+  screen.light();
+  jest.advanceTimersByTime(60_000);
+  expect(calls).toContain("lock");
+});
+
 test("so with a press, and with a locked screen's password", () => {
   jest.advanceTimersByTime(600_000);
   expect(screen.take(event(3))).toBe(true);

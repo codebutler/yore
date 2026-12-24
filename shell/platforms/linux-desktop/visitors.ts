@@ -72,6 +72,8 @@ export function createVisitors(options: {
   readonly line: VisitorLine;
   readonly gate: Pick<VisitorGate, "visiting" | "keepPrivate">;
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
+  /** Lights screens that are off: whoever sits here is asked something. */
+  light(): void;
   /** Shows a question, until it is answered or `signal` aborts. */
   show(question: Shown, signal: AbortSignal): AskedVisit;
   notify(text: string): void;
@@ -196,6 +198,7 @@ export function createVisitors(options: {
     shown = mine;
     // Whoever sees the desktop already does not see this, nor answer it.
     const letGo = gate.keepPrivate();
+    options.light();
     const { answer: answered, gone } = options.show(worded(question), asked.signal);
     // What they do right after a yes is not lost to a question that has left.
     // A window effect may still show its picture then: nobody else sees that,

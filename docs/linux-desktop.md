@@ -276,7 +276,9 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
 that is switched off before the package is removed, and a configuration that
-names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
+names it by hand gets `greetd` back. A login in text that was told to start
+`yore-session` starts another installed desktop then, or a shell
+(`packaging/arch/yore-desktop.install`). `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -418,7 +420,11 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. The login screen turns the
+a dark screen. What lights the screen does nothing else. A question from a visitor
+(`visitors.ts`) lights it too, for a minute: nobody has been at the computer for
+that, so a lock that is due comes, and takes the question with it. Before there is
+light, the picture is hidden from everyone who looks from another computer, and
+stays so until somebody here has answered. The login screen turns the
 screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 

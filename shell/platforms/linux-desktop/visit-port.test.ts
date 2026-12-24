@@ -23,7 +23,7 @@ import { createRemoteInput, type RemoteInput } from "./remote-input.ts";
 import type { PicturePatch } from "./screen-pixels.ts";
 import { openVisitPort, type VisitPort } from "./visit-port.ts";
 import type { Shown } from "./visit-question.ts";
-import { createVisitorGate, LEAVING_MS, type VisitorGate } from "./visitor-gate.ts";
+import { createVisitorGate, LEAVING_MS, type VisitorGate, type Visiting } from "./visitor-gate.ts";
 import { createVisitors } from "./visitors.ts";
 
 const NONE = { shift: false, alt: false, ctrl: false, meta: false };
@@ -48,6 +48,8 @@ let questions: {
   signal: AbortSignal;
   answer(answer: VisitAnswer): void;
 }[];
+/** What a visitor may do each time a question lights the screens. */
+let lit: Visiting[];
 /** The desktop looks different, which whoever looks hears. */
 let frame: (() => void) | null;
 /** The pictures asked for, each waiting for a frame. */
@@ -63,6 +65,7 @@ beforeEach(async () => {
   copied = [];
   questions = [];
   told = [];
+  lit = [];
   lines = [];
   stills = [];
   frame = null;
@@ -96,6 +99,7 @@ beforeEach(async () => {
       add: (spec) => void (icon = spec),
       remove: () => void (icon = null),
     },
+    light: () => void lit.push(gate.visiting()),
     ask: (question, signal) => ({
       answer: new Promise((answer) => void questions.push({ question, signal, answer })),
       gone: Promise.resolve(),
@@ -534,6 +538,33 @@ test("a question is asked here, and nobody who looks sees it", async () => {
   await until(() => questions[2]?.signal.aborted === true);
 });
 
+test("a question lights the screens once nobody from afar sees them", async () => {
+  const line = await sees();
+  const picture = line.capture.snapshot();
+  await until(() => stills.length === 1);
+  const answer = line.ask({ grant: "view", ...grace });
+  await until(() => questions.length === 1);
+  // It was hidden before there was light.
+  expect(lit).toEqual(["waits"]);
+  // The picture on its way is not taken, nor another until somebody answered.
+  draw();
+  await quiet();
+  expect(stills).toHaveLength(0);
+  // Nothing they do gets through.
+  remote.start();
+  remote.input.text("yes");
+  expect([...remote.events()]).toEqual([]);
+  expect([gate.visiting(), questions[0]?.signal.aborted]).toEqual(["waits", false]);
+  questions[0]?.answer("deny");
+  expect(await answer).toBe("deny");
+  // One that is refused by itself lights nothing.
+  away = true;
+  gate.changed();
+  expect(await picture).toBeNull();
+  expect(await line.ask({ grant: "view", ...grace })).toBeNull();
+  expect(lit).toHaveLength(1);
+});
+
 test("whoever comes while a question leaves does not see it", async () => {
   jest.useFakeTimers();
   const line = {
@@ -545,6 +576,7 @@ test("whoever comes while a question leaves does not see it", async () => {
     line,
     gate,
     tray: { add() {}, remove() {} },
+    light() {},
     show: (question, signal) => ({
       answer: new Promise((answer) => void questions.push({ question, signal, answer })),
       gone: Promise.resolve(),

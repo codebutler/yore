@@ -113,6 +113,7 @@ function newEntry(
     scheduleSave: () => {},
     recordHistory: () => {},
     applyCollab: () => {},
+    structureChanged: null,
   };
 }
 

@@ -27,6 +27,7 @@ import {
   structureShortcut,
   structureStrokeIsChord,
   type SheetAxis,
+  type SheetStructureEdit,
   type SheetStructureKind,
 } from "./structure.ts";
 import {
@@ -57,6 +58,7 @@ import {
 } from "../../sdk/system/windows/state.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
+import type { SheetPlaceMove } from "./share-binding.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type SheetWin = DocWin;
@@ -88,7 +90,8 @@ export interface SheetEntry {
   selectedImageId: string | null;
   scheduleSave: () => void;
   recordHistory: () => void;
-  applyCollab: () => void;
+  applyCollab: (moved: SheetPlaceMove) => void;
+  structureChanged: ((edit: SheetStructureEdit) => void) | null;
 }
 
 export const sheetWindowInstanceKey = createWindowInstanceKey<SheetEntry>("sheet");
@@ -110,7 +113,7 @@ export interface SheetDriver {
   focus(): void;
   syncHistory(): void;
   dispose(): void;
-  applyCollab(): void;
+  applyCollab(moved: SheetPlaceMove): void;
 }
 
 // History panel step names for the toolbar's style toggles and image edits.
@@ -384,6 +387,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     entry.history?.record(structureEditLabel(edit));
     entry.state = result.state;
+    entry.structureChanged?.(edit);
     if (!entry.state.images.some((image) => image.id === entry.selectedImageId)) {
       entry.selectedImageId = null;
     }
@@ -661,7 +665,16 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   entry.scheduleSave = scheduleSave;
   entry.recordHistory = () => entry.history?.record();
-  entry.applyCollab = () => {
+  entry.applyCollab = (moved) => {
+    // What is selected stays selected when somebody inserts a row before it.
+    const { active, selection } = entry;
+    entry.active = { col: moved("col", active.col), row: moved("row", active.row) };
+    entry.selection = selection && {
+      startCol: moved("col", selection.startCol),
+      startRow: moved("row", selection.startRow),
+      endCol: moved("col", selection.endCol),
+      endRow: moved("row", selection.endRow),
+    };
     try {
       recalc(entry.state);
     } catch {

@@ -775,4 +775,37 @@ export function shiftFormulaRefs(src: string, shift: RefShift): string {
   return out;
 }
 
+/** A reference in a formula, as it was written. */
+export interface FormulaRef {
+  readonly colMark: string;
+  readonly col: number;
+  readonly rowMark: string;
+  readonly row: number;
+  readonly isLower: boolean;
+}
+
+/** A formula's source in order: its references, and the text between them. */
+export function formulaPieces(src: string): (string | FormulaRef)[] {
+  const pieces: (string | FormulaRef)[] = [];
+  let end = 0;
+  for (const match of src.matchAll(TOKEN_RE)) {
+    const token = itemAt(match, 2);
+    if (token == null) continue;
+    const [, colMark = "", letters = "", rowMark = "", row = ""] = referenceParts(token);
+    // No sheet has a cell there: it is text like any other.
+    if (Number(row) < 1 || letters.length > 3 || row.length > 5) continue;
+    if (match.index > end) pieces.push(src.slice(end, match.index));
+    pieces.push({
+      colMark,
+      col: letterCol(letters),
+      rowMark,
+      row: Number(row),
+      isLower: letters === letters.toLowerCase(),
+    });
+    end = match.index + token.length;
+  }
+  if (end < src.length) pieces.push(src.slice(end));
+  return pieces;
+}
+
 export { parse, evaluate, dependencies, recalc };

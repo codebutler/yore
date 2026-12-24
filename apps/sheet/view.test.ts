@@ -134,6 +134,7 @@ async function withDriver(renderer: RecordingRenderer, calls: string[]) {
     scheduleSave: () => {},
     recordHistory: () => {},
     applyCollab: () => {},
+    structureChanged: null,
   };
   entry.driver = createSheetDriver(view.handle.sheet, view.handle.formula, entry);
   await entry.driver.ready;
@@ -253,6 +254,7 @@ test("a peer edit owns its original publish completion and preserves null file i
     scheduleSave() {},
     recordHistory() {},
     applyCollab() {},
+    structureChanged: null,
   };
   const { promise: published, reject } = Promise.withResolvers<undefined>();
   const admitted: Promise<unknown>[] = [];

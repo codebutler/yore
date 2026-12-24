@@ -2,17 +2,43 @@ import { expect, test } from "bun:test";
 import { pushUnits, readUnits, snapshotUnits } from "../../sdk/net/yorelink/collab.ts";
 import { joinDocs } from "../../sdk/net/yorelink/testing.ts";
 import type { Y } from "../../vendor/yjs/yjs.mjs";
-import { createSheetBinding } from "./share-binding.ts";
+import { recalc } from "./formula.ts";
+import { createSheetBinding, type SheetPlaceMove, type SheetShareEntry } from "./share-binding.ts";
 import { emptyBody, type SheetImage, type SheetState } from "./sheet-model.ts";
+import { applyStructureEdit, type SheetStructureEdit } from "./structure.ts";
 
 /** A window with a sheet, as the binding sees one. */
 class Person {
   binding: Pick<ReturnType<typeof createSheetBinding>, "push"> | null = null;
   shown = 0;
+  /** The row of the selected cell. */
+  selected = 1;
+  structureChanged: SheetShareEntry["structureChanged"] = null;
   constructor(public state: SheetState) {}
-  applyCollab = () => {
+  applyCollab = (moved: SheetPlaceMove) => {
     this.shown++;
+    this.selected = moved("row", this.selected);
+    recalc(this.state);
   };
+  /** Inserts or deletes, as the window does. */
+  edit(kind: "insert" | "delete", at: number, count = 1, axis: "row" | "col" = "row") {
+    const edit: SheetStructureEdit = { axis, kind, at, count };
+    const result = applyStructureEdit(this.state, edit);
+    if (!result.ok) throw new Error("no room");
+    this.state = result.state;
+    this.structureChanged?.(edit);
+    recalc(this.state);
+  }
+  write(ref: string, value: string) {
+    this.state.cells[ref] = value.startsWith("=") ? { f: value, v: 0 } : { v: value };
+    recalc(this.state);
+  }
+  /** What is in each cell: its formula, else its value. */
+  get texts() {
+    return Object.fromEntries(
+      Object.entries(this.state.cells).map(([ref, { f, v }]) => [ref, f ?? v]),
+    );
+  }
   picture(id: string): SheetImage {
     const image = this.state.images.find((candidate) => candidate.id === id);
     if (!image) throw new Error(`no picture ${id}`);
@@ -300,4 +326,172 @@ test("what others changed stays when an older guest changes something after them
     },
   );
   expect(host.state.cols).toEqual({ A: 150, B: 70 });
+});
+
+/** A sheet with these texts and formulas. */
+const written = (cells: Record<string, string>): SheetState => {
+  const person = new Person(emptyBody());
+  for (const [ref, value] of Object.entries(cells)) person.write(ref, value);
+  return person.state;
+};
+
+test("what one writes stays in its row while the other inserts one before it", async () => {
+  const state = written({ A1: "one", A5: "five", B5: "=A5&A1" });
+  const { host, guest, atOnce } = await pair({ state });
+  guest.selected = 5;
+  await atOnce(
+    () => {
+      host.edit("insert", 3);
+    },
+    () => {
+      guest.write("C5", "beside five");
+      guest.write("C1", "=A5");
+    },
+  );
+  expect(host.texts).toEqual({
+    A1: "one",
+    A6: "five",
+    B6: "=A6&A1",
+    C6: "beside five",
+    C1: "=A6",
+  });
+  expect(guest.state).toEqual(host.state);
+  expect(guest.selected).toBe(6);
+});
+
+test("two who insert in the same place at once get both, and nothing is mixed", async () => {
+  const { host, guest, atOnce } = await pair({
+    state: written({ A1: "one", A2: "two", B1: "=SUM(A1:A2)" }),
+  });
+  await atOnce(
+    () => {
+      host.edit("insert", 2, 2);
+      host.write("A2", "host 1");
+      host.write("A3", "host 2");
+    },
+    () => {
+      guest.edit("insert", 2);
+      guest.write("A2", "guest");
+      guest.edit("insert", 2, 1, "col");
+      guest.write("B1", "new column");
+    },
+  );
+  expect(guest.state).toEqual(host.state);
+  const { A2, A3, A4, ...rest } = host.texts;
+  expect(["host 1,host 2,guest", "guest,host 1,host 2"]).toContain([A2, A3, A4].join());
+  expect(rest).toEqual({ A1: "one", A5: "two", B1: "new column", C1: "=SUM(A1:A5)" });
+});
+
+test("a deleted row takes what is in it along, and references know it", async () => {
+  const state = written({ A1: "one", A2: "two", A3: "three", A4: "four", B1: "=A3" });
+  const { host, guest, atOnce } = await pair({ state });
+  await atOnce(
+    () => {
+      host.edit("delete", 3);
+    },
+    () => {
+      guest.write("A3", "too late");
+      guest.write("C1", "=A3&A4");
+      guest.write("D1", "=SUM($A$2:a3)");
+      guest.state.images.push({ ...picture("late"), anchor: { col: 1, row: 3 } });
+    },
+  );
+  expect(host.texts).toEqual({
+    A1: "one",
+    A2: "two",
+    A3: "four",
+    B1: "=#REF!",
+    C1: "=#REF!&A3",
+    D1: "=SUM($A$2:a2)",
+  });
+  expect(host.state.images).toEqual([]);
+  expect(guest.state).toEqual(host.state);
+});
+
+test("two who delete at once delete no more than that", async () => {
+  const state = written({ A1: "1", A2: "2", A3: "3", A4: "4", A5: "5" });
+  const { host, guest, atOnce } = await pair({ state });
+  await atOnce(
+    () => {
+      host.edit("delete", 2, 2);
+    },
+    () => {
+      guest.edit("delete", 3, 2);
+    },
+  );
+  expect(host.texts).toEqual({ A1: "1", A2: "5" });
+  expect(guest.state).toEqual(host.state);
+});
+
+test("a formula that one changes stays while the other inserts a row before it", async () => {
+  const { host, guest, atOnce } = await pair({ state: written({ A2: "two", B4: "=A2" }) });
+  await atOnce(
+    () => {
+      host.edit("insert", 1);
+    },
+    () => {
+      guest.write("B4", "=A2&A3");
+    },
+  );
+  expect(host.texts).toEqual({ A3: "two", B5: "=A3&A4" });
+  expect(guest.state).toEqual(host.state);
+});
+
+test("heights, widths and pictures go with their rows and columns", async () => {
+  const { host, guest, atOnce } = await pair();
+  await atOnce(
+    () => {
+      host.edit("insert", 1, 2);
+    },
+    () => {
+      guest.state.rows["1"] = 55;
+      guest.edit("insert", 1, 1, "col");
+      guest.picture("one").w = 300;
+    },
+  );
+  expect(host.state.rows).toEqual({ "3": 55 });
+  expect(host.state.cols).toEqual({ B: 100, C: 60 });
+  expect(host.picture("one")).toMatchObject({ anchor: { col: 2, row: 3 }, w: 300 });
+  expect(guest.state).toEqual(host.state);
+});
+
+test("when two inserts have no room, the newest empty row is left out", async () => {
+  const { host, guest, atOnce, settle } = await pair({ state: written({ A1: "1", A99: "99" }) });
+  await atOnce(
+    () => {
+      host.edit("insert", 2);
+    },
+    () => {
+      guest.edit("insert", 2);
+      guest.write("A2", "guest");
+    },
+  );
+  expect(host.texts).toEqual({ A1: "1", A2: "guest", A100: "99" });
+  expect(guest.state).toEqual(host.state);
+  // Once there is room it is back, for the one who made it too.
+  guest.edit("delete", 50);
+  guest.binding?.push();
+  await settle();
+  expect(host.texts.A100).toBe("99");
+  expect(guest.state).toEqual(host.state);
+});
+
+test("an older guest sees inserted rows, and what it writes goes where it wrote it", async () => {
+  const { host, guest, settle } = await pair({
+    guest: older,
+    state: written({ A1: "one", A2: "two", B1: "=A2" }),
+  });
+  host.edit("insert", 2);
+  host.binding?.push();
+  await settle();
+  expect(guest.texts).toEqual({ A1: "one", A3: "two", B1: "=A3" });
+  guest.state.cells.B3 = { v: "beside two" };
+  guest.state.cells.C1 = { f: "=A3", v: 0 };
+  guest.binding?.push();
+  await settle();
+  host.edit("insert", 2);
+  host.binding?.push();
+  await settle();
+  expect(host.texts).toEqual({ A1: "one", A4: "two", B1: "=A4", B4: "beside two", C1: "=A4" });
+  expect(guest.texts).toEqual(host.texts);
 });

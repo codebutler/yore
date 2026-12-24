@@ -1769,6 +1769,8 @@ Famicom Disk System game writes to its disk (`.fds`) is not kept.
 A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
 it) is no engine: a worker of the app draws it on the processor
 (`mesh-raster.ts`), wherever the app has no WebGL. There is none on Linux yet.
+Measured in a container without a card: 4.5 ms a frame and 18 % of a core at
+480x372, 12 ms and 28 % at 1278x725.
 
 ## Build
 

@@ -15,7 +15,8 @@
 // - What the file held before is kept where the user can get it back
 //   (`keepOld`) before something takes its place that the other computer did
 //   not finish. Where it can't be kept, the new contents go into a file beside
-//   it whose name says so, until the other computer closes the file.
+//   it whose name says so, until the other computer closes the file
+//   (beside-file.ts: only while it is as the server left it).
 // - A file that was emptied and not written to since is not stored until it is
 //   closed: programs empty a file just before they write it anew.
 // - What could not be stored stays in memory and is tried again every
@@ -60,6 +61,7 @@ export interface HeldServer<Open> {
   store(open: Open): Promise<void>;
   /** Puts it into the file beside that one, which it makes if need be. */
   storeBeside(open: Open): Promise<void>;
+  /** Removes that file, unless the user has moved or changed it. */
   removeBeside(open: Open): Promise<void>;
   /** Keeps what the user's file has now where the user can get it back; false
    *  where that can't be done. */
@@ -116,7 +118,9 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     const timer = setTimeout(
       () => {
         void this.#server.later(async () => {
-          await this.storeOpen(open, isQuiet);
+          // A write that waited in front of this one has set another clock: the
+          // writing goes on.
+          await this.storeOpen(open, isQuiet && this.#due.get(open)?.timer === timer);
         });
       },
       Math.max(0, wait),
@@ -192,7 +196,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
         if (held.writing || held.isBeside) this.#cutShort.set(id, name);
       }
     } catch (error) {
-      this.notStored(open, error);
+      if (held.refused === null) this.notStored(open, error);
       throw error;
     } finally {
       held.dirty = held.writing = held.isBeside = false;
@@ -216,7 +220,14 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     await this.#server.store(open);
     if (!open.held.isBeside) return;
     open.held.isBeside = false;
-    await this.#server.removeBeside(open);
+    // The file itself is stored: that is what counts.
+    try {
+      await this.#server.removeBeside(open);
+    } catch (error) {
+      this.#server.warn(
+        `the unfinished copy of ${this.#server.about(open).name} could not be removed: ${reason(error)}`,
+      );
+    }
   }
 
   async #keepOld(open: Open): Promise<boolean> {

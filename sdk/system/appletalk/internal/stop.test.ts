@@ -416,8 +416,9 @@ test("a write refused once and then finished whole is kept", async () => {
     ).status,
   ).not.toBe(0);
   shared = true;
-  await writeFork(mac, "Again", bytes(3000, 9), true);
+  // (What was taken before is stored: the second writing goes over all of it.)
+  await writeFork(mac, "Again", bytes(5000, 9), true);
   expect((await stop(server, host, 1000))?.status).toBe(0);
-  expect((await files.readFork("/Home/Shared/Again", "rsrc"))?.size).toBe(3000);
+  expect((await files.readFork("/Home/Shared/Again", "rsrc"))?.size).toBe(5000);
   expect(notices).toEqual([]);
 }, 30_000);

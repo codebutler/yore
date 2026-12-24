@@ -24,6 +24,7 @@
 
 import type { FileEntry, FileRecord } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { BesideFile } from "../../neighbors/internal/beside-file.ts";
 import {
   besideName,
   HeldFile,
@@ -203,7 +204,7 @@ interface OpenHandle {
   buffer: Uint8Array | null;
   readonly held: HeldFile;
   /** The file made beside it when its old contents could not be kept. */
-  besideId: string | null;
+  beside: BesideFile | null;
   /** The file session its writes are stored in. */
   session: { readonly id: string; end(): Promise<void> } | null;
   /** Pending mtime from SET_INFO (FileBasicInformation). */
@@ -553,7 +554,7 @@ export class ShareHost {
           blob: null,
           buffer,
           held: new HeldFile((existing.entry.size ?? 0) > 0),
-          besideId: null,
+          beside: null,
           session: null,
           pendingMtimeMs: null,
           deleteOnClose: deleteOnClose && isDropped,
@@ -636,7 +637,7 @@ export class ShareHost {
         blob: null,
         buffer: new Uint8Array(0),
         held: new HeldFile(false),
-        besideId: null,
+        beside: null,
         session: null,
         pendingMtimeMs: null,
         deleteOnClose,
@@ -774,9 +775,8 @@ export class ShareHost {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "existing file metadata is read-only");
       }
       if (mtimeMs !== null) {
+        // It goes with the bytes, at the latest when the guest closes the file.
         h.pendingMtimeMs = mtimeMs;
-        // It goes with the bytes, also where those are stored already.
-        if (h.buffer) h.held.dirty = true;
       }
     });
   }
@@ -919,14 +919,16 @@ export class ShareHost {
     try {
       if (!h.vfsId) return null;
       if (h.deleteOnClose) {
-        h.held.dirty = h.held.writing = h.held.emptied = false;
+        h.held.dirty = h.held.writing = h.held.emptied = h.held.isBeside = false;
         await this.#held.end(h, false);
         await this.#removeBeside(h);
         if (this.#dropped.delete(h.vfsId)) await this.#vfs.removeById(h.vfsId).catch(() => {});
         return null;
       }
       if (!h.write) return null;
-      await this.#held.end(h, !abort && !this.#stopping);
+      const isFinished = !abort && !this.#stopping;
+      if (isFinished && h.buffer && h.pendingMtimeMs !== null) h.held.dirty = true;
+      await this.#held.end(h, isFinished);
       const entry = await this.#vfs.statById(h.vfsId).catch(() => null);
       return entry ? this.#statOf(h.share, entry) : null;
     } finally {
@@ -946,38 +948,47 @@ export class ShareHost {
 
   async #storeBeside(h: OpenHandle): Promise<void> {
     const { entry, vfsPath } = await this.#validateHandle(h, true);
-    const folder = vfsPath.slice(0, vfsPath.lastIndexOf("/"));
-    if (h.besideId === null || (await this.#vfs.pathFor(h.besideId)) === null) {
-      const name = await besideName(
-        entry.name ?? nameOf(vfsPath),
-        async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
-      );
-      const made = await this.#vfs.write(`${folder}/${name}`, {
-        type: "file",
-        blob: new Blob([]),
-        size: 0,
-        mime: mimeForName(name),
-        origName: name,
-        creator: SMB_MADE,
-      });
-      if (!made.id) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
-      h.besideId = made.id;
-      this.#warn?.(`${vfsPath} could not keep its old contents: the new ones go into ${name}`);
+    if (!h.beside || !(await h.beside.isOurs())) {
+      if (h.beside) this.#warn?.(`${h.beside.path} was moved or changed: it is left alone`);
+      h.beside = null;
+      h.beside = await this.#makeBeside(h.share, entry.name ?? nameOf(vfsPath), vfsPath);
     }
-    const path = (await this.#vfs.pathFor(h.besideId)) ?? vfsPath;
-    await this.#commit(h, h.besideId, nameOf(path), path);
+    const { beside } = h;
+    const stored = await this.#commit(h, beside.id, nameOf(beside.path), beside.path);
+    if (stored) beside.wrote(stored);
+  }
+
+  async #makeBeside(share: ShareSpec, of: string, ofPath: string): Promise<BesideFile> {
+    const folder = ofPath.slice(0, ofPath.lastIndexOf("/"));
+    const name = await besideName(
+      of,
+      async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
+    );
+    const path = `${folder}/${name}`;
+    const made = await this.#vfs.write(path, {
+      type: "file",
+      blob: new Blob([]),
+      size: 0,
+      mime: mimeForName(name),
+      origName: name,
+      creator: SMB_MADE,
+    });
+    if (!made.id) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
+    this.#warn?.(`${ofPath} could not keep its old contents: the new ones go into ${name}`);
+    return new BesideFile(this.#vfs, share.path, path, made.id, made);
   }
 
   async #removeBeside(h: OpenHandle): Promise<void> {
-    if (h.besideId === null) return;
-    const id = h.besideId;
-    h.besideId = null;
-    await this.#vfs.removeById(id);
+    const { beside } = h;
+    h.beside = null;
+    if (beside && !(await beside.remove()))
+      this.#warn?.(`${beside.path} was moved or changed: it is left alone`);
   }
 
-  /** Writes what the handle holds into a record, by id. */
-  async #commit(h: OpenHandle, id: string, name: string, path: string): Promise<void> {
-    if (!h.buffer) return;
+  /** Writes what the handle holds into a record, by id, and answers what the
+   *  VFS has now. */
+  async #commit(h: OpenHandle, id: string, name: string, path: string): Promise<FileEntry | null> {
+    if (!h.buffer) return null;
     const blob = new Blob([h.buffer.slice()], { type: mimeForName(name) });
     const shortfall = await this.#vfs.quotaShortfall?.(blob.size);
     if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
@@ -1000,6 +1011,7 @@ export class ShareHost {
       throw new SmbStatusError(NTSTATUS.DISK_FULL, "committed size mismatch");
     }
     this.#log?.(`commit ${path} ${String(blob.size)} bytes`);
+    return written;
   }
 
   /** Runs `work` after the calls that came before it. */

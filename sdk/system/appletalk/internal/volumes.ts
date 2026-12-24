@@ -97,6 +97,7 @@ import {
   toMacName,
 } from "./names.ts";
 import { typeCreatorFor } from "./types.ts";
+import { BesideFile } from "../../neighbors/internal/beside-file.ts";
 import {
   besideName,
   HeldFile,
@@ -494,7 +495,7 @@ export class VolumeHost {
   #closing = false;
   readonly #held: HeldWrites<Fork>;
   /** The files made beside those whose old contents could not be kept. */
-  readonly #beside = new Map<Node, string>();
+  readonly #beside = new Map<Node, BesideFile>();
   /** Calls started or finished (what "the engine is still closing" means). */
   #activity = 0;
   #inFlight = 0;
@@ -1223,53 +1224,64 @@ export class VolumeHost {
 
   async #storeBeside(fork: Fork): Promise<void> {
     await this.#mayStore(fork);
-    const { node, volume } = fork;
-    let id = this.#beside.get(node) ?? null;
-    if (id === null || (await this.#vfs.pathFor(id)) === null) {
-      const folder = node.path.slice(0, node.path.lastIndexOf("/"));
-      const name = await besideName(
-        node.path.slice(folder.length + 1),
-        async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
-      );
-      const old = await this.#vfs.statById(idOf(node));
-      const path = `${folder}/${name}`;
-      const made = await this.#vfs.write(path, {
-        type: "file",
-        creator: MAC_MADE,
-        size: 0,
-        ...macFields(old),
-      } as FileRecord);
-      id = made.id ?? fail(AFP.miscErr, `${path} has no record id`);
-      this.#beside.set(node, id);
-      // The fork that is not being written comes from the old file.
-      const other = fork.rsrc
-        ? await this.#vfs.readBlob(node.path)
-        : await this.#vfs.readFork(node.path, "rsrc");
-      if (other?.size) {
-        const blob = new Blob([await other.arrayBuffer()]);
-        await (fork.rsrc
-          ? this.#vfs.writeById(id, {
-              type: "file",
-              creator: MAC_MADE,
-              blob,
-              size: blob.size,
-              ...macFields(old),
-            } as FileRecord)
-          : this.#vfs.patchById(id, { forks: { rsrc: blob } } as FileRecord));
-      }
-      volume.invalidate(node.parent);
-      this.#warn(`${node.path} could not keep its old contents: the new ones go into ${name}`);
+    const { node } = fork;
+    let beside = this.#beside.get(node);
+    if (!beside || !(await beside.isOurs())) {
+      if (beside) this.#warn(`${beside.path} was moved or changed: it is left alone`);
+      this.#beside.delete(node);
+      beside = await this.#makeBeside(fork);
+      this.#beside.set(node, beside);
+      // The file's other fork may be open too, with its newest contents.
+      for (const other of this.#forks.values())
+        if (other !== fork && other.node === node && other.held.isBeside)
+          await this.#commitBeside(other, beside);
     }
-    await this.#commit(fork, id, (await this.#vfs.pathFor(id)) ?? node.path);
+    await this.#commitBeside(fork, beside);
+  }
+
+  async #commitBeside(fork: Fork, beside: BesideFile): Promise<void> {
+    const stored = await this.#commit(fork, beside.id, beside.path);
+    if (stored) beside.wrote(stored);
+  }
+
+  /** Makes the file beside a fork's own, with that one's other fork. */
+  async #makeBeside({ node, volume, rsrc }: Fork): Promise<BesideFile> {
+    const folder = node.path.slice(0, node.path.lastIndexOf("/"));
+    const name = await besideName(
+      node.path.slice(folder.length + 1),
+      async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
+    );
+    const path = `${folder}/${name}`;
+    const old = await this.#vfs.statById(idOf(node));
+    const other = rsrc
+      ? await this.#vfs.readBlob(node.path)
+      : await this.#vfs.readFork(node.path, "rsrc");
+    const blob = other?.size ? new Blob([await other.arrayBuffer()]) : null;
+    const made = await this.#vfs.write(path, {
+      type: "file",
+      creator: MAC_MADE,
+      size: 0,
+      ...(blob && rsrc ? { blob, size: blob.size } : {}),
+      ...(blob && !rsrc ? { forks: { rsrc: blob } } : {}),
+      ...macFields(old),
+    } as FileRecord);
+    volume.invalidate(node.parent);
+    volume.adjustUsed(blob?.size ?? 0);
+    this.#warn(`${node.path} could not keep its old contents: the new ones go into ${name}`);
+    const id = made.id ?? fail(AFP.miscErr, `${path} has no record id`);
+    return new BesideFile(this.#vfs, volume.spec.path, path, id, made);
   }
 
   async #removeBeside({ node, volume }: Fork): Promise<void> {
-    const id = this.#beside.get(node);
     // The file's other fork may be open, with its newest contents there too.
     for (const other of this.#forks.values())
       if (other.node === node && other.held.isBeside) return;
+    const beside = this.#beside.get(node);
     this.#beside.delete(node);
-    if (id !== undefined) await this.#vfs.removeById(id);
+    if (!beside) return;
+    const gone = await beside.remove();
+    if (gone) volume.adjustUsed(-(dataSize(gone) + rsrcSize(gone)));
+    else this.#warn(`${beside.path} was moved or changed: it is left alone`);
     volume.invalidate(node.parent);
   }
 
@@ -1399,14 +1411,15 @@ export class VolumeHost {
   }
 
   /** Writes a validated fork BY RECORD ID: a path that now names another
-   *  record can never be the target. */
-  async #commit(fork: Fork, id: string, path: string): Promise<void> {
-    if (!fork.buffer) return;
+   *  record can never be the target. Answers what the VFS has now. */
+  async #commit(fork: Fork, id: string, path: string): Promise<FileEntry | null> {
+    if (!fork.buffer) return null;
     const bytes = fork.buffer.slice();
     const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
     if (shortfall) fail(AFP.diskFull, shortfall);
     const opts = await this.#sessionOpts(id, path);
     let before = 0;
+    let kept: FileEntry;
     if (fork.rsrc) {
       const record = await this.#vfs.statById(id);
       before = record ? rsrcSize(record) : 0;
@@ -1417,7 +1430,7 @@ export class VolumeHost {
           if (blob instanceof Blob) forks[name] = blob;
       if (bytes.length) forks.rsrc = new Blob([bytes]);
       else delete forks.rsrc;
-      const kept = await this.#vfs.patchById(
+      kept = await this.#vfs.patchById(
         id,
         { forks: Object.keys(forks).length ? forks : null } as FileRecord,
         opts,
@@ -1441,13 +1454,14 @@ export class VolumeHost {
       };
       Object.assign(record, macFields(current));
       if (current?.forks) record.forks = current.forks;
-      const kept = await this.#vfs.writeById(id, record as FileRecord, opts);
+      kept = await this.#vfs.writeById(id, record as FileRecord, opts);
       if (typeof kept.size === "number" && kept.size !== bytes.length)
         fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);
+    return kept;
   }
 
   /** Resolves (dirID, pathname) to a node. Paths come only from listings,

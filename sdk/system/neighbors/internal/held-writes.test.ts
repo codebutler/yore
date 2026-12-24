@@ -20,7 +20,7 @@ interface Open {
 /** One user's file, and a server that holds what is written to it. */
 function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIMES> } = {}) {
   const disk = { file: old, beside: null as string | null, kept: [] as string[], stores: 0 };
-  const problem = { now: null as Error | null };
+  const problem = { now: null as Error | null, removing: null as Error | null };
   const notices: HeldNotice[] = [];
   let queue = Promise.resolve();
   const check = () => {
@@ -42,6 +42,7 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
       },
       removeBeside: async () => {
         await Promise.resolve();
+        if (problem.removing) throw problem.removing;
         disk.beside = null;
       },
       keepOld: async () => {
@@ -70,7 +71,9 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
     writes.resized(open, was, 0);
   };
   const quiet = () => until(() => !open.held.writing);
-  return { disk, problem, notices, writes, open, write, empty, quiet };
+  /** Does `work` in the server's turn, as each call of the other computer. */
+  const inTurn = (work: () => Promise<void>) => (queue = queue.then(work));
+  return { disk, problem, notices, writes, open, write, empty, quiet, inTurn };
 }
 
 describe("a file that stays open", () => {
@@ -98,6 +101,24 @@ describe("a file that stays open", () => {
     expect(t.open.held.writing).toBe(true);
     await t.writes.end(t.open, true);
     expect(t.disk.file).toBe("x".repeat(12));
+  });
+
+  test("is still being written when a write waited in front of the clock's store", async () => {
+    const t = setup("", { times: { quietMs: 60, latestMs: 10_000 } });
+    await t.write("one");
+    // Another file's store takes long. The clock runs out meanwhile, and its
+    // store stands behind the second write.
+    const wasWriting: boolean[] = [];
+    void t.inTurn(() => pause(120));
+    void t.inTurn(() => t.write(" two"));
+    await pause(90);
+    await t.inTurn(async () => {
+      await Promise.resolve();
+      wasWriting.push(t.open.held.writing);
+    });
+    expect(t.disk).toMatchObject({ file: "one two", stores: 1 });
+    expect(wasWriting).toEqual([true]);
+    await t.quiet();
   });
 
   test("keeps the old contents once for each burst of writes", async () => {
@@ -161,6 +182,17 @@ describe("where old contents can't be kept", () => {
     expect(t.disk).toMatchObject({ file: "new", beside: null });
   });
 
+  test("one that can't be removed is no failure of the save", async () => {
+    const t = setup("old", { keeps: false });
+    t.empty();
+    await t.write("new");
+    await t.quiet();
+    t.problem.removing = new Error("no permission");
+    await t.writes.end(t.open, true);
+    expect(t.disk).toMatchObject({ file: "new", beside: "new" });
+    expect(t.notices).toEqual([]);
+  });
+
   test("they stay beside them when the connection ends", async () => {
     const t = setup("old", { keeps: false });
     t.empty();
@@ -206,6 +238,15 @@ describe("a file that can't be stored", () => {
     await t.write("two");
     await t.writes.end(t.open, true);
     expect(t.disk.file).toBe("onetwo");
+    expect(t.notices).toHaveLength(1);
+  });
+
+  test("tells the user once, also when its close fails too", async () => {
+    const t = setup();
+    await t.write("one");
+    t.problem.now = new Error("full");
+    await until(() => t.notices.length > 0);
+    await t.writes.end(t.open, true).catch(() => {});
     expect(t.notices).toHaveLength(1);
   });
 

@@ -797,6 +797,48 @@ describe("a document that stays open on the Mac", () => {
     expect(t.vfs.records.has(beside)).toBe(false);
   });
 
+  test("no history: what the user takes of it meanwhile is left alone", async () => {
+    const t = await editing({ noHistory: true });
+    const beside = "/Home/Shared/Letter (incomplete)";
+    const isStored = (data: string) => async () =>
+      t.vfs.records.has(beside) && text(await t.vfs.bytes(beside)) === data;
+    const wait = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 500 && !(await check()); i++)
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(await check()).toBe(true);
+    };
+    await t.setLength(t.handle, 0);
+    await t.write(t.handle, 0, "one");
+    await wait(isStored("one"));
+    // Moved out of the shared folder: the next save goes into a new one, whole.
+    await t.vfs.rename(beside, "/Home/Mine");
+    await t.write(t.handle, 3, " two");
+    await wait(isStored("one two"));
+    expect((await t.vfs.readFork(beside, "rsrc"))?.size).toBe(6);
+    // Edited: it stays when the Mac closes the file.
+    await t.vfs.write(beside, { type: "file", blob: new Blob(["my own"]), size: 6 });
+    expect((await t.close(t.handle)).status).toBe(0);
+    expect(await t.stored()).toBe("one two");
+    expect(text(await t.vfs.bytes("/Home/Mine"))).toBe("one");
+    expect(text(await t.vfs.bytes(beside))).toBe("my own");
+    expect(t.notices).toEqual([]);
+  });
+
+  test("no history: a new one beside the file has the newest of both forks", async () => {
+    const t = await editing({ noHistory: true });
+    const beside = "/Home/Shared/Letter (incomplete)";
+    const rsrc = (await t.open("Letter", 3, 1)).handle;
+    await t.write(rsrc, 0, "STYLES");
+    await t.write(t.handle, 0, "new");
+    await until(() => t.host.filesBeingWritten === 0);
+    await t.vfs.rename(beside, "/Home/Mine");
+    await t.write(t.handle, 3, "er");
+    await until(() => t.host.filesBeingWritten === 0);
+    expect(text(await t.vfs.bytes(beside))).toBe("newer");
+    const fork = await t.vfs.readFork(beside, "rsrc");
+    expect(text(new Uint8Array((await fork?.arrayBuffer()) ?? new ArrayBuffer(0)))).toBe("STYLES");
+  });
+
   test("no history, and switched off: both are there", async () => {
     const t = await editing({ noHistory: true });
     await t.setLength(t.handle, 0);

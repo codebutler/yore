@@ -144,7 +144,11 @@ export function memoryVfs(
     patch(path, fields: FileRecord, o) {
       return fixturePromise(() => {
         const r = need(path);
-        const next: MemoryRecord = { ...r, ...(fields as Record<string, unknown>) };
+        const next: MemoryRecord = {
+          ...r,
+          ...(fields as Record<string, unknown>),
+          modifiedAt: now + writes.length + 1,
+        };
         for (const [k, v] of Object.entries(fields))
           if (v === null) Reflect.deleteProperty(next, k);
         records.set(path, next);

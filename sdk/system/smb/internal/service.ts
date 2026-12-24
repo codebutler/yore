@@ -579,10 +579,11 @@ export class SmbService {
       await engine.shutdown().catch(() => {});
     }
 
+    // It is there until it has stored everything: `stored` waits for that.
     const host = this.#shareHost;
-    this.#shareHost = null;
     if (host) {
       await host.close().catch(() => {});
+      this.#shareHost = null;
     }
 
     if (reason !== null) {

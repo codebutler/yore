@@ -69,6 +69,15 @@ engine and not of the program around it. It has no way to pass the request on, s
 that is now an issue in its repository. Windows' own flush did reach us, and did
 nothing. It stores now.
 
+## A file that lies in reach
+
+The first version knew the file beside the letter by its id, and nothing else. But
+it lies in the user's folder, for hours if the Mac keeps the letter open. Someone
+moves it to Documents, or corrects a line in it, and at the Mac's close the server
+would have deleted it there. A review found that before anybody did. Now the
+server touches it only where it was made and as it was last written, and
+otherwise it belongs to the user.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.

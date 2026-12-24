@@ -125,7 +125,10 @@ the Macs as disks of their own where the user lets others change them; without
   writing goes on, at the close, and at the end of the connection. Old
   contents are kept first (`keepOld`: a version in the history) or, where
   that can't be done, the new ones go into "Letter (incomplete)" beside the
-  file until the Mac closes it. A file that was emptied and not written to
+  file until the Mac closes it. That one is the server's only while it lies
+  where it was made and as the server last wrote it (`beside-file.ts`): once
+  the user moved, renamed, hid or edited it, it is neither written nor
+  removed, and another is made. A file that was emptied and not written to
   since is left as it was. A failed store refuses the Mac's next write and
   its close, and the user is told.
 - **Every store is validated first** (`#mayStore`), and goes by record id

@@ -132,8 +132,7 @@ export function linuxWebGLSurfaces({
         return (native ?? rest).open(width, height, context, onFrame);
       }
       const native = webgl();
-      if (!native)
-        throw new Error("it needs WebGL, which this computer's graphics driver does not have");
+      if (!native) throw new Error("This computer's graphics driver has no WebGL.");
       return native.open(width, height, context, onFrame);
     },
   };

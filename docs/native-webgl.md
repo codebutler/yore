@@ -175,8 +175,8 @@ frame is copied unless `YORE_WEBGL_CARD=1` is in the app's environment.
 itself on the processor. With `YORE_WEBGL_CARD=1` it gets WebGL from a graphics card,
 though not where Mesa's software renderer (llvmpipe) would draw in its place. An app
 that asks for `webgl` or `webgl2` gets it from a card or from llvmpipe. Where ANGLE
-does not start, it is told "it needs WebGL, which this computer's graphics driver does
-not have", and the reason is in the app's log (`[webgl]`).
+does not start, it is told "This computer's graphics driver has no WebGL.", and the
+reason is in the app's log (`[webgl]`).
 
 **Measured** in a container without a card, so with llvmpipe and copied frames: two
 canvases of 360×360 in one window, one WebGL 2 and one WebGL 1, each a shaded ring of

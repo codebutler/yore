@@ -18,11 +18,17 @@ export function kindOfType(type: number): VolumeKind {
   return SERVERS.has(number) ? "server" : "disk";
 }
 
-/** The kind of the volume that the folder at `path` is on. */
+/** The kind of the volume that the folder at `path` is on. One that does not
+ *  say (a server that tells nobody how much room it has) counts as a program,
+ *  with which most care is taken. */
 export async function volumeKind(path: string): Promise<VolumeKind> {
-  const { type } = await statfs(path);
-  if (process.platform === "linux") return kindOfType(type);
-  // A Mac's numbers say nothing by themselves: only what is of the system
-  // disk's kind is sure to be a disk.
-  return type === (await statfs("/")).type ? "disk" : "server";
+  try {
+    const { type } = await statfs(path);
+    if (process.platform === "linux") return kindOfType(type);
+    // A Mac's numbers say nothing by themselves: only what is of the system
+    // disk's kind is sure to be a disk.
+    return type === (await statfs("/")).type ? "disk" : "server";
+  } catch {
+    return "program";
+  }
 }

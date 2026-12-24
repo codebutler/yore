@@ -38,7 +38,7 @@ import {
   temporaryFor,
   type RenameNew,
 } from "./real-file-move.ts";
-import { kindOfType, type VolumeKind } from "./volume-kind.ts";
+import { kindOfType, volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { bunRenameNew } from "./real-file-rename.ts";
 import { bunRealFileOperations } from "./real-files.ts";
 
@@ -290,6 +290,11 @@ describe("a server that does not take a file", () => {
   test("a disk of this computer is not waited for", async () => {
     expect(await synced(full, () => copyTo("disk"))).toBe(0);
     expect(await text(at("copy"))).toBe("precious");
+  });
+
+  test("a folder that does not say what is behind it is taken for a program's", async () => {
+    expect(await volumeKind(root)).toBe("disk");
+    expect(await volumeKind(at("gone"))).toBe("program");
   });
 
   test("Linux says what is behind a folder", () => {

@@ -39,8 +39,14 @@ export const wrapFileWriter = handleWrapper(D.FileWriter, (o: M.FileWriter) => (
     truncate: async (a, _c) => {
       await o.truncate(a.size);
     },
+    writeAt: async (a, _c) => {
+      await o.writeAt(a.offset, new Uint8Array(a.data));
+    },
     flush: async (_a, _c) => {
       await o.flush();
+    },
+    sync: async (_a, _c) => {
+      await o.sync();
     },
     close: async (_a, _c) => {
       await o.close();
@@ -166,18 +172,34 @@ export const bindings: readonly ServiceBinding[] = [
           window: c.window,
         },
       ),
-    rename: async (a, _c) =>
-      await M.rename(
+    rename: async (a, c) =>
+      await M.rename(a.srcPath, a.dstPath, {
+        ...((r) => ({ ...compact(r) }))(a.opts),
+        signal: c.signal,
+      }),
+    copy: async (a, c) =>
+      await M.copy(
         a.srcPath,
         a.dstPath,
-        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+        { ...((r) => ({ ...compact(r) }))(a.opts), signal: c.signal },
+        ((f) =>
+          f == null
+            ? undefined
+            : (p0) => {
+                f({ progress: p0 });
+              })(a.onProgress),
       ),
-    copy: async (a, _c) => await M.copy(a.srcPath, a.dstPath),
-    move: async (a, _c) =>
+    move: async (a, c) =>
       await M.move(
         a.srcPath,
         a.dstPath,
-        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+        { ...((r) => ({ ...compact(r) }))(a.opts), signal: c.signal },
+        ((f) =>
+          f == null
+            ? undefined
+            : (p0) => {
+                f({ progress: p0 });
+              })(a.onProgress),
       ),
     readBlob: async (a, _c) => {
       const r = await M.readBlob(a.path);

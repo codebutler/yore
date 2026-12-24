@@ -32,8 +32,8 @@ import {
   readRunText,
   readUnasked,
   type RunText,
-  changeByScript,
   changeFromElsewhere,
+  editByScript,
   noteSave,
   takeCode,
   type Provenance,
@@ -80,6 +80,7 @@ import {
   type DocumentCfg,
   type DocumentSourceItem,
 } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import {
   alertDialog,
   confirmDialog,
@@ -472,6 +473,12 @@ export function create() {
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
+    save: (win) => flushSave(entryOf(win)),
+    isSharing: (win) => sharing(entryOf(win)),
+    stopSharing: (win) => {
+      const entry = entryOf(win);
+      return entry && sharing(entry) ? shareMod?.stopSharing(shareEntryOf(entry)) : undefined;
+    },
     // The document dialog (New Project at a launch, the New… and Open…
     // document commands): its templates, the installed apps, Help.
     fileAccept: ".wrench,.wap",
@@ -942,7 +949,11 @@ export function create() {
       pathSignal: init.pathSignal,
       // The body only: a made app opened on its own file keeps its launch
       // stamp (creator), icon and Start-menu choice (F10).
-      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to)),
+      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to), {
+        file: init.id,
+        // (A running program locks its forms.)
+        isBusy: () => isRunning(entryOf(init.win)),
+      }),
       saveTimer: null,
       saved: init.saved ?? "",
       libraries: init.libraries ?? {},
@@ -1323,6 +1334,7 @@ export function create() {
       await confirmDialog(`Remove “${name}” from the project?`, {
         title: "Remove Resource",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       })
     )
@@ -1610,6 +1622,7 @@ export function create() {
       const ok = await confirmDialog(`Remove the test ${test.name} from the project?`, {
         title: "Remove",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       });
       if (ok) entry.store.removeTest(unit);
@@ -1623,6 +1636,7 @@ export function create() {
       const ok = await confirmDialog(`Remove the Record ${record.name} from the project?`, {
         title: "Remove",
         okLabel: "Remove",
+        destructive: true,
         parent: entry.win,
       });
       if (ok) entry.store.removeRecord(unit);
@@ -1649,7 +1663,7 @@ export function create() {
                 : ""
             }`
           : `Remove the module ${name} and its code?`,
-      { title: "Remove", okLabel: "Remove", parent: entry.win },
+      { title: "Remove", okLabel: "Remove", destructive: true, parent: entry.win },
     );
     if (!ok) return;
     if (form || control) {
@@ -1692,11 +1706,30 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => isWritablePath(entry.path) && !isRunning(entry) && !sharing(entry),
       flush: () => flushSave(entry),
-      apply: async () => {
+      apply: async ({ ifUnedited, replacing } = {}) => {
+        const shown = entry.store.serialize();
         const loaded = await loadDocument(entry.id, entry.path);
+        if (ifUnedited) {
+          if (!loaded.ok) throw new Error(loaded.message);
+          // (What was edited is saved in a moment, and that asks whose stays.)
+          if (!loaded.text.trim() || entry.saveTimer || entry.store.serialize() !== shown) return;
+          if (serializeProject(loaded.project) === shown) {
+            entry.saves.loaded(loaded.file, shown);
+            return;
+          }
+        }
         if (loaded.ok) {
+          if (replacing?.() === false) return;
+          const { run } = entry;
+          if (run) {
+            run.end();
+            await run.ended;
+          }
           changeFromElsewhere(entry);
-          entry.store.restore(loaded.project, "Restore");
+          entry.store.restore(
+            loaded.project,
+            replacing ? { label: "File changed", joins: true } : "Restore",
+          );
           entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else
@@ -2789,14 +2822,20 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      retirement.own(import("./share.ts").then((m) => m.stopActive()));
+      const lastSaves = async () => {
+        try {
+          await saveForQuit(liveWindows(), wrenchDocumentCfg);
+        } finally {
+          await shareMod?.stopActive();
+        }
+      };
+      retirement.own(lastSaves());
       for (const win of liveWindows()) {
         const entry = entryOf(win);
         if (!entry) continue;
         entry.run?.end();
         stopTests(entry);
         entry.diagnostics.dispose();
-        ownSave(entry);
         entry.unfollow?.();
         entry.unlistenEdit?.();
       }
@@ -2863,16 +2902,20 @@ export function create() {
       throw new YoreError(`Wrench could not open ${args.path}.`, "BAD_ARGS");
     return args.path;
   }
-  /** The front project, about to be changed by `script`: what the user typed
-   *  is saved as theirs first, and what follows is not until they save. */
-  function scriptedEntry(script: string): WrenchEntry {
+  /** `edit` on the front project, by `script`: what the user typed is saved as
+   *  theirs first, and what follows is not until they save. */
+  function scripted<T>(script: string, edit: (project: ProjectStore) => T): T {
     const entry = frontEntry();
     void flushSave(entry);
-    changeByScript(entry, script);
-    return entry;
+    return editByScript(
+      entry,
+      script,
+      () => entry.store.serialize(),
+      () => edit(entry.store),
+    );
   }
   function addControl(args: { type: string; name?: string; form?: string }, by = ""): string {
-    return verbs.addControl(scriptedEntry(by).store, args);
+    return scripted(by, (project) => verbs.addControl(project, args));
   }
   function setProperty(
     args: {
@@ -2883,10 +2926,12 @@ export function create() {
     },
     by = "",
   ): void {
-    verbs.setProperty(scriptedEntry(by).store, args);
+    scripted(by, (project) => {
+      verbs.setProperty(project, args);
+    });
   }
   function insertCode(args: { code: string; into?: string; line?: number }, by = ""): number {
-    return verbs.insertCode(scriptedEntry(by).store, args);
+    return scripted(by, (project) => verbs.insertCode(project, args));
   }
   async function startProject(): Promise<void> {
     const entry = frontEntry();

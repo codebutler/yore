@@ -64,6 +64,10 @@ export interface RealFileRecords {
   remove(device: number, inode: number): void;
   /** `from` and everything under it is now at `to`. */
   movePaths(from: string, to: string): void;
+  /** The folders that hold a part of a copy nobody wants any more, and could not
+   *  be removed. */
+  unfinished(): string[];
+  setUnfinished(path: string, isThere: boolean): void;
   close(): void;
 }
 
@@ -82,6 +86,7 @@ function under(path: string, folder: string): boolean {
 /** Records in memory, for tests and for hosts that bind no store. */
 export function createMemoryRealFileRecords(): RealFileRecords {
   const rows = new Map<string, RealFileRecord>();
+  const unfinished = new Set<string>();
   const key = (device: number, inode: number) => `${String(device)}:${String(inode)}`;
   const records: RealFileRecords = {
     at: (device, inode) => rows.get(key(device, inode)) ?? null,
@@ -100,9 +105,20 @@ export function createMemoryRealFileRecords(): RealFileRecords {
       for (const [held, row] of rows)
         if (under(row.path, from))
           rows.set(held, { ...row, path: to + row.path.slice(from.length) });
+      for (const path of [...unfinished])
+        if (under(path, from)) {
+          unfinished.delete(path);
+          unfinished.add(to + path.slice(from.length));
+        }
+    },
+    unfinished: () => [...unfinished],
+    setUnfinished(path, isThere) {
+      if (isThere) unfinished.add(path);
+      else unfinished.delete(path);
     },
     close() {
       rows.clear();
+      unfinished.clear();
     },
   };
   return records;
@@ -120,7 +136,8 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS real_files (
   receipt TEXT,
   PRIMARY KEY (device, inode)
 );
-CREATE INDEX IF NOT EXISTS real_files_path ON real_files(path);`;
+CREATE INDEX IF NOT EXISTS real_files_path ON real_files(path);
+CREATE TABLE IF NOT EXISTS unfinished_copies (path TEXT PRIMARY KEY);`;
 
 /** A stored receipt, or null when there is none or it is not one. */
 function parseReceipt(text: unknown): RealFileReceipt | null {
@@ -211,10 +228,15 @@ export function createSqliteRealFileRecords(path: string, host: SqliteFileHost):
     `INSERT OR REPLACE INTO real_files (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = database.query("DELETE FROM real_files WHERE device = ? AND inode = ?");
-  const movePaths = database.query(
-    `UPDATE real_files SET path = ? || substr(path, ?)
-     WHERE path = ? OR substr(path, 1, ?) = ?`,
+  const [movePaths, moveUnfinished] = ["real_files", "unfinished_copies"].map((table) =>
+    database.query(
+      `UPDATE OR REPLACE ${table} SET path = ? || substr(path, ?)
+       WHERE path = ? OR substr(path, 1, ?) = ?`,
+    ),
   );
+  const unfinished = database.query("SELECT path FROM unfinished_copies");
+  const addUnfinished = database.query("INSERT OR IGNORE INTO unfinished_copies VALUES (?)");
+  const removeUnfinished = database.query("DELETE FROM unfinished_copies WHERE path = ?");
   let closed = false;
   const live = () => {
     if (closed) throw new Error("Real-file records are closed");
@@ -255,7 +277,16 @@ export function createSqliteRealFileRecords(path: string, host: SqliteFileHost):
     movePaths(from, to) {
       live();
       const prefix = `${from}/`;
-      movePaths.run(to, from.length + 1, from, prefix.length, prefix);
+      for (const query of [movePaths, moveUnfinished])
+        query?.run(to, from.length + 1, from, prefix.length, prefix);
+    },
+    unfinished() {
+      live();
+      return unfinished.all().flatMap(({ path: at }) => (typeof at === "string" ? at : []));
+    },
+    setUnfinished(where, isThere) {
+      live();
+      (isThere ? addUnfinished : removeUnfinished).run(where);
     },
     close() {
       if (closed) return;

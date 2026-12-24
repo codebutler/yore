@@ -6,7 +6,12 @@
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
 import { type PackageKind, listPackages } from "./registry.ts";
-import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
+import {
+  askNobody,
+  resolvePackageEntry,
+  withinLimit,
+  type ResolvedPackageEntry,
+} from "./channel.ts";
 import { filesStatus, readReceipt, removeFiles, type FilesStoreKind } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";
@@ -76,8 +81,8 @@ export function isForStore(
 
 export type PackageStatus = Omit<Row, "pkg">;
 
-export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
-  if (pkg.kind === "remote-image") return pkg.status(pkg.version);
+export async function pkgStatus(pkg: Pkg, fetchImpl?: typeof fetch): Promise<PackageStatus> {
+  if (pkg.kind === "remote-image") return pkg.status(pkg.version, withinLimit(fetchImpl));
   if (pkg.kind === "files" && pkg.manifest) {
     const store = packageFileStore();
     if (!store) return { state: "unavailable", rec: null, reason: NO_FILE_STORE };
@@ -95,17 +100,22 @@ export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
 /** Resolve every catalog package to its display row: channel packages
  * (omnia, linux) resolve to their live version/size from latest.json so
  * "Update available" + size are accurate (#297); offline falls back to the
- * installed/seed row. Then each row's install state is resolved. */
-export async function loadPackageRows(): Promise<Row[]> {
+ * installed/seed row. Then each row's install state is resolved. With
+ * `offline` no host is asked: what is installed is known at once, and a
+ * channel package that is not here is `unreachable`. */
+export async function loadPackageRows({ offline = false } = {}): Promise<Row[]> {
+  const asked = offline ? { fetchImpl: askNobody } : {};
   const store = packageFileStore();
   const pkgs = await Promise.all(
     listPackages()
       .filter((p) => isForStore(p, store))
       .map(async (p) =>
-        p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
+        p.channel || p.kind === "remote-image"
+          ? resolvePackageEntry(p.pkgId, { stat, ...asked })
+          : p,
       ),
   );
-  const statuses = await Promise.all(pkgs.map(pkgStatus));
+  const statuses = await Promise.all(pkgs.map((pkg) => pkgStatus(pkg, asked.fetchImpl)));
   return pkgs.map((pkg, i) => {
     const status = statuses[i];
     if (!status) throw new Error(`Package status missing for ${pkg.pkgId}`);

@@ -189,6 +189,9 @@ export interface EditingPresentation {
   readonly changed: boolean;
   readonly selectionChanged: boolean;
   readonly userEdit: boolean;
+  /** An edit was refused: it would have left lines too long for a host that
+   *  lays each out whole. */
+  readonly linesTooLong?: true;
   readonly result: CodeEditorResult | null;
   /** A clipboard chord the session recognized in this key input, for the
    *  projection to carry out with its host's clipboard

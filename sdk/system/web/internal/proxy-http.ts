@@ -1,6 +1,7 @@
 import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy-http.ts — minimal HTTP/1.1 request/response over a byte duplex.
 // Pure / headless-safe.
+import { LastWrites, type SendingEnd } from "../../vnet/internal/last-writes.ts";
 
 export interface HttpRequest {
   method: string;
@@ -93,10 +94,9 @@ export async function readHttpRequest(
   }
 }
 
-export async function writeHttpResponse(
-  writable: WritableStream<Uint8Array>,
-  res: HttpResponse,
-): Promise<void> {
+/** Writes `res` and closes this end of the connection. A client that takes
+ *  nothing of it for a while is not waited for. */
+export async function writeHttpResponse(conn: SendingEnd, res: HttpResponse): Promise<void> {
   const bodyBytes =
     res.body == null
       ? new Uint8Array(0)
@@ -119,14 +119,16 @@ export async function writeHttpResponse(
     head += `${k}: ${v}\r\n`;
   }
   head += "\r\n";
-  const writer = writable.getWriter();
+  const writer = conn.writable.getWriter();
+  const last = new LastWrites(writer, () => conn.abort?.());
+  last.wait();
   try {
-    await writer.write(new TextEncoder().encode(head));
+    await last.write(new TextEncoder().encode(head));
     for (let offset = 0; offset < bodyBytes.length; offset += RESPONSE_CHUNK_BYTES)
-      await writer.write(bodyBytes.subarray(offset, offset + RESPONSE_CHUNK_BYTES));
+      await last.write(bodyBytes.subarray(offset, offset + RESPONSE_CHUNK_BYTES));
   } finally {
     try {
-      await writer.close();
+      await last.close();
     } catch {
       /* ignore */
     }

@@ -27,6 +27,7 @@ install -Dm 644 "$here/../../../vendor/doom/doom1.wad" "$lib/engines/doom1.wad"
 "$bun" "$here/stage-presets.ts" "$lib/engines/presets"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-launch" "$here/yore-launch.c"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-keep" "$here/yore-keep.c"
+cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-apart" "$here/yore-apart.c"
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -o "$lib/yore-pam-helper" "$here/yore-pam-helper.c" -lpam
 cc -std=c17 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE -fPIC -fvisibility=hidden -shared -Wl,-soname,libyore-fuse.so \
   -o "$lib/libyore-fuse.so" "$here/../../../sdk/platform/native/linux/fuse/reader.c"

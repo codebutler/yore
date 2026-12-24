@@ -216,6 +216,8 @@ export function createUnkernelService(
     user = "",
     nextId = 0;
   let starting = false;
+  /** Resets asked for that are not through. */
+  let resets = 0;
   let bootPromise: Promise<void> | undefined;
   /** Ended by a shutdown, for every start asked for before it. */
   let life = new AbortController();
@@ -682,7 +684,8 @@ export function createUnkernelService(
       });
     },
     shutdown({ releaseLock = true } = {}) {
-      const wasUp = ready || starting || !!bootPromise;
+      // (A reset starts Linux again.)
+      const wasUp = ready || starting || !!bootPromise || resets > 0;
       life.abort(new LinuxStoppedError());
       life = new AbortController();
       bootPromise = undefined;
@@ -698,6 +701,7 @@ export function createUnkernelService(
     reset({ deleteHome }) {
       const { signal: stopped } = life;
       bootPromise = undefined;
+      resets++;
       return queued(async () => {
         await acquire();
         try {
@@ -725,11 +729,16 @@ export function createUnkernelService(
             await deps.erase();
             deps.setPendingReset(false);
           }
-          await boot(stopped);
+          // A stop ends only the start: the reset is done, or the next start does it.
+          await boot(stopped).catch((error: unknown) => {
+            if (!stopped.aborted) throw error;
+          });
         } catch (error) {
           await release();
           throw error;
         }
+      }).finally(() => {
+        resets--;
       });
     },
     flushCachedDiskOnPageHide() {

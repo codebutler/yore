@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${BERRRY_WINE_FORK_URL:-https://github.com/codebutler/berrry-wine}"
-FORK_REF="63c12ed2e6281603c6422f09cb5b6d92ceeff522"
+FORK_REF="34ebef4ddf76626178023b0237e226b48309c7a8"
 
 # The classic scripts the worker importScripts, in load order
 # (apps/berrrywine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus

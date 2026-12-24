@@ -349,7 +349,14 @@ function fakeDesktop() {
             size += enc.encode(chunk).length;
           },
           truncate: () => {},
+          writeAt: ({ offset, data }) => {
+            const chunk = typeof data === "string" ? data : new TextDecoder().decode(data);
+            const before = body.padEnd(offset, "\0");
+            body = before.slice(0, offset) + chunk + before.slice(offset + chunk.length);
+            size = enc.encode(body).length;
+          },
           flush: () => {},
+          sync: () => {},
           close: () => void put(path, { type: "note", body }),
           abort: () => {},
         },

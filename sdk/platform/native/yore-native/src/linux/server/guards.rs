@@ -140,6 +140,9 @@ fn check_nesting(
     Some(request)
 }
 
+/// The highest number a key has on Linux (`KEY_MAX`).
+const LAST_KEY: u32 = 0x2ff;
+
 /// More than any keymap is.
 const LARGEST_KEYMAP: u32 = 4 << 20;
 
@@ -176,6 +179,11 @@ impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
         let Some(mut request) = check_keymap(request) else {
             return;
         };
+        // No program has a use for a key that no keyboard has.
+        if matches!(request, zwp_virtual_keyboard_v1::Request::Key { key, .. } if key > LAST_KEY) {
+            return;
+        }
+        state.virtual_types(client, object, &request);
         let pressed = matches!(
             request,
             zwp_virtual_keyboard_v1::Request::Key { state: 1, .. }
@@ -199,6 +207,18 @@ impl Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardUserData<Self>> for State {
             Some(key) => state.typed_back(client, key, pressed, hand_on),
             None => hand_on(state),
         }
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        object: &ZwpVirtualKeyboardV1,
+        data: &VirtualKeyboardUserData<Self>,
+    ) {
+        state.virtual_keys.remove(&object.id());
+        <VirtualKeyboardManagerState as Dispatch<_, _, Self>>::destroyed(
+            state, client, object, data,
+        );
     }
 }
 

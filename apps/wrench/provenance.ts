@@ -49,6 +49,26 @@ export function changeByScript(entry: Provenance, script: string): void {
   if (own) entry.ownText ??= entry.saved;
 }
 
+/** `edit`, by which `script` changes the project whose text is `now`. One that
+ *  leaves the text as it was (an argument it does not take) is no change. */
+export function editByScript<T>(
+  entry: Provenance,
+  script: string,
+  now: () => string,
+  edit: () => T,
+): T {
+  const before = now();
+  const { changedElsewhere, unasked, agreed, ownText, scripts } = entry;
+  // Said first: what the edit sets going already finds it.
+  changeByScript(entry, script);
+  try {
+    return edit();
+  } finally {
+    if (now() === before)
+      Object.assign(entry, { changedElsewhere, unasked, agreed, ownText, scripts });
+  }
+}
+
 /** The code a running program may take. It takes it when it next goes quiet,
  *  so what a script or a peer puts in until then is not in it. `now`: as the
  *  editors have it. */

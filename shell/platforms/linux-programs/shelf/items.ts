@@ -9,6 +9,8 @@ export interface ShelfItem {
   readonly name: string;
   /** Where it is, or what the emulator calls it. */
   readonly place: string;
+  /** A picture of its own, a file. Only one that is always there has it. */
+  readonly picture?: string;
   /** Shown in the Start menu. */
   readonly menu: boolean;
   /** Its settings, those that are not as they come. */

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { packageRowStatus } from "./status.ts";
+import type { PackageInfo } from "../../sdk/system/packages.ts";
+import { packageRowStatus, whileAsking } from "./status.ts";
 
 const pkg = (over: Partial<Parameters<typeof packageRowStatus>[0]>) => ({
   kind: "disc",
@@ -53,4 +54,53 @@ test("the other states keep their words and buttons", () => {
   expect(packageRowStatus(pkg({ state: "current", published: true, bytes: 0 })).actions).toEqual([
     "Remove",
   ]);
+});
+
+test("while the hosts are asked, a package that is not here is being looked up", () => {
+  expect(packageRowStatus({ ...pkg({ published: null, bytes: 0 }), checking: true })).toEqual({
+    line: "Atlas · Checking…",
+    actions: [],
+  });
+  // What is installed is known without them.
+  expect(
+    packageRowStatus({ ...pkg({ state: "current", installedVersion: "3" }), checking: true })
+      .actions,
+  ).toEqual(["Remove"]);
+});
+
+test("a list shown again keeps what the hosts said of a package that has not changed", () => {
+  const info = (over: Partial<PackageInfo>): PackageInfo => ({
+    id: "omnia",
+    title: "Omnia Reference",
+    icon: "px-cd",
+    kind: "disc",
+    bytes: 5,
+    version: "2",
+    state: "current",
+    unavailableReason: null,
+    published: true,
+    installedVersion: "2",
+    owner: "omnia",
+    ownerTitle: "Omnia",
+    running: false,
+    ...over,
+  });
+  const before = [
+    info({ state: "stale", version: "3" }),
+    info({ id: "atlas", state: "missing", installedVersion: null, bytes: 9 }),
+    info({ id: "gone", state: "current" }),
+  ];
+  const known = [
+    info({ running: true }),
+    info({ id: "atlas", state: "missing", installedVersion: null, bytes: 0, published: null }),
+    info({ id: "gone", state: "missing", installedVersion: null, published: null }),
+  ];
+  const shown = whileAsking(known, before);
+  expect(shown[0]).toMatchObject({ state: "stale", version: "3", running: true });
+  expect(shown[1]).toMatchObject({ bytes: 9, published: true });
+  expect(shown[1]?.checking).toBeUndefined();
+  // Removed meanwhile.
+  expect(shown[2]).toMatchObject({ state: "missing", checking: true });
+  // The first time there is nothing to keep.
+  expect(whileAsking(known, []).every((each) => each.checking === true)).toBe(true);
 });

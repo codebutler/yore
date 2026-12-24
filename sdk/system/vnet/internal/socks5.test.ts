@@ -21,7 +21,11 @@ function makeClientPair(connect: (host: string, port: number) => Promise<HostSoc
     for (const w of waiters.splice(0)) w();
   };
 
+  let s2cCtrl!: WritableStreamDefaultController;
   const s2c = new WritableStream<Uint8Array>({
+    start(ctrl) {
+      s2cCtrl = ctrl;
+    },
     write(chunk) {
       for (const b of chunk) received.push(b);
       wake();
@@ -64,16 +68,26 @@ function makeClientPair(connect: (host: string, port: number) => Promise<HostSoc
     return new Uint8Array(received.splice(0, n));
   }
 
+  /** The client is done sending, and still reads. */
+  function end() {
+    c2sCtrl.close();
+  }
+
   async function close() {
     try {
-      c2sCtrl.close();
+      end();
     } catch {
       /* ignore */
     }
     await done;
   }
 
-  return { write, readBytes, close, done };
+  /** The client is gone, and the network says so. */
+  function reset() {
+    s2cCtrl.error(new Error("connection reset"));
+  }
+
+  return { write, readBytes, end, close, reset, done };
 }
 
 function makeEchoHostSocket(): { socket: HostSocket; received: Uint8Array[] } {
@@ -154,6 +168,52 @@ describe("SOCKS5 gateway proxy (M8.4)", () => {
     const received = await client.readBytes(50_000);
     expect(received[49_999]).toBe(49);
     await client.done;
+  });
+
+  /** A connected client, and the other side as the proxy has it. */
+  async function connected() {
+    let said!: ReadableStreamDefaultController<Uint8Array>;
+    const heard: string[] = [];
+    const upstream = adaptByteStream({
+      readable: new ReadableStream<Uint8Array>({
+        start(controller) {
+          said = controller;
+        },
+      }),
+      writable: new WritableStream<Uint8Array>({
+        write: (chunk) => void heard.push(new TextDecoder().decode(chunk)),
+        close: () => void heard.push("end"),
+      }),
+      close: () => void heard.push("released"),
+    });
+    const client = makeClientPair(() => Promise.resolve(upstream));
+    client.write(Uint8Array.of(0x05, 0x01, 0x00));
+    await client.readBytes(2);
+    client.write(Uint8Array.of(0x05, 0x01, 0x00, 0x01, 10, 0, 2, 1, 0, 80));
+    await client.readBytes(10);
+    return { client, said, heard };
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  test("a client that is done sending still gets its answer", async () => {
+    const { client, said, heard } = await connected();
+    client.write(new TextEncoder().encode("question"));
+    client.end();
+    await settled();
+    expect(heard).toEqual(["question", "end"]);
+
+    said.enqueue(new TextEncoder().encode("answer"));
+    said.close();
+    expect(new TextDecoder().decode(await client.readBytes(6))).toBe("answer");
+    await client.done;
+    expect(heard).toEqual(["question", "end", "released"]);
+  });
+
+  test("the other side is let go when the client is gone, also while nothing is said", async () => {
+    const { client, heard } = await connected();
+    client.reset();
+    await client.done;
+    expect(heard).toEqual(["released"]);
   });
 
   test("supports IPv4 and IPv6 (yore6) destinations even with 1-byte chunk splits", async () => {

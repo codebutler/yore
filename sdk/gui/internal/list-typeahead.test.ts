@@ -37,3 +37,21 @@ test("a letter that does not go on from the ones before starts a new search", ()
   expect(type("z", 1)).toBe(-1);
   expect(type("p", 1)).toBe(2);
 });
+
+test("a space goes on with a name that has one there, and is no search of its own", () => {
+  let time = 1000;
+  const search = new ListTypeAhead(() => time);
+  const items = ["Save", "Save As", "Paste"];
+  const label = (item: string) => item;
+  expect(search.findSpace(items, 0, label)).toBe(-1);
+  for (const key of "save") search.find(key, items, 0, label);
+  expect(search.findSpace(items, 0, label)).toBe(1);
+  expect(search.find("a", items, 1, label)).toBe(1);
+  // What does not fit leaves the search as it was.
+  expect(search.findSpace(items, 1, label)).toBe(-1);
+  expect(search.find("s", items, 1, label)).toBe(1);
+  time += 800;
+  for (const key of "save") search.find(key, items, 0, label);
+  time += 800;
+  expect(search.findSpace(items, 0, label)).toBe(-1);
+});

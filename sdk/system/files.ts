@@ -434,8 +434,9 @@ export interface WriteOptions {
   window?: Window | null;
   /** The file as the writer last read or wrote it: its entry then. A
    *  `writeById` or `patchById` of new content is refused with `ECHANGED`
-   *  when another program has changed the file since. Checked where the files
-   *  are the computer's own; Yore's own disk keeps every version instead. */
+   *  when another program has changed the file since. On Yore's own disk only
+   *  a window's write is checked; every other one keeps a version of what it
+   *  replaces. */
   base?: FileBase;
 }
 
@@ -452,6 +453,10 @@ export interface FileBase {
   readonly modifiedAt?: number | undefined;
   /** How long it is. */
   readonly size?: number | undefined;
+  /** Which of the files that had its place it is, where another program put a
+   *  new one there while a window had it open: that one may be as long, and
+   *  changed at the same time. */
+  readonly generation?: number | undefined;
 }
 
 /** How `Files.patch` records a change. */
@@ -526,6 +531,23 @@ export interface MoveOptions {
    *  drive, copy the item there, and then remove it here. Without it the move
    *  aborts with `EXDEV`. */
   acrossVolumes?: boolean;
+  /** Stops a move that copies the item to another drive. The move then aborts,
+   *  and the item is where it was. */
+  signal?: AbortSignal;
+}
+
+/** What `copy` copies, and what stops it. */
+export interface CopyOptions extends ItemOptions {
+  /** Stops the copy, which then aborts: nothing of the copy is left. */
+  signal?: AbortSignal;
+}
+
+/** How far a copy is. */
+export interface CopyProgress {
+  /** The name of the file it is at. */
+  readonly name: string;
+  /** How many bytes are copied. */
+  readonly done: number;
 }
 
 /**
@@ -552,7 +574,10 @@ export async function rename(
  * Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
  *
  * Directory copies preserve nested records and empty folders; they require a new
- * destination and a backend supporting no-overwrite directory rename.
+ * destination and a backend supporting no-overwrite directory rename. A copy that
+ * fails or is stopped leaves nothing. onProgress hears of each file, and of a
+ * long one several times where it is copied in pieces. A script's copy that is
+ * still running when the script ends is stopped.
  *
  * @example
  * ```wren
@@ -561,9 +586,24 @@ export async function rename(
  * Files.copy(docs + "/hello.txt", docs + "/hello copy.txt")
  * System.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS
  * ```
+ *
+ * @example
+ * ```ts
+ * import { copy, folder } from "../../sdk/system/files.ts";
+ * const docs = folder("documents");
+ * const stop = new AbortController();
+ * await copy(`${docs}/Photos`, `${docs}/Photos copy`, { signal: stop.signal }, ({ name, done }) => {
+ *   console.log(name, done);
+ * });
+ * ```
  */
-export async function copy(srcPath: string, dstPath: string): Promise<FileEntry> {
-  return fileOperation("copy")(srcPath, dstPath);
+export async function copy(
+  srcPath: string,
+  dstPath: string,
+  opts?: CopyOptions,
+  onProgress?: (progress: CopyProgress) => void,
+): Promise<FileEntry> {
+  return fileOperation("copy")(srcPath, dstPath, { ...opts, onProgress });
 }
 
 /**
@@ -571,7 +611,8 @@ export async function copy(srcPath: string, dstPath: string): Promise<FileEntry>
  *
  * Same as rename. It keeps its id and its version history. An item that is
  * already at dstPath is never replaced unless `overwrite` says so, and a
- * folder only while it is empty (`ENOTEMPTY`).
+ * folder only while it is empty (`ENOTEMPTY`). onProgress hears of a move that
+ * copies the item to another drive, as `copy`'s does.
  *
  * @example
  * ```wren
@@ -588,8 +629,9 @@ export async function move(
   srcPath: string,
   dstPath: string,
   opts?: MoveOptions,
+  onProgress?: (progress: CopyProgress) => void,
 ): Promise<FileEntry> {
-  return fileOperation("move")(srcPath, dstPath, opts);
+  return fileOperation("move")(srcPath, dstPath, { ...opts, onProgress });
 }
 
 // Return the bytes of `path` as a Blob, regardless of how the record

@@ -329,6 +329,7 @@ export function create() {
       title: "Reset Linux",
       body,
       okLabel: "Reset",
+      destructive: true,
       cancelLabel: "Cancel",
     });
     const choice = (await dialog.result()) === true && engine === selectedMode ? deleteHome : null;

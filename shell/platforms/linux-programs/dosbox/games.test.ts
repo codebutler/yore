@@ -11,9 +11,10 @@ import {
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { required } from "../../../../sdk/std/testing/required.ts";
 import type { FileEntry } from "../../../../sdk/system/files.ts";
 import { bindVfsFolders } from "../../../../sdk/system/testing/internal/folders.ts";
-import { diskOf, dosPath, programsIn } from "./games.ts";
+import { diskOf, dosPath, isAsItWas, programsIn } from "./games.ts";
 
 let root = "";
 beforeEach(() => {
@@ -36,7 +37,10 @@ test("the game is started, not what sets it up", async () => {
   expect(await dosPath(root, join("Extra Files", "a.com"))).toEqual(["EXTRAF~1", "A.COM"]);
 });
 
-test("a program among documents gets a folder of its own, whatever links lead there", async () => {
+// A folder is copied through /proc.
+const linux = test.if(process.platform === "linux");
+
+linux("a program among documents gets a folder of its own, whatever links lead there", async () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "yore-dos-")));
   const [home, disk] = [join(top, "home"), join(top, "disk")];
   for (const path of ["Papers/Keen", "Play"]) mkdirSync(join(disk, path), { recursive: true });
@@ -68,7 +72,18 @@ test("a program among documents gets a folder of its own, whatever links lead th
       folder: join(disk, "Play/GAME"),
       program: "GAME.EXE",
       from: join(disk, "Papers/GAME.EXE"),
+      was: expect.any(String),
     });
+    // Another one that is called so is not the one that was copied.
+    const { from = "", was } = required(own, "the copied game");
+    expect(await isAsItWas(from, was)).toBe(true);
+    writeFileSync(from, "another");
+    expect(await isAsItWas(from, was)).toBe(false);
+    expect(await isAsItWas(from, undefined)).toBe(true);
+    // One that can't be copied leaves no folder.
+    const games = readdirSync(join(disk, "Play"));
+    expect(diskOf(join(disk, "Papers/GONE.EXE"), join(home, "games"), agrees)).rejects.toThrow();
+    expect(readdirSync(join(disk, "Play"))).toEqual(games);
     expect(readdirSync(join(disk, "Play/GAME"))).toEqual(["GAME.EXE"]);
     expect(asked).toEqual([]);
 

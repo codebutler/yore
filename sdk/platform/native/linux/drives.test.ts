@@ -145,8 +145,17 @@ test("a drive that a program uses is not ejected, and is said to be in use", asy
   const drives = openDrives({ bus: () => Promise.resolve(bus), uid: 1000 });
   drives.mounted();
   await until(() => drives.mounted().length === 1);
+  const said: string[] = [];
+  const stop = onDriveLeaving(
+    (folder) => Promise.resolve(void said.push(`leaves ${folder}`)),
+    (folder) => Promise.resolve(void said.push(`stays ${folder}`)),
+  );
   const refused = await drives.eject("/media/HOLIDAY").catch((error: unknown) => error);
+  stop();
   expect(String(refused)).toContain("“HOLIDAY” is in use");
+  // Who let go of its files takes them back.
+  expect(new Set(said)).toEqual(new Set(["leaves /media/HOLIDAY", "stays /media/HOLIDAY"]));
+  expect(said.at(-1)).toBe("stays /media/HOLIDAY");
   expect(drives.mounted()).toHaveLength(1);
   drives.dispose();
 });
@@ -160,6 +169,7 @@ test("a drive that another program ejects is let go of here", async () => {
   });
   const quiet = hearDrivesLeave(session);
   session.emit("/", "computer.yore.Drives", "Leaving", { signature: "s", body: ["/media/a"] });
+  session.emit("/", "computer.yore.Drives", "Other", { signature: "s", body: ["/media/b"] });
   await until(() => asked.length === 1);
   // One that cannot let go stops nobody.
   await driveLeaving("/media/bad");

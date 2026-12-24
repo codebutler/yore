@@ -1,5 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readlinkSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readlinkSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBlobSpanReader } from "../blob-span-reader.ts";
@@ -104,3 +112,53 @@ linuxTest("a copy in a worker finds nothing once the file went, and never anothe
     code: "ENOENT",
   });
 });
+
+linuxTest("a file that is written over where it is stays what it was to its Blobs", async () => {
+  const files = createFileBlobs({ idleMs: 100 });
+  const path = join(root, "linked.img");
+  const old = "what it held";
+  const writeOver = async (copy: string | null) => {
+    await files.keepOld(statSync(path), new TextEncoder().encode(old), copy);
+    if (copy !== null) rmSync(copy, { force: true });
+    writeFileSync(path, "what it holds now");
+  };
+  // In a function of its own: one that waits keeps what it had in hand.
+  const readOver = async (copy: string | null) => {
+    writeFileSync(path, old);
+    if (copy !== null) writeFileSync(copy, old);
+    const blob = await files.open(path, "");
+    const part = blob.slice(5, 7);
+    await writeOver(copy);
+    expect(await blob.text()).toBe(old);
+    expect(await part.text()).toBe("it");
+    expect(await (await files.open(path, "")).text()).toBe("what it holds now");
+  };
+  await readOver(`${path}.copy`);
+  await readOver(null);
+  // The copies take no space once nobody has a Blob of them, nor are any made then.
+  expect(await until(() => files.held() === 0)).toBe(true);
+  await writeOver(join(root, "not there"));
+  expect(files.held()).toBe(0);
+});
+
+linuxTest(
+  "written over under two names at once, it keeps the copy that was made first",
+  async () => {
+    const files = createFileBlobs({ idleMs: 100 });
+    const path = join(root, "twice.img");
+    writeFileSync(path, "what it held");
+    const [first, second] = [`${path}.1`, `${path}.2`];
+    writeFileSync(first, "what it held");
+    // Read when the other write had begun.
+    writeFileSync(second, "what it is t");
+    const blob = await files.open(path, "");
+    const was = statSync(path);
+    await Promise.all([
+      files.keepOld(was, new Uint8Array(), first),
+      files.keepOld(was, new Uint8Array(), second),
+    ]);
+    writeFileSync(path, "what it holds now");
+    expect(await blob.text()).toBe("what it held");
+    expect(files.held()).toBe(1);
+  },
+);

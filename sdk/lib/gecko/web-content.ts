@@ -16,6 +16,8 @@ import { readLocalStorage } from "../../platform/storage.ts";
 import { startGecko } from "./session.ts";
 import {
   DRAIN_BRIDGE,
+  HEED_BRIDGE,
+  HUSH_BRIDGE,
   bridgeScript,
   bridged,
   documentUrl,
@@ -65,6 +67,8 @@ export async function startGeckoWebContent(
 ): Promise<WebContentSession> {
   let current = first;
   let generation = 0;
+  /** Which one the engine was told to load: until then it has the page before. */
+  let asked = 0;
   let disposed = false;
   const isDisposed = () => disposed;
   let parked = false;
@@ -78,8 +82,11 @@ export async function startGeckoWebContent(
   const drain = async () => {
     if (draining || isDisposed()) return;
     draining = true;
+    const mine = generation;
     try {
-      for (const report of parseBridgeReports(await gecko.evaluate(DRAIN_BRIDGE))) {
+      const reports = parseBridgeReports(await gecko.evaluate(DRAIN_BRIDGE));
+      if (mine !== generation) return;
+      for (const report of reports) {
         if (isDisposed()) return;
         dbg("report", report.type);
         if (report.type === "link") events.link(report.href);
@@ -97,6 +104,24 @@ export async function startGeckoWebContent(
     if (!parked && bridged(current.sandbox)) timer = setInterval(() => void drain(), POLL_MS);
   };
 
+  /** `then` is run in the page after it. */
+  const bridge = (then = '""') => {
+    const page = current;
+    // The page before may only arrive now: it goes nowhere and tells of nothing.
+    const isBefore = asked !== generation;
+    const script = isBefore
+      ? `${bridgeScript(true)}; ${HUSH_BRIDGE}`
+      : `${bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))}; ${then}`;
+    void starting
+      .then((started) => started.evaluate(script))
+      .then(() => {
+        if (!isDisposed() && !isBefore && page === current) startPoll();
+      })
+      .catch((error: unknown) => {
+        if (!isDisposed()) dbg("bridge install failed", error);
+      });
+  };
+
   const first_ = await resolve(first);
   if ("refused" in first_) throw new Error(first_.refused);
   dbg("start", first_.url.slice(0, 80));
@@ -112,24 +137,17 @@ export async function startGeckoWebContent(
         events.overlay(message);
       },
       title: () => {},
-      location: () => {},
+      // The new document is there and still loads: its links are pressed already.
+      location: (_url, kind) => {
+        if (kind !== "navigate") bridge();
+      },
       // target=_blank and window.open: the embedder decides, as for a link.
       newWindow: (url) => {
         if (bridged(current.sandbox)) events.link(url);
       },
       loaded: () => {
-        const page = current;
-        void starting
-          .then((started) =>
-            started.evaluate(bridgeScript(formsAllowed(page.sandbox), bridged(page.sandbox))),
-          )
-          .then(() => {
-            if (!isDisposed() && page === current) startPoll();
-          })
-          .catch((error: unknown) => {
-            if (!isDisposed()) dbg("bridge install failed", error);
-          });
-        events.loaded();
+        bridge(HEED_BRIDGE);
+        if (asked === generation) events.loaded();
       },
     },
   );
@@ -140,6 +158,8 @@ export async function startGeckoWebContent(
       current = page;
       const mine = ++generation;
       stopPoll();
+      // (One that stopped has nothing to hush.)
+      void gecko.evaluate(HUSH_BRIDGE).catch(() => "");
       void resolve(page).then(
         (resolved) => {
           if (disposed || mine !== generation) return;
@@ -148,6 +168,7 @@ export async function startGeckoWebContent(
             return;
           }
           dbg("show", resolved.url.slice(0, 80));
+          asked = mine;
           gecko.load({ url: resolved.url });
         },
         (error: unknown) => {

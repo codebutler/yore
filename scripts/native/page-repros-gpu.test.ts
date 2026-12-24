@@ -41,7 +41,6 @@ gpu(
       // surface's remote receive is page-share-gpu.test.ts's.
       const share = await import("../../docs/repros/page-share-checkpoint.mjs");
       allTrue(await share.probePageShareSeedCancellation());
-      allTrue(await share.probePageSharePublication());
 
       // Navigation: Shift+Down from offset 3 selects to the same place a
       // line down and changes neither the document nor its history.

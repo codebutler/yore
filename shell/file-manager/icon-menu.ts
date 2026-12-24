@@ -495,6 +495,7 @@ export async function openIconMenu(
               parent,
               title: "Delete",
               okLabel: "Delete",
+              destructive: true,
             });
             if (!ok) return;
             await reportFileOperation("Couldn’t delete file", () => vfsRemove(entry.path));

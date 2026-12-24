@@ -70,6 +70,7 @@ function setup() {
   };
   const popup = {
     place: mock(),
+    setZ: mock(),
     dispose: mock(),
     onPointer: mock(),
     blitPixels: mock(),

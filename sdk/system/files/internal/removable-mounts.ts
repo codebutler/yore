@@ -14,6 +14,7 @@
 // underneath. (The VFS can write a writable backend's paths; no backend
 // mounted on real files is writable yet, so none is dispatched to.)
 import { YoreError } from "../../../std/errors.ts";
+import { copySteps } from "../../../platform/copy-steps.ts";
 import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FileEntry } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
@@ -263,10 +264,10 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     removeById: (id) => readOnlyId("remove", id, () => base.removeById(id)),
     renameById: (id, ...rest) => readOnlyId("rename", id, () => base.renameById(id, ...rest)),
     // (Where nothing is written there is nothing to look for.)
-    sightOf: (path) =>
+    sightOf: (path, isOld) =>
       readOnly("change", [path], async () => {
         if (!base.sightOf) throw new YoreError("ENOTSUP: sightOf", "ENOTSUP");
-        return base.sightOf(path);
+        return base.sightOf(path, isOld);
       }),
     write: (...args) => readOnly("write", [args[0]], () => base.write(...args)),
     writeText: (...args) => readOnly("write", [args[0]], () => base.writeText(...args)),
@@ -285,19 +286,22 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     labelVersion: (...args) => readOnly("label", [args[0]], () => base.labelVersion(...args)),
     beginSession: (...args) =>
       readOnly("open a session on", [args[0]], () => base.beginSession(...args)),
-    async copy(from, to, item) {
+    async copy(from, to, options) {
       if (owner(normalize(to))) throw erofs("copy to", to);
       const m = owner(normalize(from));
-      if (!m) return base.copy(from, to, item);
+      if (!m) return base.copy(from, to, options);
       const entry = await stat(from);
       if (!entry) throw new YoreError(`ENOENT: ${from}`, "ENOENT");
       if (entry.type === "folder")
         throw new YoreError(`Copying a folder out of ${m.path} isn't available`, "ENOTSUP");
-      return base.write(to, {
-        type: "file",
-        mime: typeof entry.mime === "string" ? entry.mime : undefined,
-        blob: await readBlob(from),
-      });
+      const steps = copySteps(options);
+      steps.at(from.slice(from.lastIndexOf("/") + 1));
+      const blob = await readBlob(from);
+      steps.goOn();
+      const mime = typeof entry.mime === "string" ? entry.mime : undefined;
+      const copied = await base.write(to, { type: "file", mime, blob });
+      steps.copied(blob.size);
+      return copied;
     },
     async listVersions(path) {
       return owner(normalize(path)) ? [] : base.listVersions(path);

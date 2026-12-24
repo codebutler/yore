@@ -649,6 +649,12 @@ export class Sheet extends Widget {
     return this.#editable;
   }
 
+  /** Whether the user is typing in a cell: what is typed is not in the document
+   *  yet (`commitEdit`). */
+  isEditing(): boolean {
+    return this.#editing !== null;
+  }
+
   /** Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.
    *
    *  A command from outside the grid (a toolbar button, which leaves the

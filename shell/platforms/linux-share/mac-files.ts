@@ -138,6 +138,13 @@ async function besideOf(path: string): Promise<Beside | null> {
   }
 }
 
+/** Whose the file beside `path` is. An empty one has nothing to lose. */
+async function whoseBeside(path: string): Promise<"nobody's" | "a Mac's" | "another's"> {
+  const there = await ifThere(lstat(besides(path)));
+  if (!there) return "nobody's";
+  return (there.isFile() && !there.size) || (await besideOf(path)) ? "a Mac's" : "another's";
+}
+
 /** Changes what is beside `path`; a file with nothing in it goes. */
 async function changeBeside(
   path: string,
@@ -168,7 +175,9 @@ async function changeBeside(
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
     const bytes = appleDouble(finder, resource);
     if (there)
-      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), OWN_KEPT);
+      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), {
+        owner: OWN_KEPT,
+      });
     else await file.writeFile(bytes);
   } catch (error) {
     // A part of one would be taken for another program's file from here on.
@@ -188,12 +197,19 @@ async function removeMade(place: string, made: Stats): Promise<void> {
 // ── The files ────────────────────────────────────────────────────────────────
 
 const AT_ONCE = 64;
+/** How long a disk may take to say what is free: the Macs' calls wait for it. */
+const SPACE_MS = 2000;
 
 export function macFiles(
   options: Aside & {
     /** Asked at each call: a folder's own path, with no link in it, and whether
      *  it may be changed. */
     shares(): readonly RealShare[];
+    /** Tests bring their own. */
+    readonly spaceOf?: (
+      path: string,
+    ) => Promise<{ readonly bavail: number; readonly bsize: number }>;
+    readonly spaceMs?: number;
   },
 ): VolumeVfs {
   /** Where the files a Mac was told of are. */
@@ -335,6 +351,15 @@ export function macFiles(
     return mustStat(path);
   }
 
+  /** Moves only to where nothing is; `path` is what an error calls `to`. */
+  async function moveToNew(from: string, to: string, path: string): Promise<void> {
+    const problem = options.renameNew?.(from, to);
+    if (problem === null) return;
+    // Not every disk can do it in one step.
+    if (problem === "EEXIST" || (await ifThere(lstat(to)))) throw failure("EEXIST", path);
+    await rename(from, to);
+  }
+
   async function moveById(id: string, to: string): Promise<FileEntry> {
     const from = await on(id, async (by, path) => {
       if (changing(path) !== changing(to)) throw failure("EACCES", "not in the same folder");
@@ -342,16 +367,23 @@ export function macFiles(
       if (options.shares().some((it) => !it.change && it.path.startsWith(`${path}/`)))
         throw failure("EACCES", "a folder in it is shared to look at only");
       await at(to, async (there) => {
-        const problem = options.renameNew?.(by, there);
-        if (problem === "EEXIST") throw failure("EEXIST", to);
-        // Not every disk can do it in one step.
-        if (problem !== null) {
-          if (await ifThere(lstat(there))) throw failure("EEXIST", to);
-          await rename(by, there);
-        }
+        const hasBeside = (await whoseBeside(by)) === "a Mac's";
+        // It would have to stay behind, and the file would lose its other fork.
+        if (hasBeside && (await whoseBeside(there)) === "another's")
+          throw failure("EACCES", `${besides(to)} is another program's file`);
+        await moveToNew(by, there, to);
         // What an earlier file of this name left beside it is not this one's.
-        if (await besideOf(there)) await unlink(besides(there));
-        await ifThere(rename(besides(by), besides(there)));
+        if ((await whoseBeside(there)) === "a Mac's") await ifThere(unlink(besides(there)));
+        if (!hasBeside) return;
+        try {
+          await ifThere(moveToNew(besides(by), besides(there), besides(to)));
+        } catch (error) {
+          // Both, or neither.
+          await moveToNew(there, by, path).catch((left: unknown) => {
+            console.warn(`[old-macs] ${to} was moved without ${besides(path)}: ${String(left)}`);
+          });
+          throw error;
+        }
       });
       return path;
     });
@@ -400,10 +432,31 @@ export function macFiles(
       );
   }
 
-  const free = async () => {
-    const spaces = await Promise.all(options.shares().map(({ path }) => statfs(path)));
-    return spaces.length ? Math.min(...spaces.map(({ bavail, bsize }) => bavail * bsize)) : null;
-  };
+  /** The folders whose disks have not answered yet. */
+  const silent = new Set<string>();
+  /** What is free on the disk of the shared folder that `path` is in; null when
+   *  it does not say in time. One that hangs is not asked again meanwhile: each
+   *  question holds a thread until it is answered. */
+  async function free(path: string): Promise<number | null> {
+    const root = rootOf(path);
+    if (silent.has(root)) return null;
+    silent.add(root);
+    const asked = (options.spaceOf ?? statfs)(root)
+      .then(
+        ({ bavail, bsize }) => bavail * bsize,
+        () => null,
+      )
+      .finally(() => silent.delete(root));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null);
+      }, options.spaceMs ?? SPACE_MS);
+    });
+    return Promise.race([asked, late]).finally(() => {
+      clearTimeout(timer);
+    });
+  }
 
   return {
     stat,
@@ -469,7 +522,7 @@ export function macFiles(
         if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
         // It stays the file the Mac knows, and what it held is beside it until
         // the new bytes are on the disk.
-        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), OWN_KEPT);
+        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), { owner: OWN_KEPT });
         return path;
       });
       return mustStat(path);
@@ -496,13 +549,13 @@ export function macFiles(
           // Where there is no Trash it stays, and the Mac hears so.
           await options.trash.trash(by, path);
           // The file is gone: that is what the Mac has to hear.
-          if (await ifThere(lstat(besides(by))))
+          if ((await whoseBeside(by)) === "a Mac's")
             await options.trash.trash(besides(by), besides(path)).catch((error: unknown) => {
               console.warn(`[old-macs] ${besides(path)} stays there: ${String(error)}`);
             });
         } else {
           await unlink(by);
-          await ifThere(unlink(besides(by)));
+          if ((await whoseBeside(by)) === "a Mac's") await ifThere(unlink(besides(by)));
         }
       });
       paths.delete(id);
@@ -512,8 +565,9 @@ export function macFiles(
     keepOld,
     settled,
     freeBytes: free,
-    async quotaShortfall(bytes) {
-      const left = await free();
+    // (Where the disk does not say, the save itself finds out.)
+    async quotaShortfall(bytes, path) {
+      const left = await free(path);
       return left !== null && left < bytes ? "The disk is full." : null;
     },
     whole: {

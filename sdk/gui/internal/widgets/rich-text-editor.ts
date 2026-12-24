@@ -7,6 +7,7 @@ import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
   RichTextDocumentSnapshot,
   RichTextInputSample,
+  RichTextReceipt,
   RichTextTreeNode,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import type {
@@ -353,17 +354,17 @@ export class RichTextEditor extends Widget {
   }
 
   /**
-   * Admit a remote tree; an explicit structural revision may replace equal HTML.
+   * Receive a document made from `over`, this editor's HTML then, and what others changed in it.
+   * Answers with the editor's HTML now, or with null when the user has typed since or is composing
+   * text: nothing changed then, and the content has to be made anew from what is here.
    *
-   * @wren-ts-only A remote document tree is a recursive worker data structure; Wren receives
-   * Page collaboration through HTML until its value format can represent that tree.
+   * @wren-ts-only The content may be a document tree, a recursive worker data structure Wren's value
+   * format cannot represent yet; Wren receives a changed document whole, through receiveHtml.
    */
-  async receiveTree(
-    root: RichTextTreeNode,
-    options: { readonly adoptEquivalentStructure?: boolean } = {},
-  ): Promise<string> {
-    const result = this.#result({ type: "receive-tree", root, ...options });
-    if (result.type !== "string-task") throw new Error("renderer returned no rich-text receipt");
+  async receiveOver(content: RichTextReceipt, over: string): Promise<string | null> {
+    const result = this.#result({ type: "receive-over", content, over });
+    if (result.type !== "nullable-string-task")
+      throw new Error("renderer returned no rich-text receipt");
     return result.value;
   }
 

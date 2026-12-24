@@ -98,6 +98,7 @@ import { setFileOpenerWorkerTransport } from "../../../files/internal/opener-tra
 import { setDropletWorkerTransport } from "../../../scripting/internal/droplet-transport.ts";
 import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import { isUnaskedSave, lastSave, noteFailedSave } from "../../../documents/internal/last-save.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { setNotifyWorkerTransport } from "../../../notify/internal/transport.ts";
 import {
@@ -713,7 +714,7 @@ export function installWorkerServiceProxies(options: {
   };
   cleanups.push(
     setPackagesWorkerTransport({
-      packages: () => call<PackageInfo[]>("packages", "list", []),
+      packages: (options) => call<PackageInfo[]>("packages", "list", [options?.offline === true]),
       install: (id) => call<boolean>("packages", "install", [id]),
       remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>
@@ -1232,6 +1233,9 @@ export function installWorkerServiceProxies(options: {
   let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
+  type SaveDocument = NonNullable<DocumentCfg["save"]>;
+  const docSaveHandlers = new Map<number, Pick<DocumentCfg, "save" | "stopSharing">>();
+  const docSaveByFn = new WeakMap<SaveDocument, number>();
   type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
   const docBeforeCloseHandlers = new Map<number, BeforeClose>();
   const docBeforeCloseByFn = new WeakMap<BeforeClose, number>();
@@ -1256,6 +1260,18 @@ export function installWorkerServiceProxies(options: {
       openId = ++nextDocCallbackId;
       docOpenByFn.set(cfg.open, openId);
       docOpenHandlers.set(openId, (path) => cfg.open(path));
+    }
+    let saveId: number | undefined;
+    // The last save ends the sharing too: one without the other is asked for
+    // the same way.
+    const saving = cfg.save ?? cfg.stopSharing;
+    if (saving) {
+      saveId = docSaveByFn.get(saving);
+      if (saveId === undefined) {
+        saveId = ++nextDocCallbackId;
+        docSaveByFn.set(saving, saveId);
+        docSaveHandlers.set(saveId, cfg);
+      }
     }
     let beforeCloseId: number | undefined;
     if (cfg.beforeClose) {
@@ -1345,6 +1361,7 @@ export function installWorkerServiceProxies(options: {
       ...(templates !== undefined ? { templates } : {}),
       ...(sources !== undefined ? { sources } : {}),
       ...(helpId !== undefined ? { helpId } : {}),
+      ...(saveId !== undefined ? { saveId } : {}),
       ...(beforeCloseId !== undefined ? { beforeCloseId } : {}),
       ...(exporter !== undefined ? { exporter } : {}),
       openId,
@@ -2084,6 +2101,33 @@ export function installWorkerServiceProxies(options: {
     },
     async handleDocumentCallback(callback) {
       switch (callback.type) {
+        case "save": {
+          const cfg = docSaveHandlers.get(callback.callbackId);
+          const win = windowByRef(callback.window);
+          if (!cfg || !win) return undefined;
+          // Judged here, where the app reports a failure: its word to the
+          // desktop may still be on its way.
+          try {
+            await lastSave(win, {
+              ...cfg,
+              stopSharing: (closing) =>
+                cfg.stopSharing?.(closing)?.then((left) => {
+                  // The desktop tells the user of a save that fails now.
+                  if (left !== false)
+                    void call("documents", "sharingEnded", [callback.window]).catch(
+                      () => undefined,
+                    );
+                  return left;
+                }),
+            });
+          } catch (error) {
+            // The desktop tells the user of this rejection. Noted here too, so
+            // that the next save that succeeds takes it back there.
+            if (!isUnaskedSave(error)) noteFailedSave(win, error);
+            throw error;
+          }
+          return undefined;
+        }
         case "before-close": {
           const handler = docBeforeCloseHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
@@ -2209,6 +2253,7 @@ export function installWorkerServiceProxies(options: {
       meshFailHandlers.clear();
       pdfPasswordHandlers.clear();
       docOpenHandlers.clear();
+      docSaveHandlers.clear();
       docBeforeCloseHandlers.clear();
       docExportBuildHandlers.clear();
       docTemplateBodyHandlers.clear();

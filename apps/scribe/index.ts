@@ -71,7 +71,7 @@ import {
   getWindowInstance,
   setWindowInstance,
 } from "../../sdk/system/windows/state.ts";
-import { setWindowHistory } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { noteScriptEdited, wasWrittenHere } from "../../sdk/system/scripting.ts";
@@ -167,6 +167,7 @@ export function create() {
     folderIcon: "px-script",
     draftBody: { type: "wren", creator: "scribe", body: "" },
     open: (p: string) => show(p),
+    save: (win) => flushSave(getWindowInstance(win, scribeWindowInstanceKey)),
   };
 
   function isVisible(): boolean {
@@ -183,7 +184,7 @@ export function create() {
     const failures: unknown[] = [];
     const steps: Array<() => void> = [
       () => {
-        flushSave(entry);
+        void flushSave(entry);
       },
       () => {
         entry.unfollow?.();
@@ -268,7 +269,7 @@ export function create() {
           onRun: () => {
             if (!entry || !entryIsLive(entry)) return undefined;
             // Whose text runs is settled now: the file moves on while it does.
-            flushSave(entry);
+            void flushSave(entry);
             const text = entry.view.getEditorValue();
             entry.running = { text, own: wasWrittenHere({ text }), edited: true };
             return track(runEditor(entry));
@@ -310,7 +311,7 @@ export function create() {
           inspectGlobals: async () =>
             entry?.vm?.inspectGlobals ? await entry.vm.inspectGlobals() : null,
           onSave: () => {
-            if (entry) flushSave(entry);
+            if (entry) void flushSave(entry);
           },
           // Move the script into /Home/Library/scripts/Droplets/ and register
           // it as a launchable pseudo-app (issue #60). The move is
@@ -351,8 +352,11 @@ export function create() {
       id,
       path: entryPath(entryStat),
       creator: entryStat.creator || null,
-      saves: documentSaves(mountedWin, (body, to) =>
-        writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+      saves: documentSaves(
+        mountedWin,
+        (body, to) =>
+          writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+        { file: id },
       ),
       vm: null,
       vmBusy: false,
@@ -404,7 +408,7 @@ export function create() {
     if (!isLive()) return;
     for (const win of liveScribes()) {
       if (isWinVisible(win)) {
-        flushSave(getWindowInstance(win, scribeWindowInstanceKey));
+        void flushSave(getWindowInstance(win, scribeWindowInstanceKey));
         hideWindowGroup(win);
       }
     }
@@ -424,7 +428,7 @@ export function create() {
     });
   }
   async function saveAsDroplet(entry: ScribeEntry): Promise<void> {
-    flushSave(entry);
+    void flushSave(entry);
     try {
       const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
       entry.creator = await saveAsDroplet(entry.id);
@@ -447,6 +451,31 @@ export function create() {
     // and its History panel, from the editor's own history.
     entry.history = editorHistory(entry.view.editor, () => true);
     setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
+      enabled: () => isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async ({ ifUnedited, replacing } = {}) => {
+        const shown = entry.view.getEditorValue();
+        const now = await readFileBody(entry);
+        if (!entryIsLive(entry)) return;
+        if (ifUnedited) {
+          if (!now.file) throw new Error("The script can’t be read", { cause: now.failure });
+          // (What was typed is saved in a moment, and that asks whose text stays.)
+          if (entry.saveTimer || entry.view.getEditorValue() !== shown) return;
+        }
+        if (now.body !== shown && replacing?.() === false) return;
+        if (entry.saveTimer) clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+        entry.view.mountEditor(now.body, !isWritablePath(entry.path));
+        if (now.file) entry.saves.loaded(now.file, entry.view.getEditorValue());
+        else entry.saves.unreadable(entry.view.getEditorValue(), now.failure);
+        entry.saved = now.body;
+        entry.typed = false;
+        entry.diagnostics.edit(now.body);
+        // Setting the text is no change the editor reports.
+        entry.history?.changed();
+      },
+    });
     setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
@@ -489,11 +518,11 @@ export function create() {
     if (!isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => {
-      flushSave(entry);
+      void flushSave(entry);
     }, SAVE_DEBOUNCE_MS);
   }
 
-  function flushSave(entry: ScribeEntry | undefined | null): void {
+  function flushSave(entry: ScribeEntry | undefined | null): Promise<void> | undefined {
     if (!entry?.loaded) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
@@ -514,11 +543,11 @@ export function create() {
       entry.saved = body;
     }
     entry.typed = false;
-    retirement.own(
-      entry.saves.save(body).catch((e: unknown) => {
-        console.error("[scribe] save failed:", e);
-      }),
-    );
+    const saving = entry.saves.save(body).catch((e: unknown) => {
+      console.error("[scribe] save failed:", e);
+    });
+    retirement.own(saving);
+    return saving;
   }
 
   function onQuit(): Promise<void> {

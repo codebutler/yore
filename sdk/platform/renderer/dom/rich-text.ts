@@ -121,6 +121,7 @@ import type { CompositionSample, InputSample, TextRange, TextSelection } from ".
 import type {
   RichTextFormatCommand,
   RichTextHtmlPolicy as HtmlPolicy,
+  RichTextReceipt,
   RichTextTreeNode,
 } from "../rich-text-contract.ts";
 import { parseRichHtml } from "../rich-text-html.ts";
@@ -1105,31 +1106,17 @@ export class RichTextSurface {
       this.setHtml(source);
       return this.getHtml();
     }
-    const current = this.sharedSnapshot();
-    const received = await this.requireSharedOwner().apply({
-      session: this.requireSharedOwner().session,
-      baseRevision: current.state.revision,
-      command: { type: "receive-document", source },
-    });
+    const received = await this.requireSharedOwner().receive({ html: source });
     if (this.isDisposed()) throw this.retiredError;
     return received.current.source;
   }
 
-  async receiveTree(root: RichTextTreeNode, adoptEquivalentStructure = false): Promise<string> {
+  /** Null when the document is no longer `over`, or text is being composed. */
+  async receiveOver(content: RichTextReceipt, over: string): Promise<string | null> {
     if (this.isDisposed()) throw this.retiredError;
-    if (!this.sharedOwner) throw new Error("Rich tree receipt requires a shared owner port");
-    const current = this.sharedSnapshot();
-    const received = await this.sharedOwner.apply({
-      session: this.sharedOwner.session,
-      baseRevision: current.state.revision,
-      command: {
-        type: "receive-tree",
-        root,
-        ...(adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
-      },
-    });
+    const received = await this.requireSharedOwner().receiveOver(content, over);
     if (this.isDisposed()) throw this.retiredError;
-    return received.current.source;
+    return received && received.current.source;
   }
 
   /** Capture the operations accepted before this call. Shared persistence uses

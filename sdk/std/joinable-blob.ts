@@ -17,6 +17,20 @@ export function isJoinable(blob: Blob): boolean {
   }
 }
 
+/** A file that is being written, where it is. */
+interface InPlaceWriter {
+  readonly size: number;
+  writeAt(offset: number, data: Uint8Array<ArrayBuffer>): Promise<void>;
+  truncate(size: number): Promise<void>;
+}
+
+/** Makes a file `size` bytes long, one that is too large to be put together
+ *  anew: cut, or longer by zeros. */
+export async function resizeInPlace(writer: InPlaceWriter, size: number): Promise<void> {
+  if (size > writer.size) await writer.writeAt(size - 1, new Uint8Array(1));
+  else await writer.truncate(size);
+}
+
 /** `blob`, or a copy of it in memory where it could not be a part of another.
  *  Ask for it before you join a Blob you were given. */
 export async function joinableBlob(blob: Blob): Promise<Blob> {

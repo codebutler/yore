@@ -260,7 +260,7 @@ export async function withBunPackagedPlatform(
         inodePath: paths.inodePath,
         ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,
-        ...(process.platform === "linux" ? { openBlob: createFileBlobs().open } : {}),
+        ...(process.platform === "linux" ? { blobs: createFileBlobs() } : {}),
         audio: () => openAudio(paths.sdl, paths.soundAs),
         painterWorker() {
           const raw = worker("painter-worker.mjs", () => new Worker("./painter-worker.mjs"));

@@ -1,7 +1,11 @@
 import { required as requiredFixtureValue } from "../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
+import { UiEnvironment } from "../../platform/ui-environment.ts";
+import { LONG_LINES_LIMIT_UNITS } from "../../std/long-lines.ts";
 import { Box } from "./widgets/box.ts";
+import { CodeEditor } from "./widgets/code-editor.ts";
+import { widgetKernel } from "./widget-kernel-access.ts";
 import {
   attachHostServices,
   hostServicesOf,
@@ -117,4 +121,34 @@ describe("recordingEnvironment's sandbox services", () => {
     expect(hostServicesOf(host.environment)).toEqual({ widgetState });
     host.environment.dispose();
   });
+});
+
+test("the host tells the user of an edit refused for its long lines, where lines are laid out whole", () => {
+  for (const longLines of ["whole", "in-part"] as const) {
+    const { environment: base, renderer } = recordingEnvironment(320, true, { host: null });
+    const environment = new UiEnvironment(
+      { ...base.services, longLines },
+      (root, owner, options) => widgetKernel(root).mount(renderer, "recording", owner, options),
+      () => {},
+    );
+    const said: number[] = [];
+    attachHostServices(environment, {
+      windows: { present: () => {}, linesTooLong: (at) => void said.push(at.id) },
+    });
+    const editor = new CodeEditor();
+    const mounted = environment.mount(editor);
+    const text = "a".repeat(LONG_LINES_LIMIT_UNITS + 1);
+    const inputs = requiredFixtureValue(renderer.mounts[0], "the editor's mount").inputs;
+    const pasted = requiredFixtureValue(
+      inputs.editing?.(editor.id, { input: { type: "text", text, label: "Paste" } }),
+      "the editor's answer",
+    );
+    const refused = longLines === "whole";
+    expect(pasted.document.length).toBe(refused ? 0 : text.length);
+    expect(editor.getValue().length).toBe(pasted.document.length);
+    expect(said).toEqual(refused ? [editor.id] : []);
+    mounted.dispose();
+    environment.dispose();
+    base.dispose();
+  }
 });

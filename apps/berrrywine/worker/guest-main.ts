@@ -1709,6 +1709,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();
         break;
+      case "files-changed":
+        liveFs?.changed(msg.rel);
+        break;
       case "uplink-event":
         uplink?.deliver(msg);
         break;

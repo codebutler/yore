@@ -16,8 +16,10 @@ import {
   applyStroke,
   decodeBrushImage,
   encodeBrushSurface,
+  fillPicture,
   pickBrushColor,
   readBrushPixels,
+  sharedPart,
 } from "./strokes.ts";
 
 const kit = await init({
@@ -108,13 +110,13 @@ test("Brush replays every drawing tool through real CanvasKit primitives", () =>
   target.value.getCanvas().clear(kit.WHITE);
   for (const tool of ["pencil", "brush", "eraser", "line", "rect", "ellipse", "fill"])
     applyStroke(
-      tool === "fill" ? { ...draft(tool), point: { x: 15, y: 11 } } : draft(tool),
+      tool === "fill" ? { ...draft(tool), point: { x: 15, y: 11 }, points: [] } : draft(tool),
       target.receipt,
     );
   expect(target.presentations()).toBe(7);
   expect(pickBrushColor(target.receipt, 6, 7)).toBe("#123456");
-  applyStroke(draft("clear"), target.receipt);
-  expect(pickBrushColor(target.receipt, 6, 7)).toBe("#ffffff");
+  applyStroke({ ...draft("clear"), color: "#abcdef" }, target.receipt);
+  expect(pickBrushColor(target.receipt, 6, 7)).toBe("#abcdef");
   target.dispose();
 });
 
@@ -134,6 +136,56 @@ test("Brush's legacy PNG data URL codec round-trips through CanvasKit", async ()
   ]);
   source.dispose();
   destination.dispose();
+});
+
+test("a fill is the same on the shared part, wherever it begins and leaves it", () => {
+  const board = { width: 8, height: 6 };
+  const box = (
+    target: ReturnType<typeof surface>,
+    color: Float32Array,
+    [left, top, right, bottom]: readonly [number, number, number, number],
+  ) => {
+    const paint = new kit.Paint();
+    paint.setAntiAlias(false);
+    paint.setColor(color);
+    target.value.getCanvas().drawRect(kit.LTRBRect(left, top, right, bottom), paint);
+    paint.delete();
+  };
+  // A wall from the top to the board's lower edge: its two sides meet below.
+  const picture = () => {
+    const target = surface();
+    target.value.getCanvas().clear(kit.WHITE);
+    box(target, kit.BLACK, [4, 0, 5, 6]);
+    return target;
+  };
+  for (const [x, y, count] of [
+    [12, 9, 2],
+    [1, 1, 2],
+    [6, 1, 2],
+    [4, 2, 1],
+  ] as const) {
+    const host = picture();
+    const guest = picture();
+    const [point, ...points] = fillPicture(host.receipt, x, y, "#cc0000", board);
+    expect([x, y, points.length + 1]).toEqual([x, y, count]);
+    applyStroke(
+      { ...draft("fill"), color: "#cc0000", point, points },
+      sharedPart(guest.receipt, board),
+    );
+    const part = (target: CanvasDrawing) => Array.from(target.readPixels(0, 0, 8, 6).data);
+    expect(part(guest.receipt)).toEqual(part(host.receipt));
+    // The host's went over all of its picture.
+    expect(pickBrushColor(host.receipt, 15, 11)).toBe(x === 4 ? "#ffffff" : "#cc0000");
+    host.dispose();
+    guest.dispose();
+  }
+  const host = picture();
+  box(host, kit.BLACK, [9, 7, 15, 12]);
+  box(host, kit.WHITE, [10, 8, 14, 11]);
+  // One that never comes to the shared part, and one that changes nothing.
+  expect(fillPicture(host.receipt, 12, 9, "#cc0000", board)).toEqual([]);
+  expect(fillPicture(host.receipt, 1, 1, "#ffffff", board)).toEqual([]);
+  host.dispose();
 });
 
 test("a PNG of the upper-left part holds that part alone", () => {

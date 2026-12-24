@@ -1,6 +1,6 @@
 // Removable drives and disc images, as UDisks2 keeps them.
 import { execFile } from "node:child_process";
-import { driveLeaving, type DriveHost, type MountedDrive } from "../../drives.ts";
+import { driveLeaving, driveStays, type DriveHost, type MountedDrive } from "../../drives.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { followObjects, list, number, text, type ManagedObjects } from "./dbus/objects.ts";
 import type { DBusValue } from "./dbus/wire.ts";
@@ -16,12 +16,10 @@ const ASKED_TIMEOUT_MS = 180_000;
 /** How often, and after how long, a drive in use is asked for again: the other
  *  programs of Yore's let go of its files meanwhile. */
 const BUSY = { tries: 5, waitMs: 200 };
-/** What says on the session's bus that a drive is about to be ejected. */
-const LEAVING = {
-  path: "/computer/yore/Drives",
-  interface: "computer.yore.Drives",
-  member: "Leaving",
-};
+/** What says on the session's bus that a drive is about to be ejected, and that
+ *  it stays after all. */
+const DRIVES = { path: "/computer/yore/Drives", interface: "computer.yore.Drives" };
+const SAID = { Leaving: driveLeaving, Stays: driveStays };
 
 /** A removable volume, mounted or not. */
 export interface Volume {
@@ -72,9 +70,9 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
 
 /** Lets go of the files of a drive that another program of Yore's ejects. */
 export function hearDrivesLeave(session: DBusConnection): () => void {
-  return session.subscribe(LEAVING, ({ body }) => {
+  return session.subscribe(DRIVES, ({ member, body }) => {
     const folder = text(body?.[0]);
-    if (folder) void driveLeaving(folder);
+    if (folder && (member === "Leaving" || member === "Stays")) void SAID[member](folder);
   });
 }
 
@@ -135,19 +133,22 @@ export function openDrives(options: {
    *  What a program really uses keeps it, and is said to. */
   const unmount = async (volume: Volume) => {
     const session = await options.session?.().catch(() => null);
-    for (let tries = 1; ; tries++) {
+    const say = async (member: keyof typeof SAID) => {
       for (const folder of volume.folders) {
-        session?.emit(LEAVING.path, LEAVING.interface, LEAVING.member, {
-          signature: "s",
-          body: [folder],
-        });
-        await driveLeaving(folder);
+        session?.emit(DRIVES.path, DRIVES.interface, member, { signature: "s", body: [folder] });
+        await SAID[member](folder);
       }
+    };
+    for (let tries = 1; ; tries++) {
+      await say("Leaving");
       try {
         await call(volume.object, FILES, "Unmount");
         return;
       } catch (error) {
-        if (!isBusy(error) || tries >= BUSY.tries) throw error;
+        if (!isBusy(error) || tries >= BUSY.tries) {
+          await say("Stays");
+          throw error;
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, BUSY.waitMs));
     }

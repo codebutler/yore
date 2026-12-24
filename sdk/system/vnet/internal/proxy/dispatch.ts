@@ -4,6 +4,7 @@ import { loadProxy } from "./registry.ts";
 import type { ProxyConn } from "./types.ts";
 import type { Opener } from "../reach.ts";
 import type { TcpConn } from "../services.ts";
+import { closeSending } from "../last-writes.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 import { DEFAULT_TLS_ZONES, isAllowedTlsHostname } from "./tls-x509.ts";
 import { getLeafCertForHostname } from "./local-ca.ts";
@@ -31,7 +32,7 @@ export function dispatchProxyConnection(
     const decoded = fromIpv6(destAddr);
     if (!decoded || decoded.identity !== binding.identity) {
       dbg("close: identity mismatch", binding.identity, destAddr);
-      void socket.writable.close().catch(() => {});
+      void closeSending(socket).catch(() => {});
       return;
     }
   }
@@ -84,11 +85,7 @@ export function dispatchProxyConnection(
       if (tlsSession) {
         await tlsSession.close().catch(() => {});
       } else {
-        try {
-          await socket.writable.close();
-        } catch {
-          /* ignore */
-        }
+        await closeSending(socket).catch(() => {});
       }
     } finally {
       activeConns = Math.max(0, activeConns - 1);

@@ -4,6 +4,8 @@
 
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
+import { PROGRAM_Z_MAX, Z_LAYERS } from "../../../platform/z-bands.ts";
+import { systemLayer } from "../system-layer.ts";
 import { Sizing } from "../../sizing.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
@@ -40,6 +42,13 @@ test("an unmounted widget with no Fixed size reads its plain length, or 0", () =
   expect(new Box().getWidth()).toBe(0);
   expect(new Box().w(80).getWidth()).toBe(80);
   expect(new Box().left("auto").getLeft()).toBe(0);
+});
+
+test("no widget asks to lie over a question about permission; the system's own layers do", () => {
+  expect(new Box().z(Z_LAYERS.menu).getZ()).toBe(Z_LAYERS.menu);
+  expect(new Box().z(Number.MAX_SAFE_INTEGER).getZ()).toBe(PROGRAM_Z_MAX);
+  expect(new Box().z(null).getZ()).toBeNull();
+  expect(systemLayer(new Box(), Z_LAYERS.lock).getZ()).toBe(Z_LAYERS.lock);
 });
 
 test("bringToFront and sendToBack order a widget among its siblings", () => {

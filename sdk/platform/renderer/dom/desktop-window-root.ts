@@ -3,6 +3,7 @@ import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import type { desktopRoot, WindowHandle } from "./window.ts";
 import {
   createModalHost,
+  createQuestionHost,
   modalHostElement,
   hostModal,
   attachSheet,
@@ -39,6 +40,8 @@ export interface DomWindowComposition {
     environment: UiEnvironment,
   ): UiMount;
   frameId(win: Window): WidgetId;
+  /** Whether `win` asks the user for a permission: nothing may cover it. */
+  isQuestion(win: Window): boolean;
   policy: DomDesktopPolicy;
 }
 
@@ -78,15 +81,15 @@ export function createDomWindowRoot(
       const { DomWidgetRenderer } = await import("./dom-renderer.ts");
       if (environment.disposed) throw new Error("Desktop environment is disposed");
       const modal = manifest?.modal ? createModalHost() : null;
-      const destination =
-        modal ?? (manifest?.sheet && modalDestinations.get(manifest.sheet)) ?? null;
+      const own = modal ?? (presentation.isQuestion(win) ? createQuestionHost() : null);
+      const destination = own ?? (manifest?.sheet && modalDestinations.get(manifest.sheet)) ?? null;
       if (modal) modals.set(win, modal);
       if (destination) modalDestinations.set(win, destination);
       win.own(() => modalDestinations.delete(win));
-      if (modal)
+      if (own)
         win.own(() => {
           modals.delete(win);
-          modalHostElement(modal).remove();
+          modalHostElement(own).remove();
         });
       const renderer = new DomWidgetRenderer(
         undefined,

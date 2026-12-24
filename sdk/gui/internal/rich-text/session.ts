@@ -34,6 +34,7 @@ import {
 import {
   createRichDocument,
   createRichDocumentFromTree,
+  joinRichDocumentSteps,
   receiveRichDocument,
   receiveRichTreeDocument,
   markRichDocument,
@@ -59,6 +60,10 @@ export type {
   RichEditingRequest,
 } from "../../../platform/renderer/rich-editing-contract.ts";
 
+/** Letters typed no further apart than this are one undo step, as in the code
+ * editor. */
+const TYPING_GROUP_MS = 500;
+
 /** The rich tree is authoritative. Offset text is a derived protocol projection,
  * never an independently editable flat buffer. This owner is not yet the host
  * input adapter: keyboard structural commands and host composition adapters
@@ -71,8 +76,14 @@ export class RichEditingSession {
     | null = null;
   #protocol: EditingProtocolState;
   readonly #options: RichDocumentOptions;
+  /** When the letter before was typed, while nothing else was done since. */
+  #typedAt: number | null = null;
 
-  constructor(source: string, options: RichDocumentOptions) {
+  constructor(
+    source: string,
+    options: RichDocumentOptions,
+    private readonly now: () => number = () => performance.now(),
+  ) {
     this.#options = options;
     this.#document = createRichDocument(source, options);
     this.#protocol = beginEditingProtocol(createEditingSessionId(createMountedLifetime()), {
@@ -166,8 +177,10 @@ export class RichEditingSession {
     let next = before;
     let typingFont = this.#typingFont;
     let composition = this.#composition;
+    let typedAt: number | null = null;
     switch (command.type) {
       case "read":
+        typedAt = this.#typedAt;
         break;
       case "load-document":
         next = Object.freeze({
@@ -184,8 +197,8 @@ export class RichEditingSession {
         typingFont = Object.freeze({});
         break;
       case "receive-document":
+        // What others changed leaves what is typed next in the format chosen.
         next = receiveRichDocument(before, command.source, this.#options);
-        if (next !== before) typingFont = Object.freeze({});
         break;
       case "receive-tree":
         next = receiveRichTreeDocument(
@@ -194,9 +207,9 @@ export class RichEditingSession {
           this.#options,
           command.adoptEquivalentStructure,
         );
-        if (next !== before) typingFont = Object.freeze({});
         break;
       case "read-selection-fragment": {
+        typedAt = this.#typedAt;
         const selection =
           before.current.treeSelection ??
           richSelectionPoints(before.current.root, before.current.selection, this.#options.offsets);
@@ -554,6 +567,12 @@ export class RichEditingSession {
       default:
         throw new Error("Unsupported rich editing command");
     }
+    if (command.type === "insert-text" && next.undo !== before.undo) {
+      typedAt = this.now();
+      // Whatever came between the two letters has cleared the time.
+      if (this.#typedAt !== null && typedAt - this.#typedAt <= TYPING_GROUP_MS)
+        next = joinRichDocumentSteps(next);
+    }
     if (next !== before || composition !== this.#composition || typingFont !== this.#typingFont) {
       const presentation = composition?.document.current ?? next.current;
       const observed = acceptEditingObservation(this.#protocol, {
@@ -575,6 +594,7 @@ export class RichEditingSession {
       this.#composition = composition;
       this.#protocol = observed.state;
     }
+    this.#typedAt = typedAt;
     return Object.freeze({
       ...this.snapshot(),
       selectionFragment,

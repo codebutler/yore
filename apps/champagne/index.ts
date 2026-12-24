@@ -13,12 +13,20 @@
 
 import { toolkitApp, type ToolkitAppContext } from "../../sdk/system/windows/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
-import { alertDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, messageDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
 import { resolveChampagneRoot, ChampagneRootUnavailableError } from "../../sdk/lib/champagne.ts";
 import { GUEST_APPS, programFor, type GuestApp } from "./apps.ts";
 import { buildHubView, type HubStatus, type HubView } from "./hub-view.ts";
 import { createOverlayStore, type OverlayFiles } from "./overlay-store.ts";
-import { createYoreVolume, type VolumeFiles } from "./yore-volume.ts";
+import {
+  createYoreVolume,
+  errno,
+  errnoOf,
+  isChanged,
+  type VolumeFiles,
+  type YoreVolume,
+} from "./yore-volume.ts";
 import { keepFiles, type KeptFiles } from "../../sdk/system/emulated/keep.ts";
 import * as files from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -53,10 +61,11 @@ const volumeFiles = {
   list: (path, options) => files.list(path, options),
   readBlob: (path) => files.readBlob(path),
   write: (path, record) => files.write(path, record),
-  patchById: (id, partial) => files.patchById(id, partial),
+  patchById: (id, partial, opts) => files.patchById(id, partial, opts),
   mkdir: (path) => files.mkdir(path),
   remove: (path) => files.remove(path),
   move: (from, to, opts) => files.move(from, to, opts),
+  openWrite: (path, opts) => files.openWrite(path, opts),
   pathFor: (id) => files.pathFor(id),
   isWritablePath: (path) => files.isWritablePath(path),
   isUserReadOnly: (path) => files.isUserReadOnly(path),
@@ -78,26 +87,67 @@ async function loadHints(url: string | null): Promise<readonly number[] | null> 
   }
 }
 
+const TRY_AGAIN = "Try Again";
+const DONT_SAVE = "Don’t Save";
+
+/** Saves what the guest wrote before Champagne ends. Nothing tries again after
+ *  that, so the user says what becomes of a file that cannot be saved. */
+async function saveAll(volume: YoreVolume): Promise<void> {
+  for (let unanswered = 0; unanswered < 2; ) {
+    const failed = await volume.flush().then(
+      () => null,
+      (error: unknown) => ({ error }),
+    );
+    const paths = volume.unsaved();
+    const [first] = paths;
+    if (!failed || first === undefined) break;
+    const name = first.slice(first.lastIndexOf("/") + 1);
+    const what =
+      paths.length === 1 ? `“${name}”` : `“${name}” and ${String(paths.length - 1)} more`;
+    const isFull = errnoOf(failed.error) === errno.ENOSPC;
+    const answer = await messageDialog(
+      isFull
+        ? `The disk is too full for ${what}. Make room, then try again.`
+        : `${what} could not be saved. Try again?`,
+      { title: "Not Saved", icon: "warning", buttons: [TRY_AGAIN, DONT_SAVE] },
+    );
+    if (answer === DONT_SAVE) break;
+    // Escape alone loses nothing. (Twice, or a desktop that is going, ends it.)
+    unanswered = answer === null ? unanswered + 1 : 0;
+  }
+  volume.dropUnsaved();
+}
+
 export function create(context: ToolkitAppContext) {
   const status = signal<HubStatus>(READY);
   const running = signal<string | null>(null);
   const store = createOverlayStore(overlayFiles, files.appDataFolder("champagne"));
   // localStorage["yore.champagne.volumeDebug"]="1" logs each call the guest
   // makes on /Volumes/Yore, with its path and time.
-  const volume = createYoreVolume(
-    keepFiles(volumeFiles),
-    files.appDataFolder("champagne"),
-    storage.get("yore.champagne.volumeDebug") === "1"
+  const volume = createYoreVolume(keepFiles(volumeFiles), files.appDataFolder("champagne"), {
+    onUnsaved: (path, error) => {
+      const file = path.slice(path.lastIndexOf("/") + 1);
+      const isFull = errnoOf(error) === errno.ENOSPC;
+      notify(
+        isFull
+          ? `The disk is too full for “${file}”. Make room, and it is saved.`
+          : isChanged(error)
+            ? `Another program changed “${file}”. Save yours with another name.`
+            : `“${file}” could not be saved. Save it in another folder.`,
+        { title: "Not Saved" },
+      );
+    },
+    ...(storage.get("yore.champagne.volumeDebug") === "1"
       ? {
           trace: (op: string, path: string, ms: number) => {
             console.log(`[champagne-volume] ${op} ${path} ${ms.toFixed(1)} ms`);
           },
         }
-      : {},
-  );
+      : {}),
+  });
   // A page closed mid-session still keeps what the guest wrote, and its file ids.
   const stopPageHide = onPageHide(() => {
-    void volume.flush();
+    void volume.flush().catch(() => {});
   });
   let session: Session | null = null;
   // Changes to Yore made outside the guest, for the running session.
@@ -301,8 +351,8 @@ export function create(context: ToolkitAppContext) {
       const ending = session;
       session = null;
       await ending?.quit();
+      await saveAll(volume); // (first: with room made for it, the rest has room too)
       await store.flush();
-      await volume.flush();
       await app.onQuit();
     },
   };

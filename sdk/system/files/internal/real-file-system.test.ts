@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -27,8 +28,9 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
-import { driveLeaving } from "../../../platform/drives.ts";
+import { driveLeaving, driveStays } from "../../../platform/drives.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
@@ -40,6 +42,9 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
+import { bindCallingContext, forProgram } from "../../program/internal/calling.ts";
+import { makeProgram } from "../../program/internal/program.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
 import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
@@ -396,6 +401,39 @@ test("rename, move, copy and remove act on the real files", async () => {
   expect(await fs.statById(id)).toBeNull();
 });
 
+test("what a copy had to leave in a folder goes when the folder is looked at, and nothing else", async () => {
+  const records = createMemoryRealFileRecords();
+  fs = createRealFileSystem({
+    ops: testOps(root, home),
+    appDataRoot: appData,
+    closed: { yore: [] },
+    records,
+  });
+  const share = join(home, "Share");
+  const put = async (name: string, ...files: string[]) => {
+    await mkdir(join(share, name), { recursive: true });
+    for (const file of files) await writeFile(join(share, name, file), "half");
+  };
+  await put(".yore-write-1-1-left", "film");
+  await put(".yore-write-1-2-empty");
+  // Somebody put something of their own into this one.
+  await put(".yore-write-1-3-used", "film", "notes");
+  await put(".yore-write-1-4-other", "film");
+  await put("films", "film");
+  const gone = ["left", "empty", "used"].map((name, i) => `.yore-write-1-${String(i + 1)}-${name}`);
+  for (const name of [...gone, "films", "nothing"]) records.setUnfinished(join(share, name), true);
+  records.setUnfinished(join(home, "Elsewhere", "film"), true);
+  await fs.list(share);
+  while (records.unfinished().length > 1) await Bun.sleep(5);
+  expect(records.unfinished()).toEqual([join(home, "Elsewhere", "film")]);
+  expect((await readdir(share)).sort()).toEqual([
+    ".yore-write-1-3-used",
+    ".yore-write-1-4-other",
+    "films",
+  ]);
+  expect(await readdir(join(share, "films"))).toEqual(["film"]);
+});
+
 test("a move, a rename and a patched name never replace another file unasked", async () => {
   const docs = `${home}/Documents`;
   const id = (await fs.writeText(`${docs}/a.txt`, "a")).id ?? "";
@@ -628,6 +666,30 @@ test("openWrite appends to the file", async () => {
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
 });
 
+test("openWrite writes at an offset, in the file as it is", async () => {
+  const path = `${home}/Documents/disk.img`;
+  await writeFile(path, "0123456789");
+  const id = (await fs.stat(path))?.id;
+  const writer = await fs.openWrite(path, { append: true });
+  await writer.writeAt(2, new Uint8Array([97, 98]));
+  expect(writer.size).toBe(10);
+  await writer.writeAt(11, new Uint8Array([99]));
+  expect(writer.size).toBe(12);
+  await writer.write(new Uint8Array([100]));
+  expect(await writer.writeAt(-1, new Uint8Array(1)).catch((e: unknown) => e)).toBeInstanceOf(
+    RangeError,
+  );
+  await writer.sync();
+  await writer.close();
+  expect(await readFile(path, "utf8")).toBe("01ab456789\0cd");
+  expect((await fs.stat(path))?.id).toBe(id);
+  // One that is not there yet is made.
+  const made = await fs.openWrite(`${home}/Documents/new.img`, { append: true });
+  await made.writeAt(1, new Uint8Array([97]));
+  await made.close();
+  expect(await readFile(`${home}/Documents/new.img`, "utf8")).toBe("\0a");
+});
+
 test("openWrite says when a folder did not take what was written", async () => {
   // A server that is full: closing the file fails, and nobody is told.
   const host = testOps(root, home);
@@ -730,28 +792,41 @@ test("another item that the host's Trash took by the name is given back", async 
   const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
   const trash = `${home}/.Trash`;
   await mkdir(trash, { recursive: true });
-  for (const kind of ["file", "folder"]) {
-    const path = `${home}/Documents/${kind}`;
-    if (kind === "file") await fs.writeText(path, "meant");
-    else await fs.mkdir(path);
-    const release = bindFilePanelHost({
-      embeddable: false,
-      pick: () => Promise.resolve(null),
-      trash: async (item) => {
-        // Another program is quicker.
-        await rename(item, `${item} moved`);
-        await writeFile(item, "another's");
-        await rename(item, `${trash}/${kind}`);
-        return `${trash}/${kind}`;
-      },
-    });
-    try {
-      expect((await failure(() => fs.moveToTrash(path)))?.code).toBe("EBUSY");
-    } finally {
-      release();
-    }
-    expect(await readFile(path, "utf8")).toBe("another's");
-    expect(await readdir(trash)).toEqual([]);
+  // (A script may not open the hidden Trash, and it is not asked about it.)
+  const script = makeProgram({ title: "Script", path: "/work", end() {} });
+  const whoAsks = {
+    desktop: <T>(call: () => T): T => call(),
+    script: <T>(call: () => T): T => forProgram(script, call),
+  };
+  const releaseContext = bindCallingContext(createWorkContext());
+  try {
+    for (const [who, asks] of Object.entries(whoAsks))
+      for (const kind of ["file", "folder"]) {
+        const name = `${kind} of the ${who}`;
+        const path = `${home}/Documents/${name}`;
+        if (kind === "file") await fs.writeText(path, "meant");
+        else await fs.mkdir(path);
+        const release = bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.resolve(null),
+          trash: async (item) => {
+            // Another program is quicker.
+            await rename(item, `${item} moved`);
+            await writeFile(item, "another's");
+            await rename(item, `${trash}/${name}`);
+            return `${trash}/${name}`;
+          },
+        });
+        try {
+          expect((await failure(() => asks(() => fs.moveToTrash(path))))?.code).toBe("EBUSY");
+        } finally {
+          release();
+        }
+        expect(await readFile(path, "utf8")).toBe("another's");
+        expect(await readdir(trash)).toEqual([]);
+      }
+  } finally {
+    releaseContext();
   }
 });
 
@@ -1438,6 +1513,128 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
   },
 );
 
+test("a copy keeps its fields though the folder it is in moves just as it ends", async () => {
+  // In an attribute where there are any, and in the records.
+  for (const attributes of new Set([yoreAttributes, null])) {
+    const real = bunRealFileOperations(scanInodePath(root), { attributes, within: withinFolders });
+    const documents = join(home, "Documents");
+    const [from, into, moved] = [
+      join(documents, "from"),
+      join(documents, "into"),
+      join(documents, "moved"),
+    ];
+    const files = createRealFileSystem({
+      ops: {
+        ...real,
+        homeDirectory: () => home,
+        async copy(source, target) {
+          const copies = await real.copy(source, target);
+          await rename(into, moved);
+          return copies;
+        },
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    await mkdir(join(from, "in it"), { recursive: true });
+    await mkdir(into);
+    const doc = join("in it", "doc.txt");
+    await files.write(join(from, doc), { type: "file", body: "text" });
+    await files.patch(join(from, doc), { icon: { base: "px-note" }, x: 40 });
+    await files.patch(from, { icon: { base: "px-folder" } });
+
+    const copied = await files.copy(from, join(into, "copy"));
+    expect(copied.type).toBe("folder");
+    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: { base: "px-folder" } });
+    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({
+      icon: { base: "px-note" },
+      x: 40,
+    });
+    await rm(from, { recursive: true });
+    await rm(moved, { recursive: true });
+  }
+});
+
+test("the copy of a file that may not be written to keeps its fields, and so do the others", async () => {
+  const names = ["1", "2 locked", "3", "4 locked", "5"];
+  // Taken along with the copy, stored afterwards, and in the records.
+  const later = yoreAttributes && { ...yoreAttributes, list: () => Promise.resolve([]) };
+  for (const attributes of new Set([yoreAttributes, later, null])) {
+    const real = bunRealFileOperations(scanInodePath(root), { attributes, within: withinFolders });
+    const files = createRealFileSystem({
+      ops: { ...real, homeDirectory: () => home },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    const [from, to] = [join(home, "Documents", "from"), join(home, "Documents", "to")];
+    await mkdir(from);
+    for (const name of names) {
+      await files.write(join(from, name), { type: "file", body: name });
+      await files.patch(join(from, name), { icon: { base: "px-note" }, x: 40 });
+      if (name.endsWith("locked")) await chmod(join(from, name), 0o444);
+    }
+    await files.copy(from, to);
+    for (const name of names) {
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" }, x: 40 });
+      const isLocked = name.endsWith("locked");
+      expect(((await stat(join(to, name))).mode & 0o222) === 0).toBe(isLocked);
+    }
+    // One alone.
+    const alone = join(home, "Documents", "alone");
+    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({
+      icon: { base: "px-note" },
+    });
+    for (const path of [from, to, alone]) await rm(path, { recursive: true, force: true });
+  }
+});
+
+(yoreAttributes ? test : test.skip)(
+  "a copy that takes no fields is made all the same, and the others keep theirs",
+  async () => {
+    const attributes = yoreAttributes;
+    if (!attributes) return;
+    const documents = join(home, "Documents");
+    const [from, to] = [join(documents, "from"), join(documents, "to")];
+    const files = createRealFileSystem({
+      ops: {
+        ...bunRealFileOperations(scanInodePath(root), {
+          within: withinFolders,
+          attributes: {
+            ...attributes,
+            async set(path, name, value) {
+              const text = await readFile(path, "utf8").catch(() => "");
+              if (text === "full" && (await attributes.list(path)).length === 0 && isCopying)
+                throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+              await attributes.set(path, name, value);
+            },
+          },
+        }),
+        homeDirectory: () => home,
+      },
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
+    let isCopying = false;
+    await mkdir(from);
+    for (const name of ["a", "full", "z"]) {
+      await files.write(join(from, name), { type: "file", body: name });
+      await files.patch(join(from, name), { icon: { base: "px-note" } });
+    }
+    const warned = spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      isCopying = true;
+      expect(await files.copy(from, to)).toMatchObject({ type: "folder" });
+      expect(warned).toHaveBeenCalledTimes(1);
+    } finally {
+      warned.mockRestore();
+    }
+    expect((await files.stat(join(to, "full")))?.icon).not.toEqual({ base: "px-note" });
+    expect(await readFile(join(to, "full"), "utf8")).toBe("full");
+    for (const name of ["a", "z"])
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" } });
+  },
+);
+
 // ── Receipts ───────────────────────────────────────────────────────────
 
 /** An installed disc as packages/internal/install.ts writes it. */
@@ -1825,6 +2022,57 @@ test("a drive that is ejected is let go of, but for what a window has open", asy
   for (const close of closing) close();
   await driveLeaving(drive);
   expect([...open]).toEqual(["other.txt"]);
+});
+
+test("a file let go of keeps its id while its drive stays, with or without a birth time", async () => {
+  const drive = join(root, "HOLIDAY");
+  mkdirSync(drive);
+  for (const births of [true, false]) {
+    const volume = fakeVolume(births).ops;
+    const open = new Set<string>();
+    const ops: RealFileOperations = {
+      ...volume,
+      pathNeedsHold: true,
+      // Only a held file is found, as on Linux.
+      pathOfInode: async (device, inode) => {
+        const path = await volume.pathOfInode(device, inode);
+        return path !== null && open.has(path) ? path : null;
+      },
+      async hold(path) {
+        const held = (await volume.hold?.(path)) ?? null;
+        if (!held) return null;
+        open.add(path);
+        return {
+          ...held,
+          close() {
+            open.delete(path);
+            held.close();
+          },
+        };
+      },
+    };
+    const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+    const list = join(drive, `list-${String(births)}.txt`);
+    writeFileSync(list, "socks");
+    const id = (await files.stat(list))?.id ?? "";
+    await driveLeaving(drive);
+    expect(open.size).toBe(0);
+    expect(await files.pathFor(id)).toBe(list);
+    // It was not ejected: the file is found again wherever it goes.
+    await driveStays(drive);
+    expect([...open]).toEqual([list]);
+    expect((await files.stat(list))?.id).toBe(id);
+    // A look alone holds it again too.
+    await driveLeaving(drive);
+    expect((await files.stat(list))?.id).toBe(id);
+    expect([...open]).toEqual([list]);
+    // With no birth time one that changed meanwhile is not certain.
+    await driveLeaving(drive);
+    writeFileSync(list, "socks and shoes");
+    expect(await files.pathFor(id)).toBe(births ? list : null);
+    await driveStays(drive);
+    expect([...open]).toEqual(births ? [list] : []);
+  }
 });
 
 test("a file with no birth time gets no id recorded, but keeps its display fields", async () => {
@@ -2624,8 +2872,11 @@ test("what becomes of a link is not told of what it leads to", async () => {
       writeFileSync(at("last"), "");
       report(at("last"));
       await heard.promise;
-      expect(events.filter((event) => event.kind && event.id === id)).toEqual([]);
-      if (kind === "file") expect(events).toContainEqual({ path: target, id });
+      // It hears of its own change alone, and once: where it is, or at the link
+      // while only that is known.
+      const changed = { path: first === "item" ? target : at("renamed"), id };
+      expect(events.filter((event) => event.id === id)).toEqual(kind === "file" ? [changed] : []);
+      if (kind === "file") expect(events.map(({ path }) => path)).toContain(target);
       expect(await files.pathFor(id)).toBe(target);
     }
 });

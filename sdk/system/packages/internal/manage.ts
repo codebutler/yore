@@ -210,7 +210,9 @@ export async function removeTold(
     title: pkg.title,
     kind: pkg.kind ?? "disc",
     bytes: pkg.bytes ?? 0,
-    ...(pkg.kind === "remote-image" ? { note: pkg.removalNote } : {}),
+    ...(pkg.kind === "remote-image"
+      ? { note: pkg.removalNote, destroys: pkg.removalDestroys }
+      : {}),
     use,
   });
   const use = await packageUse(pkg.pkgId);
@@ -231,6 +233,7 @@ export async function removeById(
   id: string,
   told: RemovalTold | null,
 ): Promise<boolean | RemovalQuestion> {
-  const row = (await loadPackageRows()).find((r) => r.pkg.pkgId === id);
+  // (What is installed is known here: no host is asked.)
+  const row = (await loadPackageRows({ offline: true })).find((r) => r.pkg.pkgId === id);
   return !!row && row.state !== "missing" && removeTold(row, told);
 }

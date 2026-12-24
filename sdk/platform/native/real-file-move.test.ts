@@ -24,16 +24,22 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readSync,
+  realpathSync,
   renameSync,
   symlinkSync,
   writeFileSync,
+  writeSync,
   type Stats,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { bindCopyRangeHost } from "../copy-range.ts";
+import { copySteps } from "../copy-steps.ts";
 import {
   isExchanged,
+  mayBeOf,
   nameToUser,
   type RealFileAttributes,
   type RealFileOperations,
@@ -49,6 +55,7 @@ import {
   openAsSeen,
   replaceMeant,
   rewriteInPlace,
+  type RewriteOptions,
   temporaryFor,
   type Exchange,
   type MoveTools,
@@ -241,9 +248,13 @@ describe("move to another volume", () => {
   beforeEach(async () => {
     await mkdir(at("here"));
     await mkdir(at("there"));
-    // The folders `here` and `there` stand for two volumes.
+    // The folders `here` and `there` stand for two volumes. (An item may be
+    // reached through its open folder, whose way does not say where it is.)
     const real = bunRenameNew();
-    const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
+    const volume = (path: string) =>
+      join(realpathSync(dirname(path)), basename(path))
+        .slice(root.length + 1)
+        .split("/")[0];
     between = (from, to) => {
       if (volume(from) !== volume(to)) return "EXDEV";
       return real ? real(from, to) : "ENOSYS";
@@ -440,6 +451,23 @@ describe("copy", () => {
     expect(await text(at("f", "sub", "file"))).toBe("original");
   });
 
+  test("copies a link in its own words where they lead there from the copy too", async () => {
+    const ops = operations(bunRenameNew());
+    await writeFile(at("plan"), "plan");
+    for (const folder of ["one", "two", "two/deep"]) await mkdir(at(folder));
+    const leads = { beside: "../plan", gone: "../nothing", absolute: at("plan") };
+    for (const [name, to] of Object.entries(leads)) {
+      await symlink(to, at("one", name));
+      await ops.copy(at("one", name), at("one", `${name} copy`));
+      expect(await readlink(at("one", `${name} copy`))).toBe(to);
+      // From another folder at the same depth, and from a deeper one.
+      await ops.copy(at("one", name), at("two", name));
+      expect(await readlink(at("two", name))).toBe(to);
+      await ops.copy(at("one", name), at("two", "deep", name));
+      expect(await readlink(at("two", "deep", name))).toBe(resolve(at("one"), to));
+    }
+  });
+
   test("is all of it or nothing, and never over another item", async () => {
     const ops = operations(bunRenameNew());
     await mkdir(at("f"));
@@ -463,6 +491,13 @@ test("what is not whole yet says at its end which file it is", async () => {
   expect(Buffer.byteLength(basename(temporaryFor(`/a/${long}`)))).toBeLessThanOrEqual(143);
   expect(says(`/a/${long}`)).toMatch(/^é+\.txt$/);
   expect(nameToUser("Letter.txt")).toBe("Letter.txt");
+  // Whose it can be: of a long name only the end is there.
+  const mayBe = (path: string, own: string) => mayBeOf(basename(temporaryFor(path)), own);
+  expect(mayBe("/a/Letter.txt", "Letter.txt")).toBe(true);
+  expect(mayBe("/a/Letter.txt", "My Letter.txt")).toBe(false);
+  expect(mayBe(`/a/${long}`, long)).toBe(true);
+  expect(mayBe(`/a/${long}`, `${long}x`)).toBe(false);
+  expect(mayBeOf("Letter.txt", "My Letter.txt")).toBe(false);
   // A copy has its own name in a folder of ours.
   await writeFile(at("a"), "a");
   let under = "";
@@ -584,7 +619,9 @@ describe("whoever else can change the folder", () => {
     await handle.close();
     const cut = spyOn(handles, "truncate").mockRejectedValue(new Error("the disk is gone"));
     try {
-      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+      const saved = rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+        owner: "mine-",
+      });
       expect(await saved.then(() => "saved", String)).toContain("what it held is in");
     } finally {
       cut.mockRestore();
@@ -595,9 +632,54 @@ describe("whoever else can change the folder", () => {
     expect((await stat(at(kept, "a"))).mode & 0o777).toBe(0o640);
     // One that goes well leaves nothing.
     await rm(at(kept), { recursive: true });
-    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
+    await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { owner: "mine-" });
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
+  });
+
+  test("who reads the file gets what it held before a byte is written", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const write = (keepOld: RewriteOptions["keepOld"]) =>
+      rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, { keepOld });
+    const refused = write(() => Promise.reject(new Error("no room")));
+    expect(await refused.then(() => "saved", String)).toContain("no room");
+    expect(await names()).toEqual(["a"]);
+    const heard: string[] = [];
+    await write(async (file, old, copy) => {
+      expect(file.ino).toBe(was.ino);
+      heard.push(await text(at("a")), new TextDecoder().decode(old), await text(copy ?? ""));
+    });
+    expect(heard).toEqual(["old", "old", "old"]);
+    expect(await text(at("a"))).toBe("new");
+    expect(await names()).toEqual(["a"]);
+  });
+
+  test("a save while it is asked what the file holds is not written over", async () => {
+    await writeFile(at("a"), "old");
+    const was = await lstat(at("a"));
+    const heard: string[] = [];
+    const write = (isOld: RewriteOptions["isOld"], keepOld?: RewriteOptions["keepOld"]) =>
+      code(
+        rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, {
+          isMeant: ({ size }) => size === was.size,
+          isOld: async (content) => {
+            heard.push(await content.text());
+            return (await isOld?.(content)) ?? true;
+          },
+          keepOld,
+        }),
+      );
+    // One that shows in the file itself, and one of the same size, before it is asked.
+    const longer = async () => writeFile(at("a"), "longer").then(() => true);
+    expect(await write(longer)).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("longer");
+    await writeFile(at("a"), "old");
+    const isOld = async (content: Blob) => (await content.text()) === "old";
+    expect(await write(isOld, () => writeFile(at("a"), "own"))).toBe("EBUSY");
+    expect(await text(at("a"))).toBe("own");
+    expect(heard).toEqual(["old", "own"]);
+    expect(await names()).toEqual(["a"]);
   });
 
   test("a copy is made in the folder of its own, whatever gets that one's name", async () => {
@@ -635,20 +717,15 @@ describe("whoever else can change the folder", () => {
     const warned = spyOn(console, "warn").mockImplementation(() => {});
     let own = "";
     try {
-      await rewriteInPlace(
-        at("a"),
-        await lstat(at("a")),
-        new TextEncoder().encode("new"),
-        done,
-        "",
-        () => {
+      await rewriteInPlace(at("a"), await lstat(at("a")), new TextEncoder().encode("new"), done, {
+        isMeant: () => {
           own = readdirSync(root).find((each) => each.startsWith(".yore-write-")) ?? "";
           renameSync(at(own), at("aside"));
           mkdirSync(at(own));
           writeFileSync(at(own, "a"), "another's");
           return true;
         },
-      );
+      });
     } finally {
       warned.mockRestore();
     }
@@ -669,6 +746,202 @@ describe("whoever else can change the folder", () => {
     }
     for (const name of ["system", "bytes", "refused"])
       expect(Buffer.compare(await readFile(at(name)), bytes)).toBe(0);
+  });
+});
+
+describe("a copy that is watched", () => {
+  const MiB = 1024 * 1024;
+  // (Nothing copies for a program: each file comes a piece at a time.)
+  const tools: MoveTools = { volumeKind: () => Promise.resolve("program" as const) };
+  /** Stops the copy as soon as `when` says so of its progress. */
+  function stopping(when: (name: string, done: number) => boolean) {
+    const stop = new AbortController();
+    const onProgress = ({ name, done }: { name: string; done: number }) => {
+      if (when(name, done)) stop.abort();
+    };
+    return { signal: stop.signal, onProgress };
+  }
+  const reason = (call: Promise<unknown>) =>
+    call.then(
+      () => "done",
+      (error: unknown) => (error as Error).name,
+    );
+  beforeEach(async () => {
+    await mkdir(at("films", "old"), { recursive: true });
+    await writeFile(at("films", "a"), new Uint8Array(3 * MiB).fill(1));
+    await writeFile(at("films", "old", "b"), new Uint8Array(MiB / 2).fill(2));
+  });
+
+  test.each(["program", "disk"] as const)(
+    "says how far it is, up to all of it (%s)",
+    async (kind) => {
+      const said: { name: string; done: number }[] = [];
+      await copyRealItem(
+        at("films"),
+        at("copy"),
+        { volumeKind: () => Promise.resolve(kind) },
+        { onProgress: (progress) => said.push({ ...progress }) },
+      );
+      expect(said.at(-1)?.done).toBe(3.5 * MiB);
+      expect(said.map(({ done }) => done)).toEqual(
+        said.map(({ done }) => done).sort((a, b) => a - b),
+      );
+      expect(new Set(said.map(({ name }) => name))).toEqual(new Set(["films", "a", "old", "b"]));
+      expect(await names(at("copy"))).toEqual(["a", "old"]);
+      // A long file is said piece by piece.
+      if (kind === "program") expect(said.filter(({ name }) => name === "a").length).toBe(4);
+    },
+  );
+
+  test("stopped in the middle of a file, nothing of it is left", async () => {
+    const watch = stopping((name, done) => name === "a" && done >= MiB);
+    expect(await reason(copyRealItem(at("films", "a"), at("copy"), tools, watch))).toBe(
+      "AbortError",
+    );
+    expect(await names()).toEqual(["films"]);
+    expect((await stat(at("films", "a"))).size).toBe(3 * MiB);
+  });
+
+  test("stopped in a folder, or with all of it copied, nothing of it is left", async () => {
+    for (const when of [
+      (name: string) => name === "b",
+      (_: string, done: number) => done >= 3.5 * MiB,
+    ]) {
+      const copying = copyRealItem(at("films"), at("copy"), tools, stopping(when));
+      expect(await reason(copying)).toBe("AbortError");
+      expect(await names()).toEqual(["films"]);
+      expect(await names(at("films"))).toEqual(["a", "old"]);
+    }
+  });
+
+  test("stopped before it begins, it does not begin", async () => {
+    const signal = AbortSignal.abort();
+    expect(await reason(copyRealItem(at("films"), at("copy"), tools, { signal }))).toBe(
+      "AbortError",
+    );
+    expect(await reason(moveRealItem(at("films"), at("moved"), { signal }, tools))).toBe(
+      "AbortError",
+    );
+    expect(await names()).toEqual(["films"]);
+  });
+
+  test("a move to another disk that is stopped leaves the original, whole", async () => {
+    const other: MoveTools = { ...tools, renameNew: () => "EXDEV" };
+    const move = (when: Parameters<typeof stopping>[0]) =>
+      moveRealItem(at("films"), at("moved"), { acrossVolumes: true, ...stopping(when) }, other);
+    for (const when of [
+      (name: string) => name === "b",
+      (_: string, done: number) => done >= 3.5 * MiB,
+    ]) {
+      expect(await reason(move(when))).toBe("AbortError");
+      expect(await names()).toEqual(["films"]);
+      expect((await stat(at("films", "a"))).size).toBe(3 * MiB);
+      expect((await stat(at("films", "old", "b"))).size).toBe(MiB / 2);
+    }
+  });
+
+  test("says what there is of it, and nothing once it is taken back", async () => {
+    const other: MoveTools = { ...tools, renameNew: () => "EXDEV" };
+    const made: string[] = [];
+    const watch = (end = "b") => ({
+      ...stopping((name) => name === end),
+      onMade: (what: string) => void made.push(what),
+    });
+    await reason(copyRealItem(at("films"), at("copy"), tools, watch()));
+    expect(made.splice(0)).toEqual(["part", "nothing"]);
+    // (Nobody lets go of a rename: it is done, or it is not.)
+    const how = { acrossVolumes: true, ...watch() };
+    await reason(moveRealItem(at("films"), at("moved"), how, other));
+    expect(made.splice(0)).toEqual(["all", "nothing", "part", "nothing"]);
+    await copyRealItem(at("films"), at("copy"), tools, watch("no such file"));
+    expect(made).toEqual(["part", "all"]);
+  });
+});
+
+describe("a long file whose copy is watched", () => {
+  const MiB = 1024 * 1024;
+  const size = 20 * MiB + 5;
+  let pieces: [at: number, length: number][] = [];
+  let release = () => {};
+  /** A system that copies `count` pieces, at most `most` of each, and then none. */
+  function system({ most = Infinity, count: these = Infinity } = {}) {
+    pieces = [];
+    release = bindCopyRangeHost({
+      copy(from, to, at, length) {
+        if (pieces.length >= these) return Promise.resolve(0);
+        const part = new Uint8Array(Math.min(length, most));
+        const count = readSync(from, part, 0, part.length, at);
+        if (count) writeSync(to, part, 0, count, at);
+        pieces.push([at, length]);
+        return Promise.resolve(count);
+      },
+    });
+  }
+  /** Copies it (as nothing copies it whole); `stopAt`: how much is enough. */
+  async function copyIt(source: string | null = at("nowhere"), stopAt = Infinity) {
+    const said: number[] = [];
+    const stop = new AbortController();
+    const steps = copySteps({
+      signal: stop.signal,
+      onProgress({ done }) {
+        said.push(done);
+        if (done >= stopAt) stop.abort();
+      },
+    });
+    const file = await open(at("long"), "r");
+    try {
+      await copyOpenFile(file, at("copy"), source, true, { steps, size, asked: false });
+    } finally {
+      await file.close();
+    }
+    return said;
+  }
+  const isWhole = async () =>
+    Buffer.compare(await readFile(at("copy")), await readFile(at("long"))) === 0;
+  beforeEach(() =>
+    writeFile(
+      at("long"),
+      new Uint8Array(size).map((_, i) => i % 251),
+    ),
+  );
+  afterEach(() => {
+    release();
+  });
+
+  test("the system copies it a piece at a time, and it says how far it is", async () => {
+    system();
+    expect(await copyIt()).toEqual([8 * MiB, 16 * MiB, size]);
+    expect(pieces.map(([at]) => at)).toEqual([0, 8 * MiB, 16 * MiB, size]);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("a piece that comes short goes on where it ended", async () => {
+    system({ most: 5 * MiB });
+    expect((await copyIt()).slice(0, 2)).toEqual([5 * MiB, 10 * MiB]);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("stopped between two pieces, nothing of it is left", async () => {
+    system();
+    const stopped = await copyIt(at("nowhere"), 8 * MiB).catch((error: unknown) => error);
+    expect((stopped as Error).name).toBe("AbortError");
+    expect(pieces).toHaveLength(1);
+    expect(existsSync(at("copy"))).toBe(false);
+    expect((await stat(at("long"))).size).toBe(size);
+  });
+
+  test.each([0, 1])("where the system copies %d pieces, the rest is written", async (count) => {
+    system({ count });
+    expect((await copyIt()).at(-1)).toBe(size);
+    expect(pieces).toHaveLength(count);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("what a program shows as files is read and written", async () => {
+    system();
+    await copyIt(null);
+    expect(pieces).toEqual([]);
+    expect(await isWhole()).toBe(true);
   });
 });
 
@@ -715,6 +988,39 @@ describe("a file takes the place of the one that was looked at", () => {
       expect(await names()).toEqual(["Letter.txt", "came"]);
     });
   }
+
+  test("what it held is asked about before it is deleted, once it is not in the way", async () => {
+    const hears = async (tools: MoveTools, answer: boolean) => {
+      const was = await lstat(at("Letter.txt"));
+      const heard: string[] = [];
+      await writeFile(at("came"), "from elsewhere");
+      const replaced = replaceMeant(
+        at("came"),
+        at("Letter.txt"),
+        isLetter(was),
+        tools,
+        async (old) => {
+          heard.push(await old.text());
+          return answer;
+        },
+      );
+      return { failed: await code(replaced), heard, left: await besides() };
+    };
+    const swaps = { renameNew: bunRenameNew(), exchange: bunExchange() };
+    // It was saved in the moment between, with the size and the time it had: it
+    // has its name again.
+    expect(await hears(swaps, false)).toEqual({ failed: "EBUSY", heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("as it was");
+    expect(await hears(swaps, true)).toMatchObject({ heard: ["as it was"], left: [] });
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    // Where two names cannot be exchanged it stays beside the new one.
+    await writeFile(at("Letter.txt"), "saved");
+    const { heard, left } = await hears({ renameNew: bunRenameNew() }, false);
+    expect(heard).toEqual(["saved"]);
+    expect(await text(at("Letter.txt"))).toBe("from elsewhere");
+    expect(await Promise.all(left.map((name) => text(at(name))))).toEqual(["saved"]);
+    expect((await hears({ renameNew: bunRenameNew() }, true)).left).toEqual(left);
+  });
 
   /** The name that what was set aside has by now. */
   const besides = async () =>

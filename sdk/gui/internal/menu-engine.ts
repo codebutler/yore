@@ -43,10 +43,12 @@ import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
 import { menuFrame } from "./menu-frame.ts";
+import { openedBy } from "./opened-by.ts";
 import { dismissTooltip } from "./tooltips.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
+  Z_BANDS,
   clampMenuMaxWidth,
   fitFloating,
   floatingArea,
@@ -61,6 +63,7 @@ import {
 import { coarsePointer, initializeMobileShell } from "../../platform/mobile.ts";
 import type { UiEnvironment, UiScheduler } from "../../platform/ui-environment.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 
 /** Maximum pointer movement (px) for a touch tap to still activate a menu row;
  *  larger drags are treated as touch scrolling so tall menus scroll cleanly. */
@@ -189,6 +192,8 @@ export interface MenuOpenOpts {
   matchWidth?: boolean;
   items: MenuSource;
   band?: ZBand;
+  /** The widget it was opened from (opened-by.ts). */
+  opener?: WidgetNode;
   onClose?: () => void;
 }
 
@@ -198,8 +203,9 @@ export function openContextMenu(
   y: number,
   items: MenuItem[],
   environment: UiEnvironment,
+  opener?: WidgetNode,
 ): MenuHandle {
-  return openMenu({ x, y, items }, environment);
+  return openMenu({ x, y, items, ...(opener ? { opener } : {}) }, environment);
 }
 
 // ── Pure positioning (bun-testable, no DOM) ──
@@ -428,6 +434,8 @@ export class MenuStack<T = unknown> {
 interface MenuContext {
   readonly stack: MenuStack<MenuSurface>;
   readonly safeZone: SafeZone;
+  /** Closes each menu that shows here and is drawn by somebody else. */
+  readonly foreign: Set<() => void>;
   sequence: number;
 }
 const contexts = new WeakMap<UiEnvironment, MenuContext>();
@@ -450,6 +458,7 @@ function menuContext(environment: UiEnvironment): MenuContext {
     context = {
       stack: new MenuStack<MenuSurface>(),
       safeZone: new SafeZone(environment.services.scheduler),
+      foreign: new Set(),
       sequence: 0,
     };
     contexts.set(environment, context);
@@ -461,6 +470,15 @@ export function closeAllMenus(environment: UiEnvironment): void {
   const context = menuContext(environment);
   context.sequence++;
   context.stack.closeAll();
+  for (const close of Array.from(context.foreign)) close();
+}
+
+/** A menu shown in this environment whose rows are elsewhere (an app in a
+ *  worker has its own): `closeAllMenus` closes it with the others. */
+export function addForeignMenu(environment: UiEnvironment, close: () => void): () => void {
+  const { foreign } = menuContext(environment);
+  foreign.add(close);
+  return () => foreign.delete(close);
 }
 
 /** Whether a menu is open in this environment. */
@@ -601,6 +619,15 @@ function wireMenuKeyboard(
       if (e.key === "ArrowLeft") {
         opts.onLeft?.();
         return true;
+      }
+      if (e.key === " " && !e.meta && !e.ctrl && !e.alt) {
+        // In the middle of a name it is typed; else it picks the row.
+        const jump = typeAhead.findSpace(items, active, (it) => it.label);
+        if (jump >= 0) {
+          active = jump;
+          highlight();
+          return true;
+        }
       }
       if (e.key === "Enter" || e.key === " ") {
         const item = items[active];
@@ -746,6 +773,7 @@ interface MountOpts {
   depth: number;
   cursor: Point | null;
   root?: RootAnchor;
+  opener?: WidgetNode;
   onClose?: () => void;
 }
 
@@ -755,7 +783,9 @@ function mountLevel(opts: MountOpts): void {
   stack.closeFrom(opts.depth);
 
   const surface = new MenuSurface();
-  surface.band(opts.band ?? "menu");
+  const band = opts.band ?? "menu";
+  surface.band(band);
+  if (opts.opener) openedBy(surface, opts.opener, Z_BANDS[band]);
   surface.transformOrigin("left", "top").visibility("hidden");
 
   const initialVp = opts.environment.services.geometry.read();
@@ -1266,6 +1296,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
         parentCtrl: ctrl,
         item: it,
       },
+      opener: ctrl.surface,
       depth: ctrl.depth + 1,
       cursor,
     });
@@ -1488,6 +1519,7 @@ export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHa
       depth: 0,
       cursor: null,
       root,
+      ...(opts.opener ? { opener: opts.opener } : {}),
       onClose: opts.onClose,
     });
   });

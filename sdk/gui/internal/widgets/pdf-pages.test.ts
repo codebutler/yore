@@ -133,6 +133,55 @@ test("a document reports itself before the page in view, and a find given early 
   expect(pdf.pageCount()).toBe(0);
 });
 
+test("another version keeps the place, and one that cannot be read changes nothing", async () => {
+  const first = fakeDocument(["a needle", "needle", "c"]);
+  const opened = engine(first);
+  const events: string[] = [];
+  const errors: PdfLoadError[] = [];
+  const pdf = hostedPdf()
+    .onLoad((doc) => events.push(`load ${String(doc.pages)}`))
+    .onLoadError((error) => errors.push(error))
+    .onPageChange((page) => events.push(`page ${String(page)}`))
+    .onFindResults((found) => events.push(`match ${String(found.current)}`));
+  expect(await pdf.reopen(new Uint8Array([1]))).toBe(true); // as `open`: there was none
+  await settle();
+  pdf.zoom(2).find("needle");
+  await settle();
+  pdf.showMatch(1);
+  pdf.page(2);
+  events.length = 0;
+
+  expect(await pdf.reopen(new Uint8Array())).toBe(false);
+  expect([first.closed, pdf.pageCount(), pdf.getPage()]).toEqual([false, 3, 2]);
+  expect([errors, events]).toEqual([[], []]);
+
+  const second = fakeDocument(["a needle", "needle", "c", "d"]);
+  const again = engine(second);
+  expect(await pdf.reopen(new Uint8Array([2]))).toBe(true);
+  await settle();
+  expect(events).toEqual(["load 4", "page 2", "match 1"]);
+  expect([first.closed, pdf.getZoom(), pdf.getPage()]).toEqual([true, 2, 2]);
+
+  engine(fakeDocument(["a"]));
+  expect(await pdf.reopen(new Uint8Array([3]))).toBe(true);
+  expect([second.closed, pdf.pageCount(), pdf.getPage()]).toEqual([true, 1, 0]);
+  expect([opened.length, again.length]).toEqual([2, 1]);
+});
+
+test("another version of a document takes the password the first one did", async () => {
+  engine(fakeDocument(["x"]), true);
+  let asked = 0;
+  const pdf = hostedPdf().onPasswordRequest(() => asked++);
+  pdf.open(new Uint8Array([1]));
+  await settle();
+  expect(await pdf.reopen(new Uint8Array([1]))).toBe(false); // it is being typed
+  pdf.password("secret");
+  await settle();
+  await settle();
+  expect(await pdf.reopen(new Uint8Array([2]))).toBe(true);
+  expect(asked).toBe(1);
+});
+
 test("a password is asked for, retried, and a refusal is a load error", async () => {
   const document = fakeDocument(["x"]);
   engine(document, true);

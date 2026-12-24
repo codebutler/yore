@@ -3,6 +3,7 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { CopyProgress } from "./CopyProgress.ts";
 import { FileChange } from "./FileChange.ts";
 import { FileEntry } from "./FileEntry.ts";
 import { FileIcon } from "./FileIcon.ts";
@@ -130,6 +131,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -145,7 +147,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -229,6 +238,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -245,7 +255,14 @@ export const Files = defineService("Files", {
               bookkeeping: t.optional(t.bool),
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "PatchOptions",
@@ -276,11 +293,16 @@ export const Files = defineService("Files", {
       },
     ),
     copy: method(
-      { srcPath: t.string, dstPath: t.string },
+      {
+        srcPath: t.string,
+        dstPath: t.string,
+        opts: t.optional(t.record({ id: t.optional(t.string) }, "CopyOptions")),
+        onProgress: t.optional(t.fn({ progress: t.value(CopyProgress) })),
+      },
       t.value(FileEntry),
       "Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.",
       {
-        docs: 'Directory copies preserve nested records and empty folders; they require a new\ndestination and a backend supporting no-overwrite directory rename.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.copy(docs + "/hello.txt", docs + "/hello copy.txt")\nSystem.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS\n```',
+        docs: 'Directory copies preserve nested records and empty folders; they require a new\ndestination and a backend supporting no-overwrite directory rename. A copy that\nfails or is stopped leaves nothing. onProgress hears of each file, and of a\nlong one several times where it is copied in pieces. A script\'s copy that is\nstill running when the script ends is stopped.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.copy(docs + "/hello.txt", docs + "/hello copy.txt")\nSystem.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS\n```',
       },
     ),
     move: method(
@@ -293,11 +315,12 @@ export const Files = defineService("Files", {
             "MoveOptions",
           ),
         ),
+        onProgress: t.optional(t.fn({ progress: t.value(CopyProgress) })),
       },
       t.value(FileEntry),
       "Moves the item at srcPath to dstPath within one volume; returns it.",
       {
-        docs: 'Same as rename. It keeps its id and its version history. An item that is\nalready at dstPath is never replaced unless `overwrite` says so, and a\nfolder only while it is empty (`ENOTEMPTY`).\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.writeText(docs + "/first.txt", "first")\nFiles.writeText(docs + "/second.txt", "second")\nSystem.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true\nFiles.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})\nSystem.print(Files.readText(docs + "/second.txt")) //> first\n```',
+        docs: 'Same as rename. It keeps its id and its version history. An item that is\nalready at dstPath is never replaced unless `overwrite` says so, and a\nfolder only while it is empty (`ENOTEMPTY`). onProgress hears of a move that\ncopies the item to another drive, as `copy`\'s does.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.writeText(docs + "/first.txt", "first")\nFiles.writeText(docs + "/second.txt", "second")\nSystem.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true\nFiles.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})\nSystem.print(Files.readText(docs + "/second.txt")) //> first\n```',
       },
     ),
     readBlob: method(
@@ -341,7 +364,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -363,7 +393,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -429,6 +466,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -444,7 +482,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -476,6 +521,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -491,7 +537,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -555,7 +608,14 @@ export const Files = defineService("Files", {
               anyway: t.optional(t.bool),
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "RestoreOptions",
@@ -721,6 +781,7 @@ export const Files = defineService("Files", {
               file: t.optional(t.string),
               mime: t.optional(t.string),
               size: t.optional(t.num),
+              generation: t.optional(t.num),
               kind: t.optional(t.string),
               origName: t.optional(t.string),
               originalPath: t.optional(t.string),

@@ -34,6 +34,9 @@ function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): (.
 
 export interface ViewerEngine {
   loadPath(path: string): Promise<void>;
+  /** Shows the file as another program left it. Rejects while it cannot be
+   *  read, and goes on showing what it did. */
+  reload(path: string): Promise<void>;
   openFind(): void;
   zoomIn(): void;
   zoomOut(): void;
@@ -59,6 +62,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   let zoom = 1;
   let fit: PdfFit | null = "width";
   let loadSeq = 0;
+  let isReloading = false;
   const outlinePages = new Map<string, number | null>();
   let search: { query: string; matches: readonly PdfFindMatch[]; current: number } = {
     query: "",
@@ -108,6 +112,19 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
       const msg = (err as { message?: string } | null)?.message;
       showError(msg ? `Couldn't open this PDF — ${msg}` : "Couldn't open this PDF.");
       view.loadingVisible.set(false);
+    }
+  }
+
+  async function reload(next: string): Promise<void> {
+    const seq = loadSeq;
+    const bytes = new Uint8Array(await (await readBlob(next)).arrayBuffer());
+    if (seq !== loadSeq) return;
+    path = next;
+    isReloading = true;
+    try {
+      if (!(await pages.reopen(bytes))) throw new Error(`${next} is no whole PDF yet`);
+    } finally {
+      isReloading = false;
     }
   }
 
@@ -202,7 +219,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
           : { id: nid, label: entry.title };
       });
     const nodes = toNodes(outline);
-    view.outlineExpanded.set(new Set(nodes.map((n) => n.id)));
+    if (!isReloading) view.outlineExpanded.set(new Set(nodes.map((n) => n.id)));
     view.outlineNodes.set(nodes);
   }
 
@@ -272,6 +289,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
 
   return {
     loadPath,
+    reload,
     openFind,
     zoomIn,
     zoomOut,

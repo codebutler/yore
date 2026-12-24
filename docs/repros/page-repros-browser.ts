@@ -64,7 +64,6 @@ out.checkpoint = await run("page-checkpoint.mjs", "probePageCheckpoint()");
 out.exportCheckpoint = await run("page-checkpoint.mjs", "probePageExportCheckpoint()");
 out.loadReceipt = await run("page-checkpoint.mjs", "probePageLoadReceipt()");
 out.shareSeed = await run("page-share-checkpoint.mjs", "probePageShareSeedCancellation()");
-out.sharePublication = await run("page-share-checkpoint.mjs", "probePageSharePublication()");
 out.shareReceive = await run("page-share-checkpoint.mjs", "probeRichReceiveDocument()");
 
 // Navigation: Shift+Down from offset 2 selects to the same place a line down.

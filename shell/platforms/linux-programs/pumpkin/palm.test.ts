@@ -27,7 +27,7 @@ test("the script holds numbers, whatever the settings hold", () => {
   expect(startScript(DESKTOP, { screen: "constructor", scale: "9 os.exit()" })).toMatch(
     /width = 800,[^]*xfactor = 1,/,
   );
-  expect(startScript(HANDHELD, { scale: "2" })).toMatch(/mode = 2,\n {2}dia = true[^]*xfactor = 2/);
+  expect(startScript(HANDHELD, { scale: "2" })).toMatch(/mode = 1,\n {2}dia = true[^]*xfactor = 2/);
 });
 
 test("PumpkinOS takes the name a program is installed under", () => {

@@ -12,18 +12,28 @@ import { folderKind, isSharedPlace } from "../../../../sdk/system/files/internal
 import { toolkitApp } from "../../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { startApart } from "../shelf/apart.ts";
-import { copyFolder, isFolder, unpack } from "../shelf/folders.ts";
+import { copyFolder } from "../shelf/copy.ts";
+import { isFolder, unpack } from "../shelf/folders.ts";
 import { holdFolder } from "../shelf/held.ts";
 import { openShelf, type ShelfItem } from "../shelf/shelf.ts";
 import { buildShelfView, type ShelfView } from "../shelf/view.ts";
 import { configuration, DEFAULTS, DISK, PROGRAM_SETTINGS, SETTINGS } from "./configuration.ts";
-import { diskOf, dosPath, isDosProgram, programsIn, type FoundProgram } from "./games.ts";
+import {
+  diskOf,
+  dosPath,
+  isAsItWas,
+  isDosProgram,
+  programsIn,
+  type FoundProgram,
+} from "./games.ts";
 
 const APP = "dosbox";
 const PROMPT = "prompt";
 const PROGRAM = "program";
 /** Where it was copied from. */
 const FROM = "from";
+/** What was in it there (`FoundProgram.was`). */
+const WAS = "was";
 
 export function create(context: AppFactoryContext) {
   /** Where the games that came in an archive are. */
@@ -58,6 +68,7 @@ export function create(context: AppFactoryContext) {
       });
       // No other game may write where the prompt's disk is, and by now one may
       // have written where this one's is.
+      const data = await realpath(appDataFolder(APP));
       const place = item.id === PROMPT ? await realpath(item.place) : item.place;
       return startApart({
         app: APP,
@@ -65,7 +76,7 @@ export function create(context: AppFactoryContext) {
         names,
         sandbox: {
           folder: DISK,
-          folders: [{ from: holdFolder(place), to: DISK, writable: true }],
+          folders: [{ from: holdFolder(place, data), to: DISK, writable: true }],
           texts: { [settings]: text },
           environment: {},
           controllers: true,
@@ -81,7 +92,7 @@ export function create(context: AppFactoryContext) {
     programs.set(new Map([...programs.get(), [item.id, found]]));
   };
 
-  const add = (name: string, { folder, program, from }: FoundProgram): string => {
+  const add = (name: string, { folder, program, from, was }: FoundProgram): string => {
     // The same program again is the game that is there.
     const same = shelf.items
       .get()
@@ -91,13 +102,22 @@ export function create(context: AppFactoryContext) {
       name,
       place: folder,
       menu: true,
-      values: { [PROGRAM]: program, ...(from === undefined ? {} : { [FROM]: from }) },
+      values: {
+        [PROGRAM]: program,
+        ...(from === undefined ? {} : { [FROM]: from }),
+        ...(was === undefined ? {} : { [WAS]: was }),
+      },
     });
   };
 
-  /** The game that was copied from there: it has what was saved in it, and stays
-   *  as it is when that is another by now. Removed, it is copied anew. */
-  const copyOf = (from: string) => shelf.items.get().find((item) => item.values[FROM] === from)?.id;
+  /** The game that was copied from there: it has what was saved in it. A folder’s
+   *  stays as it is when that is another by now; a program alone that is another
+   *  is another game. Removed, it is copied anew. */
+  const copyOf = async (from: string): Promise<string | undefined> => {
+    for (const item of shelf.items.get())
+      if (item.values[FROM] === from && (await isAsItWas(from, item.values[WAS]))) return item.id;
+    return undefined;
+  };
 
   /** Adds the game in `folder`; throws when there is none. */
   const addFolder = async (given: string): Promise<string> => {
@@ -105,7 +125,7 @@ export function create(context: AppFactoryContext) {
     // A game writes to its disk, and there is one game to a disk.
     if (folderKind(folder) === "wide")
       throw new Error(`${folder} holds other things too. Choose one game’s folder.`);
-    const known = copyOf(folder);
+    const known = await copyOf(folder);
     if (known) return known;
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program found in ${folder}.`);
@@ -129,7 +149,7 @@ export function create(context: AppFactoryContext) {
       .get()
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
-    const copied = copyOf(file);
+    const copied = await copyOf(file);
     if (copied !== undefined) return copied;
     const found = await diskOf(file, games(), (folder) =>
       confirmPermission(`It can change the files in “${basename(folder)}”.`, {

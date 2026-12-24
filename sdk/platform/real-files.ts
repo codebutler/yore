@@ -8,6 +8,7 @@
  * YoreOS binds none: it keeps its own VFS. Asked for with nothing bound,
  * `realFileOperations()` throws "Real file operations are not bound".
  */
+import type { CopyWatch } from "./copy-steps.ts";
 
 /** What a real file or folder is. */
 export interface RealStat {
@@ -88,7 +89,7 @@ export interface RealFileAttributes {
 }
 
 /** How `RealFileOperations.move` moves. */
-export interface RealMoveOptions {
+export interface RealMoveOptions extends CopyWatch {
   /** Replace the item that has the new name. */
   readonly overwrite?: boolean;
   /** Where the new name is on another volume, copy the item there, and then
@@ -97,6 +98,16 @@ export interface RealMoveOptions {
   /** Asked there of the item that was copied, before anything is removed: when
    *  it is not the one meant, nothing has moved (`EBUSY`). */
   readonly isMeant?: (item: RealStat) => boolean;
+}
+
+/** Whether a file that holds `content` holds what is known of it. */
+export type IsContent = (content: Blob) => Promise<boolean>;
+
+/** New content that is a file already, on the same volume: it is cloned where the
+ *  volume can do that, and copied where not. */
+export interface RealFileSource {
+  readonly path: string;
+  readonly size: number;
 }
 
 /** What a write made, told of the file itself and not of what has its name by
@@ -190,17 +201,26 @@ export interface RealFileOperations {
    *  `holds`: whether to hold the file it made. `isMeant` is asked of what has
    *  the name (null: nothing) when the bytes are on the disk and take its place:
    *  an item that is not the one meant stays, and nothing is written
-   *  (`EBUSY`). A link is never the one. */
+   *  (`EBUSY`). A link is never the one. `isOld` is asked of what the item holds,
+   *  read once more, before that is deleted: a size and a time do not always
+   *  tell of a save (a server's are known late, FAT's times are to two seconds). */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     holds?: (stat: RealStat) => boolean,
     isMeant?: (item: RealStat | null) => boolean,
+    isOld?: IsContent,
   ): Promise<RealWritten>;
   /** Appends to the file, creating it when missing; resolves with what it is. */
   append(path: string, bytes: Uint8Array): Promise<RealStat>;
   /** Cuts the file to its first `length` bytes, in place; the same. */
   truncate?(path: string, length: number): Promise<RealStat>;
+  /** Writes over what the file has from `offset` on, in place, and past its end
+   *  makes it longer; what lies between is zeros. The same. */
+  writeAt?(path: string, offset: number, bytes: Uint8Array): Promise<RealStat>;
+  /** Resolves when what was written to the file in place is on the disk itself:
+   *  a computer that stops then has it. */
+  sync?(path: string): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
@@ -209,7 +229,7 @@ export interface RealFileOperations {
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<RealCopies>;
+  copy(from: string, to: string, watch?: CopyWatch): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;
@@ -255,6 +275,9 @@ export interface RealFileOperations {
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
 /** … and goes on for one that exchanges names with what it replaces. */
 export const EXCHANGED = "exchanged-";
+/** The longest name every volume takes, in bytes (an encrypted home's). A
+ *  temporary one that would be longer has only the end of the file's own. */
+export const LONGEST_NAME = 143;
 
 /** Whether a file called `name` was exchanged for another, or was about to be. */
 export const isExchanged = (name: string): boolean =>
@@ -266,6 +289,16 @@ export function nameToUser(name: string): string {
   if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
   const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
   return /^(?:exchanged-)?\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+}
+
+/** Whether a file called `own` can be the one that has the temporary `name` for
+ *  now, by its name: of a long one only the end is in there. */
+export function mayBeOf(name: string, own: string): boolean {
+  const its = nameToUser(name);
+  if (its === own) return true;
+  // (What did not fit was a whole letter, of at most four bytes.)
+  const isFull = new TextEncoder().encode(name).length > LONGEST_NAME - 4;
+  return isFull && its !== name && own.endsWith(its);
 }
 
 let current: RealFileOperations | null = null;

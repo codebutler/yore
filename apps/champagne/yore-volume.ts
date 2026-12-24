@@ -30,7 +30,9 @@
 //   a lazy Blob (slices of the old content around the new bytes, nothing
 //   copied but the new bytes), and the record is patched once, when the
 //   guest next does anything else with the file, or 300 ms after its last
-//   write. A stat or read in between is answered from those bytes.
+//   write. A stat or read in between is answered from those bytes. A file on
+//   a computer's disk that is too large to be held in memory is written where
+//   it is instead, each write at once.
 // * **Extended attributes** are the record's Mac fields and forks, as
 //   sdk/system/files/mac.ts lays them out (shared with Executor). A folder's
 //   FinderInfo is a FolderInfo (a window rectangle, not type and creator), so
@@ -48,7 +50,7 @@
 // The file operations are injected (index.ts passes sdk/system/files.ts), so
 // the adapter runs headless under bun test (yore-volume.test.ts).
 
-import { joinableBlob } from "../../sdk/std/joinable-blob.ts";
+import { isJoinable, resizeInPlace } from "../../sdk/std/joinable-blob.ts";
 import {
   FINDER_INFO_XATTR,
   finderInfoFields,
@@ -120,6 +122,22 @@ export interface VolumeEntry extends VolumeStat {
 /** A YoreFS entry, as far as the volume reads it. */
 type Entry = { [key: string]: unknown };
 
+/** A file open to be changed where it is (Files.openWrite). */
+export interface VolumeWriter {
+  readonly size: number;
+  writeAt(offset: number, data: Uint8Array<ArrayBuffer>): Promise<void>;
+  truncate(size: number): Promise<void>;
+  /** Waits until what was written is on the disk itself. */
+  sync(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** A file as the guest began to write it. */
+interface VolumeBase {
+  readonly modifiedAt?: number | undefined;
+  readonly size?: number | undefined;
+}
+
 /** The YoreFS operations the volume uses (sdk/system/files.ts). */
 export interface VolumeFiles {
   stat(path: string): Promise<Entry | null>;
@@ -127,10 +145,14 @@ export interface VolumeFiles {
   readBlob(path: string): Promise<Blob>;
   readText(path: string): Promise<string>;
   write(path: string, record: object): Promise<Entry>;
-  patchById(id: string, partial: object): Promise<Entry>;
+  /** With `base`, new content is refused (ECHANGED) once another program has
+   *  changed the file since. */
+  patchById(id: string, partial: object, opts?: { readonly base?: VolumeBase }): Promise<Entry>;
   mkdir(path: string): Promise<Entry>;
   remove(path: string): Promise<unknown>;
   move(from: string, to: string, opts?: { readonly overwrite: boolean }): Promise<unknown>;
+  /** Opens a file to change it where it is. */
+  openWrite(path: string, opts: { readonly append: true }): Promise<VolumeWriter>;
   pathFor(id: string): Promise<string | null>;
   isWritablePath(path: string): boolean;
   isUserReadOnly(path: string): boolean;
@@ -138,11 +160,17 @@ export interface VolumeFiles {
 
 const TIMES_WINDOW_MS = 2000;
 const FLUSH_DELAY_MS = 300;
+const RETRY_MS = 10_000;
+/** A file that grows past this is saved then: from there on a computer's disk is
+ *  written in place, and what is in memory stays small. */
+const IN_MEMORY_BYTES = 64 * 1024 * 1024;
 const OWN_CHANGE_MS = 3000;
 const NS_PER_MS = 1_000_000n;
 // A new file with one of these names starts as text, as Yore's editors make
 // them, so a Yore editor's save of it (`body`) replaces its bytes.
 const TEXT_NAME = /\.(txt|text|md|markdown|rtf|html?|xml|csv|tsv|json|log|ya?ml|ini|conf)$/i;
+// A larger file that gets such a name stays bytes: text is held in memory whole.
+const TEXT_MAX = 4 * 1024 * 1024;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -183,10 +211,12 @@ function fault(code: number, what: string, path: string): VolumeFault {
   return new VolumeFault(code, `${what}: ${path}`);
 }
 
-/** Bytes as text if they are valid UTF-8, else null. */
-function utf8(bytes: Uint8Array): string | null {
+/** Bytes as the text a record can keep for them (`body`), else null: they are
+ *  not UTF-8, or YoreFS would read the text as a data URL. */
+function bodyOf(bytes: Uint8Array): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return text.startsWith("data:") ? null : text;
   } catch {
     return null;
   }
@@ -205,19 +235,20 @@ function textBacked(e: Entry): boolean {
 
 /** The patch that gives `rec` these bytes, kept the way it already keeps them. */
 async function contentPatch(rec: Entry, content: Blob): Promise<Record<string, unknown>> {
-  if (textBacked(rec)) {
-    const text = utf8(new Uint8Array(await content.arrayBuffer()));
+  if (textBacked(rec) && isJoinable(content)) {
+    const text = bodyOf(new Uint8Array(await content.arrayBuffer()));
     if (text !== null) return { body: text };
   }
   const mime = str(rec.mime) ?? "application/octet-stream";
-  return { blob: new Blob([content], { type: mime }), blobs: null, size: content.size };
+  // (A slice also of a file on the disk, which could not be a part of a new Blob.)
+  return { blob: content.slice(0, content.size, mime), blobs: null, size: content.size };
 }
 
 /** `content` with `data` at `offset` (zeros fill a gap); only `data` is copied. */
-function splice(content: Blob, offset: number, data: Uint8Array): Blob {
+function splice(content: Blob, offset: number, data: Uint8Array<ArrayBuffer>): Blob {
   const parts: BlobPart[] = [content.slice(0, offset)];
   if (offset > content.size) parts.push(new Uint8Array(offset - content.size));
-  parts.push(data.slice());
+  parts.push(data);
   if (offset + data.length < content.size) parts.push(content.slice(offset + data.length));
   return new Blob(parts);
 }
@@ -226,6 +257,18 @@ function splice(content: Blob, offset: number, data: Uint8Array): Blob {
 function resize(content: Blob, size: number): Blob {
   if (size <= content.size) return content.slice(0, size);
   return new Blob([content, new Uint8Array(size - content.size)]);
+}
+
+/** Whether a file was not saved because another program has changed it. */
+export function isChanged(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ECHANGED";
+}
+
+async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
+  if (a.size !== b.size) return false;
+  const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+  const other = new Uint8Array(y);
+  return new Uint8Array(x).every((byte, i) => byte === other[i]);
 }
 
 /** A file the guest is writing: its bytes so far, not yet in YoreFS. */
@@ -237,6 +280,17 @@ interface Pending {
   mtimeNs: bigint;
   timer: ReturnType<typeof setTimeout> | null;
   flushing: Promise<void> | null;
+  /** The last try to save it went wrong; another follows. */
+  isUnsaved: boolean;
+}
+
+/** A file the guest is writing that is too large to be put together anew: each
+ *  write goes to where it is, and the guest hears at once when it fails. */
+interface InPlace {
+  readonly path: string;
+  readonly id: string;
+  readonly writer: VolumeWriter;
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 /** How the volume is set up. */
@@ -249,6 +303,12 @@ export interface YoreVolumeOptions {
   trace?: (op: string, path: string, ms: number) => void;
   /** Delay before saving the id map after a change (500 ms). */
   saveDelayMs?: number;
+  /** Told that what the guest wrote to a file could not be saved: once, and once
+   *  more when it is because another program has changed the file (`isChanged`).
+   *  It is kept and tried again. */
+  onUnsaved?: (path: string, error: unknown) => void;
+  /** Delay before the next try (10 s). */
+  retryMs?: number;
 }
 
 /** The volume over `files`; its id map is kept in `folder`/volume-ids.json. */
@@ -273,6 +333,9 @@ export function createYoreVolume(
   );
   const pending = new Map<string, Pending>();
   const own = new Map<string, number>(); // path → when the volume last changed it
+  const inPlace = new Map<string, InPlace>();
+  const unsynced = new Set<string>(); // ids of files written in place, not yet on the disk itself
+  const toldUnsaved = new Map<string, { isChanged: boolean }>(); // by their ids
   let pruned = false;
 
   function touched(...paths: string[]): void {
@@ -415,43 +478,133 @@ export function createYoreVolume(
 
   // ── writes in progress ──
 
-  async function startWriting(raw: string): Promise<Pending> {
+  /** The file's bytes, for the guest to change; or the open file, where it is. */
+  async function startWriting(raw: string): Promise<Pending | InPlace> {
+    const open = inPlace.get(trim(raw));
+    if (open) return open;
     const known = pending.get(trim(raw));
     if (known) {
-      if (known.flushing) await known.flushing;
+      // What was written before is not on the disk: the guest hears it now.
+      if (known.flushing || known.isUnsaved) await flushOne(known);
       const still = pending.get(known.path);
       if (still) return still;
     }
     const { path, e } = await entryAt(raw);
     if (isDir(e)) throw fault(errno.EISDIR, "a folder", path);
     writable(path);
+    const content = await files.readBlob(path);
+    if (!isJoinable(content)) return openInPlace(path, e);
     const p: Pending = {
       path,
       id: idOf(e, path),
       entry: e,
-      // It is put together again with what the guest writes.
-      content: await joinableBlob(await files.readBlob(path)),
+      content,
       mtimeNs: BigInt(now()) * NS_PER_MS,
       timer: null,
       flushing: null,
+      isUnsaved: false,
     };
     pending.set(path, p);
     return p;
   }
 
+  async function openInPlace(path: string, e: Entry): Promise<InPlace> {
+    // What the guest once said of its times is over: the disk's are its own.
+    if (guestTimes(e)) await files.patchById(idOf(e, path), { macTimes: null });
+    const open = inPlace.get(path) ?? {
+      path,
+      id: idOf(e, path),
+      writer: await files.openWrite(path, { append: true }),
+      timer: null,
+    };
+    inPlace.set(path, open);
+    return open;
+  }
+
+  async function closeInPlace(open: InPlace): Promise<void> {
+    if (open.timer) clearTimeout(open.timer);
+    inPlace.delete(open.path);
+    await open.writer.close();
+  }
+
+  async function closeThose(...prefixes: string[]): Promise<void> {
+    for (const open of [...inPlace.values()])
+      if (prefixes.some((prefix) => within(open.path, trim(prefix)))) await closeInPlace(open);
+  }
+
+  /** Changes a file: `to` its bytes in memory, or `there` where it is. */
+  async function change(
+    raw: string,
+    to: (content: Blob) => Blob,
+    there: (writer: VolumeWriter) => Promise<void>,
+  ): Promise<void> {
+    const file = await startWriting(raw);
+    if ("writer" in file) {
+      if (file.timer) clearTimeout(file.timer);
+      touched(file.path); // the change is told of while it is made
+      unsynced.add(file.id);
+      try {
+        await there(file.writer);
+      } catch (error) {
+        await closeInPlace(file).catch(() => {}); // the next write opens it anew
+        throw error;
+      } finally {
+        touched(file.path);
+      }
+      file.timer = setTimeout(() => {
+        void closeInPlace(file).catch((error: unknown) => {
+          console.warn(`[champagne] could not close ${file.path}:`, error);
+        });
+      }, FLUSH_DELAY_MS);
+      return;
+    }
+    const before = file.content.size;
+    file.content = to(file.content);
+    wrote(file);
+    if (before < IN_MEMORY_BYTES && file.content.size >= IN_MEMORY_BYTES) await flushOne(file);
+  }
+
   function wrote(p: Pending): void {
     p.mtimeNs = BigInt(now()) * NS_PER_MS;
     touched(p.path);
+    flushIn(p, FLUSH_DELAY_MS);
+  }
+
+  function flushIn(p: Pending, ms: number): void {
     if (p.timer) clearTimeout(p.timer);
     p.timer = setTimeout(() => {
       p.timer = null;
-      void flushOne(p).catch((error: unknown) => {
-        console.warn(`[champagne] could not save ${p.path}:`, error);
-      });
-    }, FLUSH_DELAY_MS);
+      // (It told of what went wrong.)
+      void flushOne(p).catch(() => {});
+    }, ms);
   }
 
-  // Puts a file's written bytes into YoreFS: one patch for the whole burst.
+  async function save(p: Pending): Promise<void> {
+    const mtime = String(p.mtimeNs);
+    const patch = {
+      ...(await contentPatch(p.entry, p.content)),
+      macTimes: { atime: mtime, mtime, setAt: now() },
+    };
+    if (!p.isUnsaved) {
+      await files.patchById(p.id, patch);
+      return;
+    }
+    // A late try never goes over what another program has saved meanwhile.
+    const base = {
+      modifiedAt: num(p.entry.modifiedAt) ?? undefined,
+      size: num(p.entry.size) ?? undefined,
+    };
+    try {
+      await files.patchById(p.id, patch, { base });
+    } catch (error) {
+      // (Its bytes may be there from the first try, which failed after them.)
+      if (!isChanged(error) || !(await sameBytes(await files.readBlob(p.path), p.content)))
+        throw error;
+    }
+  }
+
+  // Puts a file's written bytes into YoreFS: one patch for the whole burst. When
+  // that fails they stay here and are tried again, unless the file is gone.
   function flushOne(p: Pending): Promise<void> {
     if (p.timer) {
       clearTimeout(p.timer);
@@ -459,25 +612,51 @@ export function createYoreVolume(
     }
     p.flushing ??= (async () => {
       try {
-        const mtime = String(p.mtimeNs);
-        await files.patchById(p.id, {
-          ...(await contentPatch(p.entry, p.content)),
-          macTimes: { atime: mtime, mtime, setAt: now() },
-        });
+        await save(p);
         touched(p.path);
-      } finally {
         pending.delete(p.path);
+        toldUnsaved.delete(p.id);
+      } catch (error) {
+        console.warn(`[champagne] could not save ${p.path}:`, error);
+        const isGone = (await files.pathFor(p.id).catch(() => p.path)) === null;
+        if (isGone) pending.delete(p.path);
+        else if (pending.get(p.path) === p) {
+          p.isUnsaved = true;
+          flushIn(p, options.retryMs ?? RETRY_MS);
+        }
+        const told = toldUnsaved.get(p.id);
+        if (!told || (isChanged(error) && !told.isChanged)) {
+          toldUnsaved.set(p.id, { isChanged: isChanged(error) });
+          options.onUnsaved?.(p.path, error);
+        }
+        throw error;
+      } finally {
+        p.flushing = null;
       }
     })();
     return p.flushing;
   }
 
-  /** Puts any bytes written under `prefix` (a file or folder) into YoreFS. */
+  /** Puts any bytes written under `prefix` (a file or folder) into YoreFS: all
+   *  that can be, then it fails with what went wrong first. */
   async function settle(...prefixes: string[]): Promise<void> {
     const due = [...pending.values()].filter((p) =>
       prefixes.some((prefix) => within(p.path, trim(prefix))),
     );
-    for (const p of due) await flushOne(p);
+    await closeThose(...prefixes);
+    const failed = await settleAll(due);
+    if (failed) throw failed.error;
+  }
+
+  async function settleAll(due: readonly Pending[]): Promise<{ error: unknown } | null> {
+    let failed: { error: unknown } | null = null;
+    for (const p of due)
+      try {
+        await flushOne(p);
+      } catch (error) {
+        failed ??= { error };
+      }
+    return failed;
   }
 
   // The fields that carry one file's contents and attributes onto another
@@ -539,16 +718,46 @@ export function createYoreVolume(
     },
 
     write: async (raw: string, offset: number, data: Uint8Array) => {
-      const p = await startWriting(raw);
-      p.content = splice(p.content, offset, data);
-      wrote(p);
+      const bytes = data.slice(); // the guest's memory is used again
+      await change(
+        raw,
+        (content) => splice(content, offset, bytes),
+        (writer) => writer.writeAt(offset, bytes),
+      );
       return data.length;
     },
 
-    truncate: async (raw: string, size: number) => {
-      const p = await startWriting(raw);
-      p.content = resize(p.content, size);
-      wrote(p);
+    truncate: (raw: string, size: number) =>
+      change(
+        raw,
+        (content) => resize(content, size),
+        (writer) => resizeInPlace(writer, size),
+      ),
+
+    // The guest's fsync: it hears "done" once the bytes are on the disk itself,
+    // or why they are not. (A file saved whole is there when it is saved.)
+    sync: async (raw: string) => {
+      const { path, e } = await entryAt(raw);
+      const writing = pending.get(path);
+      if (writing) await flushOne(writing);
+      const id = str(e.id);
+      if (!id || !unsynced.delete(id)) return;
+      try {
+        const open = inPlace.get(path);
+        if (open) {
+          await open.writer.sync();
+          return;
+        }
+        const writer = await files.openWrite(path, { append: true });
+        try {
+          await writer.sync();
+        } finally {
+          await writer.close();
+        }
+      } catch (error) {
+        unsynced.add(id);
+        throw error;
+      }
     },
 
     setTimes: async (raw: string, atimeNs: bigint, mtimeNs: bigint) => {
@@ -588,10 +797,15 @@ export function createYoreVolume(
         const writing = pending.get(path);
         if (writing?.timer) clearTimeout(writing.timer);
         pending.delete(path);
-        await settle("/"); // it may be the old form of a file that is being written
+        // It may be the old form of a file that is being written. (One that the
+        // user knows is not saved stops nobody from making room for it.)
+        await closeThose("/");
+        const failed = await settleAll([...pending.values()].filter((p) => !p.isUnsaved));
+        if (failed) throw failed.error;
         await files.remove(path);
         // In the Trash, or under its old name again, it keeps its number.
         const id = str(e.id);
+        if (id) unsynced.delete(id);
         if (!id || (await files.pathFor(id)) === null) map.forget(keyFor(e, path));
         touched(path, parentOf(path));
       }),
@@ -628,6 +842,29 @@ export function createYoreVolume(
           if (id && (e?.hidden === true) !== dotted(path))
             await files.patchById(id, { hidden: dotted(path) });
         };
+        // A new file that gets a text file's name is text from then on, as one made
+        // under that name is: many programs save by writing another file first. Only a
+        // record that holds its bytes itself has a kind to change; on a real disk the
+        // name says it.
+        const asText = async (): Promise<boolean> => {
+          if (!TEXT_NAME.test(to) || TEXT_NAME.test(from)) return false;
+          const e = await files.stat(to);
+          const id = str(e?.id);
+          if (!e || !id || !(e.blob instanceof Blob || Array.isArray(e.blobs))) return false;
+          if ((await sizeOf(e, to)) > TEXT_MAX) return false;
+          const text = bodyOf(new Uint8Array(await (await files.readBlob(to)).arrayBuffer()));
+          if (text === null) return false;
+          await files.patchById(id, { type: "txt", body: text, hidden: dotted(to) });
+          return true;
+        };
+        // The file has its new name by now, so what fails here is not the rename.
+        const nameIt = async () => {
+          const done = await asText().catch((error: unknown) => {
+            console.warn(`[champagne] ${to} stays bytes:`, error);
+            return false;
+          });
+          if (!done) await reHide(to);
+        };
         if (dst && srcId !== null && str(dst.id) === srcId) {
           await files.move(from, to); // the same file, its name in another case or form
           await reHide(to);
@@ -635,7 +872,7 @@ export function createYoreVolume(
           const parent = await files.stat(parentOf(to));
           if (!parent || !isDir(parent)) throw fault(errno.ENOENT, "no such folder", parentOf(to));
           await files.move(from, to);
-          await reHide(to);
+          await nameIt();
         } else if (isDir(dst)) {
           if (!isDir(src)) throw fault(errno.EISDIR, "a folder", to);
           if ((await files.list(to, { hidden: true })).length)
@@ -675,7 +912,7 @@ export function createYoreVolume(
     },
 
     getxattr: async (raw: string, attr: string) => {
-      await settle(raw);
+      await settle(raw).catch(() => {}); // (reading works all the same)
       const { path, e } = await entryAt(raw);
       const fork = recordForks(e)[xattrFork(attr)];
       if (attr === FINDER_INFO_XATTR && !isDir(e)) {
@@ -699,7 +936,7 @@ export function createYoreVolume(
     },
 
     listxattr: async (raw: string) => {
-      await settle(raw);
+      await settle(raw).catch(() => {}); // (reading works all the same)
       const { e } = await entryAt(raw);
       return isDir(e)
         ? Object.keys(recordForks(e)).flatMap((fork) =>
@@ -764,6 +1001,7 @@ export function createYoreVolume(
     write: (p: string, offset: number, data: Uint8Array) =>
       call("write", p, () => impl.write(p, offset, data)),
     truncate: (p: string, size: number) => call("truncate", p, () => impl.truncate(p, size)),
+    sync: (p: string) => call("sync", p, () => impl.sync(p)),
     setTimes: (p: string, atimeNs: bigint, mtimeNs: bigint) =>
       call("setTimes", p, () => impl.setTimes(p, atimeNs, mtimeNs)),
     create: (p: string) => call("create", p, () => impl.create(p)),
@@ -791,8 +1029,22 @@ export function createYoreVolume(
 
     /** Puts every write in progress into YoreFS and saves the id map. */
     async flush(): Promise<void> {
-      await settle("/");
-      await ids.flush();
+      try {
+        await settle("/");
+      } finally {
+        await ids.flush();
+      }
+    },
+
+    /** The files whose last save went wrong. */
+    unsaved(): string[] {
+      return [...pending.values()].filter((p) => p.isUnsaved).map((p) => p.path);
+    },
+
+    /** Gives up what is not saved: nothing is tried again. */
+    dropUnsaved(): void {
+      for (const p of pending.values()) if (p.timer) clearTimeout(p.timer);
+      pending.clear();
     },
   };
 }

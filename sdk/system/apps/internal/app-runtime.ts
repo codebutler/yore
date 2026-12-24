@@ -28,6 +28,7 @@ import type {
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
+import { forgetStart } from "./start-window.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 
 // Injected schedulers may use browser numeric ids or native timer handles.
@@ -1081,6 +1082,8 @@ export function createAppRuntime({
     const completion: { settle?: () => void } = {};
     try {
       if (!rec || rec.quitting) return;
+      // Now, not once it has quit: a start that waits for that is a new one.
+      forgetStart(id);
       rec.quitting = new Promise<undefined>((resolve) => {
         completion.settle = () => {
           resolve(undefined);
@@ -1147,6 +1150,7 @@ export function createAppRuntime({
     const keeps = rec.keepsRunning();
     quitDbg(keeps ? "maybeQuit keeps" : "maybeQuit discards", id, rec);
     if (keeps) return;
+    forgetStart(id);
     discardRecord(id, rec);
   }
 
@@ -1296,6 +1300,7 @@ export function createAppRuntime({
     assertLive();
     const rec = processes.get(id) ?? constructingRecords.get(id);
     if (!rec) return;
+    forgetStart(id);
     // A worker app is ended first: nothing waits on a hung program (§ 7.3).
     const worker = rec.worker;
     rec.worker = null;

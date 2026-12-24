@@ -36,7 +36,7 @@ import type {
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
 import { letGoOfKept, OWN_KEPT, settleKept, type Aside, type Left } from "./kept-files.ts";
-import { folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
+import { AT_ONCE, folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
 
@@ -194,7 +194,6 @@ async function removeMade(place: string, made: Stats): Promise<void> {
 
 // ── The files ────────────────────────────────────────────────────────────────
 
-const AT_ONCE = 64;
 /** How long a disk may take to say what is free: the Macs' calls wait for it. */
 const SPACE_MS = 2000;
 

@@ -8,6 +8,11 @@ const { O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
 /** To hold a folder, whether or not it may be listed. (Node has no name for it.) */
 const O_PATH = 0o10000000;
 
+/** How many files of one folder are looked at at once. Each takes one of the
+ *  process's 64 file threads for as long as its disk does not answer, and the
+ *  other shared folders need some too (yore-launch.c). */
+export const AT_ONCE = 8;
+
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 /** Which file it is, whatever its name. */

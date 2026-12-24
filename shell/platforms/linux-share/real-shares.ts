@@ -37,7 +37,7 @@ import {
 import type { SmbLock, SmbServerBackend } from "../../../sdk/system/smb/internal/smb2.ts";
 import { FILE_ATTR, NTSTATUS } from "../../../sdk/system/smb/internal/types.ts";
 import { ownName, toldName } from "./names.ts";
-import { keyOf, nameOf, openWithin, within } from "./within.ts";
+import { AT_ONCE, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 export interface RealShare {
   readonly name: string;
@@ -553,15 +553,22 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
         const most = single ? 1 : Math.min(maxEntries ?? ENTRIES, ENTRIES);
         while (open.left.length && !entries.length) {
           const names = open.left.splice(0, most);
-          const infos = await inside(open, (path, own) =>
-            Promise.all(
-              names.map(async (name) =>
-                name === "." || name === ".."
-                  ? own
-                  : await lstat(`${path}/${name}`).catch(() => null),
-              ),
-            ),
-          );
+          const infos = await inside(open, async (path, own) => {
+            const found: (Stats | null)[] = [];
+            while (found.length < names.length)
+              found.push(
+                ...(await Promise.all(
+                  names
+                    .slice(found.length, found.length + AT_ONCE)
+                    .map(async (name) =>
+                      name === "." || name === ".."
+                        ? own
+                        : await lstat(`${path}/${name}`).catch(() => null),
+                    ),
+                )),
+              );
+            return found;
+          });
           infos.forEach((info, i) => {
             // (The folder above the shared one is nobody's business.)
             if (info && (info.isDirectory() || info.isFile()))

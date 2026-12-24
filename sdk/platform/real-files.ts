@@ -169,8 +169,16 @@ export interface RealFileOperations {
    *  several hard links is rewritten in place and keeps its inode. Yore
    *  attributes are carried to the replacement before it is renamed into
    *  place; other extended attributes and the creation date are not.
-   *  `holds`: whether to hold the file it made. */
-  write(path: string, bytes: Uint8Array, holds?: (stat: RealStat) => boolean): Promise<RealWritten>;
+   *  `holds`: whether to hold the file it made. `isMeant` is asked of what has
+   *  the name (null: nothing) when the bytes are on the disk and take its place:
+   *  an item that is not the one meant stays, and nothing is written
+   *  (`EBUSY`). A link is never the one. */
+  write(
+    path: string,
+    bytes: Uint8Array,
+    holds?: (stat: RealStat) => boolean,
+    isMeant?: (item: RealStat | null) => boolean,
+  ): Promise<RealWritten>;
   /** Appends to the file, creating it when missing; resolves with what it is. */
   append(path: string, bytes: Uint8Array): Promise<RealStat>;
   /** Cuts the file to its first `length` bytes, in place; the same. */

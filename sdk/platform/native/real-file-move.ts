@@ -29,6 +29,7 @@ import {
   type RealMoveOptions,
 } from "../real-files.ts";
 import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
+import { asideOf } from "./aside-name.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
@@ -38,9 +39,14 @@ import { writeAll } from "./write-all.ts";
  *  the errno name of a failure (`EEXIST`), null once it is done. */
 export type RenameNew = (from: string, to: string) => string | null;
 
+/** Has the items at two paths take each other's name, in one step. Answers as
+ *  `RenameNew` does. */
+export type Exchange = (one: string, other: string) => string | null;
+
 export interface MoveTools {
   /** The host's one-step rename that replaces nothing, where it has one. */
   readonly renameNew?: RenameNew | null | undefined;
+  readonly exchange?: Exchange | null | undefined;
   readonly attributes?: RealFileAttributes | null | undefined;
   /** What stands behind a folder (`volumeKind` when none). */
   readonly volumeKind?: (path: string) => Promise<VolumeKind>;
@@ -185,6 +191,101 @@ export async function renameToNew(
       await (item.isDirectory() ? rmdir(to) : unlink(to)).catch(() => undefined);
     throw codeOf(error) === "ENOTEMPTY" ? taken(to) : error;
   }
+}
+
+/** Has the file at `from`, one of our own names, take the place of the item at
+ *  `to` that `isMeant` knows (null: of none). Another item that is there keeps
+ *  its name, and this rejects with `EBUSY`.
+ *
+ *  A look and a rename are two steps, and somebody may save between them. So
+ *  the two items take each other's name, and what was there is looked at when
+ *  nobody can put another in its place. Where that cannot be, what is there is
+ *  set aside first, under a name that the user finds if it comes to that. */
+export async function replaceMeant(
+  from: string,
+  to: string,
+  isMeant: (item: Stats | null) => boolean,
+  { renameNew, exchange, volumeKind: kindOf = volumeKind }: MoveTools,
+): Promise<void> {
+  /** Gives `item` the name `to` if nothing has it. */
+  const give = (item: string) =>
+    renameToNew(item, to, renameNew, kindOf).then(
+      () => true,
+      async (error: unknown) => {
+        if (codeOf(error) === "EEXIST") return false;
+        // (No name of ours is another spelling of it: what is there is another.)
+        if (codeOf(error) === "ENOTSUP" && (await itemAt(to))) return false;
+        throw error;
+      },
+    );
+  const there = await itemAt(to);
+  if (!isMeant(there)) throw anotherByNow(to);
+  if (!there) {
+    if (!(await give(from))) throw anotherByNow(to);
+    return;
+  }
+
+  /** Deletes what was replaced. With the new file in its place that is no
+   *  failure of the write. */
+  const letGo = (item: string) =>
+    unlink(item).catch((error: unknown) => {
+      console.warn(`[real-files] ${item}, which was replaced at ${to}, stays:`, error);
+    });
+  const beside = () => join(dirname(to), asideOf(basename(to), LONGEST_NAME));
+  const own = await lstat(from);
+  // A program behind a folder (FUSE) may not know that it was asked for more
+  // than a rename.
+  const canExchange = exchange && (await kindOf(dirname(to))) === "disk";
+  const refused = canExchange ? exchange(from, to) : "ENOSYS";
+  if (refused === "ENOENT") throw anotherByNow(to);
+  if (refused !== null && !NOT_KNOWN.has(refused))
+    throw new YoreError(`${refused}: cannot replace ${to}`, refused);
+  if (canExchange && refused === null) {
+    const had = await lstat(from);
+    if (isMeant(had)) return letGo(from);
+    // It was saved after the look: it gets its name back. What somebody else
+    // gave that name meanwhile is newer, and gets it back in turn.
+    const older = [had];
+    for (;;) {
+      const failed = exchange(from, to);
+      if (failed === "ENOENT") {
+        // Ours was deleted there. (Or it is taken again: once more.)
+        if (await give(from)) break;
+        continue;
+      }
+      if (failed !== null) {
+        const aside = beside();
+        await rename(from, aside);
+        throw new YoreError(`${to} could not be put back (${failed}); it is at ${aside}`, "EIO");
+      }
+      const back = await lstat(from);
+      if (sameInode(back, own)) break;
+      if (older.some((one) => sameInode(one, back))) {
+        // What has the name now took the place of this one.
+        await letGo(from);
+        break;
+      }
+      older.push(back);
+    }
+    throw anotherByNow(to);
+  }
+
+  const aside = beside();
+  await renameToNew(to, aside, renameNew, kindOf).catch((error: unknown) => {
+    throw codeOf(error) === "ENOENT" ? anotherByNow(to) : error;
+  });
+  const had = await lstat(aside);
+  const came =
+    isMeant(had) &&
+    (await give(from).catch((error: unknown) =>
+      error instanceof Error ? error : new Error(String(error)),
+    ));
+  if (came === true) return letGo(aside);
+  // With another file at its name by now it keeps the other one: nobody knows
+  // whether who made that one had seen this one.
+  const isBack = await give(aside).catch(() => false);
+  if (!isBack) console.warn(`[real-files] what was at ${to} is at ${aside}`);
+  throw came || anotherByNow(to);
 }
 
 /** Waits until what an open file holds is on the disk. A volume that has no
@@ -345,13 +446,15 @@ async function keepBeside(
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
  *  when they cannot be. `after` gets the file once that is done, still open.
- *  `owner`: see `temporaryIn`. */
+ *  `owner`: see `temporaryIn`. `isMeant` is asked of the file right before the
+ *  first byte is written: `EBUSY` when somebody else wrote into it. */
 export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
   after: (file: FileHandle) => Promise<T>,
   owner = "",
+  isMeant: (now: Stats) => boolean = () => true,
 ): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
@@ -368,6 +471,10 @@ export async function rewriteInPlace<T>(
     const letGo = async () => {
       if (kept !== null) await rm(kept, { recursive: true, force: true });
     };
+    if (!isMeant(await file.stat())) {
+      await letGo();
+      throw anotherByNow(path);
+    }
     try {
       await writeOver(file, bytes);
     } catch (error) {

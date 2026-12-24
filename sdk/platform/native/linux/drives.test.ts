@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { driveLeaving, onDriveLeaving } from "../../drives.ts";
+import { driveLeaving, driveStays, onDriveLeaving } from "../../drives.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import type { DBusMessage, DBusValue } from "./dbus/wire.ts";
 import { hearDrivesLeave, openDrives } from "./drives.ts";
@@ -115,13 +115,18 @@ test("a drive is ejected once what Yore holds there is let go of, here and elsew
   const folder = "/media/sda1";
   // Closing takes a moment.
   const held = new Set(["here", "elsewhere"]);
+  const said: string[] = [];
   const { bus } = udisks(new Map([["sda1", folder]]), () => held.size > 0);
   const session = sessionBus();
   const stops = [
-    onDriveLeaving((at) => {
-      expect(at).toBe(folder);
-      held.delete("here");
-      return Promise.resolve();
+    onDriveLeaving({
+      letGo(at) {
+        expect(at).toBe(folder);
+        held.delete("here");
+        return Promise.resolve();
+      },
+      takeBack: () => Promise.resolve(void said.push("stays")),
+      forget: (at) => Promise.resolve(void said.push(`gone ${at}`)),
     }),
     session.subscribe({ interface: "computer.yore.Drives" }, () => {
       setTimeout(() => held.delete("elsewhere"), 50);
@@ -136,6 +141,7 @@ test("a drive is ejected once what Yore holds there is let go of, here and elsew
   await until(() => drives.mounted().length === 1);
   await drives.eject(folder);
   await until(() => drives.mounted().length === 0);
+  expect(said).toEqual([`gone ${folder}`]);
   for (const stop of stops) stop();
   drives.dispose();
 });
@@ -146,10 +152,10 @@ test("a drive that a program uses is not ejected, and is said to be in use", asy
   drives.mounted();
   await until(() => drives.mounted().length === 1);
   const said: string[] = [];
-  const stop = onDriveLeaving(
-    (folder) => Promise.resolve(void said.push(`leaves ${folder}`)),
-    (folder) => Promise.resolve(void said.push(`stays ${folder}`)),
-  );
+  const stop = onDriveLeaving({
+    letGo: (folder) => Promise.resolve(void said.push(`leaves ${folder}`)),
+    takeBack: (folder) => Promise.resolve(void said.push(`stays ${folder}`)),
+  });
   const refused = await drives.eject("/media/HOLIDAY").catch((error: unknown) => error);
   stop();
   expect(String(refused)).toContain("“HOLIDAY” is in use");
@@ -163,9 +169,11 @@ test("a drive that a program uses is not ejected, and is said to be in use", asy
 test("a drive that another program ejects is let go of here", async () => {
   const session = sessionBus();
   const asked: string[] = [];
-  const stop = onDriveLeaving((folder) => {
-    asked.push(folder);
-    return folder === "/media/bad" ? Promise.reject(new Error("no")) : Promise.resolve();
+  const stop = onDriveLeaving({
+    letGo(folder) {
+      asked.push(folder);
+      return folder === "/media/bad" ? Promise.reject(new Error("no")) : Promise.resolve();
+    },
   });
   const quiet = hearDrivesLeave(session);
   session.emit("/", "computer.yore.Drives", "Leaving", { signature: "s", body: ["/media/a"] });
@@ -176,4 +184,19 @@ test("a drive that another program ejects is let go of here", async () => {
   expect(asked).toEqual(["/media/a", "/media/bad"]);
   quiet();
   stop();
+});
+
+test("a drive that answers no more keeps no other from being ejected", async () => {
+  const asked: string[] = [];
+  const stops = [
+    onDriveLeaving({ letGo: () => new Promise(() => {}) }),
+    onDriveLeaving({
+      letGo: (folder) => Promise.resolve(void asked.push(folder)),
+      takeBack: (folder) => Promise.resolve(void asked.push(`stays ${folder}`)),
+    }),
+  ];
+  // (Said without waiting: the second is heard after the first all the same.)
+  await Promise.all([driveLeaving("/media/dead"), driveStays("/media/dead")]);
+  expect(asked).toEqual(["/media/dead", "stays /media/dead"]);
+  for (const stop of stops) stop();
 });

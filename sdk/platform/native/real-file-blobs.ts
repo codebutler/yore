@@ -151,7 +151,7 @@ export function createFileBlobs(
 
   // A drive that is ejected cannot wait to be asked about: what nobody wants is
   // looked for at once, in a turn of its own, which has none of them in hand.
-  onDriveLeaving(async (folder) => {
+  const letGo = async (folder: string) => {
     const there = [...files.values()].filter(({ file }) =>
       readlinkSync(`/proc/self/fd/${String(file.fd)}`).startsWith(`${folder}/`),
     );
@@ -159,7 +159,8 @@ export function createFileBlobs(
     await new Promise((resolve) => setTimeout(resolve, 0));
     Bun.gc(true);
     for (const held of there) if (files.get(held.key) === held) settle(held);
-  });
+  };
+  onDriveLeaving({ letGo });
 
   /** `blob` is one that reads `held`, and so is every part of it. */
   const reading = (blob: Blob, held: Held): Blob => {

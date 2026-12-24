@@ -745,7 +745,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   // The files let go of so that their drive can be ejected, as they were then,
   // the last HOLD_LIMIT of them. Each keeps its id: until it is held again (its
-  // drive may stay) the file that looks the same where it was is that file.
+  // drive may stay) a file that looks the same is that file. Not once the drive
+  // is gone: the next may have one with the same number.
   const resting = new Map<string, { readonly path: string; readonly stat: RealStat }>();
 
   /** Whether `id` rests, and the file `stat` describes is its file. */
@@ -791,12 +792,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (kept.has(id)) rest(id);
     }
   };
-  onDriveLeaving(letDriveGo, async (folder) => {
-    for (const [id, { path }] of [...resting]) {
-      if (!path.startsWith(`${folder}/`)) continue;
-      const stat = await ops.stat(path).catch(() => null);
-      if (stat && restsAt(id, stat)) await holdId(id, path, stat);
-    }
+  const restingIn = (folder: string) =>
+    [...resting].filter(([, { path }]) => path.startsWith(`${folder}/`));
+  onDriveLeaving({
+    letGo: letDriveGo,
+    async takeBack(folder) {
+      for (const [id, { path }] of restingIn(folder)) {
+        const stat = await ops.stat(path).catch(() => null);
+        if (stat && restsAt(id, stat)) await holdId(id, path, stat);
+      }
+    },
+    forget(folder) {
+      for (const [id] of restingIn(folder)) {
+        resting.delete(id);
+        release(id);
+      }
+      return Promise.resolve();
+    },
   });
 
   function letGo(id: string): void {
@@ -825,10 +837,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   /** Whether the file `stat` describes is certainly not `id`'s: on a volume
-   *  without birth times, the file `id` holds was deleted or is another. */
+   *  without birth times, the file `id` holds, or held until its drive was to be
+   *  ejected, was deleted or is another. */
   function disproved(id: string, stat: RealStat): boolean {
     if (stat.createdAt !== undefined || stat.kind !== "file") return false;
-    return kept.has(id) && !heldAt(id, stat);
+    return (kept.has(id) && !heldAt(id, stat)) || (resting.has(id) && !restsAt(id, stat));
   }
 
   /** When the file `id` lost its last name, if this backend held it then. (Not

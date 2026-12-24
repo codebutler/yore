@@ -30,7 +30,7 @@ import { createRealFileSystem } from "./real-file-system.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { createFileBlobs } from "../../../platform/native/real-file-blobs.ts";
-import { driveLeaving, driveStays } from "../../../platform/drives.ts";
+import { driveGone, driveLeaving, driveStays } from "../../../platform/drives.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import type { RealFileHold, RealFileOperations, RealStat } from "../../../platform/real-files.ts";
@@ -2066,12 +2066,20 @@ test("a file let go of keeps its id while its drive stays, with or without a bir
     await driveLeaving(drive);
     expect((await files.stat(list))?.id).toBe(id);
     expect([...open]).toEqual([list]);
+    // Once the drive is gone, another may have a file with that number.
+    await driveLeaving(drive);
+    await driveGone(drive);
+    const next = (await files.stat(list))?.id ?? "";
+    expect(next === id).toBe(births);
     // With no birth time one that changed meanwhile is not certain.
     await driveLeaving(drive);
     writeFileSync(list, "socks and shoes");
-    expect(await files.pathFor(id)).toBe(births ? list : null);
+    expect(await files.pathFor(next)).toBe(births ? list : null);
     await driveStays(drive);
     expect([...open]).toEqual(births ? [list] : []);
+    // A listing, which holds nothing, gives it no id of before either.
+    const [listed] = (await files.list(drive)).filter((entry) => entry.path === list);
+    expect(listed?.id === next).toBe(births);
   }
 });
 

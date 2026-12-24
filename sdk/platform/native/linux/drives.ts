@@ -1,6 +1,12 @@
 // Removable drives and disc images, as UDisks2 keeps them.
 import { execFile } from "node:child_process";
-import { driveLeaving, driveStays, type DriveHost, type MountedDrive } from "../../drives.ts";
+import {
+  driveGone,
+  driveLeaving,
+  driveStays,
+  type DriveHost,
+  type MountedDrive,
+} from "../../drives.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { followObjects, list, number, text, type ManagedObjects } from "./dbus/objects.ts";
 import type { DBusValue } from "./dbus/wire.ts";
@@ -16,10 +22,12 @@ const ASKED_TIMEOUT_MS = 180_000;
 /** How often, and after how long, a drive in use is asked for again: the other
  *  programs of Yore's let go of its files meanwhile. */
 const BUSY = { tries: 5, waitMs: 200 };
-/** What says on the session's bus that a drive is about to be ejected, and that
- *  it stays after all. */
+/** What says on the session's bus that a drive is about to be ejected, and then
+ *  that it is gone, or stays after all. */
 const DRIVES = { path: "/computer/yore/Drives", interface: "computer.yore.Drives" };
-const SAID = { Leaving: driveLeaving, Stays: driveStays };
+const SAID = { Leaving: driveLeaving, Stays: driveStays, Gone: driveGone };
+const isSaid = (member: string | undefined): member is keyof typeof SAID =>
+  member !== undefined && Object.hasOwn(SAID, member);
 
 /** A removable volume, mounted or not. */
 export interface Volume {
@@ -72,7 +80,7 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
 export function hearDrivesLeave(session: DBusConnection): () => void {
   return session.subscribe(DRIVES, ({ member, body }) => {
     const folder = text(body?.[0]);
-    if (folder && (member === "Leaving" || member === "Stays")) void SAID[member](folder);
+    if (folder && isSaid(member)) void SAID[member](folder);
   });
 }
 
@@ -143,6 +151,7 @@ export function openDrives(options: {
       await say("Leaving");
       try {
         await call(volume.object, FILES, "Unmount");
+        await say("Gone");
         return;
       } catch (error) {
         if (!isBusy(error) || tries >= BUSY.tries) {

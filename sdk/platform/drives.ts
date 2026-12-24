@@ -38,30 +38,52 @@ export function driveHost(): DriveHost | null {
 
 type Asked = (folder: string) => Promise<void>;
 interface Holder {
+  /** Closes what it holds open there, all but what somebody still uses. */
   readonly letGo: Asked;
-  readonly takeBack: Asked | undefined;
+  /** The drive stays after all: opens that again. */
+  readonly takeBack?: Asked;
+  /** The drive is gone: another may be there next. */
+  readonly forget?: Asked;
 }
 const holders = new Set<Holder>();
 /** One drive after another, and each as it was said. */
 let asked: Promise<void> = Promise.resolve();
+/** How long one of them may take: a drive that answers no more must not keep
+ *  the next from being ejected. */
+const ANSWER_MS = 3000;
 
-/** Asks `letGo` to close what it holds open under a folder whose drive is about
- *  to be ejected, all but what somebody still uses, and `takeBack` to open it
- *  again when the drive stays; returns their stop. */
-export function onDriveLeaving(letGo: Asked, takeBack?: Asked): () => void {
-  const holder = { letGo, takeBack };
+/** Asks `holder` before a drive is ejected, and says how that went; returns its
+ *  stop. */
+export function onDriveLeaving(holder: Holder): () => void {
   holders.add(holder);
   return () => {
     holders.delete(holder);
   };
 }
 
+async function askOne(asks: Asked, folder: string): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("no answer"));
+    }, ANSWER_MS);
+  });
+  try {
+    await Promise.race([asks(folder), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function ask(folder: string, which: keyof Holder): Promise<void> {
   asked = asked.then(async () => {
-    for (const holder of [...holders])
-      await holder[which]?.(folder).catch((error: unknown) => {
+    for (const holder of [...holders]) {
+      const asks = holder[which];
+      if (!asks) continue;
+      await askOne(asks, folder).catch((error: unknown) => {
         console.warn(`[drives] ${folder} (${which}):`, String(error));
       });
+    }
   });
   return asked;
 }
@@ -72,3 +94,6 @@ export const driveLeaving = (folder: string): Promise<void> => ask(folder, "letG
 
 /** The drive at `folder` was not ejected after all. */
 export const driveStays = (folder: string): Promise<void> => ask(folder, "takeBack");
+
+/** The drive at `folder` was ejected. */
+export const driveGone = (folder: string): Promise<void> => ask(folder, "forget");

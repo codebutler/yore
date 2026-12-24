@@ -8982,6 +8982,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
+- `generation` — `generation as Num or Null`. Which of the files that had its place it is (see FileBase).
 - `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
@@ -9089,6 +9090,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
+- `generation` — `generation as Num or Null`. Which of the files that had its place it is (see FileBase).
 - `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.

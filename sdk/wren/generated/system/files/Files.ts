@@ -131,6 +131,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -146,7 +147,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -230,6 +238,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -246,7 +255,14 @@ export const Files = defineService("Files", {
               bookkeeping: t.optional(t.bool),
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "PatchOptions",
@@ -348,7 +364,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -370,7 +393,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -436,6 +466,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -451,7 +482,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -483,6 +521,7 @@ export const Files = defineService("Files", {
             file: t.optional(t.string),
             mime: t.optional(t.string),
             size: t.optional(t.num),
+            generation: t.optional(t.num),
             kind: t.optional(t.string),
             origName: t.optional(t.string),
             originalPath: t.optional(t.string),
@@ -498,7 +537,14 @@ export const Files = defineService("Files", {
             {
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "WriteOptions",
@@ -562,7 +608,14 @@ export const Files = defineService("Files", {
               anyway: t.optional(t.bool),
               session: t.optional(t.string),
               base: t.optional(
-                t.record({ modifiedAt: t.optional(t.num), size: t.optional(t.num) }, "FileBase"),
+                t.record(
+                  {
+                    modifiedAt: t.optional(t.num),
+                    size: t.optional(t.num),
+                    generation: t.optional(t.num),
+                  },
+                  "FileBase",
+                ),
               ),
             },
             "RestoreOptions",
@@ -728,6 +781,7 @@ export const Files = defineService("Files", {
               file: t.optional(t.string),
               mime: t.optional(t.string),
               size: t.optional(t.num),
+              generation: t.optional(t.num),
               kind: t.optional(t.string),
               origName: t.optional(t.string),
               originalPath: t.optional(t.string),

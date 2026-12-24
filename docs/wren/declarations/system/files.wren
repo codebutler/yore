@@ -14,6 +14,7 @@ record CopyOptions {
 record FileBase {
   modifiedAt as Num or Null
   size as Num or Null
+  generation as Num or Null
 }
 
 record FileRecord {
@@ -32,6 +33,7 @@ record FileRecord {
   file as String or Null
   mime as String or Null
   size as Num or Null
+  generation as Num or Null
   kind as String or Null
   origName as String or Null
   originalPath as String or Null
@@ -493,6 +495,9 @@ class FileEntry {
   // Its size in bytes.
   size as Num or Null
 
+  // Which of the files that had its place it is (see FileBase).
+  generation as Num or Null
+
   // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
   // files without an application kind.
   kind as String or Null
@@ -731,6 +736,9 @@ class StoredRecord {
 
   // Its size in bytes.
   size as Num or Null
+
+  // Which of the files that had its place it is (see FileBase).
+  generation as Num or Null
 
   // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
   // files without an application kind.

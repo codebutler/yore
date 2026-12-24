@@ -718,6 +718,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (enabled.get() ? 1 : 0.45)))
     .bindPointerEnabled(enabled)
+    .child(hint("Neighbors can open these folders and add files.").padX(14))
     .child(folderRows)
     .child(
       new Box()

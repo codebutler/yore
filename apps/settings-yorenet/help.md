@@ -260,7 +260,8 @@ memory only and is cleared on reload.
 
 Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 (telnet) and port 22 (SSH), and announce over YoreNet so peers can open a
-Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
+Terminal → Remote tab (you'll get a consent dialog). To open one on another
+computer, Remote Shell must be on there, and somebody there has to allow it. Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
 

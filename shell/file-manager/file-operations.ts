@@ -26,8 +26,8 @@ export async function renameFile(
   name: string,
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
-  if (!name.trim() || name === "." || name === ".." || name.includes("/") || name.includes("\0"))
-    throw new Error("A name can’t contain “/”.");
+  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
+  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
   // Collision protection is checked inside the Home storage transaction.
   await files.renameById(id, { name, overwrite: false });
 }

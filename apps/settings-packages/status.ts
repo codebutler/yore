@@ -83,5 +83,5 @@ export function removalMessage(pkg: PackageInfo): string {
       ? `Remove ${pkg.title}? ${pkg.ownerTitle} will quit first.`
       : pkg.kind === "files"
         ? `Remove ${pkg.title} (${fmtSize(pkg.bytes)})?`
-        : `Move ${pkg.title} (${fmtSize(pkg.bytes)}) to the Trash?`;
+        : `Remove ${pkg.title} (${fmtSize(pkg.bytes)})? It goes to the Trash.`;
 }

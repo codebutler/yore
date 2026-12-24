@@ -875,7 +875,14 @@ export function projectPropertiesBody(
     .grow()
     .minH(0)
     .gap(0)
-    .children([entryToolbar, entryTable, new Box().p(10).children([error()])]);
+    .children([
+      entryToolbar,
+      entryTable,
+      new Box()
+        .p(10)
+        .bindVisible(computed(() => problem.get() !== null))
+        .children([error()]),
+    ]);
   const manifestTab = new Box()
     .flexCol()
     .gap(10)

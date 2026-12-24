@@ -260,7 +260,7 @@ export const PROGRAM_ACTIONS = {
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
   "local-network": {
     title: "Reach Your Local Network",
-    doing: "connect to other programs and devices on your network",
+    doing: "connect to programs on this computer and devices on your network",
   },
   network: {
     title: "Change Network Settings",
@@ -277,7 +277,7 @@ export const PROGRAM_ACTIONS = {
   },
   packages: {
     title: "Install Programs",
-    doing: "install and remove programs",
+    doing: "install and remove programs and their data",
   },
   "hidden-files": {
     title: "Open Hidden Files",

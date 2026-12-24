@@ -68,6 +68,7 @@ function renderDiff(panel: Box, versionBody: string, currentBody: string) {
     panel.child(note("No changes"));
     return;
   }
+  panel.child(note("− This version, + Current file"));
   const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
   for (const line of diff) {
     if (!line) continue;

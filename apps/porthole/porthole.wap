@@ -540,7 +540,7 @@ resources:
       - A program there may hold the pointer, as games do. The first `Escape` lets
         it go, the next one is sent.
       - For a shortcut that your browser or your computer keeps to itself, use
-        **Send key or shortcut**, for example `Ctrl+W`.
+        **Send Keys**, for example `Ctrl+W`.
       - **Actual Size** turns off fitting it into the window.
       - A key or a click at the other computer takes control back at once. Ask again
         to go on.

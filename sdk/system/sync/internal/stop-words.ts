@@ -70,7 +70,7 @@ export function stopWords(stop: ShareStop, role?: ShareRole): StopWords {
       };
     case "empty":
       return {
-        text: `The folder is empty: ${files(stop.known)} gone. Nothing was deleted on other computers.`,
+        text: `None of the ${String(stop.known)} synced files are here. Nothing was deleted on other computers.`,
         choices: missing,
       };
     case "many":

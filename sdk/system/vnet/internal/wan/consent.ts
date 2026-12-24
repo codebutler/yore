@@ -56,7 +56,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     });
 
   const intro = new Text(
-    `Let your machines and their programs use the Internet?${name ? `\n\nNow for: ${name}` : ""}`,
+    `Let programs and machines use the Internet through a relay?${name ? `\n\nNow for: ${name}` : ""}`,
   ).mB(10);
 
   const row = new Box()

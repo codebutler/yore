@@ -187,6 +187,9 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodKeyboardUserData<Self>> f
         display: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        // One that lasts as long as its program lets go only by ending.
+        let lets_go = matches!(request, zwp_input_method_keyboard_grab_v2::Request::Release);
+        state.method_renews |= lets_go && state.method.as_ref() == Some(grab);
         <InputMethodManagerState as Dispatch<_, _, Self>>::request(
             state, client, grab, request, data, display, init,
         );

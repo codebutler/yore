@@ -41,8 +41,11 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
     send(at) {
       if (!held || at.source === source) return;
       const before = held;
+      const sequence = sequenceOf(at.tree, before.sequence);
+      // Nobody could show one that is too large, so it is not sent.
+      checkedRichTextTree(treeOf(sequence));
       own.transact(() => {
-        mine.write(before, sequenceOf(at.tree, before.sequence));
+        mine.write(before, sequence);
       }, "local");
       hold(at.source, at.tree);
       trace("send", () => ({

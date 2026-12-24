@@ -14,6 +14,7 @@ import { createPageBinding, type PageShareEntry } from "./share-binding.ts";
 import { sharedPage } from "./share-document.ts";
 import { choosePageForm } from "./share-form.ts";
 import { sayNewer, serveOlderGuests } from "./share-older.ts";
+import { isTooLarge } from "./share-size.ts";
 
 const collab = createYoreLink<PageShareEntry>({
   appId: "yore-page",
@@ -24,7 +25,9 @@ const collab = createYoreLink<PageShareEntry>({
       entry,
       forms: choosePageForm,
       trace,
-      onFault: fault,
+      onFault: (error) => {
+        fault(isTooLarge(error) ? "too-large" : "fault");
+      },
     });
     sayNewer(awareness);
     let older: { stop: () => void } | null = null;

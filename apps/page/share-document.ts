@@ -168,19 +168,18 @@ export function sharedPage(doc: Y.Doc) {
   }
 
   function insert(place: number, next: PageSequence, from: number, to: number): void {
-    let at = place;
-    const add = (embed: object, look: Parts) => {
-      text.insertEmbed(at++, embed, { ...look });
-    };
+    // In one go: Yjs looks for the place of each single insert from the start.
+    const delta: object[] = place ? [{ retain: place }] : [];
     for (const { from: start, to: end, look } of pieces(next, from, to)) {
       const path = next.lines.get(start);
       const atom = next.atoms.get(start);
-      if (path) add({ line: 1 }, { [IN]: idsOf(path) });
-      else if (!atom) {
-        text.insert(at, next.text.slice(start, end), { ...look });
-        at += end - start;
-      } else add(atom.id ? { node: atom.id } : { tag: atom.tag }, look);
+      if (path) delta.push({ insert: { line: 1 }, attributes: { [IN]: idsOf(path) } });
+      else {
+        const object = atom && (atom.id ? { node: atom.id } : { tag: atom.tag });
+        delta.push({ insert: object ?? next.text.slice(start, end), attributes: { ...look } });
+      }
     }
+    text.applyDelta(delta);
   }
 
   /** The steps that give letters which stay another look or other blocks. */

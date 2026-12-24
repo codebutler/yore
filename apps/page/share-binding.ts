@@ -35,7 +35,8 @@ export interface PageShareEntry {
 /** The form a page is shared in: what is sent of what the editor holds, and what
  *  it is to show. */
 export interface PageForm {
-  /** Shares what the host holds, before anybody else is there. */
+  /** Shares what the host holds, before anybody else is there. Throws when it
+   *  is too large, as `send` does. */
   seed: (at: PageCheckpoint) => void;
   /** Writes what was changed here since the last time into `own`. */
   send: (at: PageCheckpoint) => void;
@@ -86,8 +87,8 @@ export function createPageBinding({
    *  already, null while nothing is. */
   forms: (options: PageFormOptions, at: PageCheckpoint | null) => PageForm | null;
   trace?: ((...values: unknown[]) => void) | undefined;
-  /** A change cannot be shown: nothing is sent or shown any more. */
-  onFault?: (() => void) | undefined;
+  /** A change cannot be sent or shown: none is any more. */
+  onFault?: ((error: unknown) => void) | undefined;
 }) {
   // The document as this window last had it. An edit is made in it, so that Yjs
   // knows which text the user was typing in, and goes on from there.
@@ -137,6 +138,12 @@ export function createPageBinding({
     }, "received");
   }
 
+  function fail(error: unknown): void {
+    fault = { error };
+    console.error("[page] a change cannot be shared:", error);
+    onFault(error);
+  }
+
   /** Shows the shared document in the editor, which holds `at`; false when the
    *  user has typed since. */
   async function show(at: PageCheckpoint, form: PageForm): Promise<boolean> {
@@ -149,9 +156,7 @@ export function createPageBinding({
     } catch (error) {
       // The window is closing: nobody is to be told of an error.
       if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;
-      fault = { error };
-      console.error("[page] a shared change cannot be shown:", error);
-      onFault();
+      fail(error);
       throw error;
     }
     if (content) trace("shown", { taken: source !== null });
@@ -172,7 +177,12 @@ export function createPageBinding({
         take(received.length);
         return;
       }
-      form.send(at);
+      try {
+        form.send(at);
+      } catch (error) {
+        fail(error);
+        throw error;
+      }
       if (!received.length) return;
       if (await show(at, form)) {
         wait = FIRST_WAIT_MS;

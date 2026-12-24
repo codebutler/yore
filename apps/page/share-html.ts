@@ -6,7 +6,8 @@
 
 import type { Y } from "../../vendor/yjs/yjs.mjs";
 import { applyWordDiff } from "../../sdk/net/yorelink/collab.ts";
-import type { PageForm, PageFormOptions, PageReceipt } from "./share-binding.ts";
+import type { PageCheckpoint, PageForm, PageFormOptions, PageReceipt } from "./share-binding.ts";
+import { tooLarge } from "./share-size.ts";
 
 /** The shared HTML and tree of `doc`. Older Yore reads only the first. */
 export function sharedHtml(doc: Y.Doc) {
@@ -34,15 +35,21 @@ export function htmlForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
     known = treeBody;
     mine.trees.set("snapshot", { html, treeBody });
   };
+  /** What is sent of `at`. A page that cannot be written cannot be sent. */
+  const writtenOf = (at: PageCheckpoint) => {
+    const written = entry.collabWritten(at);
+    if (written.treeBody === undefined) throw tooLarge();
+    return written;
+  };
   return {
     seed(at) {
-      const written = entry.collabWritten(at);
+      const written = writtenOf(at);
       if (written.html) mine.text.insert(0, written.html);
       write(written);
       last = { source: at.source, treeBody: written.treeBody };
     },
     send(at) {
-      const written = entry.collabWritten(at);
+      const written = writtenOf(at);
       const isTyped = at.source !== last.source;
       const isNewTree = last.treeBody !== undefined && written.treeBody !== last.treeBody;
       last = { source: at.source, treeBody: written.treeBody };

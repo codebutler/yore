@@ -9,6 +9,7 @@ import {
 } from "./share-binding.ts";
 import { choosePageForm } from "./share-form.ts";
 import { htmlForm } from "./share-html.ts";
+import { isTooLarge } from "./share-size.ts";
 import { countedLetters, HeadlessPage, network, pageOf, randomFrom } from "./testing/people.ts";
 import { richInnerHtml } from "../../sdk/gui/rich-text-codec.ts";
 
@@ -449,4 +450,38 @@ test("a page made too large by another ends the sharing and leaves the one here 
   expect(host.html).toBe("<p>One</p>");
   await binding.unobserve().catch(() => {});
   for (const doc of docs) doc.destroy();
+});
+
+test("a page that is too large is not shared, and one that becomes so is not sent", async () => {
+  const large = `<p>${"<br>".repeat(100_001)}</p>`;
+  const start = createPageBinding({
+    ydoc: new Y.Doc(),
+    entry: new HeadlessPage(large),
+    forms: choosePageForm,
+  });
+  expect(await start.seed().catch(isTooLarge)).toBe(true);
+
+  for (const forms of [choosePageForm, htmlForm]) {
+    const docs = [new Y.Doc(), new Y.Doc()] as const;
+    const net = network(docs);
+    const page = new HeadlessPage("<p>One</p>");
+    const faults: boolean[] = [];
+    const binding = createPageBinding({
+      ydoc: docs[0],
+      entry: page,
+      forms,
+      onFault: (error) => faults.push(isTooLarge(error)),
+    });
+    await binding.seed();
+    binding.observe();
+    await binding.push();
+    net.deliverAll();
+    page.html = large;
+    expect(await binding.push().catch(isTooLarge)).toBe(true);
+    expect(faults).toEqual([true]);
+    expect(net.waiting).toEqual([]);
+    expect(page.html).toBe(large);
+    await binding.unobserve().catch(() => {});
+    for (const doc of docs) doc.destroy();
+  }
 });

@@ -323,6 +323,34 @@ describe("streamed reads", () => {
     expect(fs.readsBytes(movie)).toBe(false);
   });
 
+  test("no bytes before a file's end are an error, and none after it", async () => {
+    const holds = new Uint8Array([1, 2, 3]);
+    const base = shareSource();
+    const registry = createNeighborSourceRegistry();
+    registry.register({
+      ...base,
+      fs: {
+        ...base.fs,
+        openReadSource: () =>
+          Promise.resolve({
+            size: 5,
+            read: (offset, length) => Promise.resolve(holds.slice(offset, offset + length)),
+            close: () => Promise.resolve(),
+          }),
+      },
+    });
+    const fs = createNeighborsFs({ registry, invalidate: () => {} });
+    await fs.volumes("Bob");
+    const source = await fs.openReadSource("/Bob/Shared/a.bin");
+    expect(await source.read(0, 10)).toEqual(holds);
+    await rejects(source.read(3, 10), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EIO" });
+      return true;
+    });
+    expect(await source.read(3, 0)).toHaveLength(0);
+    expect(await source.read(5, 10)).toHaveLength(0);
+  });
+
   test("a source without readBlob keeps its records' bytes", async () => {
     const registry = createNeighborSourceRegistry();
     registry.register(shareSource());

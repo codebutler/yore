@@ -10,6 +10,9 @@
 // Wire format:
 //   { strokeId, fromPubkey, fromName, ts, tool, color, size, ...op }
 //
+//   `color` is what was drawn: for the eraser and clear, the background color
+//   of whoever used them.
+//
 //   op shape depends on `tool`:
 //     pencil/brush/eraser → { points: [{x,y}, ...] }
 //     line/rect/ellipse   → { start: {x,y}, end: {x,y} }
@@ -28,8 +31,6 @@ import type { CanvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { Paint, type Painter, type Bitmap } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { floodFill, pickColorAt, stampBounds } from "../../sdk/std/pixel.ts";
-
-const ERASER_COLOR = "#ffffff";
 
 // The wire envelope is a `BrushDraft` (the local in-progress-stroke shape
 // brush-window.ts already builds) plus the peer/replay-only fields
@@ -201,7 +202,7 @@ function paintStamp(target: StrokeTarget, color: string, size: number, x: number
 }
 
 export function applyStroke(stroke: StrokeEnvelope, target: StrokeTarget): void {
-  const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
+  const { color } = stroke;
   const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 
   switch (stroke.tool) {
@@ -258,7 +259,7 @@ export function applyStroke(stroke: StrokeEnvelope, target: StrokeTarget): void 
       return;
     }
     case "clear":
-      fillBrushSurface(target, "#ffffff");
+      fillBrushSurface(target, color);
       return;
     case "image": {
       if (!stroke.dataURL) return;

@@ -19,7 +19,12 @@ import {
   pickBrushColor,
   readBrushPixels,
 } from "./strokes.ts";
-import { createBrushDriver, type BrushEntry, type BrushShareModule } from "./brush-window.ts";
+import {
+  createBrushDriver,
+  type BrushDraft,
+  type BrushEntry,
+  type BrushShareModule,
+} from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
@@ -723,7 +728,6 @@ async function openedBrush(file: Blob | null) {
     entry.id = "picture";
     entry.path = "/Home/picture.png";
   }
-  const versions: { vid: number; label: string | null }[] = [];
   const vfs = {
     isWritablePath: () => true,
     readById: () => fixturePromise(() => ({ body: "", blob: content })),
@@ -737,19 +741,7 @@ async function openedBrush(file: Blob | null) {
     checkpointById: (id: string, options: { label?: string }) =>
       fixturePromise(() => {
         done.push(`version ${id}: ${options.label ?? ""}`);
-        const version = { vid: versions.length + 1, label: options.label ?? null };
-        versions.push(version);
-        return version;
-      }),
-    listVersionsById: () => fixturePromise(() => versions),
-    labelVersionById: (_id: string, vid: number, label: string) =>
-      fixturePromise(() => {
-        const version = requiredFixtureValue(
-          versions.find((each) => each.vid === vid),
-          "the version",
-        );
-        version.label = label || null;
-        return version;
+        return null;
       }),
   } as unknown as AppVfs;
   // Nothing is saved on a timer: each test saves when it says so.
@@ -760,8 +752,9 @@ async function openedBrush(file: Blob | null) {
   entry.driver = driver;
   await driver.ready;
   const drawing = () => requiredFixtureValue(entry.baseSurface, "the window's picture");
+  const sent: BrushDraft[] = [];
   const session = {
-    broadcastStroke: () => fixturePromise(() => {}),
+    broadcastStroke: (_entry, stroke) => fixturePromise(() => void sent.push(stroke)),
     broadcastCursor: () => {},
     stopSharing: () => fixturePromise(() => {}),
     startCursorLoop: () => {},
@@ -769,13 +762,47 @@ async function openedBrush(file: Blob | null) {
   } satisfies BrushShareModule;
   return {
     done,
-    versions,
     driver,
     entry,
     file: () => requiredFixtureValue(content, "the picture's file"),
     colorAt: (x: number, y: number) => pickBrushColor(drawing(), x, y),
     fill: (color: string) => {
       fillBrushSurface(drawing(), color);
+    },
+    /** In a session from now on: what is drawn here is added to `sent`. */
+    share() {
+      entry.share = {} as BrushShareState;
+      entry.shareMod = session;
+    },
+    sent,
+    /** Draws with the pointer, in the picture's coordinates. */
+    drag(tool: string, from: readonly [number, number], to: readonly [number, number]) {
+      driver.setTool(tool);
+      const { renderer, win } = window;
+      win.reveal(false);
+      win.flush();
+      const tree = renderer.tree(win.frameId());
+      const base = requiredFixtureValue(
+        window.canvasHost.childNodes[0]?.childNodes[0]?.childNodes.find(
+          (child) =>
+            child instanceof Canvas && child.state.content.canvasSurface?.profile === "drawing",
+        ),
+        "the picture's canvas",
+      );
+      const { left, top } = tree.visualRect(base.id);
+      for (const [type, [x, y], buttons] of [
+        ["down", from, 1],
+        ["move", to, 1],
+        ["up", to, 0],
+      ] as const)
+        renderer.pointer(tree, {
+          type,
+          x: left + x,
+          y: top + y,
+          pointerId: 1,
+          button: 0,
+          buttons,
+        });
     },
     stop: async () => {
       driver.onShareStop(session);
@@ -831,8 +858,8 @@ test("a shared picture larger than the board keeps its size and what is outside 
     host.driver.drawShared(guestStroke("line", { x: 5, y: 100 }));
     expect(host.colorAt(799, 100)).toBe("#cc0000");
     expect(host.colorAt(800, 100)).toBe("#336699");
-    host.driver.drawShared(guestStroke("clear", { x: 0, y: 0 }));
-    expect(host.colorAt(400, 100)).toBe("#ffffff");
+    host.driver.drawShared(guestStroke("clear", { x: 0, y: 0 }, "#eeeeee"));
+    expect(host.colorAt(400, 100)).toBe("#eeeeee");
     expect(host.colorAt(900, 100)).toBe("#336699");
     expect(host.colorAt(995, 695)).toBe("#112233");
 
@@ -842,7 +869,7 @@ test("a shared picture larger than the board keeps its size and what is outside 
     const saved = await openedBrush(host.file());
     try {
       expect(saved.driver.canvasSize()).toEqual({ width: 1000, height: 700 });
-      expect(saved.colorAt(400, 100)).toBe("#ffffff");
+      expect(saved.colorAt(400, 100)).toBe("#eeeeee");
       expect(saved.colorAt(900, 100)).toBe("#336699");
       expect(saved.colorAt(995, 695)).toBe("#112233");
     } finally {
@@ -887,15 +914,41 @@ test("a shared picture smaller than the board keeps its size, and the guest's bo
   }
 });
 
-test("the versions kept before sharing do not add up", async () => {
-  const host = await openedBrush(pictureFile(60, 40, "#336699"));
+test("the eraser and Clear leave the same picture with everybody in the session", async () => {
+  const host = await openedBrush(pictureFile(200, 150, "#336699"));
+  const guest = await openedBrush(null);
   try {
-    host.versions.push({ vid: 1, label: "Mine" });
-    for (let sessions = 0; sessions < 5; sessions++) await host.driver.prepCanvas();
-    const name = "Before sharing";
-    expect(host.versions.map(({ label }) => label)).toEqual(["Mine", null, null, name, name, name]);
+    await host.driver.prepCanvas();
+    await guest.driver.prepCanvas();
+    guest.driver.drawShared({
+      tool: "image",
+      color: "#ffffff",
+      size: 1,
+      ...host.driver.boardSnapshot(),
+    });
+    guest.entry.readOnly = false;
+    host.share();
+    guest.share();
+    for (const [one, other, background] of [
+      [host, guest, "#ddaa00"],
+      [guest, host, "#00ccaa"],
+    ] as const) {
+      one.driver.setBg(background);
+      one.driver.setSize(5);
+      one.drag("eraser", [20, 20], [60, 20]);
+      expect(one.colorAt(40, 20)).toBe(background);
+      expect(one.colorAt(40, 60)).not.toBe(background);
+      for (const stroke of one.sent.splice(0)) other.driver.drawShared(stroke);
+      expect(shownBy(other.driver)).toEqual(shownBy(one.driver));
+
+      one.driver.clearAll();
+      expect(one.colorAt(195, 145)).toBe(background);
+      for (const stroke of one.sent.splice(0)) other.driver.drawShared(stroke);
+      expect(shownBy(other.driver)).toEqual(shownBy(one.driver));
+    }
   } finally {
     host.dispose();
+    guest.dispose();
   }
 });
 

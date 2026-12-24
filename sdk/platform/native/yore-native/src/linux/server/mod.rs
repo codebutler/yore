@@ -1004,7 +1004,7 @@ impl State {
                 if forward {
                     if down
                         && let Some(focus) = &focus
-                        && apart::pastes(focus, modifiers, &key)
+                        && apart::pastes(focus, modifiers, &key, evdev, &state.pressed)
                     {
                         state.hand_over(focus);
                     }

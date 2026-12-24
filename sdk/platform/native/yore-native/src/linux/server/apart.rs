@@ -4,6 +4,7 @@
 //! copy at all. The user's own Ctrl+V (Command+V in a program of the Mac) hands
 //! one over, and what they copy is taken only in answer to a key or a click.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -42,7 +43,7 @@ const MAC_ENGINE: &str = "computer.yore.apart.mac";
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pastes {
     Control,
-    /// Command, which is beside the space bar: Alt here, or the logo key.
+    /// Command, which is beside the space bar.
     Command,
 }
 
@@ -74,23 +75,35 @@ pub(super) fn known_as(window: &WlSurface) -> Option<Arc<str>> {
     }
 }
 
+/// Whether Command+V is typed with `evdev`, `held` being what the program knows
+/// is down. An emulated Mac goes by the keys and not by what is written on them:
+/// Alt and the logo keys are Command. The right Alt is Option, on every layout,
+/// and with it V types a character.
+fn is_command_v(evdev: u32, held: &HashMap<u32, bool>) -> bool {
+    const V: u32 = 47;
+    const COMMAND: [u32; 3] = [56, 125, 126];
+    const OTHERS: [u32; 3] = [29, 97, 100];
+    let any = |keys: [u32; 3]| keys.iter().any(|key| held.contains_key(key));
+    evdev == V && any(COMMAND) && !any(OTHERS)
+}
+
 /// Whether the user pastes into the program of `focus` with this key.
 pub(super) fn pastes(
     focus: &WlSurface,
     modifiers: &ModifiersState,
     key: &KeysymHandle<'_>,
+    evdev: u32,
+    held: &HashMap<u32, bool>,
 ) -> bool {
-    let command = modifiers.alt || modifiers.logo;
-    let key = key.raw_latin_sym_or_raw_current_sym();
     let client = focus.client();
     let kept = client.as_ref().and_then(|client| client.get_data::<Client>());
     if let Some(Kept::Apart(_, Pastes::Command)) = kept.map(|data| &data.kept) {
-        return key == Some(Keysym::v) && command && !modifiers.ctrl;
+        return is_command_v(evdev, held);
     }
-    if command {
+    if modifiers.alt || modifiers.logo {
         return false;
     }
-    match key {
+    match key.raw_latin_sym_or_raw_current_sym() {
         Some(Keysym::v) => modifiers.ctrl,
         Some(Keysym::Insert) => modifiers.shift && !modifiers.ctrl,
         _ => false,

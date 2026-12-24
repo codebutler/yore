@@ -9,6 +9,7 @@ use super::*;
 
 const LEFT_CTRL: u32 = 29;
 const LEFT_ALT: u32 = 56;
+const RIGHT_ALT: u32 = 100;
 const V: u32 = 47;
 const A: u32 = 30;
 
@@ -115,6 +116,11 @@ fn a_program_of_the_mac_is_pasted_into_with_command() {
     let mut mac = Pasting::connect(&mut server, kept);
     server.state.activate(Some(mac.window));
     paste(&mut server);
+    // Option+V types a character, also where the right Alt is an Alt to Linux.
+    paste_with(&mut server, RIGHT_ALT);
+    type_key(&mut server, LEFT_ALT, true, true);
+    paste_with(&mut server, RIGHT_ALT);
+    type_key(&mut server, LEFT_ALT, false, true);
     assert_eq!(mac.heard(&mut server, SELECTION), 0);
     paste_with(&mut server, LEFT_ALT);
     assert_eq!(mac.heard(&mut server, SELECTION), 1);

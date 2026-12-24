@@ -1154,8 +1154,8 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
   }
 
-  /** Refuses (EEXIST) to replace another item unless `overwrite` says so. */
-  /** `was`: what was seen at `srcPath`; nothing else is moved. */
+  /** Refuses (EEXIST) to replace another item unless `overwrite` says so.
+   *  `was`: what was seen at `srcPath`; nothing else is moved. */
   async function move(
     srcPath: string,
     dstPath: string,
@@ -1929,7 +1929,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       write: live((blob) =>
         put(normalizeWriteRecord({ type: "file", mime: "application/octet-stream", blob })),
       ),
-      mkdir: live(() => put({ type: "folder" })),
+      mkdir: live(async () => {
+        if (item) throw notAsSeen(path);
+        await put({ type: "folder" });
+      }),
       rename: live(async (name) => {
         const to = `${dirname(path)}/${name}`;
         const there = await move(path, to, {}, await seen());

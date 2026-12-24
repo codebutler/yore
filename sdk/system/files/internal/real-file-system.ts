@@ -2662,7 +2662,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // ── What was seen before ─────────────────────────────────────────────
   async function sightOf(path: string): Promise<Sight> {
     path = normalize(path);
-    const folder = ledTo(await ops.stat(dirname(path)));
+    const around = await ops.stat(dirname(path));
+    // (That it cannot be looked into does not say that nothing is there.)
+    if (around?.link?.broken === "closed")
+      throw new YoreError(`EACCES: ${dirname(path)} cannot be looked into`, "EACCES");
+    const folder = ledTo(around);
     return sighted(path, folder, folder && (await ops.stat(path)));
   }
 
@@ -2700,6 +2704,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         }),
       mkdir: () =>
         forSeen(async (seen) => {
+          if (seen.item) throw notAsSeen(path);
           await ops.mkdir(path, false, seen.folder).catch((error: unknown) => {
             throw errorCode(error) === "EEXIST" ? notAsSeen(path) : error;
           });

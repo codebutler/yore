@@ -21,7 +21,7 @@ export interface Sight {
   /** Has a file with these bytes take the place of what was seen. A link is not
    *  replaced (`ELOOP`), and nothing is written where one leads. */
   readonly write: (blob: Blob) => Promise<void>;
-  /** Makes the folder that was not there. */
+  /** Makes the folder, where nothing was. */
   readonly mkdir: () => Promise<void>;
   /** Gives it another name in its folder that nothing has (`EEXIST`). */
   readonly rename: (name: string) => Promise<Renamed>;

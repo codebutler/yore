@@ -936,7 +936,12 @@ async function keepBoth(
       throw error;
     }
     noteCopy();
-  } else await put(root, remote.path, look.sight, blob);
+  } else if (blob) await put(root, remote.path, look.sight, blob);
+  else {
+    // A folder replaces no file: that one goes, as its copy is there.
+    await look.sight.moveToTrash(new Map());
+    await put(root, remote.path, await sightOf(joinRoot(root, remote.path)), null);
+  }
   adopt(session, remote, ours);
 }
 

@@ -214,6 +214,7 @@ await mock.module("./store.ts", () => ({
   stagingPath: () => "/Home/Library/Sync/staging",
 }));
 await mock.module("./manifest.ts", () => ({
+  leftExchanged: () => fixturePromise(() => []),
   /** @param {string} root */
   walkLocalTree: async (root) => {
     if (mode === "parallel-shares" && root === share.localRoot) await slowScan;

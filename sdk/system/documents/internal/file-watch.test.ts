@@ -35,8 +35,12 @@ function watched(
     isBusy,
   );
   return {
-    tell: (event: VfsEvent) => listeners.forEach((fn) => fn(event)),
-    close: () => close(),
+    tell: (event: VfsEvent) => {
+      for (const fn of listeners) fn(event);
+    },
+    close: () => {
+      close();
+    },
     listening: () => listeners.size,
   };
 }
@@ -106,21 +110,22 @@ test("only a change of what the file holds counts", async () => {
 });
 
 test("a change while the window is busy with the last one is heard after it", async () => {
-  const busy = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const first = Promise.withResolvers<undefined>();
+  const second = Promise.withResolvers<undefined>();
   let times = 0;
-  const { tell, close, listening } = watched(() => busy[times++]!.promise);
+  const { tell, close, listening } = watched(() => (times++ ? second : first).promise);
   tell({ id: "a" });
   await pass(300);
   tell({ id: "a" });
   await pass(5000);
   expect(times).toBe(1);
-  busy[0]!.resolve();
+  first.resolve(undefined);
   await pass(0);
   await pass(1000);
   expect(times).toBe(2);
   tell({ id: "a" });
   close();
-  busy[1]!.resolve();
+  second.resolve(undefined);
   await pass(0);
   await pass(5000);
   expect([times, listening()]).toEqual([2, 0]);

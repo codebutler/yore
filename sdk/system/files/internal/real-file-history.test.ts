@@ -406,7 +406,7 @@ test("a window that has not seen what another program wrote asks, whatever anoth
   await second.save("without theirs", "mine");
   await second.save("without theirs, still");
   expect(await readFile(path, "utf8")).toBe("without theirs, still");
-  expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "theirs, and more"]));
+  expect(await kept(path)).toEqual<unknown>(expect.arrayContaining(["theirs", "theirs, and more"]));
 
   // The same where theirs looks as the file did.
   const fourth = await showing(path);
@@ -462,7 +462,7 @@ for (const [how, replace] of Object.entries(REPLACED))
     expect(await kept(path)).toContain("mine 2");
     await save("mine 3", "mine");
     expect(await readFile(path, "utf8")).toBe("mine 3");
-    expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
+    expect(await kept(path)).toEqual<unknown>(expect.arrayContaining(["theirs", "mine 1"]));
     await save("mine 4");
     await close();
     // It is known by that id from now on.
@@ -631,7 +631,7 @@ test("putting a version back keeps what another program put there, however alike
   await disguise(path, "theirs");
   await fs.restoreVersionById(id, version?.vid ?? 0);
   expect(await readFile(path, "utf8")).toBe("first");
-  expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "mine 1"]));
+  expect(await kept(path)).toEqual<unknown>(expect.arrayContaining(["theirs", "mine 1"]));
   await close();
 });
 

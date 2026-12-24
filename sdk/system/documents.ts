@@ -1179,15 +1179,16 @@ async function mayCloseDraft(win: DocWin, documentCfg: DocumentCfg): Promise<boo
 /** Asks whether a window closes whose last save failed; false: it stays. */
 async function mayCloseUnsaved(win: DocWin, documentCfg: DocumentCfg): Promise<boolean> {
   const recovery = documentCfg.exporter?.recovery;
-  const action = recoveryAction(recovery, recovery && exportFormatLabel(recovery.format));
+  const format = recovery && exportFormatLabel(recovery.format);
+  const action = recoveryAction(recovery, format);
   const discard = "Close Without Saving";
-  if (!recovery || !action)
+  if (!recovery || !format || !action)
     return confirmDialog(
       `Close without saving? Your latest changes to “${win.label()}” will be lost.`,
       { parent: win, title: "Unsaved Changes", okLabel: discard, defaultButton: "cancel" },
     );
   const question = `Save your latest changes to “${win.label()}”?`;
-  const makes = `This makes a ${exportFormatLabel(recovery.format)}, not a ${documentCfg.appLabel} document.`;
+  const makes = `This makes a ${format}, not a ${documentCfg.appLabel} document.`;
   const answer = await messageDialog(recovery.full ? question : `${question}\n\n${makes}`, {
     parent: win,
     title: "Unsaved Changes",

@@ -5,6 +5,7 @@ import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.t
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { FileTile } from "../../sdk/gui/internal/widgets/file-tile.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as binding from "../../sdk/system/files/internal/files-binding.ts";
 import * as apps from "../../sdk/system/apps.ts";
@@ -500,6 +501,7 @@ function followed(mode: "icons" | "list" | "columns") {
     view,
     list,
     entry,
+    tell,
     collection,
     settle,
     watched: () => [...watched.keys()],
@@ -611,7 +613,13 @@ test("a file that grows keeps its tile", async () => {
     await folder.change([folder.entry("a.txt"), folder.entry("b.txt", 5000)]);
     expect(folder.view.getEntry("/Home/Docs/b.txt")?.size).toBe(5000);
     expect(tile()).toBe(before);
+    // Nor does it lose its picture when it has been synced.
+    const file = before && descendants(before).find((node) => node instanceof FileTile);
+    expect(file?.getSpec()).toBeTruthy();
+    setSyncedPaths("share", ["/Home/Docs/b.txt"]);
+    expect(file?.getSpec()).toBeTruthy();
   } finally {
+    clearSyncedPaths();
     folder.close();
   }
 });
@@ -625,6 +633,35 @@ test("another size of the icons is not lost when others change the folder meanwh
     folder.view.refresh();
     await folder.settle();
     expect(folder.collection()).not.toBe(drawn);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a slow folder that keeps changing is shown as far as it was listed", async () => {
+  const folder = followed("icons");
+  try {
+    await folder.settle();
+    const answers: ((names: string[]) => void)[] = [];
+    folder.list.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push((names) => {
+            resolve(names.map((name) => folder.entry(name)));
+          });
+        }),
+    );
+    folder.view.navigate("/Home/Docs");
+    folder.tell();
+    await folder.settle();
+    expect(answers).toHaveLength(2);
+    const has = (name: string) => folder.view.getEntry(`/Home/Docs/${name}`) !== undefined;
+    answers[0]?.(["first.txt"]);
+    await folder.settle();
+    expect(has("first.txt")).toBe(true);
+    answers[1]?.(["first.txt", "second.txt"]);
+    await folder.settle();
+    expect(has("second.txt")).toBe(true);
   } finally {
     folder.close();
   }

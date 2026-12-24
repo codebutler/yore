@@ -536,12 +536,18 @@ export function createFolderView(opts: {
    *  the icons, another choice of files. */
   let isOutdated = false;
   let renderGeneration = 0;
+  /** The last that was drawn anew for another folder, mode or choice, and the
+   *  last that is shown. A listing that a later one overtook is still shown,
+   *  or a slow folder that keeps changing never would be. */
+  let fullGeneration = 0;
+  let shownGeneration = 0;
+  const isPassed = (generation: number): boolean =>
+    destroyed || generation < fullGeneration || generation < shownGeneration;
   let endOpening = () => {};
   root.own(() => {
     endOpening();
   });
   let destroyed = false;
-  const readDestroyed = () => destroyed;
   // The latest current-folder listing (every mode) — getEntry()'s fallback.
   let lastEntries: FolderEntry[] = [];
 
@@ -556,6 +562,8 @@ export function createFolderView(opts: {
   // while its folder stays in the stack).
   const dropTargets = new WeakSet<Widget>();
   let columnGeneration = 0;
+  /** Every column was to be listed again, and that is not shown yet. */
+  let isRelisting = false;
   const focus = signal<string | null>(deepestUnder(selectionSet));
 
   // The deepest selected path below the current folder — where a rebuilt
@@ -570,6 +578,7 @@ export function createFolderView(opts: {
 
   function resetColumns() {
     columnGeneration += 1;
+    isRelisting = false;
     columnStrip = null;
     columns = [];
   }
@@ -615,10 +624,13 @@ export function createFolderView(opts: {
 
   async function draw(isAgain: boolean): Promise<void> {
     if (destroyed) return;
-    if (!isAgain) isOutdated = true;
     const generation = ++renderGeneration;
+    if (!isAgain) {
+      isOutdated = true;
+      fullGeneration = generation;
+    }
     await doRender(generation, isAgain).catch((err: unknown) => {
-      if (destroyed || generation !== renderGeneration) return;
+      if (isPassed(generation)) return;
       console.error("[folder-view] render:", err);
       clearBody();
       body = new Text()
@@ -718,11 +730,14 @@ export function createFolderView(opts: {
       }
       ended();
     }
-    if (destroyed || generation !== renderGeneration) return;
+    if (isPassed(generation)) return;
+    shownGeneration = generation;
+    endOpening();
     if (!showingColumns()) watchOnly([currentPath]);
     entries = sortEntries(entries);
     const inPlace = isOutdated || listErr ? null : update;
-    if (inPlace && sameEntries(entries, lastEntries)) return;
+    // (A neighbor's may have gone away: its folder says that, not its files.)
+    if (inPlace && sameEntries(entries, lastEntries) && !hostAt(currentPath)) return;
     // (What was begun with a file while the folder was listed.)
     if (isAgain && holds.size) {
       isBehind = true;
@@ -732,7 +747,7 @@ export function createFolderView(opts: {
     for (const { path } of entries) gone.delete(path);
     lastEntries = entries;
     onListChange(entries);
-    if (readDestroyed() || generation !== renderGeneration) return;
+    if (isPassed(generation)) return;
     // A neighbor host with nothing to list says why instead of showing an
     // empty folder: read after the listing, which is what sets an always-
     // usable host's "could not be reached".
@@ -981,7 +996,7 @@ export function createFolderView(opts: {
           const old = was.get(entry.path);
           const item = items.get(entry.path);
           if (!item || (old && sameEntry(old, entry))) continue;
-          item.glyph = undefined;
+          item.glyph = volumeGlyph(entry, glyphForEntry(entry));
           const tile = tiles.get(entry.path);
           if (!tile) continue;
           const asking = new AbortController();
@@ -1690,6 +1705,7 @@ export function createFolderView(opts: {
     const strip = columnStrip;
     if (!strip) return;
     const generation = ++columnGeneration;
+    if (seed) isRelisting = true;
     const f = focus.get();
     const chain = columnChain(f);
     const isCurrent = () =>
@@ -1722,12 +1738,16 @@ export function createFolderView(opts: {
       await listNext(f);
     }
     if (!isCurrent()) return;
+    const isOvertaking = isRelisting && !seed;
+    isRelisting = false;
     if (seed && holds.size) {
       isBehind = true;
       return;
     }
     drawColumns(strip, listings);
     watchOnly(listings.map(({ path }) => path));
+    // A click came before what others changed was listed.
+    if (isOvertaking) refresh();
   }
 
   function drawColumns(strip: ColumnBrowser, listings: readonly ColumnListing[]): void {
@@ -1962,7 +1982,6 @@ export function createFolderView(opts: {
     destroyed = true;
     hiddenEffect();
     watchOnly([]);
-    renderGeneration += 1;
     iconGrid = null;
     resetColumns();
     body = null;

@@ -39,6 +39,9 @@ const FOLDERS: Record<string, string[]> = {
   "/Home/Documents/Wrench": [],
 };
 
+/** The folders that are watched now. */
+const watched = new Set<string>();
+
 function bindFakeFolders(delay: (path: string) => number): () => void {
   const entry = (path: string) => ({
     id: path,
@@ -58,7 +61,10 @@ function bindFakeFolders(delay: (path: string) => number): () => void {
     stat: (path: string) => fixturePromise(() => entry(path)),
     listMounts: () => [],
     isEjectable: () => false,
-    watch: () => ({ cancel() {} }),
+    watch(path: string, _changed: unknown, options?: { itemsOnly?: boolean }) {
+      if (options?.itemsOnly) watched.add(path);
+      return { cancel: () => options?.itemsOnly && watched.delete(path) };
+    },
     invalidate: () => {},
   };
   const unbindFs = bindFileSystem(host as unknown as FileSystemHost);
@@ -117,6 +123,20 @@ test("expanding a folder while a rebuild runs keeps its children", async () => {
     store.destroy();
     unbind();
   }
+});
+
+test("the folders whose items show are watched, until the tree goes", async () => {
+  const unbind = bindFakeFolders(() => 1);
+  const store = createTreeStore({ onChange: () => {} });
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    expect([...watched].sort()).toEqual(["/", "/Home"]);
+  } finally {
+    store.destroy();
+    unbind();
+  }
+  expect([...watched]).toEqual([]);
 });
 
 test("nothing below /Neighbors is listed to draw a triangle", async () => {

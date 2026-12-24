@@ -5,7 +5,7 @@ import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
 import { CaretBlink } from "../caret-blink.ts";
 import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
-import { hostsEnabled } from "./compositor.ts";
+import { hostsEnabled, onDesktopHostPainted } from "./compositor.ts";
 import { PRINT_HIDDEN_CLASS } from "./print-styles.ts";
 import { editorClipboardChord, type EditorKeyboardPlatform } from "../editor-key.ts";
 import {
@@ -67,6 +67,8 @@ export class RichTextInputReceiver {
   #pendingInputs = 0;
   #inputSeq = 0;
   #lastCaret: { range: Range; collapsed: boolean } | null = null;
+  /** Where the view was when the caret was last placed. */
+  #placedAt: DOMRect | null = null;
   readonly #probes: HTMLElement[];
   readonly #restorePosition: () => void;
   readonly #blink = new CaretBlink(() => {
@@ -173,6 +175,14 @@ export class RichTextInputReceiver {
       if (this.#lastCaret) this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed);
     });
     this.#listeners.signal.addEventListener("abort", stopCaret, { once: true });
+    if (this.#outsideCanvasHost)
+      this.#listeners.signal.addEventListener(
+        "abort",
+        onDesktopHostPainted(() => {
+          this.#followView();
+        }),
+        { once: true },
+      );
     const platform = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? "mac" : "other";
     input.addEventListener(
       "keydown",
@@ -521,6 +531,7 @@ export class RichTextInputReceiver {
   presentCaret(range: Range, collapsed: boolean, reveal = false): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#lastCaret = { range, collapsed };
+    if (this.#outsideCanvasHost) this.#placedAt = this.viewport.getBoundingClientRect();
     const bounds = this.#caretBounds(range);
     if (!bounds.height) {
       this.#input.style.caretColor = "transparent";
@@ -667,6 +678,22 @@ export class RichTextInputReceiver {
             : "none",
       });
     }
+  }
+
+  /** A layer outside the window does not go with it: while a window opens, is
+   * moved or resized, the caret is placed again wherever the view now is. */
+  #followView(): void {
+    if (!this.#lastCaret || !this.#input.matches(":focus")) return;
+    const now = this.viewport.getBoundingClientRect();
+    const then = this.#placedAt;
+    if (
+      then?.x === now.x &&
+      then.y === now.y &&
+      then.width === now.width &&
+      then.height === now.height
+    )
+      return;
+    this.presentCaret(this.#lastCaret.range, this.#lastCaret.collapsed);
   }
 
   #caretBounds(range: Range): DOMRect {

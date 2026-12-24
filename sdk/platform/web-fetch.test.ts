@@ -1,3 +1,4 @@
+import { rejection } from "../std/testing/promise.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,13 +26,15 @@ test("an address a program gives never reads the computer's files", async () => 
     ];
     for (const spelling of spellings) {
       expect(isFetchable(spelling)).toBe(false);
-      await expect(webFetch(spelling)).rejects.toThrow("Not an address on the web");
-      await expect(httpFetch(spelling)).rejects.toThrow("Not an address on the web");
-      await expect(upload(spelling, new Uint8Array([1]))).rejects.toThrow(
+      expect((await rejection(webFetch(spelling))).message).toContain("Not an address on the web");
+      expect((await rejection(httpFetch(spelling))).message).toContain("Not an address on the web");
+      expect((await rejection(upload(spelling, new Uint8Array([1])))).message).toContain(
         "Not an address on the web",
       );
       // No blob address of the file's bytes, which could then be read.
-      await expect(resolveMediaDisplayUrl(spelling)).rejects.toThrow("only http(s) allowed");
+      expect((await rejection(resolveMediaDisplayUrl(spelling))).message).toContain(
+        "only http(s) allowed",
+      );
     }
   } finally {
     await rm(folder, { recursive: true, force: true });

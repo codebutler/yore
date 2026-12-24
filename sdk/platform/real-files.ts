@@ -100,11 +100,26 @@ export type RealMoving = (
   run: (from: string, to: string) => Promise<void>,
 ) => Promise<void>;
 
+/** A place that an operation works on. */
+export interface RealUse {
+  /** A real one (`placeOf`). */
+  readonly place: string;
+  /** The operation makes the folders around it that are missing. */
+  readonly makes?: boolean | undefined;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
   /** Yore attributes, where the host binding has them. */
   readonly attributes?: RealFileAttributes;
+  /** Runs `run` on the places of `uses`, by paths that lead through the folders
+   *  they are in: these are held open meanwhile, so what gets their names is
+   *  not what is used. A link that has the place of such a folder is refused,
+   *  and a folder that is missing rejects with `ENOENT` (see `makes`). The operations do not follow one that an item itself
+   *  became, either, but for `stat` and the attributes that are only read.
+   *  Where a host or a volume cannot do that, `run` gets the places. */
+  within?<T>(uses: readonly RealUse[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
   /** A folder's items, in no particular order. */

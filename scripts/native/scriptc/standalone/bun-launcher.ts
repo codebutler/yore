@@ -33,6 +33,7 @@ import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
+import { withinFolders } from "../../../../sdk/platform/native/open-folders.ts";
 import { bunRenameNew } from "../../../../sdk/platform/native/real-file-rename.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { createFileBlobs } from "../../../../sdk/platform/native/real-file-blobs.ts";
@@ -254,6 +255,7 @@ export async function withBunPackagedPlatform(
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
         renameNew: bunRenameNew(),
+        within: withinFolders,
         inodePath: paths.inodePath,
         ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,

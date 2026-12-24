@@ -53,18 +53,17 @@ async function openSource(source: FilmSource, folder: string): Promise<FileHandl
   // One that nobody writes into would keep whoever opens it waiting.
   if (typeof source === "string") return open(source, constants.O_RDONLY | constants.O_NONBLOCK);
   const own = await mkdtemp(join(folder, "yore-media-"));
+  let file: FileHandle | null = null;
   try {
-    const file = await open(join(own, "file"), "wx+", 0o600);
-    try {
-      await file.writeFile(source);
-      return file;
-    } catch (error) {
-      await file.close();
-      throw error;
-    }
-  } finally {
+    file = await open(join(own, "file"), "wx+", 0o600);
+    await file.writeFile(source);
     // It has no name from here on, and is gone with whoever reads it last.
-    await rm(own, { recursive: true, force: true });
+    await rm(own, { recursive: true });
+    return file;
+  } catch (error) {
+    await file?.close();
+    await rm(own, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
   }
 }
 

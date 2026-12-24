@@ -28,8 +28,9 @@
 // Judging a path and using it are two steps, and a program can do other work
 // between them. So an operation runs on the place that was judged, and while
 // it runs nothing else done through the same file system may move, copy or
-// link an item there, or a folder around it. (Another process can: closing
-// that takes a host that opens each folder of a path in turn.)
+// link an item there, or a folder around it. Another program is not held back
+// by that, so the operation reaches the place through the folder it is in,
+// which stays open from the look on (`RealFileOperations.within`).
 import { YoreError } from "../../../std/errors.ts";
 import type { RealFileOperations, RealMoving } from "../../../platform/real-files.ts";
 import { caller } from "../../program/internal/calling.ts";
@@ -120,6 +121,10 @@ interface Use {
   /** The path may lead to another item afterwards: nobody else uses the place
    *  meanwhile. */
   readonly alone?: boolean;
+  /** The operation makes the folders around it that are missing. */
+  readonly makes?: boolean;
+  /** It is judged, and the operation does not work on it. */
+  readonly judged?: boolean;
 }
 
 /** A place in use. */
@@ -158,8 +163,9 @@ export interface KeptFiles {
   /** The same before the folder at `path` leaves the computer with all that is
    *  in it, shared or synced: nothing of Yore's own goes, whoever asks. */
   give(path: string): Promise<void>;
-  /** Runs `take`, which moves the item at `path` away, on its real place. */
-  taking<T>(path: string, take: (at: string) => Promise<T>): Promise<T>;
+  /** Runs `take`, which moves the item at `path` away: `place` is its real
+   *  one, and `at` leads there through the open folder it is in. */
+  taking<T>(path: string, take: (at: string, place: string) => Promise<T>): Promise<T>;
   /** For who moves an item by other ways than the operations. */
   readonly moving: RealMoving;
   /** The user picked `paths` for `program`: these are not asked about. A
@@ -171,6 +177,7 @@ export interface KeptFiles {
 /** What of the operations is passed on as it is: it says that an item is there
  *  and where it is, and nothing of what is in it. */
 type Untouched =
+  | "within"
   | "stat"
   | "space"
   | "realPath"
@@ -287,11 +294,13 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
 
   const inUse = new Set<Holding>();
 
-  /** Runs `run` on the real places of `uses`, in their order, for `program`.
-   *  They lead nowhere else until it is done. */
+  /** Runs `run` on the real places of `uses` that are not only `judged`, in
+   *  their order, for `program`: on `at`, which leads to them through the
+   *  folders they are in where the host can do that. They lead nowhere else
+   *  until it is done. */
   async function using<T>(
     uses: readonly Use[],
-    run: (at: string[]) => Promise<T>,
+    run: (at: string[], places: string[]) => Promise<T>,
     program = caller(),
   ): Promise<T> {
     let admitted = "";
@@ -328,7 +337,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
       try {
         // Between the look and the hold it may have become another item.
         const now = await Promise.all(uses.map(placesOf));
-        if (now.flat().join("\0") === admitted) return await run(now.map(([at]) => at));
+        if (now.flat().join("\0") === admitted) {
+          const work = uses.flatMap(({ makes, judged }, n) => {
+            const place = now[n]?.[0];
+            return judged || place === undefined ? [] : [{ place, makes }];
+          });
+          const real = work.map(({ place }) => place);
+          return await (ops.within ? ops.within(work, (at) => run(at, real)) : run(real, real));
+        }
       } finally {
         if (uses.some(({ alone }) => alone)) known = null;
         inUse.delete(mine);
@@ -337,13 +353,13 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
     }
   }
 
-  const taking = <T>(path: string, take: (at: string) => Promise<T>) =>
-    using([{ path, as: "itself", alone: true }], ([at = path]) => take(at));
+  const taking = <T>(path: string, take: (at: string, place: string) => Promise<T>) =>
+    using([{ path, as: "itself", alone: true }], ([at = path], [place = path]) => take(at, place));
   const moving: RealMoving = (from, to, run) =>
     using(
       [
         { path: from, as: "itself", alone: true },
-        { path: to, as: "new", alone: true },
+        { path: to, as: "new", alone: true, makes: true },
       ],
       ([source = from, target = to]) => run(source, target),
     );
@@ -356,13 +372,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
 
   /** The operations, for the program each work is done for, or for nobody. */
   function guarded(program: () => Program | null | undefined): RealFileOperations {
-    const open = <T>(path: string, run: (at: string) => Promise<T>) =>
-      using([{ path, as: "open" }], ([at = path]) => run(at), program());
+    const open = <T>(path: string, run: (at: string, place: string) => Promise<T>) =>
+      using([{ path, as: "open" }], ([at = path], [place = path]) => run(at, place), program());
     /** `open`, giving what was read only if no link came to be there. */
     const read = <T>(path: string, run: (at: string) => Promise<T>) =>
-      open(path, async (at) => {
+      open(path, async (at, place) => {
         const result = await run(at);
-        if ((await ops.placeOf(at)) !== at) throw notOpen(path);
+        // (Through its open folder none is followed.)
+        if (at === place && (await ops.placeOf(at)) !== at) throw notOpen(path);
         return result;
       });
     const { attributes } = ops;
@@ -392,14 +409,19 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               await ops.truncate?.(at, length);
             })
         : undefined,
-      mkdir: (path, recursive) => open(path, (at) => ops.mkdir(at, recursive)),
+      mkdir: (path, recursive) =>
+        using(
+          [{ path, as: "open", makes: recursive }],
+          ([at = path]) => ops.mkdir(at, recursive),
+          program(),
+        ),
       move: (from, to, options) =>
         using(
           [
             { path: from, as: "itself", alone: true },
             { path: to, as: "new", alone: true },
             // What has the new name is taken away.
-            ...(options?.overwrite ? [{ path: to, as: "itself" } as const] : []),
+            ...(options?.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
           ],
           ([source = from, target = to]) => ops.move(source, target, options),
           program(),
@@ -410,7 +432,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             { path: from, as: "itself" },
             { path: to, as: "new", alone: true },
             // A link is copied as one: not one that leads to what is closed.
-            { path: from, as: "open" },
+            { path: from, as: "open", judged: true },
           ],
           ([source = from, target = to]) => ops.copy(source, target),
           program(),
@@ -424,7 +446,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
                 { path, as: "new", alone: true },
                 // A program could put a link to the home folder in the place of
                 // another folder: what is closed there would be one name away.
-                { path: target, as: program() === null ? "open" : "whole" },
+                { path: target, as: program() === null ? "open" : "whole", judged: true },
               ],
               async ([at = path]) => {
                 await ops.link?.(at, target);
@@ -439,8 +461,8 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             // It shows nothing of what is there, so nobody is asked.
             return using(
               [{ path, as: "open" }],
-              async ([at = path]) =>
-                (await closed(at, who)) ? null : ((await ops.hold?.(at)) ?? null),
+              async ([at = path], [place = path]) =>
+                (await closed(place, who)) ? null : ((await ops.hold?.(at)) ?? null),
               null,
             );
           }

@@ -431,6 +431,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     const ops = bunRealFileOperations(platform.inodePath, {
       attributes: platform.attributes,
       renameNew: platform.renameNew ?? null,
+      within: platform.within ?? null,
       openHeld: platform.openHeld,
       ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),

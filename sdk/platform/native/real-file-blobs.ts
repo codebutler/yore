@@ -80,7 +80,11 @@ export function createFileBlobs(
     for (const blob of held.blobs) if (!blob.deref()) held.blobs.delete(blob);
     if (held.blobs.size || held.opening) return;
     files.delete(held.key);
-    unlinkSync(held.link);
+    try {
+      unlinkSync(held.link);
+    } catch {
+      // Gone already.
+    }
     held.file.close();
     if (files.size || !timer) return;
     clearInterval(timer);
@@ -159,22 +163,29 @@ export function createFileBlobs(
     async open(path, type) {
       const file = await openHeld(path);
       if (!file) throw new YoreError(`${path} is not a file that can be read`, "ENOTSUP");
-      const { dev, ino, size } = fstatSync(file.fd);
-      const key = `${String(dev)}:${String(ino)}`;
-      let held = files.get(key);
-      if (held) file.close();
-      else {
-        held = {
-          key,
-          file,
-          link: linkTo(file),
-          blobs: new Set(),
-          opening: 0,
-          due: 0,
-          wait: 0,
-          asked: false,
-        };
-        files.set(key, held);
+      let size: number;
+      let held: Held | undefined;
+      try {
+        const about = fstatSync(file.fd);
+        size = about.size;
+        const key = `${String(about.dev)}:${String(about.ino)}`;
+        held = files.get(key);
+        if (!held) {
+          held = {
+            key,
+            file,
+            link: linkTo(file),
+            blobs: new Set(),
+            opening: 0,
+            due: 0,
+            wait: 0,
+            asked: false,
+          };
+          files.set(key, held);
+        }
+      } finally {
+        // It is held already, or could not be.
+        if (held?.file !== file) file.close();
       }
       used(held);
       // It is there while its first Blob is made.

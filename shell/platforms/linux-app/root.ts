@@ -541,7 +541,10 @@ export function linuxAppRoot(
             (module) => module.createPickerBrowseView,
           ),
         );
-        return { ...yoreFilePanelHost, trash: (path) => trash.trash(path) };
+        return {
+          ...yoreFilePanelHost,
+          trash: (path, at) => (at === undefined ? trash.trash(path) : trash.trash(at, path)),
+        };
       },
       // Not xdg-open: it would start the browser with this app's environment,
       // and no leave to come to the front.

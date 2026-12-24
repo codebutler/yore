@@ -2205,7 +2205,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
-    const trashed = await guard.taking(path, (at) => panels.trash(at));
+    const trashed = await guard.taking(path, (at, place) =>
+      at === place ? panels.trash(place) : panels.trash(place, at),
+    );
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));

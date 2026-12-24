@@ -392,6 +392,18 @@ test("another window's save of the same file is no other program's change", asyn
   await second.close();
 });
 
+test("a program's late save is refused over what the user saved in a window", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const window = await showing(path);
+  const base = await fs.readById(window.id);
+  await window.save("from the window");
+  expect(await refusal(fs.patchById(window.id, { body: "too late" }, { base }))).toBe("ECHANGED");
+  expect(await readFile(path, "utf8")).toBe("from the window");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
+  await window.close();
+});
+
 test("a window that has not seen what another program wrote asks, whatever another window did", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "start");

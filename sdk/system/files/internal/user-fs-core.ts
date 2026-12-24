@@ -120,6 +120,9 @@ async function withPath<T extends Pick<UserRecord, "id" | "parentId" | "name">>(
   return { ...record, path: await pathOf(tx, record) };
 }
 
+const changedByAnother = (name: string) =>
+  new YoreError(`${name} was changed by another program`, "ECHANGED");
+
 /**
  * A record with `partial` laid over `existing`. A patch that gives the file
  * new text (`body`, and no `blob`/`blobs`) replaces its bytes, so the old
@@ -201,25 +204,31 @@ export function createUserFs({
   /** The versions that hold a window's text while the user is asked whose
    *  stays (`asideKey`). */
   const asides = new Map<string, number>();
-  /** Whether `next` is a window's new content for a file that another program
-   *  has changed since the window read it. A new name, place or icon is no such
-   *  change, nor is what the user did here. Which it was the ledger says, so of
-   *  a file that keeps no versions nobody knows: there the last save stays. */
+  /** Whether `next` is new content for a file that has been given other content
+   *  since its writer read it. A new name, place or icon is no such change, nor,
+   *  for a window, is what the user did here. Which it was the ledger says, so of
+   *  a file that keeps no versions nobody knows: there a window's save stays,
+   *  which could not be kept aside, and a program, which has its bytes still, is
+   *  refused after any change. */
   async function isContested(
     tx: UserFsWriteTransaction,
     existing: UserRecord,
     next: UserRecord,
     ctx: WriteCtx | undefined,
   ): Promise<boolean> {
-    const since = ctx?.base?.modifiedAt;
-    if (since === undefined || existing.modifiedAt === since || !contentChanged(existing, next))
+    const base = ctx?.base;
+    if (!base || existing.modifiedAt === base.modifiedAt || !contentChanged(existing, next))
       return false;
+    if (base.isProgram && !(await versioningEnabled(tx, existing))) return true;
     const state = await tx.ledger.getState(existing.id);
-    return !!state && othersWroteSince(state, since);
+    if (!state) return false;
+    return base.isProgram
+      ? state.lastWriteAt > base.modifiedAt
+      : othersWroteSince(state, base.modifiedAt);
   }
   /** Puts `next` in the place of `existing`; or, where another program has
    *  changed the file and the user has not said to replace that, leaves the
-   *  file and keeps `next` as a version. */
+   *  file and keeps a window's `next` as a version. */
   async function saveOver(
     tx: UserFsWriteTransaction,
     existing: UserRecord,
@@ -227,6 +236,7 @@ export function createUserFs({
     ctx: WriteCtx | undefined,
   ) {
     const contested = !ctx?.answer && (await isContested(tx, existing, next, ctx));
+    if (contested && ctx?.base?.isProgram) throw changedByAnother(existing.name);
     const answer = contested ? "open" : ctx?.answer;
     const leaves = answer === "open" || answer === "theirs";
     const key = answer ? asideKey(existing.id, ctx) : null;
@@ -252,7 +262,7 @@ export function createUserFs({
       if (aside === null) asides.delete(key);
       else asides.set(key, aside);
     }
-    if (contested) throw new YoreError(`${entry.name} was changed by another program`, "ECHANGED");
+    if (contested) throw changedByAnother(entry.name);
     return entry;
   }
   const snapshotType = (snapshot: UserRecord | null | undefined) => snapshot?.type;

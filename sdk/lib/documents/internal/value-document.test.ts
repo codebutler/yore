@@ -2,7 +2,7 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
-import { attachDocument, documentOf } from "../../../gui/internal/document.ts";
+import { attachDocument, documentAttached, documentOf } from "../../../gui/internal/document.ts";
 import {
   buildDocumentExport,
   decodeDocument,
@@ -11,6 +11,7 @@ import {
   openSharedDocument,
   type DocumentFileDeps,
 } from "./value-document.ts";
+import { answerOf } from "../../../system/files/internal/answered-save.ts";
 import { createTestSessionHub } from "../../../wren/runtime/test-session.ts";
 import type { ValueDocumentSpec } from "./value-document.ts";
 
@@ -166,6 +167,40 @@ test("an edit during a write is written after it, from the file it made; closing
   await closing;
   expect(files.writes.map((write) => write.body)).toEqual(["second", "third!"]);
   expect(failures).toEqual([]);
+});
+
+test("the last save is the window's that has gone: refused, what it held is kept", async () => {
+  const files = fakeFiles("first");
+  const win = new Window();
+  let shown: Window | null = win;
+  const tries: [string, unknown, boolean][] = [];
+  const deps: DocumentFileDeps = {
+    ...files.deps,
+    writeById(_id, record, opts) {
+      const answer = answerOf(opts);
+      tries.push([String(record.body), answer, opts.window === win]);
+      return answer
+        ? Promise.resolve({ modifiedAt: 2, size: 5 })
+        : Promise.reject(Object.assign(new Error("changed"), { code: "ECHANGED" }));
+    },
+    // (As changed-file.ts answers for a closed window.)
+    changedFile: () => ({
+      isShared: () => false,
+      flush: () => Promise.resolve(),
+      ask: () => Promise.resolve("theirs"),
+      release: () => Promise.resolve(),
+      reload: () => Promise.resolve(),
+    }),
+  };
+  const open = await openDocumentFile(deps, SPEC, "droplet:Jotter", "7", () => shown);
+  documentAttached(open.document, win);
+  open.document.set("mine");
+  shown = null;
+  await open.close();
+  expect(tries).toEqual([
+    ["mine", undefined, true],
+    ["mine", "theirs", true],
+  ]);
 });
 
 test("closing waits for a write that began before it, and says when that failed", async () => {

@@ -44,7 +44,6 @@ import { createBlobAddress } from "../../../platform/blob-files.ts";
 import type { FileContentUrl } from "../../../platform/file-content.ts";
 import type {
   CheckpointOptions,
-  FileBase,
   FolderName,
   ItemOptions,
   MkdirOptions,
@@ -2390,7 +2389,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** The refusal of new content for a file that is not as its writer knew it. */
   async function contestedSince(
-    base: FileBase | undefined,
+    { base, window }: WriteOptions,
     path: string,
     id: string,
   ): Promise<YoreError | null> {
@@ -2402,8 +2401,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const known = `${String(base.modifiedAt)}:${String(base.size)}`;
     const moved = rebased.get(id);
     if (signatureOf(now) === (moved?.was === known ? moved.now : known)) return null;
-    // What the user did in another window is no other program's change.
-    if (await history()?.isOwn(id, now, base.modifiedAt)) return null;
+    // What the user did in another window is no other program's change: to a
+    // window, for which it is kept. A program goes over nothing it has not seen.
+    if (window && (await history()?.isOwn(id, now, base.modifiedAt))) return null;
     return changed;
   }
 
@@ -2422,7 +2422,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       return keepMine(id, path, record, opts);
     }
     if (answer === undefined) {
-      const contested = await contestedSince(opts?.base, path, id);
+      const contested = opts ? await contestedSince(opts, path, id) : null;
       if (!contested) return null;
       if (opts?.window) await keepMine(id, path, record, opts);
       throw contested;

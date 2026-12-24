@@ -8,13 +8,18 @@ import { addressesOf, guardedFetch } from "../guarded-fetch.ts";
 import { isInternetAddress } from "../internet-address.ts";
 
 const LOOPBACK = "127.0.0.1";
+/** Without it the runtime ends this side with the other one, also with bytes
+ *  that still wait. */
+const HALF_OPEN = { allowHalfOpen: true };
 const CONNECT_TIMEOUT_MS = 20_000;
 
 /** How long the other end of a closed connection may take nothing of what it was
  *  sent: long enough for somebody who pauses a player, as in LAST_WRITES_MS
  *  (sdk/system/vnet/internal/last-writes.ts). */
 const LAST_WRITES_MS = 10 * 60_000;
-/** Written at a time, so that a long answer is seen to move. */
+/** Written at a time, each once the one before it is with the computer: the
+ *  runtime tells of writes that wait together only when all of them are out,
+ *  and then a long answer is not seen to move. */
 const WRITE_BYTES = 64 * 1024;
 /** How long the other end has to hang up once it was sent everything. The
  *  computer goes on delivering what it holds after that. */
@@ -56,44 +61,68 @@ function held(ways: Pick<HostSocket, "send" | "close">) {
   };
 }
 
-function tcp(socket: Socket): HostSocket {
+/** `socket`, which has to be made with HALF_OPEN, as a program holds it. */
+function tcp(socket: Socket, lastWritesMs: number): HostSocket {
   /** The program is done with it, or was told that it is over. */
   let closed = false;
   let limit: ReturnType<typeof setTimeout> | undefined;
-  const destroyIn = (ms: number) => {
+  const stopIn = (ms: number, stop: () => void) => {
     clearTimeout(limit);
-    limit = setTimeout(() => {
-      socket.destroy();
-    }, ms);
+    limit = setTimeout(stop, ms);
     limit.unref();
+  };
+  const waiting: Uint8Array[] = [];
+  let writing = false;
+  /** From now on the other end has to take something. One that does not is told
+   *  that bytes are missing. */
+  const wait = () => {
+    stopIn(lastWritesMs, () => {
+      socket.resetAndDestroy();
+    });
+  };
+  const goOn = () => {
+    const piece = waiting.shift();
+    if (piece) {
+      writing = true;
+      socket.write(piece, (error) => {
+        writing = false;
+        if (error) {
+          waiting.length = 0;
+          return;
+        }
+        if (closed) wait();
+        goOn();
+      });
+    } else if (closed) {
+      socket.end(() => {
+        if (socket.destroyed) return;
+        stopIn(HANG_UP_MS, () => {
+          socket.destroy();
+        });
+      });
+    }
   };
   // What was sent still goes out; what comes back is read and dropped, or the
   // other end may never get to its own end.
   const leave = () => {
     if (closed) return;
     closed = true;
-    destroyIn(LAST_WRITES_MS);
-    socket.end(() => {
-      if (!socket.destroyed) destroyIn(HANG_UP_MS);
-    });
+    wait();
+    if (!writing) goOn();
   };
   const program = held({
     send(bytes) {
       if (closed) return;
       for (let at = 0; at < bytes.length; at += WRITE_BYTES)
-        socket.write(bytes.subarray(at, at + WRITE_BYTES), (error) => {
-          if (closed && !error) destroyIn(LAST_WRITES_MS);
-        });
+        waiting.push(bytes.subarray(at, at + WRITE_BYTES));
+      if (!writing) goOn();
     },
     close: leave,
   });
   const over = (error: boolean) => {
     if (closed) return;
-    try {
-      program.end(error);
-    } finally {
-      leave();
-    }
+    leave();
+    program.end(error);
   };
   let failed = false;
   socket.on("data", (bytes) => {
@@ -134,9 +163,9 @@ async function firstOf<T>(addresses: readonly string[], open: (address: string) 
   throw failure;
 }
 
-function connect(host: string, port: number): Promise<HostSocket> {
+function connect(host: string, port: number, lastWritesMs: number): Promise<HostSocket> {
   return new Promise((resolve, reject) => {
-    const socket = connectTcp({ host, port, noDelay: true });
+    const socket = connectTcp({ ...HALF_OPEN, host, port, noDelay: true });
     const fail = (error: Error) => {
       socket.destroy();
       reject(error);
@@ -151,7 +180,7 @@ function connect(host: string, port: number): Promise<HostSocket> {
     socket.once("connect", () => {
       clearTimeout(timer);
       socket.removeAllListeners("error");
-      resolve(tcp(socket));
+      resolve(tcp(socket, lastWritesMs));
     });
   });
 }
@@ -196,17 +225,20 @@ function reply(socket: UdpSocket, host: string, port: number, bytes: Uint8Array)
   });
 }
 
-export const linuxSocketHost: SocketHost = {
+/** `lastWritesMs`: how long the other end of a closed connection may take nothing. */
+export const linuxSockets = (lastWritesMs = LAST_WRITES_MS): SocketHost => ({
   async connect(host, port, mayReachLocal) {
-    return firstOf(await resolved(host, mayReachLocal), (address) => connect(address, port));
+    return firstOf(await resolved(host, mayReachLocal), (address) =>
+      connect(address, port, lastWritesMs),
+    );
   },
   fetch: (url, init, mayReachLocal) => guardedFetch(url, init, mayReachLocal, addressesOf),
   async connectUdp(host, port, mayReachLocal) {
     return firstOf(await resolved(host, mayReachLocal), (address) => connectUdp(address, port));
   },
   listen(port, onConnection) {
-    const server = createServer((socket) => {
-      onConnection(tcp(socket));
+    const server = createServer(HALF_OPEN, (socket) => {
+      onConnection(tcp(socket, lastWritesMs));
     });
     // Its reason comes after `listen` returns; that it failed shows at once.
     server.on("error", (error) => {
@@ -236,4 +268,6 @@ export const linuxSocketHost: SocketHost = {
       socket.close();
     };
   },
-};
+});
+
+export const linuxSocketHost = linuxSockets();

@@ -386,6 +386,72 @@ test("what a hidden file of the home folder is a link to is nobody's own", () =>
     },
   ));
 
+test("a game's folder on the disk that .games leads to is the game's", async () => {
+  const links = {
+    "/Home/.games": "/mnt/big/Play",
+    "/Home/.face": "/mnt/big/Play/Keen Art/me.png",
+    "/Home/.saves": "/mnt/big/Play/saves",
+  };
+  await ownOn(links, PROGRAMS, {
+    "/mnt/big/Play/Keen": "/mnt/big/Play/Keen",
+    "/mnt/big/Play/Apogee/Keen": "/mnt/big/Play/Apogee/Keen",
+    "/Home/.games/Keen": "/mnt/big/Play/Keen",
+    // It leads there itself, or something hidden is in it.
+    "/mnt/big/Play": null,
+    "/Home/.games": null,
+    "/mnt/big": null,
+    "/mnt/big/Play/saves": null,
+    "/mnt/big/Play/Keen Art": null,
+    "/mnt/big/Play/.keys/x": null,
+    "/Home/.games/.keys": null,
+    "/Home/.other/Keen": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big/Play", "/Home": "/var/home/ann" }, PROGRAMS, {
+    "/mnt/big/Play/Keen": "/mnt/big/Play/Keen",
+  });
+
+  const paths = ["/Home/a.txt", ...Object.keys(links), "/mnt/big/Play/Keen/data/1"];
+  computer = diskOf([...paths, "/mnt/big/Play/Other/x"], links).files;
+  try {
+    // The game sees its own folder, and no other program sees that.
+    const own = programView(computer, "/mnt/big/Play/Keen");
+    expect(await (await own.readBlob("/mnt/big/Play/Keen/data/1")).text()).not.toBe("");
+    expect(await own.stat("/mnt/big/Play/Other/x")).toBeNull();
+    expect(await programView(computer, "/mnt/big").stat("/mnt/big/Play/Keen/data/1")).toBeNull();
+    expect(await isPrivate("/mnt/big/Play/Keen/data/1")).toBe(true);
+  } finally {
+    computer = null;
+  }
+});
+
+test("what every other hidden link leads to stays private, on any disk", async () => {
+  for (const name of [".ssh", ".config", ".mozilla", ".wine", ".anything"])
+    await ownOn({ [`/Home/${name}`]: "/mnt/big/moved" }, PROGRAMS, {
+      "/mnt/big/moved/app": null,
+      [`/Home/${name}/app`]: null,
+      "/mnt/big/moved": null,
+      "/mnt/big/Game": "/mnt/big/Game",
+    });
+  // Also what .games leads to, when it is among settings or in the home folder,
+  // or when another link leads there too, or to something below.
+  await ownOn({ "/Home/.games": "/mnt/big/.config/x" }, PROGRAMS, {
+    "/mnt/big/.config/x/app": null,
+    "/Home/.games/app": null,
+  });
+  await ownOn({ "/Home/.games": "/Home/Play" }, PROGRAMS, {
+    "/Home/Play/Keen": null,
+    "/Home/.games/Keen": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big/moved", "/Home/.config": "/mnt/big/moved" }, PROGRAMS, {
+    "/mnt/big/moved/app": null,
+    "/Home/.games/app": null,
+  });
+  await ownOn({ "/Home/.games": "/mnt/big", "/Home/.ssh": "/mnt/big/keys" }, PROGRAMS, {
+    "/mnt/big/keys/app": null,
+    "/mnt/big/Game": "/mnt/big/Game",
+  });
+});
+
 test("what the computer says holds other things is nobody's own, whatever its name", async () => {
   kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");
   // Yore's own is private and so counts as wide; only the app puts programs there.

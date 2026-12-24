@@ -9,6 +9,7 @@
 // program already allowed, is asked about again. A program that a running one
 // starts is covered by its answer. Settings ▸ Security lists the answers.
 
+import { isBelow, mayHoldPrograms } from "../platform/hidden-links.ts";
 import { YoreError } from "../std/errors.ts";
 import {
   moveOne,
@@ -174,7 +175,9 @@ export interface ProgramPlace {
  *
  * Links change nothing about that. The folder is judged as it is spelled and as
  * where it really is, each against those folders as they are spelled and where
- * they really are. One that cannot be told is nobody's, and may be shared.
+ * they really are. One that cannot be told is nobody's, and may be shared. A
+ * folder on the disk that `.games` leads to is its program's as any other is
+ * (`mayHoldPrograms`).
  */
 export async function programPlace(
   path: string,
@@ -195,11 +198,11 @@ export async function programPlace(
     const isOwn = (it: string) =>
       parentOf(it) !== "" &&
       ![...shared, ...hidden.places].some((other) => within(other, folded(it))) &&
-      !isIn(hidden, folded(it), kept);
+      !isIn(asSeenFrom(hidden, folded(it)), folded(it), kept);
     const kind = kindOf(real);
     if (kind === "disc") return { folder: real, isShared };
     // Only the app itself writes to those of its folders that are private.
-    const isWide = kind === "wide" && !isIn(hidden, folded(real));
+    const isWide = kind === "wide" && !isIn(asSeenFrom(hidden, folded(real)), folded(real));
     return { folder: !isWide && isOwn(dir) && isOwn(real) ? real : null, isShared };
   } catch (error) {
     console.warn("[emulated] where a program lies cannot be told:", error);
@@ -248,12 +251,25 @@ const leadsBy = (realPath: RealPath) =>
     );
   };
 
+/** Places that are private (`folded`). */
+interface PrivatePlaces {
+  readonly places: readonly string[];
+  /** Those of them below which a folder may be a program's own
+   *  (`mayHoldPrograms`): where the link leads, and the link. */
+  readonly holding: readonly string[];
+}
+
+/** What is private for a program in `dir` (`folded`): not the place its folder is
+ *  one of many in. */
+const hiddenFrom = ({ places, holding }: PrivatePlaces, dir: string): readonly string[] =>
+  places.filter((it) => !(holding.includes(it) && isBelow(it, dir)));
+
 /** Where the Library is, and what the hidden files of the home folder are links
- *  to, which is as private (`folded`). */
+ *  to, which is as private. */
 async function privatePlacesOn(
   files: Pick<DriveFiles, "list">,
   leads: (path: string) => Promise<string>,
-): Promise<string[]> {
+): Promise<PrivatePlaces> {
   const home = folder("home");
   const [top, entries, ...found] = await Promise.all([
     leads(home).then(folded),
@@ -264,10 +280,19 @@ async function privatePlacesOn(
     entries
       .map(({ name = "" }) => name)
       .filter((name) => name.startsWith("."))
-      .map((name) => leads(`${home}/${name}`).then(folded)),
+      .map(async (name) => {
+        const to = folded(await leads(`${home}/${name}`));
+        const link = [`${home}/${name}`, `${top}/${name}`].map(folded);
+        return { to, link, holds: mayHoldPrograms(name, to, top) };
+      }),
   );
   // A link to all of the home folder hides itself and no more.
-  return [...found, ...behind.filter((it) => !within(top, it))];
+  const links = behind.filter(({ to }) => !within(top, to));
+  const closed = [...found, ...links.filter(({ holds }) => !holds).map(({ to }) => to)];
+  const holding = links
+    .filter(({ to, holds }) => holds && !closed.includes(to))
+    .flatMap(({ to, link }) => [to, ...link]);
+  return { places: [...closed, ...holding], holding };
 }
 
 /** Where a folder that others are held against is. One that leads nowhere now,
@@ -279,23 +304,33 @@ const bothWays = async (paths: readonly string[]): Promise<string[]> =>
   [...paths, ...(await Promise.all(paths.map(whereabouts)))].map(folded);
 
 /** What is private on the computer, as it is spelled and where it really is. */
-interface PrivateFolders {
+interface PrivateFolders extends PrivatePlaces {
   readonly homes: readonly string[];
-  readonly places: readonly string[];
 }
 async function privateFolders(): Promise<PrivateFolders> {
   const [homes, places, behind] = await Promise.all([
     bothWays([folder("home")]),
     bothWays(libraryFolders()),
-    hasLinks() ? privatePlacesOn({ list }, whereabouts) : [],
+    hasLinks() ? privatePlacesOn({ list }, whereabouts) : { places: [], holding: [] },
   ]);
-  return { homes, places: [...places, ...behind] };
+  return { homes, places: [...places, ...behind.places], holding: behind.holding };
 }
+
+/** `hiddenFrom`, for a folder that may be spelled by way of a hidden link. */
+const asSeenFrom = (
+  hidden: PrivateFolders,
+  dir: string,
+): Pick<PrivateFolders, "homes" | "places"> => ({
+  homes: hidden.homes.filter(
+    (home) => !hidden.holding.some((it) => isDotFile(it, home) && isBelow(it, dir)),
+  ),
+  places: hiddenFrom(hidden, dir),
+});
 
 /** Whether `at` (`folded`) is in one of them. `kept`: folders in there that are
  *  none of it. */
 function isIn(
-  { homes, places }: PrivateFolders,
+  { homes, places }: Pick<PrivateFolders, "homes" | "places">,
   at: string,
   kept: readonly string[] = [],
 ): boolean {
@@ -332,7 +367,7 @@ export async function isPrivate(path: string): Promise<boolean> {
  * is there (the folders on the way to it are, so that it can be a drive's
  * content), and of the home folder all but what is private (`isPrivate`): a
  * folder in the Library is only given by itself, by the engine that keeps it for
- * the program.
+ * the program, and so is one below where `.games` leads (`programPlace`).
  *
  * A path that is not spelled out, or leads elsewhere through a link, is not
  * there, and neither is one of which the disk cannot say where it leads.
@@ -341,11 +376,11 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   const kept = isPrivateName(dir);
   const realPath = files.realPath?.bind(files) ?? realPathOf;
   const leads = leadsBy(realPath);
-  let lastRead: { at: number; places: Promise<string[]> } | null = null;
+  let lastRead: { at: number; places: Promise<PrivatePlaces> } | null = null;
   /** Fails when any of it cannot be told. Read again before anything is changed,
    *  and otherwise when what is known is a second old. A reading that failed is
    *  not kept. */
-  const privatePlaces = (again = false): Promise<string[]> => {
+  const privatePlaces = (again = false): Promise<PrivatePlaces> => {
     if (!again && lastRead && performance.now() - lastRead.at < 1000) return lastRead.places;
     const read = { at: performance.now(), places: privatePlacesOn(files, leads) };
     lastRead = read;
@@ -364,7 +399,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
       );
       if (!within(at, top)) return false;
       if (kept) return true;
-      const places = await privatePlaces(toChange);
+      const places = hiddenFrom(await privatePlaces(toChange), top);
       return !isDotFile(at, home) && !places.some((it) => within(at, it));
     } catch {
       return false;
@@ -383,7 +418,7 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   const mayMove = async (path: string) => {
     if (kept) return;
     const at = folded(await leads(path));
-    const places = [...libraryFolders().map(folded), ...(await privatePlaces())];
+    const places = [...libraryFolders().map(folded), ...(await privatePlaces()).places];
     if (places.some((it) => within(it, folded(path)) || within(it, at)))
       throw new YoreError(`not to be moved: ${path}`, "EPERM");
   };

@@ -46,7 +46,14 @@ import type { Answer } from "./free-busy.ts";
 import { sharedContentChanged } from "./invite-protocol.ts";
 import { meetingPhase, newPassword, roomNameFor, type BuzzMeeting } from "./meeting.ts";
 import type { CalendarEventRecord } from "./store.ts";
-import { addDays, startOfDay, toDateInput, toTimeInput } from "./date.ts";
+import {
+  addDays,
+  formatDateLong,
+  formatDateShort,
+  startOfDay,
+  toDateInput,
+  toTimeInput,
+} from "./date.ts";
 import { agenda, monthWeeks, timeline } from "./views.ts";
 
 /** Which events the views show: the calendars not hidden, the categories shown. */
@@ -103,7 +110,7 @@ function infoOf(
     note: folder.pending
       ? "Joining…"
       : sub?.error
-        ? `Can't reach ${sub.host} · as of ${new Date(sub.fetchedAt).toLocaleDateString()}`
+        ? `Can't reach ${sub.host} · as of ${formatDateShort(new Date(sub.fetchedAt))}`
         : "",
     detail: details.join("\n"),
     syncing: folder.syncing,
@@ -705,7 +712,7 @@ export class CalendarBook {
     const a = Math.max(start, dtStart);
     const b = Math.min(end, dtStart + duration);
     return {
-      title: d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }),
+      title: formatDateLong(d),
       start,
       end,
       lanes,

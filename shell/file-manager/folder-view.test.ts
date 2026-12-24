@@ -6,10 +6,20 @@ import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
+import * as binding from "../../sdk/system/files/internal/files-binding.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test, beforeAll, afterAll } from "bun:test";
-import { Box, ColumnBrowser, DataTable, IconGrid, Input, Window } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  ColumnBrowser,
+  DataTable,
+  FileTile,
+  IconGrid,
+  Input,
+  Text,
+  Window,
+} from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import {
@@ -46,9 +56,10 @@ afterAll(() => {
 /** The files these folders are of: what is dropped on a file goes by which
  *  folder the Trash is. */
 const bindTrash = () =>
-  bindFileSystem({ folder: () => "/Home/.Trash" } as unknown as Parameters<
-    typeof bindFileSystem
-  >[0]);
+  bindFileSystem({
+    folder: () => "/Home/.Trash",
+    watch: () => ({ cancel() {} }),
+  } as unknown as Parameters<typeof bindFileSystem>[0]);
 
 function findGrid(node: WidgetNode): IconGrid | null {
   if (node instanceof IconGrid) return node;
@@ -283,7 +294,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
     };
     // Host ports supply one actual listing and a generic catalog glyph. The
     // real folder component, collection and renderer event path still run.
-    const list = spyOn(files, "list").mockResolvedValue([entry]);
+    const list = spyOn(binding, "listForView").mockResolvedValue([entry]);
     const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
     const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
     const pending = Promise.withResolvers<undefined>();
@@ -391,7 +402,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
     });
     const own = entry("report.txt", true);
     const locked = entry("locked.txt", false);
-    const list = spyOn(files, "list").mockResolvedValue([own, locked]);
+    const list = spyOn(binding, "listForView").mockResolvedValue([own, locked]);
     const writable = spyOn(files, "isWritablePath").mockReturnValue(true);
     const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
     host.environment.mount(win);
@@ -433,3 +444,261 @@ for (const mode of ["icons", "list", "columns"] as const) {
     }
   });
 }
+
+/** A folder shown, whose files the test has others change. */
+function followed(mode: "icons" | "list" | "columns") {
+  const host = recordingEnvironment();
+  Object.defineProperty(host.environment.services, "textInput", { value: true });
+  const watched = new Map<string, () => void>();
+  const undo = [
+    installDesktopEnvironment(host.environment),
+    bindFileSystem({
+      folder: () => "/Home/.Trash",
+      watch(path: string, changed: () => void, options?: { itemsOnly?: boolean }) {
+        expect(options?.itemsOnly).toBe(true);
+        expect(watched.has(path)).toBe(false);
+        watched.set(path, changed);
+        return { cancel: () => watched.delete(path) };
+      },
+    } as unknown as Parameters<typeof bindFileSystem>[0]),
+  ];
+  const entry = (name: string, size = 3) => ({
+    id: name,
+    path: `/Home/Docs/${name}`,
+    name,
+    type: "file",
+    size,
+    writable: true,
+  });
+  let listed = [entry("a.txt"), entry("b.txt")];
+  const list = spyOn(binding, "listForView").mockImplementation(() => Promise.resolve(listed));
+  const spies = [
+    list,
+    spyOn(files, "isWritablePath").mockReturnValue(true),
+    spyOn(files, "isUserReadOnly").mockReturnValue(false),
+    spyOn(apps, "iconForType").mockReturnValue("px-file"),
+  ];
+  const win = new Window({ frame: { name: `followed-${mode}` } });
+  host.environment.mount(win);
+  const view = createFolderView({ path: "/Home/Docs", viewMode: mode });
+  view.mountInto(win);
+  win.visible(true);
+  const collection = () =>
+    descendants(win).find(
+      (node): node is IconGrid | DataTable | ColumnBrowser =>
+        node instanceof IconGrid || node instanceof DataTable || node instanceof ColumnBrowser,
+    );
+  const settle = async (ms = 0) => {
+    if (ms) await Bun.sleep(ms);
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    const node = collection();
+    if (node && !(node instanceof ColumnBrowser))
+      host.renderer.emit({ type: "resize", id: node.id, width: 320, height: 200 });
+  };
+  const tell = () => watched.get("/Home/Docs")?.();
+  return {
+    host,
+    view,
+    list,
+    entry,
+    tell,
+    collection,
+    settle,
+    watched: () => [...watched.keys()],
+    /** Others leave these files there, and the disk says so. */
+    async change(next: ReturnType<typeof entry>[]) {
+      listed = next;
+      tell();
+      await settle(500);
+    },
+    /** Another program leaves so many files there, one after another. */
+    async unpack(count: number) {
+      listed = [];
+      for (let at = 0; at < count; at++) {
+        listed = [...listed, entry(`${String(at)}.txt`)];
+        tell();
+        if (at % 100 === 0) await Bun.sleep(1);
+      }
+    },
+    shown: () => listed.filter(({ path }) => view.getEntry(path)).map(({ name }) => name),
+    fields: () => descendants(win).filter((node): node is Input => node instanceof Input),
+    close() {
+      view.destroy();
+      win.dispose();
+      for (const spy of spies) spy.mockRestore();
+      for (const one of undo.reverse()) one();
+      host.environment.dispose();
+    },
+  };
+}
+
+for (const mode of ["icons", "list", "columns"] as const) {
+  test(`${mode} show what others change in the folder, in the same place`, async () => {
+    const folder = followed(mode);
+    try {
+      await folder.settle();
+      expect(folder.watched()).toEqual(["/Home/Docs"]);
+      folder.view.setSelection(["/Home/Docs/a.txt", "/Home/Docs/b.txt"]);
+      await folder.settle();
+      const drawn = folder.collection();
+      expect(drawn).toBeDefined();
+      await folder.change([folder.entry("b.txt"), folder.entry("c.txt")]);
+      expect(folder.shown()).toEqual(["b.txt", "c.txt"]);
+      expect(folder.view.getEntry("/Home/Docs/a.txt")).toBeUndefined();
+      // Not drawn anew: it keeps its place, and the keys.
+      expect(folder.collection()).toBe(drawn);
+      if (mode !== "columns") expect([...folder.view.getSelection()]).toEqual(["/Home/Docs/b.txt"]);
+    } finally {
+      folder.close();
+    }
+    expect(folder.watched()).toEqual([]);
+  });
+
+  test(`${mode} wait with what others change while a name is edited`, async () => {
+    const folder = followed(mode);
+    try {
+      await folder.settle();
+      folder.view.setSelection(["/Home/Docs/a.txt"]);
+      await folder.settle();
+      folder.view.renameSelected();
+      await folder.settle();
+      const [field] = folder.fields();
+      if (!field) throw new Error("no name is edited");
+      await folder.change([folder.entry("a.txt"), folder.entry("b.txt"), folder.entry("c.txt")]);
+      expect(folder.fields()).toEqual([field]);
+      expect(folder.shown()).toEqual(["a.txt", "b.txt"]);
+      folder.host.renderer.emit({
+        type: "key",
+        id: field.id,
+        kind: "down",
+        key: "Escape",
+        code: "Escape",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      await folder.settle(700);
+      expect(folder.fields()).toEqual([]);
+      expect(folder.shown()).toEqual(["a.txt", "b.txt", "c.txt"]);
+    } finally {
+      folder.close();
+    }
+  });
+}
+
+test("many changes at once are few listings", async () => {
+  const folder = followed("icons");
+  try {
+    await folder.settle();
+    folder.list.mockClear();
+    await folder.unpack(300);
+    await folder.settle(900);
+    expect(folder.shown()).toHaveLength(300);
+    expect(folder.list.mock.calls.length).toBeLessThan(10);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a file that grows keeps its tile", async () => {
+  const folder = followed("icons");
+  try {
+    await folder.settle();
+    const tile = () => {
+      const grid = folder.collection();
+      return grid instanceof IconGrid ? grid.visibleTileWidget("/Home/Docs/b.txt") : undefined;
+    };
+    const before = tile();
+    expect(before).toBeDefined();
+    await folder.change([folder.entry("a.txt"), folder.entry("b.txt", 5000)]);
+    expect(folder.view.getEntry("/Home/Docs/b.txt")?.size).toBe(5000);
+    expect(tile()).toBe(before);
+    // Nor does it lose its picture when it has been synced.
+    const file = before && descendants(before).find((node) => node instanceof FileTile);
+    expect(file?.getSpec()).toBeTruthy();
+    setSyncedPaths("share", ["/Home/Docs/b.txt"]);
+    expect(file?.getSpec()).toBeTruthy();
+  } finally {
+    clearSyncedPaths();
+    folder.close();
+  }
+});
+
+test("another size of the icons is not lost when others change the folder meanwhile", async () => {
+  const folder = followed("icons");
+  try {
+    await folder.settle();
+    const drawn = folder.collection();
+    folder.view.setIconSize(64);
+    folder.view.refresh();
+    await folder.settle();
+    expect(folder.collection()).not.toBe(drawn);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a slow folder that keeps changing is shown as far as it was listed", async () => {
+  const folder = followed("icons");
+  try {
+    await folder.settle();
+    const answers: ((names: string[]) => void)[] = [];
+    folder.list.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push((names) => {
+            resolve(names.map((name) => folder.entry(name)));
+          });
+        }),
+    );
+    folder.view.navigate("/Home/Docs");
+    folder.tell();
+    await folder.settle();
+    expect(answers).toHaveLength(2);
+    const has = (name: string) => folder.view.getEntry(`/Home/Docs/${name}`) !== undefined;
+    answers[0]?.(["first.txt"]);
+    await folder.settle();
+    expect(has("first.txt")).toBe(true);
+    answers[1]?.(["first.txt", "second.txt"]);
+    await folder.settle();
+    expect(has("second.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a folder that takes its time says so, and counts nothing until it is listed", async () => {
+  const host = recordingEnvironment();
+  const unbindFiles = bindTrash();
+  const win = new Window({ frame: { name: "slow-folder" } });
+  const listed = Promise.withResolvers<files.FileEntry[]>();
+  const list = spyOn(binding, "listForView").mockReturnValue(listed.promise);
+  const writable = spyOn(files, "isWritablePath").mockReturnValue(false);
+  const glyph = spyOn(apps, "iconForType").mockReturnValue("px-file");
+  const counts: number[] = [];
+  host.environment.mount(win);
+  const view = createFolderView({
+    path: "/Home/dead",
+    readOnly: true,
+    onListChange: (entries) => void counts.push(entries.length),
+  });
+  view.mountInto(win);
+  win.visible(true);
+  const says = () =>
+    descendants(win).some((node) => node instanceof Text && node.getText() === "Opening “dead”…");
+  try {
+    expect(says()).toBe(false);
+    await Bun.sleep(1200);
+    expect(says()).toBe(true);
+    expect(counts).toEqual([]);
+    listed.resolve([{ id: "a", path: "/Home/dead/a", name: "a", type: "file" }]);
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    expect(says()).toBe(false);
+    expect(counts).toEqual([1]);
+  } finally {
+    view.destroy();
+    win.dispose();
+    unbindFiles();
+    for (const spy of [list, writable, glyph]) spy.mockRestore();
+  }
+});

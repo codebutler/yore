@@ -19,6 +19,7 @@ import type { FileEntry } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { withVfsIcon } from "./icons.ts";
 import type { BackendFs, Mount, Xattrs } from "./mount-table.ts";
+import type { ListRequest } from "./vfs-instance.ts";
 
 function normalize(path: string): string {
   const collapsed = path.replace(/\/{2,}/g, "/");
@@ -110,7 +111,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     );
   }
 
-  async function list(path: string, options?: { hidden?: boolean }): Promise<FileEntry[]> {
+  async function list(path: string, options?: ListRequest): Promise<FileEntry[]> {
     path = normalize(path);
     const m = owner(path);
     if (m) {

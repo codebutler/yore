@@ -44,7 +44,10 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
     const sight = await sightOf(path);
     const { item } = sight;
     // With the folder itself gone no way leads into it: that is no link.
-    if ((await stat(localRoot)) && (item?.isLink || (await throughLink(path, localRoot))))
+    if (
+      (await stat(localRoot))?.type === "folder" &&
+      (item?.isLink || (await throughLink(path, localRoot)))
+    )
       return { at: "unknown", why: "link" };
     if (!item) return { at: "gone", sight };
     const mtime = item.modifiedAt || Date.now();
@@ -71,6 +74,8 @@ export async function lookAt(localRoot: string, rel: string): Promise<Look> {
 interface Listing {
   readonly names: ReadonlySet<string>;
   readonly byId: ReadonlyMap<unknown, string>;
+  /** Those of the names that are links. */
+  readonly links: ReadonlySet<string>;
 }
 
 /** What is left free for everything else on a disk, at most this part of it. */
@@ -96,6 +101,9 @@ export function listOnce(): (dir: string) => Promise<Listing> {
     const listing = list(dir, { hidden: true }).then((entries) => ({
       names: new Set(entries.map((entry) => String(entry.name).normalize("NFC"))),
       byId: new Map(entries.map((entry) => [entry.id, String(entry.name)])),
+      links: new Set(
+        entries.flatMap((entry) => (entry.linkTarget ? [String(entry.name).normalize("NFC")] : [])),
+      ),
     }));
     listed.set(dir, listing);
     return listing;
@@ -131,24 +139,20 @@ export async function spelledHere(
 }
 
 /** Looks for paths in what their folders list, each folder listed once. A
- *  folder that cannot be listed says nothing of what is in it, and a link that
- *  leads nowhere just now is not listed, and is there. */
+ *  folder that cannot be listed says nothing of what is in it, and neither does
+ *  a link of what is behind it. */
 export function listedPaths(
   localRoot: string,
 ): (rel: string) => Promise<DiskState["at"] | "link" | null> {
   const listing = listOnce();
-  const namesIn = (dir: string) =>
-    listing(dir).then(
-      ({ names }) => names,
-      () => null,
-    );
   return async (rel) => {
     let dir = localRoot.replace(/\/+$/, "");
     for (const name of rel.split("/")) {
-      const names = await namesIn(dir);
-      if (!names) return null;
-      if (!names.has(name.normalize("NFC")))
-        return (await throughLink(joinRoot(localRoot, rel), localRoot)) ? "link" : "gone";
+      const listed = await listing(dir).catch(() => null);
+      if (!listed) return null;
+      const known = name.normalize("NFC");
+      if (listed.links.has(known)) return "link";
+      if (!listed.names.has(known)) return "gone";
       dir += `/${name}`;
     }
     return "there";
@@ -169,6 +173,9 @@ export type StopReason =
   /** Many files are gone at once. */
   | "many";
 
+/** What listing a link that leads to no folder says. */
+const LEADS_NOWHERE = new Set<unknown>(["ENOENT", "ENOTDIR", "ELOOP"]);
+
 /** The folder of a share: its id, which tells it from another folder in its
  *  place, or why there is nothing to look at. */
 export async function lookAtRoot(
@@ -176,7 +183,15 @@ export async function lookAtRoot(
 ): Promise<{ id: string | undefined } | { stopped: "gone" | "unreadable" }> {
   try {
     const entry = await stat(localRoot);
-    if (entry?.type !== "folder") return { stopped: "gone" };
+    if (entry?.type !== "folder") {
+      // A link may lead to a folder that cannot be looked into.
+      if (entry?.linkTarget)
+        await list(localRoot).catch((error: unknown) => {
+          const code = error instanceof Error && "code" in error ? error.code : undefined;
+          if (!LEADS_NOWHERE.has(code)) throw error;
+        });
+      return { stopped: "gone" };
+    }
     // A share kept from before, or a link that leads elsewhere by now.
     await checkMayGive(localRoot);
     await list(localRoot);

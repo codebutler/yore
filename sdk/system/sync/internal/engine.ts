@@ -533,7 +533,8 @@ async function ensureParentDirs(absFile: string): Promise<void> {
     cur += "/" + p;
     // The home folder and its ancestors are the filesystem's own.
     if (cur === home || home.startsWith(cur + "/")) continue;
-    if (!(await stat(cur).catch(() => null))) await vfsMkdir(cur);
+    // (Where a link leads to a folder that is not there, that one is made.)
+    if ((await stat(cur).catch(() => null))?.type !== "folder") await vfsMkdir(cur);
   }
 }
 

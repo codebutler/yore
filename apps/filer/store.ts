@@ -33,6 +33,12 @@ export function pathLabel(path: string): string {
   return i < 0 ? path : path.slice(i + 1) || "/";
 }
 
+/** Nothing while the folder is not listed: not that it is empty. */
+export function itemCount(entries: readonly unknown[] | null): string {
+  if (!entries) return "";
+  return `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`;
+}
+
 // ── Icon size ────────────────────────────────────────────────────────────
 // The icon view's picture sizes, small to large; the status bar's slider
 // steps through them. Thumbnails are drawn for the chosen one.
@@ -90,7 +96,13 @@ export interface NavHooks {
   /** Called after the current id/path changes (navigate/back/forward/up) —
    *  `changed` is false for a same-id replace-only refresh (view toggle). */
   onNavigate: (path: string, id: string, changed: boolean) => void;
+  /** The folder of the user's last move takes its time to answer (its path, or
+   *  "" where only its id is known); null once it did, or is not there. */
+  onWait?: (path: string | null) => void;
 }
+
+/** How long a folder may take to answer before the window says so. */
+const WAIT_MS = 1000;
 
 export function createNav(
   startId: string,
@@ -109,9 +121,25 @@ export function createNav(
   let curId = startId;
   let curPath = startPath;
 
+  // The user's last move is the one that counts: a folder that is slow to
+  // answer does not open over where they went meanwhile.
+  let moves = 0;
+  /** What `asked` answers for `move`; null when the user moved on. */
+  async function arrive<T>(move: number, path: string, asked: Promise<T | null>) {
+    const waiting = setTimeout(() => {
+      if (move === moves) hooks.onWait?.(path);
+    }, WAIT_MS);
+    const answer = await asked.catch(() => null);
+    clearTimeout(waiting);
+    if (move !== moves) return null;
+    hooks.onWait?.(null);
+    return answer;
+  }
+
   async function navigate(path: string, opts: { replace?: boolean; fromBack?: boolean } = {}) {
     const p = normalizePath(path);
-    const stat = await vfsStat(p).catch(() => null);
+    const move = opts.replace ? moves : ++moves;
+    const stat = await arrive(move, p, vfsStat(p));
     if (!stat || stat.id == null) return;
     const id: string = stat.id;
     const changed = id !== curId;
@@ -126,25 +154,20 @@ export function createNav(
     curPath = p;
     hooks.onNavigate(p, id, changed);
   }
-  async function goBack() {
-    if (index <= 0) return;
-    index -= 1;
+  async function goTo(at: number) {
+    index = at;
     const id = historyIdAt(index);
-    const p = await pathFor(id);
+    const p = await arrive(++moves, "", pathFor(id));
     if (!p) return;
     curId = id;
     curPath = p;
     hooks.onNavigate(p, id, true);
   }
+  async function goBack() {
+    if (index > 0) await goTo(index - 1);
+  }
   async function goForward() {
-    if (index >= history.length - 1) return;
-    index += 1;
-    const id = historyIdAt(index);
-    const p = await pathFor(id);
-    if (!p) return;
-    curId = id;
-    curPath = p;
-    hooks.onNavigate(p, id, true);
+    if (index < history.length - 1) await goTo(index + 1);
   }
   async function goUp() {
     if (!curPath || curPath === "/") return;

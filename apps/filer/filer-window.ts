@@ -54,6 +54,7 @@ import {
   createNav,
   createTreeStore,
   recoverPath,
+  itemCount,
   normalizePath,
   parentOf,
   pathLabel,
@@ -147,7 +148,10 @@ interface FolderTab extends FilerDocumentTab {
   nav: NavController;
   selectedPaths: Set<string>;
   folderView: FolderViewHandle | null;
-  lastEntries: FilerEntry[];
+  /** What its folder lists; null until that is known. */
+  lastEntries: readonly FilerEntry[] | null;
+  /** The folder it is going to, while that takes its time (NavHooks.onWait). */
+  waitsFor: string | null;
   findQuery: string;
   /** The folder Find searches under: where the user last took the tab. It
    *  stays put while the tab shows the folders its matches are in. */
@@ -360,6 +364,11 @@ export async function openFiler(
       refreshTreeWidget(view.tree, tree.roots(), tree.expanded(), current()?.currentPath ?? "/");
   }
 
+  const statusOf = ({ waitsFor, lastEntries }: FolderTab): string => {
+    if (waitsFor === null) return itemCount(lastEntries);
+    return waitsFor ? `Opening “${pathLabel(waitsFor)}”…` : "Opening…";
+  };
+
   function showTab(tab: FolderTab): void {
     if (!view || !win || !live()) return;
     if (presented && presented !== tab) presented.findQuery = view.findQuery.get();
@@ -368,9 +377,7 @@ export async function openFiler(
     view.findQuery.set(tab.findQuery);
     switching = false;
     presentFind(tab);
-    view.statusText.set(
-      `${String(tab.lastEntries.length)} ${tab.lastEntries.length === 1 ? "item" : "items"}`,
-    );
+    view.statusText.set(statusOf(tab));
     pathField?.dispose();
     pathField = new PathField({
       path: tab.currentPath,
@@ -434,6 +441,7 @@ export async function openFiler(
     else {
       const focusList = tab.folderView?.listHasFocus() ?? false;
       tab.folderView?.destroy();
+      tab.lastEntries = null;
       tab.folderView = createFolderView({
         path,
         parent: win,
@@ -454,9 +462,7 @@ export async function openFiler(
         onListChange: (entries) => {
           tab.lastEntries = entries;
           if (tab === current()) {
-            currentView().statusText.set(
-              `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`,
-            );
+            currentView().statusText.set(statusOf(tab));
             canRename.set(tab.folderView?.canRename() ?? false);
           }
         },
@@ -621,6 +627,12 @@ export async function openFiler(
       id,
       path,
       {
+        onWait: (waitsFor) => {
+          const tab = tabFor();
+          if (tab.waitsFor === waitsFor || !live()) return;
+          tab.waitsFor = waitsFor;
+          if (tab === current()) currentView().statusText.set(statusOf(tab));
+        },
         onNavigate: (nextPath, nextId, changed) => {
           const tab = tabFor();
           if (changed) {
@@ -660,7 +672,8 @@ export async function openFiler(
       nav: navigation(() => tab, id, path),
       selectedPaths: new Set(selected ? [selected] : []),
       folderView: null,
-      lastEntries: [],
+      lastEntries: null,
+      waitsFor: null,
       findQuery: "",
       findRoot: path,
       revealed: false,
@@ -897,7 +910,7 @@ export async function openFiler(
     const selectedPath = selection?.size ? [...selection][0] : undefined;
     const selectedEntry = selectedPath
       ? (tab.folderView?.getEntry(selectedPath) ??
-        tab.lastEntries.find((entry) => entry.path === selectedPath))
+        tab.lastEntries?.find((entry) => entry.path === selectedPath))
       : undefined;
     if (key.key === "Enter" && !key.meta && !key.ctrl && !key.alt && !key.shift && selectedEntry) {
       if (tab.folderView)
@@ -938,7 +951,8 @@ export async function openFiler(
           await tab.nav.navigate(folder("home"));
           continue;
         }
-        if (!event.path.startsWith(path) && !path.startsWith(event.path)) continue;
+        // What is in the folder, the view follows itself.
+        if (!`${path}/`.startsWith(event.path === "/" ? "/" : `${event.path}/`)) continue;
         if (event.kind === "move" && event.id === tab.currentId) continue;
         await refresh(tab, path, tab.currentId);
       }

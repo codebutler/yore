@@ -18,7 +18,8 @@ export interface Sight {
   } | null;
   /** Whether the folder around it was there. */
   readonly hasFolder: boolean;
-  /** Has a file with these bytes take the place of what was seen. */
+  /** Has a file with these bytes take the place of what was seen. A link is not
+   *  replaced (`ELOOP`), and nothing is written where one leads. */
   readonly write: (blob: Blob) => Promise<void>;
   /** Makes the folder that was not there. */
   readonly mkdir: () => Promise<void>;

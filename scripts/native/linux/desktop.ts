@@ -1057,9 +1057,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
             starting: (app) => watch.waiting(app),
-            dropped: (paths, at, own) => {
-              surface.drop(paths, at, own);
-            },
+            drop: (at) => surface.drop(at),
           });
           clients = made;
           onSeen = (seen) => {
@@ -1360,8 +1358,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               group: (pid, title, place, covered) => {
                 made.group(pid, title, place, covered);
               },
-              raise: (pid) => {
-                made.raise(pid);
+              raise: (pid, since) => {
+                made.raise(pid, since);
               },
               run: () => {
                 surface.environment.retirement.own(openRunDialog());

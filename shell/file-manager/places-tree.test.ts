@@ -39,6 +39,9 @@ const FOLDERS: Record<string, string[]> = {
   "/Home/Documents/Wrench": [],
 };
 
+/** The folders that are watched now. */
+const watched = new Set<string>();
+
 function bindFakeFolders(delay: (path: string) => number): () => void {
   const entry = (path: string) => ({
     id: path,
@@ -58,7 +61,10 @@ function bindFakeFolders(delay: (path: string) => number): () => void {
     stat: (path: string) => fixturePromise(() => entry(path)),
     listMounts: () => [],
     isEjectable: () => false,
-    watch: () => ({ cancel() {} }),
+    watch(path: string, _changed: unknown, options?: { itemsOnly?: boolean }) {
+      if (options?.itemsOnly) watched.add(path);
+      return { cancel: () => options?.itemsOnly && watched.delete(path) };
+    },
     invalidate: () => {},
   };
   const unbindFs = bindFileSystem(host as unknown as FileSystemHost);
@@ -119,6 +125,20 @@ test("expanding a folder while a rebuild runs keeps its children", async () => {
   }
 });
 
+test("the folders whose items show are watched, until the tree goes", async () => {
+  const unbind = bindFakeFolders(() => 1);
+  const store = createTreeStore({ onChange: () => {} });
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    expect([...watched].sort()).toEqual(["/", "/Home"]);
+  } finally {
+    store.destroy();
+    unbind();
+  }
+  expect([...watched]).toEqual([]);
+});
+
 test("nothing below /Neighbors is listed to draw a triangle", async () => {
   // Expanding Neighbors with N peers used to list every peer's shares (one
   // network request each) just to decide whether each host had a triangle,
@@ -176,6 +196,22 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     unbindApps();
     unbindFs();
   }
+});
+
+test("a folder that does not say what is in it holds up none of the others", async () => {
+  const unbind = bindFakeFolders((path) => (path === "/Home/Music" ? 60_000 : 0));
+  const store = createTreeStore({ onChange: () => {} });
+  await store.setCurrentPath("/Home/Documents");
+  const home = store.roots()[0]?.children?.find(({ id }) => id === "/Home");
+  const kids = home?.children ?? [];
+  // It may have some.
+  expect(kids.map(({ id, children }) => [id, children !== undefined])).toEqual([
+    ["/Home/Desktop", false],
+    ["/Home/Documents", true],
+    ["/Home/Music", true],
+  ]);
+  store.destroy();
+  unbind();
 });
 
 test("a server that is offline says so beside its name, and one that answers is gone to", async () => {

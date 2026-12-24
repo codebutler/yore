@@ -118,6 +118,7 @@ enum Kind {
     Title = 3,
     AppId = 4,
     /// Something outside asked for this window to come forward.
+    /// `[4]` 0: nothing the user did there gives it the right.
     FocusRequested = 5,
     /// `[4]` 1: the client draws its own frame.
     Decoration = 6,

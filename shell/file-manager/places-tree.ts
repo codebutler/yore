@@ -19,12 +19,14 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import {
-  list as vfsList,
   stat as vfsStat,
   listMounts,
   isEjectable,
   watch as vfsWatch,
+  type FileChange,
+  type FileWatch,
 } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
 import type { TreeNodeGlyph } from "../../sdk/gui/lists.ts";
@@ -36,6 +38,7 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { createLateAnswers } from "../../sdk/platform/late-answers.ts";
 import {
   ensureMounted,
   hostAt,
@@ -246,6 +249,23 @@ export function createTreeStore(opts: {
   };
   const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
   const loaded = new Set<string>();
+  /** The loaded folders, each watched on its disk too. `treeWatch` hears what is
+   *  told of them: these only have it looked for. */
+  const watches = new Map<string, FileWatch>();
+  function watchLoaded(path: string): void {
+    if (!destroyed && !watches.has(path))
+      watches.set(
+        path,
+        vfsWatch(path, () => {}, { itemsOnly: true }),
+      );
+  }
+  function dropWatches(): void {
+    for (const [path, watch] of watches)
+      if (destroyed || !loaded.has(path)) {
+        watches.delete(path);
+        watch.cancel();
+      }
+  }
   const expanded = new Set<string>(["/"]);
   let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
@@ -293,10 +313,23 @@ export function createTreeStore(opts: {
     return out;
   }
 
+  /** Whether folders have folders in them. */
+  const hasFolders = createLateAnswers<boolean>();
+  async function hasFolder(entry: FileEntry): Promise<boolean> {
+    // One that does not answer is not asked for what is in it, too.
+    if (entry["isLate"] === true) return true;
+    try {
+      const items = shownEntries(await listForView(entry.path as string));
+      return items.some((item) => item.type === "folder");
+    } catch {
+      return false;
+    }
+  }
+
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
-      items = shownEntries(await vfsList(path));
+      items = shownEntries(await listForView(path));
     } catch {
       return [];
     }
@@ -312,23 +345,19 @@ export function createTreeStore(opts: {
         ...(e.volume === true && e.mounted === false ? {} : { children: [] }),
       }));
     }
-    return Promise.all(
-      folders.map(async (e) => {
-        const node: TreeNodeData = {
-          id: e.path as string,
-          label: e.name || pathLeaf(e.path as string),
-          ...iconFields(folderIcon(e)),
-        };
-        let hasSub = false;
-        try {
-          hasSub = shownEntries(await vfsList(e.path as string)).some((c) => c.type === "folder");
-        } catch {
-          /* ignore */
-        }
-        if (hasSub) node.children = [];
-        return node;
-      }),
+    // One that does not say holds up none of the others: it may have some.
+    const answers = await hasFolders.ask(
+      folders.map((e) => ({ key: e.path as string, ask: () => hasFolder(e) })),
     );
+    return folders.map((e, index) => {
+      const answer = answers[index];
+      return {
+        id: e.path as string,
+        label: e.name || pathLeaf(e.path as string),
+        ...iconFields(folderIcon(e)),
+        ...(answer && "value" in answer && !answer.value ? {} : { children: [] }),
+      };
+    });
   }
 
   // Build a top-level node for a mounted volume (icon from its root xattrs;
@@ -365,7 +394,7 @@ export function createTreeStore(opts: {
     }
     let hasSub = false;
     try {
-      hasSub = shownEntries(await vfsList(path)).some((c) => c.type === "folder");
+      hasSub = shownEntries(await listForView(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }
@@ -380,6 +409,7 @@ export function createTreeStore(opts: {
       return;
     }
     dbg("ensureLoaded fetch", path);
+    watchLoaded(path);
     const kids = await fetchChildren(path);
     if (destroyed) return;
     // sameNode=false: the node was replaced while its children loaded.
@@ -485,6 +515,7 @@ export function createTreeStore(opts: {
       }
     }
     for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
+    dropWatches();
     dbg("rebuild done", describe());
     if (!destroyed) opts.onChange();
   }
@@ -638,8 +669,12 @@ export function createTreeStore(opts: {
     scheduleReload();
   });
 
-  const treeWatch = vfsWatch("/", async (evt) => {
+  async function follow(evt: FileChange): Promise<void> {
     if (destroyed) return;
+    if (evt.kind === "lost") {
+      scheduleReload();
+      return;
+    }
     // Mounts/unmounts change the top-level root forest — always rebuild,
     // regardless of whether the (possibly-synthetic) parent is loaded.
     if (evt.kind === "mount" || evt.kind === "unmount") {
@@ -658,7 +693,8 @@ export function createTreeStore(opts: {
     } catch {
       /* ignore */
     }
-  });
+  }
+  const treeWatch = vfsWatch("/", follow);
 
   // The mounted neighbor volumes are rows of their own: a mount or an eject
   // rebuilds the forest, like a disc's.
@@ -682,6 +718,7 @@ export function createTreeStore(opts: {
     }
     hiddenEffect();
     treeWatch.cancel();
+    dropWatches();
   }
 
   // Initial population — build PC + promoted roots, expand PC.

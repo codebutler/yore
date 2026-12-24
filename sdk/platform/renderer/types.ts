@@ -858,6 +858,8 @@ export interface InteractionState {
   readonly drop?: boolean;
   readonly fileDragSource?: boolean;
   readonly fileDropTarget?: boolean;
+  /** What gets the files let go on it (`FileDropTarget.into`). */
+  readonly fileDropInto?: string;
   /** A file drag this drop target accepts is over it (shared policy: the
    *  toolkit decides acceptance; renderers only show it). */
   readonly fileDropActive?: boolean;

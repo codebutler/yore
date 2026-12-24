@@ -1,6 +1,7 @@
 import type { FileChange } from "../../files.ts";
 import type { RealSpace } from "../../../platform/real-files.ts";
 import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
+import type { FileEntry } from "./entries.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
@@ -160,6 +161,13 @@ export function fileOperation<K extends keyof FileOperations>(name: K): FileOper
     throw new YoreError(`Filesystem does not support ${name}`, "ENOTSUP");
   return operation as FileOperations[K];
 }
+
+/** `list` for a view, which only shows what it gets: an item that does not
+ *  answer (it is behind a server that is gone) comes as its folder has it, with
+ *  `isLate`, and is told of like a change once it does. Everyone else lists
+ *  with `list`, which waits for it: of a late one nothing certain is said. */
+export const listForView = (path: string): Promise<FileEntry[]> =>
+  fileOperation("list")(path, { late: true });
 
 /** Backend changes follow the same selected filesystem as public watch(). */
 export function invalidateFileSystem(path: string, extra: Omit<FileChange, "path"> = {}): void {

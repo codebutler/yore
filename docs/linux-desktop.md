@@ -39,6 +39,14 @@ one becomes the app and the others hand it theirs. A quit that is cancelled open
 them after all. The app's runtime notes every end from its first moment, a quit
 as well as the last window's close (`getProc(id).ending()`).
 
+The first process says itself which of its windows comes forward: with the token
+of who started it, the desktop only lets it (`raise`, `clients.ts`). So a folder
+opened on the desktop brings the Filer window that shows it. A request the
+program had no right to is remembered, since it may come before that word. One
+that asks for no window and opens none comes with its last used one after half a
+second. The leave is for one window, and ends when the user types, or goes on in
+another window.
+
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
 Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it is
@@ -522,7 +530,28 @@ which file system it is on. An icon that is far, as an AppImage's own is, is rea
 aside within two seconds (`named-icons.ts`), and one that did not come is not
 asked for again until its program starts anew. `yore-launch` gives every program
 64 file threads, for Bun has as many as there are processors, and that many files
-that hang would stop all others. A window whose picture memory is a file on such
+that hang would stop all others. What shows a folder (`listForView`: Filer, the
+desktop) waits for no item that does not answer (`late-answers.ts`): it is shown as
+it was last seen, or as its folder has it (`isLate`), asked no more while it owes
+its answer, and told of as a change once that comes. Everyone else lists with
+`list`, which waits for it, and fails when an item cannot be looked at: what is
+left out would be taken for deleted by a sync, a copy or a site that is published.
+A link that cannot be followed (to nothing, round to itself, to a place that is
+closed or behind a server that is gone) is an item like any other, with its
+`linkTarget`: the disk did answer (`RealLink.broken`).
+
+Who shows a folder says so when it watches it (`WatchOptions.itemsOnly`), and has
+the folder itself watched on the disk (`disk-watches.ts`), not what is below it.
+That lasts while the folder is shown: one that is removed is waited for, and
+followed again when it is there. The Trash is watched on every volume. When the
+system could not tell of every change, or a folder came back, a watcher is told
+"lost" and looks at what is there. A listing follows the first change at once and
+later ones with a rest between (`in-turns.ts`), and is shown in place, so what is
+picked and scrolled to stays; it waits while a name is edited or files are
+dragged. Folders of other computers are not watched on the disk: what they do not
+answer would hold the app up.
+
+A window whose picture memory is a file on such
 a mount can still hold the desktop up; ordinary programs use memory files.
 
 **The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
@@ -807,7 +836,16 @@ for its icon: its owner's computer makes the picture, which `yore-netd` asks for
 as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
-when one is prepared.
+when one is prepared. One that comes over a window is asked for its files at
+once (`client-drag.cc`), and a drop waits up to 10 seconds for them without
+holding the app: SDL would give up after 14 ms, and never hears a drag from
+another window of the same app. They go to what they were let go on (event 43,
+`holdFileDrop`), whatever is under the pointer when they come. A folder's view is
+told by its folder (`FileDropTarget.into`), so it may have been drawn anew by then;
+when that is gone or shows another folder, nothing is moved and the app says so.
+Event 43 and the drop's end have the same number, and a drop that waits holds up
+no other. SDL tells of the end of every drag that it takes, of text too, and
+`client-drag.cc` keeps one entry for each, so that the two are never mixed up.
 
 **Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
 the app's own window. `libyore-web.so` (`webkit/web.c` in

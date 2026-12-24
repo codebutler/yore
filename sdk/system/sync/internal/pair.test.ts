@@ -1432,6 +1432,53 @@ test(
 );
 
 test(
+  "a link that leads nowhere is no deletion, and nothing is written where it leads",
+  async () => {
+    const files = { ...letter, "note.txt": "note", "Trip/plan.txt": "plan" };
+    const pair = await together(files);
+    const { a, b } = pair;
+    await rm(join(b.root, "note.txt"));
+    await rm(join(b.root, "Trip"), { recursive: true });
+    // To names in the share itself, which nothing has.
+    await symlink("none.txt", join(b.root, "note.txt"));
+    await symlink("None", join(b.root, "Trip"));
+    await b.ask("changed", { paths: ["note.txt", "Trip", "Trip/plan.txt"] });
+    await b.ask("lookAgain");
+    await pair.rest();
+    expect(await a.files()).toEqual(files);
+    await a.write("note.txt", "note, changed");
+    await a.write("Trip/plan.txt", "plan, changed");
+    await a.write("Trip/new.txt", "new");
+    await pair.rest();
+    expect(await b.files()).toEqual(letter);
+    for (const name of ["note.txt", "Trip"])
+      expect((await lstat(join(b.root, name))).isSymbolicLink()).toBe(true);
+    for (const name of ["none.txt", "None"])
+      expect(await lstat(join(b.root, name)).catch(() => null)).toBeNull();
+    const { problems } = (await b.status()).shares[0] ?? { problems: [] };
+    expect(problems).toContainEqual({ path: "note.txt", why: "link" });
+  },
+  LIMIT,
+);
+
+test(
+  "a link that comes in the moment a file is replaced stays, and is not followed",
+  async () => {
+    const pair = await together({ ...letter, "note.txt": "note" });
+    const { a, b } = pair;
+    const others = { what: "write", end: "Family/note.txt", path: "note.txt", to: "Family/none" };
+    await b.ask("meanwhile", { others });
+    await a.write("note.txt", "note, changed");
+    await pair.rest();
+    expect((await lstat(join(b.root, "note.txt"))).isSymbolicLink()).toBe(true);
+    expect(await b.files()).toEqual(letter);
+    expect(await readFile(join(b.home, "Before"), "utf8")).toBe("note");
+    expect((await a.files())["note.txt"]).toBe("note, changed");
+  },
+  LIMIT,
+);
+
+test(
   "the user's list is not replaced under another spelling of its name",
   async () => {
     const pair = await together({ ...letter, ".syncignore": "Private/\n" }, { folds: true });

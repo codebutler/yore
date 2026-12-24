@@ -694,6 +694,41 @@ test("what was saved after it was seen is not replaced, moved or thrown away", a
   }
 });
 
+test("nothing is written where a link leads that was seen, or that came since", async () => {
+  const { files, file } = await exchanged();
+  const folder = dirname(file);
+  const failure = async (change?: Promise<void>) => {
+    let failed: unknown = null;
+    await change?.catch((error: unknown) => {
+      failed = error;
+    });
+    return codeOf(failed);
+  };
+  try {
+    // One that leads nowhere, and one to the file beside it.
+    for (const [name, target] of [
+      ["broken", "none"],
+      ["whole", "settings"],
+    ] as const) {
+      const link = join(folder, name);
+      const free = await files.sightOf?.(link);
+      await symlink(target, link);
+      expect([name, await failure(free?.write(came()))]).toEqual([name, "EBUSY"]);
+      expect([name, await failure(free?.mkdir())]).toEqual([name, "EBUSY"]);
+      const seen = await files.sightOf?.(link);
+      expect([name, seen?.item?.isLink]).toEqual([name, true]);
+      expect([name, await failure(seen?.write(came()))]).toEqual([name, "ELOOP"]);
+      expect((await lstat(link)).isSymbolicLink()).toBe(true);
+    }
+    // And in no folder that such a link stands for.
+    expect((await files.sightOf?.(join(folder, "broken", "in it")))?.hasFolder).toBe(false);
+    expect((await readdir(folder)).sort()).toEqual(["broken", "settings", "whole"]);
+    expect(await readFile(file, "utf8")).toBe("mine");
+  } finally {
+    await without();
+  }
+});
+
 test("deleting a folder goes on though a program saves in it meanwhile", async () => {
   const { files, file } = await exchanged();
   const folder = dirname(file);

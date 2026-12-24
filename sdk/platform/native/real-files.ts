@@ -6,6 +6,7 @@ import {
   fstatSync,
   openSync,
   read as readDescriptor,
+  statSync,
   watch as watchPath,
 } from "node:fs";
 import {
@@ -314,6 +315,20 @@ export interface BunRealFileOptions {
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
+}
+
+/** How long a folder that seems to have gone is left before it is looked for. */
+const GONE_MS = 50;
+
+/** Which folder is at `path`, or null. A number is given again soon, so the time
+ *  it was made is part of it. */
+function folderAt(path: string): string | null {
+  try {
+    const { dev, ino, birthtimeMs } = statSync(path);
+    return `${String(dev)}:${String(ino)}:${String(birthtimeMs)}`;
+  } catch {
+    return null;
+  }
 }
 
 /** The bytes a volume still has for this user, from its `statfs`. */
@@ -684,20 +699,37 @@ export function bunRealFileOperations(
     watch(path, onChange, watchOptions) {
       const recursive = watchOptions?.recursive ?? true;
       const onLost = watchOptions?.onLost;
+      const onGone = watchOptions?.onGone;
+      const folder = folderAt(path);
+      let looking: ReturnType<typeof setTimeout> | null = null;
       const watcher = watchFolder(path, { recursive }, (event, name) => {
-        if (event === "lost") onLost?.();
-        else onChange(name ? join(path, name) : path);
+        // (On Linux a change of nothing says that too much changed at once.)
+        if (event === "lost" || (event === "change" && !name && process.platform === "linux")) {
+          onLost?.();
+          return;
+        }
+        onChange(name ? join(path, name) : path);
+        // The folder's own end comes with no name, or with its own: so may what
+        // is in it, and it is looked at once for all that comes together.
+        if (!onGone || looking || (name && name !== basename(path))) return;
+        looking = setTimeout(() => {
+          looking = null;
+          if (folder === null || folderAt(path) !== folder) onGone();
+        }, GONE_MS);
       });
+      const close = () => {
+        if (looking) clearTimeout(looking);
+        looking = null;
+        watcher.close();
+      };
       // A recursive watch can fail after it starts (EPERM on a protected
       // folder created inside it). An FSWatcher error with no listener would
       // crash the app: report it as the folder going unwatched instead.
       watcher.on("error", (error: unknown) => {
         console.warn(`[real-files] cannot watch ${path}:`, error);
-        watcher.close();
+        close();
       });
-      return () => {
-        watcher.close();
-      };
+      return close;
     },
   };
 }

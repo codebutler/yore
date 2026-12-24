@@ -279,6 +279,18 @@ test("what is trashed on another volume is found, by a program that did not tras
   expect(await readdir(join(home, "info"))).toEqual([]);
 });
 
+test("the trash of each volume has its place, also before there is one", async () => {
+  const next = createXdgTrash({
+    home,
+    uid,
+    volumes: () => Promise.resolve([join(root, "usb"), join(root, "docs")]),
+  });
+  expect((await next.places()).sort()).toEqual(
+    ["docs", "usb"].map((volume) => join(root, volume, `.Trash-${String(uid)}/files`)),
+  );
+  expect(await next.elsewhere()).toEqual([]);
+});
+
 test("a volume's trash that leads elsewhere is not listed, and nothing there is deleted", async () => {
   const own = join(root, `usb/.Trash-${String(uid)}`);
   await mkdir(join(own, "info"), { recursive: true });

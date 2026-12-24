@@ -235,6 +235,9 @@ export interface RealFileOperations {
       /** Not everything could be told: what is in `path` has to be looked at.
        *  A host that cannot say so never calls it. */
       readonly onLost?: () => void;
+      /** The folder itself went, or another has its place: nothing more is told
+       *  of what is there. */
+      readonly onGone?: () => void;
     },
   ): () => void;
 }

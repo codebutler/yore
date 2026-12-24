@@ -339,6 +339,54 @@ test("a watch that fails after it starts warns, closes and does not crash", () =
   }
 });
 
+/** Watches `folder`, and says what a host would. */
+function watchSaid(folder: string) {
+  let say: (event: string, name: string | null) => void = () => {};
+  const heard: string[] = [];
+  const ops = bunRealFileOperations(macInodePath, {
+    watchPath: (_path, _options, listener) => {
+      say = listener;
+      return Object.assign(new EventEmitter(), { close: () => {} });
+    },
+  });
+  stopWatch = ops.watch(folder, (path) => heard.push(path.slice(root.length)), {
+    recursive: false,
+    onLost: () => heard.push("lost"),
+    onGone: () => heard.push("gone"),
+  });
+  return async (event: string, name: string | null) => {
+    heard.length = 0;
+    say(event, name);
+    await Bun.sleep(120);
+    return [...heard];
+  };
+}
+
+test("a watched folder that is removed, or made again, is told of as gone", async () => {
+  const folder = join(root, "inbox");
+  await mkdir(folder);
+  let say = watchSaid(folder);
+  // A host may name the folder itself while it is still there.
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox"]);
+  expect(await say("rename", null)).toEqual(["/inbox"]);
+  await rm(folder, { recursive: true });
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox", "gone"]);
+
+  await mkdir(folder);
+  say = watchSaid(folder);
+  await rm(folder, { recursive: true });
+  // (Another in between: a number that is free is given again.)
+  await mkdir(join(root, "between"));
+  await mkdir(folder);
+  expect(await say("rename", null)).toEqual(["/inbox", "gone"]);
+});
+
+test("a host that says it did not tell everything is heard", async () => {
+  const say = watchSaid(root);
+  expect(await say("lost", null)).toEqual(["lost"]);
+  expect(await say("change", null)).toEqual([process.platform === "linux" ? "lost" : ""]);
+});
+
 // Holding a file: both openers are non-blocking and keep only a descriptor
 // that is a regular file, so a FIFO at the path (even one swapped in after
 // the path was checked) is never a hang and never held.

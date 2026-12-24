@@ -57,7 +57,8 @@ import type { FileEntry, FileRecord, WriteRecord } from "./entries.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { mayHaveThumbnail, type ThumbnailAsk } from "./file-thumbnail.ts";
 import type { FileSystemHost } from "./files-binding.ts";
-import { vfsWatch, type WatchOptions } from "./file-watch.ts";
+import { createDiskWatches } from "./disk-watches.ts";
+import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { SERVICE_RECORDS } from "./closed-records.ts";
 import { anotherItem, keepYoreFiles, ledTo, type KeptPlaces, type SeenItem } from "./kept-files.ts";
@@ -149,6 +150,8 @@ export interface RealTrash {
   /** The trashed items that are not in the Trash folder: each is in the trash
    *  of the volume it was on. */
   elsewhere?(): Promise<readonly string[]>;
+  /** The folders those are in, or would be: something may be put there. */
+  places?(): Promise<readonly string[]>;
   /** The item at this path in the Trash was deleted. */
   forget?(trashed: string): Promise<void>;
 }
@@ -561,7 +564,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   function track(id: string, path: string, stat: RealStat): void {
     const known = seen.get(id);
     seen.set(id, { path, signature: signatureOf(stat), folder: stat.kind === "directory" });
-    if (!known || dirname(known.path) !== dirname(path)) syncDiskWatches();
+    const dir = dirname(path);
+    if ((!known || dirname(known.path) !== dir) && !diskWatches.covers(dir)) diskWatches.sync();
   }
 
   // ── Order ────────────────────────────────────────────────────────────
@@ -1119,7 +1123,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   // ── Change events ────────────────────────────────────────────────────
-  const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+  const subscribers = new Set<{
+    readonly prefix: string;
+    readonly fn: VfsListener;
+    readonly itemsOnly: boolean;
+    /** Another computer's folder, which may stop answering: the disk is not
+     *  asked to watch it, and only what is done here is heard. */
+    readonly isShared: boolean;
+  }>();
 
   /** Those whose late answer is still to be told of. */
   const answered = new Set<string>();
@@ -1145,7 +1156,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   function announce(path: string, extra: VfsEvent = {}): void {
     for (const s of subscribers) {
-      if (!path.startsWith(s.prefix)) continue;
+      if (!hears(s, path)) continue;
       try {
         s.fn({ path, ...extra });
       } catch (error) {
@@ -1163,86 +1174,106 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   }
 
   function watch(prefix: string, fn: VfsListener, watchOptions: WatchOptions = {}) {
-    const entry = { prefix: normalize(prefix), fn };
+    prefix = normalize(prefix);
+    const itemsOnly = watchOptions.itemsOnly ?? false;
+    const isShared = itemsOnly && (options.isShared?.(prefix) ?? false);
+    const entry = { prefix, fn, itemsOnly, isShared };
     subscribers.add(entry);
-    syncDiskWatches();
+    diskWatches.sync();
+    if (showsTrash(entry)) findTrashPlaces();
     return vfsWatch(() => {
       subscribers.delete(entry);
-      syncDiskWatches();
+      diskWatches.sync();
     }, watchOptions.signal);
   }
 
   // ── The disk watcher ─────────────────────────────────────────────────
   // One ops.watch per watched folder, shared by every listener on it and
   // stopped with the last. A listener on a folder watches that folder's
-  // whole tree. A listener on the root (`followById` listens on "/") never
+  // whole tree, or only its items (`itemsOnly`). A listener on the root (`followById` listens on "/") never
   // watches a tree: it watches, flat, the folders of the files this backend
   // has handed out (a stat, list, read or write), and hears about those
   // files — a document saved directly in the home watches the home's own
   // items, not everything under it. A move out of a watched folder is heard
   // as the file leaving it, and `/.vol` says where it went. No folder is
   // watched twice: a folder inside a tree already watched is covered.
-  const diskWatches = new Map<string, { recursive: boolean; stop: () => void }>();
+  // A folder that is not there, or was made again: disk-watches.ts.
+  const diskWatches = createDiskWatches({
+    ops,
+    wanted: wantedDiskWatches,
+    onChange(path, dir) {
+      diskChanged(normalize(path));
+      if (trashPlaces.includes(dir)) trashChanged(path);
+    },
+    onLost(dir, recursive) {
+      void lookAgain(dir, recursive).catch((error: unknown) => {
+        console.error("[real-files] watch:", error);
+      });
+      if (trashPlaces.includes(dir)) trashChanged(dir);
+      for (const s of subscribers)
+        if (`${dir}/`.startsWith(s.prefix) || s.prefix.startsWith(`${dir}/`))
+          s.fn({ path: s.prefix, kind: "lost" });
+    },
+  });
 
   /** Wanted folder → whether its whole tree is wanted. */
   function wantedDiskWatches(): Map<string, boolean> {
     const wanted = new Map<string, boolean>();
+    const flat = (dir: string) => {
+      if (!wanted.has(dir)) wanted.set(dir, false);
+    };
     let root = false;
     for (const s of subscribers) {
-      if (s.prefix === "/") root = true;
-      else wanted.set(s.prefix, true);
+      if (!s.itemsOnly && s.prefix === "/") root = true;
+      else if (!s.itemsOnly) wanted.set(s.prefix, true);
+      // (What comes to the top of the disk is volumes, and they are told of.)
+      else if (!s.isShared && s.prefix !== "/") flat(s.prefix);
+      if (showsTrash(s)) trashPlaces.forEach(flat);
     }
     // Only files: a folder merely looked at (a stat of ~/Documents) must
     // not make its parent — the whole home — a watched folder.
     if (root)
       for (const { path, folder } of seen.values()) {
         const dir = dirname(path);
-        if (!folder && dir !== "/" && !wanted.has(dir)) wanted.set(dir, false);
+        if (!folder && dir !== "/") flat(dir);
       }
-    const trees = [...wanted].filter(([, recursive]) => recursive).map(([dir]) => dir);
-    const inTree = (dir: string) => trees.some((tree) => dir.startsWith(`${tree}/`));
-    for (const [dir, recursive] of wanted)
-      if (inTree(dir) || (!recursive && trees.includes(dir))) wanted.delete(dir);
     return wanted;
   }
 
-  function syncDiskWatches(): void {
-    const wanted = wantedDiskWatches();
-    for (const [dir, held] of diskWatches)
-      if (wanted.get(dir) !== held.recursive) {
-        diskWatches.delete(dir);
-        held.stop();
+  // The Trash folder shows what is in the trash of every other volume too.
+  let trashPlaces: readonly string[] = [];
+  const showsTrash = (s: { readonly prefix: string }): boolean =>
+    options.trash !== undefined && s.prefix === folder("trash");
+
+  /** Looks where those are now, for whoever shows the Trash. */
+  function findTrashPlaces(): void {
+    if (!options.trash?.places || ![...subscribers].some(showsTrash)) return;
+    void options.trash.places().then(
+      (places) => {
+        // (Another computer may not answer.)
+        trashPlaces = places.map(normalize).filter((place) => !options.isShared?.(place));
+        diskWatches.sync();
+      },
+      (error: unknown) => {
+        console.warn("[real-files] the trash of other volumes is not watched:", error);
+      },
+    );
+  }
+
+  /** Looks at the files that were handed out in `dir`: what became of them was
+   *  not told. Where the folder is gone, or is another volume's now, they may be
+   *  back: only those that are somewhere else are news. */
+  async function lookAgain(dir: string, recursive: boolean): Promise<void> {
+    const there = await ops.stat(dir).catch(() => null);
+    for (const [id, { path }] of [...seen]) {
+      if (!(recursive ? path.startsWith(`${dir}/`) : dirname(path) === dir)) continue;
+      const device = (current.get(id) ?? inodeOfId(id))?.device;
+      if (there && there.device === device) {
+        diskChanged(path);
+        continue;
       }
-    for (const [dir, recursive] of wanted) {
-      if (diskWatches.has(dir)) continue;
-      try {
-        const stop = ops.watch(
-          dir,
-          (path) => {
-            // A report of the watched folder itself (some hosts send one, with
-            // no name, beside the children's) says nothing the children's
-            // reports do not.
-            if (normalize(path) !== dir) diskChanged(normalize(path));
-          },
-          {
-            recursive,
-            onLost: () => {
-              for (const s of subscribers)
-                if (`${dir}/`.startsWith(s.prefix) || s.prefix.startsWith(`${dir}/`))
-                  s.fn({ path: s.prefix, kind: "lost" });
-            },
-          },
-        );
-        diskWatches.set(dir, { recursive, stop });
-      } catch (error) {
-        // A folder that does not exist (yet) has nothing to report. One the
-        // host will not let us watch (EPERM, EACCES: a protected folder
-        // inside it) goes unwatched: its outside changes are not heard.
-        const code = (error as { code?: unknown }).code;
-        if (code === "EPERM" || code === "EACCES")
-          console.warn(`[real-files] cannot watch ${dir}:`, error);
-        else if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
-      }
+      const now = await pathOfId(id).catch(() => null);
+      if (now !== null && now !== path) diskChanged(path);
     }
   }
 
@@ -1302,7 +1333,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** What a change the host reported at `path` means for the ids handed out. */
   async function classify(path: string): Promise<void> {
     const info = await ops.stat(path);
-    const here = [...seen].filter(([, known]) => known.path === path).map(([id]) => id);
+    const here: string[] = [];
+    for (const [id, known] of seen) if (known.path === path) here.push(id);
     // (What a link led to is gone with it, and the link is there.)
     const isBroken = info?.link?.broken === "gone";
     if (!info || isBroken) {
@@ -2784,7 +2816,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     },
     uniqueName,
     watch,
-    invalidate: notify,
+    invalidate(path: string, extra: VfsEvent = {}) {
+      notify(path, extra);
+      if (!options.trash || (extra.kind !== "mount" && extra.kind !== "unmount")) return;
+      // A volume brings what is in its trash, and takes it along.
+      findTrashPlaces();
+      notify(folder("trash"));
+    },
     async statById(id: string) {
       if ((await resolvePath(id)) === null) return null;
       return textById(id, STAT_BODY_MAX, false).catch((error: unknown) => {

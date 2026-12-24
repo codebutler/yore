@@ -91,7 +91,7 @@ export const bindings: readonly ServiceBinding[] = [
         (p0) => {
           a.fn({ change: p0 });
         },
-        { signal: c.signal },
+        { ...((r) => ({ ...compact(r) }))(a.options), signal: c.signal },
       );
       wrapFileWatch.after(r, "cancel", () => {
         a.fn.release();

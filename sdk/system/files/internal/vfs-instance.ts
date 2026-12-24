@@ -22,7 +22,7 @@ import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
 import { rewordContext } from "./reword.ts";
-import { vfsWatch, type WatchOptions } from "./file-watch.ts";
+import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
 //
@@ -270,9 +270,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // the listener. Used by desktop icons (/Home/Desktop), Filer windows
   // (current folder), trash-icon glyph (/Home/Trash), etc.
 
-  const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+  const subscribers = new Set<{ prefix: string; fn: VfsListener; itemsOnly: boolean }>();
   function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
-    const entry = { prefix, fn };
+    const entry = { prefix, fn, itemsOnly: options.itemsOnly ?? false };
     subscribers.add(entry);
     return vfsWatch(() => {
       subscribers.delete(entry);
@@ -302,7 +302,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       }
     }
     for (const s of subscribers) {
-      if (path.startsWith(s.prefix)) {
+      if (hears(s, path)) {
         try {
           s.fn({ path, ...extra });
         } catch (e) {

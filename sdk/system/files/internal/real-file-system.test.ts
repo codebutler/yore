@@ -1081,27 +1081,34 @@ test("following a document watches its folder, never a folder only looked at", a
 
 /** A backend whose watches are recorded as `<folder> recursive|flat`, over
  *  the real watcher or, with `fake`, over reporters the test fires itself. */
-function recordingFs(fake = false) {
+function recordingFs(
+  fake = false,
+  options: Partial<Parameters<typeof createRealFileSystem>[0]> = {},
+) {
   const watched: string[] = [];
+  const lost = new Map<string, () => void>();
   const reporters = new Map<string, (path: string) => void>();
   const base = testOps(root, home);
   const files = createRealFileSystem({
     ops: {
       ...base,
-      watch: (path, onChange, options) => {
-        const recursive = options?.recursive ?? true;
+      watch: (path, onChange, how) => {
+        const recursive = how?.recursive ?? true;
         watched.push(`${path} ${recursive ? "recursive" : "flat"}`);
-        if (!fake) return base.watch(path, onChange, options);
+        if (!fake) return base.watch(path, onChange, how);
         reporters.set(path, onChange);
+        lost.set(path, how?.onLost ?? (() => {}));
         return () => {
           reporters.delete(path);
+          lost.delete(path);
         };
       },
     },
     appDataRoot: appData,
     closed: { yore: [] },
+    ...options,
   });
-  return { files, watched, reporters };
+  return { files, watched, reporters, lost };
 }
 
 test(
@@ -1151,6 +1158,122 @@ test("files the watcher hears about but never handed out are not tracked or watc
   tree.cancel();
   expect(watched.slice(1).sort()).toEqual([`${home} flat`, `${home}/Documents flat`]);
 });
+
+test("who shows a folder has it watched, but none of what is in its folders", async () => {
+  const { files, watched, reporters } = recordingFs(true, {
+    isShared: (path) => path.startsWith(`${home}/Server`),
+  });
+  const docs = `${home}/Documents`;
+  await mkdir(`${docs}/Trip`);
+  const heard: string[] = [];
+  const shown = [docs, `${home}/Server`].map((path) =>
+    files.watch(path, (event) => heard.push((event as { path: string }).path), {
+      itemsOnly: true,
+    }),
+  );
+  // Another computer may not answer: it is not asked.
+  expect(watched).toEqual([`${docs} flat`]);
+  // A folder with no file in it that anybody opened is followed too.
+  writeFileSync(`${docs}/new.txt`, "x");
+  reporters.get(docs)?.(`${docs}/new.txt`);
+  while (!heard.length) await Bun.sleep(5);
+  expect(heard).toEqual([`${docs}/new.txt`]);
+  await files.writeText(`${docs}/Trip/plan.txt`, "x");
+  await files.writeText(`${docs}/own.txt`, "x");
+  expect(new Set(heard)).toEqual(new Set([`${docs}/new.txt`, `${docs}/own.txt`]));
+  for (const watch of shown) watch.cancel();
+  expect([...reporters.keys()]).toEqual([]);
+});
+
+test("when not everything was told, who listens there looks, and no document is lost", async () => {
+  const { files, lost } = recordingFs(true);
+  const docs = `${home}/Documents`;
+  const path = `${docs}/a.txt`;
+  const id = (await files.writeText(path, "a")).id ?? "";
+  const heard: unknown[] = [];
+  const shown = files.watch(docs, (event) => heard.push(event), { itemsOnly: true });
+  const elsewhere = files.watch(`${home}/Music`, (event) => heard.push(event), {
+    itemsOnly: true,
+  });
+  const moved = reported<string | undefined>((report) => followById(files, id, { onPath: report }));
+  await settle();
+  renameSync(path, `${docs}/b.txt`);
+  lost.get(docs)?.();
+  expect(heard).toContainEqual({ path: docs, kind: "lost" });
+  expect(heard).not.toContainEqual({ path: `${home}/Music`, kind: "lost" });
+  expect(await moved).toBe(`${docs}/b.txt`);
+  shown.cancel();
+  elsewhere.cancel();
+});
+
+test("who shows the Trash hears of what is in the trash of other volumes", async () => {
+  const usb = `${root}/usb/.Trash-1/files`;
+  const sd = `${root}/sd/.Trash-1/files`;
+  const nas = `${root}/nas/.Trash-1/files`;
+  const trash = `${home}/.Trash`;
+  for (const path of [usb, sd, trash]) await mkdir(path, { recursive: true });
+  const places = [usb];
+  const { files, reporters } = recordingFs(true, {
+    folders: { trash },
+    trash: {
+      restore: () => Promise.reject(new Error("not asked")),
+      empty: () => Promise.reject(new Error("not asked")),
+      places: () => Promise.resolve([...places]),
+    },
+    isShared: (path) => path.startsWith(`${root}/nas`),
+  });
+  const heard: string[] = [];
+  const shown = files.watch(trash, (event) => heard.push((event as { path: string }).path), {
+    itemsOnly: true,
+  });
+  await settle();
+  expect([...reporters.keys()].sort()).toEqual([trash, usb].sort());
+  writeFileSync(`${usb}/old.txt`, "x");
+  reporters.get(usb)?.(`${usb}/old.txt`);
+  expect(heard).toEqual([trash]);
+  // A volume that comes brings its own; one of another computer is not watched.
+  heard.length = 0;
+  places.push(nas, sd);
+  files.invalidate(`${root}/sd`, { kind: "mount" });
+  expect(heard).toEqual([trash]);
+  await settle();
+  expect([...reporters.keys()].sort()).toEqual([trash, usb, sd].sort());
+  shown.cancel();
+  expect([...reporters.keys()]).toEqual([]);
+});
+
+test(
+  "a folder that is removed and made again is followed as before",
+  async () => {
+    const docs = `${home}/Documents`;
+    let isLost = Promise.withResolvers<null>();
+    const heard = new Set<string>();
+    const shown = fs.watch(
+      docs,
+      (event) => {
+        const { path, kind } = event as { path: string; kind?: string };
+        heard.add(path);
+        if (kind === "lost") isLost.resolve(null);
+      },
+      { itemsOnly: true },
+    );
+    listening.add(() => {
+      shown.cancel();
+    });
+    // (The host's watcher begins a moment after it was asked.)
+    await Bun.sleep(100);
+    await rm(docs, { recursive: true });
+    await isLost.promise;
+    isLost = Promise.withResolvers<null>();
+    await Bun.sleep(100);
+    await mkdir(docs);
+    await isLost.promise;
+    await Bun.sleep(100);
+    writeFileSync(`${docs}/after.txt`, "x");
+    while (!heard.has(`${docs}/after.txt`)) await Bun.sleep(20);
+  },
+  WATCH_TIMEOUT,
+);
 
 test(
   "a folder the host refuses to watch is skipped with a warning; others still follow",

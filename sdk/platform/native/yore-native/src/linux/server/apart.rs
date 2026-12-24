@@ -96,7 +96,9 @@ pub(super) fn pastes(
     held: &HashMap<u32, bool>,
 ) -> bool {
     let client = focus.client();
-    let kept = client.as_ref().and_then(|client| client.get_data::<Client>());
+    let kept = client
+        .as_ref()
+        .and_then(|client| client.get_data::<Client>());
     if let Some(Kept::Apart(_, Pastes::Command)) = kept.map(|data| &data.kept) {
         return is_command_v(evdev, held);
     }

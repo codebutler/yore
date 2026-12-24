@@ -4,7 +4,7 @@
 #   scripts/native/linux/build-emulators.sh <folder> executor
 pkgname=yore-executor
 pkgver=2026.12
-pkgrel=1
+pkgrel=2
 _commit=5958eb2c68684ed4cdee76c654608d05eb3157a3
 pkgdesc="Runs programs of the classic Mac OS"
 arch=(aarch64)

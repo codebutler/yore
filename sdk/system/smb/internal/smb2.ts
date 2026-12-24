@@ -1635,6 +1635,11 @@ export class Smb2ServerConnection {
     return NTSTATUS.ACCESS_DENIED;
   }
 
+  /** `isOver` as it is now, for who has looked at it before a wait. */
+  #hasEnded(): boolean {
+    return this.isOver;
+  }
+
   /** Uses up the numbers of a message; false when one of them was used before,
    *  or never granted. */
   #take(first: bigint, count: number): boolean {
@@ -1734,9 +1739,10 @@ export class Smb2ServerConnection {
       // (One that logs off is answered with the key it had.)
       const keysBefore = this.#sessions.get(effSessionId)?.keys;
       const refused = await this.#refusal(req, effSessionId, sealedAs);
-      // (One that cancels another has the number of that.)
+      // (Refusing one can end the connection. One that cancels another has the
+      // number of that.)
       if (
-        !this.isOver &&
+        !this.#hasEnded() &&
         req.hdr.command !== SMB2_CMD.CANCEL &&
         !this.#take(req.hdr.messageId, this.#charge(req.hdr))
       ) {

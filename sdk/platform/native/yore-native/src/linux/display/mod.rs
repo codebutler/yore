@@ -647,6 +647,7 @@ impl State {
             return Ok(true);
         }
         self.gpu.egl.make_current(None)?;
+        let first = self.gpu.screens.iter().any(|screen| screen.is_new);
         let cursor = self
             .cursor
             .as_ref()
@@ -705,10 +706,12 @@ impl State {
             // What was left on them may be what the hardware cannot go on from.
             eprintln!("[display] {error}; the screens start dark");
             self.start_dark();
-            self.point();
             return Ok(false);
         }
         self.inherited &= self.gpu.screens.iter().any(|screen| screen.is_new);
+        if first {
+            self.point();
+        }
         let taken = failed.is_empty();
         self.answer(failed)?;
         Ok(taken)

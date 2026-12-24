@@ -299,7 +299,7 @@ pub struct Screen {
     device: DrmDeviceFd,
     pub flips: Flips,
     pub trouble: Trouble,
-    /// It has had no frame since what it shows was another's.
+    /// It has had no frame since it was dark, or showed another's.
     pub is_new: bool,
     /// The last frame was refused for the mode it was in.
     pub mode_refused: bool,
@@ -550,15 +550,17 @@ impl Screen {
     }
 
     /// The screen may be drawn on again: a frame from before it was dark, if it
-    /// was never heard of, is not waited for. The cursor's plane was dark too.
+    /// was never heard of, is not waited for.
     pub fn wake(&mut self) {
+        self.is_new = true;
         self.next = None;
         self.flips = Flips::default();
         self.cursor_revision = UNKNOWN;
         self.trouble.forget();
     }
 
-    /// Puts the cursor plane where the pointer is, or takes it away.
+    /// Puts the cursor plane where the pointer is, or takes it away. It waits
+    /// for the first frame: a screen that is dark may refuse it.
     pub fn point(
         &mut self,
         gbm: &GbmDevice<DrmDeviceFd>,
@@ -566,6 +568,9 @@ impl Screen {
         cursor: Option<&Cursor>,
         (x, y): (f64, f64),
     ) -> Result<(), String> {
+        if self.is_new {
+            return Ok(());
+        }
         let place = &self.place;
         let near = 128.0;
         let cursor = cursor.filter(|_| {

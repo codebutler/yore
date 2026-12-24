@@ -136,6 +136,56 @@ Not covered, by design or yet:
 - Engines/emulators that reach WebGL through Emscripten glue (ClassiCube,
   DOOM, ScummVM, TIC-80) were out of scope and remain on their existing paths.
 
+## On Linux (a plan: nothing of it is built yet)
+
+There a worker's canvas is memory, and `MeshView` draws on the processor
+(`mesh-raster.ts`). To draw on the graphics card (#3055):
+
+**ANGLE** is built by `scripts/native/linux/build-angle.sh` in the build container,
+at the commit macOS uses, with one more source (`vendor/angle/linux.json`: libdrm,
+for its headers) and the container's own clang. `--probe` stops before the long part.
+
+**Below it: the system's OpenGL ES, through the system's EGL**, and not Vulkan:
+
+- Yore's Skia draws with the same driver, so where the desktop has a card, so has
+  this. Vulkan would be a second driver, which a computer may not have.
+- Vulkan needs five more sources (headers, loader, memory allocator, glslang and
+  the utility libraries) and a larger library.
+- ANGLE asks for no window: `EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE` on the device
+  type `EGL`, with `EGL_PLATFORM_SURFACELESS_MESA` as the native platform. No X11
+  and no Wayland is compiled in.
+
+**A frame** is a buffer of the card's memory (a DMA-BUF) that both sides open. ANGLE's
+display and the app's are two, so an EGL image of one is none of the other:
+
+1. The worker allocates the buffer with GBM on the device the app draws with
+   (`Calls::device_file`, `linux/shared.rs`), in a format both take
+   (`Calls::formats`), and ANGLE opens it as a texture
+   (`EGL_EXT_image_dma_buf_import`).
+2. `yw_commit` resolves the drawing buffer into it, as into the Metal texture, and
+   makes a fence (`EGL_ANDROID_native_fence_sync`); without that extension it
+   flushes, and the kernel's own order of the buffer's users holds.
+3. The app opens it as it opens a web page's (`ys_shared_image`, already there), and
+   waits for the fence on the card before it draws.
+
+**In the code:** what `yore-native/src/webgl.rs` has of Metal (the device, the
+texture, the shared event) becomes one of two backends, the other over `gbm` and the
+above; the registry, the drawing buffer, resolve, loss and the `yw_*` calls stay.
+`skia/webgl_image.rs` gets the Linux import. In TypeScript the libraries' names
+(`libGLESv2.dylib` in `drawing-buffer.ts` and `artifacts.ts`) go by the platform,
+and `worker-webgl.ts` is named where the program compiled ahead of time finds it:
+it is imported by a URL today, which such a program does not have.
+`EGL_EXT_create_context_robustness` is asked for only where the driver has it.
+
+**The processor still draws** where the renderer is Mesa's own
+(llvmpipe, which `linux/gl.rs` knows by its name), no DMA-BUF is shared, or ANGLE does not start:
+`MeshView` asks for `webgl-or-software`, and gets the memory it gets now.
+
+Who gains: `MeshView`, and any app that draws with WebGL itself in a worker
+(`openWorkerWebGL`, `sdk/lib/webgl.ts`), which has nothing on Linux without it: only
+`MeshView` can fall back to the processor. DOOM, Flash and MilkDrop are programs of
+their own there, and web pages have WebKit's WebGL.
+
 ## Packaging
 
 The launcher builds and verifies everything from pinned inputs on the

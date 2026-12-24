@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "third_party/libdrm/src": "https://chromium.googlesource.com/chromiumos/third_party/libdrm.git@369990d9660a387f618d0eedc341eb285016243b"
+  },
+  "gn": {
+    "aarch64": {
+      "url": "https://chrome-infra-packages.appspot.com/dl/gn/gn/linux-arm64/+/git_revision:e331ddb6e93389abfc75c611690bb82f5274029e",
+      "sha256": "77c8309d4461bf14d1cbf7b122d0f086382ac0c3a3f16f931347190963ba3f5d"
+    },
+    "x86_64": {
+      "url": "https://chrome-infra-packages.appspot.com/dl/gn/gn/linux-amd64/+/git_revision:e331ddb6e93389abfc75c611690bb82f5274029e",
+      "sha256": "ce231fa54cffb078feba7a71f584a40fc6a590ffd270b7146c4eed680962dece"
+    }
+  }
+}

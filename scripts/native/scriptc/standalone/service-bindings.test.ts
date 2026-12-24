@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import { mainEntrySource, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import { packagedWorkers } from "./module-workers.ts";
 import {
   loadBindings,
   packageRows,
@@ -91,6 +92,19 @@ test("an app that shows films is given what plays them, on Linux", async () => {
     expect(chirp).toContain(binding);
   const mac = packageRows(SERVICE_BINDINGS, { kind: "manifest", bun: true });
   expect(named(await reachedBindings("apps/chirp/manifest.ts", mac))).not.toContain("video.ts");
+});
+
+test("an app that shows a solid is given the worker that draws it, on Linux", async () => {
+  // Viewer shows models itself; a Wrench program reaches MeshView through its adapter.
+  const viewer = ["apps/viewer/manifest.ts"];
+  const program = ["sdk/wren/generated/gui/mesh/host.ts"];
+  const rows = (kind: "manifest" | "wap", linux: boolean) =>
+    packageRows(SERVICE_BINDINGS, { kind, bun: true, linux });
+  expect(named(await reachedBindings(viewer, rows("manifest", true)))).toContain("mesh.ts");
+  expect(named(await reachedBindings(program, rows("wap", true)))).toContain("mesh.ts");
+  expect(named(await reachedBindings(viewer, rows("manifest", false)))).not.toContain("mesh.ts");
+  const { programs } = packagedWorkers(["shell/platforms/linux-app/services/mesh.ts"]);
+  expect(programs).toEqual(["sdk/platform/renderer/mesh-worker.ts"]);
 });
 
 test("an app that speaks is given speech", async () => {

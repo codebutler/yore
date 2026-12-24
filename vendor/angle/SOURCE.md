@@ -12,6 +12,11 @@ and GN version; its pinned `tools/clang/scripts/update.py` supplies the compiler
 version. Download archives have checked-in SHA-256 values. No upstream source
 patches are applied.
 
+Linux builds the same commit over the system's OpenGL ES with
+`scripts/native/linux/build-angle.sh`: `linux.json` pins what it needs beside this, and
+`native-linux.gn` chooses the backend. Only its `--probe` has run
+([the plan](../../docs/native-webgl.md)).
+
 ## Build
 
 Requires macOS arm64, Bun, Git, Python 3, curl, unzip, tar, Ninja, and Xcode with

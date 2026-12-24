@@ -736,7 +736,7 @@ function surfView(cx: ViewCx, opts: SurfViewOpts): SurfViewControls & { root: Wi
       bindWidget(() => {
         const lines = focused.get()?.view.consoleLines.get() ?? [];
         const list = new Box().flexCol().grow().minH(0).overflow("auto");
-        if (!lines.length) return list.child(new Text("Console messages will appear here."));
+        if (!lines.length) return list.child(new Text("No messages"));
         for (const line of [...lines].reverse())
           list.child(
             new Text(

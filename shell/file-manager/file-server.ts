@@ -112,15 +112,7 @@ async function askFolder(
       .child(
         folders.length
           ? which
-          : new Notice()
-              .padX(8)
-              .padY(6)
-              .child(new Text("No folders are shared with you.").style("inline")),
-      )
-      .child(
-        new Text("Every program can then use it like your own folders.").foreground(
-          foregroundColor(0.65),
-        ),
+          : new Notice().padX(8).padY(6).child(new Text("No shared folders").style("inline")),
       ),
     okLabel: "Connect",
     cancelLabel: "Cancel",
@@ -134,9 +126,7 @@ async function askServerAddress(parent: DialogParent): Promise<string | null> {
   const servers = fileServersHost();
   if (!servers) return null;
   const list = new ListView<string>().ariaLabel("File servers").h(132).bordered(true);
-  const none = new Text("Looking for file servers on this network…")
-    .foreground(foregroundColor(0.65))
-    .p(8);
+  const none = new Text("Looking…").foreground(foregroundColor(0.65)).p(8);
   const address = new Input().ariaLabel("Address").placeholder("nas, or sftp://ada@nas/home/ada");
   const dialog = customDialog({
     parent,
@@ -145,7 +135,6 @@ async function askServerAddress(parent: DialogParent): Promise<string | null> {
       .flexCol()
       .gap(8)
       .w(400)
-      .child(new Text("Choose a file server, or type its address:"))
       .child(new Box().relative().child(list).child(none.absolute().top(0).left(0)))
       .child(address),
     okLabel: "Connect",

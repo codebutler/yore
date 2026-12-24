@@ -633,11 +633,7 @@ export function create() {
     const writable = entry.path !== null && isWritablePath(entry.path);
     entry.view.editor.readOnly(undecoded || !writable);
     entry.view.setBanner(
-      undecoded
-        ? "Read only — this file is not UTF-8 text, and saving it would change it."
-        : writable
-          ? null
-          : "Read only — this file lives on another machine.",
+      undecoded ? "Read only: this is not UTF-8 text" : writable ? null : "Read only",
     );
   }
 

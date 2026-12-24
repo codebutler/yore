@@ -318,7 +318,7 @@ test("history off (a share session): steps dim and refuse, versions still previe
 test("a reset names where the history now starts; a limit reports drops; empty Saved says so", () => {
   const { timeline, rowText, text, saved } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("No saved versions")).state.layout.hidden).toBe(false);
   expect(widgetKernel(text("Earlier steps were cleared")).state.layout.hidden).toBe(true);
   timeline.set({ ...timelineOf([], 0), reset: { id: 99, label: "Resize canvas", icon: "resize" } });
   expect(rowText()).toEqual(["Resize canvas"]);
@@ -339,7 +339,7 @@ test("a file that keeps no versions says so and offers no Name This Version…",
   expect(widgetKernel(footer).state.layout.hidden).toBe(false);
   versionsUnavailable.set(true);
   expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
-  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
+  expect(widgetKernel(text("No saved versions")).state.layout.hidden).toBe(true);
   expect(widgetKernel(footer).state.layout.hidden).toBe(true);
 });
 

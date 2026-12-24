@@ -112,19 +112,11 @@ function hubView(window: Window, opts: HubOptions): HubView {
     )
     .child(progress);
 
-  const intro = new Text(
-    "Mac OS X 10.6 programs, running on Apple's own system libraries over a reimplemented Darwin kernel.",
-  )
-    .size(13)
-    .foreground(fg(0.6))
-    .padX(12)
-    .padY(8);
-
   window
     .fill()
     .minH(0)
     .background(bgWindow())
-    .child(new Box().flexCol().grow().minH(0).child(intro).child(grid))
+    .child(new Box().flexCol().grow().minH(0).child(grid))
     .child(statusBar);
   return { root: window };
 }

@@ -371,7 +371,7 @@ geocoding" are left out.
    days, gallons, fuel cost and states crossed. This is the one place route
    totals appear.
 
-The **⋯** menu has **Trip Settings…** (departure time, miles per gallon, fuel
+The **⋯** menu has **Trip Settings…** (departure time tomorrow, miles per gallon, fuel
 price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
 
 ### Compare with another year

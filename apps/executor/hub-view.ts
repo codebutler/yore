@@ -210,15 +210,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .gap(10)
     .p(10)
     .child(new Frame().look("panel").section("monitor", "Desktop").child(desktopBody))
-    .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody))
-    .child(
-      new Text(
-        "Engine settings apply the next time you launch a Mac app from Applications (or double-click one in your files).",
-      )
-        .m(0)
-        .size(12)
-        .foreground(fg(0.55)),
-    );
+    .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody));
 }
 
 function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {

@@ -575,7 +575,7 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     const writable = entry.path ? isWritablePath(entry.path) : false;
     entry.writable = writable;
     view.setEditable(writable);
-    view.setBanner(writable ? null : "Read only — this file lives on another machine.");
+    view.setBanner(writable ? null : "Read only");
   }
 
   // Push buffer text onto the awareness bus for Butler (debounced with status).

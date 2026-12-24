@@ -58,17 +58,16 @@ function renderDiff(panel: Box, versionBody: string, currentBody: string) {
   const lines = diffLines(versionBody, currentBody);
   const diff = lines && collapseContext(lines);
   if (!diff) {
-    panel.child(note("Too large to diff — showing this version's content."));
+    panel.child(note("Too large to compare"));
     panel.child(
       new Text(versionBody).style("codeBlock").maxH(160).scrollY().size(14).lineHeight(1.25).m(0),
     );
     return;
   }
   if (!diff.some((l) => l && (l.kind === "del" || l.kind === "add"))) {
-    panel.child(note("Same content as the current file."));
+    panel.child(note("No changes"));
     return;
   }
-  panel.child(note("Changes since this version — − this version, + current"));
   const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
   for (const line of diff) {
     if (!line) continue;
@@ -136,7 +135,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     if (snapshot.type === "page") {
       const pair = documentVersionPair("page", snapshot.body, currentBody);
       if (!pair) {
-        panel.child(note("Preview unavailable for this Page version."));
+        panel.child(note("No preview"));
         return;
       }
       renderDiff(panel, pair[0], pair[1]);
@@ -145,7 +144,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     renderDiff(panel, snapshot.body, currentBody);
     return;
   }
-  panel.child(note("No preview for this file type."));
+  panel.child(note("No preview"));
 }
 
 /** One version's preview — an image, a line diff against the current

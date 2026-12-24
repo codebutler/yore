@@ -22,7 +22,10 @@ site, which other people can read in Surf.
 - Toggle the preview pane (the eye button in the status bar) to see the page
   rendered exactly as a visitor would see it, scripts and all.
 - The preview tabs let you inspect the page's data store, simulate a request,
-  and read the console output of its scripts.
+  and read the console output of its scripts (`Console.log`). What the preview
+  keeps with `Store.set` stays in its own store; the live one is in **Settings ▸
+  YoreNet ▸ Web Site ▸ Live KV**. Scripts read the request with `Req.method`,
+  `Req.path`, `Req.query("…")` and `Req.post("…")`.
 
 ## Forms and identity
 

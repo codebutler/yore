@@ -92,12 +92,9 @@ function grooveView(cx: ViewCx, options: GrooveViewOptions) {
       e.instrument(Number(value));
     });
   // ── Commands ──────────────────────────────────────────────────────────────
-  const libraryCommand = new Command("groove.library", "Library…")
-    .group("File")
-    .tooltip("Open a MIDI from your music library")
-    .onRun(() => {
-      options.library();
-    });
+  const libraryCommand = new Command("groove.library", "Library…").group("File").onRun(() => {
+    options.library();
+  });
   const playCommand = new Command("groove.play", "Play / Pause")
     .icon("play")
     .group("Transport")

@@ -520,7 +520,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   function applyWritability(): void {
     entry.writable = entry.path ? isWritablePath(entry.path) : false;
-    entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
+    entry.view.setBanner(entry.writable ? null : "Read only");
     entry.view.setEditable(entry.writable);
     formula.readOnly(!entry.writable);
     sheet.editable(entry.writable);

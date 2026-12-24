@@ -171,7 +171,7 @@ export function buildRegistryTab(win: Window): Box {
 
   function renderDetail() {
     const sel = selection.get();
-    if (!sel) return new EmptyState("Select a key to view its value.");
+    if (!sel) return new EmptyState("No key selected");
     if (sel.kind === "branch") return renderBranchDetail(sel.path);
     return renderLeafDetail(sel.key);
   }

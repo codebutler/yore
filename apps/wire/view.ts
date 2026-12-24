@@ -255,7 +255,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexCol()
     .child(resultsTable);
   resultsArea.child(
-    new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
+    new EmptyState("No results", { overlay: true }).bindVisible(
       computed(() => store.resultCount() === 0),
     ),
   );
@@ -316,7 +316,6 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .style("inline")
               .grow()
               .cursor("pointer")
-              .tooltip("Click to run this search")
               .onClick(() => {
                 queryText.set(w.query);
                 searchInput.value(w.query);
@@ -459,9 +458,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
   hotListBody.child(
-    new EmptyState(
-      "No contacts yet. Right-click a peer in search results to add them.",
-    ).bindVisible(computed(() => store.contacts().length === 0)),
+    new EmptyState("No contacts").bindVisible(computed(() => store.contacts().length === 0)),
   );
 
   const hotListPane = pane("hotlist")
@@ -803,11 +800,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .padY(4)
         .border(accent(0.3))
         .size(14)
-        .child(
-          new Text("Public room. Everyone running Wire can read what you type here.").style(
-            "inline",
-          ),
-        ),
+        .child(new Text("Everyone who runs Wire can read this.").style("inline")),
     )
     .child(
       new Box().grow().minH(0).flexRow().items("stretch").gap(6).child(scrollback).child(members),

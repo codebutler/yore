@@ -280,12 +280,9 @@ async function openRun(initialValue: string): Promise<void> {
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
 
-  bodyBox.child(
-    new Box().opacity(0.7).size(13).mB(6).text("Type the name of an app, a file's path, or a URL."),
-  );
-
   // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })
+    .placeholder("App, file or URL")
     .w("100%")
     .border(accent(0.35))
     .focusStyle(new Style().focusRing());

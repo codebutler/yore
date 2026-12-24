@@ -10,7 +10,7 @@ import { joinCalendarLink, joinedText } from "./sharing.ts";
 export function renderShareCard(raw: unknown): Widget {
   const env = raw as { body?: string; fromName?: string } | null;
   const payload = parseSharePayload(env?.body || "");
-  if (!payload) return new Text("(Could not parse calendar share.)");
+  if (!payload) return new Text("This calendar can’t be read.");
   const color = Color.parse(payload.color) ?? Color.share;
   const from = shownName(env?.fromName) || "Someone";
   const name = shownName(payload.name) || "Calendar";
@@ -18,8 +18,8 @@ export function renderShareCard(raw: unknown): Widget {
   const button = new Button("Add to Calendar").onClick(() => {
     button.enabled(false);
     void confirmDialog(
-      `Add ${from}'s calendar “${name}”? Everyone with its share link can see and change its events. The link is the calendar's key.`,
-      { title: "Add shared calendar", okLabel: "Add to Calendar" },
+      `Add “${name}” from ${from}? Everyone with its link can see and change its events.`,
+      { title: "Add Shared Calendar", okLabel: "Add" },
     )
       .then(async (agreed) => (agreed ? joinCalendarLink(payload.link) : null))
       .then(async (result) => {
@@ -41,10 +41,5 @@ export function renderShareCard(raw: unknown): Widget {
     .p(10)
     .flexCol()
     .gap(6)
-    .children([
-      new Text(`${from} shared the calendar ${name}`).weight(700),
-      new Text("Everyone with its link can see and change events.").size(12),
-      button,
-      status,
-    ]);
+    .children([new Text(`${from} shared the calendar ${name}`).weight(700), button, status]);
 }

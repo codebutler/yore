@@ -1297,12 +1297,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .borderBottom(accent(0.2));
     if (!list) return box;
     if (!list.members.length) {
-      return box.child(
-        new Text("No members yet — add people from their profile's ⋯ menu.")
-          .style("inline")
-          .opacity(0.55)
-          .italic(),
-      );
+      return box.child(new Text("No members").style("inline").opacity(0.55).italic());
     }
     for (const mm of list.members) {
       const chip = new Box()
@@ -1397,14 +1392,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .p(10)
       .flexCol()
       .gap(8)
-      .child(
-        new Text(
-          "Private notes to an npub over Nostr relays (NIP-17). They arrive whenever the other side next looks — for live chat, use Buzz.",
-        )
-          .size(12)
-          .opacity(0.65)
-          .lineHeight(1.35),
-      )
       .child(
         new Input()
           .flexNone()

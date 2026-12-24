@@ -156,7 +156,6 @@ function connectionsView(cx: ViewCx): { root: Window } {
             .justify("end")
             .child(
               new Button("Chooser…")
-                .tooltip("Join a Wi-Fi network, or leave it")
                 .bindVisible(computed(() => (state.get()?.wifi ?? null) !== null))
                 .onClick(() => void dispatchUrl("chooser:wifi")),
             )

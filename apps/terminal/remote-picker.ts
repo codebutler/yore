@@ -24,7 +24,6 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import {
   Box,
   Input,
-  Notice,
   foregroundColor as fg,
   inputColor as input,
   type ListViewItem,
@@ -132,16 +131,6 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
       if (v.trim()) clicked.set(null);
     });
 
-  const notice = new Notice()
-    .padX(8)
-    .padY(6)
-    .size(14)
-    .child(
-      new Text(
-        "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
-          "and someone there has to approve the connection.",
-      ).style("inline"),
-    );
   const body = new Box()
     .flexCol()
     .gap(8)
@@ -149,13 +138,12 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .child(new Text().text("Open a shell on:"))
     .child(list)
     .child(new Text().text("Or connect by pubkey:").foreground(fg(0.6)))
-    .child(manual)
-    .child(notice);
+    .child(manual);
 
   // Opened from a terminal window's "+" menu, so it sheets onto that window.
   const dlg = customDialog({
     parent,
-    title: "Remote shell",
+    title: "Remote Shell",
     body,
     okLabel: "Connect",
     cancelLabel: "Cancel",

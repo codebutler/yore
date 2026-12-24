@@ -210,7 +210,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
         .h(32)
         .bindHidden(computed(() => store.mode.get() !== "error")),
       new Text().bindText(store.message).size(14).textAlign("center"),
-      new Button("Back to Launcher").onClick(back).tooltip("Cancel and return to games"),
+      new Button("Back to Launcher").onClick(back),
     ]);
   const diskError = (error: unknown) => {
     console.warn("[wasm4] file action failed", error);
@@ -315,8 +315,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
     open: new Command("wasm4.open", "Open Cartridge…")
       .group("File")
       .icon("folder")
-      .shortcut("mod+o")
-      .tooltip("Open a cartridge from Files"),
+      .shortcut("mod+o"),
     launcher: new Command("wasm4.launcher", "Back to Launcher")
       .group("File")
       .icon("arrow-left")

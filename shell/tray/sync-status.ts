@@ -142,7 +142,7 @@ export function renderSyncStatusBody(
 
   root.child(h("Folders"));
   if (!shares.length) {
-    root.child(new Text().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
+    root.child(new Text().text("No synced folders").opacity(0.75));
   } else {
     const activeTransferShares = new Set(
       transfers.filter((t) => t.status === "active").map((t) => t.shareId),
@@ -262,7 +262,7 @@ export function renderSyncStatusBody(
       if (dev.unproven) {
         devBlock.child(new Text().opacity(0.65).text(dev.unproven));
       } else if (!dev.shares.length) {
-        devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
+        devBlock.child(new Text().opacity(0.65).text("No synced folders"));
       } else {
         for (const ds of dev.shares) {
           const row = new Box()

@@ -100,7 +100,6 @@ export async function openVersionHistory(
       new Button("Take Over")
         .minW(0)
         .flexNone()
-        .tooltip("Make them older versions of this file")
         .onClick(async () => {
           if (!(await takeOver(entry.id, parent))) return;
           status.text("Took over the versions.");
@@ -258,7 +257,7 @@ export async function openVersionHistory(
           .padY(14)
           .italic()
           .foreground(tk.foregroundColor(0.55))
-          .text("No older versions. Edits create them automatically."),
+          .text("No older versions"),
       );
       return;
     }
@@ -299,9 +298,7 @@ export async function openVersionHistory(
       }
       if (g.startVid != null) {
         const start = g.startVid;
-        const back = new Button("Revert to Start")
-          .minW(0)
-          .tooltip("Put the file back as this session found it (you can undo it)");
+        const back = new Button("Revert to Start").minW(0);
         back.onClick(() => restore(start, `the start of ${g.appName}'s session`));
         buttons.child(back);
       }

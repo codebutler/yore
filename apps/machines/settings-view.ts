@@ -133,13 +133,6 @@ function settingsView(window: Window, opts: SettingsViewOpts): SettingsViewContr
       .padX(10)
       .padY(8)
       .child(
-        new Text(
-          "Guest disk writes are kept in a per-machine overlay. Reset discards that overlay and the saved state, restoring the pristine base image.",
-        )
-          .style("inline")
-          .opacity(0.85),
-      )
-      .child(
         new Button()
           .text("Reset Hard Disk…")
           .minW(140)

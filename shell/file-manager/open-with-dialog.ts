@@ -148,9 +148,7 @@ export async function openWithDialog(
   const selectedId = signal<string | null>(apps[0]?.id || null);
 
   if (!apps.length) {
-    list.child(
-      new Text("No applications can open this file.").style("inline").p(8).opacity(0.7).italic(),
-    );
+    list.child(new Text("No apps can open this file").style("inline").p(8).opacity(0.7).italic());
   }
 
   let acceptDialog = () => {};

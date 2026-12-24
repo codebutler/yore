@@ -56,10 +56,11 @@ export function create(context: AppFactoryContext) {
     const parent = win ? { parent: win } : {};
     const running = shelf.items.get().find(({ id }) => isRunning(id));
     if (running) {
-      const agreed = await confirmDialog(
-        `Install “${basename(path)}”? The Palm restarts.`,
-        { title: "Install", okLabel: "Install", ...parent },
-      );
+      const agreed = await confirmDialog(`Install “${basename(path)}”? The Palm restarts.`, {
+        title: "Install",
+        okLabel: "Install",
+        ...parent,
+      });
       if (!agreed) return null;
     }
     // Before anything is closed for it.

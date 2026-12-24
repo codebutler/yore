@@ -302,11 +302,7 @@ function withWideWindow(
         return () => {};
       },
     };
-    placeWindow(
-      win,
-      { ...REQUEST, width: 860, height: 500, noResize: oneSize },
-      placement,
-    );
+    placeWindow(win, { ...REQUEST, width: 860, height: 500, noResize: oneSize }, placement);
     body({
       win,
       resize: (width, height) => {

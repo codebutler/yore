@@ -302,9 +302,7 @@ export function create() {
     const folder = start.folder ?? mac;
     for (const { folder: used, access } of inUse.values())
       if (access !== start.access && (isIn(used, folder) || isIn(folder, used)))
-        throw new Error(
-          "Another program from this folder is running. Close it first.",
-        );
+        throw new Error("Another program from this folder is running. Close it first.");
     inUse.set(id, { folder, access: start.access });
   }
 
@@ -430,10 +428,11 @@ export function create() {
       image: "Copy",
       plain: "Copy",
     }[file.kind];
-    const agreed = await confirmDialog(
-      `${what} “${name}” to the Mac disk and open it?`,
-      { title: TITLE, okLabel: what, ...(parent ? { parent } : {}) },
-    );
+    const agreed = await confirmDialog(`${what} “${name}” to the Mac disk and open it?`, {
+      title: TITLE,
+      okLabel: what,
+      ...(parent ? { parent } : {}),
+    });
     if (!agreed) return;
     await seeding.catch(() => {});
     let programs: string[] = [];

@@ -44,8 +44,7 @@ export function create(context: AppFactoryContext) {
     ],
     async start(item, names) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
-      else if (!(await isFolder(item.place)))
-        throw new Error(`Its folder is gone: ${item.place}`);
+      else if (!(await isFolder(item.place))) throw new Error(`Its folder is gone: ${item.place}`);
       const program = item.values[PROGRAM];
       const settings = "/run/user/yore/dosbox.conf";
       const text = configuration({
@@ -109,10 +108,11 @@ export function create(context: AppFactoryContext) {
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
     const found = await diskOf(file, games(), (folder) =>
-      confirmPermission(
-        `Run “${name}”? It can change the files in “${basename(folder)}”.`,
-        { title: "Run", okLabel: "Run", ...(win ? { parent: win } : {}) },
-      ),
+      confirmPermission(`Run “${name}”? It can change the files in “${basename(folder)}”.`, {
+        title: "Run",
+        okLabel: "Run",
+        ...(win ? { parent: win } : {}),
+      }),
     );
     return found && add(name.replace(/\.[^.]*$/, ""), found);
   };

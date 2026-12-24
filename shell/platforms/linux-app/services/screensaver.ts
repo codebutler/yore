@@ -3,8 +3,7 @@
 // to play one.
 import { errorText } from "../../../../sdk/std/errors.ts";
 import {
-  connectDBus,
-  sessionBusAddress,
+  openBus,
   type DBusConnection,
 } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 import { askDesktop } from "../../../../sdk/platform/native/linux/desktop-bus.ts";
@@ -21,7 +20,7 @@ import type { SingleAppBinding } from "../../macos-app/runtime.ts";
 const bindSaver: SingleAppBinding = () => {
   let bus: Promise<DBusConnection> | null = null;
   const play = (id: string, preview: boolean) => {
-    (bus ??= connectDBus(sessionBusAddress()))
+    (bus ??= openBus())
       .then((made) => askDesktop(made, "PlaySaver", "sb", [id, preview]))
       .catch((error: unknown) => {
         notify(`The screen saver could not be shown: ${errorText(error)}`);

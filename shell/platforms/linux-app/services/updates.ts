@@ -1,7 +1,7 @@
 // The computer's updates, for the window that shows them (Software Update).
 import { homedir } from "node:os";
 import {
-  connectDBus,
+  openBus,
   sessionBusAddress,
   systemBusAddress,
   type DBusConnection,
@@ -17,7 +17,7 @@ const bindUpdates: SingleAppBinding = () => {
   const once = (address: () => string) => {
     let bus: Promise<DBusConnection> | null = null;
     return () => {
-      if (!bus) opened.push((bus = connectDBus(address())));
+      if (!bus) opened.push((bus = openBus(address)));
       return bus;
     };
   };

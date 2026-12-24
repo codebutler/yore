@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import type { DBusConnection } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
+import {
+  sessionBusAddress,
+  type DBusConnection,
+} from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 import { lazyBus } from "./bus.ts";
 
 test("one connection is kept, but not one that failed", async () => {
@@ -18,4 +21,11 @@ test("one connection is kept, but not one that failed", async () => {
   bus.close();
   await Promise.resolve();
   expect(closed).toBe(1);
+});
+
+test("where there is no session, who asks is told, and may ask again", async () => {
+  const bus = lazyBus(() => sessionBusAddress({}));
+  expect(await bus.open().catch(String)).toContain("no session bus");
+  expect(await bus.open().catch(String)).toContain("no session bus");
+  bus.close();
 });

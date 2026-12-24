@@ -1880,7 +1880,12 @@ export function spawnAppWorker(
         const entry = pendingDocCallbacks.get(message.requestId);
         if (!entry) return;
         pendingDocCallbacks.delete(message.requestId);
-        if (message.error !== undefined) entry.reject(new Error(message.error));
+        if (message.error !== undefined)
+          entry.reject(
+            message.errorCode
+              ? new YoreError(message.error, message.errorCode)
+              : new Error(message.error),
+          );
         else entry.resolve(message.result);
         return;
       }

@@ -50,7 +50,6 @@ import { pathLabel } from "./page-model.ts";
 import { importedBody } from "./document-storage.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
-import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -176,11 +175,7 @@ export function create() {
     folderIcon: "px-pen-square",
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
-    beforeClose: async (win, closing) => {
-      await saveBeforeClose(closing, () =>
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
-      );
-    },
+    save: (win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
     exporter: {
       formats: ["pdf", "html", "md"],
       // Page has no export that is a Page document: the web page is the

@@ -203,6 +203,11 @@ export function create() {
     folderIcon: "px-card",
     draftBody,
     open: (p: string) => show(p),
+    save: (win) => {
+      const driver = getWindowInstance(win, slideWindowInstanceKey)?.driver;
+      driver?.endEditing();
+      return driver?.flushSave();
+    },
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.

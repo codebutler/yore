@@ -22,6 +22,7 @@ import {
 } from "../../../system/windows/internal/window-policy-state.ts";
 import { answersAsk, askProgram } from "../../../system/program/internal/program.ts";
 import type { DocumentCfg } from "../../../system/documents/model.ts";
+import { lastSave } from "../../../system/documents/internal/last-save.ts";
 import type { Session } from "../../../net/yorelink.ts";
 import { YoreError } from "../../../std/errors.ts";
 
@@ -149,6 +150,7 @@ export function createDocumentHost(options: {
         edited: isWindowDocumentEdited(win),
         confirmDelete: () =>
           promiseFrom(() => dialogs.take<string>("Save this draft?", "Cancel") === "Delete"),
+        save: () => lastSave(win, doc.cfg),
         beforeClose: (closing) => doc.cfg.beforeClose?.(win, closing),
         current: () => !win.isClosed(),
       }))

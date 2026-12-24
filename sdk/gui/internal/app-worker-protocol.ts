@@ -412,6 +412,7 @@ export type WorkerMessage =
       readonly requestId: number;
       readonly result?: unknown;
       readonly error?: string;
+      readonly errorCode?: string;
     }
   /** The worker failed outside any request (an import error, an unhandled
    *  rejection in a handler). */
@@ -490,6 +491,7 @@ export interface WorkerDocumentCfg {
   readonly templates?: readonly WorkerDocumentTemplateCfg[];
   readonly sources?: readonly WorkerDocumentSourceCfg[];
   readonly helpId?: number;
+  readonly saveId?: number;
   readonly beforeCloseId?: number;
   readonly exporter?: WorkerDocumentExporterCfg;
   readonly openId: number;
@@ -507,6 +509,11 @@ export interface WorkerWindowHistoryState {
 
 /** Main → worker document/window-policy callback payload. */
 export type WorkerDocumentCallback =
+  | {
+      readonly type: "save";
+      readonly callbackId: number;
+      readonly window: WindowRef;
+    }
   | {
       readonly type: "before-close";
       readonly callbackId: number;

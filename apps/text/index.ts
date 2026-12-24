@@ -9,11 +9,7 @@
 // one genuine `window` global (pagehide flush) lives in text-window.ts; collab
 // transport stays in share.js.
 
-import {
-  documentSaves,
-  saveBeforeClose,
-  type DocumentSaves,
-} from "../../sdk/system/documents/saves.ts";
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
 import type { FileBase } from "../../sdk/system/files.ts";
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { editorLaysOutWholeLines } from "../../sdk/gui/environment.ts";
@@ -194,10 +190,10 @@ export function create() {
     folderIcon: "px-file-text",
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win, closing) => {
+    save: (win) => flushSave(entryOf(win)),
+    beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      await saveBeforeClose(closing, () => flushSave(entry));
       await textRetirement([
         async () => {
           if (
@@ -707,7 +703,7 @@ export function create() {
     console.error("[text] save failed:", error);
   }
 
-  function flushSave(entry: TextEntry | undefined): Promise<void> | void {
+  function flushSave(entry: TextEntry | undefined): Promise<void> | undefined {
     if (!entry) return;
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);

@@ -235,6 +235,7 @@ export interface BurstDriver {
   setStrokeColor(color: string): void;
   swapColors(): void;
   placeImage(): void;
+  /** Finish editing a symbol, into the document: nothing is saved before. */
   exitSymbolEdit(): void;
   deleteSelection(): void;
   duplicateSelection(): void;

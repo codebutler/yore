@@ -631,7 +631,7 @@ windows:
         group: Message
         handler: forwardRun
         binds:
-          enabled: picked.value != null
+          enabled: picked.value != null && picked.value.envelope.bodyState != "sealed"
       - id: m_delete
         name: deleteMessage
         text: Delete
@@ -1869,6 +1869,7 @@ tests:
           Expect.value(form["bodyText"].visible).toEqual(true)
           Expect.value(form["bodyText"].text.contains("another identity")).toEqual(true)
           Expect.value(form.command("viewSignature").isEnabled()).toEqual(false)
+          Expect.value(form.command("forward").isEnabled()).toEqual(false)
         }
         it.should("say how long ago a letter came") {
           Expect.value(MailView.relTime(0, 1000)).toEqual("")

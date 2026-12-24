@@ -95,6 +95,28 @@ bindFilePanelHost({
   },
 });
 
+/** What is set to be done later here, and is not done: by its timer. @type {Map<unknown, () => void>} */
+const due = new Map();
+const { setTimeout: set, clearTimeout: clear } = globalThis;
+/** @param {(...args: unknown[]) => void} given @param {number} [ms] @param {unknown[]} args */
+const setNoted = (given, ms, ...args) => {
+  const run = () => {
+    given(...args);
+  };
+  const handle = set(() => {
+    due.delete(handle);
+    run();
+  }, ms);
+  due.set(handle, run);
+  return handle;
+};
+/** @param {ReturnType<typeof setTimeout>} handle */
+const clearNoted = (handle) => {
+  due.delete(handle);
+  clear(handle);
+};
+Object.assign(globalThis, { setTimeout: setNoted, clearTimeout: clearNoted });
+
 const me = { signingPubkey: pubkey, signingPrivateKey: new Uint8Array(32), screenName: name };
 await mock.module("../../identity/internal/keys.ts", () => ({
   loadOrCreate: () => Promise.resolve(me),
@@ -149,10 +171,11 @@ await mock.module("./lobby.ts", () => ({
 const engine = await import("./engine.ts");
 Object.assign(engine.syncTimes, {
   deletionConfirmMs: 250,
-  stoppedRetryMs: 300,
-  // Always as soon: how long a test takes does not lengthen the next wait.
-  stoppedRetryMaxMs: 300,
-  answerMs: 900,
+  // None between two steps of a test: the one that waits for it sets it.
+  stoppedRetryMs: 60_000,
+  stoppedRetryMaxMs: 60_000,
+  // A slow machine is no computer that does not answer.
+  answerMs: 5_000,
 });
 const store = await import("./store.ts");
 const status = await import("./status.ts");
@@ -175,7 +198,21 @@ const root = join(home, "Family");
  *   question: number;
  *   rules: string[];
  *   clock: VectorClock;
+ *   times: Partial<typeof engine.syncTimes>;
  * }} Args */
+
+/** The share's session once the changes it heard of are taken, and those they
+ *  led to: null when it has none. */
+async function changesTaken() {
+  for (;;) {
+    const session = engine.getSessions()[0];
+    if (!session) return null;
+    const { turn } = session;
+    await turn;
+    if (due.has(session.debounce)) await Bun.sleep(10);
+    else if (session.turn === turn && !session.closed) return session;
+  }
+}
 
 /** @type {Record<string, (args: Args) => unknown>} */
 const commands = {
@@ -235,14 +272,33 @@ const commands = {
     const share = engine.getSessions()[0]?.share;
     if (share) share.vectorClock = { ...share.vectorClock, ...clock };
   },
+  times({ times }) {
+    Object.assign(engine.syncTimes, times);
+  },
+  /** Waits until sync has looked at what changed. */
+  async looked() {
+    await changesTaken();
+  },
+  /** Has it look a second time at once, at what is gone and at what it was told is. */
+  async lookAgain() {
+    const session = await changesTaken();
+    for (const handle of [session?.confirm, session?.hastyTimer]) {
+      const run = due.get(handle);
+      if (!handle || !run) continue;
+      clearNoted(handle);
+      run();
+    }
+  },
   /** Whether nothing is under way: no change, no file coming, no second look due. */
   async idle() {
-    const session = engine.getSessions()[0];
-    await session?.turn;
+    const session = await changesTaken();
     return (
-      !session?.downloads.size &&
-      !session?.hasty.size &&
-      !Object.keys(session?.share.missing ?? {}).length
+      !session ||
+      (!session.downloads.size &&
+        !session.hasty.size &&
+        !Object.keys(session.share.missing ?? {}).length &&
+        !due.has(session.confirm) &&
+        !due.has(session.hastyTimer))
     );
   },
   share: () => store.loadShare(SHARE),

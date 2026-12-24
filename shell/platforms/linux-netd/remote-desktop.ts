@@ -79,6 +79,8 @@ export function createAdmission<Grant extends VisitQuestion["grant"]>(
 export interface DesktopUser {
   /** Whether visitors may be here now. */
   open(): boolean;
+  /** Whether somebody uses the desktop from afar, and so its Settings too. */
+  controlled(): boolean;
   onChanged(listener: () => void): () => void;
   readonly ask: (question: VisitQuestion, signal?: AbortSignal) => Promise<VisitAnswer | null>;
   /** The service's own visitors, for the user to see; those the user sends away
@@ -362,6 +364,7 @@ export async function startRemoteDesktop(options: {
   return {
     user: {
       open: () => line?.capture.available() ?? false,
+      controlled,
       onChanged: listen,
       ask: (question, signal) => line?.ask(question, signal) ?? Promise.resolve(null),
       serve(others) {

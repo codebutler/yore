@@ -4,7 +4,9 @@
 // Settings follows changes. Entries are keyed by the requester's identity
 // pubkey, so a service must VERIFY that pubkey (a signed request) before it
 // consults the policy. No write is accepted while a remote viewer is driving
-// this desktop: a controller cannot trust or unblock themselves.
+// this desktop: a controller cannot trust or unblock themselves. (Where the
+// services run beside the desktop, as in yore-netd, who serves the writes asks
+// whether somebody has control.)
 
 import { property, type BusProperty } from "../../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";

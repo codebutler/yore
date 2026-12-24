@@ -24,7 +24,7 @@ import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { askSecret, firstPassword } from "./keyring-dialog.ts";
-import { askAtLogin, type KeyringLogin } from "./keyring-login.ts";
+import { askAtLogin, whileLocked, type KeyringLogin } from "./keyring-login.ts";
 
 /** How long a program's own question may have waited behind ours, and is
  *  answered with what the user has just typed. */
@@ -152,7 +152,13 @@ export async function serveKeyring(
         renewed: () => renewedKeyring(bus, wait),
         gavePassword,
         secrets,
-        ask: (question) => ask(question, signal),
+        ask: (question, onlyLocked) =>
+          onlyLocked
+            ? whileLocked(
+                async () => (await lockedLogin(secrets)) !== null,
+                (gone) => ask(question, AbortSignal.any([signal, gone])),
+              )
+            : ask(question, signal),
         checkLogin: (typed) => session.checkLogin(new TextDecoder().decode(typed), signal),
         tell(message) {
           if (!signal.aborted) void alertDialog(message, { title: "Password Keyring", signal });

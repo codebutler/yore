@@ -879,7 +879,9 @@ on a thread of its own, `files.ts` answers them.
   to its end and names nothing but the folder itself; whatever else it says counts
   as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
-  One that is written to does not, and its program is told.
+  One that is written to does not, and its program is told. On a web folder it does,
+  as it is a file of this computer until then: closing or syncing it says whether
+  the server took all of it.
 
 SMB is version 2 and 3 with every answer's signature checked, and encrypted where
 the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,

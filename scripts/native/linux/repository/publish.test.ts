@@ -205,13 +205,13 @@ test("in the database that is signed no engine speaks for another package", () =
   const [db, files] = [join(folder, "yore.db.tar.gz"), join(folder, "yore.files.tar.gz")];
   const desc = (name: string, more = "") =>
     `%FILENAME%\n${name}-1-1-aarch64.pkg.tar.zst\n\n%NAME%\n${name}\n\n%VERSION%\n1-1\n\n${more}`;
-  const refusal = (entries: Record<string, string>, listed = entries) => {
+  const refusal = (entries: Record<string, string>, listed = entries, after = "") => {
     pack(db, entries);
     const all = Object.entries(listed);
     pack(files, {
       ...listed,
       ...Object.fromEntries(
-        all.map(([at]) => [at.replace("desc", "files"), "%FILES%\nusr/\nusr/bin/x\n"]),
+        all.map(([at]) => [at.replace("desc", "files"), `%FILES%\nusr/\nusr/bin/x\n${after}`]),
       ),
     });
     try {
@@ -235,6 +235,12 @@ test("in the database that is signed no engine speaks for another package", () =
   const other = { ...desktop, "yore-wine-1-1/desc": desc("yore-wine", "%REPLACES%\na\n\n") };
   expect(refusal(wine(), other)).not.toBe("");
   expect(refusal(wine(), desktop)).toContain("do not say the same");
+  // What stands behind a list of files is read as well.
+  const behind = "%FILES%\nusr/\n\n%REPLACES%\nyore-desktop\n\n";
+  expect(refusal(wine("%FILES%\nusr/\n\n"))).toContain("%FILES%");
+  expect(refusal(wine(behind))).toContain("%FILES%");
+  expect(refusal(wine(), wine(behind))).toContain("%FILES%");
+  expect(refusal(wine(), wine(), "\n%REPLACES%\nyore-desktop\n")).toContain("%FILES%");
 });
 
 test("a build has one package of each name, and nothing else", () => {

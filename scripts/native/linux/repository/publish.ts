@@ -279,12 +279,18 @@ const STANDS_FOR: Readonly<Record<string, RegExp>> = { "yore-wine": /^wine(=[0-9
  *  every computer in that one's place. What is read here is what is signed,
  *  whatever the packages said and repo-add made of it. */
 export function checkDatabases(files: readonly string[]): void {
-  const [first = "", ...others] = files.map((file) => {
+  const [first = "", ...others] = files.map((file, at) => {
     const entries = run("tar", ["-xzOf", file])
       .toString()
       .split(/^(?=%FILENAME%$)/m);
     const descs = entries
-      .map((entry) => entry.split(/^%FILES%$/m)[0]?.trim() ?? "")
+      .map((entry) => {
+        const [desc = "", ...listed] = entry.split(/^%FILES%$/m);
+        // Only yore.files lists any, and pacman reads a field after them, too.
+        if (listed.length && (at === 0 || listed.some((paths) => /^%/m.test(paths))))
+          throw new Error("The database has a field that makes no sense: %FILES%");
+        return desc.trim();
+      })
       .filter(Boolean)
       .sort();
     const names = descs.map((desc) => {

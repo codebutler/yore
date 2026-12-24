@@ -24,6 +24,7 @@ import {
   SmbStatusError,
 } from "../../smb/internal/shares.ts";
 import { NTSTATUS } from "../../smb/internal/types.ts";
+import { MachineFiles } from "./made-by-machine.ts";
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -207,6 +208,23 @@ async function withLetter() {
   await before.stop();
   return here;
 }
+
+test("a new resource fork is seen where the file's time does not say so", async () => {
+  const machines = new MachineFiles();
+  const entry: FileEntry = { id: "letter", type: "file", size: 5, modifiedAt: 1000 };
+  const fork = (text: string) => new Blob([text]);
+  machines.stored(entry, await machines.with(null, "letter", "rsrc", encode("plain")));
+  const areTheirs = (rsrc: Blob | null) =>
+    machines.areTheirs(entry, {
+      data: () => Promise.resolve(fork("hello")),
+      rsrc: () => Promise.resolve(rsrc),
+    });
+  expect(await areTheirs(fork("plain"))).toBe(true);
+  // The user's, and as long.
+  expect(await areTheirs(fork("fancy"))).toBe(false);
+  // This disk keeps no such fork.
+  expect(await areTheirs(null)).toBe(true);
+});
 
 describe("an old Mac", () => {
   test("saves again, and the old text is in the history", async () => {

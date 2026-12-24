@@ -318,6 +318,54 @@ describe("ShareHost drop-box & security invariants", () => {
     expect(SmbStatusError).toBeDefined();
   });
 
+  test("a file that could not be deleted is not said to be gone", async () => {
+    const { vfs, files } = makeMemVfs([{ path: "/Home/Shared", type: "folder" }]);
+    let trouble: "look" | "remove" | null = null;
+    const broken = () => Promise.reject(Object.assign(new Error("EIO: disk"), { code: "EIO" }));
+    const host = new ShareHost({
+      vfs: {
+        ...vfs,
+        statById: (id) => (trouble === "look" ? broken() : vfs.statById(id)),
+        removeById: (id) => (trouble === "remove" ? broken() : vfs.removeById(id)),
+      },
+      shares: shareSpecs(["/Shared"], () => true, "/Home"),
+      isShared: () => true,
+    });
+    const open = (createDisposition: number) =>
+      host.open({
+        ownerSession: "s1",
+        shareName: "Shared",
+        relativePath: "Letter.txt",
+        desiredAccess: ACCESS_MASK.GENERIC_WRITE | ACCESS_MASK.DELETE,
+        createDisposition,
+        createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+      });
+    const made = await open(CREATE_DISP.CREATE);
+    await host.write(made.handleId, 0, enc.encode("text"));
+    await host.closeHandle(made.handleId);
+
+    for (const what of ["look", "remove"] as const) {
+      const { handleId } = await open(CREATE_DISP.OPEN);
+      await host.setDeleteOnClose(handleId, true);
+      trouble = what;
+      await expectSmbStatus(host.closeHandle(handleId), NTSTATUS.ACCESS_DENIED);
+      trouble = null;
+      expect(files.has("/Home/Shared/Letter.txt")).toBe(true);
+    }
+
+    // It is the machine's still: once more, and it goes.
+    const { handleId } = await open(CREATE_DISP.OPEN);
+    await host.setDeleteOnClose(handleId, true);
+    expect(await host.closeHandle(handleId)).toBeNull();
+    expect(files.has("/Home/Shared/Letter.txt")).toBe(false);
+    // One that is gone already is no error.
+    const again = await open(CREATE_DISP.CREATE);
+    await host.setDeleteOnClose(again.handleId, true);
+    await vfs.removeById(files.get("/Home/Shared/Letter.txt")?.id ?? "");
+    expect(await host.closeHandle(again.handleId)).toBeNull();
+    await host.close();
+  });
+
   test("what a machine that is gone has open is closed for one that needs the room", async () => {
     const { vfs, files } = makeMemVfs([
       { path: "/Home/Shared", type: "folder" },

@@ -200,7 +200,7 @@ export async function presentPackage(
   // queue for every run: a restarting session pauses it, and what it had
   // not opened opens in the next.
   let ending: (() => Promise<void> | null) | null = null;
-  // The end of every dialog about a document the app refused.
+  // The end of every dialog about a document this session's app refused.
   let refusals: Promise<unknown> | null = null;
   const openRequests = runOpenRequests(
     pkg,
@@ -360,9 +360,12 @@ export async function presentPackage(
             }
             return quit();
           };
-          const open = () =>
-            openLaunch(openRequests, {
-              settled: () => ended() || quit() || owner.hasWindow() || owner.isKept(),
+          const open = () => {
+            // Those of a session before this one were answered there.
+            refusals = null;
+            return openLaunch(openRequests, {
+              settled: () =>
+                ended() || restart.signal.aborted || quit() || owner.hasWindow() || owner.isKept(),
               refused: () => refusals,
               async openByItself() {
                 openDebug("the app opens by itself");
@@ -373,6 +376,7 @@ export async function presentPackage(
                 console.error(`[${name}] the app did not end`, error);
               },
             });
+          };
           return {
             closed: () => restart.signal.aborted || owner.signal.aborted,
             quit,

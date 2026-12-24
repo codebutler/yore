@@ -63,6 +63,7 @@ function session(
 echo >> "${runs}"
 echo "$XKB_DEFAULT_LAYOUT/$XKB_DEFAULT_VARIANT" > "${home}/keyboard"
 echo "$LANG/$LC_TIME/$LC_NUMERIC" > "${home}/language"
+echo "$YORE_NET_TEST_RELAY" > "${home}/relay"
 # With it, what outlives the login would count as one.
 ! (: >&9) 2>/dev/null || echo "The desktop has number 9" >> "${home}/systemd/asked"
 set -- ${statuses.join(" ")}
@@ -88,10 +89,14 @@ exit "$1"
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst`), "");
     writeFileSync(join(kept, `yore-desktop-${before}-any.pkg.tar.zst.sig`), "");
   }
-  // The user's systemd, which writes down what it is asked.
+  // The user's systemd, which writes down what it is asked to do.
   mkdirSync(join(home, "systemd"));
   writeFileSync(join(home, "systemd/asked"), "");
-  program("systemctl", `echo "$*" >> "${home}/systemd/asked"`);
+  program(
+    "systemctl",
+    `[ "$2" != show-environment ] || { echo "$SERVICES_HAVE"; exit; }
+echo "$*" >> "${home}/systemd/asked"`,
+  );
   const manager = Bun.listen({
     unix: join(home, "systemd/private"),
     socket: { data() {} },
@@ -126,6 +131,7 @@ exit $status`;
     stdout,
     keyboard: readFileSync(join(home, "keyboard"), "utf8").trim(),
     language: readFileSync(join(home, "language"), "utf8").trim(),
+    relay: readFileSync(join(home, "relay"), "utf8").trim(),
   };
 }
 
@@ -182,6 +188,16 @@ test("it speaks the language of the computer now, not of when the login screen s
   );
   expect(spoken("LANG=de_DE.UTF-8; reboot\n")).toBe("en_US.UTF-8//en_US.UTF-8");
   expect(spoken("LANG=de_DE.UTF-8\n", { GDM_LANG: "x" })).toBe("en_US.UTF-8//en_US.UTF-8");
+});
+
+test("a computer under test has its programs keep to its relay, as the user's services do", () => {
+  const relay = (own: Readonly<Record<string, string>>) => session([END_STATUS.logoff], own).relay;
+  const SERVICES_HAVE = "LANG=C\nYORE_NET_TEST_RELAY=ws://127.0.0.1:8765/\nPATH=/bin";
+  expect(relay({ SERVICES_HAVE })).toBe("ws://127.0.0.1:8765/");
+  expect(relay({ SERVICES_HAVE, YORE_NET_TEST_RELAY: "ws://127.0.0.1:1/" })).toBe(
+    "ws://127.0.0.1:1/",
+  );
+  expect(relay({ SERVICES_HAVE: "LANG=C" })).toBe("");
 });
 
 test("a desktop that keeps failing gives the login back, whoever restarts it", () => {

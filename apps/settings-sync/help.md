@@ -4,7 +4,7 @@ Keep a folder identical across peers on **YoreNet** — Dropbox-style, no centra
 
 ## How it works
 
-1. Create a synced folder (or pick an existing one under `/Home`).
+1. Click **New synced folder…** and give it a name, or **Sync existing folder…** to choose one you have.
 2. Copy the invite link (read-write or read-only) and send it to a friend — or click **Sync here** under **Your other devices** when signed into the same Yore/Nostr account on another desktop.
 3. Whoever opens the link is asked first: the question names the folder and where it will be, and says that its members can change the files in it. Nothing is joined until they press **Join**.
 4. While peers overlap online, changes copy automatically. When a file was changed on two computers at once, both versions stay: one keeps the name, the other becomes `Letter (from Laptop).txt`.

@@ -51,7 +51,8 @@ export function permissionPrompt(request: PermissionRequest): PermissionPrompt &
       dismiss = () => {
         dialog.dismiss();
       };
-      return (await dialog.result().finally(keepOutOfDumps())) ? answer.getValue() : null;
+      const release = keepOutOfDumps(ended.signal);
+      return (await dialog.result().finally(release)) ? answer.getValue() : null;
     },
     cancel() {
       cancelled = true;

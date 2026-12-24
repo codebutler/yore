@@ -7,6 +7,8 @@ import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
   RichTextChange,
   RichTextDocumentSnapshot,
+  RichTextHistory,
+  RichTextHistoryOwner,
   RichTextInputSample,
   RichTextReceipt,
   RichTextState,
@@ -253,6 +255,9 @@ export class RichTextEditor extends Widget {
   /** The program's input handlers (`onInput`). */
   readonly #inputHandlers: ((sample: RichTextInputSample) => void)[] = [];
 
+  /** The program's error handlers (`onError`). */
+  readonly #errorHandlers: ((error: RichTextFailure) => void)[] = [];
+
   /** A Cut or Paste the editor ran as a command changed the text: tell the
    *  program as the keys' edits do, so it records and saves it. The renderer
    *  reports no input for a command's write (`pasteText`, `replaceRanges`). */
@@ -388,7 +393,7 @@ export class RichTextEditor extends Widget {
    * document, the selection and a text that is being composed elsewhere stay as they are. Answers
    * with the document now, or with null when it is no longer the tree the change is for, or when
    * the change reaches a paragraph that text is being composed in. A change no document can hold
-   * is refused with an error. The undo history starts again.
+   * is refused with an error. The editor's own undo history starts again (see historyOwner).
    *
    * @wren-ts-only The edits hold parts of a document tree, a recursive worker data structure
    * Wren's value format cannot represent yet; Wren receives a changed document whole, through
@@ -406,11 +411,61 @@ export class RichTextEditor extends Widget {
     const result = this.#result({ type: "history-action", action });
     if (result.type !== "string-task")
       throw new Error("renderer returned no rich-text history receipt");
-    return result.value;
+    const html = await result.value;
+    if (!this.#historyOwner) return html;
+    // The editor has handed it on by now.
+    await this.#historyActs;
+    return this.checkpointHtml();
+  }
+
+  #historyOwner: RichTextHistoryOwner | null = null;
+  #hearsHistory = false;
+  /** Done when every Undo and Redo handed on so far is. */
+  #historyActs: Promise<void> = Promise.resolve();
+
+  /**
+   * Leaves Undo and Redo, by key and by command, to `owner`, and answers history() from it; null
+   * gives them back to the editor. A document that others change too needs one: their changes start
+   * the editor's own history again.
+   *
+   * @wren-ts-only The editor asks an owner for its steps at any time, also while a key is handled;
+   * a script's blocks run on the program's own thread and answer too late.
+   */
+  historyOwner(owner: RichTextHistoryOwner | null): this {
+    this.#historyOwner = owner;
+    if (owner) {
+      if (!this.#hearsHistory) {
+        this.#hearsHistory = true;
+        this.onRichTextHistoryEvent((event) => {
+          this.#historyActs = this.#act(event.action, this.#historyActs);
+        });
+      }
+      owner.onChange(() => {
+        if (this.#historyOwner === owner) textEditsChanged(this);
+      });
+    }
+    this.control({ undoExecutor: owner ? "program" : "editor" });
+    textEditsChanged(this);
+    return this;
+  }
+
+  /** Has the owner of now do `action` after what it was asked before. */
+  async #act(action: "undo" | "redo", before: Promise<void>): Promise<void> {
+    const owner = this.#historyOwner;
+    await before;
+    if (!owner || this.#historyOwner !== owner) return;
+    try {
+      await owner.act(action);
+      if (this.lifecycle === "mounted") this.#write({ type: "reveal-caret" });
+    } catch (error) {
+      for (const handler of this.#errorHandlers) handler(richTextFailure(error));
+    }
+    textEditsChanged(this);
   }
 
   /** Null identifies the legacy browser owner, which does not expose its stack. */
-  history() {
+  history(): RichTextHistory | null {
+    if (this.#historyOwner) return this.#historyOwner.history();
     const result = this.#result({ type: "read-history" });
     if (result.type !== "history") throw new Error("renderer returned no rich-text history");
     return result.value;
@@ -806,6 +861,7 @@ export class RichTextEditor extends Widget {
 
   /** Failed host input retains the original rejection value. */
   onError(handler: (error: RichTextFailure) => void): this {
+    this.#errorHandlers.push(handler);
     return this.onRichTextErrorEvent((event) => {
       handler(richTextFailure(event.error));
     });

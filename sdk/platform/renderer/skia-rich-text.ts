@@ -1671,6 +1671,9 @@ export class SkiaRichText {
         this.#find = null;
         this.services.invalidate();
         return null;
+      case "reveal-caret":
+        this.#surface.revealCaret();
+        return null;
       case "reveal-highlight": {
         const find = this.#find;
         const range = find?.ranges[action.index];

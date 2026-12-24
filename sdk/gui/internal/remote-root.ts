@@ -1420,6 +1420,7 @@ export class RemoteRoot implements WidgetRoot {
       case "set-highlights":
       case "clear-highlights":
       case "reveal-highlight":
+      case "reveal-caret":
       case "replace-range":
       case "select-embed":
       case "set-editable":

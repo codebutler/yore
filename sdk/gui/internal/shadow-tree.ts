@@ -160,6 +160,7 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   richTextEmbed: ["rich-text-embed"],
   richTextEmbedGeometry: ["rich-text-embed-geometry"],
   richTextUrlPolicy: ["rich-text-url-policy"],
+  richTextHistory: ["rich-text-history"],
   canvasWorkerFrame: ["canvas-worker-frame"],
 };
 

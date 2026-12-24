@@ -716,6 +716,15 @@ export interface ControlState {
    *  kind of widget it is: the kernel reads the declaration and knows nothing
    *  about editors. */
   readonly tabKey?: "traverse" | "input";
+  /** Who executes Undo and Redo in a rich-text editor, from its keys and from
+   *  commands alike.
+   *
+   *  "editor" (the default) — its own session, from its own history.
+   *
+   *  "program" — the program keeps the history (a shared page's): the kernel
+   *  admits the request as it would an edit and reports it as a
+   *  "rich-text-history" event instead. */
+  readonly undoExecutor?: "editor" | "program";
   /** This control is a sequential focus stop in shared traversal.
    *
    *  For a capability widget whose focusable native peer (an editor's
@@ -878,6 +887,7 @@ export interface InteractionState {
   readonly richTextEmbed?: boolean;
   readonly richTextEmbedGeometry?: boolean;
   readonly richTextUrlPolicy?: boolean;
+  readonly richTextHistory?: boolean;
   readonly codeEditorChange?: boolean;
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
@@ -1367,6 +1377,13 @@ export type WidgetEvent =
       readonly type: "rich-text-url-policy";
       readonly id: WidgetId;
       readonly href: string;
+    }
+  /** Undo or Redo was asked for, and the program executes it
+   *  (`ControlState.undoExecutor`). */
+  | {
+      readonly type: "rich-text-history";
+      readonly id: WidgetId;
+      readonly action: "undo" | "redo";
     }
   | {
       readonly type: "code-editor-change";

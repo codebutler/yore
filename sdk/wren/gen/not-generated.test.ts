@@ -133,6 +133,12 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "It goes with applyChange, whose changes hold parts of a document tree Wren's value format cannot represent yet.",
     },
     {
+      key: "RichTextEditor.historyOwner",
+      file: "sdk/gui/internal/widgets/rich-text-editor.ts",
+      reason:
+        "The editor asks an owner for its steps at any time, also while a key is handled; a script's blocks run on the program's own thread and answer too late.",
+    },
+    {
       key: "RichTextEditor.loadTree",
       file: "sdk/gui/internal/widgets/rich-text-editor.ts",
       reason:

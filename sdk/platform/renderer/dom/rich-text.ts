@@ -823,6 +823,11 @@ export class RichTextSurface {
       );
   }
 
+  revealCaret(): void {
+    if (this.sharedInput && this.sharedView)
+      this.sharedInput.presentCaret(this.sharedView.caret, this.sharedView.collapsed, true);
+  }
+
   releaseSharedSelectionEcho(): void {
     if (this.isDisposed()) throw this.retiredError;
     this.sharedView?.projection.releaseSelectionEcho();

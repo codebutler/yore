@@ -322,6 +322,47 @@ test("tree loading routes the structural document and awaits its HTML baseline",
   }
 });
 
+test("a history owner answers for the steps, and Undo ends when it is done", async () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor").setHtml("<p>shared</p>");
+  widgetKernel(editor).mount(renderer, "page");
+  const did: string[] = [];
+  editor.historyOwner({
+    history: () => ({ undo: [{ id: 1, label: "Bold" }], redo: [] }),
+    act: async (action) => {
+      await Promise.resolve();
+      did.push(action);
+    },
+    onChange: () => {},
+  });
+  expect(widgetKernel(editor).state.control.undoExecutor).toBe("program");
+  expect(widgetKernel(editor).state.interactions.richTextHistory).toBe(true);
+  expect(editor.history()?.undo).toEqual([{ id: 1, label: "Bold" }]);
+
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "string-task", value: Promise.resolve("<p>before</p>") },
+  });
+  const action = editor.historyAction("undo");
+  // The host hands it on before it answers.
+  renderer.mounts[0]?.events({ type: "rich-text-history", id: editor.id, action: "undo" });
+  expect(await action).toBe("<p>shared</p>");
+  expect(did).toEqual(["undo"]);
+  expect(renderer.commands).toContainEqual({
+    type: "rich-text",
+    id: editor.id,
+    action: { type: "reveal-caret" },
+  });
+
+  editor.historyOwner(null);
+  expect(widgetKernel(editor).state.control.undoExecutor).toBe("editor");
+  renderer.commandResults.push({
+    type: "rich-text",
+    result: { type: "history", value: { undo: [], redo: [] } },
+  });
+  expect(editor.history()?.undo).toEqual([]);
+});
+
 test("editability can be configured before the editor is mounted", () => {
   const editor = new RichTextEditor("word-processor");
   editor.setEditable(false);

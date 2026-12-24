@@ -241,6 +241,13 @@ export class SkiaRichSurface {
     );
   }
 
+  revealCaret(): void {
+    this.#check();
+    this.#revealCaret();
+    this.#geometry++;
+    this.invalidate();
+  }
+
   scrollBy(x: number, y: number): void {
     this.#check();
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError("Invalid rich scroll");

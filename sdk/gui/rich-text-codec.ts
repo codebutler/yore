@@ -7,6 +7,9 @@ import type {
 export type {
   RichTextChange,
   RichTextEdit,
+  RichTextHistory,
+  RichTextHistoryOwner,
+  RichTextHistoryStep,
   RichTextHtmlPolicy,
   RichTextReceipt,
   RichTextState,

@@ -752,6 +752,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
+  if (type === "rich-text-history") return "richTextHistory";
   if (type === "code-editor-hover-position") return "codeEditorHoverPosition";
   if (type === "code-editor-chrome") return "codeEditorChrome";
   if (type === "code-editor-change") return "codeEditorChange";
@@ -1654,6 +1655,12 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-url-policy", handler, phase);
+  }
+
+  protected onRichTextHistoryEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-history" }>>,
+  ): this {
+    return this.#on("rich-text-history", handler, "bubble");
   }
 
   protected onCodeEditorHoverPositionEvent(
@@ -6721,6 +6728,20 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       assertActive();
       return !(widgetKernel(node).state.control.readOnly ?? false);
     };
+    /** Whether the program is to do `command`, an Undo or a Redo. */
+    const isForProgram = (command: string): command is "undo" | "redo" =>
+      (command === "undo" || command === "redo") &&
+      widgetKernel(node).state.control.undoExecutor === "program";
+    /** Reports it once what was typed before it is in the document, and refuses
+     * it where the editor's own session would. */
+    const handToProgram = async (action: "undo" | "redo") => {
+      const shown = await controller.flush();
+      if (!canEdit()) throw new Error("Rich editing document is read only");
+      if (shown.state.composing)
+        throw new Error("Rich composition must finish before another editing command");
+      this.#dispatch({ type: "rich-text-history", id, action });
+      return shown;
+    };
     this.#richEditors.set(id, { generation, controller });
     return Object.freeze({
       session: controller.session,
@@ -6756,6 +6777,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;
         trace?.("host:input", { id, generation, command: command.type, readOnly });
+        if (isForProgram(command.type)) return handToProgram(command.type);
         return controller.input(command, readOnly);
       },
       apply: async (request) => {
@@ -6764,6 +6786,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       format: async (command, value) => {
         assertActive();
+        if (isForProgram(command)) return handToProgram(command);
         return controller.format(
           command,
           value,

@@ -3516,6 +3516,9 @@ function richTextCommand(
     case "clear-highlights":
       surface.clearHighlights();
       return { type: "none" };
+    case "reveal-caret":
+      surface.revealCaret();
+      return { type: "none" };
     case "reveal-highlight":
       surface.revealHighlight(action.index);
       return { type: "none" };

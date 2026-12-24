@@ -590,3 +590,72 @@ test("structured checkpoint captures source and retirement awaits host serializa
     await environment.retirement.settled();
   }
 });
+
+test("a history owner does Undo and Redo in turn, and the editor's own history is left alone", async () => {
+  const { renderer, environment, editor } = setup();
+  try {
+    const port = requiredProperty(
+      renderer.mounts[0].inputs,
+      "attachRichEditing",
+      "a history owner does Undo and Redo in turn requires stable method attachRichEditing",
+    ).attachRichEditing(editor.id, () => fixturePromise(() => () => {}));
+    await port.open("abc");
+    const did: string[] = [];
+    const waiting: (() => void)[] = [];
+    const handlers: (() => void)[] = [];
+    const errors: string[] = [];
+    editor.onError((error) => errors.push(error.message));
+    const undo = [{ id: 7, label: "Typing" }];
+    editor.historyOwner({
+      history: () => ({ undo, redo: [] }),
+      act: (action) => {
+        did.push(action);
+        return new Promise((resolve) => waiting.push(resolve));
+      },
+      onChange: (handler) => handlers.push(handler),
+    });
+    expect(editor.history()).toEqual({ undo, redo: [] });
+    expect(handlers).toHaveLength(1);
+
+    // What was typed before is in the document when the owner hears of it.
+    void port.input({ type: "insert-text", text: "X" });
+    expect((await port.input({ type: "undo" })).current.html).toBe("Xabc");
+    await port.format("redo");
+    await fixturePromise(() => {});
+    expect(did).toEqual(["undo"]);
+    waiting[0]?.();
+    await fixturePromise(() => {});
+    await fixturePromise(() => {});
+    expect(did).toEqual(["undo", "redo"]);
+    waiting[1]?.();
+    expect((await port.flush()).current.html).toBe("Xabc");
+
+    // As the editor's own: not while a word is composed, nor when read only.
+    const refusal = async () => String(await port.input({ type: "undo" }).catch((e: unknown) => e));
+    await port.input({ type: "preedit", text: "n", start: 1, length: 0 });
+    expect(await refusal()).toContain("composition must finish");
+    await port.input({ type: "cancel-composition" });
+    editor.setEditable(false);
+    expect(await refusal()).toContain("read only");
+    editor.setEditable(true);
+    expect(did).toHaveLength(2);
+
+    // One that fails is told as an edit that fails.
+    editor.historyOwner({
+      history: () => ({ undo, redo: [] }),
+      act: () => Promise.reject(new Error("no longer shared")),
+      onChange: () => {},
+    });
+    await port.input({ type: "undo" });
+    for (let turn = 0; turn < 5 && !errors.length; turn++) await fixturePromise(() => {});
+    expect(errors).toEqual(["no longer shared"]);
+
+    // Given back, the editor undoes its own step.
+    editor.historyOwner(null);
+    expect((await port.input({ type: "undo" })).current.html).toBe("abc");
+    expect(did).toHaveLength(2);
+  } finally {
+    environment.dispose();
+    await environment.retirement.settled();
+  }
+});

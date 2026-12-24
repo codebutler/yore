@@ -15,6 +15,18 @@ export interface RichTextHistory {
   readonly redo: readonly RichTextHistoryStep[];
 }
 
+/** Keeps an editor's undo history in its place, for a document that is changed
+ * from more than one side: Undo then takes back what was done here only. */
+export interface RichTextHistoryOwner {
+  /** The steps there are now. */
+  history(): RichTextHistory;
+  /** Undoes or redoes one step, in the document as it is by then, and resolves
+   * once that is shown. With no such step it resolves at once. */
+  act(action: "undo" | "redo"): Promise<void>;
+  /** Calls `handler` after each change of what `history` answers. */
+  onChange(handler: () => void): void;
+}
+
 // Renderer-neutral contract for the retained rich-text capability. The
 // vocabulary is deliberately document-shaped: HTML is Page's persisted codec,
 // while native nodes, ranges, selectors, classes, CSS, and events remain
@@ -342,6 +354,8 @@ export type RichTextAction =
   | { readonly type: "read-plain-text" }
   | { readonly type: "history-action"; readonly action: "undo" | "redo" }
   | { readonly type: "read-history" }
+  /** Scroll to the caret, where the keyboard is in the editor. */
+  | { readonly type: "reveal-caret" }
   | { readonly type: "read-length" }
   | { readonly type: "read-selection" }
   | { readonly type: "set-selection"; readonly selection: RichTextRange }

@@ -4,6 +4,8 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
+  readlink,
   realpath,
   rename,
   rm,
@@ -135,7 +137,11 @@ test("a program is asked before it reads, writes or makes a hidden file, in ever
   expect(await readFile(join(home, ".ssh", "id"), "utf8")).toBe("a key");
   expect(
     (await files.list(documents)).map(({ name }) => name).sort((a, b) => a.localeCompare(b)),
-  ).toEqual(["home", "letter.txt"]);
+  ).toEqual(["home", "letter.txt", "new"]);
+  // (`new` is the link made above.) Nothing hidden was made.
+  expect(await readlink(join(documents, "new"))).toBe(join(home, ".new"));
+  const inHome = await readdir(home);
+  for (const name of [".new", ".profile", ".config"]) expect(inHome).not.toContain(name);
   // The home folder has Yore's own files in it too: no link to it, and no question.
   asked.length = 0;
   expect(

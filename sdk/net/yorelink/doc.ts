@@ -67,8 +67,8 @@ async function loadIdentity(): Promise<void> {
 }
 
 // Connection state surfaced to the app via onStatusChange:
-//   'connecting'   — peer joined, no host seen yet (read-only)
-//   'connected'    — a host is present (editable)
+//   'connecting'   — peer joined, no host seen yet, or not its document (read-only)
+//   'connected'    — a host is present and its document is here (editable)
 //   'disconnected' — host left or never appeared (read-only)
 // The host is always 'connected'. Peers flip live as the host comes and
 // goes (auto-recover); a peer that never finds a host within
@@ -282,15 +282,20 @@ export async function joinSession(opts: {
   /** The member is proven to have the key it says. */
   const isProven = (peerId: string, m: Member) => proof.keyOf(peerId) === m.pubkey;
 
+  /** Who has sent all that they have of the document. */
+  const documentsFrom = new Set<string>();
+  /** The host's document is here. It stays, also while the host is gone. */
+  let hasDocument = false;
+
   /** The members that say they are the host an invite names. */
   const saidHosts = () =>
     [...members].filter(
       ([, m]) => m.role === "host" && (!expectHostPubkey || m.pubkey === expectHostPubkey),
     );
 
-  /** The host, proven when an invite says who it is. */
-  const foundHost = (): Member | null =>
-    saidHosts().find(([peerId, m]) => !expectHostPubkey || isProven(peerId, m))?.[1] ?? null;
+  /** The host in each of its connections, proven when an invite says who it is. */
+  const hosts = () => saidHosts().filter(([peerId, m]) => !expectHostPubkey || isProven(peerId, m));
+  const foundHost = (): Member | null => hosts()[0]?.[1] ?? null;
 
   /** What to say of a host that is there and has not proven to be it. */
   const hostProblem = (): string => {
@@ -358,14 +363,18 @@ export async function joinSession(opts: {
 
   // Recompute peer state from membership, then notify. Host stays
   // 'connected'. Peer: host present (and proven, if an invite link was
-  // used) → 'connected'; host gone after we'd connected, or there and not
-  // proven → 'disconnected'; a host reappearing flips back to 'connected'
-  // (auto-recover). 'connecting' holds until host appears, or until there has
-  // been time enough and nobody (or nobody any more) says to be the host.
+  // used) and its document here → 'connected'; host gone after we'd connected,
+  // or there and not proven → 'disconnected'; a host reappearing flips back to
+  // 'connected' (auto-recover). 'connecting' holds until the host's document is
+  // here, or until there has been time enough and nobody (or nobody any more)
+  // says to be the host. What is written into a document that has not come yet
+  // would be lost, or stand beside the host's.
   let timeIsUp = false;
   const recomputeAndFire = () => {
     if (role === "peer") {
-      if (foundHost()) setStatus("connected");
+      const there = hosts();
+      hasDocument ||= there.some(([peerId]) => documentsFrom.has(peerId));
+      if (there.length) setStatus(hasDocument ? "connected" : "connecting");
       else if (
         status === "connected" ||
         hostProblem() ||
@@ -479,7 +488,11 @@ export async function joinSession(opts: {
         own(sendSync(encoding.toUint8Array(replyEnc), peerId), "readSyncMessage reply");
       }
       if (!syncStep1SentTo.has(peerId)) sendSyncStep1To(peerId);
-      void messageType; // suppress unused-var lint if any
+      if (messageType === syncProtocol.messageYjsSyncStep2 && !documentsFrom.has(peerId)) {
+        trace("document", { peerId, bytes: bytes.byteLength });
+        documentsFrom.add(peerId);
+        if (role === "peer" && !hasDocument) recomputeAndFire();
+      }
     } catch (e) {
       console.warn("[y-session] readSyncMessage failed:", e);
     }
@@ -512,6 +525,7 @@ export async function joinSession(opts: {
   room.onPeerLeave((peerId: string) => {
     trace("peer-leave", { peerId });
     syncStep1SentTo.delete(peerId);
+    documentsFrom.delete(peerId);
   });
 
   // ── Awareness ───────────────────────────────────────────────────────

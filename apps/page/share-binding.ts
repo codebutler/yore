@@ -217,6 +217,11 @@ export function createPageBinding(
       if (retired) return Promise.reject(retiredError);
       return meetNext();
     },
+    /** Resolves once what the others sent until now is in the editor. */
+    shown(): Promise<void> {
+      if (retired) return Promise.reject(retiredError);
+      return meetNext();
+    },
     observe() {
       if (retired) throw retiredError;
       if (observing) return;

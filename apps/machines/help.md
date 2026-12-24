@@ -30,7 +30,9 @@ The main window lists the machines you have. From the toolbar you can:
 
 A machine on the network can read and change the files in your home folder.
 The same is true of the programs on a disk image you start a machine from or
-put in it, so use disks from people you trust.
+put in it, so use disks from people you trust. In Yore on Linux a machine reaches
+only the folders you share with **Machines on this computer** (Settings ▸ YoreNet ▸
+Sharing).
 
 Each machine lives as a folder under `/Home/Library/machines/vms/<id>/`
 (`vm.json`, optional `snapshot`, optional `disks/hda`). Deleting that

@@ -166,6 +166,10 @@ function start({
         const { createdAt: _none, ...rest } = found;
         return rest;
       },
+      names: (path) => {
+        listed.push(path);
+        return operations.names(path);
+      },
       list: (path) => {
         listed.push(path);
         return operations.list(path);
@@ -1300,7 +1304,7 @@ test("a file that grew too large has the versions there are, and gets no more", 
   await truncate(path, 64 * 1024 * 1024);
   const id = await idOf(path);
   expect(await fs.listVersionsById(id)).toHaveLength(1);
-  expect(await versionsNotice(id)).toContain("as large as this");
+  expect(await versionsNotice(id)).toContain("too large to keep versions");
   expect(await refusal(fs.checkpoint(path))).toBe("ENOTSUP");
   // What it holds now is not kept: that is asked.
   expect(await refusal(fs.restoreVersionById(id, vid))).toBe("ENOTKEPT");
@@ -1341,7 +1345,7 @@ test("when all versions are too large together the oldest go, and it is said", a
   }
   expect(await kept(a)).toHaveLength(1);
   expect(await kept(b)).toHaveLength(1);
-  expect(await versionsNotice(await idOf(a))).toContain("Older versions were let go");
+  expect(await versionsNotice(await idOf(a))).toContain("Older versions were deleted");
   expect(await versionsNotice(await idOf(b))).toBeNull();
 });
 

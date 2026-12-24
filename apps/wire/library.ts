@@ -323,7 +323,12 @@ async function walk(
   try {
     entries = await vfsList(path);
   } catch (e) {
+    // The folder is gone, and what was in it with it.
+    if ((e as { code?: unknown } | null)?.code === "ENOENT") return;
     console.warn("[wire/library] list failed for", path, e);
+    // It does not say what is in it: that is not nothing.
+    for (const [id, row] of catalogById)
+      if (row.root === root && row.path.startsWith(`${path}/`)) into.set(id, row);
     return;
   }
 

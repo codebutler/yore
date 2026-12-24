@@ -70,7 +70,9 @@ test("a made app is a program of the user's, with a launcher", async () => {
 });
 
 test("another program's name is refused, and a name is one word", async () => {
-  expect(await installer(["my-app"]).install(app).catch(String)).toContain("Another program");
+  expect(await installer(["my-app"]).install(app).catch(String)).toContain(
+    "The name my-app is taken by another program.",
+  );
   expect(programName("Très “Bon”!")).toBe("tr-s-bon");
   expect(programName("../x")).toBe("x");
   expect(() => programName("“”")).toThrow();

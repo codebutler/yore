@@ -18,14 +18,22 @@ export type UserWritableEntry = {
   path: string;
   type?: string;
   writable?: boolean;
+  /** Where a symbolic link leads. */
+  linkTarget?: unknown;
+  /** Whether the link itself may be changed, by the folder it is in. */
+  linkWritable?: unknown;
 };
 
 /** Decide whether Filer may mutate an entry. The mounted backend and path
- * policy are authoritative; record type is not a permissions boundary. */
+ * policy are authoritative; record type is not a permissions boundary. A
+ * symbolic link is renamed, copied and deleted itself: what it leads to may be
+ * read-only, or gone. */
 export function isUserWritableEntry(
   entry: UserWritableEntry | null | undefined,
   backendWritable: boolean,
 ): boolean {
-  if (!entry || isUserReadOnly(entry.path) || entry.writable === false) return false;
+  if (!entry || isUserReadOnly(entry.path)) return false;
+  if (typeof entry.linkTarget === "string") return backendWritable && entry.linkWritable === true;
+  if (entry.writable === false) return false;
   return entry.writable === true || backendWritable;
 }

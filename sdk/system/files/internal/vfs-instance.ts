@@ -4,7 +4,13 @@ import type { FileContentHost, FileContentUrl } from "../../../platform/file-con
 import { FileSession, createFileSession } from "./file-session.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import { LEFT_OVER, type Leftover } from "./leftovers.ts";
-import type { HistoryUsage, WriteCtx, SessionInfo, SessionParticipant } from "./file-records.ts";
+import type {
+  HistoryUsage,
+  SeenPlace,
+  SessionInfo,
+  SessionParticipant,
+  WriteCtx,
+} from "./file-records.ts";
 import type {
   MountInfo,
   WriteOptions,
@@ -22,7 +28,8 @@ import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
 import { rewordContext } from "./reword.ts";
-import { vfsWatch, type WatchOptions } from "./file-watch.ts";
+import { hasOnlySeen, notAsSeen, type Sight } from "./sight.ts";
+import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
 //
@@ -63,6 +70,7 @@ import {
   type PieceWriter,
 } from "./piece-writer.ts";
 import { beginCopy } from "./unfinished-copies.ts";
+import { isInTrash } from "./trash-path.ts";
 export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
@@ -132,6 +140,13 @@ export type VfsEvent = {
 // Bivariance hack: listeners annotated with narrower event shapes at
 // their own call sites must stay assignable.
 export type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
+
+/** How a folder is listed. */
+export interface ListRequest {
+  readonly hidden?: boolean;
+  /** Not to wait for items that do not answer (see `listForView`). */
+  readonly late?: boolean;
+}
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
@@ -263,9 +278,9 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // the listener. Used by desktop icons (/Home/Desktop), Filer windows
   // (current folder), trash-icon glyph (/Home/Trash), etc.
 
-  const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
+  const subscribers = new Set<{ prefix: string; fn: VfsListener; itemsOnly: boolean }>();
   function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
-    const entry = { prefix, fn };
+    const entry = { prefix, fn, itemsOnly: options.itemsOnly ?? false };
     subscribers.add(entry);
     return vfsWatch(() => {
       subscribers.delete(entry);
@@ -295,7 +310,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       }
     }
     for (const s of subscribers) {
-      if (path.startsWith(s.prefix)) {
+      if (hears(s, path)) {
         try {
           s.fn({ path, ...extra });
         } catch (e) {
@@ -534,7 +549,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return live != null && entry.type !== "folder" ? { ...entry, size: live } : entry;
   }
 
-  async function list(path: string, options: { hidden?: boolean } = {}): Promise<FileEntry[]> {
+  async function list(path: string, options: ListRequest = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const backend = backendFor(path);
     if (backend) {
@@ -1140,8 +1155,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     }
   }
 
-  /** Refuses (EEXIST) to replace another item unless `overwrite` says so. */
-  async function move(srcPath: string, dstPath: string, opts?: MoveOptions): Promise<FileEntry> {
+  /** Refuses (EEXIST) to replace another item unless `overwrite` says so.
+   *  `was`: what was seen at `srcPath`; nothing else is moved. */
+  async function move(
+    srcPath: string,
+    dstPath: string,
+    opts?: MoveOptions,
+    was?: SeenPlace,
+  ): Promise<FileEntry> {
     srcPath = normalize(srcPath);
     dstPath = normalize(dstPath);
     const srcBackend = writableBackend("move from", srcPath);
@@ -1158,6 +1179,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!srcBackend.fs.move) throw new TypeError("Backend does not implement move");
     const result = await srcBackend.fs.move(srcSub, dstSub, {
       overwrite: opts?.overwrite === true,
+      ...(was ? { was } : {}),
     });
     const entry = reshapeOne(dstBackend, result);
     // Enriched move event so editor apps can follow the file. id is the
@@ -1800,11 +1822,17 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // `was`: where the item goes back to, and what it is called in the Trash,
   // when a program has renamed it on the way.
-  async function moveToTrash(path: string, was = path, item: ItemOptions = {}): Promise<string> {
+  async function moveToTrash(
+    path: string,
+    was = path,
+    item: ItemOptions = {},
+    seen?: SeenPlace,
+  ): Promise<string> {
     path = normalize(path);
     was = normalize(was);
     const rec = await read(path);
     requireItem(item.id, rec, path);
+    if (isInTrash(path, TRASH)) return path;
     const base = basename(was);
     const name = await uniqueName(TRASH, base);
     const dst = TRASH + "/" + name;
@@ -1828,7 +1856,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // id for free. Patch the icon (computed above) + originalPath after
     // the move lands. x/y are harmless on the trash record (Filer
     // ignores them in flow layout) so we don't bother stripping them.
-    await move(path, dst);
+    await move(path, dst, {}, seen);
     try {
       await patch(dst, { icon, originalPath: was }, { bookkeeping: true });
     } catch (error) {
@@ -1861,6 +1889,71 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     await patch(target, { originalPath: null }, { bookkeeping: true });
     return target;
   }
+
+  // ── What was seen before ─────────────────────────────────────────────
+  async function sightOf(path: string): Promise<Sight> {
+    path = normalize(path);
+    return sighted(path, await stat(dirname(path)), await stat(path));
+  }
+
+  function sighted(path: string, folder: FileEntry | null, item: FileEntry | null): Sight {
+    const isFolder = item?.type === "folder";
+    const isThis = (now: FileEntry | null) =>
+      now?.id === item?.id && (isFolder || now?.modifiedAt === item?.modifiedAt);
+    /** What it is checked for as it is changed. Only the user's own files are
+     *  changed in one step with that; elsewhere it is looked at just before. */
+    async function seen(): Promise<SeenPlace | undefined> {
+      const parentId = folder?.id;
+      if (!folder || !parentId) throw new YoreError(`ENOENT: ${dirname(path)}`, "ENOENT");
+      if (writableBackend("change", path).fs === userFs) {
+        const { id, modifiedAt } = item ?? {};
+        return { record: id && modifiedAt !== undefined ? { id, modifiedAt } : null, parentId };
+      }
+      if (!isThis(await stat(path))) throw notAsSeen(path);
+      return undefined;
+    }
+    const put = async (record: object) => {
+      const over = await seen();
+      const backend = writableBackend("write", path);
+      if (!backend.fs.write) throw new TypeError("Backend does not implement write");
+      const result = await backend.fs.write(subPathFor(backend, path), record, { over });
+      notifyChange(path, { id: reshapeOne(backend, result).id });
+    };
+    return {
+      item: item && {
+        type: isFolder ? "folder" : "file",
+        size: item.size,
+        modifiedAt: item.modifiedAt,
+        isLink: false,
+      },
+      hasFolder: folder?.type === "folder",
+      isAt: async (at) => item !== null && isThis(await stat(at)),
+      write: live((blob) =>
+        put(normalizeWriteRecord({ type: "file", mime: "application/octet-stream", blob })),
+      ),
+      mkdir: live(async () => {
+        if (item) throw notAsSeen(path);
+        await put({ type: "folder" });
+      }),
+      rename: live(async (name) => {
+        const to = `${dirname(path)}/${name}`;
+        const there = await move(path, to, {}, await seen());
+        return { left: sighted(path, folder, null), there: sighted(to, folder, there) };
+      }),
+      moveToTrash: live(async (inside) => {
+        const trashed = await moveToTrash(path, path, {}, await seen());
+        // A folder goes with what is in it by then.
+        if (!isFolder || (await hasOnlySeen(trashed, inside, listAll).catch(() => false))) return;
+        await move(trashed, path)
+          .then(() => patch(path, { originalPath: null }, { bookkeeping: true }))
+          .catch((error: unknown) => {
+            console.warn(`[vfs] ${path} was changed, and is in the Trash:`, error);
+          });
+        throw notAsSeen(path);
+      }),
+    };
+  }
+  const listAll = (path: string) => list(path, { hidden: true });
 
   async function emptyTrash(): Promise<void> {
     const items = await list(TRASH);
@@ -2153,6 +2246,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     moveToTrash,
     restoreFromTrash,
     emptyTrash,
+    sightOf,
     watch,
     invalidate,
     // Id-keyed: editors hold these across renames.
@@ -2256,6 +2350,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     moveToTrash: live(vfs.moveToTrash),
     restoreFromTrash: live(vfs.restoreFromTrash),
     emptyTrash: live(vfs.emptyTrash),
+    sightOf: live(vfs.sightOf),
     uniqueName: live(uniqueName),
     watch: live(vfs.watch),
     invalidate: live(vfs.invalidate),
@@ -2339,7 +2434,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
 export type AppVfs = Omit<
   VfsInstance,
-  "init" | "dispose" | "mount" | "invalidate" | "isElsewhere" | "readHead" | "thumbnail"
+  "init" | "dispose" | "mount" | "invalidate" | "sightOf" | "isElsewhere" | "readHead" | "thumbnail"
 > &
   Partial<Pick<VfsInstance, "isElsewhere" | "readHead" | "thumbnail">>;
 
@@ -2352,6 +2447,7 @@ export function applicationVfs(instance: VfsInstance): AppVfs {
     dispose: _dispose,
     mount: _mount,
     invalidate: _invalidate,
+    sightOf: _sightOf,
     ...operations
   } = instance;
   return Object.freeze(operations);

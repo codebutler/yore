@@ -58,6 +58,7 @@ import {
   retireBackendWorker,
   runBackendCleanup,
   type BackendWorker,
+  unlessAborted,
 } from "./backend-lifetime.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
@@ -242,7 +243,16 @@ export const v86Backend: Backend = {
       },
     ];
   },
-  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    savedState,
+    onProgress,
+    diskOverlay,
+    _nvram,
+    _vmId,
+    signal,
+  ): Promise<VmHandle> {
     const cv = new Canvas();
     // Seed an initial size so fitWindowToGuest has dimensions before the first
     // frame; the worker reports the real resolution on the first ImageBitmap.
@@ -275,7 +285,7 @@ export const v86Backend: Backend = {
       const workerScript = new URL("./v86-worker.ts", import.meta.url);
       let worker: BackendWorker;
       if (typeof (globalThis as { Bun?: unknown }).Bun === "undefined") {
-        const workerSrc = await (await fetch(workerScript)).text();
+        const workerSrc = await (await fetch(workerScript, signal ? { signal } : {})).text();
         const workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: "text/javascript" }));
         try {
           worker = new Worker(workerUrl);
@@ -653,7 +663,7 @@ export const v86Backend: Backend = {
         transfer,
       );
 
-      await booted;
+      await unlessAborted(signal, booted);
 
       async function requestMediaOp(
         type: "insert-cd" | "eject-cd",
@@ -682,7 +692,7 @@ export const v86Backend: Backend = {
 
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
-        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+        if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
         netMac = nextPortMac();
         netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this

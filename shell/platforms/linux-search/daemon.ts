@@ -35,6 +35,9 @@ const SHOWS_MS = 400;
 /** Of ten seconds, how much of the time a program had to wait for a processor. */
 const BUSY = 20;
 
+/** How long a disk or a server may take to say where a folder really is. */
+const PLACE_MS = 2000;
+
 /** Whether others want the processors more. */
 export function isBusy(pressure: string | null, load: number, processors: number): boolean {
   const waited = /^some avg10=([\d.]+)/m.exec(pressure ?? "")?.[1];
@@ -53,18 +56,55 @@ const pressure = (): string | null => {
 const isWithin = (path: string, folder: string) =>
   path === folder || path.startsWith(folder === "/" ? "/" : `${folder}/`);
 
+/** Looks up where a folder really is (`realpath`). Behind a server that is gone
+ *  that never ends, and keeps a thread: it is given up after `ms`, and until it
+ *  has ended neither that folder nor one in it is looked up again. */
+export function createPlaces(
+  look: (folder: string) => Promise<string> = realpath,
+  ms = PLACE_MS,
+): (folder: string) => Promise<string> {
+  const asked = new Map<string, Promise<string>>();
+  const late = new Set<string>();
+  const noAnswer = (folder: string) => new Error(`${folder} does not answer`);
+  return async (folder) => {
+    if ([...late].some((one) => isWithin(folder, one))) throw noAnswer(folder);
+    let answer = asked.get(folder);
+    if (!answer) {
+      answer = look(folder).finally(() => {
+        asked.delete(folder);
+        late.delete(folder);
+      });
+      asked.set(folder, answer);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const end = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        late.add(folder);
+        reject(noAnswer(folder));
+      }, ms);
+    });
+    try {
+      return await Promise.race([answer, end]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 /** The words are kept by paths below `home` without a link in them, but `folder`
  *  may be reached by one (Home on the desktop is). `folder`: which of those are
- *  in it; `named`: the path there of a file that was found. Null: none are. */
+ *  in it; `named`: the path there of a file that was found. Null: none are, or
+ *  its server does not answer. */
 export async function askedFolder(
   folder: string,
   home: string,
+  placeOf = createPlaces(),
 ): Promise<{ folder: string; named(path: string): string } | null> {
   let real: string;
   let realHome: string;
   try {
-    real = await realpath(folder);
-    realHome = await realpath(home);
+    real = await placeOf(folder);
+    realHome = await placeOf(home);
   } catch {
     return null;
   }
@@ -88,6 +128,7 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
   const file = searchSwitchFile(folders.config);
   const words = join(folders.cache, "yore/search/words.db");
   const { home } = folders;
+  const placeOf = createPlaces();
   const bus = await connectDBus(sessionBusAddress());
   let served: Awaited<ReturnType<typeof serveTextIndex>> = null;
   let over = () => {};
@@ -207,7 +248,7 @@ export async function runSearch({ folders, reader: command, ended }: SearchOptio
       }),
       find: (typed, folder, most) =>
         counted(async () => {
-          const asked = await askedFolder(folder, home);
+          const asked = await askedFolder(folder, home, placeOf);
           if (!open || !asked) return [];
           const paths = open.db.find(wordsIn(typed), asked.folder, Math.min(most, MOST_HITS));
           look(false);

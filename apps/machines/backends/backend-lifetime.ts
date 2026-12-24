@@ -68,6 +68,21 @@ export function createBackendLifetime() {
   };
 }
 
+/** `work`, or a rejection as soon as `signal` aborts. */
+export function unlessAborted<T>(signal: AbortSignal | undefined, work: Promise<T>): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => {
+      reject(new Error("The start was cancelled"));
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) stop();
+    void work.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", stop);
+    });
+  });
+}
+
 /** Keep synchronous steps eager, await their actual native completions in
  * order, and still attempt later cleanup after a failed step. */
 export async function runBackendCleanup(steps: readonly (() => unknown)[]): Promise<void> {

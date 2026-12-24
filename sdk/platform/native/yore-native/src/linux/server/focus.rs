@@ -30,6 +30,7 @@ use smithay::{backend::input::KeyState, input::SeatState};
 
 use super::State;
 use crate::linux::keys::{By, Holder, REPEAT_DELAY, TOLD_OF_REPEATS, XKB_OFFSET};
+use crate::linux::late;
 
 /// The surface with the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +73,17 @@ impl KeyboardTarget<State> for Focus {
             .map(number)
             .filter(|key| state.pressed.get(key) == Some(&true))
             .collect();
+        late::way(|| {
+            let down: Vec<u32> = down.iter().map(number).collect();
+            let id = state.id_of(&self.0);
+            format!("the keyboard goes to {id:?}, which hears that {down:?} are down")
+        });
+        state.heard = down
+            .iter()
+            .map(number)
+            .filter(|key| !counted.contains(key))
+            .collect();
+        state.method_stops();
         KeyboardTarget::enter(&self.0, seat, state, down, serial);
         let time = state.time();
         for key in counted {
@@ -85,8 +97,13 @@ impl KeyboardTarget<State> for Focus {
     }
 
     fn leave(&self, seat: &Seat<State>, state: &mut State, serial: Serial) {
+        // What was typed here is, though an input method did not get to it.
+        state.type_unread(&self.0);
+        late::way(|| format!("the keyboard leaves {:?}", state.id_of(&self.0)));
         // First, so that no key's release goes out after it.
         state.keys.told().left();
+        state.heard.clear();
+        state.method_stops();
         KeyboardTarget::leave(&self.0, seat, state, serial);
     }
 
@@ -99,6 +116,12 @@ impl KeyboardTarget<State> for Focus {
         serial: Serial,
         time: u32,
     ) {
+        late::way(|| {
+            let key = key.raw_code().raw() - XKB_OFFSET;
+            format!("  {key} {to:?}, to {:?} itself", state.id_of(&self.0))
+        });
+        let number = key.raw_code().raw() - XKB_OFFSET;
+        state.hears(number, to == KeyState::Pressed);
         KeyboardTarget::key(&self.0, seat, state, key, to, serial, time);
     }
 
@@ -109,6 +132,10 @@ impl KeyboardTarget<State> for Focus {
         modifiers: ModifiersState,
         serial: Serial,
     ) {
+        late::way(|| {
+            let held = modifiers.serialized.depressed;
+            format!("  modifiers {held}, to {:?}", state.id_of(&self.0))
+        });
         KeyboardTarget::modifiers(&self.0, seat, state, modifiers, serial);
     }
 }
@@ -120,6 +147,16 @@ impl State {
             .client()
             .map(|client| self.keyboard.client_keyboards(&client).collect())
             .unwrap_or_default()
+    }
+
+    /// The program with the keyboard is told of a key: one that `Keys` keeps no
+    /// count of is remembered here.
+    pub(super) fn hears(&mut self, key: u32, down: bool) {
+        if !down {
+            self.heard.remove(&key);
+        } else if !self.keys.repeats(key) {
+            self.heard.insert(key);
+        }
     }
 
     /// The desktop goes on repeating for the programs that leave it that:
@@ -213,6 +250,9 @@ impl Dispatch<ZwpInputMethodV2, InputMethodUserData<Self>> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         if matches!(request, zwp_input_method_v2::Request::GrabKeyboard { .. }) {
+            late::way(|| "the input method takes the keyboard".into());
+            // It is told what is held as it takes it, and all before is over.
+            state.method_let_go();
             state.method = grab_asked_for(display, client);
         }
         <InputMethodManagerState as Dispatch<_, _, Self>>::request(

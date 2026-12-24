@@ -457,6 +457,23 @@ function names(row: ServiceBinding, file: string): boolean {
     : file === row.service;
 }
 
+/** What `reachedFiles` has read, by its entries. */
+const readGraphs = new Map<string, readonly string[]>();
+
+/** The files `entries` reach through value imports. A build asks for the same
+ *  app's several times (its package, its main.ts, what it carries), and the
+ *  repository does not change meanwhile: each graph is read once. */
+function reachedFiles(entries: readonly string[]): readonly string[] {
+  const key = entries.join("\n");
+  const known = readGraphs.get(key);
+  if (known) return known;
+  const { files, failures } = valueGraph(entries, repository);
+  if (failures.length)
+    throw new Error(`Cannot read ${entries.join(", ")}'s import graph:\n${failures.join("\n")}`);
+  readGraphs.set(key, files);
+  return files;
+}
+
 /** The rows of `table` whose service the app reaches through value imports
  *  from `entries` (repo-relative paths: a native app's manifest; a Wrench
  *  package's carried host adapters and its run time): one row per binding,
@@ -470,12 +487,7 @@ export function reachedBindings(
   const from = typeof entries === "string" ? [entries] : [...entries];
   return Promise.resolve().then(() => {
     if (!from.length) throw new Error("No entry to read an import graph from");
-    const graph = valueGraph(from, repository);
-    if (graph.failures.length)
-      throw new Error(
-        `Cannot read ${from.join(", ")}'s import graph:\n${graph.failures.join("\n")}`,
-      );
-    const { files } = graph;
+    const files = reachedFiles(from);
     const reached: ServiceBinding[] = [];
     const bindings = new Set<string>();
     for (const row of table) {

@@ -88,8 +88,8 @@ test("a canvas that can do without WebGL gets it from a card only when that is a
 
 test("a computer without WebGL says so, and is asked once", () => {
   const { open, done } = computer({ refuses: true });
-  expect(() => open("webgl")).toThrow("this computer's graphics driver does not have");
-  expect(() => open("webgl2")).toThrow("this computer's graphics driver does not have");
+  expect(() => open("webgl")).toThrow("graphics driver has no WebGL");
+  expect(() => open("webgl2")).toThrow("graphics driver has no WebGL");
   open("webgl-or-software");
   expect(done).toEqual(["ANGLE", "memory: webgl-or-software"]);
 });

@@ -3,8 +3,8 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { filesWithSights } from "./sight.fixture.mjs";
 
-/** @import { FileSystemHost } from "../../files/internal/files-binding.ts" */
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, SyncEntryType } from "./protocol.ts" */
 
@@ -174,9 +174,7 @@ await mock.module("../../neighbors/identity.ts", () => ({
 
 // What asks for the files bound (a folder's lasting id, the room on its disk)
 // gets these.
-bindFileSystem(
-  /** @type {FileSystemHost} */ (/** @type {unknown} */ (await import("../../files.ts"))),
-);
+bindFileSystem(filesWithSights(await import("../../files.ts")));
 
 const { reloadShare, stopSession } = await import("./engine.ts");
 await reloadShare(share.id);

@@ -1,9 +1,9 @@
 import type { EditingSelection } from "./editing-session-contract.ts";
+import { TAB_SIZE } from "../../std/tabs.ts";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const tabSize = 4;
 const nextColumn = (column: number, text: string) =>
-  text === "\t" ? column + tabSize - (column % tabSize) : column + 1;
+  text === "\t" ? column + TAB_SIZE - (column % TAB_SIZE) : column + 1;
 const lineStart = (text: string, offset: number) =>
   offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1;
 

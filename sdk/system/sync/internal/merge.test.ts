@@ -121,6 +121,15 @@ describe("which version is newer", () => {
     expect(relate(second, gone(plain(second)), unsure)).toBe("newer");
     expect(relate(second, gone(file("unknown", 9)), true)).toBe("apart");
   });
+
+  test("an older Yore deletes again what was taken back, once it had that", () => {
+    const deleted = plain({ ...gone(second), mtime: 5 });
+    const back = succeed(deleted, file("h2", 6));
+    expect(relate(back, deleted, true)).toBe("older");
+    const again = { ...deleted, mtime: 7 };
+    expect(relate(back, again, true)).toBe("newer");
+    expect(relate(back, again, false)).toBe("older");
+  });
 });
 
 describe("folder-sync merge", () => {

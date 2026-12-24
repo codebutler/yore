@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { errorText } from "../../../std/errors.ts";
 import type { SecretCollection } from "../../secrets.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
-import { busPeer } from "./bus-peer.ts";
+import { busPeer, processStart } from "./bus-peer.ts";
+import type { KeyringGuard } from "./keyring-files.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
 import { SECRETS, SECRETS_PATH, type PasswordTaker, type SecretService } from "./secret-service.ts";
@@ -82,7 +83,7 @@ export async function lockedAfterLogin(
   let here = false;
   for (let tries = 0; !here && tries < COMES_TRIES; tries++) {
     if (tries) await wait(COMES_MS);
-    here = (await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true;
+    here = await hasKeyring(bus);
   }
   const keyring = here ? await knownKeyring(bus, identify) : null;
   if (!keyring || !(await lockedLogin(secrets))) return null;
@@ -120,7 +121,14 @@ export async function knownKeyring(
   const name = await askBus(bus, "GetNameOwner", "s", [SECRETS]).then(text, () => "");
   if (!name) return null;
   const before = await identify(name);
-  return before.keyring ? { name, still: () => stillKeyring(identify, name, before) } : null;
+  return before.keyring
+    ? {
+        name,
+        still: () => stillKeyring(identify, name, before),
+        isOo7: before.program === OO7,
+        startedAt: processStart(before.process),
+      }
+    : null;
 }
 
 /** An error's own words, without the D-Bus names before them. */
@@ -129,9 +137,11 @@ export const reasonOf = (error: unknown): string =>
 
 /** Gives a collection another password; `from` has just opened it. What went
  *  wrong is said with which of the two opens it now, and `opens` is that one:
- *  null when it is not known. */
+ *  null when it is not known. Nothing went wrong only when the keyring's file
+ *  has the new one. */
 export async function changeKeyringPassword(
   secrets: Pick<SecretService, "lock" | "unlockWith" | "changeWith">,
+  files: KeyringGuard,
   keyring: PasswordTaker,
   renewed: () => Promise<PasswordTaker | null>,
   path: string,
@@ -139,30 +149,49 @@ export async function changeKeyringPassword(
   to: Uint8Array,
 ): Promise<{ readonly opens: Uint8Array | null; readonly problem: string }> {
   try {
-    await secrets.changeWith(keyring, path, from, to);
-    return { opens: to, problem: "" };
+    files.room();
   } catch (error) {
-    const opens = await opening(secrets, renewed, path, [from, to]).catch((fault: unknown) => {
-      console.warn("[keyring] after a change that failed:", String(fault));
-      return null;
-    });
-    const which =
-      opens === from
-        ? "The password wasn’t changed. Use the old one."
-        : opens
-          ? "The password was changed, with an error. Use the new one."
-          : "The password may not have changed. Try the old one first, then the new one.";
-    return { opens, problem: `${which} ${reasonOf(error)}` };
+    return { opens: from, problem: errorText(error) };
   }
+  let fault = "";
+  try {
+    await secrets.changeWith(keyring, path, from, to);
+    if (!keyring.isOo7) return { opens: to, problem: "" };
+    if (await files.opens(path, to)) {
+      try {
+        files.forgetOlder(path);
+      } catch (error) {
+        console.warn("[keyring] an older copy stays:", String(error));
+      }
+      return { opens: to, problem: "" };
+    }
+  } catch (error) {
+    fault = reasonOf(error);
+  }
+  const opens = await opening(secrets, files, renewed, path, [from, to]).catch((error: unknown) => {
+    console.warn("[keyring] after a change that failed:", String(error));
+    return null;
+  });
+  if (opens === to && !fault) return { opens, problem: "" };
+  const which =
+    opens === from
+      ? "The password wasn’t changed. Use the old one."
+      : opens
+        ? "The password was changed, with an error. Use the new one."
+        : "The password may not have changed. Try the old one first, then the new one.";
+  return { opens, problem: `${which} ${fault}`.trim() };
 }
 
 /** Which of `passwords` opens it, as it is on the disk. */
 async function opening(
   secrets: Pick<SecretService, "lock" | "unlockWith">,
+  files: KeyringGuard,
   renewed: () => Promise<PasswordTaker | null>,
   path: string,
   passwords: readonly Uint8Array[],
 ): Promise<Uint8Array | null> {
+  // It would not come back with a broken file, and has in memory what is lost.
+  if (!(await files.mend())) return null;
   const keyring = await renewed();
   if (!keyring) return null;
   // An open one takes any.
@@ -208,17 +237,23 @@ const askBus = async (
     })
   )[0];
 
+/** Whether somebody keeps the session's passwords now. */
+export const hasKeyring = async (bus: DBusConnection): Promise<boolean> =>
+  (await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true;
+
 /** Has oo7 started, unless passwords are kept here some other way. Says what
  *  became of it. */
 export async function startKeyring(
   bus: DBusConnection,
   data: string,
 ): Promise<"started" | "running" | "another" | { readonly others: readonly string[] }> {
-  if ((await askBus(bus, "NameHasOwner", "s", [SECRETS])) === true) return "running";
+  if (await hasKeyring(bus)) return "running";
   // The bus starts it for the first program that asks.
   if (list(await askBus(bus, "ListActivatableNames")).includes(SECRETS)) return "another";
   const others = othersKeyrings(data);
   if (others.length) return { others };
+  // One that failed at a broken file, which is mended, may have failed too often.
+  await systemd(bus, "ResetFailedUnit", "s", [UNIT]).catch(() => {});
   await systemd(bus, "StartUnit", "ss", [UNIT, "replace"]);
   return "started";
 }

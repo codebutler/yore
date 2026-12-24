@@ -292,6 +292,7 @@ export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<W
           title: "Leave Page",
           okLabel: "Leave",
           cancelLabel: "Stay",
+          defaultButton: "cancel",
           parent,
           signal,
         }),

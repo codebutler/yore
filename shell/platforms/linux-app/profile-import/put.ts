@@ -89,7 +89,7 @@ async function sameAt(files: Files, path: string, bytes: Uint8Array): Promise<Pu
     const at = numbered(path, nth);
     const there = await files.stat(at);
     if (!there) return null;
-    if (there.kind !== "file" || there.size !== bytes.length) continue;
+    if (there.kind !== "file" || there.link?.broken || there.size !== bytes.length) continue;
     if (sameBytes(await files.read(at), bytes)) return { path: at, how: "same" };
   }
 }

@@ -17,6 +17,7 @@ A rich-text word processor for formatted documents.
   from the Start menu.
 - New documents start as drafts and survive reloads. Rename a draft (or pick
   Save from the title palette) to file it in your Documents folder.
+- A text file or web page opens as a new draft. The file itself is not changed.
 - The title palette (click the filename in the title bar) holds Save, rename,
   recent files, and other document actions.
 

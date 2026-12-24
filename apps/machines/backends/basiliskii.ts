@@ -25,6 +25,7 @@ import {
   foldExtfsFolders,
   keepsFinderInfo,
   mergeExtfsSeeds,
+  type ExtfsDocument,
   type MacFinderInfo,
 } from "../../../sdk/lib/emulator/basilisk.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
@@ -40,6 +41,7 @@ import {
   exists as vfsExists,
   list as vfsList,
   mkdir as vfsMkdir,
+  move as vfsMove,
   patch as vfsPatch,
   readBlob,
   readFork,
@@ -49,12 +51,13 @@ import {
   type FileRecord,
   folder as namedFolder,
 } from "../../../sdk/system/files.ts";
+import { keepFiles } from "../../../sdk/system/emulated/keep.ts";
 import { ensureAudio } from "../../../sdk/system/audio/device.ts";
 import { getClipboardText as getPcClipboardText } from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 import { ensureDisc } from "../../../sdk/system/packages.ts";
 import { readCatalogAsset } from "./catalog-asset.ts";
-import { createBackendLifetime, runBackendCleanup } from "./backend-lifetime.ts";
+import { createBackendLifetime, runBackendCleanup, unlessAborted } from "./backend-lifetime.ts";
 import {
   machineAppleTalkNodeHint,
   machineEthernetAddress,
@@ -163,10 +166,40 @@ async function mkdirs(root: string, parts: string[]): Promise<void> {
   }
 }
 
+/** Whether the file at `path` is `doc` already. */
+async function isStored(
+  path: string,
+  current: MacFields,
+  doc: ExtfsDocument,
+  finder: Partial<MacFinderInfo>,
+): Promise<boolean> {
+  if (
+    !Object.entries(finder).every(
+      ([key, value]) => (current[key as keyof MacFields] ?? 0) === value,
+    )
+  )
+    return false;
+  const same = (a: Uint8Array | null, b: Uint8Array | null) =>
+    (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((byte, i) => byte === b?.[i]);
+  return (
+    same(await bytesOf(await readBlob(path)), doc.data) &&
+    same(await bytesOf(await readFork(path, "rsrc")), doc.rsrc)
+  );
+}
+
 /** Folds what the engine left in /Shared into records: one per Mac file,
  *  its forks and Finder info on the record, the Mac's invisible files in the
- *  hidden folder. Nothing is deleted from the user's Documents. */
+ *  hidden folder. Nothing is deleted from the user's Documents, and a document
+ *  the Mac has changed keeps the version before. */
 async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
+  const documents = keepFiles({
+    stat: vfsStat,
+    readBlob,
+    write: vfsWrite,
+    remove: vfsRemove,
+    move: vfsMove,
+    patch: vfsPatch,
+  });
   const plain = files.filter((f) => !f.dir);
   const dirs = files.filter((f) => f.dir).map((f) => f.relPath);
   const docs = foldExtfsFiles(plain, dirs);
@@ -188,23 +221,35 @@ async function flushExtfsToHome(files: BasiliskExtfsFile[]): Promise<void> {
     const root = doc.invisible ? extfsHiddenRoot() : namedFolder("documents");
     await mkdirs(root, parts.slice(0, -1));
     const path = `${root}/${doc.relPath}`;
-    const blob = new Blob([doc.data.slice()]);
     const current = await vfsStat(path).catch(() => null);
     const keepMac = keepsFinderInfo(doc, {
       exists: !!current,
       macFields: typeof (current as MacFields | null)?.macType === "string",
     });
+    const finder = keepMac ? finderFields(doc.finder) : {};
     try {
-      await vfsWrite(path, {
-        type: "file",
-        blob,
-        mime: current?.mime ?? "application/octet-stream",
-        size: blob.size,
-        origName: parts[parts.length - 1],
-        versioning: false,
-        forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
-        ...(keepMac ? finderFields(doc.finder) : {}),
-      } as FileRecord);
+      const stored =
+        current && (await isStored(path, current as MacFields, doc, finder).catch(() => false));
+      if (!stored) {
+        const blob = new Blob([doc.data.slice()]);
+        const record = {
+          type: "file",
+          blob,
+          mime: current?.mime ?? "application/octet-stream",
+          size: blob.size,
+          origName: parts[parts.length - 1],
+          forks: doc.rsrc ? { rsrc: new Blob([doc.rsrc.slice()]) } : null,
+          ...finder,
+        } as FileRecord;
+        if (doc.invisible) await vfsWrite(path, { ...record, versioning: false });
+        else {
+          // Earlier sessions wrote documents as files that keep no versions, and such
+          // a file has none of what it holds now either.
+          if ((current as { versioning?: unknown } | null)?.versioning === false)
+            await vfsPatch(path, { versioning: true });
+          await documents.write(path, record);
+        }
+      }
       // A file the Mac made visible again leaves the hidden folder (the
       // hidden folder is ours; a visible file is never removed).
       if (!doc.invisible) {
@@ -235,6 +280,9 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
+  packages(profile) {
+    return [(profile.config as unknown as BasiliskConfig).diskPackage];
+  },
   async boot(
     container: Box,
     profile,
@@ -243,6 +291,7 @@ export const basiliskiiBackend: Backend = {
     diskOverlay,
     nvram,
     vmId,
+    signal,
   ): Promise<VmHandle> {
     acquireSlot("basiliskii", "Basilisk II");
     const lifetime = createBackendLifetime();
@@ -296,7 +345,7 @@ export const basiliskiiBackend: Backend = {
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
       mountedScreen = screen;
 
-      const romBytes = await readCatalogAsset(config.rom);
+      const romBytes = await readCatalogAsset(config.rom, signal);
       let diskBytes: Uint8Array;
       let restoredBlocks: { indices: number[]; blockSize: number } | undefined;
       if (savedState && savedState.size > 0 && !(diskOverlay && diskOverlay.size > 0)) {
@@ -306,7 +355,7 @@ export const basiliskiiBackend: Backend = {
         // Base + the machine's own overlay, or the profile's first-boot layer
         // when it has none (disk-overlay.ts bootDiskImage). Either way the
         // next save must still carry those blocks: it replaces the overlay.
-        const root = await ensureDisc(config.diskPackage);
+        const root = await unlessAborted(signal, ensureDisc(config.diskPackage));
         const disk = await readBlob(`${root}/${config.disk}`);
         const stream = disk.stream().pipeThrough(new DecompressionStream("gzip"));
         const base = new Uint8Array(await new Response(stream).arrayBuffer());
@@ -314,7 +363,7 @@ export const basiliskiiBackend: Backend = {
           diskOverlay && diskOverlay.size > 0
             ? new Uint8Array(await diskOverlay.arrayBuffer())
             : null;
-        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer) : null;
+        const layer = config.diskLayer ? await readCatalogAsset(config.diskLayer, signal) : null;
         const boot = bootDiskImage(base, overlay, layer);
         diskBytes = boot.disk;
         if (boot.carry.length) restoredBlocks = { indices: boot.carry, blockSize: boot.blockSize };
@@ -324,7 +373,7 @@ export const basiliskiiBackend: Backend = {
       if (config.infiniteHd) {
         extraDisks.push({
           name: "/Infinite HD",
-          bytes: await readCatalogAsset(config.infiniteHd),
+          bytes: await readCatalogAsset(config.infiniteHd, signal),
         });
       }
 
@@ -417,7 +466,7 @@ export const basiliskiiBackend: Backend = {
       } else
         try {
           const stream = createV86NetworkStream(netBridge.netShim);
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
           netMac = etherMac;
           netPort = vnet.addPort(stream, { mac: netMac });
           // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this

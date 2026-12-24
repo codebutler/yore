@@ -10,13 +10,15 @@ export type { Leftover };
 
 /** What is left over, the largest first, or null where there can be nothing of
  *  the kind. It looks at every file's record, so ask when the user wants to
- *  know, not at the start. What is not certain, and Yore's own, is left out. */
+ *  know, not at the start. What is not certain, and Yore's own, is left out;
+ *  what may be an app's has no name (`isApps`). */
 export function leftovers(): Promise<readonly Leftover[] | null> {
   return boundFileSystem().leftovers();
 }
 
 /** Puts those with these ids into a new folder in the Trash, each with all that
- *  is in it. The folder's path, or null when none of them was left over. */
+ *  is in it. The folder's path, or null when none of them was left over. What may
+ *  be an app's does not go there. */
 export function trashLeftovers(ids: readonly string[]): Promise<string | null> {
   return boundFileSystem().trashLeftovers(ids);
 }

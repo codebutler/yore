@@ -105,7 +105,7 @@ test("every connection this computer opens says for whom", () => {
   ]);
   // The stack itself is asked for a socket in these places and no other.
   expect(found(/\b(\w+\.(?:tcp\.connect|udp\.open))\(/g)).toEqual([
-    "sdk/system/vnet.ts: liveStack.tcp.connect",
+    "sdk/system/vnet.ts: connectOn.tcp.connect",
     "sdk/system/vnet.ts: liveStack.udp.open",
     "sdk/system/vnet/internal/services.ts: stack.udp.open",
   ]);

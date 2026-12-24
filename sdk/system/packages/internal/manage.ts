@@ -2,13 +2,14 @@
 // Packages API (hoisted from the panel's store): the row model comes from
 // ./status.ts, and these operations drive the shared package seams
 // (ensurePackage / eject / trash / removeFiles) plus the #401
-// remove-while-running policy. The panel owns the confirm dialog and the
-// busy/status signals; this owns everything model-shaped in between.
+// remove-while-running policy: what runs out of a package is looked at when it
+// is removed, and it is only shut down when the user was told of it.
 
 import { ensurePackage, CancelError } from "./install.ts";
 import { removeFiles } from "./files-install.ts";
 import { requirePackageFileStore } from "./file-store.ts";
-import type { Pkg, DiscRec } from "./status.ts";
+import { loadPackageRows, type Pkg, type DiscRec, type Row } from "./status.ts";
+import type { PackageUse, RemovalQuestion, RemovalTold } from "./removal.ts";
 import {
   appPackages,
   ownerOfPackage,
@@ -16,6 +17,8 @@ import {
   listRunningProcesses,
   listActiveServices,
   serviceUsesPackage,
+  serviceRuns,
+  stopServiceRuns,
   quitApp,
 } from "../../apps.ts";
 import { RemoteAppGone, remoteAppsHost } from "../../../platform/remote-apps.ts";
@@ -23,12 +26,10 @@ import { moveToTrash, stat } from "../../files.ts";
 import { ejectBySourceId } from "../../files/internal/iso-mount.ts";
 import { discPath } from "./discs.ts";
 
-const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;
-
 /** Human label of the app that declares `pkgId`, or "—" if none. */
 export function ownerLabel(pkgId: string): string {
   const owner = ownerOfPackage(pkgId);
-  return owner ? APP_LABELS[owner]?.label || owner : "—";
+  return owner ? APPS[owner]?.label || owner : "—";
 }
 
 // Poll `pred` until true or `ms` elapses (quitApp's teardown is deferred, so
@@ -105,10 +106,32 @@ async function stopElsewhere(pkgId: string, owner: string, answerWithin: number)
   return answered && waitFor(async () => !(await runningElsewhere([pkgId])).has(pkgId), 3000, 250);
 }
 
-/** Quit the package's running owner (if any) and wait — bounded — for it to
- *  actually stop. Returns true once nothing owns the package's app anymore.
- *  A false result means the owner is still running (its quit was vetoed by a
- *  close prompt, or the teardown timer hasn't fired), so removal must abort. */
+/** What uses the package now; null when nothing does. */
+export async function packageUse(pkgId: string): Promise<PackageUse | null> {
+  const owner = ownerOfPackage(pkgId);
+  if (!owner) return null;
+  const title = ownerLabel(pkgId);
+  if ((await runningElsewhere([pkgId])).has(pkgId)) return { owner, title, runs: [] };
+  return runningOwner(pkgId) ? { owner, title, runs: serviceRuns(owner, pkgId) } : null;
+}
+
+/** Whether the user, told of `told`, knows all that `use` would shut down (two
+ *  may have one name). */
+function covers(told: PackageUse | null, use: PackageUse): boolean {
+  if (told?.owner !== use.owner) return false;
+  if (!use.runs.length) return !told.runs.length;
+  const known = [...told.runs];
+  return use.runs.every((name) => {
+    const at = known.indexOf(name);
+    return at >= 0 && known.splice(at, 1).length > 0;
+  });
+}
+
+/** Stop what uses the package (the way its app shuts it down, else by quitting
+ *  the app) and wait — bounded — for it to actually stop. Returns true once
+ *  nothing uses it anymore. False means it goes on running (its quit was vetoed
+ *  by a close prompt, or the teardown timer hasn't fired), so removal must
+ *  abort. */
 export async function stopRunningOwner(
   pkgId: string,
   answerWithin = QUIT_ANSWER_MS,
@@ -117,6 +140,8 @@ export async function stopRunningOwner(
   if (declared && !(await stopElsewhere(pkgId, declared, answerWithin))) return false;
   const owner = runningOwner(pkgId);
   if (!owner) return true;
+  const stopping = stopServiceRuns(owner, pkgId);
+  if (stopping) return stopping;
   await quitApp(owner);
   // quitApp resolves before its deferred teardown runs (a windowless app tears
   // down on a SHOW_HIDE_MS timer), and can be vetoed outright by a close
@@ -160,7 +185,7 @@ async function removePackageFiles(pkg: Pkg, rec: DiscRec | null): Promise<void> 
   }
 }
 
-export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
+async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<void> {
   const id = pkg.pkgId;
   const owner = ownerOfPackage(id);
   const cleanup = owner ? appPackages(owner).find((spec) => spec.id === id)?.onRemove : undefined;
@@ -171,4 +196,41 @@ export async function performUninstall(pkg: Pkg, rec: DiscRec | null): Promise<v
     // The package has already been removed. Don't report the uninstall as failed.
     console.warn(`packages: could not clear derived data for ${id}`, err);
   }
+}
+
+/** Removes the package, and shuts down what uses it when the user was `told` of
+ *  that. The question to ask first when they were not: something started since,
+ *  or (`told` null) they are still to be asked. False when what uses it goes on
+ *  running. */
+export async function removeTold(
+  { pkg, rec }: Row,
+  told: RemovalTold | null,
+): Promise<boolean | RemovalQuestion> {
+  const ask = (use: PackageUse | null): RemovalQuestion => ({
+    title: pkg.title,
+    kind: pkg.kind ?? "disc",
+    bytes: pkg.bytes ?? 0,
+    ...(pkg.kind === "remote-image" ? { note: pkg.removalNote } : {}),
+    use,
+  });
+  const use = await packageUse(pkg.pkgId);
+  if (!told) return ask(use);
+  if (use) {
+    if (!covers(told.use, use)) return ask(use);
+    if (!(await stopRunningOwner(pkg.pkgId))) return false;
+    // (It took a while: something else may have started.)
+    const now = await packageUse(pkg.pkgId);
+    if (now) return ask(now);
+  }
+  await performUninstall(pkg, rec);
+  return true;
+}
+
+/** `removeTold` for the package `id`; false as well when it is not installed. */
+export async function removeById(
+  id: string,
+  told: RemovalTold | null,
+): Promise<boolean | RemovalQuestion> {
+  const row = (await loadPackageRows()).find((r) => r.pkg.pkgId === id);
+  return !!row && row.state !== "missing" && removeTold(row, told);
 }

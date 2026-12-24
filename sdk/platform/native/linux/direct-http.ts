@@ -31,13 +31,19 @@ export async function askDirectly(url: string, options: DirectRequest = {}): Pro
     throw new Error(`${protocol} is not asked over HTTP`);
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
+    // Refused here first: an answer that came in one go is at its end before
+    // the request says that it was broken off.
+    const fail = (why: Error) => {
+      reject(why);
+      asked.destroy(why);
+    };
     const hear = (answer: IncomingMessage) => {
       const parts: Uint8Array[] = [];
       let length = 0;
       answer.on("data", (part: Uint8Array) => {
         length += part.length;
         parts.push(part);
-        if (length > most) asked.destroy(new Error("The answer is longer than it may be."));
+        if (length > most) fail(new Error("The answer is longer than it may be."));
       });
       answer.on("error", reject);
       answer.on("end", () => {
@@ -54,9 +60,7 @@ export async function askDirectly(url: string, options: DirectRequest = {}): Pro
         : plain(url, how, hear);
     const stop = () => {
       const reason: unknown = signal?.reason;
-      const why = reason instanceof Error ? reason : new Error("It was not waited for.");
-      reject(why);
-      asked.destroy(why);
+      fail(reason instanceof Error ? reason : new Error("It was not waited for."));
     };
     signal?.addEventListener("abort", stop, { once: true });
     asked.on("error", reject);

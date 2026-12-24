@@ -14,6 +14,7 @@ import {
   createTreeUserFsStorage,
 } from "../../sdk/system/files/internal/backends/tree-user-fs.ts";
 import { createVfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { keptFiles, type KeptFiles } from "../../sdk/system/emulated/internal/kept.ts";
 import { encodeFInfo } from "../../sdk/system/files/mac.ts";
 import { encodeRequest, OP, viewsOf } from "../../sdk/system/kernel/futex.ts";
 import {
@@ -526,12 +527,48 @@ test("a file that is replaced after a failed write goes to the Trash first", asy
   }
 });
 
-test("without a failed write a Mac program deletes as before", async () => {
-  const { vfs, mac, names } = await macWithLetter();
+/** The Mac over the files as Executor gives them to it. */
+async function macWithKeptFiles() {
+  const it = await macWithLetter();
+  const kept = keptFiles(it.files as unknown as KeptFiles, {
+    folder: () => "/Home/Trash",
+    put: (path) => it.vfs.moveToTrash(path),
+    restore: (path) => it.vfs.restoreFromTrash(path),
+    keepVersion: async (path) => (await it.vfs.checkpoint(path)) !== null,
+  });
+  return { ...it, mac: macVolumeBacking(kept as unknown as MacVfsApi, DISK, it.storage) };
+}
+
+test("a file a Mac program deletes is in the Trash with its history", async () => {
+  const { vfs, mac, names, isWhole } = await macWithKeptFiles();
   try {
     await mac.remove("Letter");
     expect(await names(DISK)).toEqual([]);
+    await isWhole("/Home/Trash/Letter");
+  } finally {
+    await vfs.dispose();
+  }
+});
+
+test("a file the engine copies to give it a type is the same file after it", async () => {
+  const { vfs, mac, names, isWhole } = await macWithKeptFiles();
+  try {
+    const id = (await vfs.stat(`${DISK}/Letter`))?.id;
+    await engineCopies(mac);
+    await mac.write(".finf/Letter", 0, encodeFInfo(MAC_RECORD));
+    await mac.write(".rsrc/Letter", 0, bytes(FORK));
+    await mac.remove(ENGINE_NAME);
+    await mac.settle();
+    await isWhole(`${DISK}/Letter`);
+    expect(await vfs.stat(`${DISK}/Letter`)).toMatchObject({ ...MAC_RECORD, id });
+    expect(await (await vfs.readFork(`${DISK}/Letter`, "rsrc"))?.text()).toBe(FORK);
+    expect(await names(DISK)).toEqual(["Letter"]);
     expect(await names("/Home/Trash")).toEqual([]);
+
+    // What it writes into the file then leaves the type and the fork.
+    await mac.write("Letter", 0, bytes("ALL"));
+    expect(await vfs.stat(`${DISK}/Letter`)).toMatchObject({ ...MAC_RECORD, id });
+    expect(await (await vfs.readFork(`${DISK}/Letter`, "rsrc"))?.text()).toBe(FORK);
   } finally {
     await vfs.dispose();
   }

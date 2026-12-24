@@ -2,7 +2,7 @@ import { aliasTarget } from "../../sdk/system/files/internal/alias-entry.ts";
 import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import {
   duplicateFile,
-  renameFile,
+  renameItem,
   reportFileOperation,
   confirmEmptyTrash,
 } from "./file-operations.ts";
@@ -87,6 +87,11 @@ export type IconEntry = {
   icon?: FileIcon | null;
   target?: string;
   writable?: boolean;
+  /** Of a symbolic link: where it leads, its own id, and whether it may be
+   *  changed itself (`writable` is of what it leads to). */
+  linkTarget?: unknown;
+  linkId?: unknown;
+  linkWritable?: unknown;
   /** A registry `.app` entry's app id; a record's creator stamp. */
   appId?: string;
   launchable?: boolean;
@@ -174,8 +179,8 @@ async function makeAlias(entry: IconEntry) {
   const targetDir =
     isWritablePath(parent) && !isHostEntryId(entry.id || entry.path) ? parent : folder("desktop");
   const baseName = (entry.label || entry.name || "Item") + " alias";
-  const name = await uniqueName(targetDir, baseName);
-  try {
+  await reportFileOperation("Couldn’t make alias", async () => {
+    const name = await uniqueName(targetDir, baseName);
     // Bake the target's effective icon onto the alias so renderers
     // (Filer, Desktop) don't need to resolve the alias to find a glyph.
     // Folders/docs/etc carry no explicit icon — the shared resolver
@@ -184,9 +189,7 @@ async function makeAlias(entry: IconEntry) {
     await vfsMkAlias(targetDir + "/" + name, entry.path, {
       icon: fileIconForGlyph(glyphForEntry(entry)),
     });
-  } catch (err) {
-    console.error("[icon-menu] makeAlias failed:", err);
-  }
+  });
 }
 
 /** Shows a name's editor where the surface draws the name. */
@@ -202,9 +205,7 @@ export function mayRename(entry: IconEntry): boolean {
 }
 
 export function renameEntry(entry: IconEntry, edit: EditName) {
-  edit((next) =>
-    reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
-  );
+  edit((next) => reportFileOperation("Couldn’t rename file", () => renameItem(entry, next)));
 }
 
 /** The Eject row for the volume at `path`. */
@@ -426,7 +427,8 @@ export async function openIconMenu(
     {
       path: entry.path,
       isFolder: entry.type === "folder",
-      writable,
+      // (What is shared is what a link leads to.)
+      writable: writable && entry.writable !== false,
       inTrash,
       isHost,
       isVolumeRoot,

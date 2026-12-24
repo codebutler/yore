@@ -5,6 +5,7 @@ import {
   type FileSystemHost,
 } from "../../sdk/system/files/internal/files-binding.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
+import type { FileChange } from "../../sdk/system/files.ts";
 import { createTreeStore, probesForChildren, type TreeNodeData } from "./places-tree.ts";
 import { bindFileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
@@ -39,6 +40,11 @@ const FOLDERS: Record<string, string[]> = {
   "/Home/Documents/Wrench": [],
 };
 
+/** The folders that are watched now. */
+const watched = new Set<string>();
+/** Tells the tree of a change, as the filesystem does. */
+let tell: (change: FileChange) => void = () => {};
+
 function bindFakeFolders(delay: (path: string) => number): () => void {
   const entry = (path: string) => ({
     id: path,
@@ -58,7 +64,11 @@ function bindFakeFolders(delay: (path: string) => number): () => void {
     stat: (path: string) => fixturePromise(() => entry(path)),
     listMounts: () => [],
     isEjectable: () => false,
-    watch: () => ({ cancel() {} }),
+    watch(path: string, changed: typeof tell, options?: { itemsOnly?: boolean }) {
+      if (options?.itemsOnly) watched.add(path);
+      else tell = changed;
+      return { cancel: () => options?.itemsOnly && watched.delete(path) };
+    },
     invalidate: () => {},
   };
   const unbindFs = bindFileSystem(host as unknown as FileSystemHost);
@@ -119,6 +129,75 @@ test("expanding a folder while a rebuild runs keeps its children", async () => {
   }
 });
 
+test("a folder made while its parent is listed is in the tree", async () => {
+  let isSlow = false;
+  const unbind = bindFakeFolders((path) => (isSlow && path === "/Home/Documents" ? 40 : 1));
+  const store = createTreeStore({ onChange: () => {} });
+  const before = propertyAt(FOLDERS, "/Home/Documents") ?? [];
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    isSlow = true;
+    const opened = store.toggle("/Home/Documents", true);
+    await settle(10);
+    // (What is being listed was read before.)
+    FOLDERS["/Home/Documents"] = ["Made", ...before];
+    tell({ path: "/Home/Documents/Made" });
+    await opened;
+    expect(childLabels(store.roots(), "/Home/Documents")).toEqual(["Wrench"]);
+    await settle(500);
+    expect(childLabels(store.roots(), "/Home/Documents")).toEqual(["Made", "Wrench"]);
+  } finally {
+    FOLDERS["/Home/Documents"] = before;
+    store.destroy();
+    unbind();
+  }
+});
+
+test("the rows stay while they are listed again, and change all at once", async () => {
+  let isSlow = false;
+  const unbind = bindFakeFolders(() => (isSlow ? 40 : 1));
+  const store = createTreeStore({ onChange: () => {} });
+  const before = propertyAt(FOLDERS, "/") ?? [];
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    isSlow = true;
+    FOLDERS["/"] = [...before, "Usb"];
+    tell({ kind: "mount", path: "/Usb" });
+    const seen: unknown[] = [];
+    for (let turn = 0; turn < 500; turn++) {
+      const now = [childLabels(store.roots(), "/"), childLabels(store.roots(), "/Home")];
+      if (JSON.stringify(now) !== JSON.stringify(seen.at(-1))) seen.push(now);
+      if (now[0]?.includes("Usb")) break;
+      await settle(5);
+    }
+    const home = ["Desktop", "Documents", "Music"];
+    expect(seen).toEqual([
+      [before, home],
+      [[...before, "Usb"], home],
+    ]);
+  } finally {
+    FOLDERS["/"] = before;
+    store.destroy();
+    unbind();
+  }
+});
+
+test("the folders whose items show are watched, until the tree goes", async () => {
+  const unbind = bindFakeFolders(() => 1);
+  const store = createTreeStore({ onChange: () => {} });
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    expect([...watched].sort()).toEqual(["/", "/Home"]);
+  } finally {
+    store.destroy();
+    unbind();
+  }
+  expect([...watched]).toEqual([]);
+});
+
 test("nothing below /Neighbors is listed to draw a triangle", async () => {
   // Expanding Neighbors with N peers used to list every peer's shares (one
   // network request each) just to decide whether each host had a triangle,
@@ -176,6 +255,22 @@ test("nothing below /Neighbors is listed to draw a triangle", async () => {
     unbindApps();
     unbindFs();
   }
+});
+
+test("a folder that does not say what is in it holds up none of the others", async () => {
+  const unbind = bindFakeFolders((path) => (path === "/Home/Music" ? 60_000 : 0));
+  const store = createTreeStore({ onChange: () => {} });
+  await store.setCurrentPath("/Home/Documents");
+  const home = store.roots()[0]?.children?.find(({ id }) => id === "/Home");
+  const kids = home?.children ?? [];
+  // It may have some.
+  expect(kids.map(({ id, children }) => [id, children !== undefined])).toEqual([
+    ["/Home/Desktop", false],
+    ["/Home/Documents", true],
+    ["/Home/Music", true],
+  ]);
+  store.destroy();
+  unbind();
 });
 
 test("a server that is offline says so beside its name, and one that answers is gone to", async () => {

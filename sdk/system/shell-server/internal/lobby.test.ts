@@ -46,6 +46,7 @@ test("another key on the same connection ends the shell the first one opened", a
         ended.push(pubkey);
         hostLive.delete(pubkey);
       },
+      end() {},
     });
   open("first-key");
   proof.changed("alice");

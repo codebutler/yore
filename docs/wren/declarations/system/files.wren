@@ -85,6 +85,10 @@ record SessionOptions {
   participants as List(of SessionParticipant) or Null
 }
 
+record WatchOptions {
+  itemsOnly as Bool or Null
+}
+
 record WriteOptions {
   session as String or Null
   base as FileBase or Null
@@ -107,6 +111,10 @@ class Files {
   // Calls fn with each change to anything under prefix, until the watch is
   // cancelled.
   static watch(prefix as String, fn as Fn(FileChange)) as FileWatch
+
+  // Calls fn with each change to anything under prefix, until the watch is
+  // cancelled.
+  static watch(prefix as String, fn as Fn(FileChange), options as WatchOptions) as FileWatch
 
   // The files and folders in the folder at path, as FileEntry values.
   static list(path as String) as List(of FileEntry)
@@ -389,7 +397,8 @@ class FileChange {
   // The path that changed.
   path as String
 
-  // How: "remove", "move", "mount", "unmount"; absent for a write.
+  // How: "remove", "move", "mount", "unmount"; absent for a write. "lost":
+  // more changed than could be told, so look at what is there.
   kind as String or Null
 
   // The changed file's id (it survives renames and moves).

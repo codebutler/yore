@@ -44,6 +44,7 @@ import {
   LINUX_ROOT_PATH,
   LINUX_ROOT_SUBPATH,
 } from "../../../system/files/internal/folder-policy.ts";
+import { createNinePPortFs } from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
 import { createKernelService } from "../../linux.ts";
 import {
   ImageTooOldError,
@@ -57,6 +58,7 @@ import {
 import { createNinePRootClient } from "./ninep-root-client.ts";
 import type { NinePRootWorkerReply, NinePRootWorkerRequest } from "./ninep-root-protocol.ts";
 import { startNinePRootSession } from "./ninep-root-session.ts";
+import { LinuxStoppedError } from "./stopped.ts";
 import { serveNinePRootWorker, type NinePRootBacking } from "./ninep-root-worker-runtime.ts";
 import {
   computeNixSha256,
@@ -182,6 +184,29 @@ function createMemoryResetVfs(initial: Record<string, "file" | "folder">): {
   };
   return { vfs, entries };
 }
+
+async function installSystem(
+  tree: NinePRootBacking["tree"],
+  meta: NinePRootBacking["meta"],
+  systemPath: string,
+): Promise<void> {
+  const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+  const session = await startNinePRootSession({
+    engine: "mmu",
+    createClient: (clientOpts) =>
+      createNinePRootClient({ ...clientOpts, createWorker: () => bridge.worker }),
+  });
+  const root = createNinePPortFs(session.rootChannel.port, { aname: "/" });
+  for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+    await root.mkdir(dir, 0o755);
+  await root.symlink("/nix/var/nix/profiles/system", systemPath);
+  await root.close();
+  await session.dispose();
+}
+
+/** A cache that answers and has nothing. */
+const emptyServer = (() =>
+  Promise.resolve(new Response(null, { status: 404 }))) as unknown as typeof fetch;
 
 function makeFakeImage(
   overrides: { systemPath?: string; nixCacheBaseUrl?: string | null; imageAbi?: number } = {},
@@ -719,11 +744,14 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     });
 
     const systemPath = "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
+    // The root has a system of its own: the cache is not asked for one.
+    await installSystem(tree, meta, systemPath);
     let capturedBootLinuxArgs: Parameters<typeof bootLinux>[0] | undefined;
     let killCount = 0;
     const consoleWrites: string[] = [];
 
     const service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -825,10 +853,12 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
   test("createKernelService disposes NinePRootSession on boot failure and on worker crash", async () => {
     const tree = createMemoryByteTree();
     const meta = createMemoryMetaStore();
+    await installSystem(tree, meta, "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system");
     const bridge1 = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
 
     // Case 1: bootNixSystem rejects directly
     const service1 = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -858,6 +888,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     let lateKill = 0;
     let resolveLateBoot!: (h: ReturnType<typeof makeFakeHandle>) => void;
     const service2 = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -897,12 +928,128 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(lateKill).toBe(1);
   });
 
+  for (const step of [
+    "getting the image",
+    "opening the root",
+    "asking for the system",
+    "downloading the system",
+    "booting",
+  ] as const)
+    test(`a stop while Linux is ${step} ends in stopped, never in ready`, async () => {
+      const tree = createMemoryByteTree();
+      const meta = createMemoryMetaStore();
+      const entryName = "cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
+      const systemPath = `/nix/store/${entryName}`;
+      const isFirstStart = step.endsWith("the system");
+      if (!isFirstStart) await installSystem(tree, meta, systemPath);
+      const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+      const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
+      const system = await makeSignedNarEntry({
+        entryName,
+        signKey: { name: "yore-nix-1", privateKey: keys.privateKey },
+        node: { kind: "directory", entries: [] },
+      });
+      let ended = 0;
+      /** A server that takes the last request and then says nothing more. */
+      const fetchImpl = ((url: string, init?: RequestInit) => {
+        if (step === "downloading the system" && url.endsWith(".narinfo"))
+          return Promise.resolve(new Response(system.narInfoText));
+        stopHere();
+        return new Promise<never>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            ended += 1;
+            reject(new Error("aborted"));
+          });
+        });
+      }) as unknown as typeof fetch;
+      const bridges: ReturnType<typeof createInProcessWorkerBridge>[] = [];
+      const stages: string[] = [];
+      let held = true;
+      let boots = 0;
+      let lateKill = 0;
+      let bootLate!: (h: ReturnType<typeof makeFakeHandle>) => void;
+      let stopping: Promise<void> | undefined;
+      const stopHere = () => {
+        stopping = service.shutdown();
+      };
+      const service = createKernelService({
+        _fetch: emptyServer,
+        mode: () => "mmu",
+        onBootProgress(progress) {
+          stages.push(progress.stage);
+        },
+        ninepRoot: {
+          enabled: true,
+          trustedPublicKeys: [`yore-nix-1:${toBase64(new Uint8Array(publicKey))}`],
+          startSession: (sessionOpts) => {
+            if (held && step === "opening the root") stopHere();
+            const bridge = createInProcessWorkerBridge(() =>
+              Promise.resolve({ tree, meta, fetchImpl }),
+            );
+            bridges.push(bridge);
+            return startNinePRootSession({
+              ...sessionOpts,
+              createClient: (clientOpts) =>
+                createNinePRootClient({ ...clientOpts, createWorker: () => bridge.worker }),
+            });
+          },
+        },
+        _ensureLinuxImage: () => {
+          if (!held || step !== "getting the image")
+            return Promise.resolve(makeFakeImage({ systemPath }));
+          stopHere();
+          return new Promise<never>(() => {});
+        },
+        _bootNixSystem: () => {
+          boots += 1;
+          if (!held || step !== "booting") return Promise.resolve(makeFakeHandle());
+          stopHere();
+          return new Promise((resolve) => {
+            bootLate = resolve;
+          });
+        },
+      });
+
+      const start = await service.ensureBooted().catch((error: unknown) => error);
+      expect(start).toBeInstanceOf(LinuxStoppedError);
+      await stopping;
+      expect(stages.at(-1)).toBe("stopped");
+      expect(stages).not.toContain("ready");
+      expect(stages).not.toContain("error");
+      expect(service.isBooted()).toBe(false);
+      expect(service.isStarting()).toBe(false);
+      expect(boots).toBe(step === "booting" ? 1 : 0);
+      expect(bridges.every((bridge) => bridge.isTerminated())).toBe(true);
+      expect(ended).toBe(isFirstStart ? 1 : 0);
+      if (step === "booting") {
+        bootLate(
+          makeFakeHandle({
+            onKill: () => {
+              lateKill += 1;
+            },
+          }),
+        );
+        await Bun.sleep(1);
+        expect(lateKill).toBe(1);
+        expect(service.isBooted()).toBe(false);
+        expect(stages.at(-1)).toBe("stopped");
+      }
+
+      held = false;
+      if (isFirstStart) await installSystem(tree, meta, systemPath);
+      await service.ensureBooted();
+      expect(stages.at(-1)).toBe("ready");
+      await service.shutdown();
+      expect(stages.at(-1)).toBe("stopped");
+    });
+
   test("createKernelService enforces ABI 15 when 9P root is enabled (rejects ABI 14, accepts ABI 15)", async () => {
     const requestedMinAbis: Array<number | undefined> = [];
     let sessionStarted = false;
     let bootCalled = false;
 
     const abi14Service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,
@@ -933,8 +1080,10 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     // ABI 15 image is accepted for 9P root boot.
     const tree = createMemoryByteTree();
     const meta = createMemoryMetaStore();
+    await installSystem(tree, meta, "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system");
     const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
     const abi15Service = createKernelService({
+      _fetch: emptyServer,
       mode: () => "mmu",
       ninepRoot: {
         enabled: true,

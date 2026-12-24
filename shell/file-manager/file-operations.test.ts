@@ -1,11 +1,36 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { expect, spyOn, test } from "bun:test";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
+import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
+import * as dialogs from "../../sdk/system/dialog.ts";
+import * as notices from "../../sdk/system/notify.ts";
+import { bindFileSystem, boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
+import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { duplicateFile, failureText, renameFile } from "./file-operations.ts";
+import {
+  confirmEmptyTrash,
+  duplicateFile,
+  failureText,
+  renameFile,
+  renameItem,
+  showWork,
+} from "./file-operations.ts";
 
 test("Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs", async () => {
   const root = await mkdtemp(join(tmpdir(), "yore-filer-"));
@@ -248,6 +273,198 @@ test("a failed child read removes the incomplete directory without changing the 
   } finally {
     await owner.dispose();
     await rm(root, { recursive: true });
+  }
+});
+
+/** A Trash with these files, and what is said of it. */
+async function trashWith(names: readonly string[]) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-empty-trash-")));
+  const trash = join(root, "Trash");
+  await mkdir(join(trash, "folder"), { recursive: true });
+  for (const name of names) await writeFile(join(trash, name), name);
+  await mkdir(join(root, "Documents"));
+  const { ops, ...files } = sleepingFiles({
+    ...bunRealFileOperations(() => Promise.resolve(null)),
+    homeDirectory: () => root,
+  });
+  const release = bindFileSystem(
+    createRealFileSystem({
+      ops,
+      appDataRoot: join(root, "app-data"),
+      folders: { trash },
+      closed: { yore: [] },
+    }),
+  );
+  const said: string[] = [];
+  const confirm = spyOn(dialogs, "confirmDialog").mockResolvedValue(true);
+  const notify = spyOn(notices, "notify").mockImplementation((text) => {
+    said.push(text);
+    return { dismiss() {} } as ReturnType<typeof notices.notify>;
+  });
+  return {
+    root,
+    trash,
+    files,
+    said,
+    confirm,
+    end: async () => {
+      confirm.mockRestore();
+      notify.mockRestore();
+      release();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test("Empty Trash deletes all it can, and names what stayed", async () => {
+  const { root, trash, files, said, end } = await trashWith([
+    "a.txt",
+    "asleep",
+    "bad",
+    "folder/b.txt",
+    "z.txt",
+  ]);
+  try {
+    await symlink("../Documents", join(trash, "link"));
+    await symlink("nothing", join(trash, "nowhere"));
+    files.break(join(trash, "bad"));
+    files.sleep(join(trash, "asleep"));
+    await confirmEmptyTrash();
+    expect((await readdir(trash)).sort()).toEqual(["asleep", "bad"]);
+    expect(said).toEqual(["Couldn’t delete “asleep” and “bad” from the Trash."]);
+    // What a link led to is not in the Trash.
+    expect(await readdir(root)).toContain("Documents");
+    files.wake(join(trash, "asleep"));
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual(["bad"]);
+    expect(said.slice(1)).toEqual(["Couldn’t delete “bad” from the Trash."]);
+  } finally {
+    await end();
+  }
+});
+
+test("a folder with something in it that does not answer stays, and holds nothing up", async () => {
+  const { trash, files, said, end } = await trashWith(["folder/far", "folder/near", "z.txt"]);
+  try {
+    files.sleep(join(trash, "folder", "far"));
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual(["folder"]);
+    expect(said).toEqual(["Couldn’t delete “folder” from the Trash."]);
+    // Nothing goes on by itself when the place is back.
+    files.wake(join(trash, "folder", "far"));
+    expect((await readdir(join(trash, "folder"))).sort()).toEqual(["far", "near"]);
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual([]);
+    expect(said).toHaveLength(1);
+  } finally {
+    await end();
+  }
+});
+
+test("Empty Trash leaves what got an item's name while it asked", async () => {
+  const { root, trash, files, said, confirm, end } = await trashWith([
+    "a.txt",
+    "asleep",
+    "file",
+    "same",
+  ]);
+  try {
+    await symlink("../Documents", join(trash, "link"));
+    await symlink("../later", join(trash, "waiting"));
+    files.sleep(join(trash, "asleep"));
+    confirm.mockImplementation(async () => {
+      // What a link leads to comes and goes, and it is the same link.
+      await mkdir(join(root, "later"));
+      await rename(join(trash, "file"), join(trash, "moved"));
+      await symlink("moved", join(trash, "file"));
+      for (const name of ["a.txt", "asleep", "link"]) await rm(join(trash, name));
+      await writeFile(join(trash, "a.txt"), "another");
+      await writeFile(join(trash, "asleep"), "another");
+      // To the same place, and another link all the same.
+      await symlink("../Documents", join(trash, "link"));
+      files.wake(join(trash, "asleep"));
+      return true;
+    });
+    await confirmEmptyTrash();
+    // (The renamed one is the one that was shown, by its new name.)
+    expect((await readdir(trash)).sort()).toEqual(["a.txt", "asleep", "file", "link"]);
+    // Nobody can tell whether the late one is the one that was shown.
+    expect(said).toEqual(["Couldn’t delete “asleep” from the Trash."]);
+  } finally {
+    await end();
+  }
+});
+
+test("a link is renamed and duplicated itself, wherever it leads", async () => {
+  const { root, end } = await trashWith([]);
+  const docs = join(root, "Documents");
+  const leads = { live: "plan.txt", gone: "nothing" };
+  try {
+    await writeFile(join(docs, "plan.txt"), "plan");
+    for (const [name, to] of Object.entries(leads)) await symlink(to, join(docs, name));
+    const files = boundFileSystem();
+    const listed = async (name: string) => {
+      const entry = (await files.list(docs)).find((each) => each.name === name);
+      if (!entry) throw new Error(`${name} is not listed`);
+      return { ...entry, path: join(docs, name) };
+    };
+    // What a link leads to is known already, under its own name.
+    await listed("plan.txt");
+    for (const name of Object.keys(leads)) {
+      const link = await listed(name);
+      expect(isUserWritableEntry(link, true)).toBe(true);
+      await duplicateFile(link.path);
+      await renameItem(link, `${name} too`);
+    }
+    expect((await readdir(docs)).sort()).toEqual([
+      "gone copy",
+      "gone too",
+      "live copy",
+      "live too",
+      "plan.txt",
+    ]);
+    for (const [name, to] of Object.entries(leads))
+      for (const now of ["copy", "too"])
+        expect(await readlink(join(docs, `${name} ${now}`))).toBe(to);
+    expect(await readFile(join(docs, "plan.txt"), "utf8")).toBe("plan");
+    // Another item that has the link's place by now keeps its name.
+    const link = await listed("gone too");
+    await rm(link.path);
+    await writeFile(link.path, "another");
+    expect(await renameItem(link, "third").catch((error: unknown) => String(error))).toContain(
+      "Another item",
+    );
+    expect(await readFile(link.path, "utf8")).toBe("another");
+  } finally {
+    await end();
+  }
+});
+
+test("a copy that takes its time is shown until it is done or has failed", async () => {
+  const says = (name: string) => ({ title: "Copy", message: `Copying “${name}”…` });
+  const log: string[] = [];
+  const progress = spyOn(dialogs, "progressDialog").mockImplementation((options) => {
+    log.push(options?.message ?? "");
+    return { close: () => void log.push("closed") } as unknown as dialogs.ProgressDialog;
+  });
+  try {
+    expect(await showWork(says("a"), () => Promise.resolve(1), 50)).toBe(1);
+    await Bun.sleep(80);
+    expect(log).toEqual([]);
+    await showWork(says("b"), () => Bun.sleep(60), 1);
+    expect(log.splice(0)).toEqual(["Copying “b”…", "closed"]);
+    const failed = showWork(
+      says("c"),
+      async () => {
+        await Bun.sleep(60);
+        throw new Error("no room");
+      },
+      1,
+    );
+    expect(await failed.catch((error: unknown) => String(error))).toContain("no room");
+    expect(log).toEqual(["Copying “c”…", "closed"]);
+  } finally {
+    progress.mockRestore();
   }
 });
 

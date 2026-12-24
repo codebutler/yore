@@ -80,6 +80,9 @@ async function dispatchVfsCall(backend: SmbServerBackend, call: VfsRpcCall): Pro
       return await backend.queryDirectory(call.handleId, call.pattern, call.opts);
     case "fsSpace":
       return await backend.fsSpace(call.serverName, call.shareName);
+    case "flush":
+      await backend.flush(call.handleId);
+      return undefined;
     case "closeHandle":
       return await backend.closeHandle(call.handleId, call.abort);
     case "closeSession":

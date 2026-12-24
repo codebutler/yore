@@ -72,6 +72,7 @@ import {
   programView,
   type EmulatedAccess,
 } from "../../sdk/system/emulated.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import { getIdentitySync } from "../../sdk/system/neighbors/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -976,6 +977,7 @@ export function createWineWorkerDriver(
           title: "Berrrywine",
           okLabel: "End Program",
           cancelLabel: "Wait",
+          defaultButton: "cancel",
         },
       );
       if (exited || tornDown) return; // resolved itself / closed while asking
@@ -1399,10 +1401,11 @@ export function createWineWorkerDriver(
       // instead of the old debounced mirror-ops. A read-only location gets no
       // servicer (transient C:\). SABs are shared by structured clone, not
       // transferred (a SharedArrayBuffer isn't transferable).
+      const kept = keepFiles(vfs); // both drives: a file may go from one to the other
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
-        const backing = vfsSyncBacking(programView(vfs, input.mirrorDir), input.mirrorDir, {
+        const backing = vfsSyncBacking(programView(kept, input.mirrorDir), input.mirrorDir, {
           deferred: true,
         });
         servicer = createServicer(sab, backing);
@@ -1420,7 +1423,7 @@ export function createWineWorkerDriver(
       let hostSab: SharedArrayBuffer | undefined;
       if (access === "files") {
         hostSab = createSab();
-        const hostBacking = vfsSyncBacking(programView(vfs, vfs.folder("home")), "/", {
+        const hostBacking = vfsSyncBacking(programView(kept, vfs.folder("home")), "/", {
           deferred: true,
         });
         hostServicer = createServicer(hostSab, hostBacking);

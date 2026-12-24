@@ -58,9 +58,13 @@ export class CanvasDrawing {
     return new Bitmap(new Uint8Array(bytes));
   }
 
-  /** Capture the current artwork as a copy-owned PNG. */
-  encodePng(): Uint8Array {
-    const result = this.action({ type: "encode-png" });
+  /** Capture the current artwork, or its upper-left part of the size given,
+   * as a copy-owned PNG. */
+  encodePng(part?: { readonly width: number; readonly height: number }): Uint8Array {
+    const result = this.action({
+      type: "encode-png",
+      ...(part ? { width: part.width, height: part.height } : {}),
+    });
     if (result.type !== "canvas-bytes") throw new Error("Canvas returned no PNG");
     return result.bytes;
   }

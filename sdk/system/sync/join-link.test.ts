@@ -126,7 +126,7 @@ test("two links with one name, agreed to together, get a folder each, and the qu
     "/Home/Sync/Photos 2",
   ]);
   expect(asked).toHaveLength(3);
-  expect(asked[2]?.message).toContain("/Home/Sync/Photos 2,");
+  expect(asked[2]?.message).toEndWith("Folder: /Home/Sync/Photos 2");
 });
 
 test("a folder that is refused, and is named again, is not asked about again", async () => {

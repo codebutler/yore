@@ -93,14 +93,14 @@ if (phases.includes(phase)) {
       const deadline = performance.now() + 2000;
       let dialog = desktop.owner.windows
         .windows()
-        .find((candidate) => candidate.label() === "Delete Draft");
+        .find((candidate) => candidate.label() === "Save Draft");
       while (!dialog) {
         assert.equal(settled, false, "draft close must await its confirmation dialog");
         if (performance.now() > deadline) throw new Error("Draft confirmation did not appear");
         await Bun.sleep(10);
         dialog = desktop.owner.windows
           .windows()
-          .find((candidate) => candidate.label() === "Delete Draft");
+          .find((candidate) => candidate.label() === "Save Draft");
       }
       await widgetKernel(dialog).whenReady();
       await Bun.sleep(300);
@@ -111,7 +111,7 @@ if (phases.includes(phase)) {
         if (node.state.content.text) labels.push(node.state.content.text);
         if (node.kind === "button" && node.state.content.text === choice) button = node.id;
       });
-      assert.ok(labels.includes("Delete this draft?"));
+      assert.ok(labels.includes("Save this draft?"));
       assert.ok(labels.includes("Cancel"));
       assert.ok(labels.includes("Delete"));
       assert.notEqual(button, undefined);

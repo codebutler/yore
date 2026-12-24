@@ -1485,7 +1485,7 @@ export function createWrenchStore(
       return null;
     },
     setFormulaText(objectId, key, text, label) {
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       dropPreview();
       const d = doc.get();
@@ -1948,7 +1948,7 @@ export function createWrenchStore(
       return outlineTree(controls, (c) => parents.get(c.id) ?? null);
     }),
     renameObject(id, name) {
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       const engine = options.rename?.();
       if (engine) return engine(id, name);
@@ -1977,7 +1977,7 @@ export function createWrenchStore(
       return null;
     },
     applyRename({ objectId, name, method, retype }, label) {
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       dropPreview();
       let next = doc.get();
@@ -2296,7 +2296,7 @@ export function createWrenchStore(
     canStepCommand: (id, step) => stepTarget(doc.get(), id, step) !== null,
     setCommandProp(id, key, value) {
       if (running.get()) return "The program is running. End it to edit the form.";
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       const item = commandById(doc.get(), id);
       if (!item) return null;
       const engine = options.rename?.();
@@ -2349,7 +2349,7 @@ export function createWrenchStore(
     },
     setCommandBind(id, key, formula) {
       if (running.get()) return "The program is running. End it to edit the form.";
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       const item = commandById(doc.get(), id);
       if (!item) return null;
       let next: WindowDoc;
@@ -2409,7 +2409,7 @@ export function createWrenchStore(
     },
     renamePopup(id, name) {
       if (running.get()) return "The program is running. End it to edit the form.";
-      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (readOnly.get()) return "This copy is read-only until the host is back.";
       const popup = popupById(doc.get(), id);
       if (!popup || popup.name === name) return null;
       const engine = options.rename?.();

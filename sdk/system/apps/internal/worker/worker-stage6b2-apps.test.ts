@@ -610,7 +610,7 @@ function createDesktop(vfs: MemoryDocVfs, richState: RichTextMockState) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win);
+      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();

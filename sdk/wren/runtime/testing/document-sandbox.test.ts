@@ -122,11 +122,11 @@ test("an edited sandbox draft cancels or goes to Trash; an untouched draft disap
         "expected fakes.documents.files.stat(path)",
       ).id;
       doc.set("keep in Trash", "Typing");
-      fakes.dialogs.answer("Delete this draft", "Cancel");
+      fakes.dialogs.answer("Save this draft", "Cancel");
       await host.closeWindow(0);
       expect(win.isVisible()).toBe(true);
       expect(fakes.files.exists(path)).toBe(true);
-      fakes.dialogs.answer("Delete this draft", "Delete");
+      fakes.dialogs.answer("Save this draft", "Delete");
       await host.closeWindow(0);
       await until(() => !fakes.files.exists(path), "edited draft moved to Trash");
       expect(fakes.documents.files.readById(id)).toMatchObject({
@@ -298,7 +298,7 @@ test("restored drafts keep their edited state and Cancel preserves their file", 
       );
       expect(doc.value).toBe("saved work");
       expect(doc.edited).toBe(true);
-      fakes.dialogs.answer("Delete this draft", "Cancel");
+      fakes.dialogs.answer("Save this draft", "Cancel");
       await host.closeWindow(0);
       expect(strictFixture(host.windows[0], "expected host.windows[0]").window.isVisible()).toBe(
         true,

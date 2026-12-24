@@ -245,6 +245,55 @@ fn popups_are_not_opened_from_each_other() {
 }
 
 #[test]
+fn a_menu_is_moved_into_the_room_the_desktop_gives_it() {
+    let mut server = server();
+    let mut program = Program::connect(&mut server);
+    let (_, window, parent) = program.window(&mut server);
+    let (surface, xdg) = program.xdg_surface();
+    let (positioner, popup) = (program.wire.id(), program.wire.id());
+    let wire = &mut program.wire;
+    wire.say(program.shell, 1, &[Object(positioner)]);
+    wire.say(positioner, 1, &[Number(50), Number(60)]);
+    wire.say(
+        positioner,
+        2,
+        &[Number(30), Number(40), Number(1), Number(1)],
+    );
+    // From the top left, down and to the right; it may be slid either way.
+    wire.say(positioner, 3, &[Number(5)]);
+    wire.say(positioner, 4, &[Number(8)]);
+    wire.say(positioner, 5, &[Number(1 | 2)]);
+    wire.say(xdg, 2, &[Object(popup), Object(window), Object(positioner)]);
+    server.state.events.clear();
+    wire.say(surface, 6, &[]);
+    wire.talk(&mut server);
+    let asked = server
+        .state
+        .events
+        .iter()
+        .find(|event| event.values[0] == f64::from(Kind::PopupPlace as i32))
+        .unwrap();
+    assert_eq!(
+        asked.values[4..9],
+        [f64::from(parent), 30.0, 40.0, 50.0, 60.0]
+    );
+    let id = asked.values[1] as u32;
+    // The room ends 60 right of and 85 under the window's corner.
+    let room = Rectangle::new((-100, -100).into(), (160, 185).into());
+    server.state.place_popup(id, room);
+    wire.talk(&mut server);
+    let placed = wire
+        .heard
+        .iter()
+        .find(|heard| (heard.object, heard.opcode) == (popup, 0))
+        .unwrap();
+    assert_eq!(
+        (0..4).map(|at| placed.number(at)).collect::<Vec<_>>(),
+        [10, 25, 50, 60]
+    );
+}
+
+#[test]
 fn menus_open_from_menus_but_not_without_end() {
     let mut server = server();
     let mut program = Program::connect(&mut server);

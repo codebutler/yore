@@ -6,6 +6,7 @@ import {
   fstatSync,
   openSync,
   read as readDescriptor,
+  statSync,
   watch as watchPath,
 } from "node:fs";
 import {
@@ -22,7 +23,6 @@ import {
   rmdir,
   stat,
   statfs,
-  symlink,
   unlink,
   constants,
   type FileHandle,
@@ -34,6 +34,7 @@ import {
   type RealFileAttributes,
   type RealFileHold,
   type RealFileOperations,
+  type RealName,
   type RealStat,
   type RealWritten,
   type RealCopies,
@@ -53,12 +54,15 @@ import {
   copyRealItem,
   folderOnDisk,
   handleOnDisk,
+  makeLink,
   modeOfCopy,
   moveRealItem,
   openAsSeen,
+  replaceMeant,
   rewriteInPlace,
   temporaryFor,
   type Copies,
+  type Exchange,
   type MoveTools,
   type RenameNew,
 } from "./real-file-move.ts";
@@ -94,26 +98,53 @@ function code(error: unknown): unknown {
   return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : null;
 }
 
+/** Whether nothing is there: it is gone, or a way that leads nowhere or round
+ *  to itself. */
+const isGone = (error: unknown): boolean =>
+  ["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)));
+
+/** Why a link is broken that `error` came of following. */
+export const brokenBy = (error: unknown): "gone" | "closed" => (isGone(error) ? "gone" : "closed");
+
+/** Where the link at `path` leads. What is there is not asked. */
+async function targetOf(path: string): Promise<string> {
+  const says = await readlink(path);
+  // (Where its folder is, and not the way that led there.)
+  const folder = leadsThroughOpen(path) ? await realpath(dirname(path)) : dirname(path);
+  return resolve(folder, says);
+}
+
 /** What `path` is, and the link it is reached by when it is one. */
 async function statOf(path: string): Promise<RealStat> {
   const own = await lstat(path);
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
-  const says = await readlink(path);
-  // (Where its folder is, and not the way that led there.)
-  const folder = leadsThroughOpen(path) ? await realpath(dirname(path)) : dirname(path);
-  const target = resolve(folder, says);
-  const found = await stat(path).catch((error: unknown) => {
-    // One that leads nowhere, or round to itself.
-    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)))) throw error;
-    // What it leads to may not be looked at (a closed folder, a server that
-    // is gone). The link is there all the same.
-    return own;
-  });
-  return {
-    ...realStat(found),
-    link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
-  };
+  const target = await targetOf(path);
+  const link = { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) };
+  try {
+    return { ...realStat(await stat(path)), link };
+  } catch (error) {
+    return { ...realStat(own), link: { ...link, broken: brokenBy(error) } };
+  }
+}
+
+/** The names in the folder at `path`, and what it says each is. */
+async function namesOf(path: string): Promise<RealName[]> {
+  const items = await readdir(path, { withFileTypes: true });
+  const names = await Promise.all(
+    items.map(async (item): Promise<RealName | null> => {
+      const { name } = item;
+      if (item.isDirectory()) return { name, kind: "directory" };
+      if (item.isFile()) return { name, kind: "file" };
+      if (!item.isSymbolicLink()) return { name, kind: "unknown" };
+      try {
+        return { name, kind: "link", target: await targetOf(join(path, name)) };
+      } catch (error) {
+        return isGone(error) ? null : { name, kind: "unknown" };
+      }
+    }),
+  );
+  return names.filter((item) => item !== null);
 }
 
 /** The items of the folder at `path`. */
@@ -124,12 +155,10 @@ async function listOf(path: string): Promise<{ name: string; stat: RealStat }[]>
       try {
         return { name, stat: await statOf(join(path, name)) };
       } catch (error) {
-        // Gone between readdir and stat, or a link that leads nowhere
-        // or round to itself. Or an item nothing can be known of (where
-        // a drive or a server was that is gone): the rest are there.
-        if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
-          console.warn(`[real-files] ${join(path, name)} is left out:`, error);
-        return null;
+        // Gone between readdir and stat. Of anything else it is not said that
+        // it is not there: that would be taken for deleted.
+        if (isGone(error)) return null;
+        throw error;
       }
     }),
   );
@@ -275,6 +304,10 @@ export interface BunRealFileOptions {
    *  (real-file-rename.ts), injected for the same reason; without it a move
    *  claims the new name first. */
   readonly renameNew?: RenameNew | null;
+  /** Two items that take each other's name in one step. A Bun host passes
+   *  `bunExchange()`; without it what a guarded write replaces is set aside
+   *  first. */
+  readonly exchange?: Exchange | null;
   /** Opens the folders an operation works in (`withinFolders`, of
    *  open-folders.ts), injected for the same reason. What is reached through
    *  one is the item of that name itself: a link there is not followed. */
@@ -288,6 +321,20 @@ export interface BunRealFileOptions {
   /** `inodePath` finds only files this process holds (RealFileOperations'
    *  `pathNeedsHold`). */
   readonly inodePathNeedsHold?: boolean;
+}
+
+/** How long a folder that seems to have gone is left before it is looked for. */
+const GONE_MS = 50;
+
+/** Which folder is at `path`, or null. A number is given again soon, so the time
+ *  it was made is part of it. */
+function folderAt(path: string): string | null {
+  try {
+    const { dev, ino, birthtimeMs } = statSync(path);
+    return `${String(dev)}:${String(ino)}:${String(birthtimeMs)}`;
+  } catch {
+    return null;
+  }
 }
 
 /** The bytes a volume still has for this user, from its `statfs`. */
@@ -338,7 +385,11 @@ export function bunRealFileOperations(
     });
   const attributes = options.attributes ?? null;
   const { openBlob } = options;
-  const tools: MoveTools = { renameNew: options.renameNew, attributes };
+  const tools: MoveTools = {
+    renameNew: options.renameNew,
+    exchange: options.exchange,
+    attributes,
+  };
   const openHold = options.openHeld ?? openHeld;
   /** Whether `path` is an item in a folder that is held open for this: it was
    *  no link when it was judged, and one that is there now is not followed. */
@@ -437,6 +488,9 @@ export function bunRealFileOperations(
         throw error;
       }
     },
+    async names(path) {
+      return isExact(path) ? withFolder(path, null, namesOf) : namesOf(path);
+    },
     async list(path) {
       if (isExact(path)) return withFolder(path, null, listOf);
       return listOf(path);
@@ -519,14 +573,17 @@ export function bunRealFileOperations(
         return null;
       }
     },
-    async write(path, bytes, holds = () => false) {
+    async write(path, bytes, holds = () => false, isMeant) {
+      const meant =
+        isMeant &&
+        ((item: Stats | null) => !item?.isSymbolicLink() && isMeant(item && realStat(item)));
       // A symlink is saved through: its target gets the bytes and the link
       // stays a link. (A dangling link's target is created by writing
       // through it.)
       let target = path;
       const link = await lstat(path).catch(() => null);
       if (link?.isSymbolicLink()) {
-        if (isExact(path)) throw anotherByNow(path);
+        if (isExact(path) || isMeant) throw anotherByNow(path);
         try {
           target = await realpath(path);
         } catch (error) {
@@ -549,8 +606,13 @@ export function bunRealFileOperations(
       // A file with several names (hard links) is one file: replacing it
       // would split the names apart, so it is rewritten in place.
       if (before && before.nlink > 1) {
-        const made = await rewriteInPlace(target, before, bytes, (file) =>
-          written(file, target, holds),
+        const made = await rewriteInPlace(
+          target,
+          before,
+          bytes,
+          (file) => written(file, target, holds),
+          undefined,
+          meant,
         );
         return closed(target, made, bytes);
       }
@@ -579,7 +641,8 @@ export function bunRealFileOperations(
         } finally {
           await file.close();
         }
-        await rename(temp, target);
+        if (meant) await replaceMeant(temp, target, meant, tools);
+        else await rename(temp, target);
         await folderOnDisk(dirname(target));
         return await closed(target, made, bytes);
       } catch (error) {
@@ -618,25 +681,11 @@ export function bunRealFileOperations(
       return realCopies(await copyRealItem(from, to, tools));
     },
     async link(path, target) {
-      await symlink(target, path);
+      await makeLink(path, target);
     },
     async remove(path) {
       const info = await lstat(path);
-      if (info.isDirectory()) {
-        // Links that lead nowhere are in no listing, so all that is left of a
-        // folder that was emptied by one goes with it.
-        await withFolder(path, info, async (inside) => {
-          const left = await Promise.all(
-            (await readdir(inside)).map(async (name) => {
-              const item = join(inside, name);
-              const found = await statOf(item).catch(() => null);
-              return found === null && (await lstat(item)).isSymbolicLink() ? item : null;
-            }),
-          );
-          if (left.every((item) => item !== null)) for (const item of left) await unlink(item);
-        });
-        await rmdir(path);
-      } else await unlink(path);
+      await (info.isDirectory() ? rmdir(path) : unlink(path));
     },
     async hold(path): Promise<RealFileHold | null> {
       const exact = isExact(path);
@@ -669,20 +718,37 @@ export function bunRealFileOperations(
     watch(path, onChange, watchOptions) {
       const recursive = watchOptions?.recursive ?? true;
       const onLost = watchOptions?.onLost;
+      const onGone = watchOptions?.onGone;
+      const folder = folderAt(path);
+      let looking: ReturnType<typeof setTimeout> | null = null;
       const watcher = watchFolder(path, { recursive }, (event, name) => {
-        if (event === "lost") onLost?.();
-        else onChange(name ? join(path, name) : path);
+        // (On Linux a change of nothing says that too much changed at once.)
+        if (event === "lost" || (event === "change" && !name && process.platform === "linux")) {
+          onLost?.();
+          return;
+        }
+        onChange(name ? join(path, name) : path);
+        // The folder's own end comes with no name, or with its own: so may what
+        // is in it, and it is looked at once for all that comes together.
+        if (!onGone || looking || (name && name !== basename(path))) return;
+        looking = setTimeout(() => {
+          looking = null;
+          if (folder === null || folderAt(path) !== folder) onGone();
+        }, GONE_MS);
       });
+      const close = () => {
+        if (looking) clearTimeout(looking);
+        looking = null;
+        watcher.close();
+      };
       // A recursive watch can fail after it starts (EPERM on a protected
       // folder created inside it). An FSWatcher error with no listener would
       // crash the app: report it as the folder going unwatched instead.
       watcher.on("error", (error: unknown) => {
         console.warn(`[real-files] cannot watch ${path}:`, error);
-        watcher.close();
+        close();
       });
-      return () => {
-        watcher.close();
-      };
+      return close;
     },
   };
 }

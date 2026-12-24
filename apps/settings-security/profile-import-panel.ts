@@ -233,7 +233,12 @@ export function buildProfileImportPanel(
                 void (async () => {
                   const sure = await confirmDialog(
                     `Be ${one.screenName ?? "this user"} again? Yore restarts, and unsaved changes will be lost.`,
-                    { title: "Change Who You Are", okLabel: "Restart Yore", parent: window },
+                    {
+                      title: "Change Who You Are",
+                      okLabel: "Restart Yore",
+                      defaultButton: "cancel",
+                      parent: window,
+                    },
                   );
                   if (sure && (await profile.useAgain(one.pubkey))) await profile.restart();
                 })();

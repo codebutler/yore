@@ -14,6 +14,16 @@ function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
 }
 
+/** The button that keeps edits the file does not have, in a new file; null
+ *  for an app that cannot. */
+export function recoveryAction(
+  recovery: ExporterCfg["recovery"] | undefined,
+  formatLabel: string | undefined,
+): string | null {
+  if (!recovery || !formatLabel) return null;
+  return recovery.full ? "Save a Copy…" : `Export as ${formatLabel}…`;
+}
+
 /** The notice for a failed save of the document `name` in `appLabel`.
  *  `formatLabel` names the recovery export's format ("Plain Text"). A
  *  recovery that keeps everything is a copy; one that does not is called an
@@ -35,7 +45,9 @@ export function saveFailureNotice(
           ? "Its folder was replaced."
           : code === "EROFS" || code === "EACCES" || code === "EPERM"
             ? "The file is read-only."
-            : "Something went wrong.";
+            : code === "EFBIG"
+              ? "The document is too large."
+              : "Something went wrong.";
   const kept = "Closing the window loses them.";
   if (!recovery || !formatLabel)
     return {
@@ -49,6 +61,6 @@ export function saveFailureNotice(
   return {
     title: appLabel,
     text: `Your latest changes to “${name}” are not saved. ${why} ${how} ${kept}`,
-    action: recovery.full ? "Save a Copy…" : `Export as ${formatLabel}…`,
+    action: recoveryAction(recovery, formatLabel),
   };
 }

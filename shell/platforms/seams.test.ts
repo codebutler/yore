@@ -189,6 +189,7 @@ function bindStandaloneRoot(
         rtc: "libyore-rtc.so",
         app: { id: "demo", name: "Demo" },
         programs() {},
+        popupRoom() {},
       }),
     ];
     return () => {

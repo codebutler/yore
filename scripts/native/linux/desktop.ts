@@ -35,7 +35,12 @@ import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas
 import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
-import { installScreens, primaryScreen, screens } from "../../../sdk/platform/screens.ts";
+import {
+  installScreens,
+  onScreensChange,
+  primaryScreen,
+  screens,
+} from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
 import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
@@ -216,6 +221,7 @@ import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop
 import {
   activeSemanticWindow,
   listSemanticWindows,
+  onWorkingAreaChange,
   reserveStrut,
   workingArea,
 } from "../../../sdk/system/windows/internal/index.ts";
@@ -431,6 +437,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     const ops = bunRealFileOperations(platform.inodePath, {
       attributes: platform.attributes,
       renameNew: platform.renameNew ?? null,
+      exchange: platform.exchange ?? null,
       within: platform.within ?? null,
       openHeld: platform.openHeld,
       ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
@@ -1056,9 +1063,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
             starting: (app) => watch.waiting(app),
-            dropped: (paths, at, own) => {
-              surface.drop(paths, at, own);
-            },
+            drop: (at) => surface.drop(at),
           });
           clients = made;
           onSeen = (seen) => {
@@ -1359,8 +1364,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               group: (pid, title, place, covered) => {
                 made.group(pid, title, place, covered);
               },
-              raise: (pid) => {
-                made.raise(pid);
+              raise: (pid, since) => {
+                made.raise(pid, since);
               },
               run: () => {
                 surface.environment.retirement.own(openRunDialog());
@@ -1369,6 +1374,20 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             lock,
             screen: watched,
             visits: { claim: (secret) => visits?.claim(secret) ?? false },
+            popupRoom,
+            onPopupRoom(changed) {
+              let told = popupRoom();
+              const look = () => {
+                const now = popupRoom();
+                if (now.width === told.width && now.height === told.height) return;
+                told = now;
+                changed();
+              };
+              const stops = [onWorkingAreaChange(look), onScreensChange(look)];
+              return () => {
+                for (const stop of stops) stop();
+              };
+            },
             owned() {
               beginVisits().catch((error: unknown) => {
                 console.warn("[linux-desktop] nobody can visit:", String(error));
@@ -1526,6 +1545,15 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       }
     if (failures.length) console.error("[linux-desktop] teardown failed", failures);
   }
+}
+
+/** What the taskbar leaves on every monitor: each is a program's one display. */
+function popupRoom() {
+  const rooms = screens().map((screen) => workingArea(screen));
+  return {
+    width: Math.min(...rooms.map((room) => room.width)),
+    height: Math.min(...rooms.map((room) => room.height)),
+  };
 }
 
 /** What the taskbar and panels take of the screen they are on, by edge. */

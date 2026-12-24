@@ -236,6 +236,26 @@ test("a password is kept, found, read, changed and removed", async () => {
   expect(it.listening()).toBe(0);
 });
 
+test("all that changes a keyring is guarded, and nothing else", async () => {
+  const it = keeper();
+  let guarded = 0;
+  const secrets = openSecretService(it.bus, undefined, (work) => {
+    guarded++;
+    return work();
+  });
+  const item = await secrets.create(LOGIN, MAIL);
+  if (item === null) throw new Error("not made");
+  await secrets.write(item, MAIL.secret);
+  await secrets.rename(item, "Post");
+  await secrets.setAttributes(item, {});
+  await secrets.remove(item);
+  expect(guarded).toBe(5);
+  await secrets.collections();
+  await secrets.search({});
+  await secrets.lock([LOGIN]);
+  expect(guarded).toBe(5);
+});
+
 test("what is locked is the user's to unlock, or not", async () => {
   const it = keeper();
   const secrets = openSecretService(it.bus);

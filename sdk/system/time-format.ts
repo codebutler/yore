@@ -10,6 +10,7 @@ import { formatLocale } from "../platform/format-locale.ts";
 import { onLocalStorageKeyChange } from "../platform/storage.ts";
 import { systemPreference } from "../platform/system-preferences.ts";
 import { storage } from "./prefs/app-state.ts";
+import { clockText } from "./time-format/internal/clock-text.ts";
 
 /** The hours of a clock: "auto" is what the user's language has. */
 export type HourChoice = "auto" | "12" | "24";
@@ -55,20 +56,7 @@ export function setHourChoice(choice: HourChoice): void {
   if (handlers.size) tell();
 }
 
-/** The space before AM is a narrow one, which the pixel faces do not have. */
-const NARROW = /\u202f/g;
-
-const formats = new Map<string, Intl.DateTimeFormat>();
-function format(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const choice = hourChoice();
-  const cycle = choice === "auto" ? {} : ({ hourCycle: choice === "12" ? "h12" : "h23" } as const);
-  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const key = JSON.stringify([formatLocale(), zone, choice, options]);
-  let made = formats.get(key);
-  if (!made)
-    formats.set(key, (made = new Intl.DateTimeFormat(formatLocale(), { ...options, ...cycle })));
-  return made;
-}
+const text = clockText({ hours: hourChoice, locale: formatLocale });
 
 /**
  * Whether times are written with twelve hours, and AM or PM.
@@ -81,7 +69,7 @@ function format(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
  * ```
  */
 export function usesTwelveHours(): boolean {
-  return format({ hour: "numeric" }).resolvedOptions().hour12 === true;
+  return text.usesTwelveHours();
 }
 
 /** What a written time holds besides its hour and minute. */
@@ -101,27 +89,12 @@ export interface TimeTextOptions {
  * ```
  */
 export function timeText(ms: number, options: TimeTextOptions = {}): string {
-  return format({
-    hour: "numeric",
-    minute: "2-digit",
-    ...(options.seconds ? { second: "2-digit" } : {}),
-  })
-    .format(ms)
-    .replace(NARROW, " ");
+  return text.timeText(ms, options);
 }
 
 /** The day and the time of a moment (milliseconds since 1970), as the user's language writes them. */
 export function dateTimeText(ms: number): string {
-  return format({
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  })
-    .format(ms)
-    .replace(NARROW, " ");
+  return text.dateTimeText(ms);
 }
 
 /** What `onHoursChange` listens with. */

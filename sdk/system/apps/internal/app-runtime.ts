@@ -28,6 +28,7 @@ import type {
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { onWindowLeaving, windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
+import { forgetStart } from "./start-window.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 
 // Injected schedulers may use browser numeric ids or native timer handles.
@@ -1079,7 +1080,7 @@ export function createAppRuntime({
 
   // Graceful, cancellable quit. Drives each of the app's window clusters
   // through the real close flow (closeWindow) so per-window prompts —
-  // document "Delete this draft?", the dirty-cluster discard-changes
+  // document "Save this draft?", the dirty-cluster discard-changes
   // dialog — fire and the user can cancel. The first cancelled close
   // aborts the whole quit (nothing is torn down). Once every window has
   // closed, teardownApp flushes onQuit() and sweeps the leftover footprint
@@ -1093,6 +1094,8 @@ export function createAppRuntime({
     const completion: { settle?: () => void } = {};
     try {
       if (!rec || rec.quitting) return;
+      // Now, not once it has quit: a start that waits for that is a new one.
+      forgetStart(id);
       rec.quitting = new Promise<undefined>((resolve) => {
         completion.settle = () => {
           resolve(undefined);
@@ -1159,6 +1162,7 @@ export function createAppRuntime({
     const keeps = rec.keepsRunning();
     quitDbg(keeps ? "maybeQuit keeps" : "maybeQuit discards", id, rec);
     if (keeps) return;
+    forgetStart(id);
     discardRecord(id, rec);
   }
 
@@ -1308,6 +1312,7 @@ export function createAppRuntime({
     assertLive();
     const rec = processes.get(id) ?? constructingRecords.get(id);
     if (!rec) return;
+    forgetStart(id);
     // A worker app is ended first: nothing waits on a hung program (§ 7.3).
     const worker = rec.worker;
     rec.worker = null;
@@ -1825,6 +1830,13 @@ export function createAppRuntime({
     /** Optional per-package check for multi-package apps: when false, removing
      *  `pkgId` does not require quitting the running owner app. */
     usesPackage?: (pkgId: string) => boolean;
+    /** What runs out of `pkgId` now, by the names the user knows: what a
+     *  question about removing the package tells them they would lose. */
+    runs?: (pkgId: string) => readonly string[];
+    /** Shuts down what runs out of `pkgId`, as the app's own command does and
+     *  with what that asks; false when the user cancelled. Without it the whole
+     *  app quits. */
+    stop?: (pkgId: string) => Promise<boolean>;
     quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
   }
   const services = new Map<string, ServiceSpec>();
@@ -1845,6 +1857,20 @@ export function createAppRuntime({
       console.warn("[registry] service usesPackage threw:", id, e);
       return true;
     }
+  }
+
+  function serviceRuns(id: string, pkgId: string): readonly string[] {
+    try {
+      return services.get(id)?.runs?.(pkgId) ?? [];
+    } catch (e) {
+      console.warn("[registry] service runs threw:", id, e);
+      return [];
+    }
+  }
+
+  /** Null when the service leaves it to quitting the app. */
+  function stopServiceRuns(id: string, pkgId: string): Promise<boolean> | null {
+    return services.get(id)?.stop?.(pkgId) ?? null;
   }
 
   function listActiveServices() {
@@ -2339,6 +2365,8 @@ export function createAppRuntime({
     listRunningProcesses,
     registerService,
     serviceUsesPackage,
+    serviceRuns,
+    stopServiceRuns,
     listActiveServices,
     notifyServicesChanged,
     loadAppModule,

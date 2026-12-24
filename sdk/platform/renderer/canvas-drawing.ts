@@ -234,7 +234,20 @@ export function executeCanvasDrawing(
       return { type: "none" };
     }
     case "encode-png": {
-      const image = surface.makeImageSnapshot();
+      const { width = surface.width(), height = surface.height() } = action;
+      if (
+        !Number.isSafeInteger(width) ||
+        !Number.isSafeInteger(height) ||
+        width < 1 ||
+        height < 1 ||
+        width > surface.width() ||
+        height > surface.height()
+      )
+        throw new Error("Canvas PNG region is out of bounds");
+      const image =
+        width === surface.width() && height === surface.height()
+          ? surface.makeImageSnapshot()
+          : surface.makeImageSnapshot([0, 0, width, height]);
       try {
         const bytes = image.encodeToBytes(kit.ImageFormat.PNG);
         if (!bytes) throw new Error("Canvas could not encode PNG");

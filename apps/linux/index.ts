@@ -58,7 +58,10 @@ export function create() {
       const toast = bootToast;
       bootToast = null;
       if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
-      if (progress.stage === "error" && progress.fallbackOffered) {
+      if (
+        progress.stage === "stopped" ||
+        (progress.stage === "error" && progress.fallbackOffered)
+      ) {
         toast?.dismiss();
         return;
       }
@@ -102,6 +105,14 @@ export function create() {
     ctl,
     engine: () => selectedMode,
     onBootProgress,
+    onStartTrouble: (message, signal) =>
+      confirmDialog(message, {
+        title: "Linux",
+        okLabel: "Try Again",
+        cancelLabel: "Keep Waiting",
+        defaultButton: "cancel",
+        signal,
+      }),
   });
 
   let unbindPageHide: (() => void) | null = onPageHide(() => {
@@ -119,7 +130,7 @@ export function create() {
     if (kernel.isBooted()) {
       const ok = await confirmDialog(
         `Switch to ${linuxModeLabel(mode)}? Linux shuts down, and unsaved work in it will be lost.`,
-        { title: "Switch Linux Mode", okLabel: "Switch", cancelLabel: "Cancel" },
+        { title: "Switch Linux Mode", okLabel: "Switch", defaultButton: "cancel" },
       );
       if (!ok) return;
       await kernel.shutdown();
@@ -354,7 +365,7 @@ export function create() {
   async function rollbackLinux() {
     const ok = await confirmDialog(
       "Go back to the previous Linux system? Linux shuts down, and unsaved work in it will be lost.",
-      { title: "Roll Back Linux", okLabel: "Roll Back", cancelLabel: "Cancel" },
+      { title: "Roll Back Linux", okLabel: "Roll Back", defaultButton: "cancel" },
     );
     if (!ok) return;
     try {

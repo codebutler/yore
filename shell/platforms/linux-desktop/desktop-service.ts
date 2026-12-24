@@ -7,6 +7,7 @@ import {
   DESKTOP_BUS,
   DESKTOP_PATH,
   senderPid,
+  type PopupRoom,
 } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { isYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import {
@@ -23,8 +24,9 @@ const LONGEST_COPY_S = 600;
 export interface DesktopFocus {
   /** The process of the window the user is in; 0 for the desktop itself. */
   focusedPid(): number;
-  /** Brings the program of process `pid` forward, and its next window. */
-  raise(pid: number): void;
+  /** Brings the program of process `pid` forward, with a window that it asks
+   *  for or opens, as was asked for at `since` (`performance.now`). */
+  raise(pid: number, since: number): void;
   /** Lets the program given it bring its window forward. */
   activationToken(): string;
   /** The window of process `pid` titled `title` is one of a group; `covered`
@@ -56,11 +58,11 @@ export function trackTokens(make: () => string, now: () => number = () => perfor
       if (token) given.set(token, now());
       return token;
     },
-    /** Whether `token` was given out and not used yet. */
-    take(token: string): boolean {
+    /** When `token` was given out; null when it was not, or was used. */
+    take(token: string): number | null {
       const at = given.get(token);
       given.delete(token);
-      return at !== undefined && now() - at <= TOKEN_MS;
+      return at !== undefined && now() - at <= TOKEN_MS ? at : null;
     },
   };
 }
@@ -87,6 +89,8 @@ export interface DesktopVisits {
 export interface DesktopParts {
   readonly notices: NoticeLog;
   readonly visits: DesktopVisits;
+  /** The largest a menu may be on any monitor (desktop-bus.ts). */
+  popupRoom(): PopupRoom;
   /** Starts the desktop again, once the user's programs have closed. */
   restart(): void;
   /** Keeps what shows now from whoever looks from another computer. `cancel`
@@ -129,6 +133,7 @@ export async function serveDesktop(
         EdgeCovered: "uss",
         NoticesChanged: "",
         PrivateCancelled: "s",
+        RoomChanged: "",
         ScreenHoldersChanged: "",
       },
       methods: {
@@ -283,8 +288,17 @@ export async function serveDesktop(
           in: "s",
           out: "",
           async call([token], { sender }) {
-            if (focus.tokens.take(text(token))) focus.raise(await senderPid(bus, sender));
+            const since = focus.tokens.take(text(token));
+            if (since !== null) focus.raise(await senderPid(bus, sender), since);
             return undefined;
+          },
+        },
+        PopupRoom: {
+          in: "",
+          out: "ii",
+          call: () => {
+            const { width, height } = parts.popupRoom();
+            return [Math.floor(width), Math.floor(height)];
           },
         },
         ScreenHolders: {

@@ -32,6 +32,8 @@ test("a question that is called off holds nothing on", () => {
   expect(now()).toBe("0x12");
   question.abort();
   expect(now()).toBe("0x00000033");
+  // The kernel never gives it back with the "0x" it was told with.
+  writeFileSync(filter, "00000033\n");
   // One that was let go of already takes nothing from another.
   const other = hold();
   release();

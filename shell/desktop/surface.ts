@@ -91,6 +91,8 @@ export function desktopIconSurface(
   let failedPicturePath: string | null = null;
   let pictureVersion = 0;
   let selected = new Set<string>();
+  /** The icon that was given another name last: the id it had, and has then. */
+  let renamed: { readonly from: string; readonly to: string } | null = null;
   let hasFocus = false;
   let disposed = false;
   const isDisposed = () => disposed;
@@ -351,7 +353,12 @@ export function desktopIconSurface(
     if (disposed) return;
     lastUncaughtDrop = null;
     endDrag();
-    selected = new Set([...selected].filter((id) => nextModels.some((model) => model.id === id)));
+    const ids = new Set(nextModels.map(({ id }) => id));
+    if (renamed && ids.has(renamed.to) && !ids.has(renamed.from)) {
+      if (selected.has(renamed.from)) selected.add(renamed.to);
+      renamed = null;
+    }
+    selected = new Set([...selected].filter((id) => ids.has(id)));
     models.clear();
     for (const view of views.values()) {
       root.remove(view.root);
@@ -461,6 +468,7 @@ export function desktopIconSurface(
       }
       if (model.folderDropPath || model.onDrop) {
         widgetKernel(tile).fileDropTarget({
+          into: model.folderDropPath ?? model.id,
           accepts: (paths) =>
             // Not itself, moved by less than its own width.
             paths.length > 0 && !paths.includes(model.id),
@@ -592,10 +600,15 @@ export function desktopIconSurface(
       id: string,
       onCommit: (value: string) => void | Promise<void>,
       folder: boolean,
+      idOf: (name: string) => string,
     ) => {
       const label = views.get(id)?.label;
+      const commit = (name: string) => {
+        renamed = { from: id, to: idOf(name) };
+        return onCommit(name);
+      };
       if (label && !disposed)
-        void commitIconGridLabelRename(label, onCommit, { width: label.rect().width, folder });
+        void commitIconGridLabelRename(label, commit, { width: label.rect().width, folder });
     },
     install() {
       if (disposed || installed) return () => {};

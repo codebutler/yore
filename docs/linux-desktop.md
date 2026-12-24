@@ -39,6 +39,14 @@ one becomes the app and the others hand it theirs. A quit that is cancelled open
 them after all. The app's runtime notes every end from its first moment, a quit
 as well as the last window's close (`getProc(id).ending()`).
 
+The first process says itself which of its windows comes forward: with the token
+of who started it, the desktop only lets it (`raise`, `clients.ts`). So a folder
+opened on the desktop brings the Filer window that shows it. A request the
+program had no right to is remembered, since it may come before that word. One
+that asks for no window and opens none comes with its last used one after half a
+second. The leave is for one window, and ends when the user types, or goes on in
+another window.
+
 **Compiled ahead of time.** The desktop, `yore-netd` and the apps are one program
 in machine code, `/usr/lib/yore/yore.aot` (`build-program.ts`), which the shared
 Bun runs once for each (`--aot-program-file`); `yore-launch` says which one it is
@@ -341,10 +349,54 @@ before the desktop (its unit is enabled), what the login gave cannot be seen any
 more: the dialog fits both cases, and the change is offered if the password that
 opened the keyring is not the login's. When a change fails, oo7 is started again
 (it would go on with a password in memory that is not in its file), both
-passwords are tried, and a dialog says which one opens the keyring now. After Not Now, a
+passwords are tried, and a dialog says which one opens the keyring now. It is not
+started again while its file is broken: its memory is all there is then. After Not Now, a
 program that needs a password asks for itself. With
 `-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
 changes with the login's; a password that root sets for a user never reaches it.
+
+*A save on a full disk empties oo7's file.* oo7 0.7.1 writes a new file and gives
+it the old one's name, and does not notice that the write failed: `dump`
+(`client/src/file/api/mod.rs`) calls tokio's `write_all`, which only hands the
+bytes on, and then `sync_all`, which waits for them and drops their error. The
+file has 0 bytes then, or ends early, every program hears that its password is
+saved, and only oo7's memory has them all. It does not start again with such a
+file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
+(`keyring-files.ts`, `keyring-keeper.ts`), whoever had them written:
+
+- After each change it copies a keyring that is whole to `<file>.yore-copy`,
+  encrypted as it is and for the user alone; the copy before that stays as
+  `<file>.yore-copy-2`. Whole means that every length in the file fits, to its
+  last byte, and that no encrypted part is missing, which leaves zeros. The rest
+  only the password would tell. Where there is no room for a copy it gives the file
+  that second name instead. A keyring without a password, which holds everything in
+  the clear, is not copied, and a deleted one's copies go too.
+- A broken file gets its copy back, also before oo7 is started at login, and
+  a notification says from when it is. The broken one stays beside it as
+  `<file>.broken`; before oo7 starts, one with something in it as
+  `<file>.broken-1` and so on, since it may be all there is. Where there is no
+  copy, oo7 cannot start with such a file: the notification's Start Over sets it
+  aside.
+- oo7 still has what was new. The desktop says that passwords are not saved, and
+  has oo7 write again once there is room (it sets one password's name to what it
+  is). If oo7 ends before that, what was new is lost, and the desktop says so.
+- Yore's own programs try the space first, by writing as much as the keyring needs
+  and removing it, and look at the file after each change. A new password for the
+  keyring is one only when it opens the file.
+
+A copy has the password that the keyring had when it was made. The next one has
+the new password; should an older one ever be put back, the question at login asks
+for the old password, and offers to change it. When Yore changed the password and
+the file opens with it, the copies that have the old one are removed (a
+`<file>.broken-1` is not): a `<file>.yore-copy-2` that is there right after that
+opens with the new one only. After `passwd` with oo7's module they go with the
+next two changes.
+
+*Not covered:* a program hears from oo7 that its password is saved, and only
+the desktop's notification says otherwise. The last password of a keyring that was
+removed on a full disk is there again after the next login. A keyring that is
+locked while something in it is not saved forgets that with the first wrong
+password, since oo7 reads its file again then.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the
@@ -522,7 +574,28 @@ which file system it is on. An icon that is far, as an AppImage's own is, is rea
 aside within two seconds (`named-icons.ts`), and one that did not come is not
 asked for again until its program starts anew. `yore-launch` gives every program
 64 file threads, for Bun has as many as there are processors, and that many files
-that hang would stop all others. A window whose picture memory is a file on such
+that hang would stop all others. What shows a folder (`listForView`: Filer, the
+desktop) waits for no item that does not answer (`late-answers.ts`): it is shown as
+it was last seen, or as its folder has it (`isLate`), asked no more while it owes
+its answer, and told of as a change once that comes. Everyone else lists with
+`list`, which waits for it, and fails when an item cannot be looked at: what is
+left out would be taken for deleted by a sync, a copy or a site that is published.
+A link that cannot be followed (to nothing, round to itself, to a place that is
+closed or behind a server that is gone) is an item like any other, with its
+`linkTarget`: the disk did answer (`RealLink.broken`).
+
+Who shows a folder says so when it watches it (`WatchOptions.itemsOnly`), and has
+the folder itself watched on the disk (`disk-watches.ts`), not what is below it.
+That lasts while the folder is shown: one that is removed is waited for, and
+followed again when it is there. The Trash is watched on every volume. When the
+system could not tell of every change, or a folder came back, a watcher is told
+"lost" and looks at what is there. A listing follows the first change at once and
+later ones with a rest between (`in-turns.ts`), and is shown in place, so what is
+picked and scrolled to stays; it waits while a name is edited or files are
+dragged. Folders of other computers are not watched on the disk: what they do not
+answer would hold the app up.
+
+A window whose picture memory is a file on such
 a mount can still hold the desktop up; ordinary programs use memory files.
 
 **The taskbar's settings** (`settings-tray.ts`). An icon is there only while it
@@ -778,6 +851,19 @@ from, as large as it needs, with its shadow drawn in it and nothing dimmed. Its
 keys are that window's. A press in that window, or another window coming to the
 front, dismisses it as a press on the backdrop does.
 
+A window's menus, popovers and tooltips end where the taskbar or another
+program's panel begins, whichever edge it is on. The desktop knows that place and
+the program does not. It gives each popup (`place-popup`) the free part of the
+monitor it is opened on, and the compositor moves the popup into it. A popup that
+is longer than that has to scroll, so a Yore app asks for the room there is
+(`PopupRoom`, `RoomChanged` on `computer.yore.Desktop`). All monitors are one
+output to a program, so the answer is what is free on the smallest. It limits how
+large a popup is, never where it opens. An app hears where its popup was put, and
+a submenu opens beside its row there. A full-screen
+window covers the taskbar, and its menus may too. The taskbar's own menus are the
+desktop's and lie over it: `floatingArea` (`sdk/gui/internal/floating-layer.ts`)
+has the same rule for everything the desktop, or Yore in a browser, draws itself.
+
 A menu's window takes the keyboard while it is open. One that belongs to the
 field being typed in (completions, suggestions, a hint: `keyboard: "opener"`)
 takes only the pointer, and the field keeps the keys.
@@ -807,7 +893,16 @@ for its icon: its owner's computer makes the picture, which `yore-netd` asks for
 as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
-when one is prepared.
+when one is prepared. One that comes over a window is asked for its files at
+once (`client-drag.cc`), and a drop waits up to 10 seconds for them without
+holding the app: SDL would give up after 14 ms, and never hears a drag from
+another window of the same app. They go to what they were let go on (event 43,
+`holdFileDrop`), whatever is under the pointer when they come. A folder's view is
+told by its folder (`FileDropTarget.into`), so it may have been drawn anew by then;
+when that is gone or shows another folder, nothing is moved and the app says so.
+Event 43 and the drop's end have the same number, and a drop that waits holds up
+no other. SDL tells of the end of every drag that it takes, of text too, and
+`client-drag.cc` keeps one entry for each, so that the two are never mixed up.
 
 **Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
 the app's own window. `libyore-web.so` (`webkit/web.c` in
@@ -1121,11 +1216,15 @@ Two switches give the same folders to others, over SMB, from Yore's own server
   That server is AfterTalk, the one Yore has elsewhere, in a thread of the Machines
   app with a port on `yore-machines` of its own, and only while such a Mac runs. A
   file's resource fork, type and creator are in `._<name>` beside it, as macOS
-  writes them. While a Mac's save writes over a file, the old one is beside it, in a
-  folder `.yore-write-macs-…`. If the power goes meanwhile, the server settles
-  it when it starts next: an empty file gets its old content back, and otherwise the
-  old file goes in the Trash, which the app's log says (on a disk that takes no Trash
-  it stays, in `.yore-write-old-…`).
+  writes them. What a Mac deletes goes in the Trash, for many of its programs save by
+  deleting the old file; where a disk has no Trash, the Mac is refused. What a Mac
+  writes to a file it keeps open is in the file soon after. What the file held before
+  is beside it meanwhile, in a folder `.yore-write-macs-…`, and goes once the Mac
+  closes the file. If the Mac empties the file and closes it, never closes it, or
+  the power goes, the old file goes in the Trash, or back in its place when the new
+  one was cut short and is empty; the app's log says so. (On a disk that takes no
+  Trash it stays, in `.yore-write-old-…`, and the user is told.) Quitting Machines
+  waits until all of it is stored.
 
 **Others may change it** at a folder lets all change what is in it; without it they
 only look. Links are neither shown nor followed. Files whose names begin with a dot
@@ -1313,6 +1412,14 @@ An input method has every key first. The desktop never says `repeated` to it
 user's own key is up, however late the method says so. Every time a program is
 told is on one clock (`CLOCK_MONOTONIC`): SDL reckons from them how long a key
 was held.
+
+It has the keyboard only while a text field is turned on, and lets go in its own
+time (17 to 370 ms were seen) after the field is off or the keyboard elsewhere.
+What it is handed until then it never reads: Ctrl's release after Ctrl+Shift+P
+was lost so, and the next letter was a command. So once its hold ends, whichever
+way, the program with the keyboard gets those keys in their order, is told that
+what is up is up, and hears the modifiers as they are (`server/unread.rs`). Of an
+input method that crashed, the letters it had taken before are lost.
 
 A held key stops at its release, when another window or a layer gets the
 keyboard, and when the screen locks.
@@ -1960,7 +2067,9 @@ Debug: the desktop's log is `~/.local/state/yore/desktop.log`.
 resize had a picture that did not fit its window, `YORE_SKIA_OUTPUT_DAMAGE_VERIFY=1` checks each
 partial frame, in the desktop or in the app it is given to, `YORE_SKIA_OUTPUT_DAMAGE=0` draws every frame whole.
 `YORE_TURN_DEBUG=1` says of each turn of the loop over 50 ms what it was spent
-on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where.
+on, `YORE_INPUT_DEBUG=1` which keys were 20 ms late, and where. `YORE_KEYS_DEBUG=1`
+says of every key where it went and with which modifiers. That is all that is
+typed, passwords too: only for a computer that is being tried.
 
 `scripts/native/linux/check-keys.py`, run as root on a machine with the desktop,
 types in programs on a keyboard of its own while the computer is busy
@@ -1997,6 +2106,9 @@ they saved with what was typed.
   placed by the desktop, not relative to one another. Where a program draws its own frame, as
   Wine's do unless told otherwise, it takes the pointer to be where it is on the
   desktop, and a click lands beside the pointer.
+- An input method does not compose in a field of a popup, such as the Command
+  Palette's: SDL turns it on only for the window with the keyboard. Letters and
+  accents arrive.
 - Cam cannot take the background away: nothing here tells a person from it. It
   has no choice between two cameras.
 - Machines: systems whose images only v86 reads: Arch Hurd, Arch Linux, BSD/OS,

@@ -46,8 +46,15 @@ export function replaceRichRange(
   splitBlocks = false,
 ): {
   readonly root: RichHtmlNode;
-  /** Structural commands can identify surviving copies without guessing paths. */
+  /** Structural commands can identify surviving copies without guessing paths. A
+   * replacement that is one piece of text may have none: ask `placeOf`. */
   readonly copyOf: (source: RichHtmlNode) => RichHtmlNode | undefined;
+  /** Where a place in a piece of replacement text is now. Text that goes in at a
+   * boundary inside a text node is part of that node. */
+  readonly placeOf: (
+    source: RichHtmlNode,
+    offset: number,
+  ) => { readonly node: RichHtmlNode; readonly offset: number } | undefined;
   readonly caret: number;
   /** Inserted nodes' offset span, distinct from an element-boundary caret. */
   readonly inserted: { readonly start: number; readonly end: number } | null;
@@ -176,7 +183,19 @@ export function replaceRichRange(
     }
   }
   let inserted: MutableNode[] = [];
-  if (replacement.length) {
+  let joined: { source: RichHtmlNode; node: MutableNode; from: number; length: number } | null =
+    null;
+  const only = replacement.length === 1 ? replacement[0] : undefined;
+  if (only?.nodeType === 3 && collapsed.node.nodeType === 3) {
+    // A node of its own for each typed letter, and one for the text after it,
+    // makes every letter slower than the last.
+    const { node, offset: from } = collapsed;
+    const text = node.data ?? "";
+    const added = only.data ?? "";
+    node.data = text.slice(0, from) + added + text.slice(from);
+    joined = { source: only, node, from, length: added.length };
+    collapsed = { node, offset: from + added.length };
+  } else if (replacement.length) {
     if (collapsed.node.nodeType === 3) {
       const textNode = collapsed.node;
       const parent = parents.get(textNode);
@@ -212,8 +231,17 @@ export function replaceRichRange(
   return {
     root: result,
     copyOf: (source) => copies.get(source),
+    placeOf: (source, offset) => {
+      if (joined?.source === source) return { node: joined.node, offset: joined.from + offset };
+      const node = copies.get(source);
+      return node && { node, offset };
+    },
     caret,
-    inserted: first && last ? { start: first.start, end: last.end } : null,
+    inserted: joined
+      ? { start: caret - joined.length, end: caret }
+      : first && last
+        ? { start: first.start, end: last.end }
+        : null,
   };
 }
 

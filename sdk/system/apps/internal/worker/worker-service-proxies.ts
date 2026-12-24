@@ -144,6 +144,7 @@ import {
 } from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
+import type { RemovalQuestion } from "../../../packages/internal/removal.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 import type { NostrAccount } from "../../../nostr.ts";
 import type { NetFsIdentity } from "../../../neighbors/identity.ts";
@@ -714,7 +715,7 @@ export function installWorkerServiceProxies(options: {
     setPackagesWorkerTransport({
       packages: () => call<PackageInfo[]>("packages", "list", []),
       install: (id) => call<boolean>("packages", "install", [id]),
-      remove: (id) => call<boolean>("packages", "remove", [id]),
+      remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>
         checkPackageCancel(await call("packages", "ensureDisc", [id])) as string,
       ensurePackage: async (id) =>
@@ -874,11 +875,13 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setAppleTalkWorkerTransport({
       confirmMacWritesStop: (action) => call<boolean>("appletalk", "confirmWritesStop", [action]),
+      storeMacWrites: () => callVoid("appletalk", "storeWrites", []),
     }),
   );
   cleanups.push(
     setSmbWorkerTransport({
       confirmSmbWritesStop: (action) => call<boolean>("smb", "confirmWritesStop", [action]),
+      storeSmbWrites: () => callVoid("smb", "storeWrites", []),
     }),
   );
 
@@ -1229,8 +1232,9 @@ export function installWorkerServiceProxies(options: {
   let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
-  const docBeforeCloseHandlers = new Map<number, (win: Window) => void | Promise<void>>();
-  const docBeforeCloseByFn = new WeakMap<(win: Window) => void | Promise<void>, number>();
+  type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
+  const docBeforeCloseHandlers = new Map<number, BeforeClose>();
+  const docBeforeCloseByFn = new WeakMap<BeforeClose, number>();
   const docExportBuildHandlers = new Map<
     number,
     (win: Window, format: string) => Promise<unknown>
@@ -2083,7 +2087,7 @@ export function installWorkerServiceProxies(options: {
         case "before-close": {
           const handler = docBeforeCloseHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
-          if (handler && win) await handler(win);
+          if (handler && win) await handler(win, { discards: callback.discards });
           return undefined;
         }
         case "export-build": {

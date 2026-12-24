@@ -33,6 +33,10 @@ export interface RealStat {
 /** A symbolic link: where it leads (absolute), and the link's own inode. */
 export interface RealLink extends Pick<RealStat, "device" | "inode" | "createdAt"> {
   readonly target: string;
+  /** Why it cannot be followed: nothing is there, or it leads round to itself
+   *  (`gone`), or what is there may not or cannot be looked at (`closed`). The
+   *  link is there all the same, and all else is said of the link itself. */
+  readonly broken?: "gone" | "closed";
 }
 
 /** A volume's space, in bytes. */
@@ -130,6 +134,15 @@ export interface RealUse {
   readonly makes?: boolean | undefined;
 }
 
+/** An item as the folder it is in has it. */
+export interface RealName {
+  readonly name: string;
+  /** `unknown` where the folder does not say. */
+  readonly kind: RealStat["kind"] | "link" | "unknown";
+  /** Where a link leads, whatever is there. */
+  readonly target?: string;
+}
+
 /** The host's real files. Every operation rejects with a Node-style error
  *  whose `code` is the errno name (`ENOENT`, `EEXIST`, `EACCES`, …). */
 export interface RealFileOperations {
@@ -144,7 +157,12 @@ export interface RealFileOperations {
   within?<T>(uses: readonly RealUse[], run: (at: string[]) => Promise<T>): Promise<T>;
   /** The item at `path`, or null when there is none. */
   stat(path: string): Promise<RealStat | null>;
-  /** A folder's items, in no particular order. */
+  /** The names in a folder, in no particular order, and what the folder itself
+   *  says each is: no item is asked, so one that does not answer (a server
+   *  that is gone) holds nothing up. */
+  names(path: string): Promise<RealName[]>;
+  /** A folder's items, in no particular order, its broken links with them.
+   *  Rejects when an item that is there cannot be looked at. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
   /** Up to `length` bytes from `offset`, without reading the rest: fewer only
@@ -169,8 +187,16 @@ export interface RealFileOperations {
    *  several hard links is rewritten in place and keeps its inode. Yore
    *  attributes are carried to the replacement before it is renamed into
    *  place; other extended attributes and the creation date are not.
-   *  `holds`: whether to hold the file it made. */
-  write(path: string, bytes: Uint8Array, holds?: (stat: RealStat) => boolean): Promise<RealWritten>;
+   *  `holds`: whether to hold the file it made. `isMeant` is asked of what has
+   *  the name (null: nothing) when the bytes are on the disk and take its place:
+   *  an item that is not the one meant stays, and nothing is written
+   *  (`EBUSY`). A link is never the one. */
+  write(
+    path: string,
+    bytes: Uint8Array,
+    holds?: (stat: RealStat) => boolean,
+    isMeant?: (item: RealStat | null) => boolean,
+  ): Promise<RealWritten>;
   /** Appends to the file, creating it when missing; resolves with what it is. */
   append(path: string, bytes: Uint8Array): Promise<RealStat>;
   /** Cuts the file to its first `length` bytes, in place; the same. */
@@ -217,6 +243,9 @@ export interface RealFileOperations {
       /** Not everything could be told: what is in `path` has to be looked at.
        *  A host that cannot say so never calls it. */
       readonly onLost?: () => void;
+      /** The folder itself went, or another has its place: nothing more is told
+       *  of what is there. */
+      readonly onGone?: () => void;
     },
   ): () => void;
 }
@@ -224,13 +253,19 @@ export interface RealFileOperations {
 /** How the temporary file an atomic `write` renames into place is named
  *  begins: a watcher ignores these. */
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
+/** … and goes on for one that exchanges names with what it replaces. */
+export const EXCHANGED = "exchanged-";
+
+/** Whether a file called `name` was exchanged for another, or was about to be. */
+export const isExchanged = (name: string): boolean =>
+  name.startsWith(REAL_WRITE_TEMP_PREFIX + EXCHANGED);
 
 /** What a file called `name` is to its user: one that is just being saved says
  *  so at the end of its temporary name. */
 export function nameToUser(name: string): string {
   if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
   const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
-  return /^\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+  return /^(?:exchanged-)?\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
 }
 
 let current: RealFileOperations | null = null;

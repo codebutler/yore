@@ -267,7 +267,7 @@ test("a document is read up to a size, only from a file, and is closed after wha
   expect((await document.read()).length).toBe(3_000_005);
   document.close();
   expect(givenDocument(openSync(path, "r"), 2_000_000).start()).rejects.toThrow("too large");
-  expect(givenDocument(openSync("/dev/null", "r")).start()).rejects.toThrow("no file");
+  expect(givenDocument(openSync("/dev/null", "r")).start()).rejects.toThrow("sent no document");
   // Taken back while it is read.
   const file = openSync(path, "r");
   const taken = givenDocument(file);

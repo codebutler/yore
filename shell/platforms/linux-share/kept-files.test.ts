@@ -23,7 +23,7 @@ const test = anywhere.skipIf(process.platform !== "linux");
 let papers = "";
 let bin = "";
 let said: string[] = [];
-let warn: ReturnType<typeof spyOn>;
+let warn: { mockRestore(): void };
 beforeEach(() => {
   papers = realpathSync(mkdtempSync(join(tmpdir(), "yore-kept-")));
   bin = realpathSync(mkdtempSync(join(tmpdir(), "yore-bin-")));

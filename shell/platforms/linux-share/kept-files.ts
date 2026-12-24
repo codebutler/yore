@@ -129,16 +129,16 @@ export async function putBackKept(
   const look = async () => {
     for await (const left of leftIn(shares, () => isOver)) if (!isOver) found.push(left);
   };
-  await Promise.race([
-    look().then(() => {
-      isOver = true;
-    }),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, lookMs);
+  const isWhole = await Promise.race([
+    look().then(() => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, lookMs);
     }),
   ]);
   clearTimeout(timer);
-  if (!isOver)
+  if (!isWhole)
     console.warn("[old-macs] not every shared folder was looked through for what a save left");
   isOver = true;
   for (const left of found) {

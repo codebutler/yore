@@ -324,6 +324,9 @@ async function walk(
     entries = await vfsList(path);
   } catch (e) {
     console.warn("[wire/library] list failed for", path, e);
+    // It does not say what is in it: that is not nothing.
+    for (const [id, row] of catalogById)
+      if (row.root === root && row.path.startsWith(`${path}/`)) into.set(id, row);
     return;
   }
 

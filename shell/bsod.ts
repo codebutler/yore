@@ -6,6 +6,7 @@
 import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 
 import { Box, Color, Surface, Text } from "../sdk/gui/toolkit.ts";
+import { followScreen } from "../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../sdk/platform/z-bands.ts";
 import { writeClipboardText } from "../sdk/platform/clipboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";
@@ -155,8 +156,6 @@ function showBlueScreen(
       .size(18)
       .lineHeight(1.3)
       .flexCol()
-      .padX(64)
-      .padY(48)
       .scrollY()
       .selectable()
       // Centred while it fits; a report taller than the screen starts at the
@@ -179,6 +178,16 @@ function showBlueScreen(
   surface.own(() => {
     clearInterval(blink);
   });
+  // Every screen is blue; the report is on the primary one.
+  surface.own(
+    followScreen((_, { top, right, bottom, left }) => {
+      surface
+        .padT(top + 48)
+        .padR(right + 64)
+        .padB(bottom + 48)
+        .padL(left + 64);
+    }),
+  );
   activeSurface = surface;
   surface.focus();
 }

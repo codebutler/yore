@@ -13,6 +13,7 @@ mod egl;
 pub(super) mod heard;
 mod input;
 mod layout;
+mod leaving;
 mod pointer;
 mod pointing;
 mod scancodes;
@@ -112,6 +113,8 @@ struct State {
     inherited: bool,
     /// The picture stays on the screens when they are let go.
     stays: bool,
+    /// The device is open for a while after that.
+    held: bool,
     input: Input,
     events: Vec<Event>,
     cursor: Option<Cursor>,
@@ -237,6 +240,7 @@ impl Display {
             asked: None,
             inherited: true,
             stays: false,
+            held: false,
             input: Input::new()?,
             events: Vec::new(),
             cursor: None,
@@ -271,7 +275,69 @@ impl Display {
             .map_err(text)?;
         Ok(std::mem::take(&mut self.state.events))
     }
+
+    /// Waits for what was sent to the screens to be on them, for `limit` at
+    /// most; what else comes meanwhile is heard later.
+    fn settle(&mut self, limit: Duration) -> Result<(), String> {
+        let end = Instant::now() + limit;
+        let is_sent = |state: &State| {
+            state.active
+                && state
+                    .gpu
+                    .screens
+                    .iter()
+                    .any(|screen| screen.flips.is_sent())
+        };
+        while is_sent(&self.state) {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            self.events
+                .dispatch(Some(left), &mut self.state)
+                .map_err(text)?;
+        }
+        Ok(())
+    }
+
+    /// Has the last picture stay until the next program shows one. The console
+    /// comes over it once, now, and the picture over that again: nothing that
+    /// happens to the console later brings it back (`leaving.rs`).
+    fn stay(&mut self) -> Result<(), String> {
+        self.state.stays = true;
+        let can_show =
+            |state: &State| state.active && !state.asleep && state.picture.strong_count() > 0;
+        if self.state.held || !can_show(&self.state) {
+            return Ok(());
+        }
+        leaving::hold(self.state.gpu.drm.device_fd())
+            .map_err(|error| format!("the display is not held: {error}"))?;
+        self.state.held = true;
+        self.settle(SETTLE)?;
+        if !can_show(&self.state)
+            || !leaving::turn_to_text().map_err(|error| format!("the console: {error}"))?
+        {
+            return Ok(());
+        }
+        // Not asking the screens what they are: that can take a while.
+        self.state.start_over(false);
+        // A second time when the hardware could not go on from the console.
+        for _ in 0..2 {
+            for screen in &mut self.state.gpu.screens {
+                screen.flips.owe(News::Picture);
+            }
+            self.state.show_pointer()?;
+            self.settle(SETTLE)?;
+            if !self.state.gpu.screens.iter().any(|screen| screen.is_new) {
+                break;
+            }
+        }
+        Ok(())
+    }
 }
+
+/// How long a frame may take to reach a screen that is about to be given away.
+const SETTLE: Duration = Duration::from_millis(300);
 
 /// How soon after the connectors were asked an event is only that echoing.
 const ECHO: Duration = Duration::from_millis(500);
@@ -342,16 +408,22 @@ impl State {
             eprintln!("[display] {error}");
         }
         self.active = true;
-        self.inherited = true;
         self.devices.resume();
         self.asleep = false;
+        self.start_over(true);
+        self.revision += 1;
+        self.events.push(event(11.0));
+    }
+
+    /// Something else is on the screens: they are lit anew from that, at their
+    /// next frame. `ask` as for `scan`.
+    fn start_over(&mut self, ask: bool) {
+        self.inherited = true;
         for screen in &mut self.gpu.screens {
             screen.reset();
         }
         self.found = None;
-        self.scan(true);
-        self.revision += 1;
-        self.events.push(event(11.0));
+        self.scan(ask);
     }
 
     /// The kernel says that something about the screens changed: which are
@@ -513,7 +585,7 @@ impl State {
                 .iter()
                 .map(|((info, ..), crtc)| (info.handle(), *crtc))
                 .collect();
-            if !goes_on(&now, &wanted) || is_covered(&device) {
+            if !goes_on(&now, &wanted) {
                 self.gpu.screens.append(&mut before);
                 self.start_dark();
                 before = std::mem::take(&mut self.gpu.screens);
@@ -558,6 +630,10 @@ impl State {
             self.found = None;
             self.scan(false);
             return;
+        }
+        // Which plane a screen draws with is known once it is lit.
+        if self.inherited && is_covered(&device, &self.gpu.screens) {
+            self.start_dark();
         }
         self.measure();
     }
@@ -773,7 +849,7 @@ impl State {
     fn present(&mut self, picture: &Rc<Output>, context: *mut c_void) -> Result<bool, String> {
         self.picture = Rc::downgrade(picture);
         self.context = context;
-        if !self.active || self.asleep {
+        if !self.active || self.asleep || self.stays {
             return Ok(false);
         }
         let mut taken = false;
@@ -969,8 +1045,9 @@ pub fn close() {
         && display.state.stays
         && display.state.active
     {
+        let held = display.state.held;
         let Gpu { screens, drm, .. } = &mut display.state.gpu;
-        screens.iter().for_each(Screen::stay);
+        screens.iter_mut().for_each(|screen| screen.stay(held));
         // One that is paused turns nothing off as it goes.
         drm.pause();
     }
@@ -1181,13 +1258,13 @@ pub unsafe extern "C" fn ys_display_let_in(json: *const u8, bytes: usize) -> c_i
     })
 }
 
-/// Leaves the picture on the screens when the display is given back: another
-/// program is about to take it.
+/// Shows the last picture until another program, which is about to take the
+/// display, shows one. Where this fails the console may come in between.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_display_stay() -> c_int {
     main_boundary(-1, || {
         required(|display| {
-            display.state.stays = true;
+            display.stay()?;
             Ok(1)
         })
     })

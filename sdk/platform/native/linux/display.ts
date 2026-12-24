@@ -120,7 +120,8 @@ export interface LinuxDisplay {
   /** Turns the screens off to save power, or on again. */
   sleep(asleep: boolean): void;
   /** What the screens show stays there when the display is given back, until
-   *  the next program shows something. */
+   *  the next program shows something, or for 15 seconds. No frame is shown
+   *  after this. */
   stay(): void;
   /** Shows the pointer where it is now, on screens that have no plane for it:
    *  it is part of their picture there. A frame that is presented has it. */

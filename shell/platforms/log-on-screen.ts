@@ -3,7 +3,7 @@
 // (linux-desktop/lock-view.ts). It is a screen of its own and no window: no
 // window manager has it, so nothing moves, closes or covers it.
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
-import { onScreensChange, screens } from "../../sdk/platform/screens.ts";
+import { followScreen } from "../../sdk/platform/screens.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { systemLayer } from "../../sdk/gui/internal/system-layer.ts";
 import { makeWindowFramePreview } from "../../sdk/gui/desktop.ts";
@@ -260,14 +260,10 @@ export function openLogOnScreen(
         widgetKernel(dialog).semantics({ activeDescendant: active.get()?.id });
       }),
     );
-  const follow = () => {
-    const [main] = screens();
-    if (!main) return;
+  const unfollow = followScreen((main) => {
     place.left(main.left).top(main.top);
     fit(main.width, main.height);
-  };
-  follow();
-  const unfollow = onScreensChange(follow);
+  });
   const screen = systemLayer(new Surface({ shadow: false }), options.z)
     .fixed()
     .left(0)

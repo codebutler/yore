@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { installScreens, onScreensChange, primaryScreen, screenOf, screens } from "./screens.ts";
+import {
+  followScreen,
+  installScreens,
+  onScreensChange,
+  primaryScreen,
+  screenOf,
+  screens,
+  type ScreenInset,
+} from "./screens.ts";
 import { shellViewport } from "./viewport.ts";
 
 const releases: (() => void)[] = [];
@@ -62,4 +70,46 @@ test("a change is heard until its listener stops", () => {
   stop();
   change();
   expect(heard).toBe(1);
+});
+
+test("what belongs to a screen stays on it, and the rest is on the primary one", () => {
+  withViewport(2464, 900);
+  let second = short;
+  const change = withScreens(() => [wide, second]);
+  const told: [string, typeof wide, ScreenInset][] = [];
+  const follow = (name: string, at?: () => typeof wide | null) =>
+    releases.push(
+      followScreen((screen, inset) => {
+        told.push([name, screen, inset]);
+      }, at),
+    );
+  follow("beside", () => ({ left: 1500, top: 50, width: 300, height: 200 }));
+  follow("nowhere", () => null);
+  const whole = { top: 0, right: 1024, bottom: 0, left: 0 };
+  expect(told.splice(0)).toEqual([
+    ["beside", short, { top: 0, right: 0, bottom: 132, left: 1440 }],
+    ["nowhere", wide, whole],
+  ]);
+  second = { left: 1440, top: 100, width: 1024, height: 768 };
+  change();
+  expect(told.splice(0)).toEqual([
+    ["beside", second, { top: 100, right: 0, bottom: 32, left: 1440 }],
+    ["nowhere", wide, whole],
+  ]);
+});
+
+test("a lone screen is not measured for, and leaves no room beside it", () => {
+  withViewport(800, 600);
+  const told: ScreenInset[] = [];
+  releases.push(
+    followScreen(
+      (_, inset) => {
+        told.push(inset);
+      },
+      () => {
+        throw new Error("asked where it is");
+      },
+    ),
+  );
+  expect(told).toEqual([{ top: 0, right: 0, bottom: 0, left: 0 }]);
 });

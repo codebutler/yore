@@ -5,11 +5,15 @@ import { describe, expect, test } from "bun:test";
 import type { FileEntry, WriteRecord } from "../../files.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
 import { ntPasswordHash } from "./ntlm.ts";
-import { STYPE, type SmbServerBackend } from "./smb2.ts";
+import { encodeSmb2Header, FSCTL, SMB2_FLAG, STYPE, type SmbServerBackend } from "./smb2.ts";
+import { Smb2Link } from "./smb2-link.ts";
+import { smb3Sealer } from "./smb3-keys.ts";
+import { encodeDirectTcpFrame } from "./netbios.ts";
+import { YoreError } from "../../../std/errors.ts";
 import { SmbConnectionMux } from "./server-dispatch.ts";
 import { connectSmbClient, type SmbByteStream, type SmbShareClient } from "./smb-client.ts";
 import { SmbStatusError } from "./shares.ts";
-import { NTSTATUS } from "./types.ts";
+import { NTSTATUS, SMB2_CMD } from "./types.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -217,16 +221,22 @@ describe("Unified SMB Client <-> Server loopback", () => {
   });
 
   /** A server with a door, as others on the network see what goes by. */
-  function watched(change: (frame: Uint8Array) => void = () => {}) {
+  function watched(
+    change: (frame: Uint8Array) => void = () => {},
+    changeAsked: (frame: Uint8Array) => void = () => {},
+    isStrict = true,
+  ) {
     const { backend } = makeTestBackend();
     const seen: Uint8Array[] = [];
+    const asked: Uint8Array[] = [];
     const connect = (password: string) =>
       connectSmbClient({
         host: "10.0.2.1",
         serverName: "YORE",
         credentials: { kind: "user", user: "ada", password },
         forceDialect: "smb2",
-        isStrict: true,
+        isStrict,
+        timeoutMs: 1000,
         connectTcp: () => {
           let stream: SmbByteStream | null = null;
           const mux = new SmbConnectionMux({
@@ -246,12 +256,24 @@ describe("Unified SMB Client <-> Server loopback", () => {
               });
             },
           });
-          stream = makeLoopbackPair(mux);
+          const pair = makeLoopbackPair(mux);
+          const send = pair.send.bind(pair);
+          pair.send = (bytes) => {
+            const frame = new Uint8Array(bytes);
+            changeAsked(frame);
+            asked.push(frame);
+            send(frame);
+          };
+          stream = pair;
           return Promise.resolve(stream);
         },
       });
-    return { connect, seen };
+    return { connect, seen, asked };
   }
+  /** A request to say again how the connection began. */
+  const isAgain = (frame: Uint8Array) =>
+    frame.length > 76 &&
+    new DataView(frame.buffer).getUint32(4 + 64 + 4, true) === FSCTL.VALIDATE_NEGOTIATE_INFO;
   const isSealed = (frame: Uint8Array) => frame[4] === 0xfd;
 
   test("a server that wants encryption gets it, and nobody between can read a file", async () => {
@@ -289,6 +311,62 @@ describe("Unified SMB Client <-> Server loopback", () => {
       if (frames++ === 0) frame[4 + 64 + 40] = (frame[4 + 64 + 40] ?? 0) ^ 1;
     });
     expect(connect("correct horse")).rejects.toMatchObject({ code: "EACCES" });
+  });
+
+  test("somebody between who takes the newest version out is found out", async () => {
+    let frames = 0;
+    // (The fifth version offered is 3.1.1; it becomes 3.0.2 once more.)
+    const { connect, asked } = watched(undefined, (frame) => {
+      if (frames++ > 0) return;
+      const view = new DataView(frame.buffer);
+      expect(view.getUint16(4 + 64 + 36 + 8, true)).toBe(0x0311);
+      view.setUint16(4 + 64 + 36 + 8, 0x0302, true);
+    });
+    const client = await connect("correct horse");
+    expect(client.connectShare("Shared")).rejects.toBeInstanceOf(YoreError);
+    expect(asked.some(isAgain)).toBe(true);
+    expect(client.isOver?.()).toBe(true);
+  });
+
+  test("a server that speaks no newer version is asked once, and believed", async () => {
+    const { connect, asked } = watched(undefined, undefined, false);
+    const client = await connect("correct horse");
+    expect(asked.some(isAgain)).toBe(false);
+    await client.listShares();
+    const share = await client.connectShare("Shared");
+    expect(dec.decode(await share.readAll("Note.txt"))).toBe("loopback hello");
+    expect(asked.filter(isAgain)).toHaveLength(1);
+    await client.close();
+  });
+
+  test("a sealed answer that the session is over ends the connection", async () => {
+    const keys = {
+      signing: new Uint8Array(16).fill(1),
+      fromClient: new Uint8Array(16).fill(2),
+      fromServer: new Uint8Array(16).fill(3),
+    };
+    const seal = smb3Sealer(keys.fromServer, 5n);
+    const stream: SmbByteStream = {
+      onData: null,
+      onClose: null,
+      close: () => {},
+      send: () => {
+        const over = encodeSmb2Header({
+          command: SMB2_CMD.ECHO,
+          status: NTSTATUS.NETWORK_SESSION_EXPIRED,
+          flags: SMB2_FLAG.SERVER_TO_REDIR,
+          messageId: 0n,
+          sessionId: 5n,
+        });
+        void seal(over).then((frame) => stream.onData?.(encodeDirectTcpFrame(frame)));
+      },
+    };
+    const link = new Smb2Link(stream, 1000);
+    link.secure({ dialect: 0x0311, sessionId: 5n, keys });
+    link.seal();
+    const echo = encodeSmb2Header({ command: SMB2_CMD.ECHO, messageId: 0n, sessionId: 5n });
+    expect(link.call(echo)).rejects.toMatchObject({ status: NTSTATUS.NETWORK_SESSION_EXPIRED });
+    expect(link.isOver).toBe(true);
   });
 
   test("Automatic fallback to SMB1 over NetBIOS Session :139 when :445 is refused (Win95/98/ME)", async () => {

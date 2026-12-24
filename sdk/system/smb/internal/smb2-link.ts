@@ -35,6 +35,9 @@ export interface SmbSecrets {
   readonly keys: Smb3Keys;
 }
 
+export const somebodyElse = (): YoreError =>
+  new YoreError("Somebody else answers in the server's name", "EACCES");
+
 /** Whether `answer` was signed by who has the key. */
 export async function isSignedWith(
   { dialect, keys }: SmbSecrets,
@@ -180,7 +183,7 @@ export class Smb2Link {
   }
 
   readonly #forged = (): void => {
-    this.close(new YoreError("Somebody else answers in the server's name", "EACCES"));
+    this.close(somebodyElse());
   };
 
   #receive(message: Uint8Array): void {
@@ -220,13 +223,16 @@ export class Smb2Link {
       return;
     }
     const secrets = this.#secrets;
-    if (!secrets || wasSealed) {
-      waiting.resolve(answer);
+    // (A server that knows the session no more has nothing to sign that with.)
+    if (
+      secrets &&
+      (status === NTSTATUS.USER_SESSION_DELETED || status === NTSTATUS.NETWORK_SESSION_EXPIRED)
+    ) {
+      this.close(new SmbStatusError(status, "the session is over"));
       return;
     }
-    // (A server that knows the session no more has nothing to sign that with.)
-    if (status === NTSTATUS.USER_SESSION_DELETED || status === NTSTATUS.NETWORK_SESSION_EXPIRED) {
-      this.close(new SmbStatusError(status, "the session is over"));
+    if (!secrets || wasSealed) {
+      waiting.resolve(answer);
       return;
     }
     if (waiting.isSealed) {

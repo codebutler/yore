@@ -883,6 +883,27 @@ export function parseSmb2NegotiateResponse(packet: Uint8Array): ParsedSmb2Negoti
   };
 }
 
+/** What VALIDATE_NEGOTIATE_INFO says again of a NEGOTIATE request, as it was sent
+ *  ([MS-SMB2] §2.2.31.4): Capabilities, Guid, SecurityMode, DialectCount and
+ *  Dialects. */
+export function negotiateInfoAsked(request: Uint8Array): Uint8Array {
+  const body = request.subarray(SMB2_HEADER_SIZE);
+  const count = new DataView(body.buffer, body.byteOffset).getUint16(2, true);
+  return concatBytes(
+    body.subarray(8, 28),
+    body.subarray(4, 6),
+    body.subarray(2, 4),
+    body.subarray(36, 36 + count * 2),
+  );
+}
+
+/** The same of the server's answer (§2.2.32.6): Capabilities, Guid,
+ *  SecurityMode and Dialect. */
+export function negotiateInfoAnswered(answer: Uint8Array): Uint8Array {
+  const body = answer.subarray(SMB2_HEADER_SIZE);
+  return concatBytes(body.subarray(24, 28), body.subarray(8, 24), body.subarray(2, 6));
+}
+
 /** Build an SMB2 SESSION_SETUP Request ([MS-SMB2] §2.2.5). */
 export function buildSmb2SessionSetupRequest(opts: {
   readonly messageId: bigint;

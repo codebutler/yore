@@ -883,8 +883,11 @@ on a thread of its own, `files.ts` answers them.
 
 SMB is version 2 and 3 with every answer's signature checked, and encrypted where
 the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,
-Samba and macOS have). One that wants another encryption, or offers no more than
-SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+Samba and macOS have). An older server is asked again, signed, how the connection
+began, so that nobody between can talk both down to a version without encryption.
+A guest has no password that a signature could be made with: whoever is between
+can read and change what a guest sees. A server that wants another encryption, or
+offers no more than SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
 an argument, and only for the user and server that were named: one on the way there

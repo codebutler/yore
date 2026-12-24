@@ -13,7 +13,9 @@
 //   op shape depends on `tool`:
 //     pencil/brush/eraser → { points: [{x,y}, ...] }
 //     line/rect/ellipse   → { start: {x,y}, end: {x,y} }
-//     fill                → { point: {x,y} }
+//     fill                → { point: {x,y}, points?: [{x,y}, ...] }
+//                           (`points`: where the same fill goes on, in parts
+//                            of the board that only meet outside it)
 //     clear               → no op fields
 //     image               → { dataURL, end: {x: width, y: height} }
 //                           (full-board baseline blit — the shared part of
@@ -101,9 +103,46 @@ export function pickBrushColor(target: CanvasDrawing, x: number, y: number): str
   return pickColorAt(target.readPixels(x, y, 1, 1), 0, 0);
 }
 
-export function floodBrushSurface(target: StrokeTarget, x: number, y: number, color: string): void {
+function floodBrushSurface(
+  target: StrokeTarget,
+  points: readonly { x: number; y: number }[],
+  color: string,
+): void {
   const pixels = readBrushPixels(target);
-  if (floodFill(pixels, x, y, color)) writeBrushPixels(target, pixels);
+  const filled = points.filter(({ x, y }) => floodFill(pixels, x, y, color));
+  if (filled.length) writeBrushPixels(target, pixels);
+}
+
+/** Fills across the whole picture. Gives the points from which the same is
+ *  filled on the shared part alone: a fill can leave that, and come into it from
+ *  outside. There are few, since each such part reaches the board's edge. */
+export function fillPicture(
+  target: CanvasDrawing,
+  x: number,
+  y: number,
+  color: string,
+  board: BoardSize,
+): { x: number; y: number }[] {
+  const pixels = readBrushPixels(target);
+  const width = Math.min(board.width, target.width);
+  const height = Math.min(board.height, target.height);
+  const part = target.readPixels(0, 0, width, height);
+  if (!floodFill(pixels, x, y, color)) return [];
+  writeBrushPixels(target, pixels);
+  const isSame = (px: number, py: number) => {
+    const at = (py * pixels.width + px) * 4;
+    const inPart = (py * width + px) * 4;
+    return [0, 1, 2, 3].every((each) => pixels.data[at + each] === part.data[inPart + each]);
+  };
+  const points: { x: number; y: number }[] = [];
+  const fill = (px: number, py: number) => {
+    if (!isSame(px, py) && floodFill(part, px, py, color)) points.push({ x: px, y: py });
+  };
+  if (x < width && y < height) fill(x, y);
+  // What came in did so over the right or the lower edge.
+  if (width < target.width) for (let py = 0; py < height; py++) fill(width - 1, py);
+  if (height < target.height) for (let px = 0; px < width; px++) fill(px, height - 1);
+  return points;
 }
 
 export function bytesFromImageSource(source: string): Uint8Array {
@@ -215,7 +254,7 @@ export function applyStroke(stroke: StrokeEnvelope, target: StrokeTarget): void 
     }
     case "fill": {
       if (!stroke.point) throw new TypeError("Fill strokes require a point");
-      floodBrushSurface(target, stroke.point.x, stroke.point.y, color);
+      floodBrushSurface(target, [stroke.point, ...(stroke.points ?? [])], color);
       return;
     }
     case "clear":

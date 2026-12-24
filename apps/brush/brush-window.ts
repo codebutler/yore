@@ -40,7 +40,7 @@ import {
   bytesFromImageSource,
   encodeBrushSurface,
   fillBrushSurface,
-  floodBrushSurface,
+  fillPicture,
   newStrokeId,
   pickBrushColor,
   readBrushPixels,
@@ -67,6 +67,10 @@ import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 // supplied by the app/runtime rather than redeclared here; Brush's per-window
 // application record lives in the handle-keyed window instance registry.
 export type BrushWin = Window;
+
+/** The version kept as a session begins, and how many keep that name. */
+const BEFORE_SHARING = "Before sharing";
+const BEFORE_SHARING_KEPT = 3;
 
 // Structural slice of the lazily-imported collab module (./share.ts) the
 // driver calls through — index.ts stashes the module on entry.shareMod.
@@ -691,10 +695,10 @@ export function createBrushDriver(
     }
     if (entry.tool === "fill") {
       pushUndo(toolStepLabel("fill"));
-      floodBrushSurface(currentBase(), x, y, color);
+      const [point, ...points] = fillPicture(currentBase(), x, y, color, board);
       entry.drawing = false;
       drawingPointer = null;
-      if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
+      if (point) broadcastDraft({ tool: "fill", color, size: 1, point, points });
       return;
     }
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
@@ -915,13 +919,26 @@ export function createBrushDriver(
     clearCursors(backingWidth, backingHeight).setHidden(false);
   }
 
-  /** Keeps the file as it is before others draw in the picture. */
+  /** Keeps the file as it is before others draw in the picture. The last of
+   *  these versions have a name, and stay for good; the earlier ones are
+   *  versions like any other. */
   async function keepVersion(): Promise<void> {
-    if (!entry.id || !entry.path || !vfs.isWritablePath(entry.path)) return;
+    const { id, path } = entry;
+    if (!id || !path || !vfs.isWritablePath(path)) return;
     try {
-      await vfs.checkpointById(entry.id, { label: "Before sharing" });
+      if (!(await vfs.checkpointById(id, { label: BEFORE_SHARING }))) return;
     } catch (error) {
       console.warn("[brush] no version was kept before sharing:", error);
+      return;
+    }
+    try {
+      const named = (await vfs.listVersionsById(id))
+        .filter(({ label }) => label === BEFORE_SHARING)
+        .sort((a, b) => b.vid - a.vid);
+      for (const { vid } of named.slice(BEFORE_SHARING_KEPT))
+        await vfs.labelVersionById(id, vid, "");
+    } catch (error) {
+      console.warn("[brush] earlier versions keep their names:", error);
     }
   }
 

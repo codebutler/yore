@@ -143,6 +143,9 @@ export function createYoreLink<TEntry extends object>({
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
   let session: YoreLinkSession | null = null;
+  // Guests whose network went, or who could not join: the session is over, the
+  // window is still there, and leaving it is still to be told.
+  const adrift = new WeakMap<TEntry, YoreLinkHooks>();
   let seeding: {
     entry: TEntry;
     cancelled: boolean;
@@ -297,19 +300,25 @@ export function createYoreLink<TEntry extends object>({
       pending.cancelled = true;
       await pending.done;
     }
-    if (sharedEntry !== entry) return;
+    if (sharedEntry !== entry) {
+      const hooks = adrift.get(entry);
+      adrift.delete(entry);
+      if (hooks) tellStop(hooks, why);
+      return;
+    }
     const ending = session;
     const isTold = ending?.isEnding ?? true;
     if (ending) ending.isEnding = true;
     await leaveSession();
     if (isTold) return;
-    const hooks = ending?.hooks;
-    if (typeof hooks?.onStop === "function") {
-      try {
-        hooks.onStop(why);
-      } catch (e) {
-        console.error(`[${scheme}/collab] onStop threw:`, e);
-      }
+    if (ending) tellStop(ending.hooks, why);
+  }
+
+  function tellStop(hooks: YoreLinkHooks, why: YoreLinkEnd): void {
+    try {
+      hooks.onStop?.(why);
+    } catch (e) {
+      console.error(`[${scheme}/collab] onStop threw:`, e);
     }
   }
 
@@ -350,6 +359,7 @@ export function createYoreLink<TEntry extends object>({
     hooks: YoreLinkHooks,
   ) {
     sharedEntry = entry;
+    adrift.delete(entry);
     binding.observe?.();
     const current: YoreLinkSession = {
       ydoc,
@@ -369,7 +379,7 @@ export function createYoreLink<TEntry extends object>({
         if (id !== awareness.clientID && state[FAULT] === true) isTold = true;
       if (isTold) hooks.onFaultElsewhere?.();
     });
-    const transport = await joinSession({
+    const joining = joinSession({
       roomId: conn.roomId,
       appId,
       password: conn.password,
@@ -393,6 +403,16 @@ export function createYoreLink<TEntry extends object>({
         },
       },
     });
+    let transport: Awaited<typeof joining>;
+    try {
+      transport = await joining;
+    } catch (error) {
+      if (!current.leaving) {
+        await leaveSession();
+        if (conn.role === "peer") adrift.set(entry, hooks);
+      }
+      throw error;
+    }
     // Sharing was stopped while the room was being joined: nobody else has it.
     if (current.leaving) {
       await transport.leave();
@@ -439,14 +459,16 @@ export function createYoreLink<TEntry extends object>({
     if (prev === "online" && next !== "online" && sharedEntry) {
       if (session?.role === "peer") {
         const { hooks, status } = session;
+        const entry = sharedEntry;
         leaveSession()
           .then(() => {
+            adrift.set(entry, hooks);
             if (status)
               hooks.onStatus?.({
                 ...status,
                 state: "disconnected",
                 memberCount: 1,
-                hostProblem: "",
+                hostProblem: "You are offline. This document is read only.",
                 // Oneself is the first.
                 participants: status.participants.slice(0, 1),
               });

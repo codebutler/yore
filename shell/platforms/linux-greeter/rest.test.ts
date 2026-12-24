@@ -3,7 +3,7 @@ import { createLoginRest } from "./rest.ts";
 
 /** An event of the window's: its kind, and the slots it needs. */
 const event = (kind: number, slots: Readonly<Record<number, number>> = {}) => {
-  const values = new Array<number>(16).fill(0);
+  const values = Array.from({ length: 16 }, () => 0);
   values[0] = kind;
   for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
   return values;
@@ -22,7 +22,7 @@ function rig() {
   return {
     rest,
     isLit: () => lit,
-    wait(minutes: number) {
+    wait: (minutes: number) => {
       at += minutes * 60_000;
       rest.look();
     },

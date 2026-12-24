@@ -80,7 +80,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
   ];
   const rustFeatures = ["input", "macos", "skia"];
   if (angleSource) {
-    rustInputs.push("src/webgl.rs", "src/skia/webgl_image.rs");
+    rustInputs.push("src/webgl.rs", "src/webgl/metal.rs", "src/skia/webgl_image.rs");
     rustFeatures.push("webgl");
   }
   for (const name of rustInputs) inputs.push(join(rustCrate, name));

@@ -78,15 +78,16 @@ export function unmarked(text: string): string {
     });
 }
 
-/** Plain text; null when it is none. */
-export function plainText(bytes: Uint8Array): string | null {
+/** Plain text; null when it is none. `isCut`: the file goes on after `bytes`. */
+export function plainText(bytes: Uint8Array, isCut = false): string | null {
   const [a, b] = bytes;
   if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff))
     return new TextDecoder(a === 0xff ? "utf-16le" : "utf-16be").decode(bytes);
   if (bytes.subarray(0, 8192).includes(0)) return null;
   try {
-    // (It may be cut off in the middle of a character.)
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: true });
+    // (Cut off, it may end in the middle of a character. A whole one that does
+    // is not UTF-8.)
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: isCut });
   } catch {
     return new TextDecoder("windows-1252").decode(bytes);
   }
@@ -157,7 +158,7 @@ async function textOf(
     return text.trim() ? text : null;
   }
   if (isSecret(name, bytes)) return null;
-  const text = plainText(bytes);
+  const text = plainText(bytes, bytes.length >= MOST_PLAIN);
   if (text === null) return null;
   return MARKED.has(kind) ? unmarked(text) : text;
 }

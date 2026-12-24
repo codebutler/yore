@@ -2341,11 +2341,20 @@ export class SkiaTree {
   #liveChange(): RootChange {
     const changes = [...this.#canvasChanges];
     this.#canvasChanges.clear();
+    const moving =
+      this.painter.animating ||
+      this.motionActive ||
+      this.shade !== null ||
+      !!this.effectGeometry ||
+      !!this.frameMotion;
     const inputs = {
       ...this.#presentationInputs(),
       paint: this.#otherPaint,
       left: this.left,
       top: this.top,
+      // The frame in which it comes to rest moves nothing any more, and shows
+      // another picture than the one before.
+      moving,
     };
     const previous = this.#liveInputs;
     this.#liveInputs = plainClone(inputs);
@@ -2355,11 +2364,7 @@ export class SkiaTree {
       this.#damaged.size > 0 ||
       this.windowMirrors.size > 0 ||
       this.videoIds.size > 0 ||
-      this.painter.animating ||
-      this.motionActive ||
-      this.shade ||
-      this.effectGeometry ||
-      this.frameMotion ||
+      moving ||
       this.#blursItself()
     )
       return "bounds";

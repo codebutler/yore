@@ -1,15 +1,16 @@
-/** Shared window policy bands. This leaf has no browser/runtime imports. */
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
+
+/** The window policy's bands of the one desktop z table. */
 export const WINDOW_Z = Object.freeze({
-  background: 0,
-  desktop: 10,
-  sticky: 50,
-  windowBase: 100,
-  alwaysOnTop: 700,
-  modal: 800,
-  taskbar: 1000,
-  vignette: 1800,
-  question: 100400,
-  dialog: 100500,
-  saver: 100600,
-  lock: 100700,
+  background: Z_LAYERS.background,
+  desktop: Z_LAYERS.desktop,
+  sticky: Z_LAYERS.sticky,
+  windowBase: Z_LAYERS.windowBase,
+  alwaysOnTop: Z_LAYERS.alwaysOnTop,
+  modal: Z_LAYERS.modal,
+  taskbar: Z_LAYERS.taskbar,
+  vignette: Z_LAYERS.vignette,
+  question: Z_LAYERS.question,
+  dialog: Z_LAYERS.dialog,
+  asked: Z_LAYERS.asked,
 });

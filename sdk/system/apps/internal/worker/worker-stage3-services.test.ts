@@ -7,6 +7,7 @@
 import { YoreError } from "../../../../std/errors.ts";
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
+import { closeAllMenus } from "../../../../gui/internal/menu-engine.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { UiEnvironment } from "../../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
@@ -86,6 +87,7 @@ interface TestDesktop {
   readonly overlays: WidgetNode[];
   readonly openedLinks: string[];
   readonly context: AppFactoryContext;
+  readonly environment: UiEnvironment;
   hasKeyboardGrab(): boolean;
   /** Whether a worker's open overlay has a claim on keys. */
   overlayHasKeys(): boolean;
@@ -307,6 +309,7 @@ function createTestDesktop(app: string): TestDesktop {
     overlays,
     openedLinks,
     context,
+    environment: env,
     typed,
     hasKeyboardGrab: () => activeRegistrations > 0,
     overlayHasKeys: () => overlayGrabs > 0,
@@ -1267,6 +1270,15 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
     expect(await chosen()).toBe(0);
     expect(menuGone()).toBe(true);
     expect(desktop.overlayHasKeys()).toBe(false);
+
+    // A dialog opens: it closes the desktop's menus, and this is one of them.
+    windowSystem(win).applyFrameState({ active: true });
+    await openMenu();
+    closeAllMenus(desktop.environment);
+    expect(menuGone()).toBe(true);
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual(["z", "w", "a", "b", "c"]);
+    expect(await chosen()).toBe(0);
   } finally {
     await end();
   }

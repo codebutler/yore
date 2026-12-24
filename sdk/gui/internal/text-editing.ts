@@ -1841,13 +1841,16 @@ export class TextEditingSession {
       }
     }
     const changed = before !== this.#document;
+    // The right button's press too: its menu opens where the tip is.
+    const pressed =
+      input.type === "pointer" && (input.phase === "down" || input.phase === "context");
     if (
       changed ||
       this.#preedit ||
       (input.type === "key" && handled) ||
       input.type === "select" ||
       input.type === "select-ranges" ||
-      (input.type === "pointer" && input.phase === "down") ||
+      pressed ||
       (input.type === "focus" && !input.focused)
     )
       this.#diagnosticHoverOffset = null;
@@ -1858,7 +1861,7 @@ export class TextEditingSession {
       (input.type === "key" && handled) ||
       input.type === "select" ||
       input.type === "select-ranges" ||
-      (input.type === "pointer" && input.phase === "down") ||
+      pressed ||
       (input.type === "focus" && !input.focused)
     )
       this.#hover = null;

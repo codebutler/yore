@@ -28,6 +28,7 @@ import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   Box,
@@ -57,7 +58,7 @@ import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { hideSingleWindow, minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
 import { floatDockPanel } from "../toolkit-app.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
+import { alertDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -2776,6 +2777,72 @@ test("a tool window outlives its owner's OS window instead of breaking the pump"
     expect(s.host.windows()).toEqual([float]);
   } finally {
     s.dispose();
+  }
+});
+
+test("no popup shows while a question about permission is asked, and it is back after", async () => {
+  const stopLifecycle = bindLifecycleHost({
+    onUnhandledRejection: () => () => {},
+    isPageHidden: () => false,
+    onPageHide: () => () => {},
+    onVisibilityChange: () => () => {},
+  });
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const open = (left: number) =>
+      openPopover(
+        {
+          anchor: { left, right: left + 40, top: 40, bottom: 50 },
+          content: new Text("Press Allow"),
+          band: "menu",
+        },
+        s.environment,
+      );
+    open(20);
+    await s.settle();
+    const [before] = popups(s, "menu");
+    if (!before) throw new Error("no popover window");
+    expect(before.onScreen).toBe(true);
+    const lifetime = new AbortController();
+    const inside = new Text("Allow Alpha to run?");
+    customDialog({
+      body: inside,
+      okLabel: "Allow",
+      agree: ["Allow"],
+      title: "Question",
+      parent: a,
+      signal: lifetime.signal,
+    });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    expect(before.onScreen).toBe(false);
+    open(80);
+    await s.settle();
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false]);
+    // One that the question opened itself shows.
+    const own = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Text("Relay"),
+        band: "menu",
+        trigger: inside,
+      },
+      s.environment,
+    );
+    await s.settle();
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false, true]);
+    own.close();
+    for (let i = 0; i < 4; i++) await s.settle(100);
+    // Nothing waits to be drawn: the app sleeps while the question is open.
+    expect(s.render.wantsDraw()).toBe(false);
+    lifetime.abort();
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([true, true]);
+  } finally {
+    s.dispose();
+    stopLifecycle();
   }
 });
 

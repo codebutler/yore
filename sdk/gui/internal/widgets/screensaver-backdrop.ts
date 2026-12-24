@@ -12,7 +12,7 @@ export class ScreensaverBackdrop extends Widget {
     super("box");
     this.fixed()
       .inset(0)
-      .z(Z_LAYERS.saver)
+      .layout({ zIndex: Z_LAYERS.saver })
       .paintBackground(Color.black)
       .motion(["opacity"], 200, "ease")
       .showing(false);

@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { Box, Button, Input, Surface, Window } from "../../../gui/toolkit.ts";
+import { Box, Button, Input, Menu, Surface, Window } from "../../../gui/toolkit.ts";
+import { addForeignMenu, menuIsOpen, openMenu } from "../../../gui/internal/menu-engine.ts";
 import { SHEET_DIM_FADE_MS, SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
@@ -621,6 +622,35 @@ test("a closing modal or sheet gives the keys and focus back as it starts to lea
     } finally {
       host.dispose();
     }
+  }
+});
+
+test("a dialog that opens closes the open menus, which have every key", async () => {
+  const host = fixture();
+  try {
+    const parent = await host.mount("Parent");
+    for (const manifest of [{ modal: true }, { sheet: parent }]) {
+      openMenu({ x: 10, y: 10, items: new Menu().add(new Menu("Cut")) }, host.environment);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(menuIsOpen(host.environment)).toBe(true);
+      // An app in a worker draws its menu itself.
+      let foreign = 0;
+      const release = addForeignMenu(host.environment, () => foreign++);
+      const dialog = await host.mounts.mountWindow(
+        { app: "dialog", title: "Ask", width: 180, height: 100, body: new Box(), ...manifest },
+        null,
+      );
+      expect(menuIsOpen(host.environment)).toBe(false);
+      expect(foreign).toBe(1);
+      release();
+      // The dialog's own menus open as ever.
+      openMenu({ x: 10, y: 10, items: new Menu().add(new Menu("Paste")) }, host.environment);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(menuIsOpen(host.environment)).toBe(true);
+      await closeWindowPresentation(dialog);
+    }
+  } finally {
+    host.dispose();
   }
 });
 

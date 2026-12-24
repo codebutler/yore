@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < question < dialog < saver < inSight
-//   < tooltip < menu < crash < lock
+//   < modal < taskbar < vignette < presentation < curtain < question < dialog
+//   < inSight < tooltip < menu < asked < saver < crash < lock
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -38,14 +38,11 @@ export const Z_LAYERS = Object.freeze({
   /** The boot curtain (dom/boot-progress.js before any module, then
    *  shell/boot-curtain.ts). */
   curtain: 100000,
-  /** A question about permission, a window's sheet or one that floats: over
-   *  every window, so that none covers what it says. */
+  /** A question about permission that waits for its turn, a window's sheet or
+   *  one that floats: over every window. */
   question: 100400,
   // Above the boot curtain; below menus opened from a modal dialog.
   dialog: 100500,
-  // The screensaver paints above an open dialog: a full-screen
-  // takeover always wins.
-  saver: 100600,
   /** What says that somebody sees or uses this desktop, while something is over
    *  the taskbar: above all of that, under its own hint and menu. */
   inSight: 100700,
@@ -54,6 +51,14 @@ export const Z_LAYERS = Object.freeze({
   // Above every dialog host and tooltip; shared by menus, standalone listboxes,
   // and the retained popover portal.
   menu: 110000,
+  /** The one question about permission that can be answered now: over all that
+   *  a program can show, popovers and menus included, so that nothing covers
+   *  what it says (`PROGRAM_Z_MAX`). What it opened itself lies just over it,
+   *  under the screensaver (sdk/gui/internal/opened-by.ts). */
+  asked: 112000,
+  // The screensaver paints above whatever is open: a full-screen takeover
+  // always wins.
+  saver: 118000,
   /** The crash screen (shell/bsod.ts): over everything, menus included. */
   crash: 120000,
   /** The lock screen: over all of it, a guest program's own menus and the
@@ -62,3 +67,8 @@ export const Z_LAYERS = Object.freeze({
 });
 
 export type ZLayer = keyof typeof Z_LAYERS;
+
+/** The highest a widget or a window may say it lies (`Widget.z`,
+ *  `Window.setGeometry`). What the system itself puts higher says so with
+ *  `systemLayer` (sdk/gui/internal/system-layer.ts). */
+export const PROGRAM_Z_MAX: number = Z_LAYERS.asked - 1;

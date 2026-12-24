@@ -49,8 +49,10 @@ import { dismissOverlay } from "../../../gui/internal/widgets/overlay.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
 import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
+import { isInAsked } from "../../../gui/internal/opened-by.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import {
   beginNativePump,
@@ -224,6 +226,9 @@ interface PopupRecord {
   os: NativeSkiaWindow | null;
   /** Where its window is, in `base`'s coordinates. */
   bounds: NativePopupBounds | null;
+  /** Its window is hidden while a question about permission that did not open it
+   *  is asked. */
+  under: boolean;
   disposed: boolean;
 }
 
@@ -661,7 +666,7 @@ export function createNativeWindowHost(
   /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
     for (const popup of popups.values())
-      if (popup.base === record && popup.os && popup.takesKeyboard) return true;
+      if (popup.base === record && popup.os && !popup.under && popup.takesKeyboard) return true;
     return false;
   }
 
@@ -690,6 +695,7 @@ export function createNativeWindowHost(
       base,
       os: null,
       bounds: null,
+      under: false,
       disposed: false,
     };
     popups.set(widget, popup);
@@ -770,9 +776,33 @@ export function createNativeWindowHost(
     };
   }
 
+  /** Whether a question about permission is asked now. The OS keeps a popup's
+   *  window over the app's others, so while one is, only its own popups show:
+   *  on a desktop of ours the others lie under it (`Z_LAYERS.asked`). */
+  function isAsking(): boolean {
+    for (const { win } of records.values())
+      if (
+        windowSystem(win).isQuestion() &&
+        (windowSystem(win).authoredGeometry().zIndex ?? 0) >= Z_LAYERS.asked
+      )
+        return true;
+    return false;
+  }
+
   /** Gives a popup root its window once it has a size, and keeps the
    *  window where the root is. */
-  function reconcilePopup(popup: PopupRecord) {
+  function reconcilePopup(popup: PopupRecord, under: boolean) {
+    if (under !== popup.under) {
+      popup.under = under;
+      if (popup.os && popup.bounds) {
+        if (under) popup.os.hide();
+        else {
+          // Drawn again: a hidden window may have lost its picture.
+          render.showPopup(popup.root, popup.os, popup.bounds);
+          popup.os.show();
+        }
+      }
+    }
     const bounds = render.popupBounds(popup.root);
     if (!bounds) return;
     const rect = {
@@ -798,7 +828,7 @@ export function createNativeWindowHost(
       popup.bounds = placed;
       popupsByOs.set(os, popup);
       render.showPopup(popup.root, os, placed);
-      os.show();
+      if (!popup.under) os.show();
       return;
     }
     const was = popup.bounds;
@@ -1376,9 +1406,10 @@ export function createNativeWindowHost(
       if (render.draw(record.win, leaveOut)) busy = true;
     }
     nativePhase("popups", () => {
+      const isAsked = popups.size > 0 && isAsking();
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
-        reconcilePopup(popup);
+        reconcilePopup(popup, isAsked && !isInAsked(popup.root));
         if (!popup.os) continue;
         // A popup shows on its window's screen: once per vsync of it, like
         // the window (frame-due.ts), by the window's tick and its own commit.

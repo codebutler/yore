@@ -37,6 +37,7 @@ import {
   type WidgetStep,
 } from "../../sdk/gui/internal/widget-path.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
+import { systemLayer } from "../../sdk/gui/internal/system-layer.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { desktopCapture } from "../../sdk/platform/desktop-capture.ts";
 import { grabDesktopInput } from "../../sdk/platform/desktop-input-grab.ts";
@@ -66,8 +67,9 @@ const dbg = (...values: unknown[]): void => {
   flagLog("yore.designNotes.debug", "design-notes", ...values);
 };
 
-/** Above every menu, below the crash screen and the lock. */
-const LAYER = Z_LAYERS.menu + 5000;
+/** Above every menu and every question, below the saver, the crash screen and
+ *  the lock. */
+const LAYER = Z_LAYERS.saver - 1000;
 const BOX_WIDTH = 280;
 const BOX_HEIGHT = 124;
 /** A press that moves this far is a drag. */
@@ -160,10 +162,9 @@ function secretsShown(environment: UiEnvironment): NoteRect[] {
 
 class DesignNoteMode {
   readonly #environment: UiEnvironment;
-  readonly #cover = new Surface()
+  readonly #cover = systemLayer(new Surface(), LAYER)
     .fixed()
     .inset(0)
-    .z(LAYER)
     .cursor("crosshair")
     .ariaLabel("Design note");
   readonly #outline = new Box().absolute().noPointer().border(accentColor(), 2).visible(false);

@@ -37,6 +37,7 @@ import { FONT_FAMILIES } from "../../../std/font/families.ts";
 type TypographyFamily = NonNullable<TypographyState["family"]>;
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
 import { recipeDefaults } from "../../../platform/renderer/widget-defaults.ts";
+import { PROGRAM_Z_MAX } from "../../../platform/z-bands.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -2105,7 +2106,8 @@ export class Widget extends WidgetNode {
 
   /** The widget's stacking order among its siblings (higher draws on top). */
   z(value: number | null): this {
-    return this.layout({ zIndex: value ?? undefined });
+    // Nothing a program shows covers a question about permission.
+    return this.layout({ zIndex: value == null ? undefined : Math.min(value, PROGRAM_Z_MAX) });
   }
 
   /** The widget's stacking order among its siblings, or null where none was set. */

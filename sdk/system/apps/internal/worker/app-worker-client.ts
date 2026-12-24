@@ -47,6 +47,7 @@ import type { KeyInput } from "../../../../platform/keyboard.ts";
 import type { UiEnvironment, UiMount } from "../../../../platform/ui-environment.ts";
 import type { WidgetId } from "../../../../platform/renderer/types.ts";
 import { shortcutPlatform, shortcutsInBrowserTab } from "../../../../gui/shortcuts.ts";
+import { addForeignMenu } from "../../../../gui/internal/menu-engine.ts";
 import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { mountedEnvironmentOf } from "../../../../gui/environment.ts";
 import {
@@ -422,6 +423,8 @@ export function spawnAppWorker(
   /** The window whose menu has every key: the menu goes when it stops being
    *  the active one. */
   let menuWindow: Window | null = null;
+  /** The menu is one of the desktop's: a dialog that opens closes it. */
+  let releaseMenu: (() => void) | null = null;
   /** Keys and outside presses handed to the worker's overlays and not
    *  answered yet: when each was sent, oldest first. */
   const unanswered = new Map<number, number>();
@@ -431,6 +434,8 @@ export function spawnAppWorker(
     keyboardGrabDispose = null;
     keyboardGrabKeys = new Set(DEFAULT_GRAB_KEYS);
     menuWindow = null;
+    releaseMenu?.();
+    releaseMenu = null;
     if (menuTimer) clearTimeout(menuTimer);
     menuTimer = null;
   };
@@ -1738,8 +1743,16 @@ export function spawnAppWorker(
         );
         if (keys === "all") {
           menuWindow = activeNow();
-          // The user went to another app's window before the menu came.
-          if (menuWindow && !shadowsByWindow.has(menuWindow)) closeMenus("not in front");
+          releaseMenu = addForeignMenu(env, () => {
+            closeMenus("a dialog");
+          });
+          // The user went to another app's window before the menu came, or a
+          // dialog of the desktop's opened on this one.
+          const front =
+            menuWindow && hasDesktopWindowSystem()
+              ? desktopWindowSystem().inputWindow(menuWindow)
+              : menuWindow;
+          if (front && !shadowsByWindow.has(front)) closeMenus("not in front");
         }
         return;
       }

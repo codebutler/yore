@@ -1075,7 +1075,9 @@ async function handshakeSmb2(
                     );
                   }
                   const count = parseSmb2WriteResponse(resp) ?? slice.length;
-                  if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
+                  // (One that says it took more would leave a gap that nobody sees.)
+                  if (count <= 0 || count > slice.length)
+                    throw new YoreError("The server stopped taking the file", "EIO");
                   pos += count;
                 }
               },
@@ -1835,6 +1837,8 @@ async function handshakeSmb1(
                   const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
                   if (count === 0)
                     throw new SmbStatusError(NTSTATUS.DISK_FULL, "The server has no room");
+                  if (count > slice.length)
+                    throw new YoreError("The server stopped taking the file", "EIO");
                   sent += count;
                 }
               },

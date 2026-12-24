@@ -330,6 +330,30 @@ export async function rewriteInPlace(
   }
 }
 
+/** Writes what `from` holds into the empty file at `path` (`was`), a piece at a
+ *  time. It is empty again when that fails. */
+export async function fillEmpty(path: string, was: Stats, from: FileHandle): Promise<void> {
+  const file = await openAsSeen(path, was, constants.O_RDWR);
+  try {
+    if ((await file.stat()).size) throw new YoreError(`EBUSY: ${path} is not empty`, "EBUSY");
+    try {
+      const piece = new Uint8Array(1024 * 1024);
+      for (let at = 0; ; ) {
+        const { bytesRead } = await from.read(piece, 0, piece.length, at);
+        if (!bytesRead) break;
+        await writeAll(file, piece.subarray(0, bytesRead), at);
+        at += bytesRead;
+      }
+      await handleOnDisk(file);
+    } catch (error) {
+      await file.truncate(0).catch(() => undefined);
+      throw error;
+    }
+  } finally {
+    await file.close();
+  }
+}
+
 /** What was copied, in the order it was: a folder before what is in it. */
 interface Copied {
   readonly path: string;

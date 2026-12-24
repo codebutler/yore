@@ -16,7 +16,8 @@ import type {
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { plainName } from "../../../sdk/std/plain-name.ts";
 import type { RemoteFolder } from "./servers.ts";
-import { stageFiles, writeAll, type KeepUnsent } from "./staged.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
+import { stageFiles, type KeepUnsent } from "./staged.ts";
 import {
   changeTime,
   PROPFIND,

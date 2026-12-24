@@ -3,8 +3,10 @@
 // folders the user shares, and shows theirs as files under
 // `$XDG_RUNTIME_DIR/yore/neighbors`. It has no window; Settings reads and
 // switches it over the session bus.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+import { mkdir, open, rename, unlink } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { basename, join, parse } from "node:path";
 import {
   connectDBus,
@@ -19,7 +21,10 @@ import { watchFolder } from "../../../sdk/platform/native/linux/folder-watch.ts"
 import { onAwake } from "../../../sdk/platform/native/linux/login-session.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
-import { createFuseServer } from "../../../sdk/platform/native/linux/fuse/server.ts";
+import {
+  createFuseServer,
+  type WrittenFile,
+} from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { linuxInodePath } from "../../../sdk/platform/native/linux/inode-path.ts";
 import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import {
@@ -27,13 +32,15 @@ import {
   readPresence,
   type Presence,
 } from "../../../sdk/platform/native/linux/user-presence.ts";
+import { isOnBus } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { goesOnAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
-import { serveYoreNet } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
+import { serveYoreNet, YORENET_BUS_NAME } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
+import { writeAll } from "../../../sdk/platform/native/write-all.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
@@ -67,7 +74,7 @@ import { followOtherProcesses, openSharedYoreStore } from "../macos-app/shared-s
 import { bindSeam } from "../seams.ts";
 import { startSyncService } from "./sync.ts";
 import { startRemoteDesktop } from "./remote-desktop.ts";
-import { publishSharing, shareNothing } from "./shared-folders.ts";
+import { publishSharing, withdrawShares } from "./shared-folders.ts";
 import { startAgain } from "./starting-again.ts";
 import { neighborFolders, neighborsVolume, type NeighborFiles } from "./volume.ts";
 
@@ -77,19 +84,43 @@ const RETRY_LONGEST_MS = 5 * 60_000;
 /** How long the end waits for files on their way to a neighbor. */
 const LAST_FILES_MS = 5000;
 
-/** Writes `bytes` into `folder` as `name`, or as the next free name like it;
- *  the path it got. */
-export function keepIn(folder: string, name: string, bytes: Uint8Array): string {
-  mkdirSync(folder, { recursive: true });
+/** Opens a new file in `folder` as `name`, or as the next free name like it. */
+async function openNew(folder: string, name: string) {
+  await mkdir(folder, { recursive: true });
   const { name: stem, ext } = parse(name);
   for (let nth = 1; ; nth++) {
     const path = join(folder, nth === 1 ? name : `${stem} ${String(nth)}${ext}`);
     try {
-      writeFileSync(path, bytes, { flag: "wx" });
-      return path;
+      return { path, out: await open(path, "wx") };
     } catch (error) {
       if ((error as { code?: string }).code !== "EEXIST" || nth > 999) throw error;
     }
+  }
+}
+
+/** Copies `file` into `folder` as `name`, or as the next free name like it; the
+ *  path it got. */
+export async function keepIn(folder: string, name: string, file: WrittenFile): Promise<string> {
+  // Hidden until it is whole: this may be the last this process does.
+  const part = await openNew(folder, `.yore-part-${randomUUID()}`);
+  try {
+    try {
+      for (let at = 0; at < file.length; ) {
+        const bytes = await file.read(at, 1024 * 1024);
+        if (!bytes.length) throw new Error("it ended early");
+        await writeAll(part.out, bytes, at);
+        at += bytes.length;
+      }
+    } finally {
+      await part.out.close();
+    }
+    const { path, out } = await openNew(folder, name);
+    await out.close();
+    await rename(part.path, path);
+    return path;
+  } catch (error) {
+    await unlink(part.path);
+    throw error;
   }
 }
 
@@ -111,6 +142,7 @@ const files: NeighborFiles = {
   readPart: async (pubkey, path, at, count) =>
     (await client.readPart(pubkey, path, at, count))?.bytes ?? null,
   write: client.write,
+  openPut: client.openPut,
 };
 
 /** Keeps the computer connected as the user has it set, or `always`: from the
@@ -201,6 +233,8 @@ export function dutyOf(now: {
 type DaemonEnd = "told" | "again" | "nothing";
 const END_STATUS: Readonly<Record<DaemonEnd, number>> = { told: 0, again: 75, nothing: 76 };
 
+const ANOTHER_RUNS = "Another yore-netd runs in this session";
+
 /** Runs until `ended` aborts, or the user comes or goes. */
 export async function runYoreNetDaemon(options: {
   readonly folders: XdgFolders;
@@ -217,8 +251,19 @@ export async function runYoreNetDaemon(options: {
   const own = linuxYoreFolders(folders);
   const releases: (() => void | Promise<void>)[] = [];
   const push = (release: () => void | Promise<void>) => releases.push(release);
-  if (folders.runtime) shareNothing(folders.runtime);
   try {
+    // One that is started by hand beside the session's ends here, before it
+    // clears anything away.
+    const connected = connectDBus(sessionBusAddress());
+    const another = async () => isOnBus(await connected, YORENET_BUS_NAME);
+    const alone = folders.runtime
+      ? await withdrawShares(folders.runtime, another)
+      : !(await another());
+    const bus = await connected;
+    push(() => {
+      bus.close();
+    });
+    if (!alone) throw new Error(ANOTHER_RUNS);
     const store = openSharedYoreStore(own.appData, bunSqliteFileHost, own.settings);
     push(() => {
       store.dispose();
@@ -233,10 +278,6 @@ export async function runYoreNetDaemon(options: {
     const system = connectDBus(systemBusAddress());
     const login = await system.catch(() => null);
     const uid = process.getuid?.() ?? -1;
-    const bus = await connectDBus(sessionBusAddress());
-    push(() => {
-      bus.close();
-    });
     const presence = login ? await readPresence(login, uid) : "unknown";
     const duty = dutyOf({
       away: options.away,
@@ -286,6 +327,39 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindNetworkHost", () => bindNetworkHost(linuxNetwork(peerConnection))));
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
+    // Of two that were started at once, one ends here.
+    let begun!: (connection: ReturnType<typeof stayConnected>) => void;
+    const connecting = new Promise<ReturnType<typeof stayConnected>>((done) => {
+      begun = done;
+    });
+    const served = await serveYoreNet(bus, {
+      read: () => {
+        const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
+        return {
+          state: networkState.get(),
+          error: getLastError()?.message ?? "",
+          relays: getRelayCount(),
+          peerCount,
+          roomCount,
+          txBytes,
+          rxBytes,
+        };
+      },
+      connect: async () => (await connecting).connect(),
+      disconnect: async () => (await connecting).disconnect(),
+    });
+    if (!served) throw new Error(ANOTHER_RUNS);
+    push(() => {
+      served.stop();
+    });
+    const changed = () => {
+      served.changed();
+    };
+    const quiet = [networkState.on(changed), peerStats.on(changed)];
+    push(() => {
+      for (const stop of quiet) stop();
+    });
+
     // Nothing here draws: neighbors keep their glyphs for this computer's files.
     push(useThumbnailMaker(() => "none"));
     // The site has its name from here, so also when no file is shared.
@@ -302,36 +376,9 @@ export async function runYoreNetDaemon(options: {
         : () => {};
     push(unpublish);
     const connection = stayConnected(away);
+    begun(connection);
     push(() => {
       connection.stop();
-    });
-
-    const served = await serveYoreNet(bus, {
-      read: () => {
-        const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
-        return {
-          state: networkState.get(),
-          error: getLastError()?.message ?? "",
-          relays: getRelayCount(),
-          peerCount,
-          roomCount,
-          txBytes,
-          rxBytes,
-        };
-      },
-      connect: () => connection.connect(),
-      disconnect: () => connection.disconnect(),
-    });
-    if (!served) throw new Error("Another yore-netd runs in this session");
-    push(() => {
-      served.stop();
-    });
-    const changed = () => {
-      served.changed();
-    };
-    const quiet = [networkState.on(changed), peerStats.on(changed)];
-    push(() => {
-      for (const stop of quiet) stop();
     });
     const runtime = process.env["XDG_RUNTIME_DIR"];
     const desktop = runtime && whole ? await startRemoteDesktop({ runtime, bus }) : null;
@@ -389,19 +436,23 @@ export async function runYoreNetDaemon(options: {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // A program was told its file is there, and may have deleted its own.
     const notices = busNotices(() => Promise.resolve(bus), { id: "filer", name: "Neighbors" });
-    const unsent = (path: string, bytes: Uint8Array, error: unknown) => {
+    const unsent = async (path: string, file: WrittenFile, error: unknown) => {
       console.warn("[yore-netd] a file was not taken:", path, error);
-      const kept = keepIn(folders.user.downloads, basename(path), bytes);
+      const kept = await keepIn(folders.user.downloads, basename(path), file);
       notices.show(`It is kept as ${kept}.`, {
         title: `“${basename(path)}” could not be put on the other computer`,
         timeout: 0,
       });
-      return Promise.resolve();
     };
     const mount = await mountFuse(
       folder,
       "yore-neighbors",
-      (host) => createFuseServer(neighborsVolume(files), { ...host, unsent }),
+      (host) =>
+        createFuseServer(neighborsVolume(files), {
+          ...host,
+          unsent,
+          scratch: join(folders.cache, "yore/to-neighbors"),
+        }),
       options.fuse,
     );
     push(() => mount.unmount(true));

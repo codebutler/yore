@@ -28,6 +28,7 @@ import {
   type RealMoveOptions,
 } from "../real-files.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { writeAll } from "./write-all.ts";
 
 /** Renames `from` to `to` in one step, only where `to` is no item yet. Answers
  *  the errno name of a failure (`EEXIST`), null once it is done. */
@@ -192,12 +193,6 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
   // (No other file has its inode while it is open.)
   if (process.platform === "darwin") return `/.vol/${String(info.dev)}/${String(info.ino)}`;
   return null;
-}
-
-async function writeAll(file: FileHandle, bytes: Uint8Array, at: number): Promise<void> {
-  let done = 0;
-  while (done < bytes.length)
-    done += (await file.write(bytes, done, bytes.length - done, at + done)).bytesWritten;
 }
 
 /** Copies an open file to the new file `at`: as the system does it, which may

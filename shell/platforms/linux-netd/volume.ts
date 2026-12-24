@@ -2,11 +2,21 @@
 // YoreNet, in it the folders they share, or a note that says why it cannot be
 // used. Reads ask the neighbor for the part
 // that is wanted, a little ahead of a program that reads on; a new file goes
-// to them whole, once it is written.
-import type { FuseEntry, FuseVolume } from "../../../sdk/platform/native/linux/fuse/server.ts";
+// to them once it is written, a long one in pieces.
+import type {
+  FuseEntry,
+  FuseVolume,
+  WrittenFile,
+} from "../../../sdk/platform/native/linux/fuse/server.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { bytesToBase64 } from "../../../sdk/std/internal/base64.ts";
-import { MAX_BYTES, MAX_PART_BYTES } from "../../../sdk/system/neighbors/internal/protocol.ts";
+import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
+import type { openPut } from "../../../sdk/system/neighbors/internal/client.ts";
+import {
+  MAX_BYTES,
+  MAX_FILE_BYTES,
+  MAX_PART_BYTES,
+} from "../../../sdk/system/neighbors/internal/protocol.ts";
 import {
   bodyToBytes,
   buildNeighborDirectoryMap,
@@ -17,6 +27,9 @@ import {
 export interface NeighborFiles extends NetFsProxyFacade {
   /** Null from a neighbor that can only give files whole. */
   readPart(pubkey: string, path: string, at: number, count: number): Promise<Uint8Array | null>;
+  /** Begins a new file that is sent in pieces; null when that neighbor takes
+   *  files only whole. */
+  readonly openPut: typeof openPut;
   /** Who is there and cannot be used, for a short reason and a longer one. */
   unusable(): { hostname: string; pubkey: string; label: string; reason: string }[];
 }
@@ -45,6 +58,40 @@ function named<T>(items: Iterable<readonly [string, T]>, other: (item: T) => str
 }
 
 const isFolder = (entry: NetFsProxyEntry) => entry.type === "folder";
+
+/** The longest file that is looked through for whether it is text: a neighbor
+ *  whose Home is a browser's keeps a text as one. */
+const MAX_WORDS_BYTES = 32 * 1024 * 1024;
+/** How much of a new file is in memory at once. */
+const PIECE_BYTES = 4 * MAX_PART_BYTES;
+const AS_BYTES = "data:application/octet-stream;base64,";
+
+async function* piecesOf(file: WrittenFile) {
+  for (let at = 0; at < file.length; ) {
+    const bytes = await file.read(at, Math.min(PIECE_BYTES, file.length - at));
+    if (!bytes.length) throw new YoreError("the file to send ended early", "EIO");
+    yield { at, bytes };
+    at += bytes.length;
+  }
+}
+
+/** Whether it is text. What begins as a data address is sent as bytes: as text
+ *  it would be taken for what the address holds. */
+async function isText(file: WrittenFile): Promise<boolean> {
+  if (file.length > MAX_WORDS_BYTES) return false;
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  try {
+    for await (const { at, bytes } of piecesOf(file)) {
+      const words = decoder.decode(bytes, { stream: true });
+      if (words.includes("\0") || (at === 0 && words.startsWith("data:"))) return false;
+    }
+    decoder.decode();
+    return true;
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
+  }
+}
 
 /** The neighbors that proved their key, each by its folder's name. */
 export const neighborFolders = (files: NetFsProxyFacade) =>
@@ -138,7 +185,7 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
   }
 
   return {
-    longest: MAX_BYTES,
+    longest: MAX_FILE_BYTES,
 
     async stat(path) {
       if (path === "/") return { folder: true, size: 0, modifiedAt: 0 };
@@ -227,24 +274,37 @@ export function neighborsVolume(files: NeighborFiles): FuseVolume {
       return bytes.subarray(at, at + count);
     },
 
-    async create(path, bytes) {
+    async create(path, file) {
       const { pubkey, share, remote } = await placeOf(path);
       // Neighbors take files in a folder they share, and not in one of its.
       if (remote === "/" || remote.slice(0, remote.lastIndexOf("/")) !== share)
         throw new YoreError(path, "EROFS");
-      let body: string | null = null;
-      try {
-        body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-        if (body.includes("\0")) body = null;
-      } catch {
-        // No text.
+      const text = await isText(file);
+      const type = text ? "page" : "file";
+      const inOne = text ? file.length : AS_BYTES.length + 4 * Math.ceil(file.length / 3);
+      if (inOne <= MAX_BYTES) {
+        const bytes = await file.read(0, file.length);
+        const body = text
+          ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+          : `${AS_BYTES}${bytesToBase64(bytes)}`;
+        await files.write(pubkey, remote, { type, body });
+        return;
       }
-      const record =
-        body === null
-          ? { type: "file", body: `data:application/octet-stream;base64,${bytesToBase64(bytes)}` }
-          : { type: "page", body };
-      if (record.body.length > MAX_BYTES) throw new YoreError(path, "EFBIG");
-      await files.write(pubkey, remote, record);
+      const put = await files.openPut(pubkey, remote, {
+        type,
+        mime: mimeForName(path),
+        ...(text ? { text } : {}),
+        size: file.length,
+      });
+      if (!put) throw new YoreError(`${path}: that computer takes 1 MB at most`, "EFBIG");
+      try {
+        for await (const { at, bytes } of piecesOf(file)) await put.piece(at, bytes);
+        if ((await put.end(file.length)) !== file.length)
+          throw new YoreError(`${path} did not arrive whole`, "EIO");
+      } catch (error) {
+        await put.drop().catch(() => {});
+        throw error;
+      }
     },
   };
 }

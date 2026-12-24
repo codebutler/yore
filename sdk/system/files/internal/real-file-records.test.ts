@@ -66,6 +66,13 @@ for (const [kind, open] of [
     expect(records.byId("real:1:9")?.path).toBe("/home/.Trash/doc.txt");
     records.remove(1, 11);
     expect(records.byId("real:1:9")).toBeNull();
+    // What copies left is told of by where it is by now.
+    for (const path of ["/home/Moved/part", "/home/Moved2/part", "/home/Moved/part"])
+      records.setUnfinished(path, true);
+    records.movePaths("/home/Moved", "/home/Again");
+    expect(records.unfinished().sort()).toEqual(["/home/Again/part", "/home/Moved2/part"]);
+    records.setUnfinished("/home/Again/part", false);
+    expect(records.unfinished()).toEqual(["/home/Moved2/part"]);
   });
 
 test("sqlite records are shared by every connection, as by every app's process", () => {

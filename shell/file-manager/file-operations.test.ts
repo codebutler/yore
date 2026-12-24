@@ -540,7 +540,7 @@ describe("the window of a copy", () => {
       expect(await stopped).toBeNull();
       // One that could not take back what it had made says so, and is no failure.
       const left = waiting(
-        new YoreError("An unfinished copy of “a” is still in “b”.", "ECANCELED"),
+        new YoreError("The unfinished copy of “a” in “b” is removed later.", "ECANCELED"),
       );
       await Bun.sleep(30);
       const said = spyOn(notices, "notify").mockImplementation(
@@ -549,7 +549,7 @@ describe("the window of a copy", () => {
       try {
         shown.cancel();
         expect(await left).toBeNull();
-        expect(said.mock.calls).toEqual([["An unfinished copy of “a” is still in “b”."]]);
+        expect(said.mock.calls).toEqual([["The unfinished copy of “a” in “b” is removed later."]]);
       } finally {
         said.mockRestore();
       }

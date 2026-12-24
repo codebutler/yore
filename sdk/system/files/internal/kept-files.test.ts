@@ -23,6 +23,7 @@ import { bindCallingContext } from "../../program/internal/calling.ts";
 import { moveDocumentFile } from "../../documents/internal/document-move.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { placeHolds, placeKind } from "./kept-files.ts";
+import { createMemoryRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 
 let root = "";
@@ -401,6 +402,7 @@ test("a move to a server that does not answer is let go of once it is stopped", 
   await writeFile(file, "mine");
   const asked = Promise.withResolvers<null>();
   const answer = Promise.withResolvers<string[]>();
+  const records = createMemoryRealFileRecords();
   let isAsleep = false;
   fs = createRealFileSystem({
     ops: {
@@ -427,6 +429,7 @@ test("a move to a server that does not answer is let go of once it is stopped", 
     },
     appDataRoot: appData,
     closed: { yore: [] },
+    records,
   });
   const stop = new AbortController();
   const moving = fs
@@ -440,14 +443,18 @@ test("a move to a server that does not answer is let go of once it is stopped", 
   stop.abort();
   // It has the folder's own name, which the work itself does not go by.
   expect(((await moving) as Error).message).toBe(
-    "An unfinished copy of “film” is still in “Share”.",
+    "The unfinished copy of “film” in “Share” is removed later.",
   );
   isAsleep = false;
   expect(await fs.readText(file)).toBe("mine");
-  expect(await readdir(share)).toHaveLength(1);
+  const [left = "", ...others] = await readdir(share);
+  expect(others).toEqual([]);
+  // (Should this program end before the server answers.)
+  expect(records.unfinished()).toEqual([join(share, left)]);
   // The work goes on in the folders it holds, and leaves nothing.
   answer.resolve([]);
-  while ((await readdir(share)).length) await Bun.sleep(5);
+  while (records.unfinished().length) await Bun.sleep(5);
+  expect(await readdir(share)).toEqual([]);
   expect(await readFile(file, "utf8")).toBe("mine");
 });
 

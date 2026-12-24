@@ -425,6 +425,16 @@ function bestEffort(records: RealFileRecords): RealFileRecords {
         undefined,
       );
     },
+    unfinished: () => guarded(failed, () => records.unfinished(), []),
+    setUnfinished: (path, isThere) => {
+      guarded(
+        failed,
+        () => {
+          records.setUnfinished(path, isThere);
+        },
+        undefined,
+      );
+    },
     close: () => {
       guarded(
         failed,
@@ -1868,6 +1878,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       if (inTrash && (error as { code?: unknown } | null)?.code === "ENOENT") return [];
       throw error;
     });
+    void removeUnfinished(path);
     const elsewhere = (inTrash && (await options.trash.elsewhere?.())) || [];
     const items: Item[] = [
       ...names.map(({ name, kind, target }) => ({ at: join(path, name), kind, target })),
@@ -2406,6 +2417,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         signal: opts.signal,
         onProgress: opts.onProgress,
         stoppingMs: opts.stoppingMs,
+        onLeft: leftIn(folder),
       },
       {
         was: { ...own(info), exact: itemId !== undefined },
@@ -2526,7 +2538,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         into,
         copied: (held) => copyFields(from, to, held),
       },
-      watch,
+      { ...watch, onLeft: leftIn(dirname(to)) },
     );
     track(idFor(copied, to), to, copied);
     const entry = await entryFor(to, copied);
@@ -2617,6 +2629,39 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           throw foundAnother(error)
             ? new YoreError(`${path} is in another folder's place`, MOVED)
             : error;
+      }
+    }
+  }
+
+  /** Remembers what a copy into `folder` left there, until it is gone. */
+  const leftIn = (folder: string) => (name: string, stays: boolean) => {
+    records.setUnfinished(join(folder, name), stays);
+  };
+
+  /** What copies left behind that is being removed now. */
+  const removing = new Set<string>();
+
+  /** Removes what copies had to leave in `folder`, which answers now: the folders
+   *  that Yore made for them, by the names it wrote down. */
+  async function removeUnfinished(folder: string): Promise<void> {
+    for (const path of records.unfinished()) {
+      if (dirname(path) !== folder || removing.has(path)) continue;
+      removing.add(path);
+      try {
+        const info = await ops.stat(path);
+        const isOurs =
+          info?.kind === "directory" &&
+          !info.link &&
+          basename(path).startsWith(REAL_WRITE_TEMP_PREFIX) &&
+          // (Yore puts one item in it.)
+          (await ops.names(path)).length <= 1;
+        if (isOurs) await removeTree(path, info);
+        records.setUnfinished(path, false);
+      } catch (error) {
+        // At the next look, then.
+        console.warn(`[real-files] ${path} could not be removed yet:`, error);
+      } finally {
+        removing.delete(path);
       }
     }
   }

@@ -212,6 +212,12 @@ const NOTHING_THERE = new Set<number>([
   0x00120001, // ERRDOS, ERRnofiles
 ]);
 
+/** How a read at the end of a file answers over SMB1. */
+const THE_END = new Set<number>([
+  NTSTATUS.END_OF_FILE,
+  0x00260001, // ERRDOS, ERRhandleEOF
+]);
+
 /** Whether every letter of a name fits a byte. */
 const fitsBytes = (name: string) => name.split("").every((char) => char.charCodeAt(0) < 256);
 
@@ -1642,7 +1648,7 @@ async function handshakeSmb1(
                 ),
               );
               const hdr = parseSmb1Header(resp);
-              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              if (hdr && THE_END.has(hdr.status)) break;
               // (As in SMB2: an error is no end.)
               if (hdr?.status !== NTSTATUS.SUCCESS)
                 throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB1 read failed");

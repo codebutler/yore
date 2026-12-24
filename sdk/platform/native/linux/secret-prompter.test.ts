@@ -148,8 +148,8 @@ test("a wrong password is asked for again, with what the program says of it", as
   expect(keyring.said.at(-1)).toBe("yes wrong");
   // Only what is new is said again.
   expect(keyring.ask("password", { warning: "It was not right" })).toBe("ok");
-  await it.answer("rîght ✓");
-  expect(keyring.said.at(-1)).toBe("yes rîght ✓");
+  await it.answer("rîght €");
+  expect(keyring.said.at(-1)).toBe("yes rîght €");
   expect(keyring.stop()).toBe("ok");
   expect(keyring.said.at(-1)).toBe("PromptDone");
   expect(it.questions).toHaveLength(2);

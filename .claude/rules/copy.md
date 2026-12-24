@@ -1,8 +1,8 @@
-# Copy style: the words Yore shows
+# Copy style for interface text
 
-For every text a user reads: dialogs, questions, buttons, labels, errors,
-notifications, tooltips, empty states, on every platform. Check new text
-against this in review, as code is checked.
+Applies to all interface text on every platform: dialogs, buttons, labels,
+errors, notifications, tooltips and empty states. Reviewers check new text
+against these rules.
 
 1. **Ask one short question.** Add a second line only if people would choose
    wrong without it.

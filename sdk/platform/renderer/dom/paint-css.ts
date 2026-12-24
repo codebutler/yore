@@ -21,6 +21,7 @@ export function length(value: Length): string {
     case "fraction":
       return `${String(value.value)}fr`;
     case "calculation":
+      if (value.operator === "min") return `min(${length(value.left)}, ${length(value.right)})`;
       return `calc(${length(value.left)} ${value.operator === "add" ? "+" : "-"} ${length(value.right)})`;
     case "environment":
       return `env(${value.name})`;

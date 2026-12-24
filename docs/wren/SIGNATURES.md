@@ -3922,7 +3922,7 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static slashCrumbs(_,_)` → `gui/toolkit.Toolkit.slashCrumbs` — `slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)`. A slash path's crumbs: the root, then each part down to the last.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
-- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
+- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract" or "min", right as Length) as Length`. Combine two semantic lengths: their sum, their difference, or the smaller of them ("min"). Both renderers resolve the expression against the same containing geometry.
 - `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length`. Read a host safe-area inset as a semantic length.
 - `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
 - `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
@@ -5265,7 +5265,7 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `unit` — `unit as String`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
 - `value` — `value as Num or Null`. The number of units.
 - `left` — `left as Length or Null`. A calculation's first length.
-- `operator` — `operator as "add" or "subtract" or Null`. A calculation's "add" or "subtract".
+- `operator` — `operator as "add" or "subtract" or "min" or Null`. A calculation's "add", "subtract", or "min" (the smaller of the two).
 - `right` — `right as Length or Null`. A calculation's second length.
 - `name` — `name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null`. The safe-area inset an environment length names.
 

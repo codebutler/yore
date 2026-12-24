@@ -51,12 +51,11 @@ export function buildApplicationWindow(
       .borderRight(transparentColor(), 0)
       .shadow(transparentColor(), 0, 0, 0);
   if (options.dialog === "alert") {
+    const beside = calculatedLength(viewportWidth(100), "subtract", px(24));
     frame
       .minW(280)
       .maxW(
-        compactMobileAlert
-          ? calculatedLength(viewportWidth(100), "subtract", px(24))
-          : (options.maxWidth ?? 440),
+        compactMobileAlert ? beside : calculatedLength(px(options.maxWidth ?? 440), "min", beside),
       )
       .maxH(calculatedLength(viewportHeight(100), "subtract", px(32)));
   } else if (options.dialog === "resizable") {

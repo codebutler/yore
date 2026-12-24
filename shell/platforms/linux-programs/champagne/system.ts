@@ -242,9 +242,12 @@ export function readSeed(text: string): readonly SeedEntry[] {
   const list: unknown = JSON.parse(text);
   if (!Array.isArray(list)) throw wrong;
   const folders = new Set(["/"]);
+  const paths = new Set(folders);
   return list.map((entry: unknown) => {
-    // Nothing is written through a link.
-    if (!isSeedEntry(entry) || !folders.has(dirname(entry[0]))) throw wrong;
+    // Nothing is written through a link: neither one on the way, nor one that was
+    // there under the same path.
+    if (!isSeedEntry(entry) || !folders.has(dirname(entry[0])) || paths.has(entry[0])) throw wrong;
+    paths.add(entry[0]);
     if (entry[3] === null) folders.add(entry[0]);
     return entry;
   });
@@ -261,7 +264,9 @@ export async function makeMac(folder: string, seed: string): Promise<void> {
   for (const [path, , , what] of all) {
     const at = made + path;
     if (what === null) await mkdir(at);
-    else if (typeof what === "string") await writeFile(at, Buffer.from(what, "base64"));
+    // `wx`: only where there is nothing, not even a link.
+    else if (typeof what === "string")
+      await writeFile(at, Buffer.from(what, "base64"), { flag: "wx" });
     else await symlink(what.link, at);
   }
   // Last, and what is in a folder before it: its own time changes with that.

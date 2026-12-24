@@ -107,6 +107,15 @@ test("nothing of a disk is written through a link or outside of it", () => {
   expect(() => readSeed(JSON.stringify([link, ["/out/file", 0o600, 0, ""]]))).toThrow();
   expect(() => readSeed(JSON.stringify([["/../file", 0o600, 0, ""]]))).toThrow();
   expect(() => readSeed(JSON.stringify([["/a/b", 0o600, 0, ""]]))).toThrow();
+  const file = ["/out", 0o600, 0, ""];
+  const folder = ["/out", 0o755, 0, null];
+  for (const twice of [
+    [link, file],
+    [link, folder, ["/out/file", 0o600, 0, ""]],
+    [folder, link, ["/out/file", 0o600, 0, ""]],
+    [file, file],
+  ])
+    expect(() => readSeed(JSON.stringify(twice))).toThrow();
   expect(readSeed(seed).length).toBe(3);
 });
 

@@ -352,8 +352,11 @@ export function create() {
       id,
       path: entryPath(entryStat),
       creator: entryStat.creator || null,
-      saves: documentSaves(mountedWin, (body, to) =>
-        writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+      saves: documentSaves(
+        mountedWin,
+        (body, to) =>
+          writeById(id, { type: "wren", creator: created.creator || "scribe", body }, to),
+        { file: id },
       ),
       vm: null,
       vmBusy: false,
@@ -451,9 +454,16 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => isWritablePath(entry.path),
       flush: () => flushSave(entry),
-      apply: async () => {
+      apply: async ({ ifUnedited, replacing } = {}) => {
+        const shown = entry.view.getEditorValue();
         const now = await readFileBody(entry);
         if (!entryIsLive(entry)) return;
+        if (ifUnedited) {
+          if (!now.file) throw new Error("The script can’t be read", { cause: now.failure });
+          // (What was typed is saved in a moment, and that asks whose text stays.)
+          if (entry.saveTimer || entry.view.getEditorValue() !== shown) return;
+        }
+        if (now.body !== shown && replacing?.() === false) return;
         if (entry.saveTimer) clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
         entry.view.mountEditor(now.body, !isWritablePath(entry.path));

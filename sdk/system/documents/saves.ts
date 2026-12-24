@@ -13,8 +13,7 @@ import type { Window } from "../../gui/toolkit.ts";
 
 export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 
-/** The saves of the document that a window shows (a function: an app that
- *  reads the file before it has the window). `write` hands its `options` to
+/** The saves of the document that `win` shows. `write` hands its `options` to
  *  the file system as they are. When another program has changed the file the
  *  user is asked whose version stays; the window's `setWindowRevert` shows the
  *  other one. `file` is the file's id: a window that holds nothing unsaved
@@ -22,7 +21,7 @@ export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-
  *  user is in the middle of something that is not in the document yet (a stroke,
  *  a cell being typed in). */
 export function documentSaves<T = string>(
-  shown: Window | (() => Window | null | undefined),
+  win: Window,
   write: (content: T, options: WriteOptions) => Promise<FileBase>,
   {
     file,
@@ -33,39 +32,29 @@ export function documentSaves<T = string>(
     isBusy?: () => boolean;
   } = {},
 ): DocumentSaves<T> {
-  const windowOf = typeof shown === "function" ? shown : () => shown;
   let isComposing = () => false;
   const isInTheMiddle = () => isComposing() || isBusy();
   const saves = saveQueue<T>(
     (content, base, answer) => {
-      const win = windowOf();
-      const options = { ...(win ? { window: win } : {}), ...(base ? { base } : {}) };
+      const options = { window: win, ...(base ? { base } : {}) };
       return write(content, answer ? answered(options, answer) : options);
     },
     {
       saved: () => {
-        const win = windowOf();
-        if (win) documentSaved(win);
+        documentSaved(win);
         also.saved?.();
       },
       failed: (error) => {
-        const win = windowOf();
-        if (win) documentSaveFailed(win, error);
+        documentSaveFailed(win, error);
         also.failed?.(error);
       },
       unreadable: (error) => {
-        const win = windowOf();
-        if (win)
-          documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
+        documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
       },
     },
-    () => {
-      const win = windowOf();
-      return win ? changedFile(win, isInTheMiddle) : null;
-    },
+    () => changedFile(win, isInTheMiddle),
   );
-  const win = windowOf();
-  if (file && win) {
+  if (file) {
     isComposing = composingIn(win);
     watchFile(win, file, saves.fileChanged, { statById, watch }, isInTheMiddle);
   }

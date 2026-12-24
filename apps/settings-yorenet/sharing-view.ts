@@ -193,27 +193,27 @@ function peerLists(
   return new Box()
     .flexCol()
     .minH(0)
-    .child(list("Trusted", trusted, "Nobody is trusted.", "user-plus", "Stop trusting"))
-    .child(list("Blocked", blocked, "Nobody is blocked.", "user-x", "Unblock"));
+    .child(list("Trusted", trusted, "Nobody", "user-plus", "Stop trusting"))
+    .child(list("Blocked", blocked, "Nobody", "user-x", "Unblock"));
 }
 
 function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailability): string {
-  if (!enabled) return "Sharing is off. Enable it to allow requests from YoreNet neighbors.";
+  if (!enabled) return "";
   switch (availability) {
     case "ready":
-      return "Each request asks for your approval, unless you trusted or blocked the requester below.";
+      return "";
     case "offline":
-      return "YoreNet is offline. Sharing resumes when it reconnects.";
+      return "YoreNet is offline.";
     case "hidden":
-      return "Sharing is paused while this desktop is hidden. A new request needs approval when you return.";
+      return "Paused while this desktop is hidden.";
     case "screensaver":
-      return "Sharing is paused while the screensaver is active.";
+      return "Paused during the screen saver.";
     case "viewing-remote":
-      return "Sharing is paused while you view another desktop.";
+      return "Paused while you view another desktop.";
     case "capture-unavailable":
-      return "This renderer cannot capture the desktop. DOM hosting requires html-in-canvas; Skia needs an active canvas.";
+      return "Yore can’t share this desktop here.";
     case "desktop-unavailable":
-      return "The desktop cannot be shown now: it is locked, or does not answer. Sharing resumes when it can.";
+      return "Paused. The desktop is locked or does not answer.";
   }
 }
 
@@ -519,14 +519,17 @@ export function buildSharingTabs(): SharingTabsHandle {
             .size(13)
             .lineHeight(1.45)
             .foreground(fg(0.55))
-            .bindText(computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get()))),
+            .bindText(computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get())))
+            .bindVisible(
+              computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get()) !== ""),
+            ),
         )
         .child(
           new Button("Copy 10-minute invite link").onClick(() => {
             void createRemoteDesktopInvite()
               .then(async (link) => {
                 await copyText(link);
-                notify("Remote Desktop invite copied. Viewing still needs your approval.");
+                notify("Invite link copied.");
               })
               .catch((error: unknown) => {
                 notify(errorText(error));
@@ -543,7 +546,7 @@ export function buildSharingTabs(): SharingTabsHandle {
                   ? `Stopped ${String(current.length)} Remote Desktop sessions.`
                   : "Remote Desktop session stopped.",
               );
-            } else notify("No Remote Desktop session is active.");
+            } else notify("Nobody is connected.");
           }),
         )
         .child(

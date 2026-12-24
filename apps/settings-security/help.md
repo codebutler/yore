@@ -26,7 +26,7 @@ On a computer's own disk no versions are kept of very large files, of keys, pass
 
 ## Words in Files
 
-On a computer of your own, Find in Filer can look inside files. This panel says how many files it has read and how much space the list of their words takes. Switch it off to delete the list. See Filer's help for what is read and what never is.
+On a computer of your own, Find in Filer can look inside files. This panel says how many files it has read and how much space the list of their words takes. The list stays on this computer. Hidden folders and the Library are left out. Switch it off to delete the list. See Filer's help for what is read and what never is.
 
 ## Scripts and apps from elsewhere
 

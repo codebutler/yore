@@ -34,7 +34,5 @@ test("an item says its size and its date, and a folder what is in it", () => {
 });
 
 test("the panel says where they went", () => {
-  expect(wentLine("/Home/Trash/Left over (2)")).toBe(
-    "They are in the Trash now, in the folder “Left over (2)”.",
-  );
+  expect(wentLine("/Home/Trash/Left over (2)")).toBe("They are in the Trash, in “Left over (2)”.");
 });

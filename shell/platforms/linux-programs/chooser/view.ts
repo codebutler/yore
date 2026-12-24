@@ -544,7 +544,8 @@ function chooserView(cx: ViewCx) {
         .foreground(fg(0.65))
         .maxW(320)
         .textAlign("center")
-        .bindText(computed(() => nothing.get()[1])),
+        .bindText(computed(() => nothing.get()[1]))
+        .bindVisible(computed(() => nothing.get()[1] !== "")),
     ]);
   // What does not run is switched on from here, also while printers of before
   // are in the list.

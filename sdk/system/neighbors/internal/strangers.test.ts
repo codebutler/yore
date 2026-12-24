@@ -8,9 +8,9 @@ let clock = 0;
 let asked = 0;
 let isBroken = false;
 const files = {
-  has(id: string) {
+  find(id: string, path: string) {
     asked++;
-    return Promise.resolve(there.has(id));
+    return Promise.resolve(there.has(id) ? path : null);
   },
   read: () => (isBroken ? Promise.reject(new Error("no list")) : Promise.resolve(list)),
   save(text: string) {
@@ -25,7 +25,7 @@ async function store(room: StrangerRoom, bytes: number): Promise<string> {
   const share = await room.take(bytes);
   const id = `f${String(next++)}`;
   there.add(id);
-  await share.kept(id, bytes);
+  await share.kept(id, `/Home/Shared/${id}`, bytes);
   share.free();
   return id;
 }
@@ -51,7 +51,7 @@ test("what is on its way counts, and what was given up does not", async () => {
   const half = await room.take(STRANGERS_BYTES / 2);
   // Less came than there was room for.
   there.add("a");
-  await half.kept("a", MB);
+  await half.kept("a", "/Home/Shared/a", MB);
   half.free();
   await store(room, STRANGERS_BYTES - MB);
   expect(await code(room.take(1))).toBe("ENOSPC");
@@ -99,4 +99,22 @@ test("nothing is taken while the list cannot be read", async () => {
   expect(await code(other.take(1))).toContain("no list");
   await other.reset();
   await store(other, 1);
+});
+
+test("a file is looked for where it was last", async () => {
+  let at = "/Home/Shared/Letter.txt";
+  const asks: string[] = [];
+  const found = {
+    ...files,
+    find(_id: string, path: string) {
+      asks.push(path);
+      return Promise.resolve(at);
+    },
+  };
+  const share = await new StrangerRoom(found, () => clock).take(100 * MB);
+  await share.kept("a", at, 100 * MB);
+  at = "/Home/Documents/Letter.txt";
+  for (let round = 0; round < 2; round++)
+    expect(await code(new StrangerRoom(found, () => clock).take(1))).toBe("ENOSPC");
+  expect(asks).toEqual(["/Home/Shared/Letter.txt", "/Home/Documents/Letter.txt"]);
 });

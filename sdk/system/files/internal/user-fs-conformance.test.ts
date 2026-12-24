@@ -149,6 +149,77 @@ export function defineUserFsConformance(
       }
     });
 
+    test("removing a folder removes all that is in it, with its versions", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/A");
+        await fs.mkdir("/A/inner");
+        await fs.mkdir("/B");
+        const file = await fs.write("/A/inner/file", { type: "file", body: "one" });
+        await fs.checkpointById(file.id);
+        await fs.writeById(file.id, { type: "file", body: "two" });
+        expect(await fs.listVersionsById(file.id)).toHaveLength(1);
+        // What was moved out before stays, and so does its history.
+        const moved = await fs.write("/A/inner/moved", { type: "file", body: "one" });
+        await fs.checkpointById(moved.id);
+        await fs.writeById(moved.id, { type: "file", body: "two" });
+        await fs.move("/A/inner/moved", "/B/moved");
+        const versions = (await fs.listVersionsById(moved.id)).length;
+        const beside = await fs.write("/B/file", { type: "file", body: "beside" });
+        await fs.remove("/A");
+        expect(await fs.stat("/A")).toBeNull();
+        expect(await fs.statById(file.id)).toBeNull();
+        expect(await fs.listVersionsById(file.id)).toEqual([]);
+        expect(await fs.listSessionsById(file.id)).toEqual([]);
+        expect((await fs.readById(moved.id)).body).toBe("two");
+        expect(await fs.listVersionsById(moved.id)).toHaveLength(versions);
+        expect((await fs.statById(beside.id))?.path).toBe("/B/file");
+        // A new folder of that name is empty.
+        await fs.mkdir("/A");
+        expect(await fs.list("/A")).toEqual([]);
+        // By its id, and with a path of folders in it.
+        await fs.mkdir("/B/deep");
+        const deep = await fs.write("/B/deep/file", { type: "file", body: "deep" });
+        await fs.removeById(requireFixture(await fs.stat("/B")).id);
+        expect(await fs.statById(deep.id)).toBeNull();
+        expect(await fs.statById(moved.id)).toBeNull();
+      } finally {
+        await fs.dispose();
+      }
+    });
+
+    test("a folder that is replaced goes with all that is in it, but never with what replaces it", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/A");
+        const inside = await fs.write("/A/file", { type: "file", body: "old" });
+        await fs.mkdir("/new");
+        const next = await fs.write("/new/file", { type: "file", body: "new" });
+        await fs.move("/new", "/A", { overwrite: true });
+        expect(await fs.statById(inside.id)).toBeNull();
+        expect((await fs.statById(next.id))?.path).toBe("/A/file");
+        // One that is in the folder it would replace stays where it is.
+        await fs.mkdir("/A/A");
+        const own = await fs.write("/A/A/own", { type: "file", body: "own" });
+        const codeOf = (call: Promise<unknown>) =>
+          call.then(
+            () => "done",
+            (error: unknown) => (error as { code?: unknown }).code,
+          );
+        expect(await codeOf(fs.move("/A/A", "/A", { overwrite: true }))).toBe("EINVAL");
+        const inner = requireFixture(await fs.stat("/A/A"));
+        expect(
+          await codeOf(fs.renameById(inner.id, { parentId: fs.rootId, overwrite: true })),
+        ).toBe("EINVAL");
+        expect((await fs.statById(own.id))?.path).toBe("/A/A/own");
+        expect((await fs.statById(next.id))?.path).toBe("/A/file");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("a move or a rename never replaces another item unless it is told to", async () => {
       const fs = createBackend();
       const codeOf = (call: Promise<unknown>) =>

@@ -57,6 +57,10 @@ export interface UserFsWriteTransaction extends UserFsReadTransaction {
  */
 export interface UserFsStorage {
   readonly name: string;
+  /** `deleteRecord` of a folder deletes what is in it as well, with its versions
+   *  and sessions, as removing a folder of a disk does. Otherwise a record is
+   *  deleted alone, and the inode engine deletes those below it. */
+  readonly deletesTrees?: boolean;
   /** Storage may materialize packed snapshots after closing its read transaction. */
   readVersion?(vid: number): Promise<VersionRow | null>;
   /** Host observations only; session recovery decisions live in the inode engine. */

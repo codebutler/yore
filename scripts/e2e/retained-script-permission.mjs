@@ -80,7 +80,7 @@ try {
   });
   assert.equal(promptState.tagName, "SPAN");
   assert.ok(promptState.fontWeight === "bold" || promptState.fontWeight === "700");
-  assert.equal(promptState.text, "Allow scripts to control Regression App?");
+  assert.equal(promptState.text, "Allow scripts to control “Regression App”?");
   assert.equal(promptState.sameLine, true);
   const note = dialog.getByText(
     "“Always” and “Never” are remembered — change them later in Security settings.",

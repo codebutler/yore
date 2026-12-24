@@ -80,6 +80,8 @@ export function paintControlPreview(
   image: Box,
   onError: (message: string) => void,
   types: ControlRegistry,
+  /** Whether this code may run; without a yes nothing is painted. */
+  mayRun: (code: readonly string[]) => Promise<boolean>,
 ): ControlPreviewHandle {
   const config = controlPreview(unit, {}, types);
   if (!config) return { stop() {}, update() {}, colorScheme() {} };
@@ -154,6 +156,11 @@ export function paintControlPreview(
   };
   void (async () => {
     try {
+      const code = [...project.modules.map((m) => m.code), unit.doc.code];
+      if (!(await mayRun(code))) {
+        terminate();
+        return;
+      }
       const { createVM } = await import("../index.ts");
       if (isDisposed()) return;
       const errors: string[] = [];
@@ -220,7 +227,7 @@ Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
       }
       // Modules may hold the same drawing helper the live UserControl uses.
       // No form, window, control event, or Load method is executed here.
-      const source = [...project.modules.map((m) => m.code), unit.doc.code].join("\n");
+      const source = code.join("\n");
       if ((await made.interpret(source)) !== 0 || postError) {
         fail(lastError ? errorMessage() : (errors[0] ?? "Wren could not compile"));
         return;

@@ -10,6 +10,8 @@ export interface PagePeerSnapshot {
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 export interface PageShareEntry {
+  /** A binding begins: the document is shared anew. */
+  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
   collabCheckpointDocument?: () => Promise<PagePeerSnapshot>;
@@ -30,6 +32,7 @@ export function createPageBinding(
   const treeChannel = ydoc.getMap<PagePeerSnapshot>("page-tree-v1");
   const capture = (): Promise<{ readonly html: string; readonly treeBody?: string }> =>
     entry.collabCheckpointDocument?.() ?? entry.collabCheckpoint().then((html) => ({ html }));
+  entry.collabStarted?.();
   let lastSnapshot = entry.collabRead();
   let pendingRemote = 0;
   let remoteTail: Promise<void> = Promise.resolve();

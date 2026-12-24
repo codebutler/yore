@@ -24,11 +24,36 @@
 import type { PropertyBinding } from "../../sdk/gui/toolkit.ts";
 import type { BoundPreview, BoundPreviewOptions } from "../../sdk/wren/runtime/design-preview.ts";
 import { dbg } from "../../sdk/wren/runtime/design-preview-debug.ts";
+import { parseLibrary } from "../../sdk/wren/runtime/libraries.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
 /** How long the project must sit still before it is previewed. */
 export const PREVIEW_DEBOUNCE_MS = 300;
+
+/** Why something that starts by itself did not, on its line in Output. */
+export const NOT_AGREED =
+  "This project, or a library it imports, may not have been written on this computer, or a script or a partner changed it. Start it or run its tests, and Wrench asks whether it may run.";
+
+/** What a preview may boot, or that nobody said it may run ("later": not known
+ *  yet, as the window opens). */
+export type PreviewAnswer =
+  | { readonly project: ProjectDoc; readonly libraries?: ReadonlyMap<string, string> }
+  | "no"
+  | "later";
+
+/** Whether all of `code` is in what may run. */
+export function hasCode(may: Exclude<PreviewAnswer, string>, code: readonly string[]): boolean {
+  const had = new Set([
+    ...may.project.modules.map((module) => module.code),
+    ...may.project.userControls.map((control) => control.doc.code),
+  ]);
+  for (const [path, text] of may.libraries ?? []) {
+    const library = parseLibrary(path, text);
+    if (!("error" in library)) for (const control of library.controls) had.add(control.doc.code);
+  }
+  return code.every((part) => had.has(part));
+}
 
 type PreviewValues = BoundPreview["values"];
 /** Per control id, the bound rows whose formula failed, with the error. */

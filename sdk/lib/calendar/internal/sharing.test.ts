@@ -17,6 +17,7 @@ test("a calendar that would lie in a shared folder says to stop sharing that fir
   const releases = [
     bindFileSystem({
       appDataFolder: (id: string) => `/Home/Library/${id}`,
+      folder: (name: string) => `/Home/${name}`,
       uniqueName: (_parent: string, base: string) => Promise.resolve(base),
     } as unknown as FileSystemHost),
     setSyncWorkerTransport({

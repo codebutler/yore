@@ -18,8 +18,9 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
+import { quotedName, shownName } from "../../../std/shown-name.ts";
 import { forDesktop } from "../../program/internal/calling.ts";
-import { programSpec, type Program } from "../../program/internal/program.ts";
+import { cameWithYore, programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -174,8 +175,11 @@ async function showQuestion(
 ): Promise<unknown> {
   const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
-  const body = new Box().child(new TextLabel(lead, run(subject).bold(), tail));
-  if (path) body.child(new TextLabel(path).wordBreak("break-word"));
+  // A name is whatever the file is called: it cannot end the quotation, nor the
+  // line.
+  const name = quotedName(subject) || "a program";
+  const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
+  if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
   if (about) body.child(new TextLabel(about));
   body.child(
     new TextLabel()
@@ -195,6 +199,8 @@ async function showQuestion(
       grants: true,
       defaultButton: "none",
       okLabel: "Allow",
+      // The program chose the moment, not the user (in-front.ts).
+      agree: ["Allow"],
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
   // Screen modal by design: a permission is a system-level grant, and the
@@ -208,6 +214,7 @@ async function showQuestion(
     grants: true,
     defaultButton: "none",
     okLabel: "Always",
+    agree: ["Always", "Once"],
     extraButtons: [
       { label: "Never", value: "never" },
       { label: "Once", value: "once" },
@@ -340,9 +347,8 @@ export async function checkProgramMay(
     readonly path?: string;
   } = {},
 ): Promise<void> {
-  if (!program) return;
+  if (!program || cameWithYore(program)) return;
   const spec = programSpec(program);
-  if (spec.trusted || spec.shipped) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,

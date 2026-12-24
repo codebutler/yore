@@ -33,12 +33,14 @@ import { bindPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { bindPdfEngine } from "../../sdk/platform/pdf.ts";
 import { createPdfiumEngine } from "../../sdk/platform/pdfium/engine.ts";
 import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
+import { bindCallingContext } from "../../sdk/system/program/internal/calling.ts";
 import { bindProgramDiscInstaller } from "../../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
 import { bindWorkerHost } from "../../sdk/platform/worker-host.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { createWorkContext } from "../../sdk/platform/native/work-context.ts";
 import { bindWasmHost } from "../../sdk/platform/wasm.ts";
 import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindStorageHost, type StorageHost } from "../../sdk/platform/storage-host.ts";
@@ -187,6 +189,7 @@ export async function runIosDesktop(host: IosDesktopHost): Promise<void> {
     push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
+    push(bindCallingContext(createWorkContext()));
     push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
 
     const audio = host.audio();

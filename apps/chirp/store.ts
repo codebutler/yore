@@ -8,6 +8,7 @@
 // No module-level mutable state: `createChirpStore()` builds a fresh instance
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
+import { createReadUrl } from "../../sdk/system/files/read-url.ts";
 import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
 import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -394,12 +395,14 @@ export function createChirpStore(): ChirpStore {
         return url;
       }
       if (rec.blob.size === 0) return null;
+      const made = await createReadUrl(rec.blob);
       url = avatarUrlCache.get(ref.hash);
-      if (!url) {
-        url = URL.createObjectURL(rec.blob);
-        avatarUrlCache.set(ref.hash, url);
+      if (url) {
+        made.release();
+        return url;
       }
-      return url;
+      avatarUrlCache.set(ref.hash, made.url);
+      return made.url;
     },
 
     revokeAvatarUrls() {

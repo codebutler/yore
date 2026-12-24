@@ -28,6 +28,8 @@
  */
 
 import type { Program } from "./program/internal/program.ts";
+import { checkMayGive } from "./files/internal/files-binding.ts";
+import { forDesktop } from "./program/internal/calling.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkMayGive } from "./files/internal/files-binding.ts";
 import { forDesktop } from "./program/internal/calling.ts";

@@ -1687,11 +1687,6 @@ they saved with what was typed.
 - Small pictures of files between neighbors: `yore-netd` shares the files and
   draws nothing, so it says it has none, and the neighbors' folders here are
   files like any other, which cannot ask for one.
-- Buzz keeps the Buddy List in its own folder, where `yore-netd` does not see it.
-  So of the neighbors only the user's own computers are known here: another one
-  may leave files of at most 1 MB, and all of them together 100 MB.
-- A program that writes into a neighbor's folder here can leave files of at most
-  1 MB there: they are not sent in pieces yet.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
   pointer. A sign of the visitor's keyboard that the key at its place does not
   type here is written where a program says it has a text field; elsewhere (X11

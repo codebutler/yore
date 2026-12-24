@@ -45,7 +45,7 @@ export function create(context: AppFactoryContext) {
     start(item, names) {
       const other = shelf.items.get().find(({ id }) => id !== item.id && isRunning(id));
       // They are two looks at one Palm.
-      if (other) throw new Error(`“${other.name}” is running. Close it first: they are one Palm.`);
+      if (other) throw new Error(`“${other.name}” is running. Close it first.`);
       return palmStart({ item, names, data, starters });
     },
   });
@@ -57,8 +57,8 @@ export function create(context: AppFactoryContext) {
     const running = shelf.items.get().find(({ id }) => isRunning(id));
     if (running) {
       const agreed = await confirmDialog(
-        `The Palm installs programs when it starts. “${running.name}” is closed and started again.`,
-        { title: `Install ${basename(path)}?`, okLabel: "Install", ...parent },
+        `Install “${basename(path)}”? The Palm restarts.`,
+        { title: "Install", okLabel: "Install", ...parent },
       );
       if (!agreed) return null;
     }
@@ -106,7 +106,6 @@ export function create(context: AppFactoryContext) {
         defaults: DEFAULTS,
         settings: ({ id }) => settingsOf(id),
         folder: ({ place }) => place,
-        removal: () => "",
       }),
     {
       onShow() {

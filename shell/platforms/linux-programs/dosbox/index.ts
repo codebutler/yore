@@ -45,7 +45,7 @@ export function create(context: AppFactoryContext) {
     async start(item, names) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
       else if (!(await isFolder(item.place)))
-        throw new Error(`Its folder ${item.place} is not there any more.`);
+        throw new Error(`Its folder is gone: ${item.place}`);
       const program = item.values[PROGRAM];
       const settings = "/run/user/yore/dosbox.conf";
       const text = configuration({
@@ -93,9 +93,9 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string): Promise<string> => {
     // A game writes to its disk, and new games are unpacked in there.
     if (isIn(await realpath(folder), await realpath(games()).catch(games)))
-      throw new Error("All your games are in there. Choose the folder of one.");
+      throw new Error("This folder holds all your games. Choose the folder of one game.");
     const [program] = await programsIn(folder);
-    if (!program) throw new Error(`There is no DOS program in ${folder}.`);
+    if (!program) throw new Error(`No DOS program was found in ${folder}.`);
     return add(basename(folder), { folder, program });
   };
 
@@ -110,8 +110,8 @@ export function create(context: AppFactoryContext) {
     if (known) return known.id;
     const found = await diskOf(file, games(), (folder) =>
       confirmPermission(
-        `It can read and change what is in the folder it is in, ${folder}, and nothing else.`,
-        { title: `Run ${name}?`, okLabel: "Run", ...(win ? { parent: win } : {}) },
+        `Run “${name}”? It can change the files in “${basename(folder)}”.`,
+        { title: "Run", okLabel: "Run", ...(win ? { parent: win } : {}) },
       ),
     );
     return found && add(name.replace(/\.[^.]*$/, ""), found);
@@ -180,8 +180,6 @@ export function create(context: AppFactoryContext) {
                   label: "Start",
                   kind: "enum",
                   options: options.map((value) => ({ value, label: value })),
-                  description:
-                    "The program of the game’s that is started. One of them often sets up its sound.",
                 },
                 ...(PROGRAM_SETTINGS.specs ?? []),
               ],
@@ -190,7 +188,6 @@ export function create(context: AppFactoryContext) {
           ];
         },
         folder: (item) => item.place,
-        removal: (item) => `Its files stay where they are, in ${item.place}.`,
       }),
     {
       onQuit(view) {

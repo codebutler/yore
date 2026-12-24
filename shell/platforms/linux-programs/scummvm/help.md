@@ -24,7 +24,8 @@ ScummVM. A game on a disk you put in is started from there.
 ## Settings
 
 Pick a game to change its picture and its sound. What you do not change here
-is as ScummVM has it: **ScummVM’s Own Window** has all of its settings.
+is as ScummVM has it: **ScummVM Launcher** has all of its settings. *Roland
+MT-32* music needs the ROM files of one, in the game's folder.
 
 ## Keys while a game runs
 

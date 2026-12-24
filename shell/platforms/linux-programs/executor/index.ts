@@ -303,7 +303,7 @@ export function create() {
     for (const { folder: used, access } of inUse.values())
       if (access !== start.access && (isIn(used, folder) || isIn(folder, used)))
         throw new Error(
-          "Another program runs from the same folder, and one of the two may do more than the other. End it first.",
+          "Another program from this folder is running. Close it first.",
         );
     inUse.set(id, { folder, access: start.access });
   }
@@ -345,7 +345,7 @@ export function create() {
       const began = performance.now();
       try {
         if (!(await start.unchanged()))
-          throw new Error("Something changed in its folder just now. Start it again.");
+          throw new Error("Its folder has just changed. Start it again.");
         const guest = await startGuest({
           unit: guestUnit(entryId(APP, id)),
           description: name,
@@ -431,10 +431,7 @@ export function create() {
       plain: "Copy",
     }[file.kind];
     const agreed = await confirmDialog(
-      `${what} “${name}” onto the Mac disk and open it there? ` +
-        (file.kind === "image"
-          ? "The programs on it can use everything on the Mac disk, and nothing else of yours."
-          : "The programs you start in the Mac’s Browser can read and change it there."),
+      `${what} “${name}” to the Mac disk and open it?`,
       { title: TITLE, okLabel: what, ...(parent ? { parent } : {}) },
     );
     if (!agreed) return;
@@ -550,7 +547,7 @@ export function create() {
             setExecutorDecorations(mode);
             return Promise.resolve(mode);
           },
-          modeNote: "Programs that run now keep the windows they have.",
+          modeNote: "Applies to programs started later.",
           running: runs,
           actions: (selected) => [
             new Command("executor.add", "Add…")
@@ -584,8 +581,8 @@ export function create() {
                       const id = idOf(app?.key ?? "");
                       if (!app || id === undefined) return;
                       const agreed = await confirmDialog(
-                        `What was not saved in “${app.name}” is lost.`,
-                        { title: `Stop ${app.name}?`, okLabel: "Stop", parent: shown },
+                        `Stop “${app.name}”? Unsaved work is lost.`,
+                        { title: "Stop", okLabel: "Stop", parent: shown },
                       );
                       if (!agreed) return;
                       for (const unit of runningGuests(guestPrefix(entryId(APP, id))))
@@ -596,7 +593,7 @@ export function create() {
                   ),
               ),
             new Command("executor.show-disk", "Show Mac Disk")
-              .icon("folder")
+              .icon("server")
               .group("Executor")
               .onRun(
                 () =>

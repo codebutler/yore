@@ -89,11 +89,12 @@ export function placeKind(places: KeptPlaces, place: string): PlaceKind | null {
   return top.startsWith(".") || holds(`${home}/${top}`, root) ? "hidden" : null;
 }
 
-/** What the folder `place` has in it, somewhere: the more closed of the two. */
-export function placeHolds(places: KeptPlaces, place: string): "kept" | "hidden" | null {
+/** What the folder `place` is or has in it, somewhere: the most closed of it. */
+export function placeHolds(places: KeptPlaces, place: string): PlaceKind | null {
   const at = folded(place);
   const inside = (folder: string) => holds(at, folded(folder));
-  if (inside(places.appDataRoot) || places.yore.some(inside)) return "kept";
+  if ([places.appDataRoot, "/proc", ...places.yore].some(inside)) return "kept";
+  if (places.records?.some(inside)) return "records";
   return inside(places.home) || places.asked?.some(inside) ? "hidden" : null;
 }
 
@@ -215,11 +216,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   ): Promise<void> {
     const all = await places();
     for (const place of found) {
-      const inside = as === "itself" || as === "whole" ? placeHolds(all, place) : null;
-      const kind = placeKind(all, place) ?? inside;
-      if (kind === "kept" || (kind === "records" && (give || program !== null)))
+      // A hidden folder may have Yore's own in it: the more closed counts.
+      const kinds = [
+        placeKind(all, place),
+        as === "itself" || as === "whole" ? placeHolds(all, place) : null,
+      ];
+      if (kinds.includes("kept") || (kinds.includes("records") && (give || program !== null)))
         throw notOpen(path);
-      if (kind !== "hidden" || program === null) continue;
+      if (!kinds.includes("hidden") || program === null) continue;
       if (!program)
         throw new YoreError(`EACCES: ${path}: which program asks is not known`, "EACCES");
       const picked = chosen.get(program);

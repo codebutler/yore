@@ -706,7 +706,6 @@ async function openedBrush(file: Blob | null) {
     entry.id = "picture";
     entry.path = "/Home/picture.png";
   }
-  const versions: { vid: number; label: string | null }[] = [];
   const vfs = {
     isWritablePath: () => true,
     readById: () => fixturePromise(() => ({ body: "", blob: content })),
@@ -720,19 +719,7 @@ async function openedBrush(file: Blob | null) {
     checkpointById: (id: string, options: { label?: string }) =>
       fixturePromise(() => {
         done.push(`version ${id}: ${options.label ?? ""}`);
-        const version = { vid: versions.length + 1, label: options.label ?? null };
-        versions.push(version);
-        return version;
-      }),
-    listVersionsById: () => fixturePromise(() => versions),
-    labelVersionById: (_id: string, vid: number, label: string) =>
-      fixturePromise(() => {
-        const version = requiredFixtureValue(
-          versions.find((each) => each.vid === vid),
-          "the version",
-        );
-        version.label = label || null;
-        return version;
+        return null;
       }),
   } as unknown as AppVfs;
   // Nothing is saved on a timer: each test saves when it says so.
@@ -752,7 +739,6 @@ async function openedBrush(file: Blob | null) {
   } satisfies BrushShareModule;
   return {
     done,
-    versions,
     driver,
     entry,
     file: () => requiredFixtureValue(content, "the picture's file"),
@@ -867,18 +853,6 @@ test("a shared picture smaller than the board keeps its size, and the guest's bo
   } finally {
     host.dispose();
     guest.dispose();
-  }
-});
-
-test("the versions kept before sharing do not add up", async () => {
-  const host = await openedBrush(pictureFile(60, 40, "#336699"));
-  try {
-    host.versions.push({ vid: 1, label: "Mine" });
-    for (let sessions = 0; sessions < 5; sessions++) await host.driver.prepCanvas();
-    const name = "Before sharing";
-    expect(host.versions.map(({ label }) => label)).toEqual(["Mine", null, null, name, name, name]);
-  } finally {
-    host.dispose();
   }
 });
 

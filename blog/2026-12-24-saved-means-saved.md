@@ -78,13 +78,29 @@ would have deleted it there. A review found that before anybody did. Now the
 server touches it only where it was made and as it was last written, and
 otherwise it belongs to the user.
 
+## On a real disk
+
+On Yore's Linux desktop the same server writes real files itself, and not through
+the part of Yore that keeps their older versions. So there the old letter is copied into a hidden
+folder beside it, and deleted once the Mac has closed the new one. If the Mac never
+does, the copy goes in the Trash. What a Mac deletes goes there too: it used to be
+gone at once, and deleting the old file is how many programs save.
+
+The first version of that lost letters as well, in two ways that a review found by
+reading. A Mac file has two forks, and here they are two files. One copy was made of
+both, so a save of the styles replaced the copy of the last good text with a half
+written one. Each fork has its own copy now. And a file that a program had emptied
+and closed counted as finished, so its old contents were deleted a moment before the
+program would have written the new ones. Closed is not the same as whole.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.
 - If a machine hangs in the middle of a copy and the server runs on, the part it
   sent is stored after two seconds of silence, and nobody is told.
 - How ClarisWorks and Word save was read up, not measured: they write a second
-  file, delete the first and rename. There is a test of that shape.
+  file, delete the first and rename. There is a test of that shape. On Linux each
+  such save leaves the old file in the Trash for now.
 
 ## What to keep
 

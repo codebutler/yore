@@ -113,6 +113,10 @@ export interface ForkBytes {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/** How the writing of a file ended: with all of it there; with a fork that the
+ *  Mac emptied, maybe to write it in a moment; or before its end. */
+export type Outcome = "whole" | "emptied" | "cut short";
+
 /** The slice of sdk/system/files.ts the volumes use. */
 export interface VolumeVfs {
   list(path: string): Promise<FileEntry[]>;
@@ -133,7 +137,10 @@ export interface VolumeVfs {
   patchById(id: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   /** Keeps what the record has now where the user can get it back; false when
    *  that can't be done. Absent: it can't. */
-  keepOld?(id: string): Promise<boolean>;
+  keepOld?(id: string, fork: "data" | "rsrc"): Promise<boolean>;
+  /** No Mac has the file open for writing any more: what `keepOld` kept may go
+   *  if the file is whole, and is still needed otherwise. */
+  settled?(id: string, how: Outcome): Promise<void>;
   /** Bytes still free for new files in the store, or null when the host
    *  cannot say. */
   freeBytes?(): Promise<number | null>;
@@ -321,6 +328,9 @@ interface Child {
   macName: string;
 }
 
+/** (One shared folder may be in another: then a file has a node in each.) */
+const isSameFile = (a: Node, b: Node) => a === b || (a.vfsId !== null && a.vfsId === b.vfsId);
+
 interface Fork {
   readonly volume: Volume;
   readonly node: Node;
@@ -496,6 +506,8 @@ export class VolumeHost {
   readonly #held: HeldWrites<Fork>;
   /** The files made beside those whose old contents could not be kept. */
   readonly #beside = new Map<Node, BesideFile>();
+  /** Open files with a fork whose writing did not end whole, by record id. */
+  readonly #notWhole = new Map<string, Outcome>();
   /** Calls started or finished (what "the engine is still closing" means). */
   #activity = 0;
   #inFlight = 0;
@@ -527,7 +539,7 @@ export class VolumeHost {
         removeBeside: (fork) => this.#removeBeside(fork),
         keepOld: async (fork) => {
           await this.#mayStore(fork);
-          return (await this.#vfs.keepOld?.(idOf(fork.node))) ?? false;
+          return (await this.#vfs.keepOld?.(idOf(fork.node), fork.rsrc ? "rsrc" : "data")) ?? false;
         },
         size: (fork) => fork.buffer?.length ?? 0,
         about: ({ node }) => ({ id: node, name: node.path.slice(node.path.lastIndexOf("/") + 1) }),
@@ -886,7 +898,7 @@ export class VolumeHost {
         const node = await this.#resolve(volume, r.u32(), r.str());
         this.#mustOwn(volume, node, "delete");
         for (const [handle, fork] of this.#forks)
-          if (fork.node === node)
+          if (isSameFile(fork.node, node))
             fail(AFP.accessDenied, `${node.path} is open (#${String(handle)})`);
         const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
         const gone = await this.#vfs.statById(id);
@@ -1206,7 +1218,27 @@ export class VolumeHost {
       fork.blob = null;
       // What is beside the file is the user's from here on.
       if (!isStored) this.#beside.delete(fork.node);
+      if (fork.write)
+        await this.#settle(
+          fork.node,
+          !isStored ? "cut short" : fork.held.emptied ? "emptied" : "whole",
+        );
     }
+  }
+
+  async #settle(node: Node, how: Outcome): Promise<void> {
+    const id = node.vfsId;
+    if (id === null) return;
+    if (how === "cut short" || (how === "emptied" && !this.#notWhole.has(id)))
+      this.#notWhole.set(id, how);
+    for (const other of this.#forks.values())
+      if (other.write && isSameFile(other.node, node)) return;
+    const outcome = this.#notWhole.get(id) ?? "whole";
+    this.#notWhole.delete(id);
+    // (The file itself is as it will be.)
+    await this.#vfs.settled?.(id, outcome).catch((error: unknown) => {
+      this.#warn(`what ${node.path} held before was not settled: ${String(error)}`);
+    });
   }
 
   /** The use-time check of every op, before a fork's bytes go into the user's

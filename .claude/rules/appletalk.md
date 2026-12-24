@@ -67,7 +67,12 @@ There the same service runs in the Machines app, wired by
 role alone (no client role, no peer gateway, no Desktop database of the host's).
 Its volumes are real folders (`mac-files.ts`), which a VFS that has `whole` gives to
 the Macs as disks of their own where the user lets others change them; without
-`whole` a volume stays the drop box described here.
+`whole` a volume stays the drop box described here. It does not
+write through the files service, which keeps versions: `keepOld` keeps what a fork held in a hidden folder beside the file, and
+`settled` (no Mac has the file open for writing any more) deletes that, or puts it in
+the Trash when the Mac never closed the file or left it empty. `removeById` goes to
+the Trash too. Quitting Machines and its Power Off wait for the writes
+(`MachineHost.stored`).
 
 ## One station, two roles
 

@@ -46,9 +46,10 @@ import {
 
 const TEXT_ENTRY = new URL("../../../../../apps/text/index.ts", import.meta.url).href;
 /** The desktop's dialogs, agreeing to every question ("Join This Document?"). */
-const agree = () =>
+const agree = (alert: (message: string) => Promise<void> = () => Promise.resolve()) =>
   setDialogWorkerTransport({
     confirm: () => Promise.resolve(true),
+    alert,
   } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
 
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
@@ -701,7 +702,7 @@ test("a file with a very long line opens only where the editor lays out part of 
       await app.onQuit();
     } finally {
       await handle.terminate();
-      for (const release of releases.toReversed()) release();
+      for (const release of [...releases].reverse()) release();
       desktop.dispose();
     }
   }
@@ -728,7 +729,10 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
   const askedProofs: [string, string][] = [];
   let joinedRoomCount = 0;
 
-  const unbindDialogs = agree();
+  const alerts: { message: string; answer: () => void }[] = [];
+  const unbindDialogs = agree(
+    (message) => new Promise((answer) => void alerts.push({ message, answer })),
+  );
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -973,7 +977,20 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
       "the proof ended",
     );
 
-    // 4. Clean quit stops sharing and disposes mirror cleanly.
+    // 4. A text the guest cannot hold ends the session; its window stays until that is read.
+    const farDoc = new Y.Doc();
+    farDoc.getText("content").insert(0, "a".repeat(3 * 1024 * 1024));
+    const far = encoding.createEncoder();
+    syncProtocol.writeUpdate(far, Y.encodeStateAsUpdate(farDoc));
+    page.pushRoomMessage(guestRoom, "y-sync", true, "far-host", encoding.toUint8Array(far), null);
+    farDoc.destroy();
+    await until(() => alerts.length === 1, 10_000, "the session's end is said");
+    expect(alerts[0]?.message).toBe("The shared text has lines too long for Text.");
+    expect(guestWin.isClosed()).toBe(false);
+    alerts[0]?.answer();
+    await until(() => guestWin.isClosed(), 5_000, "the guest's window closes");
+
+    // 5. Clean quit stops sharing and disposes mirror cleanly.
     await app.onQuit();
     expect(workerDeath).toBeNull();
   } finally {

@@ -82,7 +82,7 @@ const HOST_PROBLEM = {
 } as const;
 
 /** A copy of `ydoc` that takes each change from somebody else first. */
-function trialOf(ydoc: Y.Doc, accepts: (document: Y.Doc) => boolean) {
+function trialOf(ydoc: Y.Doc, accepts: (copy: Y.Doc) => boolean) {
   const copy = new Y.Doc();
   Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc));
   const follow = (update: Uint8Array, origin: unknown) => {
@@ -118,7 +118,7 @@ function trialOf(ydoc: Y.Doc, accepts: (document: Y.Doc) => boolean) {
  *   role?: 'host' | 'peer',
  *   ydoc: Y.Doc,
  *   awareness: awarenessProtocol.Awareness,
- *   accepts?: (document: Y.Doc) => boolean,
+ *   accepts?: (copy: Y.Doc) => boolean,
  *   hooks?: {
  *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, hostProblem: string, participants: LinkParticipant[] }) => void,
  *     onTeardown?: (reason?: "refused") => void,
@@ -137,7 +137,7 @@ export async function joinSession(opts: {
   /** Whether the app can hold the document as somebody else's change would
    *  leave it. It is asked of a copy, before the change is in `ydoc`. On false
    *  `ydoc` stays as it was and the session ends. */
-  accepts?: (document: Y.Doc) => boolean;
+  accepts?: (copy: Y.Doc) => boolean;
   hooks?: {
     onStatusChange?: (s: {
       state: string;

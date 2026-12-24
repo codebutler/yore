@@ -351,9 +351,10 @@ export function create() {
 
   /** Opens a draft with the app; false for one Text cannot hold, which is said
    *  and keeps none of the others from opening. */
-  async function openDraft(path: string): Promise<unknown> {
+  async function openDraft(path: string): Promise<boolean> {
     try {
-      return await show(path);
+      await show(path);
+      return true;
     } catch (error) {
       if (!(error instanceof YoreError) || error.code !== "EFBIG") throw error;
       const name = path.slice(path.lastIndexOf("/") + 1);
@@ -822,10 +823,10 @@ export function create() {
     };
   }
 
-  function sayShareRefused(parent?: WinHandle): void {
-    void alertDialog("The shared text has lines too long for Text.", {
+  function sayShareRefused(parent: WinHandle): Promise<void> {
+    return alertDialog("The shared text has lines too long for Text.", {
       title: "YoreLink Stopped",
-      ...(parent ? { parent } : {}),
+      parent,
     }).catch(reportDialogFailure);
   }
 
@@ -835,7 +836,7 @@ export function create() {
     entry.view.setSharing(false);
     entry.view.clearShareStatus();
     applyWritability(entry); // restore editable state + correct banner
-    if (refused && !entry.win.isClosed()) sayShareRefused(entry.win);
+    if (refused && !entry.win.isClosed()) void sayShareRefused(entry.win);
   }
 
   function stopSharingFromInfo(entry: TextEntry): void {
@@ -963,8 +964,16 @@ export function create() {
         entry.shareInfo?.close();
         entry.shareInfo = null;
         // The semantic window owns its content and retires it exactly once.
-        destroyWindowGroup(entry.win);
-        if (refused) sayShareRefused();
+        const close = () => {
+          if (!entry.win.isClosed()) destroyWindowGroup(entry.win);
+        };
+        if (!refused) {
+          close();
+          return;
+        }
+        // Said on the window: closing it may end the app, message and all.
+        entry.view.editor.readOnly(true);
+        void sayShareRefused(entry.win).then(close);
       },
       ...sharedTextRule(),
     });

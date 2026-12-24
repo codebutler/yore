@@ -28,7 +28,7 @@ import {
   type RealFileAttributes,
   type RealMoveOptions,
 } from "../real-files.ts";
-import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
+import { anotherByNow, sameInode, withFolder, withNewFolder } from "./open-folders.ts";
 import { asideOf } from "./aside-name.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import { areTwoEntries } from "./two-entries.ts";
@@ -413,38 +413,53 @@ async function writeOver(file: FileHandle, bytes: Uint8Array): Promise<void> {
   await handleOnDisk(file);
 }
 
+/** What a file held, in a folder of its own beside it. */
+interface Kept {
+  /** Where that folder is. */
+  readonly at: string;
+  /** Deletes it, and nothing that has its name by now. */
+  letGo(): Promise<void>;
+}
+
 /** Keeps `old`, what the file at `path` holds, in a new folder beside it, under
  *  the file's own name. It has that name only once all of it is on the disk: what
  *  is found there after a power cut is whole. */
-async function keepBeside(
-  path: string,
-  was: Stats,
-  old: Uint8Array,
-  owner: string,
-): Promise<string> {
-  const kept = temporaryIn(dirname(path), owner);
-  await mkdir(kept, 0o700);
-  try {
-    const part = join(kept, basename(kept));
-    const copy = await open(part, "wx", 0o600);
+async function keepBeside(path: string, was: Stats, old: Uint8Array, owner: string): Promise<Kept> {
+  const at = temporaryIn(dirname(path), owner);
+  const name = basename(path);
+  return withNewFolder(at, async (inside, folder) => {
+    const part = join(inside, basename(at));
     try {
-      await writeAll(copy, old, 0);
-      // As the file was, for it may have to take its place. Not every volume
-      // has such things.
-      await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
-      await copy.utimes(was.atime, was.mtime).catch(() => undefined);
-      await handleOnDisk(copy);
-    } finally {
-      await copy.close();
+      const copy = await open(part, "wx", 0o600);
+      try {
+        await writeAll(copy, old, 0);
+        // As the file was, for it may have to take its place. Not every volume
+        // has such things.
+        await copy.chmod(modeOfCopy(was, await copy.stat())).catch(() => undefined);
+        await copy.utimes(was.atime, was.mtime).catch(() => undefined);
+        await handleOnDisk(copy);
+      } finally {
+        await copy.close();
+      }
+      await rename(part, join(inside, name));
+    } catch (error) {
+      await rm(part, { force: true }).catch(() => undefined);
+      throw error;
     }
-    await rename(part, join(kept, basename(path)));
-    await folderOnDisk(kept);
+    await folderOnDisk(inside);
     await folderOnDisk(dirname(path));
-    return kept;
-  } catch (error) {
-    await rm(kept, { recursive: true, force: true }).catch(() => undefined);
-    throw error;
-  }
+    const own = await folder.stat();
+    return {
+      at,
+      letGo: () =>
+        withFolder(at, own, (its) => unlink(join(its, name)))
+          .then(() => rmdir(at))
+          .catch((error: unknown) => {
+            // The file itself is as it should be.
+            console.warn(`[real-files] ${at} was left behind:`, error);
+          }),
+    };
+  });
 }
 
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
@@ -464,7 +479,7 @@ export async function rewriteInPlace<T>(
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
-    let kept: string | null = null;
+    let kept: Kept | null = null;
     // (An empty file has nothing to lose.)
     if (old.length)
       try {
@@ -473,11 +488,8 @@ export async function rewriteInPlace<T>(
         // A file may be the user's to write in a folder that is not.
         if (!["EACCES", "EPERM", "EROFS"].includes(String(codeOf(error)))) throw error;
       }
-    const letGo = async () => {
-      if (kept !== null) await rm(kept, { recursive: true, force: true });
-    };
     if (!isMeant(await file.stat())) {
-      await letGo();
+      await kept?.letGo();
       throw anotherByNow(path);
     }
     try {
@@ -488,14 +500,14 @@ export async function rewriteInPlace<T>(
       } catch {
         if (kept === null) throw error;
         throw new YoreError(
-          `${path} could not be written (${messageOf(error)}); what it held is in ${kept}`,
+          `${path} could not be written (${messageOf(error)}); what it held is in ${kept.at}`,
           "EIO",
         );
       }
-      await letGo();
+      await kept?.letGo();
       throw error;
     }
-    await letGo();
+    await kept?.letGo();
     return await after(file);
   } finally {
     await file.close();
@@ -702,17 +714,28 @@ async function requireOutside(from: string, to: string): Promise<void> {
 }
 
 /** Runs `make` on a place in a folder of our own beside `to`, which nobody
- *  else may read and which is gone afterwards. */
+ *  else may read and which is gone afterwards. The folder is held open: the place
+ *  is in it, whatever has its name meanwhile. */
 async function staged<T>(to: string, make: (place: string) => Promise<T>): Promise<T> {
   const folder = temporaryIn(dirname(to));
-  await mkdir(folder, 0o700);
+  const leftBehind = (error: unknown) => {
+    console.warn(`[real-files] ${folder} was left behind:`, error);
+  };
   try {
-    // (By its own name: a server that does not take it says which file it was.)
-    return await make(join(folder, basename(to)));
+    return await withNewFolder(folder, async (inside) => {
+      // (By its own name: a server that does not take it says which file it was.)
+      const place = join(inside, basename(to));
+      try {
+        return await make(place);
+      } finally {
+        // (Never through a link: `rm` takes a link by itself.)
+        await rm(place, { recursive: true, force: true }).catch(leftBehind);
+      }
+    });
   } finally {
-    // (Never through a link: `rm` takes a link by itself.)
-    await rm(folder, { recursive: true, force: true }).catch((error: unknown) => {
-      console.warn(`[real-files] ${folder} was left behind:`, error);
+    // (Only while it is empty, and closed: a server may not let go of an open one.)
+    await rmdir(folder).catch((error: unknown) => {
+      if (codeOf(error) !== "ENOENT") leftBehind(error);
     });
   }
 }

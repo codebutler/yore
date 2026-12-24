@@ -18,7 +18,15 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync, renameSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+  type Stats,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -570,6 +578,62 @@ describe("whoever else can change the folder", () => {
     await rewriteInPlace(at("a"), was, new TextEncoder().encode("new"), done, "mine-");
     expect(await names()).toEqual(["a"]);
     expect(await text(at("a"))).toBe("new");
+  });
+
+  test("a copy is made in the folder of its own, whatever gets that one's name", async () => {
+    await mkdir(at("elsewhere"));
+    await writeFile(at("a"), "a");
+    await mkdir(at("trip"));
+    await writeFile(at("trip", "plan"), "plan");
+    const warned = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const name of ["a", "trip"]) {
+        let own = "";
+        const tools: MoveTools = {
+          renameNew: bunRenameNew(),
+          volumeKind: async () => {
+            [own = ""] = (await names()).filter((each) => each.startsWith(".yore-write-"));
+            await rename(at(own), at("aside"));
+            await symlink(at("elsewhere"), at(own));
+            return "disk";
+          },
+        };
+        await copyRealItem(at(name), at("copy"), tools);
+        expect(await names(at("elsewhere"))).toEqual([]);
+        expect(await text(name === "a" ? at("copy") : at("copy", "plan"))).toBe(
+          name === "a" ? "a" : "plan",
+        );
+        for (const each of [own, "aside", "copy"]) await rm(at(each), { recursive: true });
+      }
+    } finally {
+      warned.mockRestore();
+    }
+  });
+
+  test("what a file held is deleted when it was written, and nothing in its place", async () => {
+    await writeFile(at("a"), "old");
+    const warned = spyOn(console, "warn").mockImplementation(() => {});
+    let own = "";
+    try {
+      await rewriteInPlace(
+        at("a"),
+        await lstat(at("a")),
+        new TextEncoder().encode("new"),
+        done,
+        "",
+        () => {
+          own = readdirSync(root).find((each) => each.startsWith(".yore-write-")) ?? "";
+          renameSync(at(own), at("aside"));
+          mkdirSync(at(own));
+          writeFileSync(at(own, "a"), "another's");
+          return true;
+        },
+      );
+    } finally {
+      warned.mockRestore();
+    }
+    expect(await text(at("a"))).toBe("new");
+    expect(await text(at(own, "a"))).toBe("another's");
   });
 
   test("an open file is copied whole, by the system or byte by byte", async () => {

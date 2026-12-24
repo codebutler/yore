@@ -121,6 +121,8 @@ export interface NixStoreMaterializerOptions {
   readonly fs: LinuxRootFs;
   readonly config: NixStoreMaterializerConfig;
   readonly fetchImpl?: typeof fetch;
+  /** Ends every download when it aborts. */
+  readonly signal?: AbortSignal;
   /** Optional custom decompressor for formats beyond `none` and `gzip` (e.g. xz/zstd). */
   readonly decompress?: (
     compression: string,
@@ -700,7 +702,7 @@ async function extractNarNode(
 export function createNixStoreMaterializer(
   options: NixStoreMaterializerOptions,
 ): NixStoreMaterializer {
-  const { fs, config } = options;
+  const { fs, config, signal } = options;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const decompressImpl = options.decompress ?? defaultDecompress;
   const verifyEd25519 = options.verifyEd25519 ?? defaultVerifyEd25519;
@@ -784,7 +786,7 @@ export function createNixStoreMaterializer(
     const narInfoUrl = resolveCacheUrl(`${digest}.narinfo`);
     let narInfoResp: Response;
     try {
-      narInfoResp = await fetchImpl(narInfoUrl);
+      narInfoResp = await fetchImpl(narInfoUrl, { signal });
     } catch (error) {
       fetchErrors += 1;
       throw new YoreError(
@@ -834,7 +836,7 @@ export function createNixStoreMaterializer(
     const narUrl = resolveCacheUrl(info.url);
     let narResp: Response;
     try {
-      narResp = await fetchImpl(narUrl);
+      narResp = await fetchImpl(narUrl, { signal });
     } catch (error) {
       fetchErrors += 1;
       throw new YoreError(

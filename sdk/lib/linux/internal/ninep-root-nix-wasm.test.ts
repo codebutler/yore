@@ -928,11 +928,40 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(lateKill).toBe(1);
   });
 
-  for (const step of ["getting the image", "opening the root", "booting"] as const)
+  for (const step of [
+    "getting the image",
+    "opening the root",
+    "asking for the system",
+    "downloading the system",
+    "booting",
+  ] as const)
     test(`a stop while Linux is ${step} ends in stopped, never in ready`, async () => {
       const tree = createMemoryByteTree();
       const meta = createMemoryMetaStore();
-      await installSystem(tree, meta, "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system");
+      const entryName = "cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
+      const systemPath = `/nix/store/${entryName}`;
+      const isFirstStart = step.endsWith("the system");
+      if (!isFirstStart) await installSystem(tree, meta, systemPath);
+      const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+      const publicKey = await crypto.subtle.exportKey("raw", keys.publicKey);
+      const system = await makeSignedNarEntry({
+        entryName,
+        signKey: { name: "yore-nix-1", privateKey: keys.privateKey },
+        node: { kind: "directory", entries: [] },
+      });
+      let ended = 0;
+      /** A server that takes the last request and then says nothing more. */
+      const fetchImpl = ((url: string, init?: RequestInit) => {
+        if (step === "downloading the system" && url.endsWith(".narinfo"))
+          return Promise.resolve(new Response(system.narInfoText));
+        stopHere();
+        return new Promise<never>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            ended += 1;
+            reject(new Error("aborted"));
+          });
+        });
+      }) as unknown as typeof fetch;
       const bridges: ReturnType<typeof createInProcessWorkerBridge>[] = [];
       const stages: string[] = [];
       let held = true;
@@ -951,9 +980,12 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
         },
         ninepRoot: {
           enabled: true,
+          trustedPublicKeys: [`yore-nix-1:${toBase64(new Uint8Array(publicKey))}`],
           startSession: (sessionOpts) => {
             if (held && step === "opening the root") stopHere();
-            const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+            const bridge = createInProcessWorkerBridge(() =>
+              Promise.resolve({ tree, meta, fetchImpl }),
+            );
             bridges.push(bridge);
             return startNinePRootSession({
               ...sessionOpts,
@@ -963,7 +995,8 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
           },
         },
         _ensureLinuxImage: () => {
-          if (!held || step !== "getting the image") return Promise.resolve(makeFakeImage());
+          if (!held || step !== "getting the image")
+            return Promise.resolve(makeFakeImage({ systemPath }));
           stopHere();
           return new Promise<never>(() => {});
         },
@@ -987,6 +1020,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
       expect(service.isStarting()).toBe(false);
       expect(boots).toBe(step === "booting" ? 1 : 0);
       expect(bridges.every((bridge) => bridge.isTerminated())).toBe(true);
+      expect(ended).toBe(isFirstStart ? 1 : 0);
       if (step === "booting") {
         bootLate(
           makeFakeHandle({
@@ -1002,6 +1036,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
       }
 
       held = false;
+      if (isFirstStart) await installSystem(tree, meta, systemPath);
       await service.ensureBooted();
       expect(stages.at(-1)).toBe("ready");
       await service.shutdown();

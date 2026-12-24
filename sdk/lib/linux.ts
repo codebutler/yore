@@ -869,7 +869,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // Best-effort: a vnet/tcpip init failure must degrade to "no guest
         // network", never reject bootPromise (which would look like a boot fail).
         try {
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled())
+            await unlessStopped(stopped, () => vnet.enable({ persist: false }));
           // Optional frame trace at the guest-NIC boundary (off unless
           // localStorage["yore.linux.netDebug"]="1"); see sdk/lib/linux/internal/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
@@ -878,6 +879,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {
+          stopped.throwIfAborted();
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
           h.net.setLinkUp(false);
         }

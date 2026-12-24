@@ -356,8 +356,9 @@ export function createUnkernelService(
       }
       try {
         if (!network.isEnabled() && network.loadEnabledPref())
-          await network.enable({ persist: false });
+          await unlessStopped(stopped, () => network.enable({ persist: false }));
       } catch (error) {
+        stopped.throwIfAborted();
         console.warn("[linux] Could not enable vnet for Debian", error);
       }
       stopped.throwIfAborted();

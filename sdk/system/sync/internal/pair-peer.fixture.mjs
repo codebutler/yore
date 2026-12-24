@@ -64,13 +64,18 @@ const files = createRealFileSystem({ ops, appDataRoot: join(home, "data") });
 
 /** @type {Set<(change: FileChange) => unknown>} */
 const watching = new Set();
+/** What the disk's watcher does not report. @type {Set<string>} */
+const unreported = new Set();
 bindFileSystem({
   ...files,
   folder: (which) => (which === "sync" ? join(home, "Sync") : files.folder(which)),
   // What Yore writes itself is reported too, as on a desktop.
   watch: (path, listener) => {
     watching.add(listener);
-    const own = files.watch(path, listener);
+    const own = files.watch(path, (change) => {
+      if (![change.path, change.from, change.to].some((at) => at && unreported.has(at)))
+        listener(change);
+    });
     return {
       cancel: () => {
         own.cancel();
@@ -237,6 +242,10 @@ const commands = {
   stop: () => engine.stopAllSessions(),
   changed({ paths }) {
     for (const path of paths) for (const tell of watching) tell({ path: join(root, path) });
+  },
+  /** Only `changed` tells sync of these. */
+  unreported({ paths }) {
+    for (const path of paths) unreported.add(join(root, path));
   },
   hello: () => ({
     pubkey,

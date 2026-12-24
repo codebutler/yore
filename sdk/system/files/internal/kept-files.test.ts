@@ -328,6 +328,52 @@ test("what does not touch a place in use does not wait for it", async () => {
   expect(await long).toBe("long");
 });
 
+test("a folder is usable while something is copied into it, and is not taken away", async () => {
+  const documents = join(home, "Documents");
+  await mkdir(join(home, "films"));
+  await mkdir(join(documents, "films"));
+  const real = bunRealFileOperations(() => Promise.resolve(null));
+  let end = () => {};
+  const ended = new Promise<void>((resolve) => {
+    end = resolve;
+  });
+  let copying = () => {};
+  const begun = new Promise<void>((resolve) => {
+    copying = resolve;
+  });
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async copy(from, to) {
+        copying();
+        await ended;
+        await real.copy(from, to);
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const copy = fs.copy(join(home, "films"), join(documents, "films", "copy"));
+  await begun;
+  // None of these waits for the copy.
+  expect((await fs.list(home)).map(({ name }) => name)).toContain("Documents");
+  expect(await fs.list(join(documents, "films"))).toEqual([]);
+  expect((await fs.stat(join(documents, "films")))?.name).toBe("films");
+  await fs.writeText(join(documents, "films", "note"), "mine");
+  // Taking away a folder it goes into does.
+  let moved = false;
+  const move = fs.move(join(documents, "films"), join(documents, "away")).then(() => {
+    moved = true;
+  });
+  await Bun.sleep(50);
+  expect(moved).toBe(false);
+  end();
+  await copy;
+  await move;
+  expect((await readdir(join(documents, "away"))).sort()).toEqual(["copy", "note"]);
+});
+
 test("a record in the Trash puts nothing among them", async () => {
   const share = join(home, "Trash");
   const files = join(share, "files");

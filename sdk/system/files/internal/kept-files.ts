@@ -70,11 +70,26 @@ interface Use {
   readonly alone?: boolean;
 }
 
+/** A place in use. */
+interface Held {
+  /** Folded. */
+  readonly at: string;
+  readonly alone: boolean;
+  /** With all that is in it (`itself`). */
+  readonly whole: boolean;
+}
+
 /** The places in use by an operation that runs. */
 interface Holding {
-  readonly places: readonly { readonly at: string; readonly alone: boolean }[];
+  readonly places: readonly Held[];
   readonly done: Promise<void>;
 }
+
+/** Whether `other` has to wait for `one`, which has its place alone: it is at
+ *  that place or in it, or takes a whole folder that it is in. A folder round
+ *  it stays usable, however long a copy into it takes. */
+const hinders = (one: Held, other: Held): boolean =>
+  one.alone && (holds(one.at, other.at) || (other.whole && holds(other.at, one.at)));
 
 export interface KeptFiles {
   /** The operations, refusing what would read or change what Yore keeps. */
@@ -145,12 +160,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: KeptPlaces): KeptF
     for (;;) {
       const found = await Promise.all(uses.map(placesOf));
       const places = found.flatMap((each, n) =>
-        each.map((place) => ({ at: folded(place), alone: uses[n]?.alone === true })),
+        each.map((place) => ({
+          at: folded(place),
+          alone: uses[n]?.alone === true,
+          whole: uses[n]?.as === "itself",
+        })),
       );
       const other = [...inUse].find((holding) =>
-        holding.places.some((a) =>
-          places.some((b) => (a.alone || b.alone) && (holds(a.at, b.at) || holds(b.at, a.at))),
-        ),
+        holding.places.some((a) => places.some((b) => hinders(a, b) || hinders(b, a))),
       );
       if (other) {
         await other.done;

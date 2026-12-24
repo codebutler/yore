@@ -841,7 +841,7 @@ export class ShareHost {
           mime: mimeForName(leaf),
           origName: leaf,
           creator: SMB_MADE,
-        });
+        } as ShareWriteRecord);
     if (!created.id) {
       throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
     }

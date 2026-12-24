@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
-import { folderSharingFile, linuxFolderSharing } from "./folder-sharing.ts";
+import { folderSharingFile, linuxFolderSharing, watchFile } from "./folder-sharing.ts";
 
 let settings = "";
 beforeEach(() => {
@@ -66,4 +66,20 @@ test("two users of one computer do not share at one port", () => {
   );
   sharing.setAccount("ada", HASH);
   expect(sharing.setNetwork(true)).rejects.toThrow("Another user");
+});
+
+test("a file whose folder can't be watched is looked at", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const run = join(settings, "run");
+  // A file has the folder's name.
+  writeFileSync(run, "");
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const unwatch = watchFile(join(run, "sharing.json"), resolve, 5);
+  rmSync(run);
+  mkdirSync(run);
+  writeFileSync(join(run, "sharing.json"), "{}");
+  await promise;
+  unwatch();
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });

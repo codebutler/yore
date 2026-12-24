@@ -199,19 +199,20 @@ async function putBackIn(
   await settleKept(found, aside, "a save was cut short");
 }
 
-/** Looks through `shares` for what an earlier run left. No Mac may write in one
- *  before `done` hears of it. Each is looked through by itself: one on a disk
- *  that does not answer keeps nobody from the others. */
+/** Looks through `shares`, which are some of `all`, for what an earlier run left.
+ *  No Mac may write in one before `done` hears of it. Each is looked through by
+ *  itself: one on a disk that does not answer keeps nobody from the others. */
 export async function putBackKept(
   shares: readonly RealShare[],
   aside: Aside,
   done: (path: string) => void = () => {},
   lookMs = LOOK_MS,
+  all = shares,
 ): Promise<void> {
   await Promise.all(
     shares.map(async (share) => {
       try {
-        await putBackIn(share, shares, aside, lookMs);
+        await putBackIn(share, all, aside, lookMs);
       } catch (error) {
         console.warn("[old-macs] looking for what was kept:", error);
       }

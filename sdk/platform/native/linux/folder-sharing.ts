@@ -2,7 +2,16 @@
 // file only the user reads, and systemd, which listens for the server and starts
 // it when somebody comes. Ports below 1024 are the computer's, so to open one is
 // an administrator's to allow (polkit asks).
-import { existsSync, mkdirSync, readFileSync, renameSync, watch, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  type FSWatcher,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { errorText } from "../../../std/errors.ts";
 import { isRecord } from "../../../std/record.ts";
@@ -71,17 +80,46 @@ function readConnected(file: string): string[] {
   }
 }
 
+const LOOK_MS = 2000;
+
+/** What tells one state of `file` from the next. */
+function stateOf(file: string): string {
+  try {
+    const { ino, size, mtimeMs, ctimeMs } = statSync(file);
+    return `${String(ino)} ${String(size)} ${String(mtimeMs)} ${String(ctimeMs)}`;
+  } catch {
+    return "";
+  }
+}
+
 /** Tells when somebody writes `file`, which may not be there yet. */
-export function watchFile(file: string, changed: () => void): () => void {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+export function watchFile(file: string, changed: () => void, lookMs = LOOK_MS): () => void {
   let wait: ReturnType<typeof setTimeout> | null = null;
-  const watcher = watch(dirname(file), (_event, name) => {
-    if (name !== null && !file.endsWith(`/${name}`)) return;
-    wait ??= setTimeout(() => {
-      wait = null;
+  let watcher: FSWatcher;
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    watcher = watch(dirname(file), (_event, name) => {
+      if (name !== null && !file.endsWith(`/${name}`)) return;
+      wait ??= setTimeout(() => {
+        wait = null;
+        changed();
+      }, 50);
+    });
+  } catch (error) {
+    // The user has no watches left, say. A folder that is no longer shared has
+    // to be let go all the same.
+    console.warn(`[folder-sharing] looks at ${file} from time to time:`, error);
+    let seen = stateOf(file);
+    const look = setInterval(() => {
+      const now = stateOf(file);
+      if (now === seen) return;
+      seen = now;
       changed();
-    }, 50);
-  });
+    }, lookMs);
+    return () => {
+      clearInterval(look);
+    };
+  }
   return () => {
     watcher.close();
     if (wait) clearTimeout(wait);

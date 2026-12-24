@@ -1442,6 +1442,13 @@ cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and
 the version gone back from is left out of later updates (`--ignore`) until there is
 a newer one, also when it was put back by hand. Nothing else goes back.
 
+A Yore that was installed from a file is not in pacman's cache. The repository
+takes no package away, so the earlier one is looked for beside the newest. If it is there with
+its signature, the update has pacman download it first and keeps it, and the
+window says so with its size. If not, the window says before the update that there will
+be nothing to go back to. If the download fails, the update goes on without it, and its
+end says that no earlier version is kept.
+
 A Yore that does not start has no window to go back from. After three faults in a
 row `yore-session` asks on the text screen whether to go back, has the same service
 do it, with the password typed there, and starts the desktop again; one that was
@@ -1977,8 +1984,8 @@ they saved with what was typed.
 - PumpkinOS does not start: its engine cannot start its threads here. It says so
   after a minute.
 - Updates: the repository is empty, and its workflow has not run. A Yore that was
-  installed with `makepkg -si` has no package in pacman's cache, so its first
-  update leaves nothing to go back to. New settings that packages leave beside the
+  built here and never published cannot be downloaded again: unless its package
+  is in pacman's cache, its first update leaves nothing to go back to. New settings that packages leave beside the
   user's (`.pacnew`) are only named in Show Details. The daily check does not ask whether the
   connection is a metered one. The database and its signature are two uploads: a
   check in the moment between them fails, and the next one does not.

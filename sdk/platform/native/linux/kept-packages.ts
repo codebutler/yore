@@ -101,11 +101,44 @@ export function previousPackage(
   return other;
 }
 
+/** Whether the package of `version` is in one of `folders`. */
+export function hasPackage(version: string, folders: readonly string[]): boolean {
+  return folders.some((folder) => names(folder).some((name) => packageVersion(name) === version));
+}
+
+/** How `pacman -S --print` writes the package that `offeredPackage` reads. */
+export const OFFER_FORMAT = "%n %v %l";
+
+/** The Yore that the repository has now, by `pacman -Sdd --print` in
+ *  {@link OFFER_FORMAT}. */
+export function offeredPackage(
+  printed: string,
+): { readonly version: string; readonly address: string } | null {
+  for (const line of printed.split("\n")) {
+    const [name, version, address] = line.trim().split(" ");
+    if (name === YORE_PACKAGE && version && address) return { version, address };
+  }
+  return null;
+}
+
+/** Where the package of `version` is, if the repository still has it: beside
+ *  the one it offers now, as no package's file is ever taken away there. Null
+ *  when that one is not called as packages are. */
+export function earlierAddress(
+  version: string,
+  offered: { readonly version: string; readonly address: string },
+): string | null {
+  const at = offered.address.lastIndexOf("/") + 1;
+  const file = offered.address.slice(at);
+  if (packageVersion(file) !== offered.version) return null;
+  return offered.address.slice(0, at) + file.replace(`-${offered.version}-`, `-${version}-`);
+}
+
 /** Keeps the package of `version` out of one of pacman's `caches`, with its
  *  signature; false when none of them has it. */
 export function keepPackage(version: string, caches: readonly string[], folder = KEPT_FOLDER) {
   mkdirSync(folder, { recursive: true, mode: 0o755 });
-  if (names(folder).some((name) => packageVersion(name) === version)) return true;
+  if (hasPackage(version, [folder])) return true;
   for (const cache of caches)
     for (const name of names(cache)) {
       if (packageVersion(name) !== version || !lstatSync(join(cache, name)).isFile()) continue;
@@ -133,8 +166,9 @@ export function keepOnly(versions: readonly (string | null)[], folder = KEPT_FOL
   for (const name of names(folder)) {
     if (name === PASSED_OVER || name === REPLACED) continue;
     const version = packageVersion(name.replace(/\.sig$/, ""));
+    // (A download that broke off left a folder.)
     if (version === null || !versions.includes(version))
-      rmSync(join(folder, name), { force: true });
+      rmSync(join(folder, name), { recursive: true, force: true });
   }
 }
 

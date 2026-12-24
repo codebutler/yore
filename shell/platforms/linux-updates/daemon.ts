@@ -21,10 +21,14 @@ import {
 import { list, number } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import {
+  earlierAddress,
   installedVersion,
   KEPT_FOLDER,
   keepOnly,
   keepPackage,
+  newerVersion,
+  OFFER_FORMAT,
+  offeredPackage,
   passedOver,
   previousPackage,
   setPassedOver,
@@ -137,13 +141,6 @@ function stayOn(why: string, pid: number): void {
   child.unref();
 }
 
-/** What Yore's version would be, by `pacman -S --print` ("name version" a line:
- *  what it needs is listed too). */
-export function offeredVersion(printed: string): string | null {
-  const line = printed.split("\n").find((each) => each.startsWith(`${YORE_PACKAGE} `));
-  return line?.slice(YORE_PACKAGE.length + 1).trim() ?? null;
-}
-
 /** How a run ended, from how its pacman did. `stopped` is how somebody stopped
  *  it, `declined` whether its last question was answered with no. */
 export function endingOf(
@@ -227,6 +224,9 @@ export async function runUpdatesDaemon(options: {
     if (how) stopped = how;
     return how !== null;
   };
+  /** An earlier Yore is downloaded once more, which was agreed to with the update
+   *  and asks nothing. */
+  let again = false;
   /** All that a way back changes: who asked for it has said yes to that. */
   let wayBack = "";
 
@@ -241,7 +241,8 @@ export async function runUpdatesDaemon(options: {
       transaction.answer(now.question.id, "y")
     )
       now = transaction.read();
-    const { phase, step, packages, question } = now;
+    const { phase, step } = now;
+    const { packages, question } = again ? { packages: [], question: null } : now;
     asked = now.question?.id ?? asked;
     const [ready, total] =
       phase === "downloading"
@@ -287,30 +288,60 @@ export async function runUpdatesDaemon(options: {
   };
   type Ended = Awaited<ReturnType<typeof pacman>>;
 
+  /** Has pacman download the package of Yore `version` from `address`, to keep it:
+   *  whether that is done. */
+  const keepAgain = async (version: string, address: string): Promise<boolean> => {
+    // pacman leaves there what it has refused, too: none of that may come into
+    // its cache, or to the packages that are kept.
+    const folder = join(kept, ".again");
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true, mode: 0o755 });
+    again = true;
+    try {
+      // It ends well only with a signature that it takes.
+      const { status } = await pacman("-Uw", "--noconfirm", "--cachedir", folder, address);
+      return status === 0 && keepPackage(version, [folder], kept);
+    } finally {
+      again = false;
+      rmSync(folder, { recursive: true, force: true });
+    }
+  };
+
   /** Updates everything, and installs `names` with it. */
   const update = async (names: readonly string[] = []): Promise<Ended> => {
     // What is here already is not installed again.
     const wanted = names.length ? ["--needed", ...names] : [];
     const before = installedVersion(database);
-    if (before && !keepPackage(before, caches, kept))
-      said += `There is no package of Yore ${before} to go back to: pacman has none in its cache.\n\n`;
+    // One that was installed from a file of the user's is not in pacman's cache.
+    const missing = before !== null && !keepPackage(before, caches, kept) ? before : null;
     if (before) setReplaced(before, kept);
     let ended: Ended;
     const past = passedOver(before, kept);
-    if (past) {
-      // The version the user went back from does not come again: a newer one does.
+    if (past || missing) {
       ended = await pacman("-Sy");
       if (ended.status === 0) {
         if (stopped) return { ...ended, status: 130 };
-        const offered = offeredVersion(
-          spawnSync("pacman", ["-S", "--print", "--print-format", "%n %v", YORE_PACKAGE], {
+        // (Of a package in its cache pacman would name that file.)
+        const own = ["--print-format", OFFER_FORMAT, "--cachedir", runtime];
+        const offered = offeredPackage(
+          spawnSync("pacman", ["-Sdd", "--print", ...own, YORE_PACKAGE], {
             env: { ...PACMAN_ENVIRONMENT },
             encoding: "utf8",
           }).stdout,
         );
+        const comes = offered !== null && offered.version !== past;
+        if (missing && comes && newerVersion(offered.version, missing)) {
+          const address = earlierAddress(missing, offered);
+          const has = address !== null && (await keepAgain(missing, address));
+          if (stopped) return { ...ended, status: 130 };
+          // The update may be one that matters: it goes on without.
+          if (!has)
+            said += `There is no package of Yore ${missing} to go back to: it is not in pacman's cache, and could not be downloaded again.\n\n`;
+        }
+        // The version the user went back from does not come again: a newer one does.
         ended = await pacman(
           "-Su",
-          ...(offered === past ? [`--ignore=${YORE_PACKAGE}`] : []),
+          ...(past && offered?.version === past ? [`--ignore=${YORE_PACKAGE}`] : []),
           ...wanted,
         );
       }

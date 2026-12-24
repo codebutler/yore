@@ -12,6 +12,7 @@ const state = (changes: Partial<SystemUpdatesState>): SystemUpdatesState => ({
   run: null,
   installed: "2-1",
   previous: null,
+  wayBack: null,
   restart: "none",
   ...changes,
 });
@@ -41,6 +42,27 @@ test("what waits, and when it was looked for", () => {
     "Checked 3 hours ago. Yore 3-1 is left out: you went back from it.",
   );
   expect(updateLook(state({ checked: null }), false, NOW).headline).toBe("Look for updates");
+});
+
+test("the offer says when there will be nothing to go back to", () => {
+  const offer = (from: "here" | "repository" | "nowhere", size = 0) =>
+    updateLook(state({ waiting: [one], wayBack: { version: "2-1", from, size } }), false, NOW)
+      .detail;
+  expect(offer("here")).toBe("Checked 3 hours ago");
+  expect(offer("nowhere")).toBe(
+    "Checked 3 hours ago. There is nothing to go back to after this update.",
+  );
+  expect(offer("repository")).toBe(
+    "Checked 3 hours ago. Yore 2-1 is downloaded once more first, to go back to.",
+  );
+  expect(offer("repository", 5_000_000)).toContain("first (");
+  // And so does the end of one that kept none after all.
+  const done = run({ outcome: "done", packages: ["yore-desktop-3-1"] });
+  expect(updateLook(state({ run: done }), false, NOW).detail).toContain("No earlier version");
+  expect(updateLook(state({ run: done, previous: "2-1" }), false, NOW).detail).toBe("");
+  expect(updateLook(state({ run: { ...done, packages: ["mesa-2-1"] } }), false, NOW).detail).toBe(
+    "",
+  );
 });
 
 test("a run is said before what waits, its end until the user has seen it", () => {

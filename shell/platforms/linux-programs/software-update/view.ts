@@ -300,7 +300,9 @@ function updateView(cx: ViewCx, host: SystemUpdatesHost) {
     );
     if (ok) await begin(() => host.goBack());
   };
-  const total = computed(() => waiting.get().reduce((sum, { size }) => sum + size, 0));
+  const total = computed(() =>
+    waiting.get().reduce((sum, { size }) => sum + size, state.get().wayBack?.size ?? 0),
+  );
   const status = new StatusBar()
     .child(
       new Text().grow().bindText(

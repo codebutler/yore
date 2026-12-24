@@ -604,6 +604,17 @@ test("a file is read to its end, whatever size was noted down", () => {
   expect(vfs.files.get("z:\\home\\pictures\\photo.bmp")?.data).toEqual(PHOTO);
 });
 
+test("a file that could not be saved goes by the desktop's name for it", () => {
+  const vfs = loadVirtualFs();
+  const host = makeClient();
+  host.seedFile("Home/Papers/List.txt", PHOTO);
+  const live = wrapLiveFs(vfs, { host });
+  const { handle } = vfs.createFileResult("z:\\home\\papers\\list.txt", READ_WRITE, 3);
+  host.broken = "write";
+  vfs.writeFile(handle, new Uint8Array([8]), 1);
+  expect(live.flush()).toEqual([{ drive: "z", path: "Home/Papers/List.txt" }]);
+});
+
 test("what could not be written is tried again at the end", () => {
   const vfs = loadVirtualFs();
   const client = makeClient();
@@ -614,7 +625,7 @@ test("what could not be written is tried again at the end", () => {
   expect(vfs.flushFileBuffers(h)).toBe(29); // the program hears of it
   expect(vfs.closeHandle(h)).toBe(false);
   expect(client.store.has("x.dat")).toBe(false);
-  expect(live.flush()).toEqual(["c:\\x.dat"]); // and the user, at the end
+  expect(live.flush()).toEqual([{ drive: "c", path: "x.dat" }]); // and the user, at the end
   client.broken = undefined;
   expect(live.flush()).toEqual([]);
   expect(client.store.get("x.dat")).toEqual(PHOTO);

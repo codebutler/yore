@@ -27,6 +27,7 @@
 // `sub/f`, MIRROR_EXCLUDE win98-tree/exe-alias filter) is shared with mirror.ts.
 
 import { guestPathToRel, type GuestFs } from "./mirror.ts";
+import type { UnsavedFile } from "./worker/protocol.ts";
 
 type Listing = Array<{ name: string; type: "file" | "dir" }>;
 
@@ -82,8 +83,8 @@ export interface LiveGuestFs extends GuestFs {
 export interface LiveFsHandle {
   /** Persist every still-dirty file — call on guest exit / teardown so a file
    *  the program left open (installers keep the source EXE handle open) still
-   *  lands on disk. Gives the guest paths of those that could not be saved. */
-  flush(): string[];
+   *  lands on disk. Gives those that could not be saved. */
+  flush(): UnsavedFile[];
 }
 
 const EMPTY = new Uint8Array(0);
@@ -687,9 +688,13 @@ export function wrapLiveFs(
 
   return {
     flush: () =>
-      Array.from(new Set([...dirty, ...same.keys()])).filter(
-        (norm) => isChanged(norm) && !flushPath(norm),
-      ),
+      Array.from(new Set([...dirty, ...same.keys()]))
+        .filter((norm) => isChanged(norm) && !flushPath(norm))
+        .map((norm) => {
+          const lower = relOf(norm) ?? "";
+          const drive = isHostPath(norm) ? hostDrive : exeDrive;
+          return { drive: isHostPath(norm) ? "z" : "c", path: drive?.names.find(lower) ?? lower };
+        }),
   };
 }
 

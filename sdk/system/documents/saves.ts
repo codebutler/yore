@@ -6,7 +6,7 @@ import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
 import { answered } from "../files/internal/answered-save.ts";
 import { changedFile } from "./internal/changed-file.ts";
-import { watchFile } from "./internal/file-watch.ts";
+import { composingIn, watchFile } from "./internal/file-watch.ts";
 import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
 import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
@@ -54,7 +54,8 @@ export function documentSaves<T = string>(
     },
   );
   const win = windowOf();
-  if (file !== undefined && win) watchFile(win, file, saves.fileChanged, { statById, watch });
+  if (file !== undefined && win)
+    watchFile(win, file, saves.fileChanged, { statById, watch }, composingIn(win));
   return saves;
 }
 

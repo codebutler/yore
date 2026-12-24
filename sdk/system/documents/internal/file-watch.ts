@@ -9,12 +9,13 @@ const RESTS_MS = 300;
 const EVERY_MS = 1000;
 
 /** Calls `changed` when the file `id` may be another than it was, until the
- *  window closes; `look` says how it is then. */
+ *  window closes; `look` says how it is then. While `isBusy` it waits. */
 export function watchFile(
   win: Pick<DocWin, "own">,
   id: string,
   changed: (look: () => Promise<FileBase | null>) => Promise<void>,
   files: { readonly statById: typeof statById; readonly watch: typeof watch },
+  isBusy: () => boolean = () => false,
 ): void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last = -Infinity;
@@ -34,6 +35,10 @@ export function watchFile(
 
   async function tell(): Promise<void> {
     timer = null;
+    if (isBusy()) {
+      timer = setTimeout(() => void tell(), EVERY_MS);
+      return;
+    }
     isTelling = true;
     last = performance.now();
     try {
@@ -55,4 +60,18 @@ export function watchFile(
     if (timer !== null) clearTimeout(timer);
     watching.cancel();
   });
+}
+
+/** So long after the last key a word may still be composed. */
+const COMPOSES_MS = 30_000;
+
+/** Whether the user is composing a word in `win` with an input method: it is
+ *  not in the document yet, and showing the file would drop it. The keys say so;
+ *  the one that ends the word is let go after it. */
+export function composingIn(win: Pick<DocWin, "onKeyStroke">): () => boolean {
+  let since = -Infinity;
+  win.onKeyStroke(({ composing }) => {
+    since = composing ? performance.now() : -Infinity;
+  });
+  return () => performance.now() - since < COMPOSES_MS;
 }

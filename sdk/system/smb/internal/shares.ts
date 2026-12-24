@@ -315,7 +315,7 @@ export class ShareHost {
     for (const s of opts.shares) this.#shares.set(s.name.toLowerCase(), s);
     this.#held = new HeldWrites<OpenHandle>(
       {
-        later: (work) => this.#later(work),
+        later: (_open, work) => this.#later(work),
         store: (h) => this.#store(h),
         storeBeside: (h) => this.#storeBeside(h),
         removeBeside: (h) => this.#removeBeside(h),

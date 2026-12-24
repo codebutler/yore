@@ -28,7 +28,7 @@ export function onWindowLeaving(listener: Leaving): () => void {
 /** `win` starts to go, until `over` settles. */
 export function noteWindowLeaving(win: Window, over: Promise<unknown>): void {
   const done = settled(over);
-  for (const listener of [...listeners]) listener(win, done);
+  for (const listener of listeners) listener(win, done);
 }
 
 /** `win` is leaving the desktop until `gone` settles. */

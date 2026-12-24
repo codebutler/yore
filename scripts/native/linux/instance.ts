@@ -123,7 +123,7 @@ export async function openAppInstance(
   if (path !== null) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     // One that ends before it has taken it leaves its place to the next.
-    for (let tries = 0; !server && tries < 5; tries++) {
+    for (let tries = 0; tries < 5; tries++) {
       server = await alone(`${path}.lock`, () => listen(path, launch));
       if (server || beside) break;
       if (await handOver(path, onlyRun ? [ONLY_RUN] : args)) return null;

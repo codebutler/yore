@@ -165,7 +165,7 @@ const ENDS: Record<string, (win: Window) => unknown> = {
   "its last window is closed and saves first": (win) => {
     setWindowCloseAction(win, async () => {
       await Bun.sleep(50);
-      return "continue-default";
+      return "continue-default" as const;
     });
     return closeWindow(win);
   },

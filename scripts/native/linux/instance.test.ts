@@ -180,7 +180,7 @@ test("of several first starts at once, one is the app and has the files of all",
   );
   const [only, ...others] = instances.filter((instance) => instance !== null);
   expect(others).toEqual([]);
-  expect(calls.toSorted()).toEqual(["file /0", "file /1", "file /2", "file /3"]);
+  expect([...calls].sort()).toEqual(["file /0", "file /1", "file /2", "file /3"]);
   expect(await readdir(join(runtime, "yore/apps"))).toEqual(["calc.sock"]);
   only?.close();
 });

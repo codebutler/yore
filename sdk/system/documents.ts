@@ -1186,7 +1186,9 @@ async function mayCloseUnsaved(win: DocWin, documentCfg: DocumentCfg): Promise<b
       `Close without saving? Your latest changes to “${win.label()}” will be lost.`,
       { parent: win, title: "Unsaved Changes", okLabel: discard, defaultButton: "cancel" },
     );
-  const answer = await messageDialog(`Save your latest changes to “${win.label()}”?`, {
+  const question = `Save your latest changes to “${win.label()}”?`;
+  const makes = `This makes a ${exportFormatLabel(recovery.format)}, not a ${documentCfg.appLabel} document.`;
+  const answer = await messageDialog(recovery.full ? question : `${question}\n\n${makes}`, {
     parent: win,
     title: "Unsaved Changes",
     buttons: [action, discard, "Cancel"],

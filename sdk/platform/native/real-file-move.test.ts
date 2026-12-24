@@ -236,6 +236,13 @@ describe("move to another volume", () => {
     expect(await names(at("there"))).toEqual([]);
   });
 
+  // Its length is said to be 4096.
+  const seqnum = "/sys/kernel/uevent_seqnum";
+  test.skipIf(!existsSync(seqnum))("leaves what has less than it says", async () => {
+    expect(await code(ops.move(seqnum, at("there", "a"), across))).toBe("EIO");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
   test("leaves a folder with a pipe in it where it is", async () => {
     await mkdir(at("here", "f"));
     await writeFile(at("here", "f", "a"), "a");

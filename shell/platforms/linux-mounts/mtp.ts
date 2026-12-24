@@ -325,10 +325,13 @@ export function openMtpDevice(
       const no = () => Promise.reject(refuse("EBADF", "opened to read"));
       return {
         size: entry.size,
-        read: (at, count) =>
-          at >= entry.size
-            ? Promise.resolve(new Uint8Array(0))
-            : client.readPart(entry.handle, at, Math.min(count, entry.size - at)),
+        async read(at, count) {
+          if (at >= entry.size) return new Uint8Array(0);
+          const part = await client.readPart(entry.handle, at, Math.min(count, entry.size - at));
+          // None would be the end of the file to whoever copies it.
+          if (!part.length) throw cutShort();
+          return part;
+        },
         write: no,
         resize: no,
         close: () => Promise.resolve(),

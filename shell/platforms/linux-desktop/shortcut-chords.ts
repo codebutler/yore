@@ -39,7 +39,7 @@ export function chordOf(values: NativeSkiaEvent["values"]): string {
   const at = (slot: number) => values[slot] ?? 0;
   const mapped = mapSdlShortcutKey({
     phase: 1,
-    location: at(14),
+    location: at(14) as 0 | 1 | 2 | 3,
     scancode: at(7),
     keycode: at(6),
     raw: 0,

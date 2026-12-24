@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sampleKeyring } from "../../../sdk/platform/native/linux/fixtures/keyring-sample.ts";
 import { keepKeyrings, mendKeyrings, type Unsaved } from "./keyring-keeper.ts";
-import { saveKeyringAgain } from "./keyring-session.ts";
+import { saveKeyringAgain } from "../../../sdk/platform/native/linux/keyring.ts";
 
 const LOGIN = "login.keyring";
 let folder = "";

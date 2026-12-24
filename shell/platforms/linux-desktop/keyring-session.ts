@@ -13,11 +13,11 @@ import {
   loginGavePassword,
   othersKeyrings,
   renewedKeyring,
+  saveKeyringAgain,
   startKeyring,
 } from "../../../sdk/platform/native/linux/keyring.ts";
 import {
   guardKeyrings,
-  isFileOf,
   keyringFolder,
   type Tended,
 } from "../../../sdk/platform/native/linux/keyring-files.ts";
@@ -26,10 +26,7 @@ import {
   type SecretAnswer,
   type SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import {
-  openSecretService,
-  type SecretService,
-} from "../../../sdk/platform/native/linux/secret-service.ts";
+import { openSecretService } from "../../../sdk/platform/native/linux/secret-service.ts";
 import type { Turns } from "../../../sdk/platform/native/linux/turns.ts";
 import { errorText } from "../../../sdk/std/errors.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
@@ -139,23 +136,6 @@ function unsavedTeller(): (unsaved: Unsaved) => void {
     if (unsaved === "saved") notify("Your new passwords are saved now.", { title: TITLE.title });
     else shown = notify(UNSAVED[unsaved], TITLE);
   };
-}
-
-/** Has a keyring write all it has. It does so for any change: one password's
- *  name is set to what it is. */
-export async function saveKeyringAgain(
-  secrets: Pick<SecretService, "collections" | "items" | "rename">,
-  file: string,
-): Promise<"asked" | "locked" | "nothing"> {
-  const keyring = (await secrets.collections()).find(({ path }) => isFileOf(file, path));
-  if (!keyring?.size) return "nothing";
-  if (keyring.locked) return "locked";
-  const items = await secrets.items(keyring.path);
-  // It is said to be saved now, so it had better be the last one that was.
-  const [last] = items.sort((a, b) => b.modified - a.modified);
-  if (!last) return "nothing";
-  await secrets.rename(last.path, last.label);
-  return "asked";
 }
 
 /** Has programs' passwords kept, and asks the user for the one that locks them. */

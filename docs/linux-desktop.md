@@ -322,7 +322,9 @@ more: the dialog fits both cases, and the change is offered if the password that
 opened the keyring is not the login's. When a change fails, oo7 is started again
 (it would go on with a password in memory that is not in its file), both
 passwords are tried, and a dialog says which one opens the keyring now. It is not
-started again while its file is broken: its memory is all there is then. After Not Now, a
+started again while its file is broken: its memory is all there is then. What an
+earlier fault left only in its memory is written before the change begins; where
+that fails, the password is not changed. After Not Now, a
 program that needs a password asks for itself. With
 `-password optional pam_oo7.so` at the end of `/etc/pam.d/passwd` the keyring's
 changes with the login's; a password that root sets for a user never reaches it.

@@ -438,12 +438,23 @@ export const isFileOf = (name: string, path: string): boolean =>
 export interface KeyringGuard {
   /** Rejects, in words for the user, when nothing can be saved now. */
   room(): void;
+  /** For what may have the keyring started again, before it begins: whether all
+   *  that the keyring that runs since `started` has of the collection at `path`
+   *  is on the disk. What is in its memory alone it writes now, by `again`,
+   *  which gets the file's name; false when it is locked. Rejects, in words for
+   *  the user, when nothing can be saved, or this could not. */
+  settle(
+    path: string,
+    started: number,
+    again: (name: string) => Promise<"asked" | "locked" | "nothing">,
+  ): Promise<boolean>;
   /** Does `work`, which changes a keyring, and rejects in words for the user
    *  when its file is not whole after that. It has been mended then. */
   readonly saving: <T>(work: () => Promise<T>) => Promise<T>;
   /** Mends what is broken; whether the keyring that runs since `started` can be
-   *  started again for the collection at `path`. It holds the only copy of what
-   *  cannot be read, and of what it could not write in the others. */
+   *  started again after a change to the collection at `path`, which was
+   *  settled before. It holds the only copy of what cannot be read, and of what
+   *  it could not write in the others. */
   mend(path: string, started: number): Promise<boolean>;
   /** Whether `password` opens the file of the collection at `path`; null when
    *  it is not known which that is. */
@@ -470,6 +481,23 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
   };
   return {
     room,
+    async settle(path, started, again) {
+      room();
+      const waiting = async () => {
+        await tendKeyrings(folder);
+        return notWrittenSince(folder, started).find((name) => isFileOf(name, path));
+      };
+      const name = await waiting();
+      if (name === undefined) return true;
+      const answer = await again(name).catch((error: unknown) => {
+        console.warn(`[keyring] ${name} cannot be saved again:`, String(error));
+        return "failed" as const;
+      });
+      if (answer === "locked") return false;
+      if (answer === "nothing" || (await waiting()) === undefined) return true;
+      room();
+      throw new YoreError(NOT_SAVED, "EIO");
+    },
     async saving(work) {
       room();
       const before = lookAll();

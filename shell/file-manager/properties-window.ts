@@ -78,6 +78,8 @@ const SYSTEM_FIELDS = new Set([
   "handle",
   "icon",
   "writable", // synthesized by the VFS reshape, not an xattr
+  "linkId",
+  "linkWritable",
 ]);
 
 function formatBytes(n: number) {

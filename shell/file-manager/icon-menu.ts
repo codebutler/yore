@@ -2,7 +2,7 @@ import { aliasTarget } from "../../sdk/system/files/internal/alias-entry.ts";
 import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import {
   duplicateFile,
-  renameFile,
+  renameItem,
   reportFileOperation,
   confirmEmptyTrash,
 } from "./file-operations.ts";
@@ -87,6 +87,11 @@ export type IconEntry = {
   icon?: FileIcon | null;
   target?: string;
   writable?: boolean;
+  /** Of a symbolic link: where it leads, its own id, and whether it may be
+   *  changed itself (`writable` is of what it leads to). */
+  linkTarget?: unknown;
+  linkId?: unknown;
+  linkWritable?: unknown;
   /** A registry `.app` entry's app id; a record's creator stamp. */
   appId?: string;
   launchable?: boolean;
@@ -201,7 +206,7 @@ export function mayRename(entry: IconEntry): boolean {
 
 export function renameEntry(entry: IconEntry, edit: EditName) {
   edit((next) =>
-    reportFileOperation("Couldn’t rename file", () => renameFile(entry.id || entry.path, next)),
+    reportFileOperation("Couldn’t rename file", () => renameItem(entry, next)),
   );
 }
 
@@ -424,7 +429,8 @@ export async function openIconMenu(
     {
       path: entry.path,
       isFolder: entry.type === "folder",
-      writable,
+      // (What is shared is what a link leads to.)
+      writable: writable && entry.writable !== false,
       inTrash,
       isHost,
       isVolumeRoot,

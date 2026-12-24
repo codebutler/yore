@@ -671,6 +671,21 @@ test("a file that grows keeps its tile", async () => {
   }
 });
 
+test("a link may be renamed whatever it leads to", async () => {
+  const folder = followed("icons");
+  try {
+    for (const linkWritable of [true, false]) {
+      const link = { ...folder.entry("a.txt"), writable: false, linkTarget: "/gone", linkWritable };
+      folder.list.mockResolvedValue([link]);
+      folder.view.setSelection([link.path]);
+      await folder.settle();
+      expect(folder.view.canRename()).toBe(linkWritable);
+    }
+  } finally {
+    folder.close();
+  }
+});
+
 test("columns keep the rows of files nobody changed", async () => {
   const folder = followed("columns");
   try {

@@ -1096,7 +1096,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       ...receiptFields(path, stat),
       // Not `target`, which is a Yore alias's or a shortcut's and is sent on:
       // where a link leads is this computer's own.
-      ...(link ? { linkTarget: link.target, linkId: linkIdOf(stat) } : {}),
+      ...(link
+        ? {
+            linkTarget: link.target,
+            linkId: linkIdOf(stat),
+            linkWritable: await ops.isWritable(dirname(path)),
+          }
+        : {}),
     };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };

@@ -546,7 +546,7 @@ export function create() {
             setExecutorDecorations(mode);
             return Promise.resolve(mode);
           },
-          modeNote: "Applies to programs started later.",
+          modeNote: null,
           running: runs,
           actions: (selected) => [
             new Command("executor.add", "Add…")

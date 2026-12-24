@@ -77,5 +77,5 @@ test("trusted and blocked requesters are answered without a dialog", async () =>
   expect(asked.length).toBe(4);
   // The name is theirs to choose: it stays one name, before the start of the key.
   await askPeer(policy, { ...request, name: "Ada\n\nIt is\u202e verified." });
-  expect(asked.at(-1)).toStartWith("Ada It is verified. (cccccccccccc…) wants to open");
+  expect(asked.at(-1)).toStartWith("Allow Ada It is verified. (cccccccccccc…) to open");
 });

@@ -749,7 +749,7 @@ export class RemoteDesktopConnection {
 /** What the visitor reads when a visit ends that nobody ended. */
 const GONE: Readonly<Record<HostGone, string>> = {
   away: "That desktop cannot be seen now. A visit ends when the screen there locks.",
-  failed: "A picture of that desktop could not be sent.",
+  failed: "That desktop couldn’t send its picture.",
 };
 
 /** A discovery room can be leased by a picker or one or more viewer widgets. */

@@ -869,7 +869,7 @@ test("settings-yorenet bridges fabric/sharing/remote-desktop/web services, openU
         textOf(desktop.windows[0]).includes("npub1testyorenetworkeridentity"),
     );
     const win = desktop.windows[0];
-    expect(textOf(win)).toContain("Fabric offline");
+    expect(textOf(win)).toContain("Offline");
 
     // 1. Click Connect -> yorenet.ensureOnline RPC -> bridged bus updates fabric state + relay count + status bar.
     const connectBtn = required(
@@ -959,7 +959,7 @@ test("settings-yorenet bridges fabric/sharing/remote-desktop/web services, openU
     stateEmitterRef.current?.pushRemoteDesktopState(remoteState);
     // Turn on remoteDesktopEnabled on main so remoteStatusText renders availability reason.
     remoteEnabledProp.set(true);
-    await until(() => textOf(win).includes("paused while the screensaver is active"));
+    await until(() => textOf(win).includes("Paused during the screen saver"));
 
     // While remoteControlActive is true, toggling Remote Desktop sharing from the worker is refused.
     const remoteCheckbox = required(

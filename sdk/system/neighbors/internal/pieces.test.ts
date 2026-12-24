@@ -267,7 +267,7 @@ describe("to a neighbor who does not know this computer", () => {
     // It says who it is, as in the roster, and has not proven it.
     proven = null;
     const why = await mine.copy("/Home/s.bin", `${AT}/s.bin`).catch(String);
-    expect(why).toContain("only from people it knows");
+    expect(why).toContain("only to people who know you");
     expect(await code(mine.copy("/Home/s.bin", `${AT}/s.bin`))).toBe("EFBIG");
     const grows = await mine.openWrite(`${AT}/s.bin`, { deferPersistence: true });
     await grows.write(bytesOf(MB));

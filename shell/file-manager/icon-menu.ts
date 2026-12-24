@@ -148,15 +148,12 @@ async function shareFolderFromMenu(
   defaultName: string,
   parent: DialogParent,
 ): Promise<void> {
-  const name = await promptDialog(
-    `Share “${defaultName}” with Folder Sync.\nName for this synced folder:`,
-    {
-      parent,
-      title: "Share Folder",
-      defaultValue: defaultName,
-      okLabel: "Share",
-    },
-  );
+  const name = await promptDialog("Name:", {
+    parent,
+    title: "Share Folder",
+    defaultValue: defaultName,
+    okLabel: "Share",
+  });
   if (!name) return;
   const trimmed = name.trim();
   if (!trimmed) return;

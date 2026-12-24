@@ -88,7 +88,7 @@ export function openMtpDevice(
   const listings = new Map<string, { at: number; entries: Promise<readonly Entry[]> }>();
 
   const device = async () => {
-    if (isClosed) throw refuse("ENOTCONN", "The device was let go");
+    if (isClosed) throw refuse("ENOTCONN", "The device was disconnected");
     const had = opening;
     const opened = await had?.catch(() => null);
     // One that stopped answering is connected anew. (It gives its files other
@@ -234,11 +234,11 @@ export function openMtpDevice(
       return at;
     },
     async send(path, { name, length, modifiedAt }) {
-      if (length > MOST) throw refuse("EFBIG", "A file for the device may have 4 GB at most");
+      if (length > MOST) throw refuse("EFBIG", "Files on this device can’t be larger than 4 GB");
       const { client, storage, handle: folder } = await into(path);
       const room = (await client.storages()).find(({ id }) => id === storage.id);
       if (room?.total && length > room.free)
-        throw refuse("ENOSPC", "There is not enough room left on the device");
+        throw refuse("ENOSPC", "Not enough free space on the device");
       // It cannot be written over. The one that is there goes when the new one
       // is; a device that cannot rename has to be rid of it first.
       const old = (await find(path)) && (await own(path)).handle;

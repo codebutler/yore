@@ -156,7 +156,7 @@ export function createMachineNetwork(
       );
       if (number(State) === UP) return;
       if (number(State) === GONE || performance.now() > until)
-        throw new Error("NetworkManager could not make the machines' network (it needs dnsmasq)");
+        throw new Error("the machines’ network did not start (it needs dnsmasq)");
       await sleep(LOOK_MS);
     }
   }
@@ -183,7 +183,7 @@ export function createMachineNetwork(
       if (state === "active") return;
       await sleep(LOOK_MS);
     } while (state !== "failed" && performance.now() < until);
-    throw new Error("what keeps machines out of this computer did not start (it needs nftables)");
+    throw new Error("the machines’ firewall did not start (it needs nftables)");
   }
 
   const leave = (network: NonNullable<typeof held>) => {

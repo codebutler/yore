@@ -17,5 +17,5 @@ only: it is gone when you log out, or press **Clear**.
 
 ## Programs
 
-Clear a program's box, and its notifications are only listed, never shown, not
+A program is listed here once it has shown something. Clear its box, and its notifications are only listed, never shown, not
 even those that cannot wait.

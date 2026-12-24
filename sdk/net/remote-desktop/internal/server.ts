@@ -232,7 +232,7 @@ let unsubs: Array<() => void> = [];
 export async function createRemoteDesktopInvite(): Promise<string> {
   const joined = () => lobby?.joined;
   if (!enabled.get() || isPageHidden() || !joined() || !desktopCapture()?.available())
-    throw new Error("Enable Remote Desktop and wait for YoreNet before making an invite");
+    throw new Error("Turn on Remote Desktop first, and wait for YoreNet");
   const identity = await loadOrCreate();
   if (!enabled.get() || isPageHidden() || !joined())
     throw new Error("Remote Desktop is no longer available");
@@ -1075,7 +1075,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
             name: request.name,
             grant: "view",
             title: "Remote Desktop",
-            wants: "view this Yore desktop",
+            wants: "see this desktop",
             signal: approval.abort.signal,
           }),
           cancelled,
@@ -1259,8 +1259,8 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         pubkey: request.pubkey,
         name: request.name,
         grant: "control",
-        title: "Remote Desktop control",
-        wants: "control this Yore desktop",
+        title: "Remote Desktop",
+        wants: "control this desktop",
         denyLabel: "View Only",
         // Control without view is no grant at all: trusting one trusts both.
         trustGrants: ["view", "control"],

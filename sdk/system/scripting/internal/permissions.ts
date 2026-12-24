@@ -187,15 +187,6 @@ async function showQuestion(
   const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
   if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
   if (about) body.child(new TextLabel(about));
-  body.child(
-    new TextLabel()
-      .text(
-        transient
-          ? "It has no file yet, so the answer lasts until it ends."
-          : "“Always” and “Never” are remembered — change them later in Security settings.",
-      )
-      .dialogNote(),
-  );
   if (transient)
     return await openDialog({
       mode: "custom",
@@ -281,7 +272,7 @@ export const PROGRAM_ACTIONS = {
   },
   network: {
     title: "Change Network Settings",
-    doing: "change your network settings and what this desktop shares",
+    doing: "change your network settings and what you share",
   },
   sync: {
     title: "Pair Folders",
@@ -294,7 +285,7 @@ export const PROGRAM_ACTIONS = {
   },
   packages: {
     title: "Install Programs",
-    doing: "install and remove packages (large downloads and their data)",
+    doing: "install and remove programs and their data",
   },
   "hidden-files": {
     title: "Open Hidden Files",

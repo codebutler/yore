@@ -628,13 +628,13 @@ export function create(context: AppFactoryContext) {
     const missing =
       chosen && !models.some((m) => m.id === chosen) ? missingLanguageModel(chosen) : null;
     if (missing) {
-      driver?.setLoadingMessage(`Can't wake up: ${missing}. Another model is in Settings.`);
+      driver?.setLoadingMessage(`Can't wake up: ${missing}. Choose another model in Settings.`);
       return null;
     }
     const entry = models.find((m) => m.id === chosen) ?? models.find((m) => m.id === preferred);
-    if (!entry) driver?.setLoadingMessage("Can't wake up: there is no model to run.");
+    if (!entry) driver?.setLoadingMessage("Can't wake up: no model can run here.");
     else if (entry.unavailable) {
-      const other = models.some((m) => !m.unavailable) ? " Another model is in Settings." : "";
+      const other = models.some((m) => !m.unavailable) ? " Choose another model in Settings." : "";
       driver?.setLoadingMessage(`Can't wake up ${entry.label}: ${entry.unavailable}.${other}`);
       return null;
     }

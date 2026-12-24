@@ -686,9 +686,9 @@ export class AppleTalkNeighbors implements ClientRole {
           signIn: [],
           headline: `File Sharing is off on ${base}.`,
           steps: [
-            "On the Mac, open Control Panels ▸ Sharing Setup and click Start under File Sharing.",
-            "In Users & Groups, open <Guest> and turn on “Allow guests to connect”, or sign in as a registered user.",
-            "Select a folder or disk and choose File ▸ Sharing… to share it.",
+            "On the Mac, open Control Panels ▸ Sharing Setup and start File Sharing.",
+            "In Users & Groups, let <Guest> connect, or add a user.",
+            "Select a folder and choose File ▸ Sharing….",
           ],
         };
       return {
@@ -773,14 +773,12 @@ export class AppleTalkNeighbors implements ClientRole {
       uam = UAM.guest;
     } else {
       const best = bestPasswordUam(info.uams);
-      if (best === null) return { error: `${name} offers no way to sign in that Yore knows.` };
+      if (best === null) return { error: `Yore can’t sign in to ${name}.` };
       uam = best;
       user = creds.user ?? "";
       const bytes = macRomanBytes(creds.password ?? "");
       if (!bytes || bytes.length > 8)
-        return ask(
-          "A classic Mac password is at most 8 characters, without symbols it cannot type.",
-        );
+        return ask("A classic Mac password has at most 8 letters, digits or symbols.");
       password = bytes;
     }
     dbg("mac", mac.key, "connect", creds.method, user ? "(with a name)" : "");
@@ -793,7 +791,7 @@ export class AppleTalkNeighbors implements ClientRole {
       });
     } catch (error) {
       if (isStatus(error, AFP_ERR.aspServerBusy) || /busy/i.test(String(error)))
-        return ask(`${name} has as many people connected as it allows. Try again later.`);
+        return ask(`Too many people are connected to ${name}. Try again later.`);
       return this.#unreachable(mac, error);
     }
     try {
@@ -833,11 +831,11 @@ export class AppleTalkNeighbors implements ClientRole {
     const name = nameOf(mac);
     let message: string;
     if (isStatus(error, STATUS.timedOut))
-      message = `${name} did not answer. It may be busy or turned off.`;
+      message = `${name} does not answer. It may be busy or turned off.`;
     else if (/verif|hardware|different/i.test(String(error)))
-      message = `${name} is using a different network address than before; try again in a few minutes.`;
+      message = `${name} has a new network address. Try again in a few minutes.`;
     else
-      message = `${name} could not be reached (${error instanceof Error ? error.message : String(error)}).`;
+      message = `Can’t reach ${name} (${error instanceof Error ? error.message : String(error)}).`;
     dbg("mac", mac.key, "unreachable", String(error));
     mac.state = "error";
     mac.message = message;
@@ -968,7 +966,7 @@ export class AppleTalkNeighbors implements ClientRole {
     const name = macNameForSegment(segment);
     if (name === null)
       throw new YoreError(
-        `A classic Mac cannot have the name “${segment}” (at most 31 characters it can type).`,
+        `“${segment}” can’t be a name on a classic Mac. Use at most 31 plain letters.`,
         "EINVAL",
       );
     return name;

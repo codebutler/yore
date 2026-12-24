@@ -211,7 +211,7 @@ test("an early detached exit notifies Linux without shutting it down", async () 
   });
   expect(notify).toHaveBeenCalledTimes(1);
   expect(notify).toHaveBeenCalledWith(
-    'Couldn\'t launch "missing-app" — exit status 127: sh: missing-app: not found',
+    "Couldn’t open “missing-app” (exit status 127): sh: missing-app: not found",
   );
   expect(service.isBooted()).toBe(true);
   await service.shutdown();

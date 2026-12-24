@@ -69,11 +69,9 @@ test("one that fails says how, and is not ended again", async () => {
   const { host, log, fail } = fake();
   const ends: LanguageModelEnd[] = [];
   await host.open("qwen3-0.6b", { onEnd: (end) => ends.push(end) });
-  fail("the computer ran out of memory for the model");
+  fail("the computer ran out of memory");
   await wait(100);
-  expect(ends).toEqual([
-    { why: "failed", message: "the computer ran out of memory for the model" },
-  ]);
+  expect(ends).toEqual([{ why: "failed", message: "the computer ran out of memory" }]);
   expect(log).toEqual(["start Qwen 3 0.6B"]);
 });
 
@@ -81,9 +79,11 @@ test("nothing is started that there is no memory for", async () => {
   const { host, log } = fake({ computer: () => ({ total: 4e9, available: 0.5e9, fast: false }) });
   const { models, preferred } = await host.list();
   expect(preferred).toBe("qwen3-0.6b");
-  expect(models.find(({ id }) => id === "qwen3.5-9b")?.unavailable).toContain("too much for this");
-  expect(host.open("qwen3.5-9b")).rejects.toThrow("too much for this computer");
-  expect(host.open("qwen3-0.6b")).rejects.toThrow("0.5 GB are free");
+  expect(models.find(({ id }) => id === "qwen3.5-9b")?.unavailable).toContain(
+    "and this computer has",
+  );
+  expect(host.open("qwen3.5-9b")).rejects.toThrow("and this computer has");
+  expect(host.open("qwen3-0.6b")).rejects.toThrow("0.5 GB is free");
   expect(log).toEqual([]);
 });
 

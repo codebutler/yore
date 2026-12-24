@@ -198,13 +198,6 @@ export function buildAwayView(
     sizeDialogRoot(root, 380).gap(10).padX(16).padY(14);
     root
       .child(dialogTitle("Edit Away Message"))
-      .child(
-        new Text()
-          .style("inline")
-          .size(12)
-          .foreground(fg(0.55))
-          .text("people who message you while you're away will see this:"),
-      )
       .child(area)
       .child(
         new Box()

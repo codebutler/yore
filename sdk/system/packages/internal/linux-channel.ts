@@ -176,7 +176,7 @@ export class EngineTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} need image ABI */
   constructor(have: number, need: number) {
     super(
-      `A newer Linux system is available — reload YoreOS to update. ` +
+      `Linux needs a newer Yore. Reload the page. ` +
         `(engine ABI ${String(have)}, image needs ${String(need)})`,
     );
     this.name = "EngineTooOldError";
@@ -192,8 +192,8 @@ export class ImageTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} imageAbi */
   constructor(have: number, imageAbi: number) {
     super(
-      `The Linux system image is out of date for this version of pc and needs to ` +
-        `be rebuilt — please try again later. (engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
+      `Linux is not ready for this version of Yore yet. Try again later. ` +
+        `(engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
     );
     this.name = "ImageTooOldError";
     this.have = have;
@@ -247,7 +247,7 @@ export async function resolveLinuxChannel({
     const installed = m.installedVariants?.[mode];
     const selected = installed ?? (mode === "mmu" ? (m.variants?.mmu ?? m) : m.variants?.nommu);
     if (!selected) {
-      throw new Error("The NOMMU Linux image has not been published yet — try again later.");
+      throw new Error("This Linux is not published yet. Try again later.");
     }
     const files = installed ? PRESEEDED_MODE_FILES[mode] : LEGACY_MODE_FILES[mode];
     return {

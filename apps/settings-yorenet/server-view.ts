@@ -401,10 +401,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function storePanel(): Widget {
     return panel(
-      banner(
-        ["Live data. Visitors interact with this — edits here are visible immediately."],
-        true,
-      ),
       new Box()
         .flexRow()
         .gap(6)
@@ -412,8 +408,10 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           new Button().icon("trash", "Clear all").onClick(async () => {
             if (
-              await confirmDialog("Clear the entire live store? Visitors lose all data.", {
+              await confirmDialog("Delete everything visitors have stored on your site?", {
                 parent: cx.window,
+                title: "Clear Live KV",
+                okLabel: "Delete",
               })
             ) {
               await kvClear();
@@ -426,7 +424,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           bindWidget(() => {
             const rows = kvRows.get();
-            if (!rows || rows.length === 0) return emptyNote("Store is empty.");
+            if (!rows || rows.length === 0) return emptyNote("Empty");
             return kvTable(rows);
           }),
         ),
@@ -436,14 +434,14 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // ── Files panel ─────────────────────────────────────────────────────
   function filesPanel(): Widget {
     return panel(
-      banner(["Files served at ", codeChip(publicRoot()), ". Read-only here — publish from Spin."]),
+      banner([codeChip(publicRoot())]),
       new Box()
         .flexRow()
         .gap(6)
         .child(new Button().icon("reload", "Refresh").onClick(() => void refreshFiles())),
       bindWidget(() => {
         const nodes = fileNodes.get();
-        if (!nodes) return emptyNote("Nothing published yet.");
+        if (!nodes) return emptyNote("Nothing published");
         return new Tree().grow().minH(0).nodes(nodes).expanded(treeBranchIds(nodes));
       })
         .flexCol()
@@ -511,11 +509,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function logPanel(): Widget {
     return panel(
-      banner([
-        "Every ",
-        codeChip("webReq"),
-        " the host answered — newest first. In-memory only, cleared on reload.",
-      ]),
       new Box()
         .flexRow()
         .gap(6)
@@ -537,7 +530,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           bindWidget(() => {
             const rows = logRows.get();
-            if (rows.length === 0) return emptyNote("No requests served yet.");
+            if (rows.length === 0) return emptyNote("No requests");
             return logTable(rows);
           }),
         ),
@@ -548,7 +541,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const header = serviceHeader({
     icon: "globe",
     name: "Web Site",
-    desc: "Everybody on YoreNet can visit it, in Surf. Edit its pages in Spin.",
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",

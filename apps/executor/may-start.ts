@@ -314,7 +314,7 @@ export function createMacGate(
     const { digest } = it;
     const access = it.ours
       ? "files"
-      : await emulatedAccess({ system: "Mac", name, path, folder: folder && own, digest });
+      : await emulatedAccess({ name, path, folder: folder && own, digest });
     if (!access) return null;
 
     if (access === "own") {

@@ -161,7 +161,7 @@ test("detects a new inode added during a transfer", async () => {
       }),
     );
     {
-      expect(inventory.verifyUnchanged()).rejects.toThrow("changed during transfer");
+      expect(inventory.verifyUnchanged()).rejects.toThrow("changed during the export");
       await Promise.resolve();
     }
   });

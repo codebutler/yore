@@ -280,12 +280,6 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
           .padY(10)
           .padX(14)
           .child(
-            new Text().text(
-              "Check the components you want to install and uncheck the components " +
-                "you don't want to install. Click Install to start the installation.",
-            ),
-          )
-          .child(
             new Box()
               .grow()
               .minH(0)
@@ -298,7 +292,7 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
                   .w(mobile ? 96 : 130)
                   .flexCol()
                   .justify("between")
-                  .child(new Text().text("Select components to install:"))
+                  .child(new Text().text("Components:"))
                   .child(
                     new Box()
                       .flexCol()

@@ -131,11 +131,11 @@ export const nativeBackend: Backend = {
     const config = configOf(profile);
     if (!(await startsWith(disk, "QFI")))
       throw new Error(
-        "its hard disk is from the emulator Machines had before. Reset Hard Disk in Settings starts it anew.",
+        "its disk is too old for this Machines. Reset Hard Disk in Settings erases it and starts again.",
       );
     if (!(await startsWith(savedState, "QEVM")))
       throw new Error(
-        "its saved state is from the emulator Machines had before. Reset Hard Disk in Settings starts it anew.",
+        "its saved state is too old for this Machines. Reset Hard Disk in Settings erases the disk and starts again.",
       );
 
     const canvas = new Canvas();

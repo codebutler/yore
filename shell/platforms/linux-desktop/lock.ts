@@ -221,7 +221,7 @@ export function createScreenLock(options: {
         if (checking !== mine) return;
         checked();
         if (right) unlock();
-        else startOver({ mode: "refused", message: message ?? "That password is not right." });
+        else startOver({ mode: "refused", message: message ?? "Wrong password. Try again." });
       },
       (error: unknown) => {
         if (checking !== mine) return;

@@ -70,9 +70,9 @@ export function fileFailureReason(error: unknown): string {
     case "EDQUOT":
       return "There is not enough room there.";
     case "ENOENT":
-      return "The file or the folder is not there any more.";
+      return "The file or folder is gone.";
     case "EXDEV":
-      return "It can't be moved to a different place like that one. Copy it there instead.";
+      return "It can’t be moved there. Copy it instead.";
     case "EEXIST":
       return "Something there has that name already.";
     default:

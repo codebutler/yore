@@ -114,7 +114,7 @@ test("nobody is removed while a program of theirs runs", () => {
   };
   // One that became somebody else, and can become her again.
   runs(`5\t5\t${String(GRACE)}\t5`);
-  expect(run(["remove", "grace", "delete"]).said).toContain("still run");
+  expect(run(["remove", "grace", "delete"]).said).toContain("still has programs running");
   expect(told()).not.toContain("userdel");
   // A longer number is somebody else's.
   runs(`${String(GRACE)}0\t2${String(GRACE)}\t5\t5`);
@@ -172,7 +172,7 @@ test("one's own picture is one's own alone, and is a picture", () => {
     mode: 0o755,
   });
   const icon = join(root, "var/lib/AccountsService/icons/grace");
-  expect(run(["own-picture"], "<svg/>").said).toContain("no picture");
+  expect(run(["own-picture"], "<svg/>").said).toContain("can't be used as a picture");
   expect(existsSync(icon)).toBe(false);
   expect(run(["own-picture"], PNG).status).toBe(0);
   expect(readFileSync(icon)).toEqual(PNG);

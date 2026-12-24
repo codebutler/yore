@@ -205,7 +205,6 @@ function clockView(cx: ViewCx): { root: Window } {
                     ),
                 )
                 .child(choose),
-              note("This applies to everyone on this computer."),
             ),
           ),
       )

@@ -20,13 +20,11 @@ async function roomIn(folder: string, most: number): Promise<{ bytes: number; re
   return half < most
     ? {
         bytes: half,
-        refusal: "There is too little room on the disk to play this film from the web",
+        refusal: "The disk is too full to play this film",
       }
     : {
         bytes: most,
-        refusal:
-          `This film is larger than ${byteSize(most)}, the most that is played from the web. ` +
-          "Download it, and play the file",
+        refusal: `This film is larger than ${byteSize(most)}. Download it to play it`,
       };
 }
 

@@ -18,7 +18,7 @@ export function validateTurnServer(value: TurnServer): string | null {
   )
     return "Enter a TURN URL such as turns:relay.example.com:443?transport=tcp.";
   if (value.username.length > 256 || value.credential.length > 256)
-    return "TURN username and password must each be at most 256 characters.";
+    return "Use at most 256 characters for the name and the password.";
   if (!value.username || !value.credential) return "Enter the TURN username and password.";
   return null;
 }

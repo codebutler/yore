@@ -58,8 +58,10 @@ const STATUS: Readonly<Record<number, string>> = {
 };
 const isGood = (status: number) => status >= 200 && status < 300;
 
-const refusal = (status: number, words = `The server refused (${String(status)})`): YoreError =>
-  new YoreError(words, STATUS[status] ?? "EIO");
+const refusal = (
+  status: number,
+  words = `The server reported an error (${String(status)})`,
+): YoreError => new YoreError(words, STATUS[status] ?? "EIO");
 
 /** Why it could not be asked, as the user should hear it. */
 function unreachable(error: Error & { code?: string }): YoreError {
@@ -92,7 +94,7 @@ interface Question {
  *  fewer. */
 function readWhole(xml: string): Multistatus {
   const said = readMultistatus(xml);
-  if (!said.isWhole) throw new YoreError("The server's answer cannot be read to its end", "EIO");
+  if (!said.isWhole) throw new YoreError("The server’s answer is incomplete. Try again", "EIO");
   return said;
 }
 
@@ -149,7 +151,7 @@ function webClient(server: WebServer) {
         resolve,
       );
       asked.setTimeout(SILENT_MS, () => {
-        asked.destroy(new YoreError("The server did not answer in time", "ETIMEDOUT"));
+        asked.destroy(new YoreError("The server isn’t responding. Try again", "ETIMEDOUT"));
       });
       asked.on("error", failed);
       if (typeof body === "object" && body.length) {
@@ -169,7 +171,7 @@ function webClient(server: WebServer) {
       for await (const part of answer as AsyncIterable<Uint8Array>) {
         parts.push(part);
         length += part.length;
-        if (length > MOST_SAID) throw new YoreError("The server says too much", "EOVERFLOW");
+        if (length > MOST_SAID) throw new YoreError("The server’s answer is too long", "EOVERFLOW");
       }
     } catch (error) {
       throw unreachable(error instanceof Error ? error : new Error(String(error)));
@@ -258,7 +260,7 @@ async function find(
   if (status === 401) {
     const wants = answer.headers["www-authenticate"] ?? "";
     if (wants && !/\bbasic\b/i.test(wants))
-      throw new YoreError("Yore doesn't support this server's way to log in", "ENOTSUP");
+      throw new YoreError("Yore doesn't support this server's login method", "ENOTSUP");
     throw refusal(status, "The server refused the name or password");
   }
   if (status === 405 || status === 501 || isGood(status))
@@ -319,7 +321,7 @@ export function openWebFolder(
     const [status] = said.refused;
     if (status === 404 || status === 410) return null;
     throw status === undefined
-      ? new YoreError("The server's answer says nothing of it", "EIO")
+      ? new YoreError("The server sent an answer that Yore can’t read", "EIO")
       : refusal(status);
   };
   /** Whether there is surely nothing in a folder. The server deletes one with
@@ -372,7 +374,7 @@ export function openWebFolder(
     if (status === 404) throw refusal(status);
     // Most give a file the time at which it came, and no other.
     if (!isGood(status) || said?.refused.length || said?.unset.length)
-      throw new YoreError("The server keeps its own time of a file", "ENOTSUP");
+      throw new YoreError("This server doesn’t let you change a file’s date", "ENOTSUP");
   };
 
   const staged = stageFiles({
@@ -388,7 +390,7 @@ export function openWebFolder(
       const length = said === undefined ? size : Number(said);
       if (packed !== "identity" || length === null) {
         answer.destroy();
-        throw new YoreError("The server does not say how long the file is", "EIO");
+        throw new YoreError("The server doesn’t say how large the file is", "EIO");
       }
       let at = 0;
       try {
@@ -400,7 +402,7 @@ export function openWebFolder(
         throw unreachable(error instanceof Error ? error : new Error(String(error)));
       }
       // A part of it, sent back, would take the place of the whole.
-      if (at !== length) throw new YoreError("Only a part of the file came here", "EIO");
+      if (at !== length) throw new YoreError("The file is incomplete. Try again", "EIO");
       return at;
     },
     send: (path, { name, length, modifiedAt }) =>
@@ -459,7 +461,8 @@ export function openWebFolder(
         }
         answer.resume();
         if (status === 416) return new Uint8Array(0);
-        if (status === 412) throw new YoreError("The file is another one by now", "ESTALE");
+        if (status === 412)
+          throw new YoreError("The file has been replaced. Open it again", "ESTALE");
         throw refusal(status);
       },
       write: () => Promise.reject(new YoreError("opened to read", "EBADF")),

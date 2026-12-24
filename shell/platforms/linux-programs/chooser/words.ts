@@ -141,7 +141,7 @@ export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [stri
   if (id === "computer")
     return isOff
       ? ["No computers found on this network.", "Connect to YoreNet to find more."]
-      : ["No computers found yet.", "Computers that have Yore or share folders appear here."];
+      : ["No computers found yet.", ""];
   if (id === "printer")
     return [
       why === null ? "No printers found yet." : "Couldn't look for printers.",
@@ -154,7 +154,7 @@ export function nothingOf({ id, radio, why, isOff }: NearbyKind): readonly [stri
       `Tick Use ${name} to find ${id === "wifi" ? "networks" : "devices"}.`,
     ];
   return id === "wifi"
-    ? ["No networks found yet.", "Networks in range appear here."]
+    ? ["No networks found yet.", ""]
     : ["No devices found yet.", "Turn yours on, and hold its button until the light blinks."];
 }
 

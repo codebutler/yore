@@ -48,7 +48,7 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
 };
 
 function worded(question: VisitQuestion): Shown {
-  const always = "Also when you are away.";
+  const always = "Also when you are away";
   const name = who(question);
   switch (question.grant) {
     case "shell":

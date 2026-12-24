@@ -283,7 +283,7 @@ export class CalendarBook {
     if (latest && destination !== (latest.calendarId || "mine")) {
       if (latest.conflict)
         return {
-          problem: "Choose an event version before moving it to another calendar.",
+          problem: "Choose a version of this event first.",
           confirm: null,
           propose: false,
         };
@@ -300,7 +300,7 @@ export class CalendarBook {
         const target = folders.find((f) => f.id === destination)?.name || "My Calendar";
         return {
           problem: null,
-          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It will disappear from ${source} for everyone.`,
+          confirm: `Move “${latest.title || "(untitled)"}” to ${target}? It leaves ${source} for everyone.`,
           propose: false,
         };
       }
@@ -566,7 +566,7 @@ export class CalendarBook {
     const keys = [...new Set(pubkeys.map((key) => key.trim().toLowerCase()))];
     for (const key of keys)
       if (!/^[a-f0-9]{64}$/.test(key))
-        throw new YoreError("That Mail address must be 64 hexadecimal characters.", "BAD_ARGS");
+        throw new YoreError("A Mail address has 64 hex digits.", "BAD_ARGS");
     if (!keys.length) return;
     // A share link is the calendar's key: making one pairs the folder. Each
     // card is a YorePost letter signed as the user.

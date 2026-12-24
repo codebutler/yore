@@ -87,7 +87,7 @@ export async function confirmMacWritesStop(action: string): Promise<boolean> {
   const { confirmDialog } = await import("./dialog.ts");
   const what = writing === 1 ? "a file" : `${String(writing)} files`;
   return confirmDialog(
-    `A Mac is copying ${what} to “${String(status.serverName)}”. If you go on, the copy stops and the unfinished file is removed.`,
+    `A Mac is still copying ${what} to “${String(status.serverName)}”. ${action} anyway? The unfinished copy will be deleted.`,
     { title: action, okLabel: action, cancelLabel: "Cancel" },
   );
 }

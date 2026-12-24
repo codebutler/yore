@@ -428,7 +428,7 @@ export function createBrushDriver(
     const name = entry.path?.split("/").pop() ?? "The file";
     documentUnreadable(
       entry.win,
-      `“${name}” is not a picture Brush can read. The file is left as it is.`,
+      `“${name}” is not a picture Brush can open. The file was not changed.`,
       error,
     );
   }

@@ -55,7 +55,9 @@ export function packageRowStatus(
   // Show the INSTALLED version when present (the recorded pkgVersion) so the
   // currently-downloaded build is visible — the linux channel especially.
   const installed = pkg.installedVersion ? `v${fmtVersion(pkg.installedVersion)}` : "";
-  const line = [pkg.ownerTitle, unpublished ? "" : fmtSize(pkg.bytes), status, installed]
+  // (A package no app owns has a dash for a name.)
+  const owner = pkg.ownerTitle === "—" ? "" : pkg.ownerTitle;
+  const line = [owner, unpublished ? "" : fmtSize(pkg.bytes), status, installed]
     .filter(Boolean)
     .join(" · ");
   // An unavailable package offers no button (its status line says why on
@@ -78,10 +80,10 @@ export function packageRowStatus(
 
 export function removalMessage(pkg: PackageInfo): string {
   return pkg.removalNote
-    ? `Remove ${pkg.title}? ${pkg.removalNote}${pkg.running ? ` ${pkg.ownerTitle} will shut down.` : ""}`
+    ? `Remove ${pkg.title}? ${pkg.removalNote}${pkg.running ? ` ${pkg.ownerTitle} will quit first.` : ""}`
     : pkg.running
-      ? `${pkg.ownerTitle} is currently running and using ${pkg.title}. Shut down ${pkg.ownerTitle} and remove the package?`
+      ? `Remove ${pkg.title}? ${pkg.ownerTitle} will quit first.`
       : pkg.kind === "files"
-        ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
-        : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`;
+        ? `Remove ${pkg.title} (${fmtSize(pkg.bytes)})?`
+        : `Remove ${pkg.title} (${fmtSize(pkg.bytes)})? It goes to the Trash.`;
 }

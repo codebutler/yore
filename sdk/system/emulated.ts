@@ -49,7 +49,6 @@ export interface CodeFile {
 
 /** A program about to start. */
 export interface EmulatedProgram {
-  readonly system: "Windows" | "Mac";
   /** What the question calls it. */
   readonly name: string;
   /** Its file. */
@@ -479,7 +478,6 @@ export async function carryAnswer(
 }
 
 async function askAccess({
-  system,
   name,
   path,
   folder: own,
@@ -493,29 +491,19 @@ async function askAccess({
     body: new Box()
       .child(
         new TextLabel(
-          `This ${system} program did not come with Yore. With My Files it can ` +
-            (native
-              ? "do whatever you can: read and change all your files, record the screen and the " +
-                "microphone, and send anything over the network. "
-              : "read and change what is in your home folder, use the clipboard and the " +
-                "network, and chat as you. ") +
-            "So can whatever it opens or starts: choose that only for a program you trust.",
+          (own ? "Run: only the folder it is in" : "Run: only a new folder of its own") +
+            (native ? ", no network, no sound." : ", no network."),
         ),
       )
       .child(
         new TextLabel(
-          (own
-            ? "Run gives it only the folder it is in"
-            : "Run gives it only a new folder of its own") +
-            (native ? ", no network and no sound." : ", and no network."),
+          native
+            ? "Run with My Files: everything you can do. Only for programs you trust."
+            : "Run with My Files: your home folder, the clipboard, the network, and chat as you. " +
+                "Only for programs you trust.",
         ).mT(8),
       )
-      .child(new TextLabel(path).wordBreak("break-word").mT(8))
-      .child(
-        new TextLabel(
-          "The answer is remembered — change it later in Security settings.",
-        ).dialogNote(),
-      ),
+      .child(new TextLabel(path).wordBreak("break-word").mT(8)),
     // Nothing is chosen: an Enter typed as it appears answers nothing.
     defaultButton: "none",
     grants: true,

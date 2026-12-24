@@ -141,7 +141,7 @@ export function createEngine(app = "berrrywine") {
       try {
         viewer = await loadWinHlp32();
       } catch {
-        await alertDialog(`Help viewer isn’t available.`, { title: "Berrrywine" });
+        await alertDialog("Couldn’t load the help viewer. Try again.", { title: "Berrrywine" });
         return false;
       }
       const boot = hlpBootInput(name, fileBytes, viewer.exe, viewer.companions);
@@ -167,7 +167,7 @@ export function createEngine(app = "berrrywine") {
         return true;
       }
       if (kind === "unknown") {
-        await alertDialog(`“${name}” doesn’t look like a Windows program.`, {
+        await alertDialog(`“${name}” is not a Windows program.`, {
           title: "Berrrywine",
         });
         return false;
@@ -300,7 +300,7 @@ export function createEngine(app = "berrrywine") {
     async openPath(path: string, opts: WineLaunchOptions = {}): Promise<void> {
       const entry = (await files.stat(path)) as WineEntry | null;
       if (entry) await open(entry, opts);
-      else await alertDialog(`“${path}” isn’t there any more.`, { title: "Berrrywine" });
+      else await alertDialog(`“${path}” is no longer there.`, { title: "Berrrywine" });
     },
     own: (work: Promise<unknown>): void => {
       retirement.own(work);

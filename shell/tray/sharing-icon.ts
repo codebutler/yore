@@ -165,7 +165,7 @@ function buildMenu(state: Snapshot, live: LiveSessions | undefined): Menu {
     }
     if (anyControl)
       items.push(
-        new Menu("Revoke Control").onClick(() => {
+        new Menu("Stop Control").onClick(() => {
           live?.revokeControl();
         }),
       );

@@ -124,7 +124,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   pages.onLoadError((error) => {
     view.loadingVisible.set(false);
     if (error.reason === "password") showError("This document is password-protected.");
-    else if (error.message) showError(`Couldn't open this PDF — ${error.message}`);
+    else if (error.message) showError(`Couldn’t open this PDF: ${error.message}`);
     else showError("Couldn't open this PDF.");
   });
 

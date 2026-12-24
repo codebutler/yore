@@ -1443,7 +1443,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           await past.secure(await past.moment(id, path, stat));
         } catch (error) {
           const why = error instanceof Error ? error.message : String(error);
-          throw new YoreError(`What the file holds now could not be kept: ${why}`, NOT_KEPT);
+          throw new YoreError(`Couldn’t keep a version of this file: ${why}`, NOT_KEPT);
         }
       }
       return writeBytes(path, version.bytes, { id, context, versioned: true });

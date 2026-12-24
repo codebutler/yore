@@ -31,9 +31,7 @@ export async function resetBrowserProfileStorage(
           reject(request.error ?? new Error(`Cannot erase ${String(database.name)}`));
         };
         request.onblocked = () => {
-          reject(
-            new Error(`Cannot erase ${String(database.name)}: close other Yore tabs and try again`),
-          );
+          reject(new Error(`Couldn’t erase everything. Close other Yore tabs and try again`));
         };
       });
     }),

@@ -122,9 +122,7 @@ export function createOllama(address: string) {
     missing(id: string): string | null {
       if (!id.startsWith(OLLAMA_ID) || had.has(id)) return null;
       const name = id.slice(OLLAMA_ID.length);
-      return runs
-        ? `Ollama no longer has ${name}`
-        : `Ollama is not running, and ${name} is its model`;
+      return runs ? `Ollama no longer has ${name}` : "Ollama is not running";
     },
     async open(id: string, contextTokens: number): Promise<OpenLanguageModel> {
       const model = id.slice(OLLAMA_ID.length);

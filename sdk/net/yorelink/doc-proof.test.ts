@@ -135,7 +135,7 @@ test("somebody with the link who passes everything on is not the host", async ()
     state: "disconnected",
     hostName: "",
     hostDocName: "",
-    hostProblem: "The host could not be verified, so this session is read only.",
+    hostProblem: "The host is unverified. You can only read.",
   });
   expect(guest.status().participants[1]).toEqual({
     name: "Ada",

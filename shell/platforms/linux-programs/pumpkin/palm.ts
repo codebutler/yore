@@ -150,8 +150,7 @@ export async function install(
     paths.map(async (path) => ({ name: installName(path), bytes: await read(path) })),
   );
   const wrong = all.findIndex(({ bytes }) => !isPalmFile(bytes));
-  if (wrong >= 0)
-    throw new Error(`${basename(paths[wrong] ?? "")} is no Palm program, and no data of one.`);
+  if (wrong >= 0) throw new Error(`${basename(paths[wrong] ?? "")} is not a Palm program.`);
   await mkdir(comingFolder(data), { recursive: true });
   // One that begins with a dot is not whole yet.
   const made = await mkdtemp(join(comingFolder(data), ".new-"));

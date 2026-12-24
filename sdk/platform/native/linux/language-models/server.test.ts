@@ -45,5 +45,5 @@ test("why it ended: out of memory, its own error, or how it went", () => {
   expect(endReason(1, null, "0.00.1 I loading\n0.00.2 E error: unable to open file\n")).toBe(
     "error: unable to open file",
   );
-  expect(endReason(3, null, "")).toBe("the program that runs the model ended (3)");
+  expect(endReason(3, null, "")).toBe("the model stopped (3)");
 });

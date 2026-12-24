@@ -63,8 +63,8 @@ export function createProgramQuestions(options: {
 
   const offer = (program: AskingProgram, count: Count): NeverAgain => ({
     note: program.app
-      ? `Refuses whatever ${program.name} asks. Change it in Settings ▸ Security.`
-      : "Refuses all unknown programs until you log out.",
+      ? `${program.name} can’t ask you for anything any more`
+      : "No unknown program can ask you until you log out",
     choose() {
       if (!program.app) {
         count.never = true;

@@ -393,7 +393,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     onError: (error) => {
       console.error("[linux-desktop] dropped files:", error);
       notify(
-        `Could not take what was dropped: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read what you dropped: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
   });

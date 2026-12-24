@@ -107,7 +107,7 @@ export function createServers(options: ServersOptions): FileServersService & {
   const held = new Map<string, Held>();
   const addressOf = (typed: string): ServerAddress => {
     const address = parseServerAddress(typed);
-    if (!address) throw new YoreError(`“${typed}” is no server's address`, "EINVAL");
+    if (!address) throw new YoreError(`“${typed}” is not a server address`, "EINVAL");
     return address;
   };
 
@@ -120,7 +120,7 @@ export function createServers(options: ServersOptions): FileServersService & {
     if (!user) return asked;
     const password = await options.passwords.find(address, user);
     if (password === null && !options.protocols[address.kind].hasKeys)
-      throw new YoreError(`The password of ${user} is needed`, "EACCES");
+      throw new YoreError(`Enter the password for ${user}`, "EACCES");
     return { user, password: password ?? "", trust: asked?.trust ?? "" };
   };
 
@@ -339,7 +339,10 @@ export function createServers(options: ServersOptions): FileServersService & {
         await drop(id, each, each.state === "lost");
       } catch (error) {
         if ((error as { code?: string }).code !== "EBUSY") throw error;
-        throw new YoreError(`“${each.label}” is in use by a program.`, "EBUSY");
+        throw new YoreError(
+          `“${each.label}” is in use. Close the programs that use it, then try again.`,
+          "EBUSY",
+        );
       }
     },
     async forget(id) {

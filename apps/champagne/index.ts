@@ -140,23 +140,20 @@ export function create(context: ToolkitAppContext) {
     if (session) {
       if (document) {
         // Nothing can hand a running program another document yet.
-        await alertDialog(
-          `Quit ${session.app.name} first: Champagne can't give a running program another document yet.`,
-          { parent: hub.root, title: "Champagne" },
-        );
+        await alertDialog(`Quit ${session.app.name} first, then open the document.`, {
+          parent: hub.root,
+          title: "Champagne",
+        });
         return;
       }
       if (session.app.id === app.id) {
         session.front();
         return;
       }
-      await alertDialog(
-        `Quit ${session.app.name} first. Champagne runs one program at a time for now.`,
-        {
-          parent: hub.root,
-          title: "Champagne",
-        },
-      );
+      await alertDialog(`Quit ${session.app.name} first. Champagne runs one program at a time.`, {
+        parent: hub.root,
+        title: "Champagne",
+      });
       return;
     }
     if (launching) return;
@@ -240,7 +237,7 @@ export function create(context: ToolkitAppContext) {
           : error instanceof Error
             ? error.message
             : String(error);
-      await alertDialog(`Couldn't open ${app.name}. ${reason}`, {
+      await alertDialog(`Couldn’t open ${app.name}. ${reason}`, {
         parent: hub.root,
         title: "Champagne",
       });
@@ -283,7 +280,7 @@ export function create(context: ToolkitAppContext) {
     if (!path || !hub) return;
     const program = programFor(path);
     if (!program) {
-      await alertDialog("None of Champagne's programs opens this kind of file.", {
+      await alertDialog("No Mac program here opens this file.", {
         parent: hub.root,
         title: "Champagne",
       });

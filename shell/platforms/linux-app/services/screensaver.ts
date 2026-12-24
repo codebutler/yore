@@ -23,7 +23,7 @@ const bindSaver: SingleAppBinding = () => {
     (bus ??= openBus())
       .then((made) => askDesktop(made, "PlaySaver", "sb", [id, preview]))
       .catch((error: unknown) => {
-        notify(`The screen saver could not be shown: ${errorText(error)}`);
+        notify(`Couldn’t start the screen saver: ${errorText(error)}`);
       });
   };
   const unset = setScreensaverWorkerTransport({

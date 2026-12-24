@@ -115,8 +115,8 @@ async function ask(
     throw new Refused(
       answer.status,
       answer.status === 401 || answer.status === 403
-        ? "You are not allowed to do this."
-        : `It answered with an error (${String(answer.status)}).`,
+        ? "You don’t have permission to do this."
+        : `Printing reported an error (${String(answer.status)}). Try again.`,
     );
   const said = decodeAnswer(answer.bytes);
   if (said.status >= 0x0400)
@@ -237,13 +237,11 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         isOwn: true,
         state: isPrinting ? "printing" : isAway ? "away" : (now?.state ?? "ready"),
         trouble:
-          (isOff ? "Printing is switched off on this computer." : null) ??
-          (isAnother
-            ? "Another printer with its name is here. To print on that one, add it, too."
-            : null) ??
+          (isOff ? "Printing is off on this computer." : null) ??
+          (isAnother ? "This is another printer with the same name. Add it to use it." : null) ??
           now?.trouble ??
           held?.trouble ??
-          (isAway && !isPrinting ? "It does not answer. It may be switched off." : null),
+          (isAway && !isPrinting ? "It does not answer. It may be turned off." : null),
       };
     });
     const others = (queues ?? [])
@@ -635,7 +633,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
   /** CUPS's own queue for a printer, made if there is none: its address. */
   const queueFor = async (printer: KeptPrinter): Promise<string> => {
     const uri = await addressOf(printer);
-    if (!uri) throw new Error(`${printer.label} does not answer. It may be switched off.`);
+    if (!uri) throw new Error(`${printer.label} does not answer. It may be turned off.`);
     const {
       printers: [made],
     } = await cups({
@@ -658,7 +656,8 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
         about: [["uri", "printer-uri", queue], me, all(PRINTER_FACTS)],
       });
       if (now && factsOf(now, printer.id).state !== "stopped") return queue;
-      if (Date.now() > until) throw new Error(`${printer.label} did not say what it can do.`);
+      if (Date.now() > until)
+        throw new Error(`${printer.label} did not answer as expected. Try again.`);
     }
   };
 
@@ -712,7 +711,7 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       const printer = heard.find(
         (each) => !mine.some((own) => isIt(own, each)) && idOf(each) === id,
       );
-      if (!printer) throw new Error("It is no longer there.");
+      if (!printer) throw new Error("This printer is no longer available.");
       const facts = await factsAt(printer.uri, printer.name).catch((error: unknown) => {
         throw new Error("It does not answer.", { cause: error });
       });
@@ -787,7 +786,9 @@ export function openCups(options: CupsOptions): PrintingHost & { dispose(): void
       ).catch((error: unknown) => {
         if (!(error instanceof Error) || error.name !== "TimeoutError") throw error;
         const label = own?.label ?? queues?.find((each) => each.id === id)?.label ?? id;
-        throw new Error(`CUPS did not take the document for ${label} in time.`, { cause: error });
+        throw new Error(`The document did not reach ${label} in time. Try again.`, {
+          cause: error,
+        });
       });
       remember();
       if (stopAll) await readAgain();
@@ -822,6 +823,6 @@ async function factsAt(uri: string, name: string): Promise<PrinterFacts> {
     },
     { timeout: PRINTER_MS },
   );
-  if (!said) throw new Error("It said nothing of itself.");
+  if (!said) throw new Error("This printer gives no information about itself.");
   return factsOf(said, name);
 }

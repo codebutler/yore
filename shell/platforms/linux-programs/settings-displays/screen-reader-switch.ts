@@ -22,7 +22,7 @@ export function screenReaderSwitch(parent: Window): Checkbox {
     asking.set(true);
     try {
       const ready = await wantPackages(["orca", "espeak-ng"], {
-        purpose: "What is on the screen is read aloud with this.",
+        purpose: "It reads the screen aloud.",
         parent,
       });
       if (ready) setScreenReader(true);
@@ -34,7 +34,7 @@ export function screenReaderSwitch(parent: Window): Checkbox {
     }
   };
   return new Checkbox("Read the screen aloud")
-    .tooltip("Super+Alt+S switches the screen reader from anywhere")
+    .tooltip("Super+Alt+S")
     .bindChecked(on)
     .bindEnabled(computed(() => !asking.get()))
     .onChange((checked) => {

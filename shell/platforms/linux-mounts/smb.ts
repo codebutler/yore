@@ -182,7 +182,7 @@ export function openSmbShare(server: SmbServer, folder: string, tcp: ConnectTcp)
 
   const need = <K extends "openFile" | "setModified" | "space">(share: SmbShareClient, what: K) => {
     const has = share[what];
-    if (!has) throw new YoreError("The server is too old for this", "ENOTSUP");
+    if (!has) throw new YoreError("This server is too old to do this", "ENOTSUP");
     return has.bind(share) as NonNullable<SmbShareClient[K]>;
   };
 

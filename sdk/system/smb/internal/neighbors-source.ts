@@ -533,10 +533,7 @@ export class SmbNeighbors implements NeighborSource {
     const segs = remote.replace(/^\/+/, "").split("/").filter(Boolean);
     // There it parts folders, so the name would be another file's.
     if (remote.includes("\\"))
-      throw new YoreError(
-        `That computer cannot have a file named “${segs.at(-1) ?? ""}”`,
-        "EINVAL",
-      );
+      throw new YoreError(`That computer can’t have a file named “${segs.at(-1) ?? ""}”`, "EINVAL");
     const shareName = segs[0] ?? "";
     const m = active.mounted.get(shareName);
     if (!m) throw new YoreError(`Share ${shareName} is not mounted`, "ENOENT");

@@ -120,7 +120,7 @@ export function renderSyncStatusBody(
     (t) => t.status === "active" || t.status === "done" || t.status === "error",
   );
   if (!active.length) {
-    root.child(new Text().text("No transfers right now.").opacity(0.75));
+    root.child(new Text().text("No transfers").opacity(0.75));
   } else {
     for (const t of active.slice(0, 12)) {
       const arrow = t.direction === "upload" ? "↑" : "↓";
@@ -142,7 +142,7 @@ export function renderSyncStatusBody(
 
   root.child(h("Folders"));
   if (!shares.length) {
-    root.child(new Text().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
+    root.child(new Text().text("No synced folders").opacity(0.75));
   } else {
     const activeTransferShares = new Set(
       transfers.filter((t) => t.status === "active").map((t) => t.shareId),
@@ -262,7 +262,7 @@ export function renderSyncStatusBody(
       if (dev.unproven) {
         devBlock.child(new Text().opacity(0.65).text(dev.unproven));
       } else if (!dev.shares.length) {
-        devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
+        devBlock.child(new Text().opacity(0.65).text("No synced folders"));
       } else {
         for (const ds of dev.shares) {
           const row = new Box()
@@ -341,7 +341,7 @@ const defaultActions: SyncStatusActions = {
       setNotice(share.paused ? `Resumed “${share.name}”.` : `Paused “${share.name}”.`);
     } catch (e) {
       console.warn("[sync-status] pause toggle failed", e);
-      setNotice("Could not update share.");
+      setNotice("Couldn’t update the folder.");
     }
   },
   async copyInvite(share) {
@@ -356,7 +356,7 @@ const defaultActions: SyncStatusActions = {
   async copyReadOnlyInvite(share) {
     try {
       await copyText(share.readOnlyInviteUrl || share.inviteUrl);
-      setNotice("Read-only invite link copied.");
+      setNotice("Read-only link copied.");
     } catch (e) {
       console.warn("[sync-status] clipboard failed", e);
       setNotice("Clipboard unavailable.");
@@ -366,10 +366,10 @@ const defaultActions: SyncStatusActions = {
     try {
       const next = !share.offlineRelay;
       await setSyncShareOfflineRelay(share.id, next);
-      setNotice(next ? "Blossom offline relay enabled." : "Blossom offline relay disabled.");
+      setNotice(next ? "Offline relay is on." : "Offline relay is off.");
     } catch (e) {
       console.warn("[sync-status] relay toggle failed", e);
-      setNotice("Could not update offline relay.");
+      setNotice("Couldn’t change the offline relay.");
     }
   },
   async answerStop(share, answer) {
@@ -377,7 +377,7 @@ const defaultActions: SyncStatusActions = {
       if (share.stopped) await answerSyncShareStop(share.id, share.stopped.question, answer);
     } catch (e) {
       console.warn("[sync-status] answer failed", e);
-      setNotice("Could not go on with this folder.");
+      setNotice("Couldn’t resume this folder.");
     }
   },
   async agreeToList(share) {
@@ -385,7 +385,7 @@ const defaultActions: SyncStatusActions = {
       await agreeToSyncList(share.id, share.letOut ?? []);
     } catch (e) {
       console.warn("[sync-status] agreeing failed", e);
-      setNotice("Could not change what is synced.");
+      setNotice("Couldn’t change what is synced.");
     }
   },
   async openFolder(share) {
@@ -393,16 +393,16 @@ const defaultActions: SyncStatusActions = {
       await Filer.openFolder({ path: share.localRoot });
     } catch (e) {
       console.warn("[sync-status] open folder failed", e);
-      setNotice("Could not open folder.");
+      setNotice("Couldn’t open the folder.");
     }
   },
   async syncFromDevice(deviceId, roomId) {
     try {
       await joinSyncShareFromDevice(deviceId, roomId);
-      setNotice("Synced folder from your device.");
+      setNotice("Folder added.");
     } catch (e) {
       console.warn("[sync-status] device pairing failed", e);
-      setNotice("Could not sync folder from device.");
+      setNotice("Couldn’t sync the folder.");
     }
   },
   async revealConflict(conflict) {
@@ -410,7 +410,7 @@ const defaultActions: SyncStatusActions = {
       await dispatchUrl(fileUrlForPath(conflict.absPath));
     } catch (e) {
       console.warn("[sync-status] reveal conflict failed", e);
-      setNotice("Could not reveal file.");
+      setNotice("Couldn’t show the file.");
     }
   },
   clearConflicts() {

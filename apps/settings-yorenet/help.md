@@ -9,17 +9,17 @@ from any tab.
 
 ## Status
 
-The fabric hero shows the live state (the LED goes green when online) and a
+The top of the page shows the live state (the LED goes green when online) and a
 **Connect / Disconnect** button. Apps also bring the fabric up on demand —
 you rarely need to connect by hand. Live peer/room/traffic figures appear in
 the status bar at the bottom of the window whenever the fabric is online.
 
-**Automatically connect to YoreNet on boot** is enabled by default. Turn it
+**Connect to YoreNet at startup** is enabled by default. Turn it
 off to start offline. Changes are saved for the next boot and do not change
 the current connection; use **Connect / Disconnect** for that. Apps can still
 connect to YoreNet when needed.
 
-On a Linux desktop, **Go on with sync and the web site after I log out** keeps
+On a Linux desktop, **Keep sync and the web site on after I log out** keeps
 those two going while nobody is logged in, also from when the computer starts.
 It is off until you switch it on. Shared folders, the remote shell and the
 remote desktop stay out of reach until you log in. The system can keep only all
@@ -44,7 +44,7 @@ files or pages.) A click opens its menu:
 With none of the four on, the icon is gone; turn them on here.
 
 In YoreOS, whoever sees your desktop or has a shell is in this menu too, with
-**Revoke Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
+**Stop Control**, **Stop Sharing Screen** and **Disconnect**. On Linux they
 are not in it: they have an icon of their own, a red screen, which is there only
 during a visit. Its menu,
 **From Other Computers**, names each of them, with **Stop Control** for one
@@ -77,7 +77,7 @@ Other computers show dots, colons and slashes in the name as dashes. When two
 computers want one name, the first that was seen keeps it and the other gets
 the start of its key behind it (`OLD-PC·3f2a`).
 
-### This desktop's identity
+### Identity
 
 Your system identity key, created at Log On. Everything this desktop
 publishes — presence, mail, posts — is signed by it; on the Nostr network it
@@ -127,7 +127,8 @@ Under the list are two switches that give the same folders to more than
 neighbors:
 
 - **Computers on this network** (Windows, macOS, Linux), who need the name and
-  the password you choose there.
+  the password you choose there. Choose another password than the one you log in
+  with.
 - **Machines on this computer**, without a password. Old Windows finds this
   computer in its network. Old Macs see it in **Chooser ▸ AppleShare**, only
   while one of them runs in Machines.
@@ -142,8 +143,8 @@ it; then they may also change, move and delete what is in it.
 
 The same shared folders are offered to classic Macs running in Machines: this
 computer shows up in the Mac's **Chooser ▸ AppleShare** under its computer
-name, and each shared folder mounts on the Mac as a volume. The line under the
-folder list says whether that server is running. It starts by itself once a
+name, and each shared folder mounts on the Mac as a volume. While that server runs, a line under the
+folder list says so. It starts by itself once a
 virtual machine joins the Yore LAN (and File Sharing is on with at least one
 shared folder), and stops when either goes away.
 
@@ -259,7 +260,8 @@ memory only and is cleared on reload.
 
 Turn on Remote Shell to listen on the virtual LAN gateway at port 23
 (telnet) and port 22 (SSH), and announce over YoreNet so peers can open a
-Terminal → Remote tab (you'll get a consent dialog). Off by default. SSH
+Terminal → Remote tab (you'll get a consent dialog). To open one on another
+computer, Remote Shell must be on there, and somebody there has to allow it. Off by default. SSH
 uses a persisted host key; with no password set, auth is open on the LAN
 (encrypted, host-keyed).
 

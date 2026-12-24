@@ -235,7 +235,7 @@ function reportFailure(win: DocWin, title: string, failed: string, error: unknow
 function confirmReplace(win: DocWin): (to: string) => Promise<boolean> {
   return (to) =>
     confirmDialog(
-      `“${basename(to)}” is already in “${basename(dirname(to)) || "/"}”.\n\nReplace it? The one that is there now goes to the Trash.`,
+      `Replace “${basename(to)}” in “${basename(dirname(to)) || "/"}”? The old one goes to the Trash.`,
       { title: "Replace", okLabel: "Replace", parent: win },
     );
 }
@@ -270,12 +270,12 @@ function createDocumentCommands(win: DocWin, documentCfg: DocumentCfg): Document
     ),
   );
   const save = row("save", "Save…").onRun(() => {
-    attempt(win, "Save", "The document could not be saved in Documents. It is still a draft.", () =>
+    attempt(win, "Save", "Couldn’t save the document. It is still a draft.", () =>
       doSave(win, documentCfg),
     );
   });
   const move = row("move", "Move…").onRun(() => {
-    attempt(win, "Move", "The document could not be moved.", () => doMove(win, documentCfg));
+    attempt(win, "Move", "Couldn’t move the document.", () => doMove(win, documentCfg));
   });
   const duplicate = row("duplicate", "Duplicate").onRun(() => {
     attempt(win, "Duplicate", "The document could not be duplicated.", () =>
@@ -826,16 +826,13 @@ export async function nameDocumentVersion(
   if (remote) return remote.nameDocumentVersion(win, vid, current);
   const inode = windowSystem(win).instanceKey();
   if (!inode) return;
-  const name = await promptDialog(
-    vid == null ? "Name this version of the document:" : "Name this version:",
-    {
-      parent: win,
-      title: "Name Version",
-      defaultValue: current ?? "",
-      okLabel: "Name",
-      trim: true,
-    },
-  );
+  const name = await promptDialog("Name:", {
+    parent: win,
+    title: "Name Version",
+    defaultValue: current ?? "",
+    okLabel: "Name",
+    trim: true,
+  });
   if (name == null) return;
   try {
     if (vid == null) {
@@ -1027,7 +1024,7 @@ async function reportChooserFailure(
   console.error(`[document] ${documentCfg.appLabel}'s Open dialog failed:`, error);
   const reason = error instanceof Error ? error.message : String(error);
   try {
-    await alertDialog(`${documentCfg.appLabel} can't show the Open dialog.\n\n${reason}`, {
+    await alertDialog(`${documentCfg.appLabel} can’t show the Open dialog.\n\n${reason}`, {
       title: "Open",
       parent: options.parent ?? null,
     });
@@ -1045,7 +1042,7 @@ async function openDocumentDialog(
     await chooseDocument(documentCfg, { parent: win, tab });
   } catch (error) {
     console.error("[document] open failed:", error);
-    await alertDialog(`${documentCfg.appLabel} can't open that document.\n\n${errorText(error)}`, {
+    await alertDialog(`${documentCfg.appLabel} can’t open that document.\n\n${errorText(error)}`, {
       title: "Open",
       parent: win,
     });
@@ -1055,12 +1052,12 @@ async function openDocumentDialog(
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
   const path = await currentPath(win, documentVfs(documentCfg));
   if (!path || !isDraftPath(documentCfg, path)) return;
-  const next = await promptDialog("Save as:", { parent: win, title: "Save", okLabel: "Save" });
+  const next = await promptDialog("Name:", { parent: win, title: "Save", okLabel: "Save" });
   if (next == null) return;
   const trimmed = next.trim();
   if (!trimmed) return;
   if (trimmed.includes("/")) {
-    await alertDialog('Name cannot contain "/".', { parent: win, title: "Save" });
+    await alertDialog("A name can’t contain “/”.", { parent: win, title: "Save" });
     return;
   }
   await promoteDraftToDocuments(documentCfg, path, trimmed);
@@ -1173,10 +1170,10 @@ export function installDocumentClose(
       unsaved: saveFailures.has(win),
       confirmDiscard: async () =>
         await confirmDialog(
-          `Your latest changes to “${win.label()}” are not saved. Close it without them?`,
+          `Close without saving? Your latest changes to “${win.label()}” will be lost.`,
           {
             parent: win,
-            title: "Unsaved changes",
+            title: "Unsaved Changes",
             okLabel: "Close Without Saving",
             cancelLabel: "Cancel",
           },
@@ -1184,7 +1181,7 @@ export function installDocumentClose(
       confirmDelete: async () =>
         await confirmDialog("Delete this draft?", {
           parent: win,
-          title: "Close Draft",
+          title: "Delete Draft",
           okLabel: "Delete",
           cancelLabel: "Cancel",
         }),

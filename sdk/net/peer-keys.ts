@@ -89,8 +89,7 @@ export async function askUnproven(question: {
   const { name, unproven, risk, yes, parent, signal } = question;
   const { messageDialog } = await import("../system/dialog.ts");
   const answer = await messageDialog(
-    `${shownName(name) || "Somebody"}: ${unproven || UNPROVEN.failed.label}.\n\n` +
-      `The computer that goes by this name has not proven that it is theirs. ${risk}`,
+    `${shownName(name) || "Somebody"}: ${unproven || UNPROVEN.failed.label}.\n\n${risk}`,
     {
       title: "Unverified Computer",
       icon: "warning",

@@ -484,9 +484,7 @@ export function create() {
           e.previewFrozen = true;
           if (e.previewTimer) clearTimeout(e.previewTimer);
           e.previewTimer = null;
-          e.view.setPreviewNotice(
-            "Large Markdown preview is paused after edits. Hide and show it to refresh.",
-          );
+          e.view.setPreviewNotice("The preview is out of date. Hide and show it to refresh.");
         } else schedulePreview(e);
         publishAwareness(e);
       },
@@ -598,7 +596,7 @@ export function create() {
     entry.view.setPreviewToggleActive(entry.previewOn);
     entry.view.setPreviewNotice(
       entry.previewFrozen && active
-        ? "Large Markdown preview is paused after edits. Hide and show it to refresh."
+        ? "The preview is out of date. Hide and show it to refresh."
         : kind === "md" && !active
           ? entry.previewNotice
           : null,
@@ -633,11 +631,7 @@ export function create() {
     const writable = entry.path !== null && isWritablePath(entry.path);
     entry.view.editor.readOnly(undecoded || !writable);
     entry.view.setBanner(
-      undecoded
-        ? "Read only — this file is not UTF-8 text, and saving it would change it."
-        : writable
-          ? null
-          : "Read only — this file lives on another machine.",
+      undecoded ? "Read only: this is not UTF-8 text" : writable ? null : "Read only",
     );
   }
 

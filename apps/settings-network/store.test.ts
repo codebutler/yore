@@ -150,7 +150,7 @@ describe("wan uplink", () => {
       provider: "custom",
       custom: { url: "nope", wispVersion: 1 },
     });
-    expect(err).toMatch(/valid URL/);
+    expect(err).toMatch(/not an address/);
     // What the user typed is still persisted — they're mid-edit, not wrong forever.
     expect(loadWan().custom?.url).toBe("nope");
   });

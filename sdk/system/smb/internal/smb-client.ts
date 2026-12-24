@@ -431,8 +431,8 @@ function modifiedInfo(at: number): Uint8Array {
 const encryptedOnly = (isGuest: boolean) =>
   new YoreError(
     isGuest
-      ? "This server takes encrypted connections only, and those need a name and a password"
-      : "This server takes encrypted connections only, in a way that Yore does not know",
+      ? "This server needs a name and a password"
+      : "Yore can’t connect to this server: its encryption is not supported",
     "EPROTONOSUPPORT",
   );
 

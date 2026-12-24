@@ -29,7 +29,7 @@ let webLlm: Promise<WebLlm> | null = null;
 export function modelUnavailableReason(): string | null {
   return typeof navigator !== "undefined" && "gpu" in navigator
     ? null
-    : "this computer has no WebGPU, which the language model needs";
+    : "the language model needs WebGPU, which this computer does not have";
 }
 
 function loadWebLlm(): Promise<WebLlm> {

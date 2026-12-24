@@ -301,7 +301,7 @@ export function desktopIconSurface(
     },
     onExternalDropError: (error) =>
       notify(
-        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
       ),
     onExternalDrop: options.onExternalDrop,
   });
@@ -426,7 +426,7 @@ export function desktopIconSurface(
           prepareExport: model.prepareExport,
           onExportError: (error) =>
             notify(
-              `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+              `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
             ),
           paths: () =>
             model.srcPath
@@ -476,7 +476,7 @@ export function desktopIconSurface(
           },
           onExternalDropError: (error) =>
             notify(
-              `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+              `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
             ),
           onExternalDrop: model.onExternalDrop
             ? (files) => {

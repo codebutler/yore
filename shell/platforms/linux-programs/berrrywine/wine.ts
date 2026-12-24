@@ -158,7 +158,7 @@ export class WineBase {
     // One that a run of the app before this one still makes.
     for (const unit of runningGuests(guestPrefix(BASE_GUEST))) await watchGuest(unit);
     if (await stat(path).catch(() => null)) return key;
-    progress("Preparing Windows. This takes a minute or two, once.");
+    progress("Preparing Windows. This can take two minutes.");
     const next = join(this.folder, "base.new");
     await rm(next, { recursive: true, force: true });
     await mkdir(next, { recursive: true });
@@ -179,7 +179,7 @@ export class WineBase {
       log,
     );
     if (code !== 0 || !(await stat(join(next, "system.reg")).catch(() => null)))
-      throw new Error(`Wine could not make its drive C:. ${said}`.trim());
+      throw new Error(`Couldn’t create drive C:. ${said}`.trim());
     await rename(next, path);
     return key;
   }

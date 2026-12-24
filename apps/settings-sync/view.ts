@@ -125,7 +125,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
   });
 
   async function onCreate(): Promise<void> {
-    const name = await promptDialog("Name for this synced folder:", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New Synced Folder",
       defaultValue: "Documents Sync",
@@ -133,7 +133,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     });
     if (!name) return;
     const picked = await openFolderDialog({
-      title: "Folder to sync (Cancel = /Home/Sync/<name>)",
+      title: "Folder to Sync (Cancel: a new one)",
       folder: folder("home"),
       okLabel: "Use Folder",
     });
@@ -143,7 +143,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set(`Created “${rec.name}”. Copy the invite link to share it.`);
     } catch (e) {
       console.warn("[settings-sync] create failed", e);
-      status.set(failureText("Could not create share.", e));
+      status.set(failureText("Couldn’t create the folder.", e));
     }
   }
 
@@ -157,12 +157,12 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     try {
       url = new URL(raw);
     } catch {
-      status.set("That doesn’t look like a sync:join link.");
+      status.set("This is not an invite link.");
       return;
     }
     const params = parseSyncJoinParams(url);
     if (!params) {
-      status.set("Missing or invalid parameters in the invite link.");
+      status.set("This invite link is incomplete. Copy it again.");
       return;
     }
     try {
@@ -174,7 +174,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set(`Joined “${rec.name}”${roleNote}.`);
     } catch (e) {
       console.warn("[settings-sync] join failed", e);
-      status.set(failureText("Could not join share.", e));
+      status.set(failureText("Couldn’t join the folder.", e));
     }
   }
 
@@ -185,7 +185,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       await refresh();
     } catch (e) {
       console.warn("[settings-sync] answer failed", e);
-      status.set(failureText("Could not go on with this folder.", e));
+      status.set(failureText("Couldn’t resume this folder.", e));
     }
   }
 
@@ -219,7 +219,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
   const shareList = each(
     computed(() => (shares.get().length ? shares.get() : [null])),
     (item) => {
-      if (!item) return new EmptyState("No synced folders yet.");
+      if (!item) return new EmptyState("No synced folders");
       const s = item;
       const isReadOnly = s.role === "read-only";
       const inviteRow = new Box().flexRow().gap(6);
@@ -234,7 +234,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       inviteRow.child(
         tintBtn("Copy read-only").onClick(async () => {
           const ok = await copyText(await linkFor(s, { readOnly: true }));
-          status.set(ok ? "Read-only invite link copied." : "Clipboard unavailable.");
+          status.set(ok ? "Read-only link copied." : "Clipboard unavailable.");
         }),
       );
 
@@ -242,16 +242,12 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       if (!isReadOnly) {
         controlRow.child(
           tintBtn(s.offlineRelay ? "Relay: On" : "Relay: Off")
-            .tooltip("Encrypted Blossom offline blob relay")
+            .tooltip("Also sync while the others are offline")
             .onClick(async () => {
               const next = !s.offlineRelay;
               await toggleOfflineRelay(s.id, next);
               await refresh();
-              status.set(
-                next
-                  ? `Blossom offline relay enabled for “${s.name}”.`
-                  : `Blossom offline relay disabled for “${s.name}”.`,
-              );
+              status.set(next ? `Relay on for “${s.name}”.` : `Relay off for “${s.name}”.`);
             }),
         );
       }
@@ -266,7 +262,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
           tintBtn("Leave").onClick(async () => {
             await removeShare(s.id);
             await refresh();
-            status.set("Left share.");
+            status.set("Left the folder.");
           }),
         );
 
@@ -288,11 +284,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     computed(() => (deviceList.get().length ? deviceList.get() : [null])),
     (item) => {
       if (!item) {
-        return new Text()
-          .style("inline")
-          .opacity(0.65)
-          .size(13)
-          .text("No other devices on your account are online right now.");
+        return new Text().style("inline").opacity(0.65).size(13).text("None online");
       }
       const dev = item;
       const block = new Box()
@@ -309,13 +301,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       if (dev.unproven) {
         block.child(new Text().style("inline").opacity(0.65).size(13).text(dev.unproven));
       } else if (!dev.shares.length) {
-        block.child(
-          new Text()
-            .style("inline")
-            .opacity(0.65)
-            .size(13)
-            .text("No folders shared on this device."),
-        );
+        block.child(new Text().style("inline").opacity(0.65).size(13).text("No shared folders"));
       } else {
         for (const ds of dev.shares) {
           const row = new Box()
@@ -340,7 +326,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
                   status.set(`Started syncing “${rec.name}” from ${dev.hostname}.`);
                 } catch (e) {
                   console.warn("[settings-sync] device sync failed", e);
-                  status.set(failureText(`Could not sync “${ds.name}” from ${dev.hostname}.`, e));
+                  status.set(failureText(`Couldn’t sync “${ds.name}” from ${dev.hostname}.`, e));
                 }
               }),
             );
@@ -360,18 +346,6 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padX(12)
     .padY(12)
     .child(sectionLabel("Synced folders"))
-    .child(
-      new Text()
-        .opacity(0.75)
-        .lineHeight(1.4)
-        .child(
-          new Text()
-            .style("inline")
-            .text(
-              "Folders stay in sync over YoreNet. Add a .syncignore file inside any folder to skip paths, or enable Blossom relay for offline delivery.",
-            ),
-        ),
-    )
     .child(tintBtn("New synced folder…").onClick(() => void onCreate()))
     .child(new Box().flexCol().gap(4).child(shareList))
     .child(

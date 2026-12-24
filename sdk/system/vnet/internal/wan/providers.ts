@@ -94,7 +94,7 @@ export async function resolvePuter(
   token: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ResolvedProvider> {
-  if (!token) throw new Error("A Puter API token is required (create one at puter.com dashboard).");
+  if (!token) throw new Error("Enter a Puter API token. You get one at puter.com.");
   let res: Response;
   try {
     res = await fetchImpl(`${PUTER_API_ORIGIN}/wisp/relay-token/create`, {
@@ -103,18 +103,18 @@ export async function resolvePuter(
       body: "{}",
     });
   } catch (err) {
-    throw new Error(`Couldn't reach Puter: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`Can’t reach Puter: ${err instanceof Error ? err.message : String(err)}`);
   }
   if (!res.ok) {
     throw new Error(
       res.status === 401 || res.status === 403
-        ? "Puter rejected the token — check it's valid and not revoked."
-        : `Puter relay-token request failed (HTTP ${String(res.status)}).`,
+        ? "Puter did not accept this token. Create a new one."
+        : `Puter did not answer as expected (HTTP ${String(res.status)}).`,
     );
   }
   const body = (await res.json()) as { token?: string; server?: string };
   if (!body.token || !body.server)
-    throw new Error("Puter returned an unexpected relay-token response.");
+    throw new Error("Puter did not answer as expected. Try again later.");
   // `${server}/${jwt}/` — normalize the relay host's trailing slash so we don't
   // emit a double slash before the token segment.
   const host = body.server.replace(/\/+$/, "");
@@ -127,7 +127,7 @@ const PUTER: WanProvider = {
   udp: true,
   requiresAuth: true,
   credentialLabel: "Puter API token",
-  note: "Create a token at puter.com dashboard → Account → API Tokens.",
+  note: "Get a token at puter.com ▸ Account ▸ API Tokens.",
   resolve: async (creds) => resolvePuter(creds?.password ?? ""),
 };
 
@@ -147,20 +147,19 @@ export function validateWispUrl(
   raw: string,
 ): { ok: true; url: string } | { ok: false; error: string } {
   const text = (raw || "").trim();
-  if (!text)
-    return { ok: false, error: "Enter the WebSocket URL of your Wisp relay (ws:// or wss://)." };
+  if (!text) return { ok: false, error: "Enter an address that starts with ws:// or wss://." };
   let parsed: URL;
   try {
     parsed = new URL(text);
   } catch {
-    return { ok: false, error: `"${text}" isn't a valid URL — try wss://relay.example.com/.` };
+    return { ok: false, error: `“${text}” is not an address. Try wss://relay.example.com/.` };
   }
   if (parsed.protocol === "http:") parsed.protocol = "ws:";
   else if (parsed.protocol === "https:") parsed.protocol = "wss:";
   if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
     return {
       ok: false,
-      error: `A Wisp relay URL must start with ws:// or wss:// (got "${parsed.protocol}//").`,
+      error: `The address must start with ws:// or wss://.`,
     };
   }
   return { ok: true, url: parsed.href };
@@ -184,7 +183,6 @@ const CUSTOM: WanProvider = {
   udp: "unknown",
   requiresAuth: false,
   needsEndpoint: true,
-  note: "Any Wisp gateway you can reach — e.g. your own wisp-server. Pick v2 only if your relay negotiates the INFO/PROTOEXT handshake.",
   resolve: (_creds, ctx) => {
     return promiseFrom(() => {
       const checked = validateWispUrl(ctx?.custom?.url ?? "");
@@ -209,11 +207,11 @@ export function getProvider(id: string): WanProvider | undefined {
  *  QUIC/UDP apps won't work before hitting that silent failure. */
 export function udpCapability(provider: WanProvider): { ok: boolean; text: string } {
   if (provider.udp === "unknown") {
-    return { ok: true, text: "UDP support depends on your relay (TCP always works)" };
+    return { ok: true, text: "UDP depends on your relay" };
   }
   return provider.udp
     ? { ok: true, text: "UDP & TCP supported" }
-    : { ok: false, text: "TCP only — UDP/QUIC apps (QUIC/HTTP3, some games) won't connect" };
+    : { ok: false, text: "No UDP: some games won’t connect" };
 }
 
 /** Map a legacy stored endpoint URL back to a provider id (prefs migration).

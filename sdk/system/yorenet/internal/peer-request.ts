@@ -19,11 +19,11 @@ export interface PeerRequest {
   readonly grant: string;
   /** The dialog's title. */
   readonly title: string;
-  /** What they want, completing "<name> (<key>…) wants to …". */
+  /** What they want, completing "Allow <name> (<key>…) to …?". */
   readonly wants: string;
   /** What Always Allow trusts them with (default: just `grant`). */
   readonly trustGrants?: readonly string[];
-  /** The Deny button's label (default "Deny"). */
+  /** The refusing button's label (default "Don’t Allow"). */
   readonly denyLabel?: string;
   /** Withdraws the question (the request was cancelled). */
   readonly signal?: AbortSignal;
@@ -47,19 +47,16 @@ export async function askPeer(policy: PeerPolicy, request: PeerRequest): Promise
     notify(`${who} is trusted to ${request.wants}.`, { title: request.title });
     return "allow";
   }
-  const deny = request.denyLabel ?? "Deny";
-  const answer = await messageDialog(
-    `${who} wants to ${request.wants}.\n\nAlways Allow and Block are remembered; change them in Settings ▸ YoreNet.`,
-    {
-      title: request.title,
-      // The first is the primary, at the right; the rest go left to right before
-      // it, so the refusals sit away from it: Block, Deny, Always Allow, Allow Once.
-      buttons: [ALLOW_ONCE, BLOCK, deny, ALWAYS_ALLOW],
-      agree: [ALLOW_ONCE, ALWAYS_ALLOW],
-      modal: false,
-      ...(request.signal ? { signal: request.signal } : {}),
-    },
-  );
+  const deny = request.denyLabel ?? "Don’t Allow";
+  const answer = await messageDialog(`Allow ${who} to ${request.wants}?`, {
+    title: request.title,
+    // The first is the primary, at the right; the rest go left to right before
+    // it, so the refusals sit away from it: Block, Don’t Allow, Always Allow, Allow Once.
+    buttons: [ALLOW_ONCE, BLOCK, deny, ALWAYS_ALLOW],
+    agree: [ALLOW_ONCE, ALWAYS_ALLOW],
+    modal: false,
+    ...(request.signal ? { signal: request.signal } : {}),
+  });
   if (request.signal?.aborted) return null;
   if (answer === ALWAYS_ALLOW) {
     for (const grant of request.trustGrants ?? [request.grant])

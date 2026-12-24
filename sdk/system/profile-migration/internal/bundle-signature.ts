@@ -40,8 +40,6 @@ export async function profileBundleSigner({
   if (!signature) return null;
   const { pubkey, sig } = signature;
   if (!(await verifySystem(pubkey, TAG, [bundleId, sha256], sig)))
-    throw new Error(
-      "The signature of this profile archive is wrong: it was changed after its export.",
-    );
+    throw new Error("This profile was changed after its export.");
   return pubkey;
 }

@@ -254,7 +254,7 @@ export function create() {
     const head = await headOf(path);
     if (/\.hlp$/i.test(path)) {
       if (HELP_MARK.every((byte, index) => head[index] === byte)) return true;
-      await say(TITLE, `“${name}” is not a help file of Windows’.`);
+      await say(TITLE, `“${name}” is not a Windows help file.`);
       return false;
     }
     const kind = sniffExeKind(head);
@@ -263,7 +263,7 @@ export function create() {
     // An ARM processor has nothing that Wine could run 16-bit code with.
     else if (kind === "ne")
       await tellApp("berrrywine-classic", "openProgram", { path, ...(demo && { demo: demo.id }) });
-    else await say(TITLE, `“${name}” doesn’t look like a Windows program.`);
+    else await say(TITLE, `“${name}” is not a Windows program.`);
     return false;
   }
 
@@ -494,7 +494,7 @@ export function create() {
       const out = (await isFolder(folder)) ? await wayOut(folder) : null;
       if (out !== null)
         throw new Error(
-          `“${out}” in ${folder} is a link that leads out of the folder. Take it away to install the program again.`,
+          `“${out}” in ${folder} is a link to another folder. Remove it, then install again.`,
         );
     },
     removed: (demo) => discard(catalogPlace(demo), demo.label),

@@ -386,9 +386,7 @@ export function createTestsView(opts: TestsViewOptions): TestsView {
     .minH(0)
     .children([
       detailBody,
-      new EmptyState("Select a test to see its output.").bindVisible(
-        computed(() => selected.get() === null),
-      ),
+      new EmptyState("No test selected").bindVisible(computed(() => selected.get() === null)),
     ]);
 
   const split = new SplitView(table, detail, {

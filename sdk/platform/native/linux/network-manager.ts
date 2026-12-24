@@ -200,7 +200,7 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
       const device = held[`${NM}.Device`];
       if (device && matches(device, held[`${NM}.Device.Wireless`])) return path;
     }
-    throw new Error("There is no such network device");
+    throw new Error("This network device is no longer connected.");
   };
   const radio = () =>
     devicePath((_device, wireless) => !!wireless && number(wireless["Mode"]) !== HOTSPOT);
@@ -232,8 +232,8 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
       const down = () => {
         reject(
           NO_PASSWORD.has(failure) || reason === 9 || reason === 10
-            ? new WifiPasswordError("The password is not right.")
-            : new Error("It could not be connected to."),
+            ? new WifiPasswordError("Wrong password. Try again.")
+            : new Error("Couldn’t connect. Try again."),
         );
       };
       // The device says why, a moment before or after.
@@ -254,7 +254,7 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
           const [now, , reason = 0] = body.map(number);
           if (now === 40) {
             // Another took its place: what comes now is not about this one.
-            if (why) reject(new Error("It could not be connected to."));
+            if (why) reject(new Error("Couldn’t connect. Try again."));
             [began, failure] = [true, 0];
           }
           if (now === 120 && began) failure = reason;
@@ -267,7 +267,7 @@ export function openNetworkManager(bus: DBusConnection): SystemNetworkHost & { d
     };
     calledOff?.addEventListener("abort", stopped, { once: true });
     const timer = setTimeout(() => {
-      reject(new Error("It did not connect in time."));
+      reject(new Error("It took too long to connect. Try again."));
     }, JOIN_TIMEOUT_MS);
     const stop = () => {
       clearTimeout(timer);

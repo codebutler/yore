@@ -79,7 +79,7 @@ export class RemoteDesktopSurface extends Widget {
   #pendingRequest: AbortController | null = null;
   #frame: RemoteFrame | null = null;
   #hostCaps: HostCaps | null = null;
-  #status = "Waiting for this desktop to advertise on YoreNet…";
+  #status = "Waiting for this desktop…";
   #connecting = false;
   #control = false;
   /** Control was asked for, and is not answered yet. */
@@ -379,11 +379,11 @@ export class RemoteDesktopSurface extends Widget {
     const password = waits.question !== null;
     this.#waitingText.text(
       waits.refused
-        ? "Somebody is using that computer: the question is theirs to answer."
+        ? "Waiting for whoever is using that computer."
         : password
-          ? "This computer is asking for a password. It can only be typed there."
+          ? "Type the password on that computer."
           : this.#asking
-            ? "Whoever is there is asked whether you may use this computer."
+            ? "Waiting for permission on that computer."
             : "This computer shows its user something private.",
     );
     this.#waitingCancel.enabled(true).hidden(!password || !this.#control);

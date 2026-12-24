@@ -156,7 +156,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     status: async (version) => (await import("./linux-debian-channel.ts")).debianStatus(version),
     makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
     remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
-    removalNote: "This deletes the cached image, system changes, and Linux home folder.",
+    removalNote: "Your Linux home folder and installed packages will be lost.",
     channel: true,
     bytes: 0,
     version: "0",
@@ -180,8 +180,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     status: async (version) => (await import("./champagne-root.ts")).champagneRootStatus(version),
     makeOffline: async () => (await import("./champagne-root.ts")).makeChampagneRootOffline(),
     remove: async () => (await import("./champagne-root.ts")).removeChampagneRoot(),
-    removalNote:
-      "This deletes the downloaded system. Documents and settings made in Champagne stay in its folder.",
+    removalNote: "Your documents and settings stay.",
     channel: true,
     bytes: 0,
     version: "0",

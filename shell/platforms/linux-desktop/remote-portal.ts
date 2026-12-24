@@ -223,7 +223,6 @@ export function createProgramControl(options: {
   async function ask(
     session: Session,
     name: string,
-    sees: boolean,
     over: AbortSignal,
     neverAgain: NeverAgain | undefined,
   ) {
@@ -242,8 +241,6 @@ export function createProgramControl(options: {
         title: "Remote Control",
         message: `Allow ${name} to control this computer?\n\nIt can do anything you can.`,
         lasting: { always: lasts, block: false },
-        // (One window is another one the next time.)
-        always: sees ? "Asks again only if you share a single window." : "It won't ask again.",
         neverAgain,
       },
       signal,
@@ -279,7 +276,7 @@ export function createProgramControl(options: {
     const answer = known
       ? "always"
       : await options.questions.ask({ app: opened.app, name }, signal, (neverAgain) =>
-          ask(session, name, sees, signal, neverAgain),
+          ask(session, name, signal, neverAgain),
         );
     if (!answer) return null;
     const shown = sees

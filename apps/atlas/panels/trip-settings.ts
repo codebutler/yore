@@ -56,9 +56,6 @@ export async function openTripSettings(ctx: AtlasContext): Promise<void> {
       row("Fuel economy", "mpg", "mpg"),
       row("Fuel price", "price", "$ per gallon"),
       row("Driving per day", "hours", "hours"),
-      new Text("Trips leave the day after today; only the time of day can change for now.")
-        .size(13)
-        .foreground(foregroundColor(0.7)),
       error,
     ]);
 

@@ -10,6 +10,8 @@
 // service, like the address field it is built on.
 
 import { stat as vfsStat, list as vfsList } from "../files.ts";
+import { fileServersHost } from "../../platform/file-servers.ts";
+import { mountsOf } from "./internal/files-binding.ts";
 import { AddressField, type AddressCompletion } from "../../gui/address-field.ts";
 import { slashCrumbs } from "../../gui/toolkit.ts";
 
@@ -48,6 +50,32 @@ const fileSystemFolders: PathFieldFolders = {
   },
 };
 
+/** A folder that stands on its own, as a disk does: what lies above it on this
+ *  computer says nothing to the user. */
+export interface OwnPlace {
+  readonly path: string;
+  readonly label: string;
+}
+
+/** The folder of a file server, a device or the neighbors that `path` is, or is
+ *  in; null for one of this computer's. */
+export function ownPlaceOf(path: string): OwnPlace | null {
+  const places = [
+    ...(fileServersHost()?.read() ?? []),
+    // (Where they are at the root, that is a place of its own.)
+    ...mountsOf("neighbors")
+      .filter((mount) => mount.path.lastIndexOf("/") > 0)
+      .map((mount) => ({ path: mount.path, label: "Neighbors" })),
+  ];
+  for (const { path: top, label } of places)
+    if (top !== null && (path === top || path.startsWith(`${top}/`))) return { path: top, label };
+  return null;
+}
+
+/** Whether the folder at `path` has one above it to go to. */
+export const hasFolderAbove = (path: string): boolean =>
+  path !== "" && path !== "/" && ownPlaceOf(path)?.path !== path;
+
 export interface PathFieldOptions {
   path?: string;
   /** The tree to browse: the desktop's file system unless given. */
@@ -61,6 +89,7 @@ export interface PathFieldOptions {
  *  and a typed path that is not a folder is refused. */
 export class PathField extends AddressField {
   readonly #rootLabel: string;
+  readonly #isOfThisComputer: boolean;
 
   constructor({
     path = "/",
@@ -70,6 +99,7 @@ export class PathField extends AddressField {
   }: PathFieldOptions) {
     super({ label: "Path", typeLabel: "Type a path", browseLabel: "Browse path" });
     this.#rootLabel = rootLabel;
+    this.#isOfThisComputer = folders === fileSystemFolders;
     this.setPath(path);
     let token = 0;
     this.onNavigate(onNavigate);
@@ -92,7 +122,18 @@ export class PathField extends AddressField {
   /** Show another folder. */
   setPath(next: string): void {
     const path = next || "/";
-    this.value(path).crumbs(slashCrumbs(path, this.#rootLabel));
+    const place = this.#isOfThisComputer ? ownPlaceOf(path) : null;
+    if (!place) {
+      this.value(path).crumbs(slashCrumbs(path, this.#rootLabel));
+      return;
+    }
+    const inside = slashCrumbs(path.slice(place.path.length), place.label);
+    this.value(path).crumbs(
+      inside.map((crumb) => ({
+        ...crumb,
+        address: crumb.address === "/" ? place.path : `${place.path}${crumb.address ?? ""}`,
+      })),
+    );
   }
 }
 

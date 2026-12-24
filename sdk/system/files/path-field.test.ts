@@ -4,7 +4,9 @@ import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { installDesktopEnvironment } from "../environment/internal/ui-environment.ts";
-import { PathField } from "./path-field.ts";
+import { bindFileServersHost, type FileServer } from "../../platform/file-servers.ts";
+import { hasFolderAbove, ownPlaceOf, PathField } from "./path-field.ts";
+import { bindFileSystem } from "./internal/files-binding.ts";
 
 function find(root: WidgetNode, label: string): WidgetNode | null {
   if (root.state.semantics.label === label) return root;
@@ -73,6 +75,84 @@ test("path completions remain a floating root and close with the path field", as
     expect(mountedRoots[1]?.lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(0);
   } finally {
+    releaseDesktop();
+    host.environment.dispose();
+  }
+});
+
+const RUN = "/run/user/1000/yore";
+function bindPlaces(): () => void {
+  const server: FileServer = {
+    id: "smb://nas/photos",
+    what: "server",
+    label: "photos on nas",
+    user: "",
+    state: "on",
+    path: `${RUN}/servers/photos on nas`,
+  };
+  const unbindServers = bindFileServersHost({
+    read: () => [server, { ...server, id: "smb://nas/off", state: "off", path: null }],
+    subscribe: () => () => {},
+    look: () => () => {},
+    folders: () => Promise.resolve([]),
+    connect: () => Promise.reject(new Error("nobody asked for that")),
+    lookForDevices: () => Promise.resolve(),
+    disconnect: () => Promise.resolve(),
+    forget: () => Promise.resolve(),
+  });
+  const unbindFiles = bindFileSystem({
+    listMounts: () => [{ path: `${RUN}/neighbors`, backend: "neighbors" }],
+  } as unknown as Parameters<typeof bindFileSystem>[0]);
+  return () => {
+    unbindFiles();
+    unbindServers();
+  };
+}
+
+test("a server's folder has nothing above it, and what is in it has", () => {
+  const unbind = bindPlaces();
+  try {
+    const top = `${RUN}/servers/photos on nas`;
+    expect(hasFolderAbove(top)).toBe(false);
+    expect(hasFolderAbove(`${top}/2026`)).toBe(true);
+    expect(hasFolderAbove(`${top} 2`)).toBe(true);
+    expect(hasFolderAbove(`${RUN}/neighbors`)).toBe(false);
+    expect(hasFolderAbove("/home/ada")).toBe(true);
+    expect(hasFolderAbove("/")).toBe(false);
+    expect(ownPlaceOf(`${RUN}/neighbors/office`)).toEqual({
+      path: `${RUN}/neighbors`,
+      label: "Neighbors",
+    });
+    expect(ownPlaceOf("/home/ada")).toBeNull();
+  } finally {
+    unbind();
+  }
+});
+
+test("the path of a server's folder begins with the server", () => {
+  const host = recordingEnvironment();
+  const releaseDesktop = installDesktopEnvironment(host.environment);
+  const unbind = bindPlaces();
+  const top = `${RUN}/servers/photos on nas`;
+  const field = new PathField({ path: `${top}/2026/May`, onNavigate: () => {} });
+  const shown = () => field.getCrumbs().map(({ label, address }) => [label, address]);
+  try {
+    expect(shown()).toEqual([
+      ["photos on nas", top],
+      ["2026", `${top}/2026`],
+      ["May", `${top}/2026/May`],
+    ]);
+    expect(field.getValue()).toBe(`${top}/2026/May`);
+    field.setPath(top);
+    expect(shown()).toEqual([["photos on nas", top]]);
+    field.setPath("/home");
+    expect(shown()).toEqual([
+      ["/", "/"],
+      ["home", "/home"],
+    ]);
+  } finally {
+    field.dispose();
+    unbind();
     releaseDesktop();
     host.environment.dispose();
   }

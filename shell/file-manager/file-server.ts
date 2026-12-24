@@ -33,7 +33,7 @@ import {
   type DialogParent,
 } from "../../sdk/system/dialog.ts";
 import { stat } from "../../sdk/system/files.ts";
-import { reachFolder } from "./reach-folder.ts";
+import { orGivenUp, reachFolder } from "./reach-folder.ts";
 
 const isWanted = (error: unknown) => error instanceof YoreError && error.code === "EACCES";
 /** What a failure says, with a full stop. */
@@ -198,20 +198,33 @@ export async function openFileServer(
     : null;
   let wasAsked = false;
   let trust = "";
+  const connecting = (onCancel: () => void) => {
+    const shown = progressDialog({ title: `Connect to ${host}`, message: "Connecting…" }, onCancel);
+    return () => {
+      shown.close();
+    };
+  };
   try {
     for (;;)
       try {
         if (!isChosen) {
-          const folder = await askFolder(
-            host,
-            await servers.folders(writeServerAddress(address), login),
-            parent,
+          const folders = await orGivenUp(
+            servers.folders(writeServerAddress(address), login),
+            connecting,
           );
+          if (!folders) return null;
+          const folder = await askFolder(host, folders.answer, parent);
           if (folder === null) return null;
           address = { ...address, folder };
           isChosen = true;
         }
-        return await servers.connect(writeServerAddress(address), login);
+        // Given up, it may still come: it is in Places then, and not taken
+        // away, since another window may have asked for it meanwhile.
+        const path = await orGivenUp(
+          servers.connect(writeServerAddress(address), login),
+          connecting,
+        );
+        return path?.answer ?? null;
       } catch (error) {
         if (error instanceof YoreError && error.code === UNKNOWN_SERVER) {
           if (trust)

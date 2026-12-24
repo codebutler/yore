@@ -4,6 +4,7 @@ import {
   markdownContainsHtml,
   mdToHtml,
   wrapMarkdownHtml,
+  ARTICLE_CSS,
   MARKDOWN_CSS,
 } from "./markdown.ts";
 
@@ -84,6 +85,13 @@ test("MARKDOWN_CSS is container-rooted and composed into the iframe wrapper", ()
   const doc = wrapMarkdownHtml("<p>hi</p>");
   expect(doc).toContain('<body class="md-doc">');
   expect(doc).toContain(MARKDOWN_CSS);
+});
+
+test("a picture that names only its height keeps it", () => {
+  // Nothing takes the height from every picture, in a page or an article.
+  for (const css of [MARKDOWN_CSS, ARTICLE_CSS])
+    expect(css).not.toMatch(/(^|\s)img \{[^}]*height: auto/);
+  expect(MARKDOWN_CSS).toContain("img[width], img:not([height]) { height: auto; }");
 });
 
 test("HTML reader detection uses tokens, including nested and inline HTML", () => {

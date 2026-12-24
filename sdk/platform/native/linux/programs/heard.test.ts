@@ -20,6 +20,25 @@ test("what the player expects is what ALSA writes", () => {
   expect(settings).toMatch(/format S16_LE\s+rate 44100\s+channels 2/);
 });
 
+test("the player ends when what started it was killed", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "heard-"));
+  try {
+    const [, , script = ""] = heard(join(folder, "sound"), "Palm", []);
+    // The loop alone: a player that ends at once, and nobody to play for.
+    const loop = /while (.*); do/.exec(script)?.[1] ?? "";
+    const { exitCode } = Bun.spawnSync([
+      "bash",
+      "-c",
+      `( sleep 0.2; ${loop}; echo $? > ${folder}/said ) & kill -9 $$`,
+    ]);
+    expect(exitCode).not.toBe(0);
+    await Bun.sleep(1000);
+    expect(readFileSync(join(folder, "said"), "utf8").trim()).toBe("1");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 // A Mac's bash is older than the script.
 test.skipIf(process.platform !== "linux")("a player that ends does not stop the program", () => {
   const folder = mkdtempSync(join(tmpdir(), "heard-"));

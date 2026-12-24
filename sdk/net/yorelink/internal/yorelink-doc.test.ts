@@ -105,3 +105,33 @@ test("a guest who is offline keeps the window, and can still leave it", async ()
     assert.deepEqual(stops, ["left"]);
   `);
 });
+
+test("a guest who leaves as the network goes is told once", async () => {
+  await run(`
+    const entry = {};
+    const start = link.startPeer(entry, invite, hooks);
+    await settle();
+    joins[0].arrive();
+    await start;
+    joins[0].hooks.onStatusChange({ state: "connected", memberCount: 2, participants: [{}, {}] });
+    const leaving = link.stopSharing(entry);
+    for (const fn of network) fn("offline", "online");
+    await leaving;
+    await settle();
+    await link.stopSharing(entry);
+    assert.deepEqual(stops, ["left"]);
+    assert.equal(statuses.at(-1).state, "connected");
+  `);
+});
+
+test("a room that fails after the sharing was stopped is no error", async () => {
+  await run(`
+    const entry = {};
+    const start = link.startHost(entry, hooks);
+    await settle();
+    await link.stopSharing(entry);
+    joins[0].reject(new Error("no room"));
+    assert.equal(await start, null);
+    assert.deepEqual(stops, ["left"]);
+  `);
+});

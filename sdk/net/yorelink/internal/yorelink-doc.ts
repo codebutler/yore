@@ -407,15 +407,16 @@ export function createYoreLink<TEntry extends object>({
     try {
       transport = await joining;
     } catch (error) {
-      if (!current.leaving) {
-        await leaveSession();
-        if (conn.role === "peer") adrift.set(entry, hooks);
-      }
+      if (current.leaving) return false;
+      await leaveSession();
+      if (conn.role === "peer") adrift.set(entry, hooks);
       throw error;
     }
     // Sharing was stopped while the room was being joined: nobody else has it.
     if (current.leaving) {
-      await transport.leave();
+      try {
+        await transport.leave();
+      } catch {}
       return false;
     }
     current.transport = transport;
@@ -458,10 +459,13 @@ export function createYoreLink<TEntry extends object>({
     if (prev === undefined) return;
     if (prev === "online" && next !== "online" && sharedEntry) {
       if (session?.role === "peer") {
-        const { hooks, status } = session;
+        const gone = session;
+        const { hooks, status } = gone;
         const entry = sharedEntry;
         leaveSession()
           .then(() => {
+            // Left by hand meanwhile: that is told already.
+            if (gone.isEnding) return;
             adrift.set(entry, hooks);
             if (status)
               hooks.onStatus?.({

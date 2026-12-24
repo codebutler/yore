@@ -166,11 +166,14 @@ export async function connectSsh(server: SshServer, folder: string): Promise<Byt
   );
   // Kept open for reading and writing, so that neither side waits for the
   // other to open it.
-  const asks = await open(question, "r+");
-  const tells = await open(answer, "r+").catch(async (error: unknown) => {
-    await asks.close();
+  const failed = (error: unknown): never => {
     rmSync(mine, { recursive: true, force: true });
     throw error;
+  };
+  const asks = await open(question, "r+").catch(failed);
+  const tells = await open(answer, "r+").catch(async (error: unknown) => {
+    await asks.close();
+    return failed(error);
   });
   const child = spawn("ssh", [...settings, "-s", "--", host, "sftp"], {
     stdio: ["pipe", "pipe", "pipe"],

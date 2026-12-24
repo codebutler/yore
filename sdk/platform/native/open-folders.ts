@@ -152,10 +152,11 @@ async function openPlace(path: string): Promise<FileHandle> {
 }
 
 /** `RealFileOperations.within`, with the folders opened by `openFolder`.
- *  `byName`: where the system refuses that for want of a right, the operation
- *  goes by the item's name, and the system says whether it may. An app on macOS
- *  or iOS may be let at a file that the user picked, and not at the folder it
- *  is in. On Linux whoever may not go through a folder reaches nothing in it. */
+ *  `byName`: where the system does not let the app at a folder (`EPERM`), the
+ *  operation goes by the item's name, and the system says whether it may. An
+ *  app on macOS or iOS may be let at a file that the user picked, and not at
+ *  the folder it is in. Whoever may not go through a folder by its permissions
+ *  (`EACCES`) reaches nothing in it by a name either. */
 export const holdingFolders = (openFolder = openPlace, byName = !isLinux) =>
   async function within<T>(
     uses: readonly RealUse[],
@@ -175,7 +176,7 @@ export const holdingFolders = (openFolder = openPlace, byName = !isLinux) =>
             opened.set(around, known);
             known.way = await wayOf(known.folder);
           } catch (error) {
-            if (byName && ["EPERM", "EACCES"].includes(String(codeOf(error)))) return place;
+            if (byName && codeOf(error) === "EPERM") return place;
             // One that is missing now may be a link by the time it is used: only
             // who makes the folders, each in the one before it, goes on.
             if (!makes || codeOf(error) !== "ENOENT" || around === "/") throw error;

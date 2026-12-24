@@ -16,7 +16,7 @@ import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
 import { Z_LAYERS } from "../../../sdk/platform/z-bands.ts";
-import { permissionDialog } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { markPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
 
 /** Something there can be a picture of, as the user picks it. */
@@ -33,7 +33,7 @@ const GAP = 12;
 const PREVIEW_WIDTH = 210;
 const PREVIEW_HEIGHT = 170;
 
-/** Asks which of `offered`; null when the user wants none. */
+/** Asks which of `offered` a program may see; null when the user wants none. */
 export async function askWhat(options: {
   readonly title: string;
   readonly message: string;
@@ -76,16 +76,15 @@ export async function askWhat(options: {
     .gap(10)
     .child(new Text(options.message).w(LIST_WIDTH + GAP + PREVIEW_WIDTH))
     .child(new Box().flexRow().gap(GAP).items("start").child(list).child(frame));
-  const dialog = permissionDialog({
+  const allowed = askToAllow({
     title: options.title,
     body,
-    okLabel: options.okLabel,
-    initialFocus: list,
+    agree: options.okLabel,
+    refuse: "Cancel",
     ...(options.signal ? { signal: options.signal } : {}),
   });
   if (chosen.get() !== null) show(chosen.get() ?? "");
-  const answer = await dialog.result();
-  return answer ? chosen.get() : null;
+  return (await allowed) ? chosen.get() : null;
 }
 
 /** Has the user drag over a part of the desktop, or press one place on it

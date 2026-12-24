@@ -7,6 +7,7 @@ import type {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type { AskedToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { Capture, Share } from "./capture.ts";
 import {
   CANCELLED,
@@ -28,14 +29,7 @@ export interface CapturePortalOptions {
   readonly sessions: PortalSessions;
   /** What the user knows program `app` as. */
   nameOf(app: string): string;
-  confirm(options: {
-    readonly title: string;
-    readonly message: string;
-    readonly okLabel: string;
-    readonly cancelLabel: string;
-    /** Takes the question away; it is then never answered. */
-    readonly signal: AbortSignal;
-  }): Promise<boolean>;
+  confirm(asked: AskedToAllow & { readonly signal: AbortSignal }): Promise<boolean>;
 }
 
 /** What a program would like to see in a session. */
@@ -207,9 +201,9 @@ export function capturePortal(
                 text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
               const yes = await options.confirm({
                 title: text(title),
-                message: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
-                okLabel: label("grant_label", "Allow"),
-                cancelLabel: label("deny_label", "Don't Allow"),
+                body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
+                agree: label("grant_label", "Allow"),
+                refuse: label("deny_label", "Don't Allow"),
                 signal,
               });
               return [yes ? DONE : CANCELLED, NOTHING];

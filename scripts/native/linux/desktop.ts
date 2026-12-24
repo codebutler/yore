@@ -187,7 +187,7 @@ import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
-import { confirmPermission } from "../../../sdk/system/dialog/internal/open-dialog.ts";
+import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { asksPermission } from "../../../sdk/system/dialog/internal/permission-questions.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { screenReaderOn } from "../../../sdk/system/screen-reader.ts";
@@ -1260,7 +1260,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     capture,
                     sessions,
                     nameOf,
-                    confirm: ({ message, ...asked }) => confirmPermission(message, asked),
+                    confirm: askToAllow,
                   });
                   return {
                     interfaces: [...interfaces, ...control.portal(bus, { sessions, cast })],

@@ -122,9 +122,9 @@ test("pictures, colours and questions are answered", async () => {
   expect(confirmed).toEqual([
     {
       title: "Use the camera?",
-      message: "Cheese wants it",
-      okLabel: "Share",
-      cancelLabel: "Don't Allow",
+      body: "Cheese wants it",
+      agree: "Share",
+      refuse: "Don't Allow",
     },
   ]);
 });

@@ -8,6 +8,7 @@ import { stub, type ServiceBinding } from "../bindings/define.ts";
 import { Calendar } from "../generated/lib/calendar/Calendar.ts";
 import { bindings, wrapCalendarBook } from "../generated/lib/calendar/host.ts";
 import { bookFor } from "../../lib/calendar/internal/book.ts";
+import type { ClockText } from "../../system/time-format/internal/clock-text.ts";
 import { memoryCalendar, type SentLetter } from "../../lib/calendar/internal/testing.ts";
 
 /** One fake calendar. */
@@ -19,12 +20,14 @@ export interface TestCalendar {
   reset(): void;
 }
 
-/** `now` reads the test's clock; `me` is the test's user. */
+/** `now` reads the test's clock; `me` is the test's user, and `text` writes
+ *  the times as the program's TimeFormat does. */
 export function createTestCalendar(
   now: () => number,
   me: { pubkey: string; name: string },
+  text: ClockText,
 ): TestCalendar {
-  const memory = memoryCalendar(now, me);
+  const memory = memoryCalendar(now, me, text);
   // The pure members (dayOf, periodTitle, …) are the real ones; only open
   // hands out a book over the memory engine.
   const real = bindings.find((binding) => binding.desc === Calendar) as

@@ -120,6 +120,8 @@ async function shutIn(keeper: string) {
     errors,
     could: words.filter((line) => line.endsWith(" 1")).map((line) => line.slice(0, -2)),
     tried: words.length,
+    // It says nothing more when another program took its place.
+    last: words.at(-1),
   };
 }
 const BOX = `import socket, sys, time
@@ -129,7 +131,8 @@ const canShutIn = () => Bun.spawnSync([keep, "--can-shut-in"]).exitCode === 0;
 test.skipIf(!builds)("a stranger's file can only be read and answered about", async () => {
   // A kernel without Landlock is the next test's.
   if (!canShutIn()) return;
-  const { could, tried, code } = await shutIn(keep);
+  const { could, tried, last, code } = await shutIn(keep);
+  expect(last).toBe("run 0");
   // Every other call keep-check.c makes would harm the user, and is refused.
   expect(could).toEqual([
     "read-model",

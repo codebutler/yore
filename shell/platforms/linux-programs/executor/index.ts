@@ -379,7 +379,7 @@ export function create() {
         data,
         documents: await documentFolders(home, Object.values(folders.user), hidden),
         looks: join(assets, "vendor/executor/appearance"),
-        apart: join(dirname(process.execPath), "yore-apart"),
+        internet: join(dirname(process.execPath), "yore-internet"),
         runtime,
         mark,
         token,

@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { existsSync, fstatSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openBareSandbox, openSandbox } from "./bubblewrap.ts";
@@ -113,28 +121,39 @@ test.if(process.platform === "linux")("only what is named is in a sandbox", () =
 const bubblewrap = Bun.file("/usr/bin/bwrap");
 const isSetuid = (await bubblewrap.exists()) && ((await bubblewrap.stat()).mode & 0o4000) !== 0;
 test.if(process.platform === "linux")(
-  "a program has the network only if it can be kept from the session's services",
+  "a program has the Internet only if it can be kept from what is nearer",
   () => {
-    const commandWith = (apart: string) => {
+    const folder = mkdtempSync(join(tmpdir(), "yore-sandbox-"));
+    /** The sandbox where `yore-internet --check` does this. */
+    const commandWhere = (check: string) => {
+      const through = join(folder, "yore-internet");
+      writeFileSync(through, `#!/bin/sh\n${check}\n`);
+      chmodSync(through, 0o755);
       const sandbox = openSandbox(
-        { folder: "/", folders: [], environment: {}, network: { apart } },
+        { folder: "/", folders: [], environment: {}, network: { through } },
         ["true"],
       );
       sandbox.close();
-      return sandbox.command;
+      return { command: sandbox.command, through };
     };
-    // `true` and `false` answer in the place of `yore-apart --check`.
-    if (!isSetuid) {
-      const kept = commandWith("/usr/bin/true");
-      expect(kept.slice(0, 2)).toEqual(["/usr/bin/true", "bwrap"]);
-      expect(kept).not.toContain("--unshare-net");
-      expect(kept).toContain("/etc/resolv.conf");
-    }
-    for (const apart of ["/usr/bin/false", "/not/there"]) {
-      const command = commandWith(apart);
-      expect(command[0]).toBe("bwrap");
-      expect(command).toContain("--unshare-net");
-      expect(command).not.toContain("/etc/resolv.conf");
+    try {
+      if (!isSetuid) {
+        const { command, through } = commandWhere("echo 192.0.2.3");
+        expect(command.slice(0, 2)).toEqual([through, "bwrap"]);
+        expect(command).not.toContain("--unshare-net");
+        // Else it would go on when what holds its network is killed.
+        expect(command).toContain("--die-with-parent");
+        // This computer's own names a server that does not answer in there.
+        expect(command.join(" ")).toMatch(/ --ro-bind-data \d+ \/etc\/resolv\.conf /);
+      }
+      for (const check of ["exit 1", "exit 0", "echo 192.0.2.3; exit 1", "echo something"]) {
+        const { command } = commandWhere(check);
+        expect(command[0]).toBe("bwrap");
+        expect(command).toContain("--unshare-net");
+        expect(command).not.toContain("/etc/resolv.conf");
+      }
+    } finally {
+      rmSync(folder, { recursive: true });
     }
   },
 );

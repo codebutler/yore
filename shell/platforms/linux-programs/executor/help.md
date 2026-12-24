@@ -33,11 +33,13 @@ A program that did not come with Yore is asked about before it first runs:
 - **Run** gives it its own folder and nothing else: no other files, and no
   network.
 - **Run with My Files** also gives it your Desktop, Documents, Downloads, Music,
-  Pictures, Videos and Public folders, the clipboard and the network. They are in
+  Pictures, Videos and Public folders, the clipboard and the Internet. They are in
   the folder **Home** on its disk. What it saves beside them stays with the
   program. A folder in them that your hidden settings are kept in is empty for
   it, and nothing can be saved there.
-  With a Linux kernel older than 6.12 there is no network.
+
+No Mac program can use a printer, a server or another computer on your local
+network.
 
 A program that lies among other things (in your home folder, on the desktop, in
 Downloads, in `/tmp`, at the top of a USB drive) is copied to a folder of its own

@@ -63,8 +63,8 @@ export interface MacOptions {
   readonly documents: readonly GivenFolder[];
   /** The looks the engine can wear, as files for a System Folder. */
   readonly looks: string;
-  /** Where `yore-apart` is. */
-  readonly apart: string;
+  /** Where `yore-internet` is. */
+  readonly internet: string;
   readonly runtime: string;
   /** Another number for each start. */
   readonly mark: string;
@@ -216,7 +216,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       wayland,
       // A Mac program has the engine's own MacTCP, and that opens connections
       // by an address and a port, and nothing else.
-      ...(withFiles ? { network: { apart: options.apart } } : {}),
+      ...(withFiles ? { network: { through: options.internet } } : {}),
     },
     [
       "bash",

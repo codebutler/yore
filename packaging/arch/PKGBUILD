@@ -54,6 +54,9 @@ depends=(
   oo7
   pacman
   pam
+  # A program in a sandbox has the Internet through it. (An older one passes on no
+  # open files.)
+  'passt>=2026_12_04'
   pipewire-pulse
   polkit
   shared-mime-info

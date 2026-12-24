@@ -6,16 +6,17 @@
 // socket also records the microphone, shows the streams of other programs and
 // of the screen, and loads modules (heard.ts has another way).
 //
-// The network (`network`) is the computer's own, and with it come the ports the
-// computer answers on for itself (127.0.0.1) and the abstract sockets of the
-// session's services. From those `yore-apart` keeps it. Where that does not work (a
-// kernel that cannot, or a bubblewrap that is the administrator's when it runs) the
-// program has no network at all. That is tried before each start.
+// The network (`network`) is the Internet and nothing nearer: `yore-internet` makes
+// one of the program's own, without the ports this computer answers on, the abstract
+// sockets of the session's services and the local network. Where that does not work
+// (no pasta, or a bubblewrap that is the administrator's when it runs) the program has
+// no network at all, never this computer's. That is tried before each start.
 //
 // It holds against a program that was made to get out of it, as far as the
 // kernel and the graphics driver, which the program reaches, have no fault.
 import { spawnSync } from "node:child_process";
 import { closeSync, lstatSync, readlinkSync, rmSync, statSync, writeSync } from "node:fs";
+import { isIPv4 } from "node:net";
 import type { ApartSocket } from "../wayland/apart-socket.ts";
 import { openPipe } from "./libc.ts";
 import { systemCallFilter, type Machine } from "./system-calls.ts";
@@ -58,9 +59,9 @@ export interface SandboxOptions {
   /** It may read the game controllers. Keyboards and mice stay the desktop's:
    *  the user's programs may not open them. */
   readonly controllers?: boolean;
-  /** It has the computer's network, where it can be kept from the session's
-   *  services (above). `apart`: where `yore-apart` is. */
-  readonly network?: { readonly apart: string };
+  /** It has the Internet, where it can be kept from what is nearer (above).
+   *  `through`: where `yore-internet` is. */
+  readonly network?: { readonly through: string };
   /** Its processes may look into each other: Wine's have to. */
   readonly traces?: boolean;
 }
@@ -93,7 +94,7 @@ const SETTINGS = [
   "alternatives",
 ];
 /** And to find other computers by their names. */
-const NETWORK_SETTINGS = ["resolv.conf", "hosts", "nsswitch.conf", "host.conf", "gai.conf"];
+const NETWORK_SETTINGS = ["hosts", "nsswitch.conf", "host.conf", "gai.conf"];
 /** The graphics card, and the kernel's help for Wine. */
 const DEVICES = [
   "dri",
@@ -121,7 +122,7 @@ function systemFolder(path: string): string[] {
 }
 
 /** Whether bubblewrap is the system administrator's when it runs, as on systems
- *  that let nobody else make a sandbox. `yore-apart` would take that from it. */
+ *  that let nobody else make a sandbox. In a network of the user's own it is not. */
 function isSetuid(): boolean {
   try {
     return (statSync("/usr/bin/bwrap").mode & 0o4000) !== 0;
@@ -130,13 +131,31 @@ function isSetuid(): boolean {
   }
 }
 
-/** Whether a program with the computer's network can be kept from the abstract
- *  sockets of others: `yore-apart` tries it, on a socket of its own. */
-function canKeepApart(apart: string): boolean {
-  if (!isSetuid() && spawnSync(apart, ["--check"], { stdio: "ignore" }).status === 0) return true;
-  console.warn("[sandbox] no network: a program could not be kept from the session's services");
-  return false;
+/** The name server a program with the Internet asks, or null where it cannot have
+ *  the Internet alone: `yore-internet` tries it. */
+function nameServerOf(internet: string): string | null {
+  if (!isSetuid()) {
+    const tried = spawnSync(internet, ["--check"], {
+      encoding: "utf8",
+      timeout: 5000,
+      killSignal: "SIGKILL",
+    });
+    const server = tried.status === 0 ? tried.stdout.trim() : "";
+    if (isIPv4(server)) return server;
+    const why = tried.error?.message ?? tried.stderr.trim();
+    if (why) console.warn("[sandbox]", why);
+  }
+  console.warn("[sandbox] no network: a program could not have the Internet alone");
+  return null;
 }
+
+/** For a sandbox in the network `yore-internet` makes, where bubblewrap is started as
+ *  the administrator: the program is the user, and ends with what holds the network. */
+const ownNetwork = () => [
+  ...["--uid", String(process.getuid?.())],
+  ...["--gid", String(process.getgid?.())],
+  "--die-with-parent",
+];
 
 /** Hands `bytes` to the program that is started next, through an open file. */
 function handed(bytes: Uint8Array): number {
@@ -165,7 +184,8 @@ export function openSandbox(
   /** The number the program has it under. */
   const give = (file: number) => String(FIRST + files.push(file) - 1);
   const { wayland, traces = false } = options;
-  const network = options.network && canKeepApart(options.network.apart) ? options.network : null;
+  const internet = options.network?.through ?? "";
+  const nameServer = internet && nameServerOf(internet);
   const environment: Record<string, string> = {
     HOME,
     USER: "user",
@@ -185,10 +205,10 @@ export function openSandbox(
     const filter = give(handed(systemCallFilter(machine, { traces })));
     const args = [
       "--unshare-user",
+      ...(nameServer ? ownNetwork() : ["--unshare-net"]),
       "--disable-userns",
       "--unshare-pid",
       "--unshare-ipc",
-      ...(network ? [] : ["--unshare-net"]),
       "--unshare-uts",
       "--hostname",
       "computer",
@@ -198,7 +218,7 @@ export function openSandbox(
       "/usr",
       "/usr",
       ...["/bin", "/sbin", "/lib", "/lib64"].flatMap(systemFolder),
-      ...[...SETTINGS, ...(network ? NETWORK_SETTINGS : [])].flatMap((name) => [
+      ...[...SETTINGS, ...(nameServer ? NETWORK_SETTINGS : [])].flatMap((name) => [
         "--ro-bind-try",
         `/etc/${name}`,
         `/etc/${name}`,
@@ -239,7 +259,11 @@ export function openSandbox(
     for (const each of folders) args.push(...each);
     // What was saved in there would be gone with the sandbox, so nothing can be.
     for (const at of options.covers ?? []) args.push("--tmpfs", at, "--remount-ro", at);
-    for (const [path, text] of Object.entries(options.texts ?? {}))
+    const texts = {
+      ...(nameServer ? { "/etc/resolv.conf": `nameserver ${nameServer}\n` } : {}),
+      ...options.texts,
+    };
+    for (const [path, text] of Object.entries(texts))
       args.push("--ro-bind-data", give(handed(new TextEncoder().encode(text))), path);
     if (wayland) args.push("--ro-bind", wayland.path, `${RUNTIME}/${WAYLAND}`);
     args.push("--clearenv");
@@ -248,7 +272,7 @@ export function openSandbox(
     args.push("--remount-ro", "/", "--chdir", options.folder, "--seccomp", filter);
     // The socket answers for as long as this is held.
     if (hold) args.push("--sync-fd", hold);
-    const start = network ? [network.apart, "bwrap"] : ["bwrap"];
+    const start = nameServer ? [internet, "bwrap"] : ["bwrap"];
     return { command: [...start, ...args, "--", ...command], files, close };
   } catch (error) {
     close();

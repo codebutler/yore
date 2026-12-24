@@ -1,9 +1,8 @@
 // How a program that reads what a stranger made is shut in: which files it may
 // touch (Landlock), and the parts of a filter of the kernel's calls (seccomp).
 // Shared by the engines, which shut themselves in once they are loaded
-// (engine/engine.c), yore-keep, which shuts in what it starts, and yore-apart,
-// which keeps it from sockets alone. Which calls there are is each one's own: an
-// engine has no use for a socket or a program.
+// (engine/engine.c), and yore-keep, which shuts in what it starts. Which calls
+// there are is each one's own: an engine has no use for a socket or a program.
 #pragma once
 #include <errno.h>
 #include <fcntl.h>
@@ -38,8 +37,6 @@
 #define SHUT_IN_WRITES \
   (LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE | \
    LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_TRUNCATE)
-/// From this version on it can be kept from the abstract sockets of others.
-#define SHUT_IN_SCOPES 6
 /// From this version on every thread there is can be shut in, not one alone.
 #define SHUT_IN_EVERY_THREAD 8
 
@@ -59,32 +56,14 @@ struct shut_in_path {
   uint64_t access;
 };
 
-/// landlock_ruleset_attr as it is since Linux 6.12.
-struct shut_in_rules {
-  uint64_t files, network, scoped;
-};
-
-/// Connects to no abstract socket from here on but those of its own children; its
-/// files are as they were. From `SHUT_IN_SCOPES` on, by one thread before there are
-/// others. False, with `errno`, when it could not be done.
-static inline bool shut_in_from_sockets(void) {
-  const uint64_t ABSTRACT_SOCKETS = 1;
-  const struct shut_in_rules rules = {.scoped = ABSTRACT_SOCKETS};
-  int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
-  if (ruleset < 0) return false;
-  bool done = syscall(SYS_landlock_restrict_self, ruleset, 0) == 0;
-  int why = errno;
-  close(ruleset);
-  errno = why;
-  return done;
-}
-
 /// Opens no file from here on but those below `paths`, each as its `access`
 /// says. False, with `errno`, when it could not be done.
 static inline bool shut_in_files(int abi, const struct shut_in_path *paths, size_t count) {
   // A right that is not named here is one it would have, so all of those the
-  // kernel knows are.
-  const struct shut_in_rules rules = {
+  // kernel knows are. This is landlock_ruleset_attr as it is since Linux 6.12.
+  const struct {
+    uint64_t files, network, scoped;
+  } rules = {
       .files = SHUT_IN_READS | (SHUT_IN_WRITES & ~LANDLOCK_ACCESS_FS_TRUNCATE) | LANDLOCK_ACCESS_FS_EXECUTE |
                LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
                LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM |
@@ -93,7 +72,7 @@ static inline bool shut_in_files(int abi, const struct shut_in_path *paths, size
       // TCP: neither listens nor calls.
       .network = abi >= 4 ? 3 : 0,
       // No program outside: neither its abstract sockets nor a signal.
-      .scoped = abi >= SHUT_IN_SCOPES ? 3 : 0,
+      .scoped = abi >= 6 ? 3 : 0,
   };
   int ruleset = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof rules, 0);
   if (ruleset < 0) return false;

@@ -2069,7 +2069,21 @@ but for Executor's "with my files":
   only read, and is copied in from inside.
 - A Mac program has one of the two lives `apps/executor/may-start.ts` gives:
   "own", its folder and nothing else; or "with my files", asked once: a home
-  folder too (below), the network and the clipboard.
+  folder too (below), the Internet and the clipboard.
+
+**The Internet and nothing nearer** (`yore-internet.c`, for every sandbox that asks
+`openSandbox` for a network). `pasta` makes a network of the program's own. pasta
+opens its connections from the computer itself, so the program that starts it closes
+in there what is not the Internet, before bubblewrap runs: private, shared and
+link-local addresses, and those the computer has at that moment. It also lets the
+network card look for no neighbour, since a program that names the card goes past the
+routes. In there the program has no right to undo it. It asks names of a server
+that pasta passes on to the computer's own.
+
+It is tried before each start (`yore-internet --check`, about 0.05 s). Without pasta,
+or with a bubblewrap that is setuid, the program has no network. A public address that
+the computer gets while the program runs is not closed to it. When the system asks the
+program to end, pasta waits for it; when pasta is killed, the program goes with it.
 
 **The clipboard of a program kept apart** (`server/apart.rs`). It is handed what was
 copied last when the user presses Ctrl+V, and never what was copied before: if there is
@@ -2171,12 +2185,9 @@ they saved with what was typed.
   such as `Documents/project/.git`, with the folder it is in. It has no network,
   and nothing else reads what it writes.
 - The network for Mac programs that run by themselves, and for Palm programs.
-- A Mac program with the user's files has the computer's network, and with it the
-  ports the computer answers on for itself (127.0.0.1): the engine's MacTCP opens
-  connections to those too (#3134). The abstract sockets of the session's services it does
-  not reach: `yore-apart.c` keeps it from them. Whether that works is tried before
-  each start (`yore-apart --check`). Where it does not (a kernel before 6.12 or without
-  Landlock, or a bubblewrap that is setuid), the program has no network.
+- A Mac program with the user's files has the Internet and nothing nearer: no printer,
+  server or other computer of the local network, and nothing can call it. There is no
+  switch for that. It has IPv4 only, and AppleTalk in there has not been looked at.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
 - A Mac program with the user's files cannot move a file from one of the folders to
   another, or exchange two files between them: each is a mount of its own in the

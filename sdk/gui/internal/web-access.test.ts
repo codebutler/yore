@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { widgetKernel } from "./widget-kernel-access.ts";
-import { REFUSED_PAGE, WebAccess, withWebAccess } from "./web-access.ts";
+import { REFUSED_PAGE } from "./refused-page.ts";
+import { WebAccess, withWebAccess } from "./web-access.ts";
 import { heldPage } from "./web-page.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { Box } from "./widgets/box.ts";

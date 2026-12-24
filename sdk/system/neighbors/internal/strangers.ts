@@ -130,7 +130,7 @@ export class StrangerRoom {
     if (this.#now() - this.#counted < RECOUNT_MS) return Promise.resolve();
     const count = async () => {
       let isNew = false;
-      for (const [id, file] of [...this.#kept]) {
+      for (const [id, file] of this.#kept) {
         const path = await this.#files.find(id, file.path);
         if (path === file.path) continue;
         isNew = true;

@@ -400,11 +400,11 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
   const shelf = own(opts.shelf, createTestShelf);
   const sharing = own(opts.sharing, () => createTestSharing());
   const contacts = own(undefined, () => createTestContacts(() => nowMs));
+  const time = own(undefined, () => createTestTime(opts.timeReader));
   // The program's calendar, in memory (the real one is files in the Library).
   const calendar = own(undefined, () =>
-    createTestCalendar(() => nowMs, { pubkey: card.pubkey, name: card.screenName }),
+    createTestCalendar(() => nowMs, { pubkey: card.pubkey, name: card.screenName }, time.text),
   );
-  const time = own(undefined, () => createTestTime(opts.timeReader));
   const news = own(undefined, () =>
     createTestNews({
       screenName: card.screenName,

@@ -514,8 +514,8 @@ function chooserView(cx: ViewCx) {
     return kind
       ? nothingOf(kind)
       : ([
-          "Nothing can be chosen here.",
-          "This computer has no Wi-Fi, no Bluetooth, no printing and no network.",
+          "Nothing to choose here.",
+          "This computer has no Wi-Fi, Bluetooth, printers or network.",
         ] as const);
   });
   const none = new Box()

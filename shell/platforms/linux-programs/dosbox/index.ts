@@ -93,9 +93,9 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string): Promise<string> => {
     // A game writes to its disk, and new games are unpacked in there.
     if (isIn(await realpath(folder), await realpath(games()).catch(games)))
-      throw new Error("All your games are in there. Choose the folder of one.");
+      throw new Error("That folder holds all your games. Choose one game’s folder.");
     const [program] = await programsIn(folder);
-    if (!program) throw new Error(`There is no DOS program in ${folder}.`);
+    if (!program) throw new Error(`No DOS program found in ${folder}.`);
     return add(basename(folder), { folder, program });
   };
 
@@ -109,10 +109,11 @@ export function create(context: AppFactoryContext) {
       .find((item) => join(item.place, String(item.values[PROGRAM] ?? "")) === file);
     if (known) return known.id;
     const found = await diskOf(file, games(), (folder) =>
-      confirmPermission(
-        `It can read and change what is in the folder it is in, ${folder}, and nothing else.`,
-        { title: `Run ${name}?`, okLabel: "Run", ...(win ? { parent: win } : {}) },
-      ),
+      confirmPermission(`It can change the files in “${basename(folder)}”.`, {
+        title: `Run ${name}?`,
+        okLabel: "Run",
+        ...(win ? { parent: win } : {}),
+      }),
     );
     return found && add(name.replace(/\.[^.]*$/, ""), found);
   };
@@ -190,7 +191,7 @@ export function create(context: AppFactoryContext) {
           ];
         },
         folder: (item) => item.place,
-        removal: (item) => `Its files stay where they are, in ${item.place}.`,
+        removal: () => "Its files are kept.",
       }),
     {
       onQuit(view) {

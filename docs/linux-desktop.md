@@ -1719,7 +1719,7 @@ Two services find and drive them, and the package switches neither on:
 sudo systemctl enable --now cups.socket avahi-daemon
 ```
 
-The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
+The Chooser does the same with **Turn On Printing…** (`cups/switch-on.ts`):
 systemd is asked over D-Bus, and polkit for an administrator's password, once.
 Avahi also tells the network the computer's name, and the Chooser says so.
 

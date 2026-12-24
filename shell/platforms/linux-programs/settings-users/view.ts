@@ -117,10 +117,10 @@ async function ask(
 
 const NEW_PASSWORD: readonly Field[] = [
   { label: "New password", secret: true },
-  { label: "The new password again", secret: true },
+  { label: "Confirm new password", secret: true },
 ];
 const differ = (one = "", again = "") =>
-  !one ? "Type a password." : one !== again ? "The two passwords are not the same." : null;
+  !one ? "Enter a password." : one !== again ? "The passwords don’t match." : null;
 
 /** What `work` could not do, for the user to read; null when it is done. */
 const problemOf = (work: Promise<unknown>) =>
@@ -138,16 +138,15 @@ async function add(on: On, host: ComputerUsersHost, all: readonly ComputerUser[]
       okLabel: "Add",
       fields: [
         { label: "Name" },
-        { label: "Logs in as", follows: (label) => loginName(label, taken) },
+        { label: "User name", follows: (label) => loginName(label, taken) },
         { label: "Password", secret: true },
-        { label: "The password again", secret: true },
+        { label: "Confirm password", secret: true },
       ],
-      tick: "Administrator: may change this computer for everybody",
+      tick: "Administrator: can change this computer for everyone",
     },
     ({ values: [label = "", name = "", password, again], ticked }) => {
-      if (!isLoginName(name))
-        return "The name to log in with starts with a small letter, and has small letters, digits, - and _.";
-      if (taken.includes(name)) return `There is a user ${name} already.`;
+      if (!isLoginName(name)) return "Use small letters, digits, - and _. Start with a letter.";
+      if (taken.includes(name)) return `There is already a user “${name}”.`;
       const wrong = differ(password, again);
       if (wrong !== null) return wrong;
       return problemOf(
@@ -184,7 +183,7 @@ async function changePassword(on: On, host: ComputerUsersHost, user: ComputerUse
   );
   if (changed)
     await alertDialog(
-      "You log in with the new password from now on. Passwords that programs saved still open with the old one: change that in Secrets too, or it is asked for after each login.",
+      "Password changed. Your saved passwords still use the old one: change it in Secrets too.",
       { title: "Your Password", ...on },
     );
 }
@@ -196,20 +195,8 @@ async function remove(on: On, host: ComputerUsersHost, user: ComputerUser) {
   const held = await host.filesOf(user.name);
   if (!held) return;
   const files = `${held.files.toLocaleString("en")} ${held.files === 1 ? "file" : "files"}`;
-  const tick = new Checkbox(`Delete ${files} of theirs too (${byteSize(held.bytes)})`);
-  const body = new Box()
-    .flexCol()
-    .gap(8)
-    .w(340)
-    .child(
-      new Text(
-        `${user.label} (${user.name}) cannot log in to this computer any more.${
-          held.files
-            ? ` Their ${files} in ${held.folder} stay on the disk, where only an administrator can open them.`
-            : ""
-        }`,
-      ),
-    );
+  const tick = new Checkbox(`Also delete their ${files} (${byteSize(held.bytes)})`);
+  const body = new Box().flexCol().gap(8).w(340).child(new Text("They can no longer log in."));
   if (held.files) body.child(tick);
   const dialog = customDialog({
     ...on,
@@ -222,7 +209,7 @@ async function remove(on: On, host: ComputerUsersHost, user: ComputerUser) {
   const deleteFiles = held.files > 0 && tick.isChecked();
   const done = await host.remove(user.name, deleteFiles);
   if (done?.keptIn && held.files)
-    await alertDialog(`${user.label} was removed. ${files} of theirs are in ${done.keptIn}.`, {
+    await alertDialog(`${user.label} was removed. Their files are in ${done.keptIn}.`, {
       title: "Users",
       ...on,
     });
@@ -326,7 +313,7 @@ function usersView(cx: ViewCx): { root: Window } {
     const about = user.get();
     return about ? whyNotDemoted(about, all.get()) : null;
   });
-  const administrator = new Checkbox("Administrator: may change this computer for everybody")
+  const administrator = new Checkbox("Administrator: can change this computer for everyone")
     .bindChecked(computed(() => user.get()?.isAdministrator ?? false))
     .bindEnabled(computed(() => idle.get() && stays.get() === null))
     .onChange((checked) => {
@@ -429,9 +416,7 @@ function usersView(cx: ViewCx): { root: Window } {
                 .w(PANEL_WIDTH)
                 .bindText(
                   computed(
-                    () =>
-                      stays.get() ??
-                      "Changing others, and who is an administrator, needs an administrator’s password.",
+                    () => stays.get() ?? "Changing other users needs an administrator’s password.",
                   ),
                 ),
             ),

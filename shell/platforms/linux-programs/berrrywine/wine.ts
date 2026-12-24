@@ -119,9 +119,9 @@ export function complaint(log: string): string | null {
   const missing = [...log.matchAll(/err:module:import_dll Library (\S+)/g)].map(
     ([, name = ""]) => name,
   );
-  if (missing.includes("mscoree.dll")) return "It is a program for .NET, which is not installed.";
+  if (missing.includes("mscoree.dll")) return "It needs .NET, which isn't installed.";
   if (missing.length)
-    return `It needs ${[...new Set(missing)].join(", ")}, which it did not bring along.`;
+    return `Some files it needs are missing: ${[...new Set(missing)].join(", ")}.`;
   const said = [...log.matchAll(/^(?:wine|bwrap|sh|bash): (.+)$/gm)].at(-1)?.[1];
   return said ?? null;
 }

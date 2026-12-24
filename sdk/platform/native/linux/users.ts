@@ -50,10 +50,10 @@ export function usersOf(
 /** What `passwd` says went wrong, as a sentence of its own. */
 export function passwordProblem(said: string): string {
   const bad = /BAD PASSWORD: *(.+)/.exec(said)?.[1]?.trim();
-  if (bad) return `Choose another one: ${bad.replace(/\.$/, "")}.`;
-  if (/longer password/i.test(said)) return "Choose a longer one.";
-  if (/unchanged/i.test(said)) return "That is the password you have.";
-  return "The computer did not take it.";
+  if (bad) return `Choose a different password: ${bad.replace(/\.$/, "")}.`;
+  if (/longer password/i.test(said)) return "Choose a longer password.";
+  if (/unchanged/i.test(said)) return "This is already your password.";
+  return "The password wasn’t changed. Try again.";
 }
 
 interface Ended {

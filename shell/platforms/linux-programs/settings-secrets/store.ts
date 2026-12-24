@@ -154,7 +154,7 @@ export function createSecretsStore(options: {
       const takes = await from.takesPasswords();
       if (mine !== turn) return;
       batch(() => {
-        missing.set(all.length ? "" : "No program has saved a password yet.");
+        missing.set(all.length ? "" : "No saved passwords yet.");
         takesPasswords.set(takes);
         // The session's own is always there, and most often empty.
         keyrings.set(all.filter(({ temporary, size }) => !temporary || size > 0));
@@ -165,7 +165,7 @@ export function createSecretsStore(options: {
       if (mine !== turn || over.signal.aborted) return;
       console.warn("[secrets] the keyring cannot be read:", String(error));
       batch(() => {
-        missing.set("No password keyring is running. Programs cannot save passwords.");
+        missing.set("Programs can’t save passwords. No password keyring is running.");
         keyrings.set([]);
         items.set([]);
       });
@@ -174,7 +174,7 @@ export function createSecretsStore(options: {
   }
 
   const { host } = options;
-  if (!host) missing.set("There is no password keyring on this computer.");
+  if (!host) missing.set("This computer has no password keyring.");
   else
     host
       .open(() => void refresh())
@@ -299,7 +299,7 @@ export function createSecretsStore(options: {
         .unlockWith(path, bytes)
         .finally(() => bytes.fill(0));
       await refresh();
-      return right ? "" : "That is not the keyring’s password.";
+      return right ? "" : "Wrong password.";
     },
     /** A keyring has to be locked to find out whether `from` is right, so a
      *  typing error would lock it. The one that logging in unlocks most often

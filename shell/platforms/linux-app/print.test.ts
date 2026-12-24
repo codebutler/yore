@@ -114,7 +114,7 @@ test("a print that fails says so", async () => {
     await options.document?.(CHOICE);
     throw new Error("The printer is on fire.");
   });
-  expect(log).toEqual([["fail", "It was not printed: The printer is on fire."]]);
+  expect(log).toEqual([["fail", "Couldn't print: The printer is on fire."]]);
   expect(open).toBe(0);
 });
 

@@ -31,9 +31,11 @@ test("whoever looks is logged in, even where nothing lists them", () => {
 test("what passwd says is told as a sentence", () => {
   expect(
     passwordProblem("New password: BAD PASSWORD: The password is shorter than 8 characters\n"),
-  ).toBe("Choose another one: The password is shorter than 8 characters.");
-  expect(passwordProblem("You must choose a longer password")).toBe("Choose a longer one.");
-  expect(passwordProblem("passwd: Authentication token manipulation error")).toContain("not take");
+  ).toBe("Choose a different password: The password is shorter than 8 characters.");
+  expect(passwordProblem("You must choose a longer password")).toBe("Choose a longer password.");
+  expect(passwordProblem("passwd: Authentication token manipulation error")).toContain(
+    "wasn’t changed",
+  );
 });
 
 test("a password is never in a command line, and a closed question is no error", async () => {

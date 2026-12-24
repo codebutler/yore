@@ -33,7 +33,7 @@ export function programKeys(): Box {
               new Button("Remove")
                 .look("ghost")
                 .flexNone()
-                .tooltip(`${program.name} hears these keys no more`)
+                .tooltip(`Remove ${program.name}'s shortcuts`)
                 .onClick(() => {
                   setShortcutProgram({ ...program, shortcuts: [] });
                 }),

@@ -94,7 +94,7 @@ export function createLinuxCameraHost(library: string, bus: () => Promise<Portal
       native ??= createNativeCameraHost(library, {
         segments: false,
         permissionTimeoutMs: START_MS,
-        unanswered: "The camera gives no picture; another program may be using it",
+        unanswered: "No picture from the camera. Another program may be using it",
       });
       return native.open(constraints);
     },

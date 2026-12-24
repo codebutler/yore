@@ -420,7 +420,8 @@ export type CanvasSurfaceAction =
       readonly height: number;
     }
   | { readonly type: "write-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "encode-png" }
+  /** All of the artwork, or its upper-left `width` by `height` pixels. */
+  | { readonly type: "encode-png"; readonly width?: number; readonly height?: number }
   | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" }

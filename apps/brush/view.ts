@@ -114,6 +114,8 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
     ? new Command("brush.share", "YoreLink…")
         .icon("handshake")
         .group("Share")
+        // A picture Brush could not open is not shared.
+        .bindEnabled(computed(() => sharing.get() || !readOnly.get()))
         .onRun(() => opts.onShare())
     : null;
   if (shareCommand)

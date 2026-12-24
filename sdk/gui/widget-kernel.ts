@@ -686,7 +686,7 @@ function mergeStatePatch(state: WidgetState, patch: StatePatch): void {
   }
 }
 
-function copyField<T, K extends keyof T>(to: Partial<T>, from: T, key: K): void {
+function copyField<T>(to: Partial<T>, from: T, key: keyof T): void {
   to[key] = from[key];
 }
 

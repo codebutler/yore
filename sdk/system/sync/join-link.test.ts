@@ -117,7 +117,7 @@ test("two links with one name, agreed to together, get a folder each, and the qu
   expect(asked).toHaveLength(2);
   agree();
   await Promise.all([one, two]);
-  expect(joined.map(({ options }) => options?.localRoot).sort()).toEqual([
+  expect(joined.map(({ options }) => options?.localRoot ?? "").sort()).toEqual([
     "/Home/Sync/Photos",
     "/Home/Sync/Photos 2",
   ]);

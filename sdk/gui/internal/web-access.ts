@@ -172,10 +172,10 @@ export function heldContent(
   whole: ContentState,
   changes: Partial<ContentState>,
 ): Held<ContentState> {
-  let held: Partial<ContentState> | null = null;
+  let held = changes;
   let waits = false;
   const hold = (instead: Partial<ContentState>): void => {
-    held = { ...(held ?? changes), ...instead };
+    held = { ...held, ...instead };
     waits = true;
   };
   if (changes.imageSource && isWebAddress(changes.imageSource)) hold({ imageSource: undefined });
@@ -195,10 +195,10 @@ export function heldContent(
   const html = changes.webDocument ?? ("webSandbox" in changes ? whole.webDocument : undefined);
   if (html !== undefined) {
     const page = pageBeforeAccess(access, html, whole.webSandbox);
-    held = { ...(held ?? changes), webDocument: page.html ?? undefined, webHeld: true };
+    held = { ...held, webDocument: page.html ?? undefined, webHeld: true };
     waits ||= page.waits;
   }
-  return { changes: held ?? changes, waits };
+  return { changes: held, waits };
 }
 
 type Cursor = PaintState["cursor"];
@@ -221,9 +221,9 @@ function heldStates(states: NamedPaintStates): NamedPaintStates {
 /** Changes of a widget's paint before the program may use the network. A
  *  widget whose mask is held shows nothing: whole, it would be another picture. */
 export function heldPaint(changes: Partial<PaintState>): Held<PaintState> {
-  let held: Partial<PaintState> | null = null;
+  let held = changes;
   const hold = (instead: Partial<PaintState>): void => {
-    held = { ...(held ?? changes), ...instead };
+    held = { ...held, ...instead };
   };
   if (changes.maskImage && isWebAddress(changes.maskImage)) hold({ maskImage: NO_PICTURE });
   if (changes.cursor) {
@@ -234,5 +234,5 @@ export function heldPaint(changes: Partial<PaintState>): Held<PaintState> {
     const states = heldStates(changes.states);
     if (states !== changes.states) hold({ states });
   }
-  return { changes: held ?? changes, waits: held !== null };
+  return { changes: held, waits: held !== changes };
 }

@@ -186,9 +186,9 @@ export class WebView extends Widget {
     const page = this.#shown();
     if (!page) return null;
     // The kernel holds back only what it sends to the renderer.
-    const held = this.beforeWebAccess({
-      ...("url" in page ? { webSource: page.url } : { webDocument: page.document }),
-    });
+    const held = this.beforeWebAccess(
+      "url" in page ? { webSource: page.url } : { webDocument: page.document },
+    );
     if (held.webSource !== undefined) return { url: held.webSource, sandbox: this.#sandbox };
     // Of a page by its address, what is said in its place.
     const chrome = "url" in page || page.desktopChrome === true;

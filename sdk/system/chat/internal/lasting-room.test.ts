@@ -9,13 +9,14 @@ function connection() {
   const leaves: Peer[] = [];
   const receivers = new Map<string, (payload: unknown, peerId: string) => void>();
   const sent: unknown[] = [];
-  const it = {
+  let ended = 0;
+  return {
     sent,
-    ended: 0,
+    ended: () => ended,
     joined: {
       proof: null,
       room: {
-        leave: () => it.ended++,
+        leave: () => ended++,
         makeAction: (name: string) => [
           (payload: unknown) => {
             sent.push(payload);
@@ -35,7 +36,6 @@ function connection() {
     },
     says: (payload: unknown, peerId: string) => receivers.get("chat")?.(payload, peerId),
   };
-  return it;
 }
 
 function held(again: () => Joined | Promise<Joined>) {
@@ -77,7 +77,7 @@ test("a held room is joined again when the network is back, for the same holders
   first.goes("ann");
   await send("lost");
   expect(heard).toEqual(["+ann", "ann: hello", "-ann"]);
-  expect(first.ended).toBe(1);
+  expect(first.ended()).toBe(1);
   expect(first.sent).toEqual([]);
 
   network(true);
@@ -98,7 +98,7 @@ test("a room that is left while it is joined again is left there too", async () 
   room.leave();
   joining.resolve(second.joined);
   await Bun.sleep(0);
-  expect(second.ended).toBe(1);
+  expect(second.ended()).toBe(1);
   expect(isHeard()).toBe(false);
   second.comes("ann");
   expect(heard).toEqual([]);

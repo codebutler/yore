@@ -39,15 +39,18 @@ function moveIndex(n: number, edit: RefShift): number | null {
  *  mutated). Formula VALUES are left stale; the caller recalcs. */
 export function applyStructureEdit(state: SheetState, edit: RefShift): SheetStructureResult {
   const max = limit(edit.axis);
+  // What is beyond already (two people inserted at once) can move back.
+  const isOut = (from: number, to: number) => to > max && to > from;
   const cells: Record<string, SheetCell> = {};
   // Every surviving cell's formula is rewritten, moved or not: a cell that
   // stays put can still point at cells that moved.
   for (const [ref, cell] of Object.entries(state.cells)) {
     const p = parseRef(ref);
     if (!p) continue;
-    const moved = moveIndex(edit.axis === "row" ? p.row : p.col, edit);
+    const place = edit.axis === "row" ? p.row : p.col;
+    const moved = moveIndex(place, edit);
     if (moved == null) continue;
-    if (moved > max) return { ok: false, reason: "overflow" };
+    if (isOut(place, moved)) return { ok: false, reason: "overflow" };
     const next: SheetCell = { ...cell };
     if (next.f != null) next.f = shiftFormulaRefs(next.f, edit);
     cells[edit.axis === "row" ? cellRef(p.col, moved) : cellRef(moved, p.row)] = next;
@@ -59,7 +62,7 @@ export function applyStructureEdit(state: SheetState, edit: RefShift): SheetStru
     const moved = moveIndex(coord, edit);
     // An image whose anchor row/column is deleted goes with it, like the cell.
     if (moved == null) continue;
-    if (moved > max) return { ok: false, reason: "overflow" };
+    if (isOut(coord, moved)) return { ok: false, reason: "overflow" };
     images.push({
       ...image,
       anchor: { ...image.anchor, ...(edit.axis === "row" ? { row: moved } : { col: moved }) },
@@ -71,13 +74,13 @@ export function applyStructureEdit(state: SheetState, edit: RefShift): SheetStru
   if (edit.axis === "col") {
     for (const [letter, width] of Object.entries(state.cols)) {
       const moved = moveIndex(letterCol(letter), edit);
-      if (moved != null && moved <= max) cols[colLetter(moved)] = width;
+      if (moved != null && !isOut(letterCol(letter), moved)) cols[colLetter(moved)] = width;
     }
     Object.assign(rows, state.rows);
   } else {
     for (const [key, height] of Object.entries(state.rows)) {
       const moved = moveIndex(Number(key), edit);
-      if (moved != null && moved <= max) rows[String(moved)] = height;
+      if (moved != null && !isOut(Number(key), moved)) rows[String(moved)] = height;
     }
     Object.assign(cols, state.cols);
   }

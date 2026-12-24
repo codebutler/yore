@@ -11,6 +11,7 @@ import {
   gridAxes,
   gridEditKeyIntent,
   gridKeyIntent,
+  gridSize,
   pointAnchor,
   pressCell,
   rangeRect,
@@ -31,9 +32,40 @@ const key = (name: string, mods: Partial<Omit<GridKey, "key">> = {}): GridKey =>
 });
 const at = (col: number, row: number) => ({ col, row });
 const B3: GridSelectionState = { active: at(2, 3), selection: null };
-const context = { pageRows: 10, editable: true, imageSelected: false };
+const context = { size: SHEET_GRID, pageRows: 10, editable: true, imageSelected: false };
 
 describe("geometry", () => {
+  test("a grid is as large as what is in it, and no larger than ZZZ99999", () => {
+    const size = (
+      cells: string[],
+      images: { col: number; row: number }[] = [],
+      active = at(1, 1),
+    ) =>
+      gridSize(
+        {
+          cells: Object.fromEntries(cells.map((address) => [address, {}])),
+          images: images.map((anchor) => ({ anchor })),
+        },
+        active,
+      );
+    const { cols, rows } = SHEET_GRID;
+    expect(size(["C7"])).toEqual({ cols, rows });
+    expect(size(["C101", "AB2"])).toEqual({ cols: 28, rows: 101 });
+    expect(size([], [at(30, 105)])).toEqual({ cols: 30, rows: 105 });
+    expect(size([], [], at(1, 102))).toEqual({ cols, rows: 102 });
+    expect(size(["A99999", "ZZZ1"])).toEqual({ cols: 18_278, rows: 99_999 });
+    const far = "9".repeat(400);
+    expect(size(["A100000", "AAAA1", `A${far}`, "x"], [at(Infinity, 1), at(1, 1e9)])).toEqual({
+      cols,
+      rows,
+    });
+    const large = { ...context, size: { cols: 28, rows: 101 } };
+    expect(gridKeyIntent(B3, key("End", { ctrl: true }), large)).toEqual({
+      type: "select",
+      state: { active: at(28, 101), selection: null },
+    });
+  });
+
   test("an axis places items by prefix sums and finds the item at an offset", () => {
     const axis = new GridAxis(5, 10, (index) => (index === 2 ? 30 : undefined));
     expect([1, 2, 3, 4, 5, 6].map((index) => axis.start(index))).toEqual([0, 10, 40, 50, 60, 70]);

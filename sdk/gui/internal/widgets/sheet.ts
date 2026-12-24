@@ -24,6 +24,7 @@ import {
   gridAxes,
   gridEditKeyIntent,
   gridKeyIntent,
+  gridSize,
   pointAnchor,
   pressCell,
   rangeRect,
@@ -404,7 +405,7 @@ export class Sheet extends Widget {
   constructor(document: SheetDocument = EMPTY_DOCUMENT) {
     super("box");
     this.#document = copyDocument(document);
-    this.#axes = gridAxes(this.#document.cols, this.#document.rows);
+    this.#measureGrid();
     const { headerWidth, headerHeight } = SHEET_GRID;
     const corner = new Box()
       .w(headerWidth)
@@ -582,7 +583,7 @@ export class Sheet extends Widget {
   document(document: SheetDocument): this {
     if (this.#editing) this.#cancelEdit(false);
     this.#document = copyDocument(document);
-    this.#axes = gridAxes(this.#document.cols, this.#document.rows);
+    this.#measureGrid();
     this.#render();
     return this;
   }
@@ -595,6 +596,10 @@ export class Sheet extends Widget {
   /** Moves the active cell. */
   activeCell(position: SheetPosition): this {
     this.#active = copyPosition(position);
+    if (position.col > this.#axes.cols.count || position.row > this.#axes.rows.count) {
+      this.#measureGrid();
+      this.#render();
+    }
     this.#renderSelection();
     return this;
   }
@@ -774,6 +779,7 @@ export class Sheet extends Widget {
       return { type: "consume" };
     }
     const intent = gridKeyIntent({ active: this.#active, selection: this.#selection }, key, {
+      size: { cols: this.#axes.cols.count, rows: this.#axes.rows.count },
       pageRows: Math.max(1, Math.floor(this.#viewport.height / SHEET_GRID.rowHeight) - 1),
       editable: this.#editable,
       imageSelected: this.#selectedImageId !== null,
@@ -825,21 +831,27 @@ export class Sheet extends Widget {
       this.#select({ col: point.col, row: point.row }, null);
     else this.#reveal(point);
     this.#editing = { col: point.col, row: point.row };
-    const text =
-      initial ?? editText(this.#document.cells[columnLetter(point.col) + String(point.row)]);
-    const rect = cellRect(this.#axes, point);
-    this.#editor
-      .move(rect.left, rect.top, Math.max(rect.width, 60), rect.height)
-      // The line fills the box inside the 2px border, so the text sits in the
-      // middle on a renderer that does not centre a field's line itself.
-      .lineHeight(`${String(Math.max(0, rect.height - 4))}px`)
-      .value(text)
-      .hidden(false);
+    const text = initial ?? this.#editTextAt(point);
+    this.#placeEditor(point);
+    this.#editor.value(text).hidden(false);
     if (this.lifecycle === "mounted") {
       this.#editor.focus(true);
       this.#editor.setSelectionRange(text.length, text.length);
     }
     this.#renderSelection();
+  }
+
+  #editTextAt({ col, row }: SheetPosition): string {
+    return editText(propertyAt(this.#document.cells, columnLetter(col) + String(row)));
+  }
+
+  #placeEditor(point: SheetPosition): void {
+    const rect = cellRect(this.#axes, point);
+    this.#editor
+      .move(rect.left, rect.top, Math.max(rect.width, 60), rect.height)
+      // The line fills the box inside the 2px border, so the text sits in the
+      // middle on a renderer that does not centre a field's line itself.
+      .lineHeight(`${String(Math.max(0, rect.height - 4))}px`);
   }
 
   #stopEdit(): SheetPosition | null {
@@ -860,8 +872,8 @@ export class Sheet extends Widget {
     if (dCol || dRow)
       this.#select(
         {
-          col: Math.max(1, Math.min(SHEET_GRID.cols, position.col + dCol)),
-          row: Math.max(1, Math.min(SHEET_GRID.rows, position.row + dRow)),
+          col: Math.max(1, Math.min(this.#axes.cols.count, position.col + dCol)),
+          row: Math.max(1, Math.min(this.#axes.rows.count, position.row + dRow)),
         },
         null,
       );
@@ -988,7 +1000,7 @@ export class Sheet extends Widget {
       const size =
         event.phase === "up" ? resizedSize(axis, gesture.start, at - gesture.from) : gesture.start;
       // Put the document's sizes back; the program's answer (if any) redraws.
-      this.#axes = gridAxes(this.#document.cols, this.#document.rows);
+      this.#measureGrid();
       this.#render();
       if (event.phase === "up" && size !== gesture.start) {
         const resize: SheetResize = { axis, index: gesture.index, size };
@@ -1003,7 +1015,7 @@ export class Sheet extends Widget {
       rows = { ...this.#document.rows };
     if (axis === "column") cols[columnLetter(index)] = size;
     else rows[String(index)] = size;
-    this.#axes = gridAxes(cols, rows);
+    this.#measureGrid(cols, rows);
     this.#render();
   }
 
@@ -1078,6 +1090,10 @@ export class Sheet extends Widget {
   }
 
   // ── rendering ───────────────────────────────────────────────────────────
+
+  #measureGrid(cols = this.#document.cols, rows = this.#document.rows): void {
+    this.#axes = gridAxes(cols, rows, gridSize(this.#document, this.#active));
+  }
 
   #render(): void {
     const { cols, rows } = this.#axes;

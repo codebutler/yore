@@ -100,6 +100,14 @@ test("an insert that would push data off the grid is refused", () => {
   expect(result.ok).toBe(false);
 });
 
+test("a row that is beyond the usual size already does not stop a delete", () => {
+  const far = { ...sheet({ A101: { v: "out" }, A103: { v: "last" } }), rows: { "103": 40 } };
+  const deleted = applied(far, { axis: "row", kind: "delete", at: 5, count: 1 });
+  expect(Object.keys(deleted.cells)).toEqual(["A100", "A102"]);
+  expect(deleted.rows).toEqual({ "102": 40 });
+  expect(applyStructureEdit(far, { axis: "row", kind: "insert", at: 5, count: 1 }).ok).toBe(false);
+});
+
 test("structureEditLabel names the step", () => {
   expect(structureEditLabel({ axis: "row", kind: "insert", at: 3, count: 1 })).toBe("Insert row 3");
   expect(structureEditLabel({ axis: "col", kind: "delete", at: 2, count: 3 })).toBe(

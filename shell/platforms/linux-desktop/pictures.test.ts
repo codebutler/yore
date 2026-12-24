@@ -59,7 +59,12 @@ test("pixels are none when they are fewer than they say, or too many", () => {
 test("a program that shows many pictures at once does not keep the others waiting", async () => {
   const limited = picturesAtOnce();
   const ends: (() => void)[] = [];
-  const slow = () => new Promise<string>((resolve) => ends.push(() => resolve("read")));
+  const slow = () =>
+    new Promise<string>((resolve) => {
+      ends.push(() => {
+        resolve("read");
+      });
+    });
   const many = Array.from({ length: 5 }, () => limited("a", slow));
   expect(await many[4]).toBeNull();
   const other = limited("b", () => Promise.resolve("read"));

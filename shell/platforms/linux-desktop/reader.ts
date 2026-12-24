@@ -32,7 +32,7 @@ export function createReader(options: {
   readonly editor: Parameters<typeof createNativeTextAccessibility>[0];
   readonly window: Parameters<typeof createNativeAccessibilityTree>[1] &
     Parameters<typeof createNativeTextAccessibility>[1];
-  readable(): Readable;
+  readonly readable: () => Readable;
 }) {
   const { desktop, window, readable } = options;
   const may = () => {

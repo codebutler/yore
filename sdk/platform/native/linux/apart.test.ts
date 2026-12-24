@@ -53,19 +53,22 @@ function helper(name: string, code: string) {
 const realTest = test.skipIf(!process.env["YORE_MEDIA_HELPER"]);
 
 /** A GIF of one pixel: red for half a second, then blue. */
-const pixel = (color: number) => [
-  ...[0x21, 0xf9, 4, 0, 50, 0, 0, 0],
-  ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
-  ...[2, 2, color ? 0x4c : 0x44, 1, 0],
-];
-const TWO_PICTURES = new Uint8Array([
-  ...new TextEncoder().encode("GIF89a"),
-  ...[1, 0, 1, 0, 0x80, 0, 0],
-  ...[255, 0, 0, 0, 0, 255],
-  ...pixel(0),
-  ...pixel(1),
-  0x3b,
-]);
+const pixel = (color: number) =>
+  [
+    [0x21, 0xf9, 4, 0, 50, 0, 0, 0],
+    [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+    [2, 2, color ? 0x4c : 0x44, 1, 0],
+  ].flat();
+const TWO_PICTURES = new Uint8Array(
+  [
+    [...new TextEncoder().encode("GIF89a")],
+    [1, 0, 1, 0, 0x80, 0, 0],
+    [255, 0, 0, 0, 0, 255],
+    pixel(0),
+    pixel(1),
+    0x3b,
+  ].flat(),
+);
 
 realTest("a film's pictures come when they are due, and again after a jump", async () => {
   const film = openApartFilm(TWO_PICTURES, { folder });

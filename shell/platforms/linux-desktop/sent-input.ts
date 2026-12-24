@@ -13,11 +13,11 @@ const [DOWN, UP, CANCEL] = [1, 3, 4];
 export interface SentInputOptions {
   /** What a press there goes to; null for nothing, and undefined while that
    *  cannot be told. */
-  rootAt(x: number, y: number): WidgetId | null | undefined;
+  readonly rootAt: (x: number, y: number) => WidgetId | null | undefined;
   /** What has the keyboard. */
-  keyboardRoot(): WidgetId | null;
+  readonly keyboardRoot: () => WidgetId | null;
   /** Whether that asks for a permission. */
-  asks(root: WidgetId): boolean;
+  readonly asks: (root: WidgetId) => boolean;
 }
 
 /** Whether an event goes on. What was kept back is let go unheard too; what

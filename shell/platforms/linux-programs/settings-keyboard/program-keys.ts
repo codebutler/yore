@@ -21,22 +21,27 @@ export function programKeys(): Box {
   return each(
     programs,
     (program) =>
-      new Box().flexCol().gap(2).children([
-        new Box()
-          .flexRow()
-          .gap(8)
-          .child(new Text(program.name).style("section").padY(6).grow().minW(0))
-          .child(
-            new Button("Remove")
-              .look("ghost")
-              .flexNone()
-              .tooltip(`${program.name} hears these keys no more`)
-              .onClick(() => {
-                setShortcutProgram({ ...program, shortcuts: [] });
-              }),
+      new Box()
+        .flexCol()
+        .gap(2)
+        .children([
+          new Box()
+            .flexRow()
+            .gap(8)
+            .child(new Text(program.name).style("section").padY(6).grow().minW(0))
+            .child(
+              new Button("Remove")
+                .look("ghost")
+                .flexNone()
+                .tooltip(`${program.name} hears these keys no more`)
+                .onClick(() => {
+                  setShortcutProgram({ ...program, shortcuts: [] });
+                }),
+            ),
+          ...program.shortcuts.map(({ does, keys }) =>
+            shortcutRow(does, chordText(keys) || "None"),
           ),
-        ...program.shortcuts.map(({ does, keys }) => shortcutRow(does, chordText(keys) || "None")),
-      ]),
+        ]),
     new Box().flexCol().gap(2),
   );
 }

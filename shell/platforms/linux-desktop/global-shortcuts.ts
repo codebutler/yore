@@ -78,10 +78,7 @@ export function createGlobalShortcuts(options: {
   /** Whether what is typed now is nobody's to hear. */
   isSecret(): boolean;
   /** The user's keys for the program; null when it may have none. */
-  ask(
-    question: ShortcutQuestion,
-    signal: AbortSignal,
-  ): Promise<readonly ProgramShortcut[] | null>;
+  ask(question: ShortcutQuestion, signal: AbortSignal): Promise<readonly ProgramShortcut[] | null>;
   /** A key went down or up that programs do not hear. */
   keyTaken(evdev: number, down: boolean, time: number): void;
   /** Lets the program bring its window forward. */

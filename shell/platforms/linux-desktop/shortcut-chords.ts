@@ -144,7 +144,8 @@ export function whyNot(chord: string): string | null {
   if (key.toLowerCase() === "printscreen") return "Print is for pictures of the screen.";
   // Keys no keyboard types with, which macro pads have.
   if (/^f(1[3-9]|2[0-4])$/i.test(key)) return null;
-  if (!ctrl && !meta && !alt) return "Hold Ctrl, Alt or Super with it: the key alone is for typing.";
+  if (!ctrl && !meta && !alt)
+    return "Hold Ctrl, Alt or Super with it: the key alone is for typing.";
   if (TAKEN.has(normal(chord)) || (ctrl && alt && /^f\d+$/i.test(key)))
     return `${chordText(chord)} is the desktop's.`;
   if (ctrl && !meta && !alt && !parseChord(chord).shift)

@@ -169,8 +169,11 @@ const heard = () =>
     return `${name} ${String(x)},${String(y)}`;
   });
 
+/** Why it was refused; nothing when it was not. */
+const refusal = (asked: Promise<unknown>) => asked.then(() => "", String);
+
 test("a program uses the desktop once the user allows it, while the icon stands", async () => {
-  await expect(does("NotifyPointerMotion", "dd", 1, 1)).rejects.toThrow();
+  expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).not.toBe("");
   expect((await begin("helper", "/s")).status).toBe(0);
   expect(asked[0]?.message).toContain("helper wants to use your mouse, keyboard and touch screen");
   // It did not ask to come back: nothing is remembered.
@@ -188,21 +191,21 @@ test("a program uses the desktop once the user allows it, while the icon stands"
     member: "Close",
   });
   expect(tray.at(-1)).toBe("no program-control");
-  await expect(does("NotifyPointerMotion", "dd", 1, 1)).rejects.toThrow();
+  expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).not.toBe("");
 });
 
 test("a no is a no, and only the portal can ask", async () => {
   answer = "deny";
   expect((await begin("helper", "/s")).status).toBe(1);
   expect(tray).toEqual([]);
-  await expect(
-    call("CreateSession", "oosa{sv}", ["/r/9", "/t", "helper", new Map()], stranger),
-  ).rejects.toThrow("Only the portal");
+  expect(
+    await refusal(call("CreateSession", "oosa{sv}", ["/r/9", "/t", "helper", new Map()], stranger)),
+  ).toContain("Only the portal");
   answer = "once";
   await begin("other", "/u");
-  await expect(
-    call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger),
-  ).rejects.toThrow();
+  expect(
+    await refusal(call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger)),
+  ).not.toBe("");
 });
 
 test("the lock ends it, and a password question makes it wait", async () => {
@@ -290,10 +293,10 @@ test("what is no number stops at the door, and a huge one is no farther than an 
   sees = true;
   await begin("helper", "/s");
   for (const none of [Number.NaN, -Number.NaN]) {
-    await expect(does("NotifyPointerMotion", "dd", none, 0)).rejects.toThrow("no number");
-    await expect(does("NotifyPointerAxis", "dd", 0, none)).rejects.toThrow("no number");
-    await expect(does("NotifyPointerMotionAbsolute", "udd", 7, none, 1)).rejects.toThrow();
-    await expect(does("NotifyTouchDown", "uudd", 7, 0, 1, none)).rejects.toThrow();
+    expect(await refusal(does("NotifyPointerMotion", "dd", none, 0))).toContain("no number");
+    expect(await refusal(does("NotifyPointerAxis", "dd", 0, none))).toContain("no number");
+    expect(await refusal(does("NotifyPointerMotionAbsolute", "udd", 7, none, 1))).not.toBe("");
+    expect(await refusal(does("NotifyTouchDown", "uudd", 7, 0, 1, none))).not.toBe("");
   }
   expect(heard()).toEqual([]);
   expect(tray).toEqual(["program-control"]);

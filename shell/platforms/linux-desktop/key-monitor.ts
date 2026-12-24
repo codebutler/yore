@@ -8,12 +8,7 @@ import {
   DBusError,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import {
-  list,
-  nameOwner,
-  number,
-  text,
-} from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { list, nameOwner, number, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 
 const NAME = "org.freedesktop.a11y.Manager";

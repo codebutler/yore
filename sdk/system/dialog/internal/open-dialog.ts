@@ -363,7 +363,7 @@ export function openDialog({
         try {
           win?.dispose();
         } finally {
-          reject(error);
+          reject(error instanceof Error ? error : new Error(String(error)));
         }
       });
   });

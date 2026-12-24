@@ -14,17 +14,17 @@ export const asksPermission = (root: WidgetId): boolean => marked.has(root);
 /** Marks `root`, which `shown` is or has, for as long as that lives. It shows
  *  once this resolves: whoever has to know, knows then. */
 export async function markPermission(shown: Widget, root: WidgetId): Promise<void> {
-  let gone = false;
+  const life = { gone: false };
   let over = () => {};
   marked.add(root);
   shown.own(() => {
-    gone = true;
+    life.gone = true;
     marked.delete(root);
     over();
   });
   const told = askingPermission();
   if (!told) return;
   const release = await told;
-  if (gone) release();
+  if (life.gone) release();
   else over = release;
 }

@@ -22,7 +22,7 @@ export interface ScreenReaderOptions {
   /** Resolves when the user's services know which display is theirs. */
   readonly ready: Promise<void>;
   /** It cannot be had: it is not installed, or did not start. */
-  failed(why: "missing" | { readonly error: string }): void;
+  readonly failed: (why: "missing" | { readonly error: string }) => void;
 }
 
 /** Returns the stop. That leaves a running one, which the desktop that starts
@@ -34,6 +34,8 @@ export async function runScreenReader(
   const stopKeys = await keys.serve(bus);
   let runs = false;
   let ended = false;
+  /** As it is now, for who has looked before a wait. */
+  const hasEnded = () => ended;
   const follow = async () => {
     const on = screenReaderOn();
     if (ended || on === runs) return;
@@ -50,7 +52,7 @@ export async function runScreenReader(
           new Variant("b", false),
         );
     } catch (error) {
-      if (!on || ended) {
+      if (!on || hasEnded()) {
         console.warn("[linux-desktop] the screen reader:", String(error));
         return;
       }

@@ -4,7 +4,8 @@ export const manifest = {
   kind: "app",
   category: "setting",
   icon: "px-tv",
-  description: "Arrange the displays, and choose their resolution, scale and rotation. The screen reader.",
+  description:
+    "Arrange the displays, and choose their resolution, scale and rotation. The screen reader.",
   keywords: [
     "displays",
     "display",

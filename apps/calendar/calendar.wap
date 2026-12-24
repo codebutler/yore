@@ -745,7 +745,7 @@ windows:
           value: "Month"
           variant: "pill"
         mobile:
-          height: 30
+          height: 40
           widthSizing: "fill"
       - id: c_title
         type: Text

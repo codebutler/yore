@@ -92,8 +92,9 @@ export interface FileServer {
   readonly label: string;
   /** Who it was last opened as; "" as a guest. */
   readonly user: string;
-  /** "lost": it is a folder here, and the server does not answer. */
-  readonly state: "off" | "connecting" | "on" | "lost";
+  /** "lost": it is a folder here, and the server does not answer. "closing":
+   *  it is none any more, and what was open in it is still being sent. */
+  readonly state: "off" | "connecting" | "on" | "lost" | "closing";
   /** The folder it is, while it is one. */
   readonly path: string | null;
 }
@@ -138,7 +139,8 @@ export interface FileServersHost {
   connect(address: string, login: ServerLogin | null): Promise<string>;
   /** Has what is plugged in looked for once more. */
   lookForDevices(): Promise<void>;
-  /** Rejects with EBUSY while a program works in it. */
+  /** Resolves once all that was open in it is sent. Rejects with EBUSY while a
+   *  program works in it. */
   disconnect(id: string): Promise<void>;
   /** Takes it off the list, and its password out of the keyring. */
   forget(id: string): Promise<void>;

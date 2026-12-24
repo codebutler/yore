@@ -37,6 +37,8 @@ function plug(...devices: PluggedDevice[]) {
   };
   const folder = temporary();
   const kept: unknown[] = [];
+  /** What the files that are open wait for when their folder goes. */
+  let sending = Promise.resolve();
   const servers = createServers({
     devices: { list: () => list, open: () => remote },
     protocols: { smb: protocol, sftp: protocol, davs: protocol, dav: protocol },
@@ -54,7 +56,7 @@ function plug(...devices: PluggedDevice[]) {
         ended,
         finish: () => {
           said.push("finished");
-          return Promise.resolve();
+          return sending;
         },
         unmount: () => {
           said.push("unmounted");
@@ -73,6 +75,12 @@ function plug(...devices: PluggedDevice[]) {
     mounted,
     said,
     kept,
+    /** Holds what is still being sent until the returned function runs. */
+    hold: () => {
+      let sent = () => {};
+      sending = new Promise((done) => (sent = done));
+      return sent;
+    },
     unplug: () => {
       list = [];
       return servers.lookForDevices();
@@ -104,8 +112,26 @@ test("what is open in a folder that goes is sent before its server is let go", a
   const { servers, said } = plug({ id: "x", name: "Pixel" });
   await servers.connect("x", null);
   await servers.dispose();
-  // The mount's own end asks for all of it once more, at the same time.
-  expect([...new Set(said)]).toEqual(["unmounted", "finished", "closed"]);
+  expect(said).toEqual(["unmounted", "finished", "closed"]);
+});
+
+test("one whose files are still being sent says so, and is not let go", async () => {
+  const { servers, mounted, said, hold } = plug({ id: "x", name: "Pixel" });
+  await servers.connect("x", null);
+  const sent = hold();
+  const leaving = servers.disconnect("x");
+  await new Promise((done) => setTimeout(done, 0));
+  expect(servers.read()).toMatchObject([{ id: "x", state: "closing", path: null }]);
+  expect(servers.isIdle()).toBe(false);
+  // Whoever wants it again waits for that.
+  const again = servers.connect("x", null);
+  await new Promise((done) => setTimeout(done, 0));
+  expect(mounted).toHaveLength(1);
+  expect(said).not.toContain("closed");
+  sent();
+  await leaving;
+  expect(await again).toBe(mounted[1] ?? "none");
+  expect(servers.read()).toMatchObject([{ state: "on" }]);
 });
 
 test("no name a device gives itself leads out of the folder for them", async () => {

@@ -84,6 +84,8 @@ interface Held {
   mount: FuseMount | null;
   /** Connecting: whoever asks meanwhile waits for the same. */
   under: Promise<string> | null;
+  /** Going away: whoever connects to it meanwhile waits for the end of that. */
+  leaving: Promise<void> | null;
 }
 
 /** How long the files that programs had open in a folder that goes have to be
@@ -128,20 +130,48 @@ export function createServers(options: ServersOptions): FileServersService & {
     }
   };
 
-  /** Takes the folder away, and what stands behind it. */
-  const drop = async (id: string, each: Held, force: boolean) => {
-    await each.mount?.unmount(force);
-    if (held.get(id) === each) held.delete(id);
-    options.changed();
-    if (each.path)
+  const leave = async (id: string, each: Held, force: boolean) => {
+    const { mount, path } = each;
+    await mount?.unmount(force);
+    if (path)
       try {
-        rmdirSync(each.path);
+        rmdirSync(path);
       } catch {
         // It is empty, or was never made.
       }
-    // What was open in it is closed only now that nobody can write to it.
-    await each.mount?.finish(FINISH_MS);
+    each.mount = null;
+    each.path = null;
+    if (mount) {
+      each.state = "closing";
+      options.changed();
+      // What was open in it is closed only now that nobody can write to it.
+      await mount.finish(FINISH_MS);
+    }
+    if (held.get(id) === each) held.delete(id);
+    options.changed();
     void each.remote?.close().catch(() => {});
+  };
+
+  /** Takes the folder away, and what stands behind it. */
+  const drop = async (id: string, each: Held, force: boolean): Promise<void> => {
+    if (each.leaving)
+      try {
+        await each.leaving;
+        return;
+      } catch (error) {
+        if (!force) throw error;
+      }
+    each.leaving = leave(id, each, force);
+    try {
+      await each.leaving;
+    } finally {
+      each.leaving = null;
+    }
+  };
+
+  /** Resolves when `id` is not just going away. */
+  const gone = async (id: string) => {
+    await held.get(id)?.leaving?.catch(() => {});
   };
 
   /** Makes it a folder here. */
@@ -156,6 +186,7 @@ export function createServers(options: ServersOptions): FileServersService & {
         ...host,
         ...(remote.limits && { limits: remote.limits }),
         there(isThere) {
+          if (each.state === "closing") return;
           each.state = isThere ? "on" : "lost";
           options.changed();
         },
@@ -206,6 +237,7 @@ export function createServers(options: ServersOptions): FileServersService & {
       remote: null,
       mount: null,
       under: null,
+      leaving: null,
     };
     held.set(id, each);
     options.changed();
@@ -261,6 +293,7 @@ export function createServers(options: ServersOptions): FileServersService & {
     async connect(typed, login) {
       const device = plugged.find(({ id }) => id === typed);
       if (device) {
+        await gone(typed);
         const had = held.get(typed);
         if (had) return had.under ?? had.path ?? "";
         return connecting(typed, { label: device.name, what: "device", user: "" }, (each) =>
@@ -271,6 +304,7 @@ export function createServers(options: ServersOptions): FileServersService & {
       if (!address.folder && !options.protocols[address.kind].hasTop)
         throw new YoreError("Choose one of the server's folders", "EINVAL");
       const id = writeServerAddress(address);
+      await gone(id);
       const there = held.get(id);
       if (there?.under) return there.under;
       // One that is there stays, also while its server does not answer.

@@ -1,6 +1,14 @@
 // When the Macs are given which of the shared folders.
 import { afterEach, beforeEach, expect, spyOn, test as anywhere } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MachineHost } from "../../../sdk/platform/machine-host.ts";
@@ -62,14 +70,16 @@ test("a folder whose disk does not answer comes later, and the others do not wai
   writeFileSync(at("Around", "Slow", ".yore-write-macs-a-1-1-x", "note"), "old");
   const share = (path: string) => ({ name: path, path, change: true });
   const file = at("sharing.json");
-  writeFileSync(
-    file,
-    JSON.stringify({
-      computer: "Attic",
-      machines: true,
-      folders: [at("Quick"), at("Around"), at("Around", "Slow")].map(share),
-    }),
-  );
+  const describe = (...folders: string[]) => {
+    const said = { computer: "Attic", machines: true, folders: folders.map(share) };
+    // (Whole at once, as it is written.)
+    writeFileSync(`${file}.new`, JSON.stringify(said));
+    renameSync(`${file}.new`, file);
+  };
+  describe(at("Quick"), at("Around"), at("Around", "Slow"));
+  // Shared while the Macs run, with something of an earlier run in it too.
+  const left = at("Quick", "Later", ".yore-write-macs-a-1-1-x");
+  let wasLeft = true;
   const trash = Promise.withResolvers<string>();
   const given: string[][] = [];
   const spawn = (): StationClient => ({
@@ -79,7 +89,10 @@ test("a folder whose disk does not answer comes later, and the others do not wai
     volumeReply: () => {},
     setTrace: () => {},
     request(op, payload = new Uint8Array(0)) {
-      if (op === OP.serverStart) given.push(volumesIn(payload));
+      if (op === OP.serverStart) {
+        given.push(volumesIn(payload));
+        wasLeft = existsSync(left);
+      }
       const answers: Record<number, Uint8Array> = {
         [OP.serverStart]: new RecordWriter().u16(65280).u8(42).done(),
         [OP.serverSessions]: new RecordWriter().u16(0).done(),
@@ -108,6 +121,14 @@ test("a folder whose disk does not answer comes later, and the others do not wai
   trash.resolve("note");
   await starts(2);
   expect(given[1]).toEqual(["Quick", "Around", "Slow"]);
+
+  // One that is shared later is settled first; the one around it stays.
+  mkdirSync(left, { recursive: true });
+  describe(at("Quick"), at("Quick", "Later"));
+  while (!given.some((names) => names.includes("Later")))
+    await new Promise((next) => setTimeout(next, 1));
+  expect(wasLeft).toBe(false);
+  expect(given.slice(2).every((names) => names.includes("Quick"))).toBe(true);
 
   // The app stays until what the last Mac wrote is stored.
   expect(kept.count).toBe(1);

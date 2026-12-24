@@ -1,6 +1,6 @@
 // Reaching files of a shared folder, and nothing outside it: a symbolic link
 // was not given, wherever it stands and whenever it was put there.
-import { constants, realpathSync, type Stats } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import { named } from "../../../sdk/platform/native/open-folders.ts";
@@ -19,16 +19,6 @@ export const keyOf = (info: Stats) => `${String(info.dev)}:${String(info.ino)}`;
  *  nor a hidden folder. The link it was shared by may lead there since. */
 const mayBeShared = (path: string, home: string) => path !== "/" && !isHiddenBelow(path, home);
 
-/** Where a shared folder really is; null when it is gone, or may not be shared. */
-export function realFolder<T extends { readonly path: string }>(folder: T): T | null {
-  try {
-    const path = realpathSync(folder.path);
-    return mayBeShared(path, realpathSync(homedir())) ? { ...folder, path } : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Where shared folders really are, found out without waiting for a disk. One
  *  that may not be shared is as if it were gone. */
 export class RealFolders {
@@ -45,6 +35,11 @@ export class RealFolders {
       const path = this.#known.get(folder.path);
       return path === undefined ? [] : [{ ...folder, path }];
     });
+  }
+
+  /** Whether the disk of `path` has yet to say for the first time where it is. */
+  isAwaited(path: string): boolean {
+    return this.#asked.has(path) && !this.#known.has(path);
   }
 
   /** Looks up `paths`, and forgets all others. Resolves when all have answered. */

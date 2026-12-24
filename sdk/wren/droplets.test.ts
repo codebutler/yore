@@ -14,6 +14,7 @@ import {
   dropletIdForEntry,
   isDropletEntry,
 } from "../system/scripting/internal/droplet-manifest.ts";
+import { runFileAction } from "../system/files/internal/file-actions.ts";
 import { openEntry } from "../system/files/internal/file-opener.ts";
 import {
   checkMayStart,
@@ -344,21 +345,31 @@ test("the question is a sheet on the window the start came from", async () => {
     creator: "droplet:Made",
     type: "wrench",
   });
+  const elsewhere = put("/Home/Downloads/Tidy.wren", OPENER);
+  put(FILE.path, "", { type: "text" });
   stop = await restoreDroplets();
   const folder = new Window({ frame: { name: "folder" } });
-  for (const entry of [droplet, made]) {
-    answer = "never";
+  const appId = (entry: Rec) => required(dropletIdForEntry(entry), entry.path);
+  const open = (entry: Rec) => (parent: Window | null) =>
+    openEntry({ type: "app", appId: appId(entry), path: `/Apps/${entry.name}` }, parent);
+  const starts: Record<string, (parent: Window | null) => Promise<unknown>> = {
+    "a script opened": open(droplet),
+    "a made app opened": open(made),
+    "Run on a droplet": (parent) => runWrenEntry(droplet, parent),
+    "Run on another script": (parent) => runWrenEntry(elsewhere, parent),
+    "a file dropped on a droplet": (parent) => openPathsWithDroplet(droplet, [FILE.path], parent),
+    "a file dropped on a made app": (parent) => openPathsWithDroplet(made, [FILE.path], parent),
+    "a made app's file action": (parent) => runFileAction(appId(made), "go", FILE, parent),
+  };
+  answer = "never";
+  for (const [name, start] of Object.entries(starts)) {
     askedIn = [];
-    const id = dropletIdForEntry(entry);
-    const app = { type: "app", appId: required(id, entry.path), path: `/Apps/${entry.name}` };
-    // Refused, so the same start asks again.
-    const start = async (parent: Window | null) => {
+    for (const parent of [folder, null]) {
+      // Refused, so the same start asks again.
       saved = {};
-      await openEntry(app, parent).catch(() => {});
-    };
-    await start(folder);
-    await start(null);
-    expect(askedIn).toEqual([folder, null]);
+      await start(parent).catch(() => {});
+    }
+    expect([name, ...askedIn]).toEqual([name, folder, null]);
   }
 });
 

@@ -515,6 +515,10 @@ test("a file is written over in place, and past its end with zeros between", asy
   expect((await stat(path)).ino).toBe(before.ino);
   await ops().sync?.(path);
   expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  for (const mode of [0o444, 0o200, 0o644]) {
+    await chmod(path, mode); // (what was written before is synced all the same)
+    await ops().sync?.(path);
+  }
   const unsynced = await ops()
     .sync?.(join(root, "none.img"))
     .catch((error: unknown) => String(error));

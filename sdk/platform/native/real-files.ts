@@ -555,7 +555,12 @@ export function bunRealFileOperations(
       return closedAt(path, made);
     },
     async sync(path) {
-      const file = await openToChange(path);
+      // To read is enough, and still allowed when the file was made read-only
+      // after it was written; one that can only be written is opened for that.
+      const file = await openToRead(path).catch((error: unknown) => {
+        if (code(error) === "EACCES") return openToChange(path);
+        throw error;
+      });
       try {
         await file.sync(); // (also what was written through another handle)
       } finally {

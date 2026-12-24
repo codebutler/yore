@@ -175,6 +175,26 @@ test("a program's notice is shown, replaced, answered and closed", async () => {
   stop();
 });
 
+test("an app that quits hears when its last notification is with the desktop", async () => {
+  if (!address) return;
+  const { shown, show } = noticeBoard();
+  const stop = await serveNotifications(await bus(), {
+    activationToken: () => "token",
+    pictures: { ofProgram: () => null, named: () => Promise.resolve(null) },
+    nameOf: () => "",
+    shows: () => true,
+    log: createNoticeLog(),
+    show,
+  });
+  // The bus is opened with the first one.
+  const notices = busNotices(bus, { id: "machines", name: "Machines" });
+  notices.show("text", { title: "one" });
+  notices.show("text", { title: "two" });
+  await notices.told();
+  expect(shown.map(({ title }) => title).sort()).toEqual(["one", "two"]);
+  stop();
+});
+
 test("what is not shown is kept to read later, and whoever waits hears that it is over", async () => {
   if (!address) return;
   const { shown, show } = noticeBoard();

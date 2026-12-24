@@ -178,7 +178,7 @@ function inSession(session: { readonly runtime?: string } = {}): () => void {
 function bindStandaloneRoot(
   platform: StandalonePlatform,
   ...args: Parameters<typeof bindMacosAppPlatform>
-): () => void {
+): () => void | Promise<void> {
   if (platform === "macos-app") return bindMacosAppPlatform(...args);
   // run.ts binds the Linux app's: the shared ones, named for it, then its own.
   if (platform === "linux-app") {
@@ -193,8 +193,8 @@ function bindStandaloneRoot(
         popupRoom() {},
       }),
     ];
-    return () => {
-      for (const release of releases.reverse()) release();
+    return async () => {
+      for (const release of releases.reverse()) await release();
     };
   }
   return bindIosAppPlatform(...args, () => ({ width: 402, height: 874 }));
@@ -302,7 +302,7 @@ for (const { platform, name } of STANDALONE_ROOTS)
       await session.dispose();
     } finally {
       recording.stop();
-      release();
+      await release();
       leaveSession();
       output.dispose();
       shared.dispose();
@@ -360,7 +360,7 @@ for (const { platform, name, message } of STANDALONE_ROOTS)
         }
       }
     } finally {
-      release();
+      await release();
       leaveSession();
       shared.dispose();
       storage.dispose();

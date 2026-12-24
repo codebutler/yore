@@ -127,6 +127,12 @@ test("which places are Yore's own, and which are asked about", () => {
   expect(placeHolds(linux, "/")).toBe("kept");
   expect(placeHolds({ home, appDataRoot: "/data/yore", yore: [] }, "/home")).toBe("hidden");
   expect(placeHolds(mac, "/Users/me/Documents")).toBeNull();
+  // All processes together are no more open than each.
+  expect(placeHolds(linux, "/proc")).toBe("kept");
+  const records = [`${mac.appDataRoot}/sync`, `${mac.appDataRoot}/gecko/Profile`];
+  for (const folder of [...records, `${mac.appDataRoot}/gecko`])
+    expect([folder, placeHolds({ ...mac, records }, folder)]).toEqual([folder, "records"]);
+  expect(placeHolds({ ...mac, records }, "/Users/me/Library")).toBe("kept");
   // An accent written as one character or as two is the same name.
   const accent = { home: "/Users/ren\u00e9", appDataRoot: "/Users/ren\u00e9/Yore", yore: [] };
   expect(placeKind(accent, "/Users/rene\u0301/Yore/files.sqlite3")).toBe("kept");

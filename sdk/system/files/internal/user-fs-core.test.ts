@@ -461,6 +461,19 @@ describe("what belongs to no folder any more", () => {
     expect(ids).not.toContain("cookies");
   });
 
+  test("a document an old Mac saved is not an app's", async () => {
+    const { fs, put } = await leftHome();
+    await put("report", "macs", {
+      name: "Report",
+      mime: "application/octet-stream",
+      versioning: false,
+      macType: "WDBN",
+    });
+    const report = (await fs.leftovers())?.find(({ id }) => id === "report");
+    expect(report).toMatchObject({ name: "Report" });
+    expect(report?.isApps).toBeUndefined();
+  });
+
   test("goes into a folder, as it was", async () => {
     const { fs, put, kept } = await leftHome();
     await put("other", "elsewhere", { name: "lost.txt" });

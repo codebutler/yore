@@ -54,6 +54,9 @@ export function leftoverLine(item: Leftover, date: (ms: number) => string): stri
   return `folder with ${filesText(item.files)} · ${byteSize(item.bytes)} · ${last}`;
 }
 
+const APP_FILES_QUESTION =
+  "Delete these app files for good? Some may be documents from an old Mac in Machines.";
+
 /** "App files: 3 files, 2.1 GB": of what an app kept for itself no more is said. */
 export const appFilesLine = (items: readonly Leftover[]) => `App files: ${leftoversLine(items)}`;
 
@@ -105,9 +108,9 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
     went.set(folder);
   }
 
-  async function remove(chosen: readonly Leftover[], what: string): Promise<void> {
+  async function remove(chosen: readonly Leftover[], question: string): Promise<void> {
     const these = chosen.map(({ id }) => id);
-    const sure = await confirmDialog(`Delete ${what} for good? You can’t undo this.`, {
+    const sure = await confirmDialog(`${question} You can’t undo this.`, {
       parent: window,
       title: "Delete Files",
       okLabel: "Delete",
@@ -218,7 +221,9 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
             .padX(10)
             .child(button("Put in the Trash").onClick(() => void trash()))
             .child(
-              button("Delete…").onClick(() => void remove(items.get(), leftoversLine(items.get()))),
+              button("Delete…").onClick(
+                () => void remove(items.get(), `Delete ${leftoversLine(items.get())} for good?`),
+              ),
             ),
         ),
     )
@@ -238,7 +243,7 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
         .child(
           button("Delete…")
             .flexNone()
-            .onClick(() => void remove(apps.get(), "these app files")),
+            .onClick(() => void remove(apps.get(), APP_FILES_QUESTION)),
         ),
     );
   return { widget, look };

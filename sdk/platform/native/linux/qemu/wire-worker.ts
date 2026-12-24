@@ -62,6 +62,8 @@ const scope = self as unknown as {
   onmessage: ((event: MessageEvent<WireStart>) => void) | null;
 };
 
+declare const Bun: { sleepSync(ms: number): void };
+
 /** Everything is written, also when the socket is full for a moment. */
 function write(socket: number, bytes: Uint8Array): void {
   for (let at = 0, tries = 0; at < bytes.length && tries < 1000; ) {
@@ -268,10 +270,18 @@ function listener(socket: number, keys: string, interfaces: readonly string[]) {
   return { hear: admission(socket, keys, () => {}, hear), files };
 }
 
+/** A socket that is read here. */
+interface Heard {
+  readonly role: SocketRole;
+  readonly hear: (bytes: Uint8Array) => void;
+  /** The files that came with what is not yet taken. */
+  readonly files: number[];
+}
+
 function run({ sockets, keys }: WireStart): void {
   const buffer = new Uint8Array(256 * 1024);
-  const open = new Map(
-    sockets.map(({ role, socket }) => {
+  const open = new Map<number, Heard>(
+    sockets.map(({ role, socket }): [number, Heard] => {
       if (role === "picture" || role === "sound")
         return [socket, { role, ...listener(socket, keys, role === "picture" ? [MAP] : []) }];
       const files: number[] = [];

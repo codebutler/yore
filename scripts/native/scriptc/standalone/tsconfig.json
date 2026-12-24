@@ -1,7 +1,12 @@
 {
   "extends": "../../../../tsconfig.json",
-  "include": [],
-  "exclude": [],
+  "//": "A service of a standalone app or a worker is named in a table, by its path: no import leads to it from `files`.",
+  "include": [
+    "../../../../shell/platforms/**/*.ts",
+    "../../../../sdk/platform/native/linux/**/*.ts",
+    "../../../../sdk/platform/native/macos/**/*.ts"
+  ],
+  "exclude": ["../../../../**/*.test.ts"],
   "files": [
     "../../../../shell/platforms/macos-app/launch.ts",
     "../../../../shell/platforms/ios-app/run.ts",

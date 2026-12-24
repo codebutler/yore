@@ -1798,12 +1798,9 @@ test("a drive that is ejected is let go of, but for what a window has open", asy
         },
       };
     },
-    // (The test's folder is on the disk of everything else here.)
-    stat: async (path) => {
-      const found = await base.stat(path);
-      return found && { ...found, device: path === drive ? -1 : found.device };
-    },
   };
+  // The drive's folder is on the disk of everything else here, as one is
+  // that stays when its drive is gone: the disk's own files are kept.
   const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
   const list = join(drive, "Packing list.txt");
   const journal = join(drive, "Diary.txt");

@@ -730,11 +730,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // ejected. One that a window has open stays: the drive is in use.
   onDriveLeaving(async (folder) => {
     await opening;
-    const top = await ops.stat(folder).catch(() => null);
+    const device = async (path: string) => (await ops.stat(path).catch(() => null))?.device;
+    // A folder that is there without its drive (it went already, and has a
+    // line in /etc/fstab) is on the disk below, whose files stay.
+    const [drive, below] = await Promise.all([device(folder), device(dirname(folder))]);
     for (const id of new Set([...kept.keys(), ...urls.keys()])) {
       const isThere =
         (seen.get(id)?.path.startsWith(`${folder}/`) ?? false) ||
-        (top !== null && kept.get(id)?.stat()?.device === top.device);
+        (drive !== undefined && drive !== below && kept.get(id)?.stat()?.device === drive);
       if (!isThere || inWindows.has(id)) continue;
       dropUrl(id);
       if (kept.has(id)) release(id);

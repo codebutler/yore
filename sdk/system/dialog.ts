@@ -191,7 +191,7 @@ export interface MessageBoxOptions {
    *  are greyed until the dialog has been in front for a second, and again each
    *  time it comes back to the front, so no click or key meant for something
    *  else agrees. It lies over every window, so that none covers what it
-   *  says. */
+   *  says; of several, one at a time can be agreed to. */
   agree?: readonly string[];
 }
 

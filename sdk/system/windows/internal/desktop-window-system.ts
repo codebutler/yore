@@ -105,6 +105,7 @@ export class DesktopWindowSystem {
   #nextWindowZ: number = WINDOW_Z.windowBase;
   #nextStickyZ: number = WINDOW_Z.sticky;
   #nextAlwaysOnTopZ: number = WINDOW_Z.alwaysOnTop;
+  #frontQuestion: Window | null = null;
   #disposed = false;
   #presentationRevision = 0;
   get presentationRevision(): number {
@@ -1239,33 +1240,24 @@ export class DesktopWindowSystem {
     );
   }
 
-  #z(win: Window): number {
-    return windowSystem(win).authoredGeometry().zIndex ?? 0;
+  /** Of the open questions about permission the one that can be answered now
+   *  (dialog/internal/in-front.ts) lies over the others. */
+  frontQuestion(win: Window | null): void {
+    const before = this.#frontQuestion;
+    this.#frontQuestion = win;
+    for (const each of [before, win])
+      if (each && this.#isRegistered(each)) each.setGeometry({ zIndex: this.#nextZ(each) });
   }
 
-  /** A question of no window's lies over those of windows, and the newest over
-   *  the others: each keeps the place it opened at (in-front.ts). */
-  #floatingQuestionZ(win: Window): number {
-    const first = WINDOW_Z.question + 20;
-    if (this.#z(win) >= first) return this.#z(win);
-    const others = this.windows().filter(
-      (item) =>
-        windowSystem(item).isQuestion() && !this.#transients.some((each) => each.win === item),
-    );
-    return Math.min(Math.max(first - 1, ...others.map((item) => this.#z(item))) + 1, first + 70);
+  /** A question lies over every window, wherever its parent is. */
+  #questionZ(win: Window): number {
+    return WINDOW_Z.question + (win === this.#frontQuestion ? 50 : 1);
   }
 
-  /** A sheet lies on its parent. A question about permission lies over every
-   *  window, wherever its parent is; the active window's lies over the other
-   *  sheets of its kind. */
-  #sheetZ(sheet: Window, parentZ: number, active = false): number {
-    if (!windowSystem(sheet).isQuestion()) return parentZ + 2;
-    const back = WINDOW_Z.question + 1;
-    if (!active) return Math.max(parentZ + 2, back);
-    for (const { win } of this.#transients)
-      if (win !== sheet && this.#z(win) > back && this.#z(win) < WINDOW_Z.dialog)
-        win.setGeometry({ zIndex: back });
-    return Math.max(parentZ + 2, back + 4);
+  /** A sheet lies on its parent. */
+  #sheetZ(sheet: Window, parentZ: number): number {
+    const onParent = parentZ + 2;
+    return windowSystem(sheet).isQuestion() ? Math.max(onParent, this.#questionZ(sheet)) : onParent;
   }
 
   #nextZ(win: Window): number {
@@ -1281,7 +1273,7 @@ export class DesktopWindowSystem {
               windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
           }
         }
-        return this.#sheetZ(win, parentZ, windowSystem(transient.parent).frameState().active);
+        return this.#sheetZ(win, parentZ);
       }
       return (
         WINDOW_Z.dialog +
@@ -1289,7 +1281,7 @@ export class DesktopWindowSystem {
         1
       );
     }
-    if (windowSystem(win).isQuestion()) return this.#floatingQuestionZ(win);
+    if (windowSystem(win).isQuestion()) return this.#questionZ(win);
     if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;

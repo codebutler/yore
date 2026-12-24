@@ -7,6 +7,7 @@
 import type * as Toolkit from "../../../gui/toolkit.ts";
 import type { Widget, Window } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -156,7 +157,6 @@ export function openDialog({
 
     void loadToolkit()
       .then(async (tk) => {
-        const { windowSystem } = await import("../../../gui/internal/window-system.ts");
         if (signal?.aborted) return;
         if (earlyClose) {
           resolve(earlyClose.value);
@@ -284,10 +284,8 @@ export function openDialog({
         mountedWin = dialogWin;
         if (agree.length) {
           // No window may cover what a question about permission says.
-          const system = windowSystem(dialogWin);
-          system.markQuestion();
-          const isModal = () => system.presentation() === "modal";
-          whenReadable(dialogWin, { floats: floating, isModal }, (now) => {
+          windowSystem(dialogWin).markQuestion();
+          whenReadable(dialogWin, { floats: floating }, (now) => {
             readable = now;
             primaryControl.setEnabled(primaryOn);
             for (const { extra, btn } of extraPairs)

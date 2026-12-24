@@ -206,8 +206,9 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
   async #storeUnfinished(open: Open): Promise<void> {
     const { held } = open;
     if (held.hasOld && !(await this.#keepOld(open))) {
-      await this.#server.storeBeside(open);
+      // (Also when that fails half way: the close clears it away.)
       held.isBeside = true;
+      await this.#server.storeBeside(open);
     } else {
       await this.#storeInPlace(open);
       held.hasOld = false;

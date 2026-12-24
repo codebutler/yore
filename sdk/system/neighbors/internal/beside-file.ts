@@ -42,6 +42,20 @@ export class BesideFile {
     this.#size = entry.size;
   }
 
+  /** Writes to it with `work`, which answers what the filesystem has then. One
+   *  that breaks off may have touched it too: it is the server's still, or each
+   *  new try would make another. */
+  async write(work: () => Promise<FileEntry | null>): Promise<void> {
+    try {
+      const entry = await work();
+      if (entry) this.wrote(entry);
+    } catch (error) {
+      const left = await this.#vfs.stat(this.path).catch(() => null);
+      if (left?.id === this.id) this.wrote(left);
+      throw error;
+    }
+  }
+
   /** What is there now, if it is still the server's. */
   async #ours(): Promise<FileEntry | null> {
     if ((await this.#vfs.pathFor(this.id)) !== this.path) return null;

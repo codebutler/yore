@@ -954,8 +954,7 @@ export class ShareHost {
       h.beside = await this.#makeBeside(h.share, entry.name ?? nameOf(vfsPath), vfsPath);
     }
     const { beside } = h;
-    const stored = await this.#commit(h, beside.id, nameOf(beside.path), beside.path);
-    if (stored) beside.wrote(stored);
+    await beside.write(() => this.#commit(h, beside.id, nameOf(beside.path), beside.path));
   }
 
   async #makeBeside(share: ShareSpec, of: string, ofPath: string): Promise<BesideFile> {

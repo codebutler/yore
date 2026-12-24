@@ -37,6 +37,8 @@ function setup(old = "", options: { keeps?: boolean; times?: Partial<typeof TIME
       },
       storeBeside: async (open) => {
         await Promise.resolve();
+        // (Made first, then written.)
+        disk.beside ??= "";
         check();
         disk.beside = open.text;
       },
@@ -180,6 +182,17 @@ describe("where old contents can't be kept", () => {
     // Nothing was written since; the close still has to bring it home.
     await t.writes.end(t.open, true);
     expect(t.disk).toMatchObject({ file: "new", beside: null });
+  });
+
+  test("one that could not be written is cleared away at the close", async () => {
+    const t = setup("old", { keeps: false });
+    t.problem.now = new Error("full");
+    await t.write(" and new");
+    await until(() => t.notices.length > 0);
+    expect(t.disk).toMatchObject({ file: "old", beside: "" });
+    t.problem.now = null;
+    await t.writes.end(t.open, true);
+    expect(t.disk).toMatchObject({ file: "old and new", beside: null });
   });
 
   test("one that can't be removed is no failure of the save", async () => {

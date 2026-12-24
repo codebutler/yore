@@ -1239,9 +1239,8 @@ export class VolumeHost {
     await this.#commitBeside(fork, beside);
   }
 
-  async #commitBeside(fork: Fork, beside: BesideFile): Promise<void> {
-    const stored = await this.#commit(fork, beside.id, beside.path);
-    if (stored) beside.wrote(stored);
+  #commitBeside(fork: Fork, beside: BesideFile): Promise<void> {
+    return beside.write(() => this.#commit(fork, beside.id, beside.path));
   }
 
   /** Makes the file beside a fork's own, with that one's other fork. */
@@ -1261,15 +1260,31 @@ export class VolumeHost {
       type: "file",
       creator: MAC_MADE,
       size: 0,
-      ...(blob && rsrc ? { blob, size: blob.size } : {}),
       ...(blob && !rsrc ? { forks: { rsrc: blob } } : {}),
       ...macFields(old),
     } as FileRecord);
+    const id = made.id ?? fail(AFP.miscErr, `${path} has no record id`);
+    const beside = new BesideFile(this.#vfs, volume.spec.path, path, id, made);
     volume.invalidate(node.parent);
+    // (Not every filesystem takes a new file's bytes with its name.)
+    if (blob && rsrc)
+      try {
+        await beside.write(() =>
+          this.#vfs.writeById(id, {
+            type: "file",
+            creator: MAC_MADE,
+            blob,
+            size: blob.size,
+            ...macFields(old),
+          } as FileRecord),
+        );
+      } catch (error) {
+        await beside.remove().catch(() => null);
+        throw error;
+      }
     volume.adjustUsed(blob?.size ?? 0);
     this.#warn(`${node.path} could not keep its old contents: the new ones go into ${name}`);
-    const id = made.id ?? fail(AFP.miscErr, `${path} has no record id`);
-    return new BesideFile(this.#vfs, volume.spec.path, path, id, made);
+    return beside;
   }
 
   async #removeBeside({ node, volume }: Fork): Promise<void> {

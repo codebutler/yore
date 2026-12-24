@@ -34,6 +34,18 @@ describe("the file beside one that stays open", () => {
     expect(await beside.remove()).toBeNull();
   });
 
+  test("is still the server's after a write to it broke off", async () => {
+    const { write, beside } = await setup();
+    const broken = beside.write(async () => {
+      await write(PATH, "");
+      throw new Error("the disk is full");
+    });
+    await expect(broken).rejects.toThrow("the disk is full");
+    expect(await beside.isOurs()).toBe(true);
+    await beside.write(() => write(PATH, "newer"));
+    expect(await beside.isOurs()).toBe(true);
+  });
+
   for (const [what, to] of [
     ["moved out of the share", "/Home/Documents/Letter (incomplete).txt"],
     ["moved to another folder of it", `${SHARE}/Letter (incomplete).txt`],

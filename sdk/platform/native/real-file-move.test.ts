@@ -24,6 +24,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   symlinkSync,
   writeFileSync,
@@ -241,9 +242,13 @@ describe("move to another volume", () => {
   beforeEach(async () => {
     await mkdir(at("here"));
     await mkdir(at("there"));
-    // The folders `here` and `there` stand for two volumes.
+    // The folders `here` and `there` stand for two volumes. (An item may be
+    // reached through its open folder, whose way does not say where it is.)
     const real = bunRenameNew();
-    const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
+    const volume = (path: string) =>
+      join(realpathSync(dirname(path)), basename(path))
+        .slice(root.length + 1)
+        .split("/")[0];
     between = (from, to) => {
       if (volume(from) !== volume(to)) return "EXDEV";
       return real ? real(from, to) : "ENOSYS";

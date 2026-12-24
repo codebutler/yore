@@ -21,7 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-persistence-${{ github.ref }}
+  # The night calls this too; `github.workflow` keeps the two from cancelling
+  # each other.
+  group: linux-persistence-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

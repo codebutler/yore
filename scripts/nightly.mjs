@@ -11,6 +11,7 @@
 //                                    or rewrites it on a red night, closes it on
 //                                    a green one
 
+import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { z } from "zod";
 import { classifyFailures, parseTestFailures, parseWorkerCrashes } from "./test-crash-report.mjs";
@@ -24,9 +25,6 @@ const runsSchema = z.object({ workflow_runs: z.array(z.object({ head_sha: z.stri
 const compareSchema = z.object({
   total_commits: z.number(),
   commits: z.array(z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })),
-  files: z
-    .array(z.object({ filename: z.string(), previous_filename: z.string().optional() }))
-    .default([]),
 });
 const jobsSchema = z.object({
   jobs: z.array(
@@ -41,10 +39,12 @@ const jobsSchema = z.object({
 });
 const issuesSchema = z.array(z.object({ number: z.number(), body: z.string().nullable() }));
 
-/** GitHub lists no more changed files than this in one comparison. */
-const MAX_COMPARED_FILES = 300;
-
-const GUEST_SHARED = ["apps/linux/", "sdk/lib/linux.ts", "sdk/lib/linux/internal/"];
+const GUEST_SHARED = [
+  "apps/linux/",
+  "scripts/e2e/lib/linux-app.ts",
+  "sdk/lib/linux.ts",
+  "sdk/lib/linux/internal/",
+];
 /** What each Linux guest run covers: a file, or a folder with its slash. They
  * take 20 to 35 minutes each, so a night runs one only when these changed. */
 export const GUEST_PATHS = {
@@ -53,7 +53,6 @@ export const GUEST_PATHS = {
     ".github/workflows/linux-debian-e2e.yml",
     "scripts/e2e/linux-debian.mjs",
     "scripts/e2e/lib/debian-image-mirror.mjs",
-    "scripts/e2e/lib/linux-app.ts",
     "sdk/platform/vendors/unkernel/",
     "sdk/system/packages/internal/linux-debian-channel.ts",
     "vendor/unkernel/",
@@ -81,8 +80,7 @@ export function shouldRun({ event, head, lastGreen }) {
 
 /**
  * Whether a guest run has anything new to try. `changed` is null when nobody
- * can say what changed: a manual start, no green night to compare with, or
- * more files than GitHub lists.
+ * can say what changed: a manual start, or no green night to compare with.
  * @param {string[]} paths @param {string[] | null} changed
  */
 export function covers(paths, changed) {
@@ -173,8 +171,7 @@ async function plan() {
   }
   const event = env("GITHUB_EVENT_NAME");
   const run = shouldRun({ event, head, lastGreen });
-  const changed =
-    run && lastGreen && event === "schedule" ? await changedSince(lastGreen, head) : null;
+  const changed = run && lastGreen && event === "schedule" ? changedSince(lastGreen, head) : null;
   const debian = run && covers(GUEST_PATHS.debian, changed);
   const persistence = run && covers(GUEST_PATHS.persistence, changed);
   console.log(
@@ -187,17 +184,21 @@ async function plan() {
   );
 }
 
-/** The files changed between two commits, or null when that is not known.
- * @param {string} since @param {string} head */
-async function changedSince(since, head) {
+/**
+ * The files changed between two commits, or null when that is not known. Asked
+ * of git: GitHub's comparison lists 300 files at most, and main often changes
+ * more in a day. The checkout is shallow, so the older commit is fetched first,
+ * without its file contents.
+ * @param {string} since @param {string} head
+ */
+function changedSince(since, head) {
   try {
-    const res = await github(`/compare/${since}...${head}?per_page=1`);
-    const { files } = compareSchema.parse(await res.json());
-    if (files.length >= MAX_COMPARED_FILES) return null;
-    return files.flatMap((f) => [
-      f.filename,
-      ...(f.previous_filename ? [f.previous_filename] : []),
-    ]);
+    execFileSync("git", ["fetch", "--depth=1", "--filter=blob:none", "origin", since]);
+    const names = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", since, head], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return names.split("\0").filter(Boolean);
   } catch (err) {
     console.log(`::warning::Could not read what changed, so the guests run: ${String(err)}`);
     return null;

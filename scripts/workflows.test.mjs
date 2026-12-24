@@ -110,6 +110,8 @@ describe("nightly.yml", () => {
       expect(nightly.jobs[name]?.uses).toBe(`./.github/workflows/${file}`);
       expect(nightly.jobs[name]?.if).toContain(`needs.plan.outputs.${name} == 'true'`);
       expect(Object.keys(parse(file).on).sort()).toEqual(["workflow_call", "workflow_dispatch"]);
+      // Else a run started by hand on main and the night cancel each other.
+      expect(read(file)).toMatch(/group: .*github\.workflow/);
     }
   });
 

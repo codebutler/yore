@@ -1213,8 +1213,9 @@ where it is made (`permissionDialog`, `confirmPermission`, `openDialog`'s `grant
 and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
-(`AskPermission`). Everything else is reached. A question in front of the whole
-desktop waits, with all behind it, for whoever is at the computer. Not marked are
+(`AskPermission`). Everything else is reached. A visitor's Escape takes such a
+question away, as it does the desktop's question for a password: that is a no for
+this once, and nothing of it is kept. A program's Escape does not. Not marked are
 the panels of Settings, the choice of a file, and what a screen reader presses:
 the mark keeps a permission from being given by one press, and does not hold back
 a program that has the keyboard and can type in a terminal.

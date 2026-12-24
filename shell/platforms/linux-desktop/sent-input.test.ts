@@ -7,6 +7,7 @@ const EDITOR = 2 as WidgetId;
 const [MOTION, PRESS, RELEASE, WHEEL, KEY_DOWN, KEY_UP, TEXT, PREEDIT] = [2, 3, 4, 5, 6, 7, 8, 9];
 const FINGER = 39;
 const ENTER = 28;
+const ESCAPE = 1;
 
 /** The question is left of 100, the editor right of it, and nothing from 200. */
 function desktop() {
@@ -18,16 +19,18 @@ function desktop() {
     keyboardRoot: () => keyboard,
     asks: (root) => asked && root === QUESTION,
   });
-  const event = (kind: number, slots: Record<number, number> = {}) => {
+  const event = (kind: number, slots: Record<number, number> = {}, person = false) => {
     const values = new Float64Array(20);
     values[0] = kind;
     for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
-    return reaches({ values });
+    return reaches({ values, person });
   };
   return {
     at: (kind: number, x: number, which = 0, finger = 0) =>
       event(kind, { 2: x, 3: 10, 4: which, 5: finger }),
     key: (kind: number, evdev: number, again = 0) => event(kind, { 9: again, 13: evdev }),
+    escape: (person: boolean, { again = 0, modifiers = 0 } = {}) =>
+      event(KEY_DOWN, { 8: modifiers, 9: again, 13: ESCAPE }, person),
     takenBack: () => reaches(null),
     keyboard(root: WidgetId | null) {
       keyboard = root;
@@ -83,6 +86,18 @@ test("no key or text goes to a question that has the keyboard", () => {
   it.answered();
   expect(it.key(KEY_DOWN, ENTER)).toBe(true);
   expect(it.at(TEXT, 150)).toBe(true);
+});
+
+test("a person's own Escape takes a question away, and a program's does not", () => {
+  const it = desktop();
+  it.keyboard(QUESTION);
+  expect(it.escape(true)).toBe(true);
+  expect(it.key(KEY_UP, ESCAPE)).toBe(true);
+  expect(it.escape(true, { again: 1 })).toBe(false);
+  expect(it.escape(true, { modifiers: 1 })).toBe(false);
+  expect(it.key(KEY_UP, ESCAPE)).toBe(false);
+  expect(it.escape(false)).toBe(false);
+  expect(it.key(KEY_UP, ESCAPE)).toBe(false);
 });
 
 test("what is taken back is forgotten", () => {

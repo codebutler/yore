@@ -59,8 +59,11 @@ export function toldSize({ width, height }: { readonly width: number; readonly h
   };
 }
 
+/** An event, and whether a person made it: somebody at another computer, and no
+ *  program. */
+export type SentEvent = NativeSkiaEvent & { readonly person?: boolean };
 /** An event; or null, for a press that is taken back. */
-export type RemoteEvent = NativeSkiaEvent | null;
+export type RemoteEvent = SentEvent | null;
 type Sample =
   | { readonly type: "pointer"; readonly sample: DesktopPointerSample }
   | { readonly type: "wheel"; readonly sample: DesktopWheelSample }
@@ -361,7 +364,7 @@ export function createRemoteInput(options: {
         const next = queue.shift();
         if (!next) return;
         try {
-          yield* made(next);
+          for (const each of made(next)) yield each && { ...each, person: !options.beside };
         } catch (error) {
           // It ends their visit, never the desktop.
           console.error("[linux-desktop] what a visitor did:", error);

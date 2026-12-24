@@ -49,7 +49,8 @@ import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/stat
 import { pathLabel } from "./page-model.ts";
 import { importedBody } from "./document-storage.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
-import { documentSaveFailing, type DocumentCfg } from "../../sdk/system/documents.ts";
+import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -175,14 +176,10 @@ export function create() {
     folderIcon: "px-pen-square",
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
-    beforeClose: async (win) => {
-      // A save that failed again after the close was confirmed without the
-      // unsaved edits (documentSaveFailed) does not stop the close.
-      await Promise.resolve(
+    beforeClose: async (win, closing) => {
+      await saveBeforeClose(closing, () =>
         getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
-      ).catch((error: unknown) => {
-        if (!documentSaveFailing(win)) throw error;
-      });
+      );
     },
     exporter: {
       formats: ["pdf", "html", "md"],

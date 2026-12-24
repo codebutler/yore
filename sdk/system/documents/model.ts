@@ -5,7 +5,10 @@
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
-import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
+import {
+  authorizeDocumentClose,
+  type DocumentClosing,
+} from "./internal/document-close-lifecycle.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -74,7 +77,7 @@ export interface DocumentCfg {
   sources?: readonly DocumentSource[];
   /** The Open dialog's Help button: it closes the dialog, then this runs. */
   help?: () => void;
-  beforeClose?: (win: DocWin) => void | Promise<void>;
+  beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;
   exporter?: ExporterCfg;
 }
 
@@ -486,7 +489,7 @@ export function installSemanticDocumentPolicy(
         !!path &&
         (await services.confirmDeleteDraft({ appLabel: documentCfg.appLabel, path, edited })) ===
           "confirmed",
-      beforeClose: () => documentCfg.beforeClose?.(win),
+      beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
       current: () => active,
     });
   });

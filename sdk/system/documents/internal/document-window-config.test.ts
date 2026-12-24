@@ -8,6 +8,9 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 
 import { expect, mock, test } from "bun:test";
 import { vfsAppDataFolder, vfsFolder } from "../../files/internal/vfs-folders.ts";
+import type { FileBase } from "../../files.ts";
+import type { DocumentSaves } from "../saves.ts";
+import type { DocumentClosing } from "./document-close-lifecycle.ts";
 
 const asked: { message: string; buttons: readonly string[] | undefined }[] = [];
 let answer = "Cancel";
@@ -34,11 +37,15 @@ const { createDesktopWindowMounts } =
 const { environmentRootHost } = await import("../../windows/internal/semantic-window-mounts.ts");
 const { getWindowClosePrompt } = await import("../../windows/internal/window-policy-state.ts");
 const { currentPath, markDocumentEdited } = await import("../../documents.ts");
+const { authorizeDocumentClose } = await import("./document-close-lifecycle.ts");
+const { documentSaves, saveBeforeClose } = await import("../saves.ts");
+const { setNotifyWorkerTransport } = await import("../../notify/internal/transport.ts");
 const { setWindowDirty } = await import("../../windows.ts");
 const { documentWindowConfig, setDocumentWindowConfig } =
   await import("./document-window-config.ts");
 
-test("a built document window mounts with its file, so an edited draft asks before it closes", async () => {
+/** A built window of the document at `path`, as the desktop mounts it. */
+async function mountedDocument(path: string, more: object = {}) {
   const host = recordingWindowEnvironment(1024, 720);
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged() {},
@@ -53,8 +60,7 @@ test("a built document window mounts with its file, so an edited draft asks befo
     geometry: { load: () => null, save() {} },
     root: environmentRootHost(host.environment),
   });
-  const draft = "/Home/Library/notes/Drafts/Untitled note.wrennote";
-  const files = new Map([["ino-7", draft]]);
+  const files = new Map([["ino-7", path]]);
   const vfs = {
     pathFor: (id: string) => fixturePromise(() => files.get(id) ?? null),
     stat: () => fixturePromise(() => null),
@@ -64,15 +70,27 @@ test("a built document window mounts with its file, so an edited draft asks befo
     folder: vfsFolder,
     appDataFolder: vfsAppDataFolder,
   };
-  const cfg = { app: "notes", appLabel: "Notes", type: "wrennote", open() {}, vfs } as never;
+  const cfg = { app: "notes", appLabel: "Notes", type: "wrennote", open() {}, vfs, ...more };
+  const win = new Window({ frame: { name: "notes-run", document: true } }).child(new Box());
+  setDocumentWindowConfig(win, { cfg: cfg as never, file: "ino-7" });
+  await mounts.mountExistingWindow(
+    win,
+    { app: "notes", title: "notes-run", width: 300, height: 200, ...documentWindowConfig(win) },
+    null,
+  );
+  const dispose = () => {
+    mounts.dispose();
+    system.dispose();
+    unbind();
+    host.environment.dispose();
+  };
+  return { win, system, files, vfs, dispose };
+}
+
+test("a built document window mounts with its file, so an edited draft asks before it closes", async () => {
+  const draft = "/Home/Library/notes/Drafts/Untitled note.wrennote";
+  const { win, system, files, vfs, dispose } = await mountedDocument(draft);
   try {
-    const win = new Window({ frame: { name: "notes-run", document: true } }).child(new Box());
-    setDocumentWindowConfig(win, { cfg, file: "ino-7" });
-    await mounts.mountExistingWindow(
-      win,
-      { app: "notes", title: "notes-run", width: 300, height: 200, ...documentWindowConfig(win) },
-      null,
-    );
     expect(windowSystem(win).instanceKey()).toBe("ino-7");
     expect(await currentPath(win, vfs)).toBe(draft);
     markDocumentEdited(win);
@@ -105,9 +123,71 @@ test("a built document window mounts with its file, so an edited draft asks befo
     expect(leaving.current()).toBe(true);
     expect(windowSystem(win).frameState()).toMatchObject({ closed: true, unsaved: true });
   } finally {
-    mounts.dispose();
-    system.dispose();
-    unbind();
-    host.environment.dispose();
+    dispose();
   }
+});
+
+test("a save that fails for the first time as its window closes keeps the window", async () => {
+  asked.length = 0;
+  const notices: string[] = [];
+  const restore = setNotifyWorkerTransport({
+    show() {
+      notices.push("shown");
+      return { dismiss: () => notices.push("gone") };
+    },
+    progress: () => ({ update() {}, done() {}, dismiss() {} }),
+  });
+  let full = true;
+  let saves: DocumentSaves | null = null;
+  const { win, dispose } = await mountedDocument("/Home/Documents/Notes/List.wrennote", {
+    beforeClose: (_win: unknown, closing: DocumentClosing) =>
+      saveBeforeClose(closing, () => saves?.save("typed")),
+    exporter: {
+      formats: ["html"],
+      recovery: { format: "html", full: false, loses: "its colours" },
+      build: () => null,
+    },
+  });
+  try {
+    saves = documentSaves(win, () =>
+      full
+        ? Promise.reject(new Error("no space"))
+        : Promise.resolve({ modifiedAt: 1, size: 5 } as FileBase),
+    );
+    saves.loaded(null, "");
+    const mayClose = requireFixture(getWindowClosePrompt(win), "the window's close prompt");
+    // Nothing was wrong until now, so nothing is asked: the save decides.
+    const failure = await mayClose().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ message: "no space" });
+    expect(asked).toEqual([]);
+    expect(notices).toEqual(["shown"]);
+    // The next close asks.
+    answer = "Cancel";
+    expect(await mayClose()).toBe(false);
+    // Given up, a save that fails again does not hold the window.
+    answer = "Close Without Saving";
+    expect(await mayClose()).toBe(true);
+    // Once there is room, it closes without a question.
+    full = false;
+    await saves.save("typed");
+    expect(notices).toEqual(["shown", "gone"]);
+    expect(await mayClose()).toBe(true);
+    expect(asked).toHaveLength(2);
+  } finally {
+    dispose();
+    restore();
+  }
+});
+
+test("a draft that is deleted closes though its last save fails; one that is kept does not", async () => {
+  const close = (confirmed: true | "kept") =>
+    authorizeDocumentClose({
+      draft: true,
+      edited: true,
+      confirmDelete: () => Promise.resolve(confirmed),
+      beforeClose: (closing) =>
+        saveBeforeClose(closing, () => Promise.reject(new Error("no space"))),
+    }).catch(() => "stays");
+  expect(await close(true)).toBe(true);
+  expect(await close("kept")).toBe("stays");
 });

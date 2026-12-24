@@ -1160,8 +1160,8 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
 // What Enter presses in both questions keeps the work.
 
 /** Asks what becomes of an edited draft as its window closes, and does it;
- *  false: the window stays. */
-async function mayCloseDraft(win: DocWin, documentCfg: DocumentCfg): Promise<boolean> {
+ *  true: it is deleted, "kept": it was saved, false: the window stays. */
+async function mayCloseDraft(win: DocWin, documentCfg: DocumentCfg): Promise<boolean | "kept"> {
   const answer = await messageDialog("Save this draft?", {
     parent: win,
     title: "Save Draft",
@@ -1169,7 +1169,7 @@ async function mayCloseDraft(win: DocWin, documentCfg: DocumentCfg): Promise<boo
   });
   if (answer !== "Save…") return answer === "Delete";
   try {
-    return await doSave(win, documentCfg);
+    return (await doSave(win, documentCfg)) && "kept";
   } catch (error) {
     reportFailure(win, "Save", DRAFT_NOT_SAVED, error);
     return false;
@@ -1214,7 +1214,7 @@ export function installDocumentClose(
       unsaved: saveFailures.has(win),
       confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
       confirmDelete: () => mayCloseDraft(win, documentCfg),
-      beforeClose: () => documentCfg.beforeClose?.(win),
+      beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
     });
   });
   setWindowCloseAction(win, async () => {
@@ -1364,11 +1364,6 @@ export function documentSaved(win: DocWin): void {
   void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
     console.warn("[document] dirty state failed:", error);
   });
-}
-
-/** Whether the window holds edits a failed save left unsaved. */
-export function documentSaveFailing(win: DocWin): boolean {
-  return saveFailures.has(win);
 }
 
 const RECENTS_LIMIT = 10;

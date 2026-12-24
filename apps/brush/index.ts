@@ -33,6 +33,7 @@ import {
   restoreDrafts,
   type DocumentCfg,
 } from "../../sdk/system/documents/model.ts";
+import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -154,10 +155,10 @@ export function create(context: AppFactoryContext) {
     folderIcon: "px-paint-brush",
     draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win) => {
+    beforeClose: async (win, closing) => {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) return;
-      await entry.driver?.flushSave();
+      await saveBeforeClose(closing, () => entry.driver?.flushSave());
       if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
     },
     exporter: {

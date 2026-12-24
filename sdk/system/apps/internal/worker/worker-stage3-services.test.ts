@@ -646,8 +646,10 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
         installed = true;
         return true;
       }),
-    "packages.remove": (id) =>
+    "packages.remove": (id, told) =>
       fixturePromise(() => {
+        // (Main answers with the question; the app asks it on its own window.)
+        if (!told) return { title: "Sample Disc", kind: "disc", bytes: 60_000, use: null };
         removedIds.push(id as string);
         installed = false;
         return true;

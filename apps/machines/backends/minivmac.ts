@@ -49,7 +49,16 @@ export const minivmacBackend: Backend = {
   catalog(): Profile[] {
     return MINIVMAC_PROFILES;
   },
-  async boot(container: Box, profile, savedState, _onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    savedState,
+    _onProgress,
+    diskOverlay,
+    _nvram,
+    _vmId,
+    signal,
+  ): Promise<VmHandle> {
     // Acquire before any await so two near-simultaneous launches can't both pass.
     acquireSlot("minivmac", "Mini vMac");
     try {
@@ -58,7 +67,7 @@ export const minivmacBackend: Backend = {
       const screen = mountGuestScreen(container, cv, { width: 512, height: 342 });
 
       const config = profile.config as unknown as MinivmacConfig;
-      const romBytes = await readCatalogAsset(config.rom);
+      const romBytes = await readCatalogAsset(config.rom, signal);
       // Prefer the durable disks/hda overlay; fall back to a legacy snapshot
       // that was actually a full disk image; else the pristine vendored .dsk.
       let diskBytes: Uint8Array;
@@ -67,7 +76,7 @@ export const minivmacBackend: Backend = {
       } else if (savedState && savedState.size > 0) {
         diskBytes = new Uint8Array(await savedState.arrayBuffer());
       } else {
-        diskBytes = await readCatalogAsset(config.disk);
+        diskBytes = await readCatalogAsset(config.disk, signal);
       }
 
       const activity = createActivityEmitter();

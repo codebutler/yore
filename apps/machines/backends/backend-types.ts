@@ -63,6 +63,9 @@
 //   stable id (store.ts VmRecord.id): a backend that gives its guest NIC a
 //   hardware address derives it from this (ethernet-address.ts), so the
 //   machine keeps its address across boots the way real hardware does.
+//   `signal` aborts when the machine's window closes while it starts: boot()
+//   ends its downloads and rejects, so that no wait outlasts the window. It
+//   may still resolve; the manager then destroys the handle.
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -381,6 +384,8 @@ export interface Backend {
   settingsFields?(profile: Profile): SettingsField[];
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
+  /** optional: the packages (by id) a machine of this profile runs from */
+  packages?(profile: Profile): readonly string[];
   boot(
     container: Box,
     profile: Profile,
@@ -389,5 +394,6 @@ export interface Backend {
     diskOverlay?: Blob,
     nvram?: Blob,
     vmId?: string,
+    signal?: AbortSignal,
   ): Promise<VmHandle>;
 }

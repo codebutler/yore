@@ -1799,6 +1799,13 @@ export function createAppRuntime({
     /** Optional per-package check for multi-package apps: when false, removing
      *  `pkgId` does not require quitting the running owner app. */
     usesPackage?: (pkgId: string) => boolean;
+    /** What runs out of `pkgId` now, by the names the user knows: what a
+     *  question about removing the package tells them they would lose. */
+    runs?: (pkgId: string) => readonly string[];
+    /** Shuts down what runs out of `pkgId`, as the app's own command does and
+     *  with what that asks; false when the user cancelled. Without it the whole
+     *  app quits. */
+    stop?: (pkgId: string) => Promise<boolean>;
     quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
   }
   const services = new Map<string, ServiceSpec>();
@@ -1819,6 +1826,20 @@ export function createAppRuntime({
       console.warn("[registry] service usesPackage threw:", id, e);
       return true;
     }
+  }
+
+  function serviceRuns(id: string, pkgId: string): readonly string[] {
+    try {
+      return services.get(id)?.runs?.(pkgId) ?? [];
+    } catch (e) {
+      console.warn("[registry] service runs threw:", id, e);
+      return [];
+    }
+  }
+
+  /** Null when the service leaves it to quitting the app. */
+  function stopServiceRuns(id: string, pkgId: string): Promise<boolean> | null {
+    return services.get(id)?.stop?.(pkgId) ?? null;
   }
 
   function listActiveServices() {
@@ -2312,6 +2333,8 @@ export function createAppRuntime({
     listRunningProcesses,
     registerService,
     serviceUsesPackage,
+    serviceRuns,
+    stopServiceRuns,
     listActiveServices,
     notifyServicesChanged,
     loadAppModule,

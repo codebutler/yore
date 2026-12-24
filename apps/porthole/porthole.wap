@@ -261,7 +261,8 @@ windows:
           dock.configurePanel({"id": "Desktops", "title": "Desktops", "icon": "monitor", "minWidth": 170})
           dock.floating()
           panelsButton.menu(dock.viewMenu())
-          Program.onUrl {|event as UrlEvent| openAddress_(event.url) }
+          // A link only fills in the dialog: connecting is the user's.
+          Program.onUrl {|event as UrlEvent| connectTo_(event.url) }
           // A discovery that cannot start (YoreNet unreachable, or not
           // available on this host) says why in the status bar.
           var failure = Fiber.new {
@@ -287,10 +288,14 @@ windows:
           for (key in _tabs.keys) _tabs[key].viewer.dispose()
         }
 
-        connectRun(e as CommandRunEvent) {
-          var value as String or Null = Windows.ConnectHost.showDialog()
+        connectRun(e as CommandRunEvent) { connectTo_(null) }
+
+        // Ask which desktop, with `start` filled in, and open it.
+        connectTo_(start as String or Null) {
+          var value as String or Null = Windows.ConnectHost.showDialog(start)
           if (value != null) openAddress_(value)
         }
+
         controlRun(e as CommandRunEvent) {
           var tab = active.value
           if (tab != null) tab.viewer.requestOrReleaseControl()
@@ -365,6 +370,8 @@ windows:
       height: 155
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: d_label
         type: Text
@@ -414,9 +421,14 @@ windows:
           defaultButton: true
     commands: []
     code: |
-      import "gui/toolkit" for Button, PressSample, Window
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
 
       class ConnectHost is Window {
+        formLoad(e as WindowLoadEvent(of ConnectHost)) {
+          var start as String or Null = e.arg
+          if (start != null) address.value = start
+        }
+
         cancelClick(e as PressSample(of Button)) { close(null) }
         connectClick(e as PressSample(of Button)) {
           var value = address.value.trim()
@@ -506,6 +518,12 @@ tests:
         it.should("open with no desktops and no tabs") {
           var form = TestRun.open("Porthole")
           Expect.value(form["hosts"].rowCount).toEqual(0)
+          Expect.value(form["documents"].getActiveTab()).toEqual(null)
+        }
+        it.should("ask before it opens the desktop a link names") {
+          var form = TestRun.open("Porthole")
+          form.nextDialog("ConnectHost").click("cancelButton")
+          form.app.openUrl("porthole:join?key=%("ab" * 32)&invite=t")
           Expect.value(form["documents"].getActiveTab()).toEqual(null)
         }
         it.should("offer only Connect until a desktop is open") {

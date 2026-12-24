@@ -71,7 +71,7 @@ import {
 import { setWindowHistory } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { noteScriptEdited } from "../../sdk/system/scripting.ts";
+import { noteScriptEdited, wasWrittenHere } from "../../sdk/system/scripting.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 
@@ -88,6 +88,8 @@ interface ScribeEntry extends ScribeRuntimeState {
   id: string;
   path: string;
   creator: string | null;
+  /** The text last run. */
+  running?: { readonly text: string; readonly own: Promise<boolean>; readonly edited: true };
   /** The text its file holds, as this window last read or wrote it. */
   saved: string;
   /** The user typed since. */
@@ -259,7 +261,14 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           historyPanel: (window) => buildDocumentHistoryPanel(window),
-          onRun: () => (entry && entryIsLive(entry) ? track(runEditor(entry)) : undefined),
+          onRun: () => {
+            if (!entry || !entryIsLive(entry)) return undefined;
+            // Whose text runs is settled now: the file moves on while it does.
+            flushSave(entry);
+            const text = entry.view.getEditorValue();
+            entry.running = { text, own: wasWrittenHere({ text }), edited: true };
+            return track(runEditor(entry));
+          },
           onStop: () => {
             if (entry && entryIsLive(entry)) stopVM(entry);
           },
@@ -332,6 +341,7 @@ export function create() {
       program: {
         title: () => created.path.slice(created.path.lastIndexOf("/") + 1).replace(/\.wren$/, ""),
         path: () => created.path.slice(0, created.path.lastIndexOf("/")),
+        source: () => created.running ?? { text: created.view.getEditorValue(), edited: true },
       },
       view: view.handle,
       id,

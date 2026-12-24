@@ -113,6 +113,9 @@ export interface PresencePayload {
    *  and ignore it: the signature covers whatever fields the hello has). */
   card?: ContactCard;
   ts: number;
+  /** The key of the computer they are at when it is not their own: that of the
+   *  desktop which hosts an IRC or AIM guest. */
+  host?: string;
   /** Trystero sender id, signed so another peer cannot replay this presence. */
   peerId: string;
   presenceVersion: 2;
@@ -178,7 +181,8 @@ export async function checkLobbyPresence(
     typeof inner.playingGame !== "string" ||
     typeof inner.ts !== "number" ||
     !Number.isFinite(inner.ts) ||
-    (inner.card !== undefined && !isContactCard(inner.card))
+    (inner.card !== undefined && !isContactCard(inner.card)) ||
+    (inner.host !== undefined && typeof inner.host !== "string")
   )
     return rejected("shape", pubkey, "presence");
   if (inner.ts < now - LOBBY_PRESENCE_MAX_AGE_MS)

@@ -36,6 +36,18 @@ class Screensaver {
   // Plays a saver from the pool now (the Start menu's Lock Screen).
   static lockScreen()
 
+  // Whether the saver `id` may run. One made from a file that may not have
+  // been written on this computer is asked about, unless `ask` is false; any
+  // other may. The idle wait and Lock Screen never ask: they play another
+  // one.
+  static allowSaver(id as String) as Bool
+
+  // Whether the saver `id` may run. One made from a file that may not have
+  // been written on this computer is asked about, unless `ask` is false; any
+  // other may. The idle wait and Lock Screen never ask: they play another
+  // one.
+  static allowSaver(id as String, ask as Bool) as Bool
+
   // Fires each time active changes, for as long as the program runs.
   static onActiveChange(fn as Fn(ActiveChangeEvent))
 }

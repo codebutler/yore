@@ -61,7 +61,13 @@ import {
   dropletFiles as registered,
   type DropletFile,
 } from "../system/scripting/internal/droplet-files.ts";
-import { checkMayStart, noteAppMade } from "../system/scripting/internal/script-run.ts";
+import {
+  checkMayStart,
+  checkStartAhead,
+  mayStartAhead,
+  noteAppMade,
+  type FileProgram,
+} from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
@@ -237,7 +243,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         vm = await createVM({
           thread: "worker",
           stdlib: true,
-          program: { title: () => stem },
+          program: { title: () => stem, source: () => ({ text: source }) },
           methods: opened.methods,
           watchdog: {
             ...sheet,
@@ -353,6 +359,27 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
   return { create };
 }
 
+/** Whether a made saver may start (its row's `mayStart`). `load` reads its
+ *  program and asks `admit` about it, as its launch does. */
+export async function saverMayStart(
+  id: string,
+  name: string,
+  load: (admit: (program: FileProgram) => Promise<void>) => Promise<unknown>,
+  ask: boolean,
+): Promise<boolean> {
+  try {
+    await load(async (program) => {
+      if (!(await mayStartAhead(id, program, ask)))
+        throw new YoreError(`${name} is asked about first`, "CANCELLED");
+    });
+    return true;
+  } catch (error) {
+    // Nobody is there to read why; the next saver plays.
+    if (ask) reportLaunchFailure({ id, label: name }, error);
+    return false;
+  }
+}
+
 // ── Registration ─────────────────────────────────────────────────────
 
 // The registry entry for one droplet file under `id`. Re-registering the
@@ -385,13 +412,23 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
                 )
             : () =>
                 import("./runtime/made-app.ts").then((m) =>
-                  m.madeVisualFileModule(id, appKind, inode, checkMayStart),
+                  m.madeVisualFileModule(id, appKind, inode, (program) =>
+                    checkStartAhead(id, program),
+                  ),
                 )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).
     ...(kind === "wrench"
       ? { contextItems: () => [{ label: "Open in Wrench", action: () => openMadeAppSource(id) }] }
+      : {}),
+    ...(kind === "wrench" && appKind === "saver"
+      ? {
+          mayStart: async (ask: boolean) => {
+            const { fileProgram } = await import("./runtime/made-app.ts");
+            return saverMayStart(id, stem, (admit) => fileProgram(inode, admit)(), ask);
+          },
+        }
       : {}),
     // Its verbs (Apps.tell) run in its program: the dispatcher finds each
     // one here and the app starts on the first.

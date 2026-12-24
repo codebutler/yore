@@ -335,7 +335,8 @@ reads and writes.
   and Max at the top, like a volume fader, and the Up and Right arrow keys
   raise the value either way.
 - **Image** — a picture from a file (`image1`, …); **Fit** says how it fills
-  the control.
+  the control. The designer loads nothing from the web: a picture, film, sound
+  or page at a web address stays empty there until the program runs.
 - **Progress** — a bar from Min to Max (`progress1`, …).
 - **FolderList** — the folders from `/` down to **Folder**, and the folders
   inside it (VB's DirListBox; `folderList1`, …). Double-click a folder to
@@ -2703,7 +2704,8 @@ mark and the "Delete this draft?" prompt.
   document live: **YoreLink…** in its title palette (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
   app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
-  it in the made app gets a window of the document form showing the same
+  it in the made app is asked whether to join, and then gets a window of
+  the document form showing the same
   document, read only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
   `onChange` (local false). The host keeps the file and saves what anyone

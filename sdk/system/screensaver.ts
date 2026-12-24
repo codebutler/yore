@@ -41,6 +41,7 @@ export {
   previewSaver,
   activateSaver,
   lockScreen,
+  allowSaver,
 } from "./screensaver/internal/policy.ts";
 export type { SaverConfig } from "./screensaver/internal/policy.ts";
 export { screensaverActive as active } from "./screensaver/internal/active.ts";

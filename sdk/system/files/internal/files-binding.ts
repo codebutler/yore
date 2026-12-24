@@ -6,7 +6,10 @@ type FileOperations = Omit<VfsInstance, "dispose">;
 /** App policy and history are shared. Mount admission belongs to the host composition. */
 export type FileSystemHost = AppVfs &
   Pick<VfsInstance, "invalidate"> &
-  Partial<Pick<VfsInstance, "init" | "mount">>;
+  Partial<Pick<VfsInstance, "init" | "mount">> & {
+    /** Where the files are the computer's own (see RealFileOperations). */
+    readonly realPath?: (path: string) => Promise<string | null>;
+  };
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
   if (current) throw new Error("Desktop filesystem is already bound");
@@ -23,6 +26,11 @@ export function bindFileSystem(host: FileSystemHost): () => void {
 export function boundFileSystem(): AppVfs {
   if (!current) throw new Error("Desktop filesystem is not bound");
   return current;
+}
+/** Where `path` is once every symbolic link on the way is followed; null when
+ *  nothing is there. */
+export async function realPathOf(path: string): Promise<string | null> {
+  return current?.realPath ? current.realPath(path) : path;
 }
 export function fileOperation<K extends keyof FileOperations>(name: K): FileOperations[K] {
   if (!current) throw new Error("Desktop filesystem is not bound");

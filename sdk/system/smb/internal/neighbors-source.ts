@@ -12,8 +12,11 @@
 //   3. Optional TCP :445 negotiate-only probe for guests with NetBIOS disabled
 //      (e.g., Linux running Samba with `disable netbios = yes` or modern Windows).
 
+import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { contentBlob } from "../../files/internal/record-content.ts";
+import { contentOf } from "../../files/internal/written-content.ts";
 import type {
   NeighborCredentials,
   NeighborHost,
@@ -35,6 +38,7 @@ import {
   type SmbClientSession,
   type SmbCredentials,
   type SmbShareClient,
+  readWhole,
 } from "./smb-client.ts";
 import type { BrowserAnnouncementEvent } from "./server-dispatch.ts";
 import { dbg, listSelf } from "./debug.ts";
@@ -106,12 +110,12 @@ export class SmbNeighbors implements NeighborSource {
     if (!listSelf() && this.#transport.ownNames().has(upper)) return;
 
     const hasServer = (ev.serverType & SV_TYPE.SERVER) !== 0;
+    const name = shownName(ev.serverName) || ev.ip;
     const existing = this.#hosts.get(ev.ip);
-    const changed =
-      !existing || existing.name !== ev.serverName || existing.hasFileServer !== hasServer;
+    const changed = !existing || existing.name !== name || existing.hasFileServer !== hasServer;
     this.#hosts.set(ev.ip, {
       id: ev.ip,
-      name: ev.serverName.trim(),
+      name,
       ip: ev.ip,
       workgroup: ev.workgroup,
       comment: ev.comment,
@@ -158,7 +162,7 @@ export class SmbNeighbors implements NeighborSource {
         const wg = nb.entries.find(
           (e) => e.group && e.active && e.suffix === NB_SUFFIX.WORKSTATION,
         );
-        const hostName = (fileSrv?.name ?? ws?.name ?? ip).trim();
+        const hostName = shownName(fileSrv?.name ?? ws?.name) || ip;
         if (!listSelf() && ownNames.has(hostName.toUpperCase())) continue;
 
         let hasFileServer = Boolean(fileSrv);
@@ -456,6 +460,12 @@ export class SmbNeighbors implements NeighborSource {
     const active = this.#sessions.get(hostId);
     if (!active) throw new YoreError("Host is not connected", "ENOENT");
     const segs = remote.replace(/^\/+/, "").split("/").filter(Boolean);
+    // There it parts folders, so the name would be another file's.
+    if (remote.includes("\\"))
+      throw new YoreError(
+        `That computer cannot have a file named “${segs.at(-1) ?? ""}”`,
+        "EINVAL",
+      );
     const shareName = segs[0] ?? "";
     const m = active.mounted.get(shareName);
     if (!m) throw new YoreError(`Share ${shareName} is not mounted`, "ENOENT");
@@ -508,18 +518,16 @@ export class SmbNeighbors implements NeighborSource {
 
     readBlob: async (hostId, remote) => {
       const { share, relPath } = this.#resolveSharePath(hostId, remote);
-      const bytes = await share.readAll(relPath);
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      return new Blob([copy], { type: mimeForName(remote) });
+      const pieces = await readWhole(share, relPath);
+      return new Blob(pieces as BlobPart[], { type: mimeForName(remote) });
     },
 
     openReadSource: async (hostId, remote): Promise<NeighborReadSource> => {
       const { share, relPath } = this.#resolveSharePath(hostId, remote);
       const st = await share.stat(relPath);
-      const size = st?.size ?? 0;
+      if (!st) throw new YoreError(`No such file: ${remote}`, "ENOENT");
       return {
-        size,
+        size: st.size,
         read: (offset, length) => share.readRange(relPath, offset, length),
         close: () => Promise.resolve(),
       };
@@ -527,30 +535,25 @@ export class SmbNeighbors implements NeighborSource {
 
     write: async (hostId, remote, record) => {
       const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
-      const r = record as { blob?: Blob; body?: string; modifiedAt?: number };
-      let bytes: Uint8Array;
-      if (r.blob instanceof Blob) {
-        bytes = new Uint8Array(await r.blob.arrayBuffer());
-      } else if (typeof r.body === "string") {
-        bytes = new TextEncoder().encode(r.body);
-      } else {
-        bytes = new Uint8Array(0);
-      }
+      const r = record as { modifiedAt?: number };
+      const content = contentOf(record);
+      if (content === null) throw new YoreError(`${remote} has no content to write`, "EINVAL");
+      const { type } = record as { type?: string };
+      const kept =
+        typeof content === "string" ? contentBlob({ body: content, type, name: remote }) : content;
+      const bytes = new Uint8Array(await kept.arrayBuffer());
       await share.writeAll(relPath, bytes, {
         mtimeMs: typeof r.modifiedAt === "number" ? r.modifiedAt : undefined,
       });
-      const leaf = remote.slice(remote.lastIndexOf("/") + 1);
       const parentRemote = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
-      return this.#toRecord(hostId, shareName, parentRemote, {
-        name: leaf,
-        isDir: false,
-        size: bytes.length,
-        allocationSize: bytes.length,
-        attributes: 0x20,
-        createdMs: Date.now(),
-        modifiedMs: typeof r.modifiedAt === "number" ? r.modifiedAt : Date.now(),
-        indexNumber: 0n,
-      });
+      // What is there now, not what was sent.
+      const there = await share.stat(relPath);
+      if (there?.size !== bytes.length)
+        throw new YoreError(
+          `Only ${String(there?.size ?? 0)} of ${String(bytes.length)} bytes of ${remote} arrived`,
+          "EIO",
+        );
+      return this.#toRecord(hostId, shareName, parentRemote, there);
     },
 
     mkdir: async (hostId, remote) => {

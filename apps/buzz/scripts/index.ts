@@ -16,12 +16,16 @@
 // time, decoupling this module from localStorage/window handles so it can
 // live in tsconfig.nodom.json.
 
+import { YoreError } from "../../../sdk/std/errors.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import * as vfs from "../../../sdk/system/files.ts";
+import { checkMayStart, mayStart, programDigest } from "../../../sdk/system/scripting.ts";
 import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,
   noteLoaded,
   noteUnloaded,
+  noteWaiting,
   resetForReload,
   disposeConsole,
   showConsole,
@@ -37,7 +41,7 @@ export function scriptsDir(): string {
   return `${vfs.appDataFolder("buzz")}/Scripts`;
 }
 
-// The disabled-script-list persistence contract this module needs — backed
+// The disabled-script-list (file names and text digests) persistence contract this module needs — backed
 // by localStorage in practice, but injected at init() so this module never
 // names localStorage itself (apps/buzz/index.ts builds the real
 // implementation over sdk/platform/storage.ts's capability).
@@ -67,27 +71,85 @@ function saveDisabledSet(set: Set<unknown>) {
   storage.saveDisabled(set);
 }
 
-/** Lists every .wren file in the scripts dir with its loaded/enabled state. */
-export async function listScripts() {
-  const entries: WrenFileEntry[] = (await vfs.list(scriptsDir())) as WrenFileEntry[];
-  const disabled = getDisabledSet();
-  return entries
-    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((e) => ({
-      name: e.name,
-      path: e.path,
-      enabled: !disabled.has(e.name),
-      loaded: scripts.has(e.name),
-    }));
+/** A script file and what it may do: "on" runs, "off" the user switched off,
+ *  "waiting" was not written here and nobody has allowed it yet, "never" has
+ *  the user's saved Never. */
+interface ScriptFile {
+  readonly name: string;
+  readonly path: string;
+  readonly source: string;
+  readonly digest: string;
+  readonly state: "on" | "off" | "waiting" | "never";
 }
 
-/** Flip enable/disable for a script. Persists across reloads and re-scans. */
-export async function setEnabled(name: unknown, enabled: boolean) {
-  const set = getDisabledSet();
-  if (enabled) set.delete(name);
-  else set.add(name);
-  saveDisabledSet(set);
+/** The texts allowed Once, for as long as Buzz runs. */
+const allowedOnce = new Set<string>();
+
+/** Whether `source` may run without a question. The starter scripts are ours,
+ *  whatever file they are in. */
+async function stateOf(source: string, digest: string): Promise<"on" | "waiting" | "never"> {
+  if (allowedOnce.has(digest) || Object.values(SEED_SCRIPTS).includes(source)) return "on";
+  const answer = await mayStart({ text: source });
+  return answer === "yes" ? "on" : answer === "ask" ? "waiting" : "never";
+}
+
+/** Every .wren file in the scripts folder, with the text it has now. A script
+ *  is known by its text and not by its name: one that another file was put in
+ *  the place of is a new one. Switched off holds for both. */
+async function scriptFiles(): Promise<ScriptFile[]> {
+  const entries: WrenFileEntry[] = (await vfs.list(scriptsDir())) as WrenFileEntry[];
+  const files = entries
+    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const texts = await vfs.readTexts(files.map((file) => file.path));
+  const off = getDisabledSet();
+  return Promise.all(
+    files.map(async ({ name, path }, i) => {
+      const source = texts[i] ?? "";
+      const digest = await programDigest(source);
+      const state = off.has(name) || off.has(digest) ? "off" : await stateOf(source, digest);
+      return { name, path, source, digest, state };
+    }),
+  );
+}
+
+/** Lists every script with whether it runs. */
+export async function listScripts() {
+  return (await scriptFiles()).map(({ name, path, state }) => ({
+    name,
+    path,
+    enabled: state === "on",
+    loaded: scripts.has(name),
+  }));
+}
+
+/** Switch a script on or off. Kept across reloads. Switching on one that was
+ *  not written here asks the user first; it stays waiting unless they agree. */
+export async function setEnabled(name: string, enabled: boolean) {
+  const file = (await scriptFiles()).find((f) => f.name === name);
+  if (!file) return;
+  const off = getDisabledSet();
+  if (enabled) {
+    if ((await stateOf(file.source, file.digest)) !== "on") {
+      try {
+        await checkMayStart({ kind: "script", name, path: file.path, text: file.source });
+      } catch (error) {
+        // Their own answer just now needs no message; an earlier Never does.
+        if (!(error instanceof YoreError && error.code === "CANCELLED"))
+          await alertDialog(error instanceof Error ? error.message : String(error), {
+            title: "Run Script",
+          });
+        return;
+      }
+      allowedOnce.add(file.digest);
+    }
+    off.delete(name);
+    off.delete(file.digest);
+  } else {
+    off.add(name);
+    off.add(file.digest);
+  }
+  saveDisabledSet(off);
   await reload();
 }
 
@@ -122,6 +184,7 @@ export async function dispose() {
     }
   }
   scripts.clear();
+  allowedOnce.clear();
   setScriptVMs(scripts);
   disposeConsole();
   resetForReload();
@@ -169,27 +232,30 @@ async function ensureSeedScripts() {
 }
 
 async function scan() {
-  const entries: WrenFileEntry[] = (await vfs.list(scriptsDir())) as WrenFileEntry[];
-  const wrenFiles = entries
-    .filter((e) => e.type !== "folder" && e.name.endsWith(".wren"))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const disabled = getDisabledSet();
-  for (const entry of wrenFiles) {
-    if (disabled.has(entry.name)) {
-      consoleAppend(entry.name, "(disabled)");
+  for (const { name, path, source, state } of await scriptFiles()) {
+    if (state === "off") {
+      consoleAppend(name, "(disabled)");
+      continue;
+    }
+    if (state === "waiting") {
+      noteWaiting();
+      consoleAppend(name, "(waiting: tick it in the Scripts menu to run it)");
+      continue;
+    }
+    if (state === "never") {
+      consoleAppend(name, "(not run: Settings ▸ Security says never)");
       continue;
     }
     try {
-      const blob = await vfs.readBlob(entry.path);
-      const source = await blob.text();
-      const inst = await loadScript(entry.name, source, requestAttentionForChannel);
-      scripts.set(entry.name, inst);
+      const folder = path.slice(0, path.lastIndexOf("/"));
+      const inst = await loadScript(name, source, requestAttentionForChannel, folder);
+      scripts.set(name, inst);
       setScriptVMs(scripts);
       noteLoaded();
-      consoleAppend(entry.name, "(loaded)");
+      consoleAppend(name, "(loaded)");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      consoleAppend(entry.name, `load failed: ${msg}`, true);
+      consoleAppend(name, `load failed: ${msg}`, true);
     }
   }
 }

@@ -51,6 +51,7 @@ jobs:
       wine: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wine }}
       hostdriver: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.hostdriver }}
       wrench: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wrench }}
+      neighbors: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.neighbors }}
     steps:
       # On push, paths-filter fetches enough history to find the merge base.
       # Keep checkout shallow so this job does not download the full history.
@@ -164,6 +165,22 @@ jobs:
               - 'scripts/e2e/fixtures/ws2probe.c'
               - 'apps/berrrywine/**'
               - 'vendor/berrry-wine/**'
+            # File sharing between two computers. The fabric below it has the
+            # `guest` scenarios; these are the files that decide what one
+            # computer shows of the other's.
+            neighbors:
+              - *shared
+              - 'scripts/e2e/neighbor-thumbnails.mjs'
+              - 'scripts/e2e/local-nostr-relay.ts'
+              - 'scripts/e2e/agent-open.ts'
+              - 'sdk/system/neighbors.ts'
+              - 'sdk/system/neighbors/**'
+              - 'sdk/system/yorenet/internal/**'
+              - 'sdk/system/icons/internal/thumbnails.ts'
+              - 'sdk/system/files/internal/file-thumbnail.ts'
+              - 'sdk/platform/*thumbnail*.ts'
+              - 'sdk/platform/*pixel-encoding*.ts'
+              - 'vendor/trystero/**'
             wrench:
               - *shared
               - 'apps/wrench/**'
@@ -250,6 +267,45 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: atlas-e2e-shots
+          path: shots/
+          if-no-files-found: ignore
+
+  # Two browser contexts that share files over real WebRTC, signalled by a
+  # loopback relay: one shows small pictures of the other's files.
+  neighbors:
+    needs: changes
+    if: ${{ needs.changes.outputs.neighbors == 'true' }}
+    runs-on: [self-hosted, linux, ARM64, lima] # one browser, two pages
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # Pin Node 22: the e2e scripts run under ambient `node`.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8941 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8941/ && break
+            sleep 1
+          done
+      - name: Neighbor thumbnails e2e
+        run: |
+          node scripts/e2e/run-parallel.mjs --jobs 1 \
+            "neighbor-thumbnails=node scripts/e2e/neighbor-thumbnails.mjs 8941 shots"
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neighbors-e2e-shots
           path: shots/
           if-no-files-found: ignore
 

@@ -21,6 +21,7 @@ record CustomDialogOptions {
   resize as DialogResize or Null
   initialFocus as WidgetNode or Null
   modal as Bool or Null
+  agree as List(of String) or Null
 }
 
 record DatePromptOptions {
@@ -60,12 +61,14 @@ record MessageBoxOptions {
   buttons as List(of String) or Null
   icon as "info" or "warning" or "error" or "question" or Null
   modal as Bool or Null
+  agree as List(of String) or Null
 }
 
 record MessageDialogOptions {
   title as String or Null
   okLabel as String or Null
   cancelLabel as String or Null
+  defaultButton as "ok" or "cancel" or Null
 }
 
 record OpenFileOptions {

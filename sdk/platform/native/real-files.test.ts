@@ -41,6 +41,16 @@ test("bytes written are the bytes read", async () => {
   expect(await ops().read(path)).toEqual(data);
 });
 
+test("part of a file is that part, and ends where the file does", async () => {
+  const path = join(root, "a.txt");
+  await ops().write(path, bytes("0123456789"));
+  const part = async (offset: number, length: number) =>
+    new TextDecoder().decode(await ops().readAt(path, offset, length));
+  expect(await part(2, 3)).toBe("234");
+  expect(await part(8, 100)).toBe("89");
+  expect(await part(10, 5)).toBe("");
+});
+
 test("writing over a file leaves no temporary file beside it", async () => {
   const path = join(root, "a.txt");
   await ops().write(path, bytes("one"));
@@ -70,6 +80,16 @@ test("a save through a symlink writes its target and keeps the link", async () =
   expect((await lstat(link_)).isSymbolicLink()).toBe(true);
   expect(await readFile(target, "utf8")).toBe("two");
   expect((await readdir(root)).sort()).toEqual(["link.txt", "target.txt"]);
+});
+
+test("the real path follows links and says when nothing is there", async () => {
+  const real = (path: string) => ops().realPath?.(join(root, path));
+  await writeFile(join(root, "real.txt"), "one");
+  await symlink(join(root, "real.txt"), join(root, "link.txt"));
+  await symlink(join(root, "gone"), join(root, "nowhere"));
+  expect(await real("link.txt")).toBe(join(root, "real.txt"));
+  expect(await real("nothing")).toBeNull();
+  expect((await Promise.allSettled([real("nowhere")]))[0].status).toBe("rejected");
 });
 
 test("a save of a hard-linked file writes in place: every name sees it", async () => {

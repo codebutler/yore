@@ -521,6 +521,69 @@ describe("the neighbors composite", () => {
     expect(connects).toBe(0);
   });
 
+  test("thumbnails come from a source that has them, for files in a mounted volume", async () => {
+    const { registry, fs } = setup();
+    const bob = memorySource("yorenet", {
+      prefix: "netfs:",
+      hosts: [
+        { id: "bob", name: "Bob" },
+        { id: "eve", name: "Eve", state: "available" },
+      ],
+    });
+    bob.state.files.set("bob", new Map([["/Shared/a.png", "a"]]));
+    const mac = memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] });
+    mac.state.files.set("q", new Map([["/HD/b.png", "b"]]));
+    const picture = new Blob(["picture"]);
+    const asked: string[] = [];
+    registry.register({
+      ...bob.source,
+      fs: {
+        ...bob.source.fs,
+        thumbnail(host, remote, ask) {
+          asked.push(`${host}${remote} ${String(ask.px)}`);
+          return Promise.resolve(picture);
+        },
+      },
+    });
+    registry.register(mac.source);
+    const ask = { type: "image", px: 40, signal: new AbortController().signal };
+    expect(await fs.thumbnail("/Bob/Shared/a.png", ask)).toBe(picture);
+    // None at all where nothing makes one: null, so nobody reads the file for it.
+    for (const path of ["/Quadra/HD/b.png", "/", "/Bob", "/Bob/Shared", "/Nobody/x", "/Eve/a"])
+      expect(await fs.thumbnail(path, ask)).toBeNull();
+    await fs.unmountVolume("Bob", "/Shared");
+    expect(await fs.thumbnail("/Bob/Shared/a.png", ask)).toBeNull();
+    expect(asked).toEqual(["bob/Shared/a.png 40"]);
+  });
+
+  test("every neighbor's files are on another computer, and say so", () => {
+    expect(setup().fs.elsewhere).toBe(true);
+  });
+
+  test("the start of a file comes from a source that has it, for mounted volumes", async () => {
+    const { registry, fs } = setup();
+    const bob = memorySource("yorenet", {
+      prefix: "netfs:",
+      hosts: [{ id: "bob", name: "Bob" }],
+    });
+    bob.state.files.set("bob", new Map([["/Shared/a", "a"]]));
+    const mac = memorySource("mac", { hosts: [{ id: "q", name: "Quadra" }] });
+    mac.state.files.set("q", new Map([["/HD/b", "b"]]));
+    const readHead = (host: string, remote: string, count: number) =>
+      Promise.resolve(new TextEncoder().encode(`${host}${remote} ${String(count)}`));
+    registry.register({ ...bob.source, fs: { ...bob.source.fs, readHead } });
+    registry.register(mac.source);
+    await fs.volumes("Bob");
+    await fs.volumes("Quadra");
+    const head = await fs.headReader("/Bob/Shared/a")?.(9);
+    expect(new TextDecoder().decode(head ?? undefined)).toBe("bob/Shared/a 9");
+    // Everything else is read as it always was.
+    for (const path of ["/Quadra/HD/b", "/", "/Bob", "/Bob/Shared", "/Nobody/x"])
+      expect(fs.headReader(path)).toBeNull();
+    await fs.unmountVolume("Bob", "/Shared");
+    expect(fs.headReader("/Bob/Shared/a")).toBeNull();
+  });
+
   test("the registry refuses clashing ids and prefixes", () => {
     const registry = createNeighborSourceRegistry();
     registry.register(memorySource("yorenet", { prefix: "netfs:" }).source);

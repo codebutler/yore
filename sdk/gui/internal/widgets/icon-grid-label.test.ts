@@ -1,6 +1,6 @@
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
-import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
+import { IconGridLabel, commitIconGridLabelRename, nameEnd } from "./icon-grid-label.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -91,4 +91,27 @@ test("failed asynchronous rename restores its original label", async () => {
   root.dispose();
 
   await Promise.all(pendingOperations);
+});
+
+test("a rename selects the name and leaves the extension", () => {
+  const selected = (name: string, folder = false) => {
+    const label = new IconGridLabel(name);
+    const root = new Box().child(label);
+    const renderer = new RecordingRenderer();
+    widgetKernel(root).mount(renderer, "root");
+    void commitIconGridLabelRename(label, () => {}, { folder });
+    const command = renderer.commands.find((each) => each.type === "set-text-selection");
+    root.dispose();
+    return command && name.slice(command.selection.start, command.selection.end);
+  };
+  expect(selected("Notes.txt")).toBe("Notes");
+  expect(selected("v1.2.final.pdf")).toBe("v1.2.final");
+  // A folder has no extension.
+  expect(selected("v1.2", true)).toBe("v1.2");
+});
+
+test("a name without an extension is all name", () => {
+  for (const name of ["Home", ".profile", "St. Louis trip", "Ends.", ""])
+    expect(nameEnd(name)).toBe(name.length);
+  expect(nameEnd("Backup.tar.gz")).toBe("Backup".length);
 });

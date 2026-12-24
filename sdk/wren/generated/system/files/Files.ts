@@ -325,7 +325,9 @@ export const Files = defineService("Files", {
       { path: t.string },
       t.string,
       "A URL for the file at path that a picture or player can load, valid for a few minutes.",
-      { docs: "Call it again to keep it alive." },
+      {
+        docs: "Call it again to keep it alive. A web page or an SVG at such a URL has an\norigin of its own: its scripts cannot reach the desktop.",
+      },
     ),
     remove: method(
       { path: t.string },

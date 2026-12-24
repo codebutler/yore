@@ -1291,7 +1291,7 @@ Dialog.show("Saved", opts)
     const s = svcOf(source);
     const at = { line: 2, col: 13 };
     expect(s.hover("u", "MessageBoxOptions", at)?.text).toBe(
-      'record MessageBoxOptions { title as String or Null, buttons as List(of String) or Null, icon as "info" or "warning" or "error" or "question" or Null, modal as Bool or Null }',
+      'record MessageBoxOptions { title as String or Null, buttons as List(of String) or Null, icon as "info" or "warning" or "error" or "question" or Null, modal as Bool or Null, agree as List(of String) or Null }',
     );
     expect(s.definition("u", "MessageBoxOptions", at)).toEqual({
       kind: "declaration",

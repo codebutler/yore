@@ -239,7 +239,9 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
             .foreground(fg(0.95))
             .text(`${dev.hostname}${dev.online ? " (online)" : ""}`),
         );
-      if (!dev.shares.length) {
+      if (dev.unproven) {
+        block.child(new Text().style("inline").opacity(0.65).size(13).text(dev.unproven));
+      } else if (!dev.shares.length) {
         block.child(
           new Text()
             .style("inline")

@@ -71,6 +71,9 @@ export interface RealFileOperations {
   /** A folder's items, in no particular order. */
   list(path: string): Promise<{ name: string; stat: RealStat }[]>;
   read(path: string): Promise<Uint8Array>;
+  /** Up to `length` bytes from `offset`, without reading the rest: fewer at
+   *  the file's end. */
+  readAt(path: string, offset: number, length: number): Promise<Uint8Array>;
   /** Replaces the file atomically: a temporary file in the same folder,
    *  renamed over it, with the original's permissions (and owner, where
    *  allowed). The file is usually a new inode afterwards. A symlink is
@@ -92,6 +95,9 @@ export interface RealFileOperations {
   /** Where the inode is now, or null when it has no path. */
   pathOfInode(device: number, inode: number): Promise<string | null>;
   isWritable(path: string): Promise<boolean>;
+  /** Where `path` leads with every symbolic link followed, or null when it
+   *  has no item. A link that leads nowhere rejects with `ENOENT`. */
+  realPath?(path: string): Promise<string | null>;
   /** The user's home folder. */
   homeDirectory(): string;
   /** Reports every changed path under `path` — recursively, or with

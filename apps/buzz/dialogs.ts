@@ -1,3 +1,4 @@
+import { shownName } from "../../sdk/std/shown-name.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 // dialogs.ts — Buzz's small secondary windows on the toolkit: Preferences,
 // Edit Away Message, Get Info, Chat Invitation, and Join a Chat. Each is mounted
@@ -346,7 +347,8 @@ export function buildInviteView(
 ): { root: Window; dispose(): void } {
   const { handle: h, dispose } = mountView(window, (cx: ViewCx) => {
     void cx;
-    const roomLabel = opts.roomSlug.startsWith("#") ? opts.roomSlug : "#" + opts.roomSlug;
+    const room = shownName(opts.roomSlug);
+    const roomLabel = room.startsWith("#") ? room : "#" + room;
     const root = window;
     sizeDialogRoot(root, 300).gap(10).padX(14).padT(12).padB(14);
     root
@@ -360,7 +362,7 @@ export function buildInviteView(
             new Text()
               .style("inline")
               .weight(700)
-              .text(opts.fromName || "Someone"),
+              .text(shownName(opts.fromName) || "Someone"),
           )
           .child(new Text().style("inline").text(" has invited you to join "))
           .child(new Text().style("inline").weight(700).text(roomLabel))

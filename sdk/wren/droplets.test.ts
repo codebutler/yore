@@ -538,6 +538,30 @@ test("a made wallpaper or saver and a terminal program are asked about too", asy
   expect(quits).toEqual(["droplet:Made"]);
 });
 
+test("a made saver is asked about before it covers the screen, and once is one start", async () => {
+  const may: boolean[] = [];
+  const start: Door = async (id) => {
+    const row = registry[id];
+    // Quietly first (the idle wait), then as it is picked, then quietly again.
+    for (const ask of [false, true, false]) may.push((await row?.mayStart?.(ask)) ?? true);
+    if (!may.at(-1)) return;
+    (await load(id)).start?.();
+    while (!runs.length && !quits.length) await Bun.sleep(1);
+    may.push((await row?.mayStart?.(false)) ?? true);
+  };
+  const made = { name: "Made.wrench", type: "wrench", body: PROJECT, app: { kind: "saver" } };
+  answer = false;
+  await through(start, made);
+  expect(may.splice(0)).toEqual([false, false, false]);
+  expect(questions).toHaveLength(1);
+  expect(runs).toEqual([]);
+  answer = "once";
+  await through(start, made);
+  expect(may.splice(0)).toEqual([false, true, true, false]);
+  expect(questions).toHaveLength(1);
+  expect(runs).toEqual([PROJECT]);
+});
+
 test("Run starts Wren scripts and nothing else", async () => {
   for (const [name, type] of [
     ["Tidy.wrench", "wren"],

@@ -9,6 +9,7 @@ import {
   type RosterRoomTransport,
 } from "./device-roster.ts";
 import type { ShareRecord } from "./store.ts";
+import { decidedProof } from "../../yorenet/internal/testing/fake-connections.ts";
 
 type Receiver = (payload: unknown, peerId: string) => unknown;
 
@@ -40,6 +41,9 @@ class FakeAccountRoom implements RosterRoomTransport {
   }
   onPeerLeave(fn: (peerId: string) => void) {
     this.onLeave = fn;
+  }
+  getPeers() {
+    return Object.fromEntries(this.bus.map((room) => [room.peerId, {}]));
   }
   leave() {
     for (const other of this.bus) {
@@ -88,6 +92,10 @@ describe("same-account device roster", () => {
 
   test("same-account devices discover each other and pair shares in one click without links", async () => {
     const bus: FakeAccountRoom[] = [];
+    const proven = new Map(
+      ["peer-studio", "peer-laptop"].map((peerId) => [peerId, accountA.nostrPubkey]),
+    );
+    const proof = decidedProof(proven);
     const rwShare = makeShare();
     const roShare = makeShare({
       id: "local-2",
@@ -112,7 +120,8 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => [rwShare, roShare]),
       getHostname: () => fixturePromise(() => "Studio Mac"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
+      proof,
     });
 
     const laptopShares: ShareRecord[] = [];
@@ -126,7 +135,8 @@ describe("same-account device roster", () => {
       },
       getShares: () => fixturePromise(() => laptopShares),
       getHostname: () => fixturePromise(() => "Travel Laptop"),
-      timeoutMs: 1000,
+      timeoutMs: 60_000,
+      proof,
     });
 
     try {
@@ -183,9 +193,34 @@ describe("same-account device roster", () => {
       );
       expect(laptop.listDevices().map((d) => d.deviceId)).toEqual(["dev-studio"]);
 
+      // A device whose proof has ended gets no folder's key, and offers nothing.
+      const invites: unknown[] = [];
+      const laptopHears = bus[1]?.receivers.get("pairPut");
+      bus[1]?.receivers.set("pairPut", (raw, from) => {
+        invites.push(raw);
+        return laptopHears?.(raw, from);
+      });
+      await laptop.requestShare("dev-studio", "room-docs-1");
+      expect(invites).toHaveLength(1);
+      proven.clear();
+      proof.changed("peer-studio");
+      expect(laptop.listDevices()).toMatchObject([
+        { deviceId: "dev-studio", shares: [], unproven: "Unverified" },
+      ]);
+      expect(await laptop.requestShare("dev-studio", "room-docs-1").catch(String)).toContain(
+        "is not online",
+      );
+      proven.set("peer-studio", accountA.nostrPubkey);
+      const unanswered = laptop.requestShare("dev-studio", "room-docs-1").catch(String);
+      await Bun.sleep(20);
+      expect(invites).toHaveLength(1);
+      proof.changed("peer-studio");
+
       // Peer leave removes the device from the roster.
       await studio.stop();
       expect(laptop.listDevices()).toEqual([]);
+      await laptop.stop();
+      expect(await unanswered).toContain("stopped");
     } finally {
       await studio.stop();
       await laptop.stop();

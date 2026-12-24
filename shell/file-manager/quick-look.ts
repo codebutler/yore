@@ -46,9 +46,11 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isWebAddress } from "../../sdk/platform/web-address.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
+export { openingFromElsewhere } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -609,7 +611,9 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
-  if (!entry.file) {
+  // The pages that come with Yore have an address here; a list from elsewhere
+  // may name any.
+  if (!entry.file || isWebAddress(entry.file)) {
     wrap.text("(no source)");
     return wrap;
   }

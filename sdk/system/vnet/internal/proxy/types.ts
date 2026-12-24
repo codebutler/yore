@@ -8,10 +8,11 @@ import type { TcpConn } from "../services.ts";
 export interface ProxyManifest {
   /** Pubkey family for dest IPv6 (namespaces yore6-addr). */
   identity: string;
-  /** The TCP ports it answers on. Only this computer and its guests reach one
-   *  unless it says `neighbors: true`; then the plugin decides, by
-   *  `ProxyConn.ownSide`, what another computer gets. */
-  listen: { port: number; protocol: string; neighbors?: boolean }[];
+  /** The TCP ports it answers on. Who reaches one is the row of its protocol in
+   *  the table (reach.ts); a protocol without a row answers nobody. Where that
+   *  row has neighbors, the plugin decides by `ProxyConn.ownSide` what another
+   *  computer gets. */
+  listen: { port: number; protocol: string }[];
   /** Optional DNS zone (e.g. "yore.internal"). */
   dns?: { zone: string };
   /**
@@ -51,7 +52,6 @@ export interface ProxyBinding {
   identity: string;
   port: number;
   protocol: string;
-  neighbors: boolean;
   dnsZone?: string;
   /** Manifest module thunk (uncached). */
   thunk: () => Promise<ProxyModule>;

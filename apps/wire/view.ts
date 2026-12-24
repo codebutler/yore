@@ -15,6 +15,7 @@ import {
   Menu,
   Box,
   Button,
+  Color,
   DataTable,
   type DataTableColumn,
   EmptyState,
@@ -26,6 +27,7 @@ import {
   foregroundColor as fg,
   inputColor as input,
   rgbColor as rgb,
+  run,
   transparentColor as transparent,
   windowColor as bgWindow,
   Style,
@@ -56,6 +58,14 @@ const KIND_OPTIONS = [
   { value: "video", label: "Video" },
   { value: "doc", label: "Document" },
 ];
+
+/** A user's name, and what to say of one who has not proven to be theirs. */
+function userName(name: string, unproven: string): Text {
+  if (!unproven) return new Text(name).style("inline");
+  return new Text(name, run(` (${unproven})`).color(Color.warning))
+    .style("inline")
+    .tooltip("The computer that goes by this name has not proven that it is theirs.");
+}
 
 export interface WireViewOpts {
   store: WireStore;
@@ -158,7 +168,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     );
 
   function userCell(r: SearchRow): Text {
-    const span = new Text(r.user).style("inline").tooltip("Right-click for actions");
+    const span = userName(r.user, r.unproven).tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
       openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
@@ -420,7 +430,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .background(c.online ? rgb(51, 187, 51) : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
-          row.child(new Text(c.name).style("inline").grow().foreground(fg()));
+          row.child(userName(c.name, c.unproven).grow().foreground(fg()));
           row.child(
             new Text(c.online ? `${String(c.libCount)} files` : "offline")
               .style("inline")
@@ -609,8 +619,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // =========================================================================
   function transferColumns(peerHeader: string): DataTableColumn[] {
     return [
-      { id: "name", header: "File", sortable: true, width: 200 },
-      { id: "peer", header: peerHeader, sortable: true, width: 110 },
+      { id: "name", header: "File", sortable: true, width: 190 },
+      { id: "peer", header: peerHeader, sortable: true, width: 170 },
       { id: "prog", header: "Progress", sortable: false, width: 100 },
       { id: "speed", header: "Speed", sortable: true, width: 80, align: "right" },
       { id: "status", header: "Status", sortable: true, width: 90 },
@@ -623,13 +633,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       id: r.reqId,
       cells: [
         r.name,
-        r.peerScreenName,
+        userName(r.peerScreenName, r.unproven),
         new Progress()
           .wFull()
           .h(8)
           .value(r.fraction * 100),
         fmtSpeed(r.speedBps),
-        statusLabel(r.status, r.queuePos, r.errorCode),
+        statusLabel(r.status, r.queuePos, r.errorCode, r.checkedBy),
         transferActions(r, direction),
       ],
       sortKeys: [r.name, r.peerScreenName, r.fraction],
@@ -645,7 +655,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         }),
       );
     }
-    if (r.status === "transferring" || r.status === "queued") {
+    if (r.status === "proving" || r.status === "transferring" || r.status === "queued") {
       wrap.child(
         smallBtn("Cancel", () => {
           if (direction === "upload") store.cancelUpload(r.reqId);

@@ -9,7 +9,7 @@ export const Http = defineService("Http", {
   module: "net/http",
   wire: "net/http.Http",
   description: "Fetches from the web: files the desktop serves, and any site that allows it.",
-  docs: 'A request reaches what a TypeScript app\'s `fetch` reaches: the desktop\'s\nown files by relative path (`img/icons/manifest.json`), and another origin\nwhen that server allows cross-origin reads (CORS). A request a server\nrefuses, or a network failure, is an error; a reply with an error status\n(404, 500) is a response whose `ok` is false. A request still running when\nthe program ends is cancelled.\n\n```wren\nimport "net/http" for Http\nvar r = Http.fetch("img/icons/manifest.json")\nSystem.print(r.ok) //> true\nSystem.print(r.json()["pixelarticons"].count > 100) //> true\n```',
+  docs: 'A request reaches what a TypeScript app\'s `fetch` reaches: the desktop\'s\nown files by relative path (`img/icons/manifest.json`), and another origin\nwhen that server allows cross-origin reads (CORS). For another site the user\nis asked once whether the program may use the network; when they said no, the\ncall fails with an error. A request a server\nrefuses, or a network failure, is an error; a reply with an error status\n(404, 500) is a response whose `ok` is false. A request still running when\nthe program ends is cancelled.\n\n```wren\nimport "net/http" for Http\nvar r = Http.fetch("img/icons/manifest.json")\nSystem.print(r.ok) //> true\nSystem.print(r.json()["pixelarticons"].count > 100) //> true\n```',
   methods: {
     fetch: method(
       {

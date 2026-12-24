@@ -40,7 +40,8 @@ test("unbound file content refuses host operations while stored bytes and existi
         });
       },
     });
-    expect(await vfs.readURL("/Static/file.bin")).toBe("assets/file.bin");
+    // Whether that is a file of the site, only the host can say.
+    await rejects(vfs.readURL("/Static/file.bin"), /unavailable: filesystem file content host/);
     await rejects(vfs.readBlob("/Static/file.bin"), /unavailable: filesystem file content host/);
   } finally {
     await vfs.dispose();
@@ -57,6 +58,7 @@ test("concurrent device reads share one URL owner and disposal waits for both re
     readSiteFile(path) {
       return actual.readSiteFile.call(this, path);
     },
+    siteFileUrl: (path) => actual.siteFileUrl(path),
     createReadUrl(blob) {
       created++;
       const lease = actual.createReadUrl(blob);
@@ -114,6 +116,45 @@ test("concurrent device reads share one URL owner and disposal waits for both re
   }
 });
 
+test("a page written while its address is made is not kept at its old text", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vfs-content-page-"));
+  const vfs = createVfsInstance({
+    userFs: createNativeSqliteUserFs({ rootDirectory: directory }),
+    fileContent: createFetchFileContentHost(site),
+  });
+  const path = "/Home/Documents/page.html";
+  const page = (text: string) => ({
+    type: "file" as const,
+    blob: new Blob([text], { type: "text/html" }),
+  });
+  // Hold the first conversion while the file is written.
+  // oxlint-disable-next-line typescript/unbound-method -- put back on the prototype it came from
+  const { arrayBuffer } = Blob.prototype;
+  const started = Promise.withResolvers<undefined>();
+  const go = Promise.withResolvers<undefined>();
+  try {
+    await vfs.init();
+    await vfs.write(path, page("old"));
+    Blob.prototype.arrayBuffer = async function () {
+      Blob.prototype.arrayBuffer = arrayBuffer;
+      started.resolve(undefined);
+      await go.promise;
+      return arrayBuffer.call(this);
+    };
+    const first = vfs.readURL(path);
+    await started.promise;
+    await vfs.write(path, page("new"));
+    go.resolve(undefined);
+    expect(await (await fetch(await first)).text()).toBe("old");
+    expect(await (await fetch(await vfs.readURL(path))).text()).toBe("new");
+  } finally {
+    Blob.prototype.arrayBuffer = arrayBuffer;
+    go.resolve(undefined);
+    await vfs.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("disposal releases every URL and its backend even if one host release throws", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vfs-content-release-"));
   const actual = createFetchFileContentHost(site);
@@ -132,6 +173,7 @@ test("disposal releases every URL and its backend even if one host release throw
       readSiteFile(path) {
         return actual.readSiteFile.call(this, path);
       },
+      siteFileUrl: (path) => actual.siteFileUrl(path),
       createReadUrl(blob) {
         const lease = actual.createReadUrl(blob);
         return {
@@ -209,6 +251,17 @@ test("the native composition reads site records and retains a URL until overwrit
     const second = await vfs.readURL(path);
     expect(second).not.toBe(first);
     expect(await (await fetch(second)).text()).toBe("second");
+    // A page's address is not one of the desktop's origin, typed or not.
+    for (const type of ["text/html", ""]) {
+      await vfs.write("/Home/Documents/page.html", {
+        type: "file",
+        blob: new Blob(["<p>page</p>"], { type }),
+      });
+      const page = await vfs.readURL("/Home/Documents/page.html");
+      expect(page).toMatch(/^data:text\/html(;charset=utf-8)?;base64,/);
+      expect(await (await fetch(page)).text()).toBe("<p>page</p>");
+      await vfs.remove("/Home/Documents/page.html");
+    }
     await vfs.dispose();
     await rejects(fetch(second));
   } finally {

@@ -113,6 +113,14 @@ await mock.module("../../files.ts", () => ({
       vfsFiles.delete(path);
       vfsFolders.delete(path);
     }),
+  /** @param {string} from @param {string} to */
+  rename: (from, to) =>
+    fixturePromise(() => {
+      const moved = vfsFiles.get(from);
+      if (!moved) throw new Error(`ENOENT: ${from}`);
+      vfsFiles.delete(from);
+      vfsFiles.set(to, moved);
+    }),
   /** @param {string} path */
   remove: (path) =>
     fixturePromise(() => {
@@ -580,6 +588,19 @@ if (mode === "syncignore") {
       "Blossom blob must be encrypted, never plaintext",
     );
     assert.ok((relay.manifests.get("room-blossom")?.length ?? 0) >= 1);
+
+    // A file that is another one by now goes out once sync has looked at it.
+    const noted = aliceShare.synced["offline-note.txt"];
+    if (!noted) throw new Error("expected the note");
+    const { blobRef } = noted;
+    delete noted.blobRef;
+    putFile(`${root}/offline-note.txt`, "something else");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
+    assert.equal(relay.blobs.size, 1);
+    assert.equal(noted.blobRef, undefined);
+    if (blobRef) noted.blobRef = blobRef;
+    putFile(`${root}/offline-note.txt`, "delivered via encrypted blossom relay!");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
 
     // Alice goes offline before Bob starts!
     await engine.stopSession(aliceShare.id);

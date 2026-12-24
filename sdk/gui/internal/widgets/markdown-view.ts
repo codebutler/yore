@@ -33,7 +33,7 @@ import {
   type ListItem,
   type StyledDocument,
 } from "../../styled-document.ts";
-import { run, type Run, type RunFont } from "../../styled-text.ts";
+import type { Run, RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { Text, type TextStyle } from "./text.ts";
@@ -46,7 +46,10 @@ import { makeTableCell } from "./table-cell.ts";
 import { makeTableHead } from "./table-head.ts";
 import { makeTableHeaderCell } from "./table-header-cell.ts";
 import { makeTableRow } from "./table-row.ts";
-import { accentColor, foregroundColor, Widget } from "./widget.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
+import { hasWebPictures, WebPictures } from "../web-pictures.ts";
+import type { Notice } from "./notice.ts";
+import { accentColor, foregroundColor, Widget, widgetDesignMode } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 
 const HEADING_STYLES: Record<1 | 2 | 3 | 4 | 5 | 6, TextStyle> = {
@@ -190,6 +193,9 @@ export class MarkdownView extends Widget {
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; missing: Text | null }[]>();
 
+  /** Which pictures from the web wait for the user (`pictureBar`). */
+  readonly #web = new WebPictures();
+
   #markdown = "";
   #scroller: Widget | null = null;
   #scrollTop = 0;
@@ -261,6 +267,7 @@ export class MarkdownView extends Widget {
   /** The document to show. */
   document(document: StyledDocument): this {
     this.#document = document;
+    this.#web.shows(() => hasWebPictures(document));
     this.#markdown = "";
     this.#rebuild();
     return this;
@@ -317,13 +324,64 @@ export class MarkdownView extends Widget {
    *  images take no space, a missing one says so. */
   resources(resources: readonly DocumentResource[]): this {
     this.#resources = new Map(resources.map((resource) => [resource.key, resource]));
-    for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
+    this.#showImages();
     return this;
   }
 
   /** The resources the document's resource-keyed images resolve to. */
   getResources(): DocumentResource[] {
     return [...this.#resources.values()];
+  }
+
+  /**
+   * For a document somebody else wrote: from now on its pictures from the web
+   * are not loaded, and this is the bar that says so. It shows only while the
+   * document has some; its Show Pictures loads them in this view from then on
+   * (`documentFrom`: whose). Place it above the view.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "gui/content" for MarkdownView
+   * var page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
+   * ```
+   */
+  pictureBar(): Notice {
+    const bar = this.#web.bar(hasWebPictures(this.#document), () => {
+      this.#showImages();
+    });
+    this.#showImages();
+    return bar;
+  }
+
+  /**
+   * Whose the documents given from now on are, for the picture bar: `key`
+   * tells people apart and `name` is shown. A yes there covers the documents
+   * of that one only. Say it before the document.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Box
+   * import "gui/content" for MarkdownView
+   * var page = MarkdownView.new()
+   * var pane = Box.new().flow("column").children([page.pictureBar(), page])
+   * page.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")
+   * ```
+   */
+  documentFrom(key: string, name: string): this {
+    this.#web.next(key, name);
+    return this;
+  }
+
+  /** A designer loads nothing from the web: the program does when it runs. */
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    this.#showImages();
+  }
+
+  #showImages(): void {
+    for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
   }
 
   /** Fills the `embed` blocks with `key` with a widget (null leaves them
@@ -889,12 +947,7 @@ export class MarkdownView extends Widget {
           .foreground(foregroundColor(0.7))
           .textAlign("center"),
       );
-    const missing = new Text(run("Figure not available on this disc."))
-      .mT(4)
-      .size(12)
-      .italic()
-      .foreground(foregroundColor(0.5))
-      .hidden();
+    const missing = new Text().mT(4).size(12).italic().foreground(foregroundColor(0.5)).hidden();
     frame.child(missing);
     const placed = { image, frame, missing };
     const list = this.#images.get(block.source) ?? [];
@@ -912,8 +965,16 @@ export class MarkdownView extends Widget {
   #showImage(key: string, placed: { image: Image; missing: Text | null }): void {
     const resource = this.#resources.get(key);
     // No resource entry: the key is itself the address.
-    const source = resource ? (resource.state === "ready" ? (resource.source ?? null) : null) : key;
+    const held = !resource && (widgetDesignMode(this) || this.#web.holds()) && isWebAddress(key);
+    const address = resource ? (resource.source ?? null) : key;
+    const source = held || (resource && resource.state !== "ready") ? null : address;
     placed.image.source(source).hidden(source === null);
-    placed.missing?.hidden(resource?.state !== "missing");
+    placed.missing
+      ?.text(
+        held
+          ? placed.image.getAlt() || "Picture from the web"
+          : "Figure not available on this disc.",
+      )
+      .hidden(!held && resource?.state !== "missing");
   }
 }

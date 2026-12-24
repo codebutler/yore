@@ -71,6 +71,18 @@ function literalStrings(expression) {
   return [];
 }
 
+/** Whether a property is one of a message box's options, whose icon is the kind of
+ *  its message ("question") and no glyph's name.
+ * @param {ts.Node} property */
+function ofMessageBox(property) {
+  const call = property.parent.parent;
+  return (
+    ts.isCallExpression(call) &&
+    ts.isIdentifier(call.expression) &&
+    call.expression.text === "messageDialog"
+  );
+}
+
 const mappings = new Map(Object.entries(ICON_ASSETS).map(([name, path]) => [name, `../${path}`]));
 
 /** @type {Map<string, Set<string>>} */
@@ -119,7 +131,7 @@ for (const file of SOURCE_ROOTS.flatMap(sourceFiles)) {
     if (ts.isPropertyAssignment(node)) {
       const property =
         ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : "";
-      if (ICON_PROPERTY_NAMES.has(property)) {
+      if (ICON_PROPERTY_NAMES.has(property) && !ofMessageBox(node)) {
         for (const value of literalStrings(node.initializer)) record(value, node);
       }
     }

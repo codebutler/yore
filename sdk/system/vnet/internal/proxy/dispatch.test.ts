@@ -37,6 +37,7 @@ describe("lwIP proxy dispatch", () => {
         writable: new WritableStream(),
       },
       requireFixture(getProxyBinding(80), "dispatch.test.ts:34: expected getProxyBinding(80)"),
+      "neighbor",
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(destAddr).toBe(address);

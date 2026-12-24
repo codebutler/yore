@@ -623,6 +623,15 @@ function wireMenuKeyboard(
         opts.onLeft?.();
         return true;
       }
+      if (e.key === " " && !e.meta && !e.ctrl && !e.alt) {
+        // In the middle of a name it is typed; else it picks the row.
+        const jump = typeAhead.findSpace(items, active, (it) => it.label);
+        if (jump >= 0) {
+          active = jump;
+          highlight();
+          return true;
+        }
+      }
       if (e.key === "Enter" || e.key === " ") {
         const item = items[active];
         if (!item) return true;

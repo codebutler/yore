@@ -427,7 +427,7 @@ export function spawnAppWorker(
   let releaseMenu: (() => void) | null = null;
   /** Keys and outside presses handed to the worker's overlays and not
    *  answered yet: when each was sent, oldest first. */
-  const unanswered = new Map<number, number>();
+  const unanswered = new Map<number, { readonly sent: number; readonly key: boolean }>();
   let menuTimer: ReturnType<typeof setTimeout> | null = null;
   const releaseGrab = (): void => {
     keyboardGrabDispose?.();
@@ -454,7 +454,8 @@ export function spawnAppWorker(
   let releaseLateKeys: (() => void) | null = null;
   /** A menu closed by itself: what the user presses in the next moment was
    *  meant for it, and must not reach the text of the window behind it. Only
-   *  while that window is in front: typing in another is free at once. */
+   *  while that window is in front, and until a dialog opens on it: typing in
+   *  another is free at once. */
   const keepLateKeys = (win: Window | null): void => {
     releaseLateKeys?.();
     const env = resolveDesktopEnv();
@@ -464,9 +465,12 @@ export function spawnAppWorker(
       late: true,
     });
     const timer = setTimeout(() => releaseLateKeys?.(), menuAnswer / 2);
+    // The window stays the active one under its own dialog.
+    const forget = addForeignMenu(env, () => releaseLateKeys?.());
     releaseLateKeys = () => {
       releaseLateKeys = null;
       clearTimeout(timer);
+      forget();
       release();
     };
   };
@@ -499,28 +503,30 @@ export function spawnAppWorker(
   };
   /** Closes the menu once its oldest unanswered key or press is too old. */
   const watchMenu = (wait?: number): void => {
-    const oldest = unanswered.values().next().value;
+    const oldest = unanswered.values().next().value?.sent;
     if (menuTimer || oldest === undefined || !keyboardGrabDispose || keyboardGrabKeys !== "all")
       return;
     const due = wait === undefined ? oldest + menuAnswer : wallMs() + wait;
     menuTimer = setTimeout(
       () => {
         menuTimer = null;
-        const sent = unanswered.values().next().value;
+        const sent = unanswered.values().next().value?.sent;
         if (sent === undefined) return;
         // This thread was busy itself: the answer may be waiting behind it.
         if (wallMs() - due > menuAnswer / 10) watchMenu(menuAnswer / 10);
         else if (wallMs() - sent >= menuAnswer) {
           const win = menuWindow ?? activeNow();
+          // After a press outside and no key, the user has left the menu.
+          const typing = Array.from(unanswered.values()).some(({ key }) => key);
           closeMenus("no answer");
-          keepLateKeys(win);
+          if (typing) keepLateKeys(win);
         } else watchMenu();
       },
       Math.max(0, due - wallMs()),
     );
   };
-  const awaitAnswer = (sequence: number): void => {
-    unanswered.set(sequence, wallMs());
+  const awaitAnswer = (sequence: number, key: boolean): void => {
+    unanswered.set(sequence, { sent: wallMs(), key });
     watchMenu();
   };
   /** A key for the worker's open overlay; false leaves it to the others. */
@@ -528,7 +534,7 @@ export function spawnAppWorker(
     const everyKey = keyboardGrabKeys === "all";
     // A menu does nothing on a release: it may come as late as it likes.
     const press = sample.kind === "down";
-    const oldest = unanswered.values().next().value;
+    const oldest = unanswered.values().next().value?.sent;
     if (!everyKey && !(keyboardGrabKeys as ReadonlySet<string>).has(sample.key)) return false;
     if (everyKey) {
       const active = activeNow();
@@ -568,7 +574,11 @@ export function spawnAppWorker(
           inMultilineText: sample.inMultilineText,
         },
       },
-      press ? awaitAnswer : undefined,
+      press
+        ? (sequence) => {
+            awaitAnswer(sequence, true);
+          }
+        : undefined,
     );
     return true;
   };
@@ -726,7 +736,7 @@ export function spawnAppWorker(
       keyboardGrabKeys === "all" &&
       full.events.some(({ event }) => event.type === "outside-press")
     )
-      awaitAnswer(next);
+      awaitAnswer(next, false);
     try {
       worker.postMessage(full);
     } catch (error) {

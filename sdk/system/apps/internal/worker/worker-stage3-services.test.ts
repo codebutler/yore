@@ -1284,6 +1284,42 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
   }
 }, 60_000);
 
+test("what is typed next is held only for who typed in the menu, and until a dialog opens", async () => {
+  const { desktop, chosen, end, menuGone, openMenu, hang } = await menuApp(1_000);
+  try {
+    // A press outside: the user has left the menu that does not answer.
+    await openMenu();
+    let wake = await hang();
+    desktop.renderer.emit({
+      type: "outside-press",
+      id: required(desktop.overlays[0], "menu").id,
+      clientX: 5,
+      clientY: 5,
+      targetWidgets: [],
+    });
+    await until(menuGone);
+    desktop.pressKey("a");
+    expect(desktop.typed).toEqual(["a"]);
+    wake();
+    expect(await chosen()).toBe(0);
+
+    // A dialog on the same window has its keys at once.
+    await openMenu();
+    wake = await hang();
+    desktop.pressKey("Escape");
+    await until(menuGone);
+    desktop.pressKey("b");
+    expect(desktop.typed).toEqual(["a"]);
+    closeAllMenus(desktop.environment);
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual(["a", "c"]);
+    wake();
+    expect(await chosen()).toBe(0);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
 test("a key an app reads too late closes its menu, and the keys behind it choose nothing", async () => {
   const { desktop, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(60_000);
   try {

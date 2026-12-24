@@ -255,7 +255,7 @@ async function contentAt(
       },
     };
   held?.close();
-  const bytes = await ops.read(path).catch(() => null);
+  const bytes = await ops.read(path, stat).catch(() => null);
   return bytes && { read: () => Promise.resolve(bytes), close() {} };
 }
 

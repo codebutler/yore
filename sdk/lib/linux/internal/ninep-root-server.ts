@@ -73,6 +73,9 @@ export interface NinePRootServerStats {
   readonly bytesWritten: number;
   readonly fids: number;
   readonly connections: number;
+  /** How often `/etc/profile` of a root was followed: every login shell does it
+   *  first, whatever its user has set up, and nothing else of a system does. */
+  readonly shells: number;
 }
 
 export interface NinePRootServer {
@@ -224,6 +227,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
   let unexpectedErrorLogs = 0;
   let bytesRead = 0;
   let bytesWritten = 0;
+  let shells = 0;
 
   function connFor(cid: number): ConnState {
     let conn = conns.get(cid);
@@ -575,7 +579,13 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
 
       case P9.Treadlink: {
         const f = requireFid(cid, msg.fid);
-        return { type: P9.Rreadlink, target: await fs.readlink(f.inodeId) };
+        const target = await fs.readlink(f.inodeId);
+        if (f.entryName === "profile" && f.parentInodeId) {
+          const root = fs.pathOfInode(f.rootInodeId) ?? "";
+          const etc = `${root.replace(/\/+$/, "")}/etc`;
+          if (fs.pathOfInode(f.parentInodeId) === etc) shells += 1;
+        }
+        return { type: P9.Rreadlink, target };
       }
 
       case P9.Tmknod: {
@@ -848,6 +858,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         bytesWritten,
         fids,
         connections: conns.size,
+        shells,
       };
     },
     async dispose() {

@@ -81,6 +81,59 @@ test(
 );
 
 test(
+  "a port that is closed can be listened on again, beside the connections it had",
+  async () => {
+    await vnet.enable({ persist: false });
+    const echo = (name: string) => {
+      const listener = socket.listen(17943);
+      listener.onConnection(({ connection }) => {
+        connection.onData(({ bytes: b }) => {
+          connection.send(bytes(`${name}: ${text(b)}`));
+        });
+      });
+      return listener;
+    };
+    const ask = async (connection: Socket.Connection, question: string) => {
+      const reply = new Promise<string>((r) => {
+        connection.onData(({ bytes: b }) => {
+          r(text(b));
+        });
+      });
+      connection.send(bytes(question));
+      return within(5000, reply);
+    };
+    const first = echo("first");
+    await new Promise((r) => setTimeout(r, 50));
+    const old = await socket.connect("127.0.0.1", 17943);
+    expect(await ask(old, "one")).toBe("first: one");
+
+    first.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await socket.connect("127.0.0.1", 17943).catch(String)).toContain("connection refused");
+
+    const second = echo("second");
+    await new Promise((r) => setTimeout(r, 50));
+    const fresh = await socket.connect("127.0.0.1", 17943);
+    expect(await ask(fresh, "two")).toBe("second: two");
+    expect(await ask(old, "three")).toBe("first: three");
+    second.close();
+
+    // UDP likewise, also without a pause in between
+    const heard: string[] = [];
+    socket.listenUdp(17943).close();
+    const udp = socket.listenUdp(17943);
+    udp.onDatagram((d) => heard.push(text(d.bytes)));
+    await new Promise((r) => setTimeout(r, 50));
+    const sender = await socket.connectUdp("127.0.0.1", 17943);
+    sender.send(bytes("datagram"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(heard).toEqual(["datagram"]);
+    udp.close();
+  },
+  { timeout: 30000 },
+);
+
+test(
   "the program's lifetime closes what it opened",
   async () => {
     await vnet.enable({ persist: false });

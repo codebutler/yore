@@ -105,7 +105,10 @@ export interface StandaloneRoot {
   /** Runs while a session does (a second launch's hand-off, a signal that
    *  asks the app to quit); returns its stop. */
   attach?(app: {
-    open(request: NativeOpenRequest): void;
+    /** Settles once the app has taken it; never, when the app ends first. */
+    open(request: NativeOpenRequest): Promise<void>;
+    /** Settles once it is sure that the app goes on; never, when it ends. */
+    stays(): Promise<void>;
     quit(): Promise<boolean>;
     activate(): void;
   }): () => void;
@@ -194,7 +197,8 @@ export async function presentPackage(
   // double-clicked while the app was not running arrives as it starts). One
   // queue for every run: a restarting session pauses it, and what it had
   // not opened opens in the next.
-  const openRequests = runOpenRequests(pkg, name);
+  let ending: (() => Promise<void> | null) | null = null;
+  const openRequests = runOpenRequests(pkg, name, () => ending?.() ?? null);
   const policy = desktopNativeWindowPolicy(
     () => {
       if (!windows) throw new Error("The app's window system is not running");
@@ -202,13 +206,12 @@ export async function presentPackage(
     },
     () => quit.request(),
     (request) => {
-      openRequests.push(request);
+      void openRequests.push(request);
     },
   );
   const detach = root.attach?.({
-    open: (request) => {
-      openRequests.push(request);
-    },
+    open: (request) => openRequests.push(request),
+    stays: () => openRequests.stays(),
     quit: () => quit.request(),
     activate: () => {
       const win = host?.keyWindow();
@@ -303,6 +306,7 @@ export async function presentPackage(
             },
           });
           windows = owner.windows;
+          ending = owner.ending;
           // A platform with a notice service of its own has set it by now, and
           // needs no window.
           const notices = notifyWorkerTransport()
@@ -320,6 +324,11 @@ export async function presentPackage(
           let stopStarted = () => {};
           // The app quit, and its session is ending for that (not a restart).
           const quit = () => !restart.signal.aborted && owner.signal.aborted;
+          const noteQuit = () => {
+            if (quit()) openRequests.end();
+          };
+          owner.signal.addEventListener("abort", noteQuit);
+          noteQuit();
           // A quit whose app has gone is a quit, though its last teardowns
           // (a save, a worker) outlast the run loop: the session's disposal
           // then cancels the runtime's wait for them.
@@ -347,7 +356,7 @@ export async function presentPackage(
             openDebug("launch", waited ? `with ${String(waited)} to open` : "with nothing to open");
             if (waited) {
               await openRequests.idle();
-              if (owner.hasWindow() || owner.isKept()) return;
+              if (quit() || owner.hasWindow() || owner.isKept()) return;
               openDebug("nothing opened: the app opens by itself");
             }
             if (root.opensByItself?.() ?? true) await owner.openApp();
@@ -374,6 +383,7 @@ export async function presentPackage(
                 windows = null;
                 host = null;
                 requestQuit = null;
+                ending = null;
                 releaseNotices?.();
                 notices?.dispose();
                 await owner.dispose();
@@ -390,7 +400,11 @@ export async function presentPackage(
 /** Opens what macOS hands the app: a file with the package's app (the one
  *  Finder chose), a URL through the scheme dispatcher. A failure is shown
  *  and the next still opens. */
-function runOpenRequests(pkg: AppPackage, name: StandalonePlatform) {
+function runOpenRequests(
+  pkg: AppPackage,
+  name: StandalonePlatform,
+  ending: () => Promise<void> | null,
+) {
   return createOpenRequests(
     {
       async file(path) {
@@ -417,5 +431,6 @@ function runOpenRequests(pkg: AppPackage, name: StandalonePlatform) {
         `Could not open ${request.value}: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
+    ending,
   );
 }

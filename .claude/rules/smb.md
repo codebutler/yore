@@ -28,7 +28,7 @@ The desktop is an SMB file server on the Yore virtual LAN: Windows (95/98/ME/NT4
 | Auth | `internal/ntlm.ts` | SPNEGO (`[RFC4178]`/`[MS-SPNG]`) + NTLMSSP Type 1/2/3 (`[MS-NLMP]`). |
 | NetBIOS & Browser | `internal/netbios.ts` | RFC 1002 Name Encoding, NBT `:139` / Direct TCP `:445` framing, NBNS/NBSTAT `:137`, Browser `:138`. |
 | RPC / RAP | `internal/rpc.ts` | DCE/RPC `\PIPE\srvsvc` (`[MS-SRVS]`) + `\PIPE\LANMAN` RAP (`[MS-RAP]`). |
-| Names & Shares | `internal/names.ts`, `shares.ts` | `[MS-FSCC]` path parser, drop-box `ShareHost` with use-time VFS id validation, bounded buffers (64 MiB/file, 128 MiB total, 64 handles), atomic commit on close, abort cleanup by id. |
+| Names & Shares | `internal/names.ts`, `shares.ts` | `[MS-FSCC]` path parser, drop-box `ShareHost` with use-time VFS id validation, bounded buffers (64 MiB/file, 128 MiB total, 64 handles), whole-file stores by the rule of `neighbors/internal/held-writes.ts`. |
 | SMB2/3 & SMB1 | `internal/smb2.ts`, `smb1.ts`, `server-dispatch.ts` | Shared wire codecs + server connection state machines + multi-protocol `:445`/`:139` multiplexer. |
 | Worker | `internal/worker-protocol.ts`, `worker.ts`, `worker-client.ts` | Dedicated module Worker (`{ type: "module" }`) running protocol parsing off the main thread, with in-process fallback for headless tests. |
 | Client & Neighbors | `internal/smb-client.ts`, `neighbors-source.ts` | Unified SMB2/3 + SMB1 client, `SmbNeighbors` (`id: "smb"`, `idPrefix: "smb:"`), File Sharing Off guidance, `smb://` links. |
@@ -38,6 +38,6 @@ The desktop is an SMB file server on the Yore virtual LAN: Windows (95/98/ME/NT4
 ## Security invariants
 
 - **Authorization at use time:** `ShareHost` re-validates every open handle against the VFS by record id (exists, inside shared root, no hidden ancestor, share still live).
-- **Drop-box write policy:** Guests read all non-hidden files/subfolders and create NEW files directly in writable share roots only. Pre-existing host files cannot be overwritten, renamed, or deleted; subfolders cannot be created. Unfinished writes are removed by id on disconnect or stop.
+- **Drop-box write policy:** Guests read all non-hidden files/subfolders and create NEW files directly in writable share roots only. Pre-existing host files cannot be overwritten, renamed, or deleted; subfolders cannot be created. What a guest wrote is stored 2 s after its last write, every 10 s while it goes on, on FLUSH, on close and when the connection ends, never thrown away; the user hears of a file whose writing was cut short (`neighbors/internal/held-writes.ts`). Power Off in Machines waits for `storeSmbWrites()`.
 - **No alternate data streams:** `FileFsAttributeInformation` clears `FILE_NAMED_STREAMS` (`0x00040000`) and `:stream` paths return `STATUS_OBJECT_NAME_NOT_FOUND` (while `::$DATA` normalizes to the file).
 - **Zero credential logging:** Passwords, NTLM hashes, and session keys are never written to `debug.ts` or console logs.

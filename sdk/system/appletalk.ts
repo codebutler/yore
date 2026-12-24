@@ -43,7 +43,10 @@ export const appleTalkStatus: BusProperty<AppleTalkStatus> = property<AppleTalkS
   OFF,
 );
 
-let started: Promise<{ readonly filesBeingWritten: number }> | null = null;
+let started: Promise<{
+  readonly filesBeingWritten: number;
+  stored(): Promise<void>;
+}> | null = null;
 
 /**
  * Starts following the LAN and sharing, serving whenever they allow it.
@@ -65,8 +68,8 @@ export async function startAppleTalk(): Promise<void> {
  * Turning File Sharing off, changing the shared folders, renaming the
  * computer and turning the virtual network off all end every Mac's session
  * (the server restarts or stops; connected Macs are warned and the user gets
- * a notice either way). Only an unfinished write is lost by that, so only
- * then is the user asked: true when nothing is being written to this
+ * a notice either way). Only a file that is just being written suffers by
+ * that, so only then is the user asked: true when nothing is being written to this
  * computer or the user chose to go ahead. Call it BEFORE making the change.
  *
  * @example
@@ -87,7 +90,19 @@ export async function confirmMacWritesStop(action: string): Promise<boolean> {
   const { confirmDialog } = await import("./dialog.ts");
   const what = writing === 1 ? "a file" : `${String(writing)} files`;
   return confirmDialog(
-    `A Mac is still copying ${what} to “${String(status.serverName)}”. ${action} anyway? The unfinished copy will be deleted.`,
+    `A Mac is still copying ${what} to “${String(status.serverName)}”. ${action} anyway? The copy will be incomplete.`,
     { title: action, okLabel: action, cancelLabel: "Cancel" },
   );
+}
+
+/**
+ * Puts what Macs have written to files they still have open into those files.
+ *
+ * That happens by itself soon after each write. Call it where the program
+ * that runs a Mac is about to go, once the Mac is off.
+ */
+export async function storeMacWrites(): Promise<void> {
+  const remote = appleTalkWorkerTransport();
+  if (remote) await remote.storeMacWrites();
+  else await (await started)?.stored();
 }

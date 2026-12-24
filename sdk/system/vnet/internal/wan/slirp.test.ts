@@ -5,6 +5,7 @@ import {
   TCPConnection,
   TCP_STATE_ESTABLISHED,
   TCP_STATE_CLOSE_WAIT,
+  TCP_STATE_CLOSED,
   type WanCtx,
   type UdpDatagram,
 } from "./slirp.ts";
@@ -187,6 +188,25 @@ test("guest FIN → CLOSE_WAIT + onShutdown; active close → LAST_ACK → relea
   // Guest ACKs our FIN → the tuple is released.
   slirp.handleFrame(tcpFrame({ seq: 1002, ackn: 1339, ack: true }));
   expect(slirp.tcpConn.size).toBe(0);
+});
+
+test("a connection replaced by a new one of the same ends is over, and leaves that one alone", () => {
+  const { slirp, rx, events } = harness();
+  slirp.handleFrame(tcpFrame({ seq: 1000, ackn: 0, syn: true }));
+  slirp.handleFrame(tcpFrame({ seq: 1001, ackn: 1338, ack: true }));
+  slirp.handleFrame(tcpFrame({ seq: 9000, ackn: 0, syn: true }));
+  const [old, fresh] = events.connects.map(({ conn }) => conn);
+  expect(events.closed).toBe(1);
+  expect(old.state).toBe(TCP_STATE_CLOSED);
+
+  // Its other side closes late.
+  const before = rx.length;
+  old.close();
+  old.release();
+  expect(rx.length).toBe(before);
+  slirp.handleFrame(tcpFrame({ seq: 9001, ackn: 1338, ack: true }));
+  expect(fresh.state).toBe(TCP_STATE_ESTABLISHED);
+  expect(rx.length).toBe(before);
 });
 
 test("a non-SYN packet for an unknown tuple is reset", () => {

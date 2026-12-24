@@ -1262,6 +1262,17 @@ export class TextEditingSession {
           this.#dragRectangle = false;
           break;
         }
+        if (input.phase === "context") {
+          const at = input.offset;
+          const inside = this.#buffer.selections.some(
+            ({ anchor, focus }) =>
+              anchor !== focus && at >= Math.min(anchor, focus) && at <= Math.max(anchor, focus),
+          );
+          if (inside) break;
+          this.#preedit = null;
+          this.#buffer.select([{ anchor: at, focus: at }], 0, "pointer");
+          break;
+        }
         if (input.phase === "move" && this.#dragAnchor === null) {
           handled = false;
           break;

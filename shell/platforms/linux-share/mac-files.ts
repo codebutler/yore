@@ -157,7 +157,8 @@ async function changeBeside(
       change.resource ??
       (had ? await readAt(file, had.resource.at, had.resource.size) : new Uint8Array(0));
     const bytes = appleDouble(finder, resource);
-    if (there) await rewriteInPlace(place, await file.stat(), bytes, OWN_KEPT);
+    if (there)
+      await rewriteInPlace(place, await file.stat(), bytes, () => Promise.resolve(), OWN_KEPT);
     else await file.writeFile(bytes);
   } finally {
     await file.close();
@@ -399,7 +400,7 @@ export function macFiles(options: {
         if (idOf(was) !== id) throw failure("ENOENT", "it was replaced");
         // It stays the file the Mac knows, and what it held is beside it until
         // the new bytes are on the disk.
-        await rewriteInPlace(by, was, bytes, OWN_KEPT);
+        await rewriteInPlace(by, was, bytes, () => Promise.resolve(), OWN_KEPT);
         return path;
       });
       return mustStat(path);

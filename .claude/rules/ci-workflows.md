@@ -136,7 +136,9 @@ The `checks` jobs across PRs and the night use a job-level concurrency group
 with `queue: max`. This runs one at a time on the shared Lima host without
 canceling other PRs waiting for a check. Format runs first in the same job,
 and the policy gates before the compilers in `typecheck.mjs`, sharing checkout and dependency install with the other gates. Workflow-level
-per-PR concurrency continues to cancel superseded commits.
+per-PR concurrency continues to cancel superseded commits. Lint runs in parts,
+one after another (`scripts/lint.mjs`): the whole tree at once needs 4.4 GB, and
+the container's 4500 MiB killed it.
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all

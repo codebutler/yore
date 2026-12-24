@@ -38,9 +38,9 @@ beforeAll(async () => {
   const real = bunRealFileOperations(() => Promise.resolve(null));
   const ops = {
     ...real,
-    async write(path: string, bytes: Uint8Array) {
+    async write(...[path, bytes, holds]: Parameters<typeof real.write>) {
       await meanwhile();
-      await real.write(path, bytes);
+      return real.write(path, bytes, holds);
     },
     homeDirectory: () => home,
     watch: () => () => {},

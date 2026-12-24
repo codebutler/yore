@@ -55,11 +55,16 @@ import {
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
 import { getSharedNetProvider } from "../../sdk/system/kernel/wasi.ts";
 import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { quotedName } from "../../sdk/std/shown-name.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { MAC_ROOT, type MacStart } from "./may-start.ts";
+import { MovedAside, type PutBack } from "./moved-aside.ts";
 import {
   OwnClipboard,
   programView,
+  throwAway,
   refuseNetwork,
   type KeyPress,
 } from "../../sdk/system/emulated.ts";
@@ -69,7 +74,11 @@ import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/system/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
-import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../../sdk/system/prefs/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
@@ -121,6 +130,9 @@ const SCREEN_H = 480;
 // more (may-start.ts). The VFS's own policy decides writability, forwarded to
 // the guest as real errnos.
 const IDBFS_DIR = "/home/web_user/.executor";
+
+/** The files the engine has moved aside, over all Macs: moved-aside.ts. */
+const ASIDE_KEY = "yore.executor.movedAside";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
 // path of macDisksDir() under the root mount; the Browser's File >
@@ -330,6 +342,27 @@ export function createExecutorDriver(
   }
   let sabModule: ReturnType<typeof makeSabModule> | null = null;
 
+  // What the engine has moved aside and not yet put away.
+  const aside = new MovedAside(
+    {
+      read: () => readLocalStorage(ASIDE_KEY),
+      write: (text) => {
+        if (text === null) removeLocalStorage(ASIDE_KEY);
+        else writeLocalStorage(ASIDE_KEY, text);
+      },
+    },
+    String(performance.timeOrigin),
+  );
+  /** One that has its own name again needs no word. */
+  const tellPutBack = (files: readonly PutBack[]) => {
+    for (const { name, now } of files)
+      if (name !== now)
+        void notify(
+          `${quotedName(name)} may not be complete. The version before it is ${quotedName(now)}.`,
+          { title: "File Kept", timeout: 0 },
+        );
+  };
+
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
   // The /yore servicer owns a STANDALONE SAB (created here, shared to the
   // worker in the boot message): the worker's VFSFS node_ops park in
@@ -337,7 +370,7 @@ export function createExecutorDriver(
   // Created BEFORE the worker spawns, so the mounts are serviceable the
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
-    const all = vfs as unknown as SubscribableMacVfs & MacVfsApi;
+    const all = { ...vfs, throwAway } as unknown as SubscribableMacVfs & MacVfsApi;
     const initial: MacMount[] = start.mounts(all);
     if (nativeProfileDir)
       initial.push({
@@ -349,6 +382,24 @@ export function createExecutorDriver(
     macServicer = createMacVolumeServicer(all, {
       mounts: initial,
       dataBytes: YORE_VFS_DATA_BYTES,
+      storage: {
+        aside,
+        onPutBack: tellPutBack,
+        onFailed: (isFull) =>
+          void notify(
+            `Some changes were not saved.${isFull ? " Delete files to make room." : ""}`,
+            { title: isFull ? "Storage Full" : "Not Saved", timeout: 0 },
+          ),
+        onUnsaved: ([name = "", ...others], isFull) =>
+          confirmDialog(
+            `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${String(others.length)} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,
+            {
+              title: isFull ? "Storage Full" : "Not Saved",
+              okLabel: "Try Again",
+              cancelLabel: "Don’t Save",
+            },
+          ),
+      },
     });
     return macServicer.sab;
   }
@@ -621,6 +672,7 @@ export function createExecutorDriver(
       await ensureVfsDir(macDir()).catch(() => {});
       await ensureVfsDir(macDisksDir()).catch(() => {});
       if (nativeProfileDir) await ensureVfsDir(nativeProfileDir);
+      tellPutBack(await aside.putBackEarlier(vfsMod));
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.

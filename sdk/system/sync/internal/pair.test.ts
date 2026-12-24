@@ -14,6 +14,7 @@ import {
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1112,6 +1113,7 @@ test(
       });
       await pair.rest();
       expect(await stopOf(a)).toBeUndefined();
+      expect(Object.keys(await a.files())).toHaveLength(18);
       expect(Object.keys((await a.share()).hastyTaken ?? {})).toHaveLength(12);
       if (n === 0) for (const [name, text] of some) await a.write(name, text);
       await pair.rest();
@@ -1121,6 +1123,38 @@ test(
     });
     await pair.rest();
     expect(await stopOf(a)).toMatchObject({ why: "many", files: 8, trashed: 12 });
+  },
+  LIMIT,
+);
+
+test.each([
+  ["a file that is taken back as old as it was", "Dear all"],
+  ["an earlier text that is put back", "Dear all, two"],
+])(
+  "%s does not go by the deletion told before",
+  async (_what, last) => {
+    const pair = await together({ ...letter, "Other.txt": "x" });
+    const { a, b } = pair;
+    let deletion: Record<string, unknown> | undefined;
+    b.outgoing = (kind, payload) => {
+      const shown = older(kind, payload);
+      if (kind === "chg") deletion = shown;
+      return shown;
+    };
+    await a.write("Letter.txt", last);
+    await pair.rest();
+    await b.asOneDeletion(() => b.remove("Letter.txt"));
+    await pair.rest();
+    expect(await a.files()).toEqual({ "Other.txt": "x" });
+    // It is told of again before Laptop hears that the file is back.
+    a.outgoing = () => null;
+    await writeFile(join(a.root, "Letter.txt"), "Dear all");
+    await utimes(join(a.root, "Letter.txt"), new Date(2020, 0, 1), new Date(2020, 0, 1));
+    await a.ask("changed", { paths: ["Letter.txt"] });
+    await a.ask("looked");
+    await a.ask("wire", { kind: "chg", payload: deletion });
+    await pair.rest();
+    expect(await a.files()).toEqual({ ...letter, "Other.txt": "x" });
   },
   LIMIT,
 );

@@ -325,7 +325,7 @@ test("a letter that does not go on from the one before starts a new search in th
     },
     { tier: "semantic" },
   );
-  const item = (label: string) => ({ label, onClick: () => void chosen.push(label) });
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
   try {
     openMenu({ x: 10, y: 10, items: [item("Cut"), item("Copy"), item("Paste")] }, host.environment);
     await settleMenu();
@@ -335,6 +335,45 @@ test("a letter that does not go on from the one before starts a new search in th
     await settleMenu();
     expect(chosen).toEqual(["Cut"]);
     expect(behind).toEqual([]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
+test("an open menu keeps every key from what is behind it, and type-ahead still works", async () => {
+  const host = recordingEnvironment(500, false);
+  const chosen: string[] = [];
+  const behind: string[] = [];
+  host.keyboard.push(
+    "behind",
+    (event) => {
+      if (event.kind === "down") behind.push(event.key);
+      return false;
+    },
+    { tier: "semantic" },
+  );
+  const press = async (key: string, held: Partial<KeyInput> = {}) => {
+    const down = { ...arrowRight, key, code: key, ...held };
+    const answer = host.keyboard.dispatch(down).nativeDefault;
+    host.keyboard.dispatch({ ...down, kind: "up" });
+    await settleMenu();
+    return answer;
+  };
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
+  const unused = ["Backspace", "Delete", "z", "1", "ArrowLeft", "ArrowRight", "PageDown", "F2"];
+  try {
+    openMenu({ x: 10, y: 10, items: [item("Open"), item("Rename")] }, host.environment);
+    await settleMenu();
+    for (const key of unused) expect(`${key} ${await press(key)}`).toBe(`${key} suppress`);
+    expect(await press("v", { meta: true })).toBe("suppress");
+    expect(behind).toEqual([]);
+    expect(chosen).toEqual([]);
+    await press("r");
+    await press("Enter");
+    expect(chosen).toEqual(["Rename"]);
+    // Closed, it hears nothing more.
+    expect(await press("Backspace")).toBe("allow");
+    expect(behind).toEqual(["Backspace"]);
   } finally {
     host.environment.dispose();
   }

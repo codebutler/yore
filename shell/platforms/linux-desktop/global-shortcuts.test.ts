@@ -3,6 +3,7 @@ import type { DBusConnection } from "../../../sdk/platform/native/linux/dbus/con
 import { createMemoryBus } from "../../../sdk/platform/native/linux/dbus/memory-bus.ts";
 import { list, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import { bindTestStorage } from "../../../sdk/platform/storage-test-fixture.ts";
 import { setShortcutProgram, shortcutPrograms } from "../../../sdk/system/program-shortcuts.ts";
 import {
   createGlobalShortcuts,
@@ -45,9 +46,11 @@ let asked: ShortcutQuestion[];
 let locked: boolean;
 let secret: boolean;
 let answer: (question: ShortcutQuestion) => ShortcutQuestion["shortcuts"] | null;
-let dispose: () => void;
+let dispose = () => {};
+let releaseStorage = () => {};
 
 beforeEach(async () => {
+  releaseStorage = bindTestStorage(new Map());
   heard = [];
   overheard = [];
   asked = [];
@@ -88,7 +91,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   dispose();
-  for (const program of shortcutPrograms()) setShortcutProgram({ ...program, shortcuts: [] });
+  releaseStorage();
 });
 
 const ask = (member: string, signature: string, body: readonly DBusValue[], from = portal) =>

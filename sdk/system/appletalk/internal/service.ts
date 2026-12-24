@@ -162,8 +162,9 @@ export interface ServiceDeps {
   /** A station worker client; throws when this host binds no workers. */
   spawn(handlers: StationHandlers): StationClient;
   setStatus(status: AppleTalkStatus): void;
-  /** A notice for the user that needs no answer (Macs being disconnected). */
-  notify?(text: string): void;
+  /** A notice for the user that needs no answer: that Macs are being
+   *  disconnected, or, with a title of its own, about one of the files. */
+  notify?(text: string, title?: string): void;
   /** Tests only: a shorter STOP_GRACE_S. */
   stopGraceS?: number;
   /** Tests only: a shorter STATION_LINGER_MS. */
@@ -592,6 +593,9 @@ export class AppleTalkService {
       warn: (line) => {
         console.warn("[appletalk] volume:", line);
       },
+      tell: ({ title, text }) => {
+        this.#deps.notify?.(text, title);
+      },
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
@@ -663,8 +667,13 @@ export class AppleTalkService {
     return station.client.request(op, payload);
   }
 
+  /** Stores what the Macs have written so far; resolves when that is done. */
+  async stored(): Promise<void> {
+    await this.#station?.server?.host.stored();
+  }
+
   /** Files a Mac is writing now (a copy in progress): what a stop would
-   *  leave unfinished, and so remove. */
+   *  leave unfinished. */
   get filesBeingWritten(): number {
     const server = this.#station?.server;
     return server && !server.dead ? server.host.filesBeingWritten : 0;
@@ -699,9 +708,10 @@ export class AppleTalkService {
    * the server message, so each Mac shows the server's shutdown alert
    * before its session closes; and the user is told, in a notice, that
    * those Macs are being disconnected. With the LAN gone (network off, the
-   * last guest shut down) nothing would reach them: it stops at once.
-   * Then the volumes finish every call already handed in, remove the files
-   * a Mac was still writing, and release the rest. The station stays.
+   * last guest shut down) nothing would reach them: it stops at once, and
+   * says nothing when it was the user who switched the last Mac off.
+   * Then the volumes finish every call already handed in and store what the
+   * Macs had written. The station stays.
    */
   async #stopServer(station: Station, why: string | null): Promise<void> {
     const server = station.server;
@@ -713,11 +723,12 @@ export class AppleTalkService {
       const macs = server.sessions.size;
       const graceful = macs > 0 && !!lan?.enabled && lan.guests > 0 && why !== null;
       const grace = this.#deps.stopGraceS ?? STOP_GRACE_S;
-      if (macs > 0 && why !== null) {
-        const who = macs === 1 ? "1 Mac is" : `${String(macs)} Macs are`;
-        this.#deps.notify?.(
-          `${who} connected to “${server.serverName}” and ${graceful ? "being" : "was"} disconnected. ${why}`,
-        );
+      if (macs > 0 && why !== null && (graceful || !lan?.enabled)) {
+        const who =
+          macs === 1
+            ? `1 Mac ${graceful ? "is being" : "was"}`
+            : `${String(macs)} Macs ${graceful ? "are being" : "were"}`;
+        this.#deps.notify?.(`${who} disconnected from “${server.serverName}”. ${why}`);
       }
       const payload = graceful ? new RecordWriter().u32(grace).str(why).done() : new Uint8Array(0);
       dbg(
@@ -739,8 +750,7 @@ export class AppleTalkService {
       // Its CloseSess frames are on their way while the port stays up.
       if (station.port) await this.#flushFrames(station);
     }
-    // A Mac's finished write is stored before the stop completes, a
-    // half-copied file does not stay in the share.
+    // What a Mac has written is stored before the stop completes.
     await server.host.close();
     if (station.server === server) station.server = null;
   }

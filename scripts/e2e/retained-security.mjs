@@ -29,7 +29,7 @@ try {
   });
 
   const win = page.locator('.yore-window[app="settings-security"]');
-  await win.getByText("2 apps under saved script decisions", { exact: true }).waitFor();
+  for (const app of ["Calc", "Tasks"]) await win.getByText(app, { exact: true }).waitFor();
   await page.waitForFunction((selector) => {
     const element = document.querySelector(selector);
     return element && getComputedStyle(element).opacity === "1";

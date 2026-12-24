@@ -146,8 +146,8 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     restoreDrafts: (cfg) => restoreDrafts(cfg),
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
     documentsFolder: () => files.folder("documents"),
-    removeDraft: async (path, edited) => {
-      await asked(() => (edited ? files.moveToTrash(path) : files.remove(path)));
+    removeDraft: async (path, id, edited) => {
+      await asked(() => (edited ? files.moveToTrash(path, { id }) : files.remove(path, { id })));
     },
     install: installKindWindow,
     instanceKey: (win) => {

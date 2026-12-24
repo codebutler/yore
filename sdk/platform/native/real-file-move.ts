@@ -30,6 +30,7 @@ import {
 } from "../real-files.ts";
 import { anotherByNow, sameInode, withFolder } from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
+import { areTwoEntries } from "./two-entries.ts";
 import { volumeKind, type VolumeKind } from "./volume-kind.ts";
 import { writeAll } from "./write-all.ts";
 
@@ -85,17 +86,48 @@ async function itemAt(path: string): Promise<Stats | null> {
   }
 }
 
-/** Whether `to` is `from` itself, found under another spelling of its name (a
- *  volume that does not tell capitals apart). Two hard links are two items. */
-async function isRespelling(from: string, to: string): Promise<boolean> {
+/** What there is at `to`, seen from `from`: nothing or another item; `from`
+ *  itself, which a disk gives the other spelling of its name; perhaps `from`
+ *  itself, where a rename could lose it; or it can't be told. */
+type Meant = "another" | "itself" | "perhaps" | "unknown";
+
+async function whatIsAt(from: string, to: string, kindOf = volumeKind): Promise<Meant> {
   const [a, b] = [await itemAt(from), await itemAt(to)];
-  return (
-    a !== null &&
-    b !== null &&
-    sameInode(a, b) &&
-    !(await readdir(dirname(to))).includes(basename(to))
-  );
+  if (a === null || b === null) return "another";
+  const isDisk = (await kindOf(dirname(to))) === "disk";
+  const isSame = sameInode(a, b);
+  if (isDisk && !isSame) return "another";
+  const [old, now] = [basename(from), basename(to)];
+  try {
+    // (The folders may be known by a way through them that says no names.)
+    const [around, folder] = [await realpath(dirname(from)), await realpath(dirname(to))];
+    // (A Mac's own rename is for a Mac's volumes to do right.)
+    if (isSame && old !== now && around === folder && (isDisk || process.platform === "darwin"))
+      // Two hard links are two items.
+      return (await readdir(folder)).includes(now) ? "another" : "itself";
+    // Their sizes and times would not do: the system keeps what a server said
+    // of them for a while, of each name by itself.
+    return (await areTwoEntries(join(around, old), join(folder, now), readdir))
+      ? "another"
+      : "perhaps";
+  } catch {
+    // The folder can't be listed. Two that look alike are taken for one.
+    const looks = (item: Stats) => [item.isDirectory(), item.size, item.mtimeMs].join();
+    return isSame || looks(a) === looks(b) ? "perhaps" : "unknown";
+  }
 }
+
+// (Neither is EEXIST: that is another item, which may be replaced.)
+const onlyRespelled = () =>
+  new YoreError(
+    "Only the spelling would change, which doesn’t work in this folder. Choose another name first.",
+    "ENOTSUP",
+  );
+const cannotList = () =>
+  new YoreError(
+    "This folder can’t be read, so nothing in it was replaced. Choose another name.",
+    "ENOTSUP",
+  );
 
 /** What a volume says that has no such rename. */
 const NOT_KNOWN = new Set(["EINVAL", "ENOSYS", "ENOTSUP"]);
@@ -106,12 +138,15 @@ export async function renameToNew(
   from: string,
   to: string,
   renameNew: RenameNew | null | undefined,
+  kindOf?: MoveTools["volumeKind"],
 ): Promise<void> {
   const refused = renameNew ? renameNew(from, to) : "ENOSYS";
   if (refused === null) return;
   if (refused !== "EEXIST" && refused !== "ENOTEMPTY" && !NOT_KNOWN.has(refused))
     throw new YoreError(`${refused}: cannot move ${from} to ${to}`, refused);
-  if (await isRespelling(from, to)) {
+  const there = await whatIsAt(from, to, kindOf);
+  if (there === "perhaps") throw onlyRespelled();
+  if (there === "itself") {
     await rename(from, to);
     // Linux takes the two spellings on a FAT volume for one name, and does
     // nothing: it goes by way of a name of our own.
@@ -309,13 +344,15 @@ async function keepBeside(
 /** Gives the file at `path`, which `was` is of, new bytes and leaves it the
  *  same file (one with several names is one file under all of them). What it
  *  held is kept beside it until the new bytes are on the disk, and put back
- *  when they cannot be. `owner`: see `temporaryIn`. */
-export async function rewriteInPlace(
+ *  when they cannot be. `after` gets the file once that is done, still open.
+ *  `owner`: see `temporaryIn`. */
+export async function rewriteInPlace<T>(
   path: string,
   was: Stats,
   bytes: Uint8Array,
+  after: (file: FileHandle) => Promise<T>,
   owner = "",
-): Promise<void> {
+): Promise<T> {
   const file = await openAsSeen(path, was, constants.O_RDWR);
   try {
     const old = new Uint8Array(await file.readFile());
@@ -347,6 +384,7 @@ export async function rewriteInPlace(
       throw error;
     }
     await letGo();
+    return await after(file);
   } finally {
     await file.close();
   }
@@ -380,7 +418,17 @@ export async function fillEmpty(path: string, was: Stats, from: FileHandle): Pro
 interface Copied {
   readonly name: string;
   readonly was: Stats;
+  readonly made: Stats;
   readonly items: readonly Copied[];
+}
+
+type Copy = Pick<Copied, "was" | "made">;
+/** The copies, by the way to each in the item. */
+export type Copies = ReadonlyMap<string, Copy>;
+function copiesIn({ was, made, items }: Copied, way = "", all = new Map<string, Copy>()): Copies {
+  all.set(way, { was, made });
+  for (const item of items) copiesIn(item, `${way}/${item.name}`, all);
+  return all;
 }
 
 const unchanged = (was: Stats, now: Stats) =>
@@ -478,7 +526,9 @@ async function copyItem(
       if (whole && !unchanged(was, await lstat(path)))
         throw new YoreError(`EBUSY: ${path} changed while it was copied`, "EBUSY");
     } else throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
-    return { name: basename(real), was, items };
+    // (Once it is closed, which may be what sets its time. Its name in a folder
+    // of ours is nobody else's.)
+    return { name: basename(real), was, items, made: await lstat(at) };
   }
 
   return copy(from, root, to);
@@ -557,17 +607,20 @@ async function staged<T>(to: string, make: (place: string) => Promise<T>): Promi
 
 /** Copies the item at `from`, a folder with all that is in it, to a new item
  *  at `to`: all of it, or nothing. */
-export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<void> {
+export async function copyRealItem(from: string, to: string, tools: MoveTools): Promise<Copies> {
   if (await itemAt(to)) throw taken(to);
   await requireOutside(from, to);
-  await staged(to, async (place) => {
-    const { was } = await copyItem(from, place, false, tools);
+  return staged(to, async (place) => {
+    const copied = await copyItem(from, place, false, tools);
+    const { was } = copied;
     const name = () => renameToNew(place, to, tools.renameNew);
-    if (!was.isDirectory()) return name();
-    await withFolder(place, null, async (_inside, folder) => {
-      await name();
-      await openUp(folder, was, false);
-    });
+    if (!was.isDirectory()) await name();
+    else
+      await withFolder(place, null, async (_inside, folder) => {
+        await name();
+        await openUp(folder, was, false);
+      });
+    return copiesIn(copied);
   });
 }
 
@@ -578,13 +631,14 @@ async function moveAcross(
   to: string,
   overwrite: boolean,
   tools: MoveTools,
-): Promise<void> {
+  isMeant: (was: Stats) => boolean,
+): Promise<Copies> {
   if (!overwrite && (await itemAt(to))) throw taken(to);
   await requireOutside(from, to);
-  const failure = await staged(to, async (place) => {
+  const { failure, copies } = await staged(to, async (place) => {
     const copied = await copyItem(from, place, true, tools);
-    const copy = await lstat(place);
-    const { was } = copied;
+    const { was, made: copy } = copied;
+    if (!isMeant(was)) throw anotherByNow(from);
     const give = async () => {
       if (overwrite) await rename(place, to);
       else await renameToNew(place, to, tools.renameNew);
@@ -604,16 +658,18 @@ async function moveAcross(
       }
       return null;
     };
-    if (!was.isDirectory()) return give();
-    return withFolder(place, null, async (_inside, folder) => {
-      try {
-        return await give();
-      } finally {
-        await openUp(folder, was, true);
-      }
-    });
+    const gave = was.isDirectory()
+      ? await withFolder(place, null, async (_inside, folder) => {
+          try {
+            return await give();
+          } finally {
+            await openUp(folder, was, true);
+          }
+        })
+      : await give();
+    return { failure: gave, copies: copiesIn(copied) };
   });
-  if (!failure) return;
+  if (!failure) return copies;
   const { error, undone } = failure;
   if (undone) throw error;
   throw new YoreError(
@@ -626,18 +682,33 @@ async function moveAcross(
 export async function moveRealItem(
   from: string,
   to: string,
-  options: RealMoveOptions,
+  options: Omit<RealMoveOptions, "isMeant">,
   tools: MoveTools,
-): Promise<void> {
+  isMeant: (was: Stats) => boolean = () => true,
+): Promise<Copies> {
+  const none: Copies = new Map();
   if (from === to) {
     await lstat(from);
-    return;
+    return none;
   }
   try {
-    if (options.overwrite) await rename(from, to);
-    else await renameToNew(from, to, tools.renameNew);
+    if (options.overwrite) {
+      // (Before it is asked for: a server might replace the item with itself.)
+      const there = await whatIsAt(from, to, tools.volumeKind);
+      if (there === "perhaps") throw onlyRespelled();
+      if (there === "unknown") throw cannotList();
+      try {
+        await rename(from, to);
+      } catch (error) {
+        // Told to replace a file, no system says that there is one: it is what
+        // our own mounts say of two spellings.
+        if (codeOf(error) !== "EEXIST" || (await itemAt(from))?.isDirectory()) throw error;
+        throw onlyRespelled();
+      }
+    } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {
     if (codeOf(error) !== "EXDEV" || !options.acrossVolumes) throw error;
-    await moveAcross(from, to, options.overwrite === true, tools);
+    return moveAcross(from, to, options.overwrite === true, tools, isMeant);
   }
+  return none;
 }

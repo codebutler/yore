@@ -8881,6 +8881,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static readFork(_,_)` → `system/files.Files.readFork` — `readFork(path as String, name as String) as Bytes or Null`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
 - `static readURL(_)` → `system/files.Files.readURL` — `readURL(path as String) as String`. A URL for the file at path that a picture or player can load, valid for a few minutes.
 - `static remove(_)` → `system/files.Files.remove` — `remove(path as String)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
+- `static remove(_,_)` → `system/files.Files.remove` — `remove(path as String, item as ItemOptions)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
 - `static statById(_)` → `system/files.Files.statById` — `statById(id as String) as FileEntry or Null`. The entry with id (it survives renames and moves), or null if it is gone.
 - `static readById(_)` → `system/files.Files.readById` — `readById(id as String) as FileEntry`. The entry with id; aborts with `ENOENT` if it is gone.
 - `static writeById(_,_)` → `system/files.Files.writeById` — `writeById(id as String, record as FileRecord) as FileEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
@@ -8917,6 +8918,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static resolveAlias(_,_)` → `system/files.Files.resolveAlias` — `resolveAlias(path as String, limit as Int) as FileEntry or Null`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
 - `static uniqueName(_,_)` → `system/files.Files.uniqueName` — `uniqueName(parent as String, base as String) as String`. base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
 - `static moveToTrash(_)` → `system/files.Files.moveToTrash` — `moveToTrash(path as String) as String`. Moves the item at path to the Trash and returns its path there.
+- `static moveToTrash(_,_)` → `system/files.Files.moveToTrash` — `moveToTrash(path as String, item as ItemOptions) as String`. Moves the item at path to the Trash and returns its path there.
 - `static restoreFromTrash(_)` → `system/files.Files.restoreFromTrash` — `restoreFromTrash(trashPath as String) as String`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
 - `static emptyTrash()` → `system/files.Files.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
 - `static appFolderIcon(_)` → `system/files.Files.appFolderIcon` — `appFolderIcon(inside as String) as FileIcon`. A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
@@ -9420,7 +9422,8 @@ Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest 
 
 - `static packages()` → `system/packages.Packages.packages` — `packages() as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
 - `static install(_)` → `system/packages.Packages.install` — `install(id as String) as Bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
-- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
+- `static remove(_,_)` → `system/packages.Packages.remove` — `remove(id as String, options as RemovePackageOptions) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
 - `static ensureDisc(_)` → `system/packages.Packages.ensureDisc` — `ensureDisc(id as String) as String`. Makes sure the disc `id` is installed and mounted (the Setup wizard runs only when it must fetch); answers its `/Discs` path.
 - `static ensurePackage(_)` → `system/packages.Packages.ensurePackage` — `ensurePackage(id as String) as String or Null`. Makes sure the package `id` of either kind is installed; answers a disc's `/Discs` path, or null for cached files.
 - `static ensureApp(_)` → `system/packages.Packages.ensureApp` — `ensureApp(appId as String) as Map(of String, String)`. Makes sure every package the app `appId` declares is installed (a checklist when it has optional ones); answers each disc's path by package id.

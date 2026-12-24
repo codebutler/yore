@@ -93,6 +93,7 @@ import {
   consumeRestoredDocumentEdited,
   createDraft as createPolicyDraft,
   currentPath as policyCurrentPath,
+  documentId as policyDocumentId,
   draftsDir,
   ensureDraftsDir as ensurePolicyDraftsDir,
   isDraftPath as policyIsDraftPath,
@@ -1050,8 +1051,9 @@ async function openDocumentDialog(
 }
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
+  const id = policyDocumentId(windowSystem(win));
   const path = await currentPath(win, documentVfs(documentCfg));
-  if (!path || !isDraftPath(documentCfg, path)) return;
+  if (!id || !path || !isDraftPath(documentCfg, path)) return;
   const next = await promptDialog("Name:", { parent: win, title: "Save", okLabel: "Save" });
   if (next == null) return;
   const trimmed = next.trim();
@@ -1060,26 +1062,23 @@ async function doSave(win: DocWin, documentCfg: DocumentCfg) {
     await alertDialog("A name can’t contain “/”.", { parent: win, title: "Save" });
     return;
   }
-  await promoteDraftToDocuments(documentCfg, path, trimmed);
+  await promoteDraftToDocuments(documentCfg, id, trimmed);
 }
 
 // Move a draft into /Home/Documents/<AppLabel>/<unique name>. Returns
 // the resolved target path. Used by both the "Save…" menu action and
 // the inline-rename commit when the file was still a draft.
-async function promoteDraftToDocuments(
-  documentCfg: DocumentCfg,
-  srcPath: string,
-  basename: string,
-) {
+async function promoteDraftToDocuments(documentCfg: DocumentCfg, id: string, basename: string) {
   const docDir = await ensureDocumentsDir(documentCfg);
   const vfs = documentVfs(documentCfg);
-  return moveToFreeName(vfs, srcPath, docDir, basename);
+  return moveToFreeName(vfs, id, docDir, basename);
 }
 
 async function doMove(win: DocWin, documentCfg: DocumentCfg) {
   const vfs = documentVfs(documentCfg);
+  const id = policyDocumentId(windowSystem(win));
   const path = await currentPath(win, vfs);
-  if (!path) return;
+  if (!id || !path) return;
   const picked = await pickPath({
     title: `Move ${basename(path)}`,
     mode: "directory",
@@ -1088,24 +1087,23 @@ async function doMove(win: DocWin, documentCfg: DocumentCfg) {
   });
   if (!picked) return;
   if (picked === dirname(path)) return;
-  const name = basename(path);
-  const target = `${picked === "/" ? "" : picked}/${name}`;
-  await moveDocumentFile(vfs, path, target, confirmReplace(win));
+  await moveDocumentFile(vfs, id, { folder: picked }, confirmReplace(win));
 }
 
 async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
-  // Copy the live editor contents, not the previous debounced save. Resolve the
-  // source path afterward because saving may overlap an inode-preserving move.
+  // Copy the live editor contents, not the previous debounced save.
   await getWindowRevert(win)?.flush?.();
   const vfs = documentVfs(documentCfg);
-  const path = await currentPath(win, vfs);
-  if (!path) return;
   // Duplicate always lands in the drafts folder with a Draft-N name.
   await ensurePolicyDraftsDir({ ...documentCfg, vfs: documentVfs(documentCfg) });
   const dir = draftsDir(documentCfg, vfs);
   const name = await nextPolicyDraftName(documentCfg, vfs);
   const target = `${dir}/${name}`;
-  await vfs.copy(path, target);
+  // (Found last: the document may have moved meanwhile.)
+  const id = policyDocumentId(windowSystem(win));
+  const path = await currentPath(win, vfs);
+  if (!id || !path) return;
+  await vfs.copy(path, target, { id });
   await documentCfg.open(target);
   // If the source was dirty (an edited draft), the duplicate inherits
   // unsaved-looking content and closing it should prompt + trash like
@@ -1457,20 +1455,16 @@ function beginRename(win: DocWin, documentCfg: DocumentCfg) {
           win.title(originalText);
           return;
         }
+        const id = policyDocumentId(windowSystem(win));
         const path = await currentPath(win, vfs);
-        if (!path) {
+        if (!id || !path) {
           win.title(originalText);
           return;
         }
         try {
-          if (isDraftPath(documentCfg, path)) {
-            await promoteDraftToDocuments(documentCfg, path, next);
-          } else {
-            const parent = dirname(path);
-            const target = `${parent === "/" ? "" : parent}/${next}`;
-            if (!(await moveDocumentFile(vfs, path, target, confirmReplace(win))))
-              win.title(originalText);
-          }
+          if (isDraftPath(documentCfg, path)) await promoteDraftToDocuments(documentCfg, id, next);
+          else if (!(await moveDocumentFile(vfs, id, { name: next }, confirmReplace(win))))
+            win.title(originalText);
           // followById in the app fires updateTitle, which rewrites the
           // label. No manual textContent set needed here.
         } catch (e) {

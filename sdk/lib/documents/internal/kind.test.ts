@@ -134,7 +134,7 @@ function fake(files: Record<string, string> = {}): Fake {
       },
       isDraftPath: (cfg, p) => isDraft(cfg, p),
       documentsFolder: () => "/Home/Documents",
-      removeDraft: (path, edited) =>
+      removeDraft: (path, _id, edited) =>
         promiseFrom(() => {
           f.removed.push({ path, edited });
         }),

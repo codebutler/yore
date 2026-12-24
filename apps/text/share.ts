@@ -19,6 +19,7 @@ import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 const APP_ID = "yore-text";
+const CONTENT = "content";
 const starts = new ShareStarts<ShareEntry>();
 
 // Structural shape share.ts needs off an app's window entry — Text's
@@ -35,7 +36,11 @@ interface ShareEntry {
 interface ShareHooks {
   onStart?: (link: string) => void;
   onStatus?: (s: unknown) => void;
-  onStop?: () => void;
+  /** Sharing has stopped; `refused` when it was over a text that `accepts`
+   *  turned down. */
+  onStop?: (refused: boolean) => void;
+  /** Whether Text can hold `text` with somebody else's change in it. */
+  accepts?: (text: Y.Text) => boolean;
 }
 
 // At most one Text window may be sharing globally.
@@ -52,6 +57,7 @@ let session: {
   state: string;
   role: string;
   leaving: boolean;
+  refused: boolean;
   hooks: ShareHooks;
 } | null = null;
 
@@ -91,7 +97,7 @@ export function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
     const roomId = await roomIdForSecret(secret);
     signal.throwIfAborted();
     const ydoc = new Y.Doc();
-    const yText = ydoc.getText("content");
+    const yText = ydoc.getText(CONTENT);
     const initial = entry.editor.getValue();
     if (initial)
       ydoc.transact(() => {
@@ -136,7 +142,7 @@ export function startPeerSession(
     await loadIdentity();
     signal.throwIfAborted();
     const ydoc = new Y.Doc();
-    const yText = ydoc.getText("content");
+    const yText = ydoc.getText(CONTENT);
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
 
@@ -245,9 +251,11 @@ async function beginSession(
     memberCount: 1,
     state: conn.role === "host" ? "connected" : "connecting",
     leaving: false,
+    refused: false,
     hooks,
   };
 
+  const { accepts } = hooks;
   sharedEntry = entry;
   session = owned;
   owned.joining = Promise.resolve().then(() =>
@@ -260,6 +268,7 @@ async function beginSession(
       docName: conn.role === "host" ? entry.win?.label() || "" : "",
       ydoc,
       awareness,
+      ...(accepts ? { accepts: (document: Y.Doc) => accepts(document.getText(CONTENT)) } : {}),
       hooks: {
         onStatusChange: (s: { state: string; memberCount: number }) => {
           if (session !== owned || owned.leaving) return;
@@ -269,8 +278,9 @@ async function beginSession(
           // the role is ours to pin.
           hooks.onStatus?.({ ...s, role: conn.role });
         },
-        onTeardown: () => {
+        onTeardown: (reason?: "refused") => {
           if (session !== owned || owned.leaving) return;
+          owned.refused = reason === "refused";
           void leaveSession(owned, entry).catch(reportRetirementFailure);
         },
       },
@@ -328,7 +338,7 @@ function leaveSession(owned = session, entry = sharedEntry): Promise<void> {
         sharedEntry = null;
       }
     },
-    () => owned.hooks.onStop?.(),
+    () => owned.hooks.onStop?.(owned.refused),
   ]);
   owned.retirement = retire();
   return owned.retirement;

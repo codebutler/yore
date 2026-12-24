@@ -6,7 +6,7 @@
 import type { DialogParent } from "../../dialog.ts";
 
 type StartWindow = NonNullable<DialogParent>;
-const starting = new Map<string, StartWindow>();
+const starting = new Map<string, { readonly win: StartWindow }>();
 
 /** `start`, begun for app `id` in `win`. */
 export async function startFrom<T>(
@@ -15,16 +15,23 @@ export async function startFrom<T>(
   start: () => T | Promise<T>,
 ): Promise<T> {
   if (!win) return start();
-  starting.set(id, win);
+  const noted = { win };
+  starting.set(id, noted);
   try {
     return await start();
   } finally {
-    // Unless it was started again meanwhile, from another window.
-    if (starting.get(id) === win) starting.delete(id);
+    // Unless it was started again meanwhile.
+    if (starting.get(id) === noted) starting.delete(id);
   }
 }
 
 /** The window app `id` is being started from; null when there is none. */
 export function startWindow(id: string): DialogParent {
-  return starting.get(id) ?? null;
+  return starting.get(id)?.win ?? null;
+}
+
+/** App `id` is quitting, so a start still under way (a script's lasts until
+ *  its own code has run) is over: the next one may come from elsewhere. */
+export function forgetStart(id: string): void {
+  starting.delete(id);
 }

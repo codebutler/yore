@@ -88,7 +88,11 @@ export type KeySequenceRouteFactory = (
 export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
   /** Optional explicit key allowlist this handler claims (used by worker grabs). */
-  readonly keys?: readonly string[];
+  readonly keys?: readonly string[] | "all";
+  /** The handler wants the key alone: its text still goes to the focused
+   *  widget, which sends both on (a remote screen). Without it, the text of a
+   *  key the handler took goes nowhere. */
+  readonly keepsText?: boolean;
   /** Only with `tier: "first"`: while it is registered, a new key goes to the
    *  `first` handlers and then straight to the focused widget. What is open
    *  under the mode (a menu's type-to-find, a dialog's Enter) and the

@@ -26,6 +26,8 @@ function workerFixture(
     termination?: Promise<void>;
     acknowledge?: boolean;
     bootError?: string;
+    /** It never says that it has started. */
+    silent?: boolean;
     postFailure?: Error;
   } = {},
 ) {
@@ -51,7 +53,7 @@ function workerFixture(
       if (typeof message !== "object" || message === null || !("type" in message)) return;
       if (options.postFailure !== undefined && message.type === "destroy")
         throw options.postFailure;
-      if (message.type === "init")
+      if (message.type === "init" && !options.silent)
         queueMicrotask(() => {
           this.emit(
             options.bootError ? { type: "error", message: options.bootError } : { type: "ready" },
@@ -106,12 +108,18 @@ function backendFixture(backend: Backend, options: Parameters<typeof workerFixtu
     host,
     workers: workers.workers,
     detach,
-    async boot(config: Record<string, unknown> = {}) {
+    async boot(config: Record<string, unknown> = {}, signal?: AbortSignal) {
       const selected = profile(backend);
-      running = await backend.boot(container, {
-        ...selected,
-        config: { ...selected.config, ...config },
-      });
+      running = await backend.boot(
+        container,
+        { ...selected, config: { ...selected.config, ...config } },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        signal,
+      );
       return running;
     },
     async dispose() {
@@ -288,6 +296,26 @@ for (const backend of [qemuBackend, v86Backend]) {
     }
   });
 
+  test(`${backend.id} start that hangs ends when its window closes`, async () => {
+    const f = backendFixture(backend, { silent: true });
+    const closing = new AbortController();
+    try {
+      const ended = f.boot({}, closing.signal).then(
+        () => "started",
+        () => "cancelled",
+      );
+      const started = () =>
+        f.workers[0]?.sent.some((message) => (message as { type?: string }).type === "init");
+      while (!started()) await new Promise((resolve) => setTimeout(resolve, 1));
+      closing.abort();
+      expect(await ended).toBe("cancelled");
+      expect(required(f.workers[0], "hanging mock worker").terminated).toBe(1);
+      expect(f.container.childNodes).toHaveLength(0);
+    } finally {
+      await f.dispose();
+    }
+  });
+
   test(`${backend.id} mock worker boot refusal retires its worker and screen`, async () => {
     const f = backendFixture(backend, { bootError: "fixture engine refused" });
     try {
@@ -327,6 +355,48 @@ test("Basilisk asset refusal cleans its screen and releases the real exclusive s
     releaseSlot("fixture-after-basilisk");
   } finally {
     read.mockRestore();
+    container.dispose();
+    releaseSlot("basiliskii");
+  }
+});
+
+test("a Basilisk start whose download hangs ends when its window closes", async () => {
+  const container = new Box();
+  const closing = new AbortController();
+  const asked = spyOn(globalThis, "fetch").mockImplementation(
+    ((_url: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new Error("the download was ended"));
+        });
+      })) as typeof fetch,
+  );
+  try {
+    const ended = basiliskiiBackend
+      .boot(
+        container,
+        { ...profile(basiliskiiBackend), config: { rom: "fixture", disk: "fixture", ramsize: 1 } },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        closing.signal,
+      )
+      .then(
+        () => "started",
+        (error: unknown) => (error as Error).message,
+      );
+    await drain();
+    expect(asked).toHaveBeenCalledTimes(1);
+    closing.abort();
+    expect(await ended).toBe("the download was ended");
+    expect(container.childNodes).toHaveLength(0);
+    // Another start may have the engine at once.
+    acquireSlot("fixture-after-basilisk", "Fixture");
+    releaseSlot("fixture-after-basilisk");
+  } finally {
+    asked.mockRestore();
     container.dispose();
     releaseSlot("basiliskii");
   }

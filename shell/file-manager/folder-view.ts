@@ -60,6 +60,7 @@ import {
 } from "../../sdk/system/sync/internal/status.ts";
 import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
+import { failureText } from "./file-operations.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
 import {
   mayRename,
@@ -181,6 +182,10 @@ function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
 }
+
+/** What stands where a folder's files would. */
+const notListed = (path: string, error: unknown): string =>
+  `Can’t open “${path === "/" ? "Yore Computer" : path.slice(path.lastIndexOf("/") + 1)}”: ${failureText(error)}`;
 
 function joinPath(dir: string, name: string): string {
   return dir === "/" ? "/" + name : dir + "/" + name;
@@ -364,9 +369,8 @@ export function createFolderView(opts: {
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
   parent?: DialogParent;
-  /** The window a sheet the view opens itself hangs from when it is not
-   *  `parent`, read when needed (the file picker's own dialog window, which
-   *  exists only once the picker is open). */
+  /** The same, read when needed: the file picker's own dialog window, which
+   *  exists only once the picker is open. */
   dialogParent?: () => DialogParent;
 }): FolderViewHandle {
   let currentPath = opts.path;
@@ -723,7 +727,7 @@ export function createFolderView(opts: {
           .foreground(dangerColor())
           .uiFont()
           .selectable()
-          .text("Cannot list " + currentPath + ": " + listErr.message),
+          .text(notListed(currentPath, listErr)),
       );
     }
 
@@ -825,7 +829,7 @@ export function createFolderView(opts: {
               return onOpen(menuRecord);
             }),
           onRename: editName(id),
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       });
     });
@@ -836,7 +840,7 @@ export function createFolderView(opts: {
         onRefresh: () => {
           refresh();
         },
-        parent: opts.parent ?? null,
+        parent: sheetParent(),
       });
     });
 
@@ -995,7 +999,7 @@ export function createFolderView(opts: {
           .foreground(dangerColor())
           .uiFont()
           .selectable()
-          .text("Cannot list " + currentPath + ": " + listErr.message),
+          .text(notListed(currentPath, listErr)),
       );
     }
 
@@ -1129,7 +1133,7 @@ export function createFolderView(opts: {
                 return onOpen(menuRecord);
               }),
             onRename: editName(entry.path),
-            parent: opts.parent ?? null,
+            parent: sheetParent(),
           });
         });
       })
@@ -1138,7 +1142,7 @@ export function createFolderView(opts: {
           onRefresh: () => {
             refresh();
           },
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       })
       .persist(compactList ? "folder-view.list.mobile" : "folder-view.list");
@@ -1388,7 +1392,7 @@ export function createFolderView(opts: {
                 });
               },
               onRename: editName(entry.path),
-              parent: opts.parent ?? null,
+              parent: sheetParent(),
             });
           });
           return;
@@ -1398,7 +1402,7 @@ export function createFolderView(opts: {
           onRefresh: () => {
             refresh();
           },
-          parent: opts.parent ?? null,
+          parent: sheetParent(),
         });
       });
     return strip;
@@ -1514,7 +1518,7 @@ export function createFolderView(opts: {
               ? "Yore Computer"
               : column.path.slice(column.path.lastIndexOf("/") + 1),
           items: column.items,
-          error: listing.err ? `Cannot list ${column.path}: ${listing.err.message}` : null,
+          error: listing.err ? notListed(column.path, listing.err) : null,
         };
       }),
     );

@@ -32,6 +32,8 @@ export interface DriveFiles {
   /** Never onto a file that is there, unless `overwrite` says so. */
   move(from: string, to: string, opts?: MoveOver): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
+  /** Moves a file to the Trash. `was` is where it goes back to from there. */
+  throwAway?(path: string, was: string): Promise<unknown>;
   readFork?(path: string, name: string): Promise<Blob | null>;
   /** Where the path leads, on a disk with links. Default: the bound one's. */
   realPath?(path: string): Promise<string | null>;
@@ -276,6 +278,12 @@ export class TakenFolder {
         if (await disk.stat(path)) await removeOne(disk, path);
         drop(path);
       },
+      ...(disk.throwAway && {
+        throwAway: async (path: string, was: string) => {
+          if (await disk.stat(path)) await disk.throwAway?.(path, was);
+          drop(path);
+        },
+      }),
       move: async (from: string, to: string, opts?: MoveOver) => {
         const moving = inside(to) ? await all(from) : [];
         const done = await moveOne(disk, from, to, opts);

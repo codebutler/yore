@@ -3,6 +3,7 @@
 // tcpip.js/lwIP's forwarding table.
 
 import type { HostSocket } from "../../../platform/sockets.ts";
+import { LastWrites, LAST_WRITES_MS } from "./last-writes.ts";
 export type { HostSocket };
 
 export interface ByteDuplex {
@@ -10,18 +11,19 @@ export interface ByteDuplex {
   writable: WritableStream<Uint8Array>;
   /** Close both TCP directions, including unread response data. */
   close?(): void | Promise<void>;
+  /** Break the connection off, also one that is closed and has bytes left. */
+  abort?(): void;
 }
 
-/** How long what is on its way may take once the other end has closed. */
-const LAST_SEND_MS = 30_000;
-
 /** `duplex` as a socket. What came before `onData` was set is handed over then,
- *  and `onClose` is heard at once when the other side already closed. */
-export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): HostSocket {
+ *  and `onClose` is heard at once when the other side already closed. What was
+ *  sent before `close()` goes out first. */
+export function adaptByteStream(duplex: ByteDuplex, lastWritesMs = LAST_WRITES_MS): HostSocket {
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();
   let closed = false;
-  let sent: Promise<void> = Promise.resolve();
+  /** The last bytes that are not with the stack yet, if any. */
+  let sending: Promise<void> | null = null;
   let onData: HostSocket["onData"] = null;
   let onClose: HostSocket["onClose"] = null;
   const early: Uint8Array[] = [];
@@ -30,6 +32,33 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
     ended = { error };
     onClose?.(error);
   };
+
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    if (duplex.close) {
+      // A canceled request must release the connection, not leave its peer
+      // sending into a readable stream that no longer advances the TCP window.
+      // tcpip.js exposes full close separately from writable's half-close.
+      try {
+        void Promise.resolve(duplex.close()).catch(() => {});
+      } catch {
+        /* best-effort teardown */
+      }
+      return;
+    }
+    writer.close().catch(() => {});
+    reader.cancel().catch(() => {});
+  };
+  const last = new LastWrites(
+    writer,
+    () => {
+      if (duplex.abort) duplex.abort();
+      else release();
+    },
+    lastWritesMs,
+  );
 
   const sock: HostSocket = {
     get onData() {
@@ -47,24 +76,27 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
       if (ended) handler?.(ended.error);
     },
     send(bytes) {
-      sent = writer.write(bytes).catch(() => {});
+      if (closed) return;
+      const sent = last
+        .write(bytes)
+        .catch(() => {})
+        .then(() => {
+          if (sending === sent) sending = null;
+        });
+      sending = sent;
     },
     close() {
       if (closed) return;
       closed = true;
-      if (duplex.close) {
-        // A canceled request must release the connection, not leave its peer
-        // sending into a readable stream that no longer advances the TCP window.
-        // tcpip.js exposes full close separately from writable's half-close.
-        try {
-          void Promise.resolve(duplex.close()).catch(() => {});
-        } catch {
-          /* best-effort teardown */
-        }
-        return;
-      }
-      writer.close().catch(() => {});
-      reader.cancel().catch(() => {});
+      const leave = () => {
+        release();
+        // The stack may still hold the last of it: it has a while for that.
+        last.wait();
+      };
+      if (sending) {
+        last.wait();
+        void sending.then(leave);
+      } else leave();
     },
   };
 
@@ -75,6 +107,8 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          // Read all the same, or the other end may never get to its own end
+          if (closed) continue;
           if (onData) onData(value);
           else early.push(value);
         }
@@ -83,19 +117,13 @@ export function adaptByteStream(duplex: ByteDuplex, lastSendMs = LAST_SEND_MS): 
       }
       if (closed) return;
       // To its user the socket is over now. The stack holds the connection until
-      // this end is closed too, and has room for 128. The send on its way goes
-      // first, unless the other end does not read it.
+      // this end is closed too, and has room for a limited number.
       try {
         end(error);
       } finally {
-        if (!error) {
-          const limit = setTimeout(() => {
-            sock.close();
-          }, lastSendMs);
-          await sent;
-          clearTimeout(limit);
-        }
         sock.close();
+        // Nothing goes out any more on one that failed
+        if (error) release();
       }
     })();
   });

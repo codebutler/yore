@@ -13,6 +13,7 @@ import {
   skiaKeyboardIngress,
 } from "../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindDisplayHost } from "../sdk/platform/display.ts";
+import { admittedText, type TypedText } from "../sdk/platform/typed-text.ts";
 import { bindBootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
@@ -92,6 +93,15 @@ export async function bootstrapCanvasUi() {
       active = false;
     });
     const admission = { current: () => active };
+    /** A remote viewer's text, unless its key was taken here. */
+    const typeText = (input: TypedText) => {
+      const admitted = admittedText(
+        input,
+        router.admitsText("remote"),
+        host.renderer.editingTarget()?.composing ?? false,
+      );
+      if (admitted) host.renderer.textInput(admitted);
+    };
     const remotePointers = new Set<number>();
     cleanups.push(
       bindDesktopRemoteInput({
@@ -112,10 +122,10 @@ export async function bootstrapCanvasUi() {
           router.key(sample, admission, "remote");
         },
         text: (value) => {
-          host.renderer.textInput({ type: "text", text: value, source: "paste" });
+          typeText({ type: "text", text: value, source: "paste" });
         },
         preedit: (value, start, length) => {
-          host.renderer.textInput({ type: "preedit", text: value, start, length });
+          typeText({ type: "preedit", text: value, start, length });
         },
         cancelComposition: () => {
           host.renderer.textInput({ type: "cancel-composition" });
@@ -161,6 +171,7 @@ export async function bootstrapCanvasUi() {
           if (sample.kind === "down") revokeRemoteDesktopControl();
           return router.key(sample, admission);
         },
+        admitsText: () => router.admitsText(),
         cancelPointer: (id) => {
           router.cancelPointer(id);
         },

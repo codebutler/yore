@@ -511,12 +511,12 @@ function fakeDesktop() {
       }),
   });
 
-  const stored = new Map<string, Map<string, unknown>>();
+  const prefsOf = new Map<string, Map<string, unknown>>();
   const bucket = (app: string) =>
-    stored.get(app) ??
+    prefsOf.get(app) ??
     requiredFixtureValue(
-      stored.set(app, new Map()).get(app),
-      "apps/help/wren-examples.test.ts requires stored.set(app, new Map()).get(app)",
+      prefsOf.set(app, new Map()).get(app),
+      "apps/help/wren-examples.test.ts requires prefsOf.set(app, new Map()).get(app)",
     );
   const prefs = stub(Prefs, {
     get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,

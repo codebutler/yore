@@ -353,6 +353,8 @@ export function createNativeWindowHost(
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
   const popups = new Map<WidgetNode, PopupRecord>();
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** The windows that had lent their keyboard to a popup that closed. */
+  const lenders = new WeakMap<NativeSkiaWindow, WindowRecord>();
   /** Ticks left out to drain a window's presentation queue, and the gaps
    *  that windows closed since had left (`drained`). */
   let drainSkipsGone = 0;
@@ -547,6 +549,7 @@ export function createNativeWindowHost(
     if (popup.os) {
       popupsByOs.delete(popup.os);
       const os = popup.os;
+      if (popup.takesKeyboard) lenders.set(os, popup.base);
       try {
         render.releasePopup(popup.root);
       } finally {
@@ -827,6 +830,17 @@ export function createNativeWindowHost(
     }
     // VoiceOver pressing or focusing an item of a menu.
     if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
+  }
+
+  /** What the OS had sent a popup before it heard that the popup closed: its
+   *  keys and text are its window's, which has the keyboard back. Without the
+   *  release of the key that closed it, that key would count as held, and the
+   *  text after it would go nowhere. */
+  function closedPopupEvent(os: NativeSkiaWindow, event: NativeSkiaAppEvent) {
+    const base = lenders.get(os);
+    const kind = event.values[0];
+    if (!base || base.disposed || !base.key || kind === undefined) return;
+    if (kind >= 6 && kind <= 9) osEvent(base, event);
   }
 
   function mountWindow(win: Window, presentation?: WindowManifest) {
@@ -1262,7 +1276,8 @@ export function createNativeWindowHost(
         if (record && !record.disposed) osEvent(record, event);
         else {
           const popup = popupsByOs.get(event.window);
-          if (popup && !popup.disposed) popupEvent(popup, event);
+          if (popup) popupEvent(popup, event);
+          else closedPopupEvent(event.window, event);
         }
       }
     });

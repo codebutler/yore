@@ -150,10 +150,12 @@ interface Session {
   peerById: Map<string, PeerInfo>;
   /** In the room, and not proven to be who they say. */
   unproven: UnprovenPeer[];
-  /** The versions each peer is known to have had (`hadKey`): it was given
-   *  them, or told of them itself. With how many changes of its own it had
-   *  made by then: only the ones after can be of that version. */
-  had: Map<string, number>;
+  /** Of each path, the versions that computers are known to have had
+   *  (`hadKey`): they were given them, or told of them themselves. With how many
+   *  changes of its own each had made by then: only the ones after can be of
+   *  that version. A deletion ends it, of earlier versions too: what is taken
+   *  back, or kept, is not what they had. */
+  had: Map<string, Map<string, number>>;
   /** Deletions told by a Yore that does not look twice, until they were. */
   hasty: Map<string, { remote: SyncEntry; from: PeerInfo }>;
   hastyTimer: ReturnType<typeof setTimeout> | null;
@@ -578,8 +580,7 @@ function me(): string {
   return current()?.signingPubkey ?? "";
 }
 
-const hadKey = (peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">) =>
-  [peerClockKey(peer.pubkey, peer.deviceId), entry.hash, entry.path].join(" ");
+const hadKey = (peer: PeerInfo, { hash }: Pick<SyncEntry, "hash">) => `${computer(peer)} ${hash}`;
 
 /** What this desktop has at `rel`; null when the disk does not say. */
 async function versionHere(
@@ -632,7 +633,7 @@ function decide(
   remote: SyncEntry,
   peer: PeerInfo,
 ): MergeOp {
-  const had = ours ? session.had.get(hadKey(peer, ours)) : undefined;
+  const had = ours ? session.had.get(ours.path)?.get(hadKey(peer, ours)) : undefined;
   const op = decideMerge({
     ours,
     remote,
@@ -649,8 +650,10 @@ function decide(
 }
 
 function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">): void {
+  const of = session.had.get(entry.path) ?? new Map<string, number>();
+  session.had.set(entry.path, of);
   const key = hadKey(peer, entry);
-  if (!session.had.has(key)) session.had.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
+  if (!of.has(key)) of.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
 }
 
 /** Notes a file that is as new as it is here: the name was free, or of one that
@@ -673,6 +676,7 @@ function noteMade({ made }: Session, remote: SyncEntry, ours: SyncEntry | null):
 function adopt(session: Session, remote: SyncEntry, ours: SyncEntry | null): void {
   const { share } = session;
   noteMade(session, remote, ours);
+  if (remote.deleted) session.had.delete(remote.path);
   const same = ours !== null && versionOf(ours) === versionOf(remote);
   const rev = Math.max(remote.rev ?? 0, same ? (ours.rev ?? 0) : 0);
   const blobRef = remote.blobRef ?? (same ? ours.blobRef : undefined);
@@ -702,6 +706,13 @@ function noteOwn(session: Pick<Session, "share">, entry: SyncEntry): SyncEntry {
 function insist(ours: SyncEntry, remote: SyncEntry): SyncEntry {
   const { blobRef: _, ...rest } = including(ours, remote);
   return { ...rest, rev: Math.max(ours.rev ?? 1, remote.rev ?? 1) + 1 };
+}
+
+/** `ours` stays, whatever `remote`, its deletion, says: also when it says so
+ *  again. */
+function keep(session: Session, ours: SyncEntry, remote: SyncEntry): SyncEntry {
+  session.had.delete(ours.path);
+  return noteOwn(session, insist(ours, remote));
 }
 
 /** Whether the share's folder is still the one it was; else the share stops. */
@@ -930,7 +941,7 @@ async function applyRemoteDeletions(
     if (!here?.ours) continue;
     const op = decide(session, here.ours, remote, peer);
     if (op.op === "noop" && op.adopt) adopt(session, remote, here.ours);
-    if (op.op === "keep") told.push(noteOwn(session, insist(here.ours, remote)));
+    if (op.op === "keep") told.push(keep(session, here.ours, remote));
     if (op.op !== "delete-local") continue;
     if (hastyDeletion(remote)) session.hasty.set(remote.path, { remote, from: peer });
     else going.push({ remote, ours: here.ours });
@@ -1721,6 +1732,7 @@ async function confirmDeletions(session: Session): Promise<void> {
     return;
   }
   const told = noteDeletions(share, gone);
+  for (const entry of told) session.had.delete(entry.path);
   if (gone.includes(SYNC_IGNORE_FILE)) await takeList(session);
   await announce(session, told);
   if (back.length) await takeLocalChanges(session, back);
@@ -1987,8 +1999,7 @@ async function answerHeld(
     // What was changed here while the question stood stays.
     if (answer === "delete" && decide(session, ours, remote, held.from).op === "delete-local")
       going.push({ remote, ours });
-    else if (roleOf(session.share) === "read-write")
-      told.push(noteOwn(session, insist(ours, remote)));
+    else if (roleOf(session.share) === "read-write") told.push(keep(session, ours, remote));
   }
   await trashAll(session, going);
   await persist(session.share);

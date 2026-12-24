@@ -134,7 +134,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     onChange: () => {
       syncTree();
     },
-    ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
+    ...(opts.dialogParent ? { parent: () => opts.dialogParent?.() ?? null } : {}),
   });
   const tree = new Tree()
     .grow()

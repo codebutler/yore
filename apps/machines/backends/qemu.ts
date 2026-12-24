@@ -64,6 +64,7 @@ import {
   retireBackendWorker,
   runBackendCleanup,
   type BackendWorker,
+  unlessAborted,
 } from "./backend-lifetime.ts";
 
 const MB = 1024 * 1024;
@@ -242,7 +243,16 @@ export const qemuBackend: Backend = {
       },
     ];
   },
-  async boot(container: Box, profile, savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    savedState,
+    onProgress,
+    diskOverlay,
+    _nvram,
+    _vmId,
+    signal,
+  ): Promise<VmHandle> {
     const config = profile.config as unknown as QemuConfig;
 
     // Everything the guest needs is vendored (all three arches under
@@ -696,7 +706,7 @@ export const qemuBackend: Backend = {
         transfer,
       );
 
-      await booted;
+      await unlessAborted(signal, booted);
 
       async function requestMediaOp(
         type: "insert-cd" | "eject-cd",
@@ -721,7 +731,7 @@ export const qemuBackend: Backend = {
       if (netBridge) {
         try {
           const stream = createV86NetworkStream(netBridge.netShim);
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
           netMac = nextMac();
           netPort = vnet.addPort(stream, { mac: netMac });
           // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this

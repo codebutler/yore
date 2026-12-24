@@ -39,6 +39,7 @@ import {
   type TouchPoint,
 } from "../../sdk/platform/touch-gestures.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
+import { admittedText, type TypedText } from "../../sdk/platform/typed-text.ts";
 
 /** The SDL app event a finger reports (metal.rs): [2..3] window points,
  *  [4] phase 1 down / 2 move / 3 up / 4 cancel, [5] the finger, [6] pressure. */
@@ -53,7 +54,10 @@ function debug(...values: unknown[]) {
 
 /** What the input needs from the presentation around it. */
 export interface SurfaceInputHost {
-  readonly router: Pick<DesktopInputRouter, "pointer" | "wheel" | "key" | "cancelPointer">;
+  readonly router: Pick<
+    DesktopInputRouter,
+    "pointer" | "wheel" | "key" | "admitsText" | "cancelPointer"
+  >;
   readonly admission: DesktopInputAdmission;
   /** The desktop's frames and timers, for a fling and a long press. */
   readonly clock: TouchClock;
@@ -64,11 +68,7 @@ export interface SurfaceInputHost {
   /** Holds or lets go of the pointer stream (SDL's mouse capture). */
   capture(value: boolean): void;
   /** Text typed (8) or composed (9), and focus lost (10) or gained (11). */
-  text(
-    input:
-      | { type: "text"; text: string }
-      | { type: "preedit"; text: string; start: number; length: number },
-  ): void;
+  text(input: TypedText): void;
   focus(focused: boolean): void;
   /** Reports one raw observation to the desktop's input observers. */
   observe(sample: RawInputSample): void;
@@ -100,6 +100,17 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
   /** Whether SDL holds the mouse stream for us: only a capture that was
    *  taken is let go (SDL on iOS has none, and refuses both). */
   let captured = false;
+  /** Whether the observers took the key now held (the one that woke a saver):
+   *  its text is nobody's. */
+  let keyStopped = false;
+  function type(input: TypedText) {
+    const admitted = admittedText(
+      input,
+      !keyStopped && router.admitsText(),
+      host.editing()?.composing ?? false,
+    );
+    if (admitted) host.text(admitted);
+  }
   function release() {
     if (!captured) return;
     captured = false;
@@ -279,6 +290,7 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
         },
       },
     });
+    keyStopped = kind === 6 && wasStopped();
     if (!wasStopped()) router.key({ ...mapped.value, composing: false }, admission);
   }
 
@@ -325,6 +337,7 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
     if (buttons) router.cancelPointer(1);
     buttons = 0;
     clickDown = null;
+    keyStopped = false;
     shieldedFingers.clear();
     fingerAt.clear();
     release();
@@ -365,13 +378,13 @@ export function createSurfaceInput(host: SurfaceInputHost): SurfaceInput {
         return true;
       }
       if (kind === 8) {
-        host.text({ type: "text", text });
+        type({ type: "text", text });
         return true;
       }
       if (kind === 9) {
         const offset = (count: number) =>
           Array.from(text).slice(0, Math.max(0, count)).join("").length;
-        host.text({
+        type({
           type: "preedit",
           text,
           start: offset(value(13)),

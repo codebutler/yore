@@ -2107,6 +2107,32 @@ test("a window's field takes text again once a popup with a field of its own clo
   }
 });
 
+test("what is typed before the OS hears that a popup closed goes to its window", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { win, os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(os);
+    field.focus();
+    await s.settle();
+    win.openCommandPalette();
+    await s.settle();
+    const [palette] = popups(s, "menu");
+    if (!palette) throw new Error("no palette window");
+    // Escape and the B key, all sent to the palette's window in one turn.
+    s.native.push(palette, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 6, { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 8, {}, "b");
+    s.native.push(palette, 7, { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle(300);
+    expect(palette.disposed).toBe(true);
+    expect(field.getValue()).toBe("b");
+  } finally {
+    s.dispose();
+  }
+});
+
 test("suggestions for a field take the pointer and leave it the keyboard", async () => {
   const s = standalone();
   try {

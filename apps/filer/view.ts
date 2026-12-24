@@ -145,6 +145,7 @@ function toTreeNode(n: TreeNodeData): TreeNode {
     label: n.label,
     icon: n.icon,
     glyph: n.glyph,
+    detail: n.detail,
     children: n.children ? n.children.map(toTreeNode) : undefined,
   };
 }

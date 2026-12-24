@@ -196,11 +196,13 @@ The gate covers `apps`, `sdk`, `shell`, and `scripts`, including tests, with zer
 warnings and no existing-debt baseline. `oxlint-tsgolint` supplies the type-aware
 backend; keep it installed alongside Oxlint.
 
-The lint commands use two Oxlint workers, `GOMAXPROCS=2`, and
-`GOMEMLIMIT=2GiB` so type-aware analysis fits the CI runner's 4500 MiB memory
-cap. The Go memory setting is a soft GC target, leaving room for Oxlint, Node,
-and the runner; it does not skip files or rules. Keep these settings in the
-package scripts: PR CI uses the base branch's workflow but the PR's scripts.
+The lint commands run `scripts/lint.mjs`: Oxlint over seven parts of the tree,
+one after another, so type-aware analysis fits the CI runner's 4500 MiB memory
+cap (the whole tree at once needs 4.4 GB, the largest part 2.7 GB). Every part
+runs and the worst exit code counts; no file or rule is skipped. Each part gets
+two Oxlint workers, `GOMAXPROCS=2` and `GOMEMLIMIT=2GiB`, a soft GC target and
+not a cap. Keep this in the scripts: PR CI uses the base branch's workflow but
+the PR's scripts. When a part nears 3 GB, split it in `lintParts`.
 
 Fix the producer contract when an erased or inaccurate type causes a finding.
 Decode external data as `unknown` and validate the fields that are consumed.

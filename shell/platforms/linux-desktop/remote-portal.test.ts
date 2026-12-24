@@ -425,7 +425,7 @@ test("Always is offered to one that asks for it, and holds for what was allowed"
   expect((await begin("helper", "/t", again)).status).toBe(0);
   expect(asked).toHaveLength(1);
   expect(sharedAgain).toEqual([undefined, "screen:A"]);
-  expect(told).toEqual(["helper uses your mouse and keyboard now."]);
+  expect(told).toEqual(["helper is controlling this computer. Press Ctrl+Alt+Home to stop."]);
   await end("/t");
   // More than that, or without a name, and the user is asked.
   answer = "deny";

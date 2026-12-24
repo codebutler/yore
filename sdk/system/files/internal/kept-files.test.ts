@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -12,13 +13,14 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
 import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindCallingContext } from "../../program/internal/calling.ts";
+import { moveDocumentFile } from "../../documents/internal/document-move.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { placeHolds, placeKind } from "./kept-files.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
@@ -309,9 +311,9 @@ test("nothing takes the place of what was judged before it is used", async () =>
         await swap();
         return real.read(path);
       },
-      async write(path, bytes) {
+      async write(path, bytes, holds) {
         await swap();
-        await real.write(path, bytes);
+        return real.write(path, bytes, holds);
       },
     },
     appDataRoot: appData,
@@ -440,6 +442,454 @@ test("a second process that exchanges a folder all the time gets nothing either"
   expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
 });
 
+/** A document in ~/Documents/folder, a link beside it to a folder with another
+ *  file of the document's name, and a program that exchanges the two. `shared`:
+ *  another computer has them all; `numbered`: it gives a file another number at
+ *  each look; `trashed`: there is a Trash. */
+async function exchanged({ shared = false, numbered = false, trashed = false } = {}) {
+  const documents = join(home, "Documents");
+  const [folder, link] = [join(documents, "folder"), join(documents, "link")];
+  const elsewhere = join(home, "elsewhere");
+  const letter = join(documents, "letter");
+  await mkdir(folder);
+  await mkdir(elsewhere);
+  await writeFile(join(folder, "settings"), "mine");
+  await writeFile(join(elsewhere, "settings"), "KEEP");
+  await symlink(elsewhere, link);
+  const share = join(home, "Trash");
+  const real = bunRealFileOperations(
+    async (device, inode) => {
+      for (const path of [folder, link, `${folder}/settings`, `${link}/settings`, letter]) {
+        const info = await lstat(path).catch(() => null);
+        if (info?.dev === device && info.ino === inode) return path;
+      }
+      return null;
+    },
+    { within: withinFolders },
+  );
+  let numbers = 1;
+  /** Runs once the next save is written. */
+  let onceWritten: (() => Promise<void>) | null = null;
+  /** The same of a move or a copy. `crosses`: as one to another volume does. */
+  let onceThere: { readonly run: () => Promise<void>; readonly crosses: boolean } | null = null;
+  /** After how many looks at a document's place the two change names. */
+  let after = Infinity;
+  let always = false;
+  const exchange = async () => {
+    const aside = join(documents, "aside");
+    await rename(folder, aside);
+    await rename(link, folder);
+    await rename(aside, link);
+  };
+  const files = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      async stat(path) {
+        const found = await real.stat(path);
+        const looksThere = [folder, link].some((at) => at === path || at === dirname(path));
+        if (looksThere && --after === 0) {
+          await exchange();
+          if (always) after = 1;
+        }
+        return found?.kind === "file" && numbered ? { ...found, inode: -numbers++ } : found;
+      },
+      async write(path, bytes, holds) {
+        const made = await real.write(path, bytes, holds);
+        const run = onceWritten;
+        onceWritten = null;
+        await run?.();
+        return made;
+      },
+      async move(from, to, options) {
+        const next = onceThere;
+        onceThere = null;
+        if (!next?.crosses) {
+          const copies = await real.move(from, to, options);
+          await next?.run();
+          return copies;
+        }
+        const copies = await real.copy(from, to);
+        await rm(from, { recursive: true });
+        await next.run();
+        return copies;
+      },
+      async copy(from, to) {
+        const copies = await real.copy(from, to);
+        const next = onceThere;
+        onceThere = null;
+        await next?.run();
+        return copies;
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    isShared: () => shared,
+    ...(trashed
+      ? {
+          folders: { trash: join(share, "files") },
+          trash: createXdgTrash({ home: share, uid: process.getuid?.() ?? 0 }),
+        }
+      : {}),
+  });
+  const file = join(folder, "settings");
+  return {
+    files,
+    file,
+    exchange,
+    id: (await files.stat(file))?.id ?? "",
+    onceWritten: (run: () => Promise<void>) => {
+      onceWritten = run;
+    },
+    onceThere: (run: () => Promise<void>, crosses = false) => {
+      onceThere = { run, crosses };
+    },
+    exchangeAfter: (looks: number, again = false) => {
+      after = looks;
+      always = again;
+    },
+    /** The document, wherever its folder is, and what is in the other folder. */
+    now: async () => {
+      const own = (await lstat(folder)).isDirectory() ? folder : link;
+      return {
+        own: await readdir(own),
+        text: await readFile(join(own, "settings"), "utf8").catch(() => null),
+        elsewhere: await readdir(elsewhere),
+        kept: await readFile(join(elsewhere, "settings"), "utf8").catch(() => null),
+      };
+    },
+  };
+}
+const codeOf = (error: unknown) => (error as { code?: unknown } | null)?.code;
+
+/** Takes the folders away, for the next. */
+async function without() {
+  await rm(join(home, "Documents"), { recursive: true });
+  await rm(join(home, "elsewhere"), { recursive: true });
+  await mkdir(join(home, "Documents"));
+}
+/** The panels of a host whose Trash is a folder, and the texts thrown there. */
+function throwsAway() {
+  const all: string[] = [];
+  const stop = bindFilePanelHost({
+    embeddable: false,
+    pick: () => Promise.resolve(null),
+    async trash(path, at = path) {
+      const to = join(home, `thrown-${String(all.length)}`);
+      all.push(await readFile(at, "utf8"));
+      await rename(at, to);
+      return to;
+    },
+  });
+  return { all, stop };
+}
+
+/** The answer to a question that is not to be asked, or is refused. */
+const never = () => Promise.resolve(false);
+const untouched = { elsewhere: ["settings"], kept: "KEEP" };
+
+test("a document is saved where it is, whatever gets its folder's name meanwhile", async () => {
+  // At each look on the way, here and on another computer.
+  for (let at = 2; at <= 25; at++) {
+    const looks = at >> 1;
+    const { files, id, exchangeAfter, now } = await exchanged({ shared: at % 2 === 1 });
+    exchangeAfter(looks);
+    await files.patchById(id, { body: "mine, first" });
+    // And the save after it goes to the same file.
+    await files.patchById(id, { body: "mine, w1" });
+    expect([looks, await now()]).toEqual([
+      looks,
+      { ...untouched, own: ["settings"], text: "mine, w1" },
+    ]);
+    // It stays that document: its next save, and what is read of it.
+    exchangeAfter(looks);
+    const saved = await files.writeById(id, { type: "note", body: "mine, w2" });
+    expect(saved.id).toBe(id);
+    exchangeAfter(looks);
+    expect((await files.readById(id)).body).toBe("mine, w2");
+    expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine, w2" });
+    await without();
+  }
+});
+
+test("a document whose folder is never where it was is not saved, and nothing else is", async () => {
+  const { files, id, exchangeAfter, now } = await exchanged();
+  for (const save of [
+    () => files.patchById(id, { body: "changed" }),
+    () => files.writeById(id, { type: "note", body: "changed" }),
+    () => files.renameById(id, { name: "renamed" }),
+    () => files.removeById(id),
+  ]) {
+    exchangeAfter(1, true);
+    let failed: unknown = null;
+    await save().catch((error: unknown) => {
+      failed = error;
+    });
+    exchangeAfter(Infinity);
+    expect(["EMOVED", "ENOENT"]).toContain((failed as { code?: unknown } | null)?.code);
+    expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine" });
+  }
+  // Once it stays somewhere it is found there.
+  await files.patchById(id, { body: "mine, later" });
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine, later" });
+});
+
+test("a folder is deleted with what was in it, not with what a link in its place leads to", async () => {
+  for (let looks = 1; looks <= 8; looks++) {
+    const { files, file, exchangeAfter } = await exchanged();
+    exchangeAfter(looks);
+    // (It may be refused.)
+    await files.remove(dirname(file)).catch(() => {});
+    expect([looks, await readdir(join(home, "elsewhere"))]).toEqual([looks, ["settings"]]);
+    await without();
+  }
+});
+
+test("deleting a folder goes on though a program saves in it meanwhile", async () => {
+  const { files, file } = await exchanged();
+  const folder = dirname(file);
+  await mkdir(join(folder, "inner"));
+  await writeFile(join(folder, "inner", "a"), "a");
+  const saving = (async () => {
+    for (let saves = 0; saves < 5; saves++) {
+      const part = join(home, "part");
+      await writeFile(part, `again ${String(saves)}`);
+      await rename(part, file).catch(() => {});
+      await Bun.sleep(1);
+    }
+  })();
+  await files.remove(folder);
+  await saving;
+  expect(await readdir(join(home, "Documents"))).toEqual(["link"]);
+});
+
+test("a file moves into the folder that was meant, or stays where it is", async () => {
+  for (let looks = 1; looks <= 8; looks++)
+    for (const known of [true, false]) {
+      const { files, file, exchangeAfter } = await exchanged();
+      const [folder, letter] = [dirname(file), join(home, "Documents", "letter")];
+      await writeFile(letter, "letter");
+      const id = (await files.stat(letter))?.id ?? "";
+      const parentId = (await files.stat(folder))?.id ?? "";
+      exchangeAfter(looks);
+      // Over the file that is there: never over the other of its name.
+      const went = await (
+        known
+          ? files.renameById(id, { name: "settings", parentId, overwrite: true })
+          : files.move(letter, file, { overwrite: true })
+      ).then(
+        () => true,
+        () => false,
+      );
+      const kept = await readFile(join(home, "elsewhere", "settings"), "utf8");
+      // (A path is what it leads to at the first look.)
+      if (known || looks > 1) expect([looks, known, kept]).toEqual([looks, known, "KEEP"]);
+      // It is the folder that the id names: found again under its other name.
+      if (known) expect(went).toBe(true);
+      expect((await readdir(join(home, "Documents"))).includes("letter")).toBe(!went);
+      await without();
+    }
+});
+
+test("what is put back goes to the folder that was there, or stays in the Trash", async () => {
+  const share = join(home, "Trash");
+  for (let looks = 1; looks <= 6; looks++) {
+    await mkdir(join(share, "files"), { recursive: true, mode: 0o700 });
+    await mkdir(join(share, "info"), { recursive: true, mode: 0o700 });
+    const { files, file, exchangeAfter } = await exchanged({ trashed: true });
+    const thrown = join(share, "files", "thrown");
+    await writeFile(thrown, "thrown");
+    const back = join(dirname(file), "thrown");
+    await writeFile(join(share, "info", "thrown.trashinfo"), `[Trash Info]\nPath=${back}\n`);
+    exchangeAfter(looks);
+    const failed = await files.restoreFromTrash(thrown).then(() => null, codeOf);
+    expect([looks, await readdir(join(home, "elsewhere"))]).toEqual([looks, ["settings"]]);
+    if (failed !== null) {
+      expect(failed).toBe("EMOVED");
+      expect(await readFile(thrown, "utf8")).toBe("thrown");
+    }
+    await without();
+    await rm(share, { recursive: true });
+  }
+});
+
+test("on another computer a file may have another number at each look, and is still the one", async () => {
+  const { files, file, now } = await exchanged({ shared: true, numbered: true });
+  await files.writeText(file, "changed");
+  expect((await files.read(file)).body).toBe("changed");
+  await files.move(file, `${file}-2`);
+  await files.move(`${file}-2`, file);
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "changed" });
+  await files.remove(file);
+  expect((await now()).own).toEqual([]);
+});
+
+test("there, too, another file of the name is not touched", async () => {
+  for (let looks = 1; looks <= 6; looks++)
+    for (const change of ["move", "file", "folder"]) {
+      const { files, file, exchangeAfter } = await exchanged({ shared: true, numbered: true });
+      // (Of another size than the one elsewhere: that is what tells them apart.)
+      await writeFile(file, "mine, and longer");
+      exchangeAfter(looks);
+      await (
+        change === "move"
+          ? files.move(file, `${file}-2`)
+          : files.remove(change === "file" ? file : dirname(file))
+      ).catch(() => {});
+      const kept = await readdir(join(home, "elsewhere"));
+      // (A path is what it leads to at the first look.)
+      if (looks > 1) expect([looks, change, kept]).toEqual([looks, change, ["settings"]]);
+      await without();
+    }
+});
+
+test("a document is the file that was saved, not what has its name a moment later", async () => {
+  for (const taken of ["folder", "file", "link"]) {
+    const { files, file, id, exchange, onceWritten, now } = await exchanged();
+    // Before the save is over.
+    onceWritten(async () => {
+      if (taken === "folder") return exchange();
+      if (taken === "file") await writeFile(`${file}-theirs`, "theirs");
+      else await symlink(join(home, "elsewhere", "settings"), `${file}-theirs`);
+      await rename(`${file}-theirs`, file);
+    });
+    const saved = await files.patchById(id, { body: "one" });
+    expect(saved.size).toBe(3);
+    const again = files.patchById(id, { body: "two" }, { base: saved });
+    if (taken === "folder") {
+      await again;
+      expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "two" });
+    } else {
+      expect(await again.then(() => null, codeOf)).toBe("ENOENT");
+      expect(await files.statById(id)).toBe(null);
+      expect(await now()).toEqual({
+        ...untouched,
+        own: ["settings"],
+        text: taken === "file" ? "theirs" : "KEEP",
+      });
+    }
+    await without();
+  }
+});
+
+test("a document that moved is the file that moved, not what has its name a moment later", async () => {
+  for (const crosses of [false, true]) {
+    const { files, file, onceThere, now } = await exchanged();
+    const [folder, letter] = [dirname(file), join(home, "Documents", "letter")];
+    await writeFile(letter, "letter");
+    const opened = await files.stat(letter);
+    const [id, there] = [opened?.id ?? "", join(folder, "letter")];
+    // Another program takes it back to where it was, and puts its own there.
+    onceThere(async () => {
+      await rename(there, letter);
+      await writeFile(there, "theirs");
+    }, crosses);
+    const parentId = (await files.stat(folder))?.id ?? "";
+    const moved = await files.renameById(id, { parentId, acrossVolumes: true });
+    expect([crosses, moved.id]).toEqual([crosses, id]);
+    expect((await files.stat(there))?.id).not.toBe(id);
+    // The window's own idea of the file counts for that file only.
+    await files.patchById(id, { body: "mine" }, { base: opened ?? {} });
+    expect([crosses, await readFile(letter, "utf8")]).toEqual([crosses, "mine"]);
+    expect(await readFile(there, "utf8")).toBe("theirs");
+    expect((await now()).kept).toBe("KEEP");
+    await without();
+  }
+});
+
+test("a document is renamed, moved and thrown away as the file that was opened", async () => {
+  const documents = join(home, "Documents");
+  for (let looks = 1; looks <= 8; looks++) {
+    // Its name, whatever has its folder's place.
+    const named = await exchanged();
+    named.exchangeAfter(looks);
+    expect(await moveDocumentFile(named.files, named.id, { name: "new" }, never)).toBe(true);
+    expect([looks, await named.now()]).toEqual([looks, { ...untouched, own: ["new"], text: null }]);
+    await without();
+
+    // Another folder, though a while passes until the user has chosen one.
+    const moved = await exchanged();
+    await moved.exchange();
+    moved.exchangeAfter(looks);
+    expect(await moveDocumentFile(moved.files, moved.id, { folder: documents }, never)).toBe(true);
+    expect(await readFile(join(documents, "settings"), "utf8")).toBe("mine");
+    expect(await moved.now()).toMatchObject(untouched);
+    await without();
+  }
+});
+
+test("what is removed, copied or thrown away for its id is that file, or nothing", async () => {
+  const thrown = throwsAway();
+  try {
+    for (const how of ["remove", "trash", "copy"]) {
+      const { files, file, id, exchange, now } = await exchanged();
+      await exchange();
+      const gone = await (
+        how === "remove"
+          ? files.remove(file, { id })
+          : how === "trash"
+            ? files.moveToTrash(file, file, { id })
+            : files.copy(file, join(home, "Documents", "copy"), { id })
+      ).then(() => null, codeOf);
+      expect([how, gone]).toEqual([how, "EBUSY"]);
+      expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "mine" });
+      await without();
+    }
+    expect(thrown.all).toEqual([]);
+  } finally {
+    thrown.stop();
+  }
+});
+
+test("only what the user was asked about makes room for a document", async () => {
+  const { files, file } = await exchanged();
+  const letter = join(home, "Documents", "letter");
+  await writeFile(letter, "letter");
+  const id = (await files.stat(letter))?.id ?? "";
+  const thrown = throwsAway();
+  try {
+    const answers = [
+      // While the user reads, another file comes there: that one is asked about too.
+      async () => {
+        await writeFile(`${file}-theirs`, "theirs");
+        await rename(`${file}-theirs`, file);
+        return true;
+      },
+      () => Promise.resolve(false),
+    ];
+    const ask = () => answers.shift()?.() ?? Promise.resolve(false);
+    expect(await moveDocumentFile(files, id, { name: "folder" }, never)).toBe(false);
+    const inFolder = join(dirname(file), "settings");
+    await files.renameById(id, { name: "settings" });
+    expect(await moveDocumentFile(files, id, { folder: dirname(file) }, ask)).toBe(false);
+    expect([answers.length, thrown.all]).toEqual([0, []]);
+    expect(await readFile(inFolder, "utf8")).toBe("theirs");
+    // And when the answer holds, it is what goes.
+    const yes = () => Promise.resolve(true);
+    expect(await moveDocumentFile(files, id, { folder: dirname(file) }, yes)).toBe(true);
+    expect([thrown.all, await readFile(inFolder, "utf8")]).toEqual([["theirs"], "letter"]);
+  } finally {
+    thrown.stop();
+  }
+});
+
+test("what is written a part at a time stays in the file it began", async () => {
+  const { files, file, exchange, now } = await exchanged();
+  const writer = await files.openWrite(file);
+  await writer.write("one, ");
+  await exchange();
+  let failed: unknown = null;
+  await writer.write("two").catch((error: unknown) => {
+    failed = error;
+  });
+  expect(failed).toMatchObject({ code: "EBUSY" });
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "one, " });
+  await exchange();
+  await writer.write("three");
+  await writer.close();
+  expect(await now()).toEqual({ ...untouched, own: ["settings"], text: "one, three" });
+});
+
 test("what does not touch a place in use does not wait for it", async () => {
   const documents = join(home, "Documents");
   await writeFile(join(documents, "long"), "long");
@@ -488,7 +938,7 @@ test("a folder is usable while something is copied into it, and is not taken awa
       async copy(from, to) {
         copying();
         await ended;
-        await real.copy(from, to);
+        return real.copy(from, to);
       },
     },
     appDataRoot: appData,

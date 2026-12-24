@@ -117,7 +117,7 @@ test("Never Allow holds, for one without a name until the user logs out", async 
   await ask(false);
   await ask(false);
   offered.at(-1)?.choose();
-  expect(offered.at(-1)?.note).toContain("Settings");
+  expect(offered.at(-1)?.note).toBe("Spy can’t ask you for anything any more");
   time = 60 * 60_000;
   expect(await ask("yes")).toBeNull();
   // The user changed it in Settings.

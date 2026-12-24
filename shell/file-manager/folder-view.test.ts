@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import * as iconMenu from "./icon-menu.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as apps from "../../sdk/system/apps.ts";
@@ -433,3 +434,48 @@ for (const mode of ["icons", "list", "columns"] as const) {
     }
   });
 }
+
+test("the picker's right-click menus hang on the picker's window", async () => {
+  const picker = new Window({ frame: { name: "picker" } });
+  const parents: unknown[] = [];
+  const opened = [
+    spyOn(iconMenu, "openIconMenu").mockImplementation((_x, _y, _entry, options) => {
+      parents.push(options?.parent);
+      return Promise.resolve();
+    }),
+    spyOn(iconMenu, "openFolderMenu").mockImplementation((_x, _y, _path, options) => {
+      parents.push(options?.parent);
+    }),
+  ];
+  const unbindRuntime = bindAppRuntime({
+    APPS: {},
+    iconForType: () => "px-file",
+  } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
+  const path = "/Home/Test/Tidy.wren";
+  const root = new Box().w(320).h(200);
+  const view = createFolderView({
+    path: "/Home/Test",
+    entries: [{ path, name: "Tidy.wren", type: "wren", size: 10 }],
+    dialogParent: () => picker,
+  });
+  view.mountInto(root);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "picker-menus");
+  try {
+    await Promise.resolve();
+    const grid = requiredFixtureValue(findGrid(root), "grid");
+    renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+    const tile = requiredFixtureValue(grid.visibleTileWidget(path), "tile");
+    const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+    for (const { id } of [tile, grid])
+      renderer.emit({ type: "context-press", id, clientX: 5, clientY: 5, modifiers });
+    expect(parents).toEqual([picker, picker]);
+  } finally {
+    for (const spy of opened) spy.mockRestore();
+    mounted.dispose();
+    view.destroy();
+    unbindRuntime();
+    unbindFiles();
+  }
+});

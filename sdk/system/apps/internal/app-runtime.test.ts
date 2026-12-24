@@ -27,6 +27,7 @@ import {
   launchFailureReported,
   type LaunchFailureNotice,
 } from "./launch-failure.ts";
+import { forgetStart, startFrom, startWindow } from "./start-window.ts";
 import { CancelError } from "../../packages/cancel.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { noteWindowDeparture } from "../../windows/internal/window-departures.ts";
@@ -1270,6 +1271,38 @@ describe("launch transactions", () => {
       await owned.runtime.dispose();
       fixture.environment.dispose();
     }
+  });
+
+  test("an app that quits forgets the window it was started from", async () => {
+    const owned = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
+    });
+    const folder = windowFixture("folder", false);
+    const never = () => new Promise<void>(() => {});
+    const ends: Record<string, () => unknown> = {
+      killApp: () => {
+        owned.runtime.killApp("probe");
+      },
+      maybeQuit: () => {
+        owned.runtime.maybeQuit("probe");
+      },
+      quitApp: () => {
+        void owned.runtime.quitApp("probe").catch(() => {});
+      },
+    };
+    for (const [name, end] of Object.entries(ends)) {
+      await owned.runtime.loadAppModule("probe");
+      void startFrom(folder.semantic, "probe", never);
+      expect([name, startWindow("probe")]).toEqual([name, folder.semantic]);
+      end();
+      expect([name, startWindow("probe")]).toEqual([name, null]);
+    }
+    // A start that waits for that quit is a new one, and keeps its window.
+    void startFrom(folder.semantic, "probe", never);
+    await owned.runtime.dispose();
+    expect(startWindow("probe")).toBe(folder.semantic);
+    forgetStart("probe");
+    folder.environment.dispose();
   });
 
   test("graceful quit owns close notifications, awaits lifecycle and preserves falsey failures", async () => {

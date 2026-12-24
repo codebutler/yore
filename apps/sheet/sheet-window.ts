@@ -419,8 +419,14 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       ownDocumentWork(() =>
         editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
           if (!images || disposed) return;
+          const edited = images.find((image) => image.id === action.imageId);
+          if (!edited) return;
           entry.history?.record("Edit Fancy Text");
-          entry.state.images = images;
+          // The pictures may be others since, and this one may have moved.
+          const { text, styleId } = edited;
+          entry.state.images = entry.state.images.map((image) =>
+            image.id === action.imageId ? { ...image, text, styleId } : image,
+          );
           ownDocumentWork(syncSurface);
           scheduleSave();
         }),

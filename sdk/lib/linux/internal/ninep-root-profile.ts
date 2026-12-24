@@ -127,6 +127,9 @@ async function isThere(look: Promise<unknown>): Promise<boolean> {
 const FIRST_START_PATH = "/.yore-first-start";
 /** The generation a guest links on its first start. */
 const FIRST_LINK = "system-1-link";
+/** A link that a system makes as it starts, and that a login shell follows
+ *  (`NinePRootServerStats.shells`). */
+const SHELL_PROFILE_PATH = "/etc/profile";
 
 /** Whether a root has a system that has come up at least once. One that cannot
  *  be read counts as having one: it is left to its guest. */
@@ -142,13 +145,20 @@ export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
 }
 
 /** Marks a root before its first start, and lets the guest choose the system
- *  anew when an earlier first start linked one. Rejects, with nothing removed,
+ *  anew when an earlier first start linked one. The shell's profile goes too:
+ *  a guest that finds no system looks at it, which is not a system that is up.
+ *  A plain file there is the user's and stays. Rejects, with nothing removed,
  *  when the mark cannot be read. */
 export async function beginFirstStart(root: NinePPortFs): Promise<void> {
   if (await isThere(root.getattr(FIRST_START_PATH))) {
     for (const link of [SYSTEM_LINK_PATH, `${PROFILES_DIR}/${FIRST_LINK}`]) {
       if (await isThere(root.readlink(link))) await root.remove(link, false);
     }
+    const profile = await root.getattr(SHELL_PROFILE_PATH).catch((error: unknown) => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (profile?.type === "symlink") await root.remove(SHELL_PROFILE_PATH, false);
     return;
   }
   await (await root.create(FIRST_START_PATH, 0o644)).close();

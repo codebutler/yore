@@ -864,6 +864,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             backgroundServices: [],
             services: composeDesktopHostServices({ engine: () => null, webContent: () => null }),
             bundledWaps: [],
+            // Every app is a process of its own, which binds its own.
+            bindEngines: () => () => {},
             appProviders: () =>
               registerAppProvider({
                 id: "linux-programs",

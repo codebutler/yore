@@ -5,7 +5,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { connectDBus, sessionBusAddress, socketPath, type DBusConnection } from "./connection.ts";
+import {
+  connectDBus,
+  openBus,
+  sessionBusAddress,
+  socketPath,
+  type DBusConnection,
+} from "./connection.ts";
 import {
   decodeMessage,
   encodeMessage,
@@ -22,6 +28,11 @@ test("the bus's address is read from what the session gives", () => {
   expect(sessionBusAddress({ XDG_RUNTIME_DIR: "/run/user/7" })).toBe("unix:path=/run/user/7/bus");
   expect(() => sessionBusAddress({})).toThrow();
   expect(() => socketPath("tcp:host=x")).toThrow();
+});
+
+test("who opens the session's bus where there is none is told so by the promise", async () => {
+  const opened = openBus(() => sessionBusAddress({}));
+  expect(await opened.catch(String)).toContain("There is no session bus here");
 });
 
 test("what a service says as soon as it is asked is heard", async () => {

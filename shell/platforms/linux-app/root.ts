@@ -9,6 +9,7 @@ import { linuxSocketHost } from "../../../sdk/platform/native/linux/sockets.ts";
 import { openLinuxSound } from "../../../sdk/platform/native/linux/sound.ts";
 import {
   connectDBus,
+  openBus,
   sessionBusAddress,
   systemBusAddress,
   type DBusConnection,
@@ -54,7 +55,6 @@ import { bindPermissionQuestionHost } from "../../../sdk/platform/permission-que
 import { linuxPermissionQuestions } from "./permission-questions.ts";
 import { bindProcessHost } from "../../../sdk/platform/processes.ts";
 import { bindPtyHost } from "../../../sdk/platform/pty.ts";
-import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { propertyAt } from "../../../sdk/std/record.ts";
 import {
   APPS,
@@ -346,8 +346,7 @@ export function bindLinuxAppSeams(options: {
   let peers: typeof RTCPeerConnection | null = null;
   const peerConnection = () => (peers ??= nativePeerConnectionClass(options.rtc));
   let session: Promise<DBusConnection> | null = null;
-  // Outside a session it has no address: that is told to who asks, too.
-  const sessionBus = () => (session ??= promiseFrom(() => connectDBus(sessionBusAddress())));
+  const sessionBus = () => (session ??= openBus());
   const yoreNet = linuxYoreNetService(
     sessionBus,
     yoreNetAway({

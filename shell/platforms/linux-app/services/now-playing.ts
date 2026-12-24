@@ -2,8 +2,7 @@
 // `org.mpris.MediaPlayer2.*`): the desktop's play keys, playerctl, KDE
 // Connect.
 import {
-  connectDBus,
-  sessionBusAddress,
+  openBus,
   type DBusConnection,
   type DBusInterface,
 } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
@@ -213,7 +212,7 @@ const bindNowPlaying: SingleAppBinding = ({ app: { id, manifest } }) =>
         let served: OfferedPlayer | null = null;
         let bus: DBusConnection | null = null;
         let over = false;
-        connectDBus(sessionBusAddress()).then(
+        openBus().then(
           (made) => {
             if (over) {
               made.close();

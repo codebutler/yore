@@ -520,6 +520,7 @@ function followed(mode: "icons" | "list" | "columns") {
     list,
     spyOn(files, "isWritablePath").mockReturnValue(true),
     spyOn(files, "isUserReadOnly").mockReturnValue(false),
+    spyOn(files, "isSharedPath").mockReturnValue(false),
     spyOn(apps, "iconForType").mockReturnValue("px-file"),
   ];
   const win = new Window({ frame: { name: `followed-${mode}` } });
@@ -706,6 +707,125 @@ test("a slow folder that keeps changing is shown as far as it was listed", async
     answers[1]?.(["first.txt", "second.txt"]);
     await folder.settle();
     expect(has("second.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+/** Columns that show Docs with its folders, whose own files come when the test
+ *  says so: `answers` has one for each time they were asked for. */
+async function drilled(...folders: readonly string[]) {
+  const folder = followed("columns");
+  const answers: { path: string; give: (...names: string[]) => Promise<void> }[] = [];
+  const subfolder = (name: string) => ({ ...folder.entry(name), type: "folder" });
+  let docs = folders.map(subfolder);
+  folder.list.mockImplementation((path) => {
+    if (path === "/Home/Docs") return Promise.resolve(docs);
+    const asked = Promise.withResolvers<files.FileEntry[]>();
+    answers.push({
+      path,
+      async give(...names) {
+        asked.resolve(names.map((name) => ({ ...folder.entry(name), path: `${path}/${name}` })));
+        await folder.settle();
+      },
+    });
+    return asked.promise;
+  });
+  const [first] = folders;
+  await folder.settle();
+  folder.view.setSelection([`/Home/Docs/${String(first)}`]);
+  await folder.settle();
+  return {
+    ...folder,
+    answers,
+    has: (path: string) => folder.view.getEntry(`/Home/Docs/${path}`) !== undefined,
+    add(name: string) {
+      docs = [...docs, subfolder(name)];
+      folder.tell();
+      return folder.settle();
+    },
+    click(name: string) {
+      const strip = folder.collection();
+      if (!(strip instanceof ColumnBrowser)) throw new Error("no columns are shown");
+      folder.host.renderer.emit({ type: "resize", id: strip.id, width: 640, height: 200 });
+      const row = requiredFixtureValue(strip.itemWidget(`/Home/Docs/${name}`), `${name}'s row`);
+      folder.host.renderer.emit({
+        type: "press",
+        id: row.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      return folder.settle();
+    },
+  };
+}
+
+test("a slow column shows what was listed although changes go on", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.add("Other");
+    expect(folder.answers.map(({ path }) => path)).toEqual(["/Home/Docs/Slow", "/Home/Docs/Slow"]);
+    await folder.answers[0]?.give("first.txt");
+    expect(folder.has("Slow/first.txt")).toBe(true);
+    expect(folder.has("Other")).toBe(true);
+    await folder.answers[1]?.give("first.txt", "second.txt");
+    expect(folder.has("Slow/second.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+test("what a column was before does not come after what it is", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.add("Other");
+    await folder.answers[1]?.give("new.txt");
+    await folder.answers[0]?.give("old.txt");
+    expect(folder.has("Slow/new.txt")).toBe(true);
+    expect(folder.has("Slow/old.txt")).toBe(false);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a column that takes its time to be listed again stays as it is meanwhile", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.answers[0]?.give("first.txt");
+    await folder.add("Other");
+    await folder.settle(1200);
+    expect(folder.has("Other")).toBe(true);
+    expect(folder.has("Slow/first.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a click while the columns are listed again shows its column, and the change", async () => {
+  const folder = await drilled("Slow", "Quick");
+  try {
+    await folder.answers[0]?.give("first.txt");
+    // Listed again, which waits for Slow.
+    await folder.add("Added");
+    expect(folder.answers).toHaveLength(2);
+    await folder.click("Quick");
+    expect(folder.answers[2]?.path).toBe("/Home/Docs/Quick");
+    await folder.answers[2]?.give("quick.txt");
+    expect(folder.has("Quick/quick.txt")).toBe(true);
+    // The listing the click overtook shows nothing: Slow is no column any more.
+    await folder.answers[1]?.give("first.txt", "late.txt");
+    expect(folder.has("Slow/first.txt")).toBe(false);
+    // So all is listed once more.
+    await folder.settle(700);
+    expect(folder.answers[3]?.path).toBe("/Home/Docs/Quick");
+    await folder.answers[3]?.give("quick.txt", "more.txt");
+    expect(folder.has("Quick/more.txt")).toBe(true);
+    expect(folder.has("Added")).toBe(true);
+    expect(folder.watched()).toEqual(["/Home/Docs", "/Home/Docs/Quick"]);
   } finally {
     folder.close();
   }

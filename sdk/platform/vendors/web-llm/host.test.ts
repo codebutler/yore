@@ -37,7 +37,7 @@ test("a Qwen 3 is told not to think, and what it thought anyway is no answer", a
   expect(requests[0]).toMatchObject({ extra_body: { enable_thinking: false } });
 });
 
-test("a stopped answer interrupts the engine, and is none", async () => {
+test("a stopped answer interrupts the engine, and is none", () => {
   const { made, interrupted } = engine("half an ans");
   const stop = new AbortController();
   const answer = askWebLlm(made, "any", { messages }, stop.signal);

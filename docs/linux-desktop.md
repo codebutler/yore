@@ -807,7 +807,10 @@ for its icon: its owner's computer makes the picture, which `yore-netd` asks for
 as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
-when one is prepared.
+when one is prepared. One that comes over a window is asked for its files at
+once (`client-drag.cc`), and a drop waits up to 10 seconds for them without
+holding the app: SDL would give up after 14 ms, and never hears a drag from
+another window of the same app.
 
 **Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
 the app's own window. `libyore-web.so` (`webkit/web.c` in

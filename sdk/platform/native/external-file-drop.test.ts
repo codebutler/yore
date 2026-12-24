@@ -318,6 +318,29 @@ test("a drop no target takes hands its paths to the host, unread", () => {
   return drop.dispose();
 });
 
+test("a drop whose files never came is said, and takes nothing", () => {
+  const said: string[] = [];
+  let left = 0;
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => true,
+    accept() {
+      throw new Error("nothing to accept");
+    },
+    cancel: () => void left++,
+    paths() {
+      throw new Error("no paths to offer");
+    },
+    onError: (error) => said.push((error as Error).message),
+  });
+  drop.event(13, 0, 0, "");
+  drop.event(14, 1, 2, "");
+  drop.event(16, 1, 2, "late");
+  expect(said).toEqual(["The other program did not answer. Try again."]);
+  expect(left).toBe(2);
+  return drop.dispose();
+});
+
 test("where files are the machine's own, a drop is offered by path before anything is read", async () => {
   const offered: string[] = [];
   const read: string[] = [];

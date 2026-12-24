@@ -57,7 +57,8 @@ interface PromisedFiles {
  * retirement invalidates that exact receipt.
  *
  * Kinds: 13 begin, 14 over, 15 a dropped path, 16 dropped (or left) at x,y —
- * SDL's, 16 with a `token` when the files come from Yore. 26 a promise drop accepted at x,y as `token`, its target captured
+ * SDL's, 16 with a `token` when the files come from Yore, and with "late" as
+ * its text when the other program never said which files they are. 26 a promise drop accepted at x,y as `token`, its target captured
  * now; 27 that drop's files, materialized by the host into a temporary
  * directory this side removes once they are read. */
 export function createExternalFileDrop(options: {
@@ -184,7 +185,10 @@ export function createExternalFileDrop(options: {
         if (!receipt) cancel();
         promised.set(token, { receipt, acquired: generation });
       } else if (kind === 27) promisedFiles(token, text);
-      else if (kind === 16) {
+      else if (kind === 16 && text === "late") {
+        cancel();
+        report(new Error("The other program did not answer. Try again."));
+      } else if (kind === 16) {
         const batch = paths;
         paths = [];
         if (options.paths?.(batch, x, y, token !== 0)) return;

@@ -31,6 +31,7 @@ use crate::skia::sdl::*;
 
 use super::accessibility::{Reader, Signal};
 use super::display;
+use super::dropped::{Answer, Dropped};
 use super::gl::{self, Output};
 use super::wake::{FdWake, Wake};
 
@@ -84,6 +85,16 @@ impl Event {
             values: [0.0; 16],
             text: Vec::new(),
         }
+    }
+
+    /// One file of the drop that this ends.
+    fn file(&self, path: Vec<u8>) -> Self {
+        let mut file = Self::new();
+        file.values = self.values;
+        file.values[0] = 15.0;
+        file.values[4] = 0.0;
+        file.text = path;
+        file
     }
 
     /// Whether a full queue may do without it: it only begins something, or
@@ -141,6 +152,14 @@ fn live_app() -> Result<Rc<LinuxApp>, String> {
         .ok_or_else(|| "no native app is running".to_string())
 }
 
+/// A drag over a window is over.
+struct PendingDrop {
+    dropped: Dropped,
+    named: Vec<Event>,
+    /// What says so.
+    end: Event,
+}
+
 struct LinuxApp {
     /// A many-window app: it hears files and URLs dropped on no window.
     system_requests: bool,
@@ -161,6 +180,10 @@ struct LinuxApp {
     events: RefCell<VecDeque<Event>>,
     /// That events were dropped has been said.
     overflowed: Cell<bool>,
+    /// The files SDL names of the drop it is telling of.
+    named: RefCell<Vec<Event>>,
+    /// Drops whose files are not known yet, in the order they were made.
+    drops: RefCell<VecDeque<PendingDrop>>,
     windows: RefCell<HashMap<SDL_WindowID, Weak<LinuxHost>>>,
     cursors: RefCell<CursorState>,
     gamepads: RefCell<HashMap<SDL_JoystickID, *mut SDL_Gamepad>>,
@@ -323,11 +346,17 @@ impl LinuxApp {
     fn pump(&self) -> Result<(), String> {
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
         while unsafe { SDL_PollEvent(&mut e) } {
-            if let Some(event) = self.translate(&e)? {
-                self.push_event(event);
+            let Some(event) = self.translate(&e)? else {
+                continue;
+            };
+            match event.values[0] as u32 {
+                15 if self.wayland => self.named.borrow_mut().push(event),
+                16 if self.wayland => self.let_go(event),
+                _ => self.push_event(event),
             }
         }
         unsafe { yore_wayland_drags_pump() };
+        self.hear_drops();
         let windows: Vec<_> = self.windows.borrow().values().cloned().collect();
         for host in windows.iter().filter_map(Weak::upgrade) {
             if host.take_seen() {
@@ -359,6 +388,51 @@ impl LinuxApp {
             wake.arm();
         }
         Ok(())
+    }
+
+    /// A drag was let go on a window, or left it (`end`).
+    fn let_go(&self, end: Event) {
+        let surface = get_host(end.values[15] as u32)
+            .map_or(ptr::null_mut(), |host| wayland_surface(host.window.get()));
+        self.drops.borrow_mut().push_back(PendingDrop {
+            dropped: Dropped::on(surface),
+            named: self.named.take(),
+            end,
+        });
+        unsafe { yore_wayland_drags_pump() };
+        self.hear_drops();
+    }
+
+    /// Hands on the drops whose files are known by now.
+    fn hear_drops(&self) {
+        loop {
+            let next = self.drops.borrow_mut().pop_front();
+            let Some(mut next) = next else {
+                return;
+            };
+            let answer = next.dropped.answer();
+            if matches!(answer, Answer::Waiting) {
+                self.drops.borrow_mut().push_front(next);
+                return;
+            }
+            let PendingDrop { named, mut end, .. } = next;
+            let mut files = named;
+            match answer {
+                Answer::Never if files.is_empty() => end.text = b"late".to_vec(),
+                Answer::Files { paths, own, portal } => {
+                    end.values[4] = f64::from(u8::from(own));
+                    // The names the portal gives them are the better ones.
+                    if !portal || files.is_empty() {
+                        files = paths.into_iter().map(|path| end.file(path)).collect();
+                    }
+                }
+                _ => {}
+            }
+            for mut event in files.into_iter().chain([end]) {
+                event.values[12] = event.text.len() as f64;
+                self.push_event(event);
+            }
+        }
     }
 
     /// Tells the screen reader what the windows published, and takes what it
@@ -487,6 +561,7 @@ impl LinuxApp {
             "nothing to wait on: not a Wayland session",
         )?;
         fds.push(self.reader.descriptor());
+        fds.push(unsafe { yore_wayland_drags_descriptor() });
         Ok((fds, display))
     }
 
@@ -669,9 +744,6 @@ impl LinuxApp {
                     };
                     out.values[2] = f64::from(d.x);
                     out.values[3] = f64::from(d.y);
-                    if kind == SDL_EVENT_DROP_COMPLETE {
-                        out.values[4] = f64::from(unsafe { yore_wayland_drags_own() });
-                    }
                 }
                 out.text = text;
             }
@@ -866,13 +938,7 @@ impl LinuxHost {
 
     /// Asks to be told when the frame about to be swapped is shown.
     fn ask_seen(&self, revision: u32) {
-        let surface = unsafe {
-            SDL_GetPointerProperty(
-                SDL_GetWindowProperties(self.window.get()),
-                c"SDL.window.wayland.surface".as_ptr(),
-                ptr::null_mut(),
-            )
-        };
+        let surface = wayland_surface(self.window.get());
         let unseen = (self.app.wayland && !surface.is_null()).then(|| Unseen {
             answer: unsafe { yore_wayland_frame_ask(surface) },
             revision,
@@ -1018,6 +1084,17 @@ fn get_host(h: u32) -> Result<Rc<LinuxHost>, String> {
     unsafe { retained(yore_skia_host_get(h)) }
 }
 
+/// A window's `wl_surface`; null outside a Wayland session.
+fn wayland_surface(window: *mut SDL_Window) -> *mut c_void {
+    unsafe {
+        SDL_GetPointerProperty(
+            SDL_GetWindowProperties(window),
+            c"SDL.window.wayland.surface".as_ptr(),
+            ptr::null_mut(),
+        )
+    }
+}
+
 /// Whether a keycode is a character a key types, not a key's own number.
 fn is_character(key: SDL_Keycode) -> bool {
     key > 0x20 && key != 0x7f && key <= 0x10_ffff
@@ -1082,6 +1159,8 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         event_clock_offset: now_ms() - unsafe { SDL_GetTicksNS() } as f64 / 1e6,
         events: RefCell::new(VecDeque::new()),
         overflowed: Cell::new(false),
+        named: RefCell::default(),
+        drops: RefCell::default(),
         windows: RefCell::new(HashMap::new()),
         cursors: RefCell::new(CursorState::default()),
         gamepads: RefCell::new(HashMap::new()),
@@ -2397,13 +2476,7 @@ pub unsafe extern "C" fn ys_host_files_drag(h: u32, list: *const u8, bytes: usiz
     main_boundary(-1, || {
         let host = get_host(h)?;
         require(!list.is_null() && bytes > 0, "nothing to drag")?;
-        let surface = unsafe {
-            SDL_GetPointerProperty(
-                SDL_GetWindowProperties(host.window.get()),
-                c"SDL.window.wayland.surface".as_ptr(),
-                ptr::null_mut(),
-            )
-        };
+        let surface = wayland_surface(host.window.get());
         if surface.is_null() {
             return Ok(0);
         }
@@ -2590,7 +2663,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn yore_wayland_drags_start(display: *mut c_void);
     fn yore_wayland_drags_pump();
-    fn yore_wayland_drags_own() -> c_int;
+    fn yore_wayland_drags_descriptor() -> c_int;
     fn yore_wayland_drags_begin(surface: *mut c_void, list: *const u8, bytes: usize) -> c_int;
 }
 

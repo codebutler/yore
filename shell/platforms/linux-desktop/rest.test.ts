@@ -149,6 +149,50 @@ test("screens that light up by themselves do not stop the lock", () => {
   expect(done).toEqual(["off", "lock"]);
 });
 
+test("a question lights the screens, and the lock comes all the same", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  rest.light();
+  pass(60);
+  expect(done).toEqual(["off"]);
+  pass(10);
+  rest.light();
+  expect(rest.isDark()).toBe(false);
+  pass(49);
+  // Another does not put it off.
+  rest.light();
+  expect(done).toEqual(["off", "on"]);
+  pass(1);
+  expect(done).toEqual(["off", "on", "lock"]);
+});
+
+test("a question nobody answers lets the screens go off again", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(65);
+  rest.light();
+  // They take a moment, and that is no other session's doing.
+  dark = true;
+  pass(3);
+  dark = false;
+  pass(56);
+  expect(rest.isDark()).toBe(false);
+  pass(1);
+  expect(rest.isDark()).toBe(true);
+  // What lights them now is spent on that, as ever.
+  expect(rest.touched()).toBe(true);
+});
+
+test("whoever is there to answer is not locked out", () => {
+  setPowerSettings({ screenOffSec: 60 });
+  pass(70);
+  rest.light();
+  pass(5);
+  expect(rest.touched()).toBe(false);
+  pass(59);
+  expect(done).toEqual(["off", "on"]);
+  pass(1);
+  expect(done).toEqual(["off", "on", "off"]);
+});
+
 test("never is never", () => {
   setPowerSettings({ screenOffSec: null });
   battery = true;

@@ -92,6 +92,9 @@ export interface Screen extends DesktopScreen, StayAwake {
   lockChanged(locked: boolean): void;
   /** Somebody is there, though the window heard no key or press of theirs. */
   here(): void;
+  /** Lights the screens for a question to whoever is here, which is no sign
+   *  that somebody is. */
+  light(): void;
   /** Whether the desktop has the screens off, for want of a user. */
   isDark(): boolean;
   /** The computer is about to sleep. */
@@ -335,6 +338,10 @@ export function createScreen(options: ScreenOptions): Screen {
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     here,
+    light() {
+      rest?.light();
+      heedDark();
+    },
     sleeping() {
       // Whoever says "awake" may be gone by then, and the key with it.
       wokenUntil = now() + FALLING_ASLEEP_MS;

@@ -1177,6 +1177,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               remote: visitor,
               pixels,
               tray: trayInSight,
+              light: () => {
+                watched.light();
+              },
               ask: askAboutVisit,
               clipboard,
               notify(text) {

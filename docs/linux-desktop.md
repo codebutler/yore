@@ -418,7 +418,11 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. The login screen turns the
+a dark screen. What lights the screen does nothing else. A question from a visitor
+(`visitors.ts`) lights it too, for a minute: nobody has been at the computer for
+that, so a lock that is due comes, and takes the question with it. Before there is
+light, the picture is hidden from everyone who looks from another computer, and
+stays so until somebody here has answered. The login screen turns the
 screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 

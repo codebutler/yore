@@ -117,7 +117,8 @@ export function endReason(code: number | null, signal: string | null, said: stri
   if (signal === "SIGKILL" || code === 137) return "the computer ran out of memory for the model";
   const words = said
     .split("\n")
-    .findLast((line) => /error|failed|unable|yore-keep:/i.test(line))
+    .filter((line) => /error|failed|unable|yore-keep:/i.test(line))
+    .at(-1)
     ?.replace(/^[\d.]+ [IWED] /, "")
     .trim();
   return words || `the program that runs the model ended (${String(code ?? signal)})`;

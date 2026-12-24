@@ -275,7 +275,13 @@ export async function runUpdatesDaemon(options: {
     said += made.text();
     // The next one begins with those from the start.
     for (const name of cannotResume(made.text()))
-      for (const cache of caches) rmSync(join(cache, `${name}.part`), { force: true });
+      for (const cache of caches)
+        try {
+          rmSync(join(cache, `${name}.part`), { force: true });
+        } catch (error) {
+          // A cache that is only read. How pacman ended still counts.
+          console.warn("[yore-updates] a broken download stays:", String(error));
+        }
     transaction = null;
     return { ...made.read(), status };
   };

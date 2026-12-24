@@ -191,7 +191,7 @@ export async function moveShare(shareId: string, localRoot: string): Promise<voi
     if (!all.some((share) => share.id === shareId)) return;
     requireOwnRoot(
       localRoot,
-      all.flatMap((share) => (share.id === shareId ? [] : [share.localRoot])),
+      all.filter((share) => share.id !== shareId),
     );
     if (!folderPolicyForPath(localRoot).sync)
       throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");

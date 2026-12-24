@@ -362,6 +362,19 @@ test("one that lies right in a neighbor's share gets nothing else of the share",
   }
 });
 
+test("the same program by two long names has two copies, and what one saved stays", async () => {
+  answer = "files";
+  put("/Neighbors/ann/Shared/A Very Long Name One", "game");
+  put("/Neighbors/ann/Shared/Two/A Very Long Name Two", "game");
+  const one = await start("/Neighbors/ann/Shared/A Very Long Name One");
+  put(`${parent(required(one.path))}/Saved`, "mine");
+  const two = await start("/Neighbors/ann/Shared/Two/A Very Long Name Two");
+  expect(parent(required(two.path))).not.toBe(parent(required(one.path)));
+  expect(await files.stat(required(one.path))).not.toBeNull();
+  expect(await files.stat(`${parent(required(one.path))}/Saved`)).not.toBeNull();
+  expect((await start("/Neighbors/ann/Shared/A Very Long Name One")).path).toBe(one.path);
+});
+
 test("less access never shares a System Folder with more", async () => {
   put("/Home/Game/Game", "game");
   answer = "own";

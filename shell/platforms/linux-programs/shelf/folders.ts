@@ -5,10 +5,21 @@ import { basename, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { errorText } from "../../../../sdk/std/errors.ts";
 
+/** Whether `name` is one of something right in a folder. */
+export const isName = (name: string) => !/^\.{0,2}$|\//.test(name);
+
+/** A name for a folder of ours, of one that somebody else chose: it leads
+ *  nowhere, and nothing is hidden by it. */
+export const folderName = (name: string, otherwise = "Game"): string =>
+  name
+    .replaceAll("/", "-")
+    .replace(/^[.\s]+/, "")
+    .trim() || otherwise;
+
 /** A folder for `name` in `parent` that is not there yet, made. */
 export async function freshFolder(parent: string, name: string): Promise<string> {
   await mkdir(parent, { recursive: true });
-  const base = name.replaceAll("/", "-").replace(/^\.+/, "").trim() || "Game";
+  const base = folderName(name);
   for (let n = 1; ; n++) {
     const path = join(parent, n === 1 ? base : `${base} ${String(n)}`);
     try {
@@ -20,14 +31,20 @@ export async function freshFolder(parent: string, name: string): Promise<string>
   }
 }
 
-/** Copies what is in the folder `from` into `to`, which is there. Links stay
- *  out, also one that somebody puts there meanwhile: what they lead to is not in
- *  the folder. */
-export async function copyInto(from: string, to: string): Promise<void> {
-  await cp(from, to, {
-    recursive: true,
-    filter: async (path) => !(await lstat(path)).isSymbolicLink(),
-  });
+/** Copies what is in the folder `from`, or only the files `names` of it, into the
+ *  new folder `to`. Links stay out, also one that somebody puts there meanwhile:
+ *  what they lead to is not in the folder. */
+export async function copyInto(from: string, to: string, names?: readonly string[]): Promise<void> {
+  if (names) {
+    for (const name of names) {
+      if (!isName(name)) throw new Error(`${name} is not the name of a file.`);
+      await cp(join(from, name), join(to, name));
+    }
+  } else
+    await cp(from, to, {
+      recursive: true,
+      filter: async (path) => !(await lstat(path)).isSymbolicLink(),
+    });
   await onlyFiles(to);
 }
 

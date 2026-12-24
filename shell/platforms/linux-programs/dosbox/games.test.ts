@@ -64,7 +64,11 @@ test("a program among documents gets a folder of its own, whatever links lead th
       return Promise.resolve(true);
     };
     const own = await diskOf(join(disk, "Papers/GAME.EXE"), join(home, "games"), agrees);
-    expect(own).toEqual({ folder: join(disk, "Play/GAME"), program: "GAME.EXE" });
+    expect(own).toEqual({
+      folder: join(disk, "Play/GAME"),
+      program: "GAME.EXE",
+      from: join(disk, "Papers/GAME.EXE"),
+    });
     expect(readdirSync(join(disk, "Play/GAME"))).toEqual(["GAME.EXE"]);
     expect(asked).toEqual([]);
 
@@ -76,7 +80,11 @@ test("a program among documents gets a folder of its own, whatever links lead th
     expect(asked).toEqual([keen]);
 
     const duke = await diskOf(join(nas, "Duke/DUKE.EXE"), join(home, "games"), agrees);
-    expect(duke).toEqual({ folder: join(disk, "Play/Duke"), program: "DUKE.EXE" });
+    expect(duke).toEqual({
+      folder: join(disk, "Play/Duke"),
+      program: "DUKE.EXE",
+      from: join(nas, "Duke/DUKE.EXE"),
+    });
     expect(readdirSync(join(disk, "Play/Duke")).sort()).toEqual(["DATA", "DUKE.EXE"]);
     expect(readdirSync(join(disk, "Play/Duke/DATA"))).toEqual(["ONE.MAP"]);
     expect(asked).toEqual([keen]);

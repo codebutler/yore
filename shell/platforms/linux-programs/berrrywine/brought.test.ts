@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { bring } from "./brought.ts";
 
 const at = mkdtempSync(join(tmpdir(), "yore-brought-"));
@@ -50,4 +50,54 @@ test("one among other files comes with the libraries beside it", async () => {
   expect(path).toEndWith("/tool/tool.exe");
   expect(readdirSync(dirname(path)).sort()).toEqual(["lib.dll", "tool.exe"]);
   expect(await bring(join(share, "tool.exe"), { folder: null }, top)).toBe(path);
+});
+
+test("the same program from folders of other names is copied for each, and what one saved stays", async () => {
+  for (const at of ["Ann/Quake", "Bob/Quake 2"]) put(`${at}/q.exe`, "MZ quake");
+  const from = (at: string) => bring(join(share, at, "q.exe"), { folder: join(share, at) }, top);
+  const first = await from("Ann/Quake");
+  writeFileSync(join(dirname(first), "saved.dat"), "level 7");
+  const second = await from("Bob/Quake 2");
+  expect(second).toEndWith("/Quake 2/q.exe");
+  expect(second).not.toBe(first);
+  expect(readFileSync(join(dirname(first), "saved.dat"), "utf8")).toBe("level 7");
+  expect(await from("Ann/Quake")).toBe(first);
+  // The same by another name.
+  put("Ann/Quake/r.exe", "MZ quake");
+  rmSync(join(share, "Ann/Quake/q.exe"));
+  const renamed = await bring(
+    join(share, "Ann/Quake/r.exe"),
+    { folder: join(share, "Ann/Quake") },
+    top,
+  );
+  expect(renamed).toEndWith("/Quake/r.exe");
+  expect(readFileSync(join(dirname(first), "saved.dat"), "utf8")).toBe("level 7");
+});
+
+test("a copy the program is gone from is left alone", async () => {
+  put("Gone/g.exe", "MZ gone");
+  const from = () => bring(join(share, "Gone/g.exe"), { folder: join(share, "Gone") }, top);
+  const first = await from();
+  writeFileSync(join(dirname(first), "saved.dat"), "mine");
+  rmSync(first);
+  const second = await from();
+  expect(second).not.toBe(first);
+  expect(readFileSync(join(dirname(first), "saved.dat"), "utf8")).toBe("mine");
+  expect(await from()).toBe(second);
+});
+
+test("no name leads out of the copies", async () => {
+  const before = readdirSync(top);
+  for (const name of ["...exe", "..exe", ".exe", " ...exe"]) {
+    put(name, `MZ ${name}`);
+    const path = await bring(join(share, name), { folder: null }, top);
+    expect(basename(path)).toBe(name);
+    expect(dirname(dirname(dirname(path)))).toBe(top);
+    expect(basename(dirname(path))).not.toStartWith(".");
+  }
+  put("game.exe", "MZ three");
+  const odd = await bring(join(share, "game.exe"), { folder: `${share}/Game/..` }, top);
+  expect(dirname(dirname(dirname(odd)))).toBe(top);
+  expect(readdirSync(top)).toEqual(expect.arrayContaining(before));
+  expect(readdirSync(top).filter((name) => name.startsWith("new-"))).toEqual([]);
 });

@@ -424,7 +424,9 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   };
 }
 
-/** Makes the folder the app keeps for a program that has none of its own. */
+/** Makes the folder the app keeps for a program that has none of its own. One
+ *  that is another program where it came from now gets another folder: what the
+ *  earlier one saved stays in that one's. */
 export async function keptFolder(
   files: Pick<DriveFiles, "mkdir">,
   app: string,

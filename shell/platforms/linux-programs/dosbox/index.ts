@@ -45,7 +45,7 @@ export function create(context: AppFactoryContext) {
     async start(item, names) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
       else if (!(await isFolder(item.place)))
-        throw new Error(`Its folder ${item.place} is not there any more.`);
+        throw new Error(`Couldn’t find ${item.place}. Was it moved or deleted?`);
       const program = item.values[PROGRAM];
       const settings = "/run/user/yore/dosbox.conf";
       const text = configuration({
@@ -93,7 +93,7 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string): Promise<string> => {
     // A game writes to its disk, and new games are unpacked in there.
     if (isIn(await realpath(folder), await realpath(games()).catch(games)))
-      throw new Error("That folder holds all your games. Choose one game’s folder.");
+      throw new Error("Choose the folder of one game.");
     const [program] = await programsIn(folder);
     if (!program) throw new Error(`No DOS program found in ${folder}.`);
     return add(basename(folder), { folder, program });
@@ -181,8 +181,6 @@ export function create(context: AppFactoryContext) {
                   label: "Start",
                   kind: "enum",
                   options: options.map((value) => ({ value, label: value })),
-                  description:
-                    "The program of the game’s that is started. One of them often sets up its sound.",
                 },
                 ...(PROGRAM_SETTINGS.specs ?? []),
               ],

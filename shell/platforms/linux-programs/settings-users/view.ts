@@ -142,7 +142,7 @@ async function add(on: On, host: ComputerUsersHost, all: readonly ComputerUser[]
         { label: "Password", secret: true },
         { label: "Confirm password", secret: true },
       ],
-      tick: "Administrator: can change this computer for everyone",
+      tick: "Administrator",
     },
     ({ values: [label = "", name = "", password, again], ticked }) => {
       if (!isLoginName(name)) return "Use small letters, digits, - and _. Start with a letter.";
@@ -313,7 +313,7 @@ function usersView(cx: ViewCx): { root: Window } {
     const about = user.get();
     return about ? whyNotDemoted(about, all.get()) : null;
   });
-  const administrator = new Checkbox("Administrator: can change this computer for everyone")
+  const administrator = new Checkbox("Administrator")
     .bindChecked(computed(() => user.get()?.isAdministrator ?? false))
     .bindEnabled(computed(() => idle.get() && stays.get() === null))
     .onChange((checked) => {
@@ -331,7 +331,7 @@ function usersView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
-      .child(note("The users of this computer cannot be read from here.").bindHidden(has))
+      .child(note("Couldn’t read the users of this computer.").bindHidden(has))
       .child(
         new Frame()
           .section("users", "Users")

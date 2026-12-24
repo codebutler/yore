@@ -79,7 +79,7 @@ export interface ExecutorHubOpts {
    *  or the previous mode if the user cancels a restart confirm. */
   onSwitchMode: (mode: ExecutorDecorations) => Promise<ExecutorDecorations>;
   /** Said under the window mode. */
-  modeNote?: string;
+  modeNote?: string | null;
   /** The keys of those that run now, where that is known. */
   running?: ReadSignal<ReadonlySet<string>>;
   /** More that can be done here, or with the application that is picked. */
@@ -181,11 +181,15 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padX(10)
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
-    .child(
-      new Text(opts.modeNote ?? "Switching window mode restarts any running Mac.")
-        .m(0)
-        .size(12)
-        .foreground(fg(0.55)),
+    .children(
+      opts.modeNote === null
+        ? []
+        : [
+            new Text(opts.modeNote ?? "Changing this restarts the Mac.")
+              .m(0)
+              .size(12)
+              .foreground(fg(0.55)),
+          ],
     );
 
   const engineBody = new Box()

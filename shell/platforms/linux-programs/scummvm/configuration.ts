@@ -113,7 +113,6 @@ export const SETTINGS: readonly PropertySection[] = [
         key: "fullscreen",
         label: "Full screen",
         kind: "boolean",
-        description: "Alt+Enter changes it while the game runs.",
       },
       {
         key: "scale-factor",
@@ -125,7 +124,6 @@ export const SETTINGS: readonly PropertySection[] = [
         key: "aspect-ratio",
         label: "Old proportions",
         kind: "boolean",
-        description: "320×200 filled a 4:3 screen: pictures were taller than they are drawn.",
       },
       { key: "filtering", label: "Smooth edges", kind: "boolean" },
     ],
@@ -146,7 +144,6 @@ export const SETTINGS: readonly PropertySection[] = [
           pcspk: "PC speaker",
           null: "None",
         }),
-        description: "MT-32 needs the ROM files of one, in the game’s folder.",
       },
       volume("music-volume", "Music volume"),
       volume("sfx-volume", "Effects volume"),

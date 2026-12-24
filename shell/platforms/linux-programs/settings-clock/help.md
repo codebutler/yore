@@ -16,7 +16,8 @@ Both are the whole computer's, so an administrator's password may be needed.
 
 **Choose…** lists the world's zones by their cities. Pick one near you with the
 same time. Summer time comes and goes by itself. Programs that are open now go
-on in the new zone; one of another make may need to be started again.
+on in the new zone; one of another make may need to be started again. The zone is
+the same for everybody on this computer.
 
 ## Hours
 

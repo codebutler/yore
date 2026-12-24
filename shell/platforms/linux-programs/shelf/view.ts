@@ -221,7 +221,6 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
               key: MENU,
               label: "In Start menu",
               kind: "boolean",
-              description: "Starts it from the Start menu, without this window.",
             },
           ],
         },

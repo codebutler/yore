@@ -302,7 +302,7 @@ test("another printer of the same name is not printed on", async () => {
   hears("ItemNew");
   const state = await until((now) => now?.found.length === 1);
   expect(state?.printers[0]).toMatchObject({ state: "away", isDefault: true });
-  expect(state?.printers[0]?.trouble).toContain("Another printer with its name");
+  expect(state?.printers[0]?.trouble).toContain("another printer with the same name");
   expect(await host.print(bytes("x"), "x", CHOICE).catch(String)).toContain("does not answer");
   expect(asked.some(({ status }) => status === OPERATION.printJob)).toBeFalse();
   // It can be added next to the first.
@@ -488,7 +488,7 @@ test("where CUPS does not run printing can be switched on, and a PDF saved", asy
   ]);
   expect(looks).toBeGreaterThan(2);
   refusal = "org.freedesktop.DBus.Error.AccessDenied";
-  expect(await host.switchOn().catch(String)).toContain("It stays off");
+  expect(await host.switchOn().catch(String)).toContain("An administrator has to allow this");
 });
 
 test("whether CUPS runs is systemd's to say", async () => {

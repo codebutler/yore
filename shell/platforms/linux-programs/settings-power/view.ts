@@ -3,7 +3,6 @@
 import {
   Box,
   computed,
-  foregroundColor as fg,
   FormRow,
   Frame,
   Icon,
@@ -105,8 +104,6 @@ function powerView(cx: ViewCx): { root: Window } {
       { labelWidth: 170, gap: 8, labelAlign: "left" },
     );
   };
-  const note = (text: string) =>
-    new Text(text).size(14).foreground(fg(0.65)).lineHeight(1.3).w(330);
   return {
     root: cx.window
       .title("Power")
@@ -116,12 +113,7 @@ function powerView(cx: ViewCx): { root: Window } {
       .child(
         new Frame()
           .section("monitor", "Screen")
-          .child(choice("Turn the screen off after", "screenOffSec").p(8).padB(0))
-          .child(
-            note(
-              "Not while a movie plays. A minute later it locks, if Screen Saver asks for the password.",
-            ).p(8),
-          )
+          .child(choice("Turn the screen off after", "screenOffSec").p(8))
           .child(
             new Text()
               .size(14)
@@ -152,8 +144,7 @@ function powerView(cx: ViewCx): { root: Window } {
               )
               .child(new Text().size(16).bindText(computed(() => look.get()?.label ?? ""))),
           )
-          .child(choice("Go to sleep after", "batterySleepSec").p(8).padB(0))
-          .child(note("Programs stay open while the computer sleeps.").p(8)),
+          .child(choice("Go to sleep after", "batterySleepSec").p(8)),
       ),
   };
 }

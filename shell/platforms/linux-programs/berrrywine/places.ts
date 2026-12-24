@@ -374,7 +374,7 @@ export async function openPlaces(options: PlacesOptions) {
       ),
       inside(place, "log"),
     );
-    if (code !== 0) throw new Error(`It could not be brought up to date with Wine. ${said}`);
+    if (code !== 0) throw new Error(`Couldn’t update it for the new Wine. ${said}`);
     await dropCopies(changes, now);
     const done = await save({ ...place, base: key });
     await base.dropOthers(new Set([key, ...places.get().map((each) => each.base)]));
@@ -612,7 +612,7 @@ export async function openPlaces(options: PlacesOptions) {
       if ("wine" in what) words = [what.wine];
       else {
         const program = known.programs.find((it) => it.id === what.program);
-        if (!program) throw new Error("It is not installed there any more.");
+        if (!program) throw new Error("It is not installed any more.");
         words = ["start", "/wait", program.shortcut];
         as = { name: program.name, entry: programEntry(id, program.id) };
       }

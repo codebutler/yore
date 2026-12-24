@@ -31,14 +31,12 @@ export const SETTINGS: readonly PropertySection[] = [
         key: "fullscreen",
         label: "Full screen",
         kind: "boolean",
-        description: "Alt+Enter changes it while the game runs.",
       },
       {
         key: "size",
         label: "Size",
         kind: "enum",
         options: enumerated({ "1": "As drawn", "2": "Double", "3": "Triple" }),
-        description: "How large the window is beside what the game draws.",
       },
       {
         key: "scaler",
@@ -58,7 +56,6 @@ export const SETTINGS: readonly PropertySection[] = [
         key: "aspect",
         label: "Old proportions",
         kind: "boolean",
-        description: "320×200 filled a 4:3 screen: pictures were taller than they are drawn.",
       },
     ],
   },
@@ -79,7 +76,6 @@ export const SETTINGS: readonly PropertySection[] = [
           "fixed 77000": "Pentium, 100 MHz",
           max: "As fast as it can",
         }),
-        description: "A game that runs too fast wants an older computer.",
       },
       {
         key: "machine",
@@ -117,7 +113,6 @@ export const SETTINGS: readonly PropertySection[] = [
           sb1: "Sound Blaster",
           none: "None",
         }),
-        description: "Address 220, interrupt 7, DMA 1 and 5, as a game's setup asks.",
       },
       {
         key: "joystick",
@@ -143,7 +138,6 @@ export const PROGRAM_SETTINGS: PropertySection = {
       key: "arguments",
       label: "Arguments",
       kind: "text",
-      description: "What would be typed after its name.",
     },
   ],
 };

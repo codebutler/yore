@@ -26,6 +26,10 @@ ScummVM. A game on a disk you put in is started from there.
 Pick a game to change its picture and its sound. What you do not change here
 is as ScummVM has it: **ScummVM’s Own Window** has all of its settings.
 
+**Old proportions** makes the picture as tall as it was on the 4:3 screens of
+the time. **Roland MT-32** music needs the ROM files of an MT-32 in the game's
+folder.
+
 ## Keys while a game runs
 
 | Keys | What they do |

@@ -546,7 +546,7 @@ export function create() {
             setExecutorDecorations(mode);
             return Promise.resolve(mode);
           },
-          modeNote: "Programs that run now keep the windows they have.",
+          modeNote: null,
           running: runs,
           actions: (selected) => [
             new Command("executor.add", "Add…")

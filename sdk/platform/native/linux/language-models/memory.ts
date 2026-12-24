@@ -36,7 +36,7 @@ export function tooLarge(needed: number, { total }: Computer): string | null {
 /** Why it cannot be started now, or null. */
 export function noRoomNow(needed: number, { available }: Computer): string | null {
   return needed > available
-    ? `it needs ${gigabytes(needed)} of memory and ${gigabytes(available)} are free: close a program or two`
+    ? `it needs ${gigabytes(needed)} of memory and ${gigabytes(available)} are free. Close some programs`
     : null;
 }
 

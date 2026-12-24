@@ -14,6 +14,7 @@ import type {
   WriteCtx,
 } from "./file-records.ts";
 
+import type { Leftover } from "./leftovers.ts";
 import type { ThumbnailAsk } from "./file-thumbnail.ts";
 import type { PieceWriter, PieceWriterAsk } from "./piece-writer.ts";
 
@@ -118,6 +119,9 @@ export type BackendFs = {
   /** The ids of the files it had versions of. */
   clearAllVersions?(): Promise<readonly string[]>;
   historyUsage?(): Promise<HistoryUsage>;
+  leftovers?(): Promise<readonly Leftover[] | null>;
+  adoptLeftovers?(ids: readonly string[], sub: string): Promise<void>;
+  deleteLeftovers?(ids: readonly string[]): Promise<void>;
   checkpointById?(id: string, label?: string | null): Promise<VersionListRow | null>;
   labelVersionById?(id: string, vid: number, label: string): Promise<VersionListRow>;
   beginSessionById?(

@@ -2456,5 +2456,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     clearAllVersions: async () => historyHere().clear(),
     restoreGoneFile,
     historyUsage: async () => (await history()?.usage()) ?? null,
+    // A disk has nothing that is in no folder.
+    leftovers: () => Promise.resolve(null),
+    trashLeftovers: () => Promise.resolve(null),
+    deleteLeftovers: () => Promise.resolve(),
   };
 }

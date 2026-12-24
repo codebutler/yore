@@ -84,7 +84,9 @@ test("a looping script is named with a way to end it, and the others go on", asy
     "looping",
     `
 import "buzz" for Chat
-Chat.alias("loop") { while (true) {} }
+Chat.alias("loop") {
+  while (true) {}
+}
 Chat.transform {|text| text + "!" }
 Chat.on("text") { System.print(Chat.text) }
 `,
@@ -98,7 +100,7 @@ Chat.on("text") { System.print(Chat.text) }
     () => {},
   );
   try {
-    await Promise.all([looping.loaded, other.loaded]);
+    expect(await Promise.all([looping.loaded, other.loaded])).toEqual([0, 0]);
     // The line that started it is let go of when it does not respond.
     await looping.runAlias("loop", "#test", []);
     expect(await named.promise).toBe("looping");

@@ -22,6 +22,7 @@ import type { DesktopScreen } from "./desktop-service.ts";
 import type { ScreenLock } from "./lock.ts";
 import type { ObservedInput } from "../observed-input.ts";
 import { isOfReader } from "./reader.ts";
+import type { SentEvent } from "./remote-input.ts";
 import { createRest, type RestOptions } from "./rest.ts";
 import type { StayAwake } from "./stay-awake.ts";
 import { createTouches, FINGER } from "./touches.ts";
@@ -80,9 +81,12 @@ export interface ScreenOptions {
   readonly now?: () => number;
 }
 
+/** One of the window's, or what somebody or something sent. */
+type ScreenEvent = Pick<SentEvent, "values" | "text" | "person">;
+
 export interface Screen extends DesktopScreen, StayAwake {
   /** Takes an event of the window's, or leaves it to the desktop. */
-  take(event: Pick<NativeSkiaEvent, "values" | "text">): boolean;
+  take(event: ScreenEvent): boolean;
   lockChanged(locked: boolean): void;
   /** Somebody is there, though the window heard no key or press of theirs. */
   here(): void;
@@ -198,7 +202,10 @@ export function createScreen(options: ScreenOptions): Screen {
     // it either.
     if (isOfReader(kind) && (screensaverActive.get() || options.rest?.isLit() === false))
       return true;
-    const touched = touches.is(values);
+    // What a program sends is nobody at the computer: the screen saver, the
+    // lock and the dark come all the same.
+    const byProgram = event.person === false;
+    const touched = !byProgram && touches.is(values);
     if (touched && now() - toldAt > TELL_MS) {
       toldAt = now();
       clients.activeNow();
@@ -260,7 +267,7 @@ export function createScreen(options: ScreenOptions): Screen {
       }
     }
     if (!lock.locked()) {
-      observed.event(event);
+      observed.event(event, byProgram);
       return lock.take(event);
     }
     if (touched) {

@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
-import { bindInputObservers, onIdleResetActivity } from "../../../sdk/platform/input.ts";
+import {
+  bindInputObservers,
+  onGlobalPointerPosition,
+  onIdleResetActivity,
+} from "../../../sdk/platform/input.ts";
 import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
 import { observeInput } from "../observed-input.ts";
 import { createRemoteInput } from "./remote-input.ts";
@@ -233,6 +237,36 @@ test("whoever uses the desktop from afar keeps the saver away, as whoever sits h
     remote.dispose();
     mine.dispose();
     unwatch();
+    unbind();
+  }
+});
+
+test("a program that uses the desktop does not keep the saver away, nor lights the screen", () => {
+  const observed = observeInput({ background: () => true, inText: () => false });
+  const unbind = bindInputObservers(observed.observers);
+  let resets = 0;
+  let moves = 0;
+  const unwatch = [
+    onIdleResetActivity(() => void resets++),
+    onGlobalPointerPosition(() => void moves++),
+  ];
+  const mine = createScreen({ ...options, observed });
+  const move = { ...event(2, 80), person: false };
+  try {
+    calls = [];
+    mine.take(move);
+    mine.take({ ...event(6), person: false });
+    expect(resets).toBe(0);
+    expect(calls).not.toContain("active");
+    // It is seen like any other: a wallpaper follows the pointer.
+    expect(moves).toBe(1);
+    mine.take({ ...move, person: true });
+    expect(resets).toBe(1);
+    mine.take(event(2, 80));
+    expect(resets).toBe(2);
+  } finally {
+    mine.dispose();
+    for (const stop of unwatch) stop();
     unbind();
   }
 });

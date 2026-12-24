@@ -21,8 +21,9 @@ const FINGER_PHASES = ["down", "move", "up", "cancel"] as const;
 
 export interface ObservedInput {
   readonly observers: InputObservers;
-  /** Tells the watchers of one of the window's events. */
-  event(event: Pick<NativeSkiaEvent, "values">): void;
+  /** Tells the watchers of one of the window's events. `byProgram`: no user
+   *  made it. */
+  event(event: Pick<NativeSkiaEvent, "values">, byProgram?: boolean): void;
   /** Tells them only that the user did something. */
   touched(): void;
 }
@@ -34,8 +35,11 @@ export function observeInput(options: {
   inText(): boolean;
 }): ObservedInput {
   const callbacks = new Set<(sample: RawInputSample) => void>();
+  /** Of the event that is told now. */
+  let byProgram = false;
   const tell = (sample: RawInputSample) => {
-    for (const callback of Array.from(callbacks)) callback(sample);
+    const told = byProgram ? { ...sample, byProgram } : sample;
+    for (const callback of Array.from(callbacks)) callback(told);
   };
   let buttons = 0;
   let down: { x: number; y: number } | null = null;
@@ -142,10 +146,12 @@ export function observeInput(options: {
       isAppInputCaptured: () => false,
     },
     touched() {
+      byProgram = false;
       tell({ type: "touch-start" });
     },
-    event({ values }) {
+    event({ values }, made = false) {
       if (!callbacks.size) return;
+      byProgram = made;
       const value = (slot: number) => values[slot] ?? 0;
       const kind = value(0);
       if (kind >= 2 && kind <= 4) pointer(kind, value);

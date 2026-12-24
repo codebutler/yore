@@ -40,6 +40,8 @@ import { isSealed, opensKeyring, readKeyring, type KeyringContent } from "./keyr
 /** None of the names may end in this: oo7 would take the file for a keyring. */
 const ENDING = ".keyring";
 const COPY = ".yore-copy";
+/** The one before that: a file may be damaged where only its password tells. */
+const OLDER = ".yore-copy-2";
 const BROKEN = ".broken";
 /** A file of ours that is not finished. */
 const NEXT = ".yore-next-";
@@ -153,11 +155,28 @@ function replace(path: string, make: (next: string) => boolean): boolean {
   return true;
 }
 
-/** Keeps a whole keyring's copy; whether it had something new. */
+/** The last copy that is whole. */
+function lastCopy(
+  path: string,
+): (Look & { readonly content: KeyringContent; readonly from: string }) | null {
+  for (const from of [path + COPY, path + OLDER]) {
+    const seen = look(from);
+    if (isWhole(seen)) return { ...seen, from };
+  }
+  return null;
+}
+
+/** Keeps a whole keyring's copy, and the one before; whether it had something
+ *  new. */
 function keepCopy(path: string, seen: Look, write: WriteWhole): boolean {
   const kept = look(path + COPY);
   const isKept = kept?.bytes.equals(seen.bytes) === true;
   if (isKept && kept.file !== seen.file) return false;
+  if (!isKept && isWhole(kept))
+    replace(path + OLDER, (next) => {
+      linkOrCopy(path + COPY, next);
+      return true;
+    });
   const made = replace(path + COPY, (next) => {
     try {
       write(next, seen.bytes);
@@ -196,15 +215,21 @@ function setAside(path: string, isOnlyOne: boolean): void {
 
 /** Puts the copy in the place of `broken`; false when that is not there any
  *  more. */
-function putBack(path: string, broken: Look, isOnlyOne: boolean): boolean {
+function putBack(path: string, broken: Look, copy: string, isOnlyOne: boolean): boolean {
   try {
     setAside(path, isOnlyOne);
   } catch (error) {
     if (isOnlyOne) throw error;
     console.warn("[keyring] what a save left is not kept:", String(error));
   }
+  // Or the keyring would look like one that has something new.
+  if (copy !== path + COPY)
+    replace(path + COPY, (next) => {
+      linkOrCopy(copy, next);
+      return true;
+    });
   return replace(path, (next) => {
-    linkOrCopy(path + COPY, next);
+    linkOrCopy(copy, next);
     setFileTime(next, broken.time);
     // Last of all: the keyring may have been written since.
     return isStill(path, broken);
@@ -279,7 +304,7 @@ export async function tendKeyrings(
       const seen = look(path);
       if (!seen) {
         // The user deleted the keyring: nothing of it is to stay.
-        if (copies) rmSync(path + COPY, { force: true });
+        if (copies) for (const each of [COPY, OLDER]) rmSync(path + each, { force: true });
         copies?.delete(name);
         return;
       }
@@ -296,9 +321,10 @@ export async function tendKeyrings(
       }
       await wait(STAYS_MS);
       if (!isStill(path, seen)) continue;
-      const kept = look(path + COPY);
-      if (isWhole(kept)) {
-        if (!putBack(path, seen, options.atRest === true && seen.bytes.length > 0)) continue;
+      const kept = lastCopy(path);
+      if (kept) {
+        if (!putBack(path, seen, kept.from, options.atRest === true && seen.bytes.length > 0))
+          continue;
         copies?.set(name, seen.time);
         mended.push(mendedBy(name, kept.content));
       } else if (options.atRest && !seen.bytes.length) {
@@ -314,13 +340,10 @@ export async function tendKeyrings(
   if (options.atRest)
     for (const name of names)
       if (name.startsWith(NEXT)) rmSync(join(folder, name), { force: true });
-  const keyrings = names.flatMap((name) =>
-    name.endsWith(ENDING)
-      ? [name]
-      : name.endsWith(ENDING + COPY)
-        ? [name.slice(0, -COPY.length)]
-        : [],
-  );
+  const keyrings = names.flatMap((name) => {
+    const ending = ["", COPY, OLDER].find((each) => name.endsWith(ENDING + each));
+    return ending === undefined ? [] : [name.slice(0, name.length - ending.length)];
+  });
   for (const name of new Set(keyrings))
     try {
       await tend(name);
@@ -330,6 +353,15 @@ export async function tendKeyrings(
       if (isBroken(join(folder, name))) lost.push(name);
     }
   return { mended, lost, renewed, emptied };
+}
+
+/** Puts what is broken out of the keyring's way, for a new start. */
+export function setBrokenAside(folder: string, names: readonly string[]): void {
+  for (const path of names.map((name) => join(folder, name))) {
+    if (!isBroken(path)) continue;
+    setAside(path, true);
+    rmSync(path);
+  }
 }
 
 /** Rejects, in words for the user, when a keyring of that folder could not be
@@ -376,6 +408,9 @@ export interface KeyringGuard {
   /** Whether `password` opens the file of the collection at `path`; null when
    *  it is not known which that is. */
   opens(path: string, password: Uint8Array): Promise<boolean | null>;
+  /** Lets go of what an older password opens, once `opens` has said that the
+   *  file is all right. */
+  forgetOlder(path: string): void;
 }
 
 export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard {
@@ -394,7 +429,7 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
       room();
       const before = lookAll();
       const copies = new Map(
-        [...before.keys()].map((name) => [name, look(join(folder, name + COPY))]),
+        [...before.keys()].map((name) => [name, lastCopy(join(folder, name))]),
       );
       const result = await work();
       await tendKeyrings(folder);
@@ -417,6 +452,14 @@ export function guardKeyrings(folder: string, write = writeWhole): KeyringGuard 
       const [file] = files;
       if (!file || files.length > 1) return null;
       return isWhole(file[1]) && (await opensKeyring(file[1].content, password));
+    },
+    forgetOlder(path) {
+      for (const [name, seen] of lookAll()) {
+        if (!isFileOf(name, path) || !isWhole(seen) || !isSealed(seen.content)) continue;
+        const file = join(folder, name);
+        keepCopy(file, seen, write);
+        for (const each of [OLDER, BROKEN]) rmSync(file + each, { force: true });
+      }
     },
   };
 }

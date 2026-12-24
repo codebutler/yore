@@ -17,6 +17,7 @@ import {
   isFileOf,
   keyringFolder,
   requireRoom,
+  setBrokenAside,
   tendKeyrings,
   type WriteWhole,
 } from "./keyring-files.ts";
@@ -116,6 +117,52 @@ test("a full disk leaves a copy of what was saved last", async () => {
   expect(inode(`${LOGIN}.yore-copy`)).not.toBe(inode(LOGIN));
 });
 
+test("the copy before the last one is there when the last one is damaged", async () => {
+  const copies = new Map<string, bigint>();
+  const [first, second, third] = [1, 2, 3].map((day) => sampleKeyring("one", 1_750_000_000 + day));
+  for (const each of [first, second, third]) {
+    save(LOGIN, each ?? new Uint8Array());
+    await tendKeyrings(folder, { copies });
+  }
+  expect(bytesOf(`${LOGIN}.yore-copy`)).toEqual(third ?? Buffer.alloc(0));
+  expect(bytesOf(`${LOGIN}.yore-copy-2`)).toEqual(second ?? Buffer.alloc(0));
+  writeFileSync(file(`${LOGIN}.yore-copy`), "");
+  save(LOGIN, new Uint8Array());
+  expect((await tendKeyrings(folder, { copies })).mended).toHaveLength(1);
+  expect(bytesOf(LOGIN)).toEqual(second ?? Buffer.alloc(0));
+});
+
+test("a broken file never becomes a copy", async () => {
+  const copies = new Map<string, bigint>();
+  const good = sampleKeyring("one");
+  save(LOGIN, good);
+  await tendKeyrings(folder, { copies });
+  for (const left of [0, 100, 229]) {
+    save(LOGIN, sampleKeyring("one", 1_760_000_000).subarray(0, left));
+    await tendKeyrings(folder, { copies });
+    expect(bytesOf(`${LOGIN}.yore-copy`)).toEqual(good);
+  }
+});
+
+test("once a new password is known to open the file, nothing has the old one", async () => {
+  save(LOGIN, sampleKeyring("old"));
+  const copies = new Map<string, bigint>();
+  await tendKeyrings(folder, { copies });
+  save(LOGIN, sampleKeyring("old", 1_760_000_000));
+  await tendKeyrings(folder, { copies });
+  save(LOGIN, sampleKeyring("new"));
+  guardKeyrings(folder).forgetOlder(PATH);
+  expect(names()).toEqual([LOGIN, `${LOGIN}.yore-copy`]);
+  expect(bytesOf(`${LOGIN}.yore-copy`)).toEqual(bytesOf(LOGIN));
+});
+
+test("the user can start over, and keeps the damaged file", () => {
+  save(LOGIN, sampleKeyring().subarray(0, 100));
+  save(WORK, sampleKeyring());
+  setBrokenAside(folder, [LOGIN, WORK]);
+  expect(names()).toEqual([`${LOGIN}.broken-1`, WORK]);
+});
+
 test("after a new password the copy has it too", async () => {
   save(LOGIN, sampleKeyring("old"));
   const copies = new Map<string, bigint>();
@@ -160,7 +207,9 @@ test("a deleted keyring's copy goes with it, and another version is left alone",
   save(WORK, newer);
   const copies = new Map<string, bigint>();
   await tendKeyrings(folder, { copies });
-  expect(names()).toEqual([LOGIN, `${LOGIN}.yore-copy`, WORK]);
+  save(LOGIN, sampleKeyring("another"));
+  await tendKeyrings(folder, { copies });
+  expect(names()).toEqual([LOGIN, `${LOGIN}.yore-copy`, `${LOGIN}.yore-copy-2`, WORK]);
   rmSync(file(LOGIN));
   await tendKeyrings(folder, { copies });
   expect(names()).toEqual([WORK]);

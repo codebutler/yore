@@ -337,23 +337,34 @@ file. So the desktop looks after the files in `~/.local/share/keyrings/v1`
 (`keyring-files.ts`, `keyring-keeper.ts`), whoever had them written:
 
 - After each change it copies a keyring that is whole to `<file>.yore-copy`,
-  encrypted as it is and for the user alone. Where there is no room for a copy it
-  gives the file that second name instead. A keyring without a password, which
-  holds everything in the clear, is not copied, and a deleted one's copy goes too.
+  encrypted as it is and for the user alone; the copy before that stays as
+  `<file>.yore-copy-2`. Whole means that every length in the file fits, to its
+  last byte, and that no encrypted part is missing, which leaves zeros. The rest
+  only the password would tell. Where there is no room for a copy it gives the file
+  that second name instead. A keyring without a password, which holds everything in
+  the clear, is not copied, and a deleted one's copies go too.
 - A broken file gets its copy back, also before oo7 is started at login, and
   a notification says from when it is. The broken one stays beside it as
   `<file>.broken`; before oo7 starts, one with something in it as
-  `<file>.broken-1` and so on, since it may be all there is.
+  `<file>.broken-1` and so on, since it may be all there is. Where there is no
+  copy, oo7 cannot start with such a file: the notification's Start Over sets it
+  aside.
 - oo7 still has what was new. The desktop says that passwords are not saved, and
   has oo7 write again once there is room (it sets one password's name to what it
-  is). If oo7 ends before that, what was new is lost.
+  is). If oo7 ends before that, what was new is lost, and the desktop says so.
 - Yore's own programs try the space first, by writing as much as the keyring needs
   and removing it, and look at the file after each change. A new password for the
   keyring is one only when it opens the file.
 
-The copy has the password that the keyring had when it was made. A new password
-is in the next copy at once; should an older copy ever be put back, the question
-at login asks for the old password, and offers to change it.
+A copy has the password that the keyring had when it was made. The next one has
+the new password; should an older one ever be put back, the question at login asks
+for the old password, and offers to change it. When Yore changed the password and
+the file opens with it, what has the old one is removed. After `passwd` with oo7's
+module it goes with the next two changes.
+
+*Not covered:* a program hears from oo7 that its password is saved, and only
+the desktop's notification says otherwise. The last password of a keyring that was
+removed on a full disk is there again after the next login.
 
 *A keyring asks through the desktop*, as `org.gnome.keyring.SystemPrompter`
 (`secret-prompter.ts`, the way oo7 and GNOME Keyring ask). The dialog is the

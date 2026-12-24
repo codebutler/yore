@@ -14,8 +14,9 @@ const SETTLE_MS = 50;
 const AGAIN_MS = 10_000;
 
 /** "full", "locked" and "failing": passwords are not saved, and why, as far as
- *  that is known. "saved": they are now. */
-export type Unsaved = "full" | "locked" | "failing" | "saved";
+ *  that is known. "saved": they are now. "gone": they never will be. "over":
+ *  there is no more to say about it. */
+export type Unsaved = "full" | "locked" | "failing" | "saved" | "gone" | "over";
 
 export interface KeyringKeeper {
   readonly folder: string;
@@ -39,7 +40,7 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
   const tend = () => tendKeyrings(folder, keeper);
   /** What only the keyring of that name on the bus has. */
   const unsaved = new Map<string, string>();
-  let said: Unsaved = "saved";
+  let said: Unsaved = "over";
   const say = (now: Unsaved) => {
     if (now === said || signal.aborted) return;
     said = now;
@@ -63,12 +64,12 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
       console.warn(`[keyring] ${name} was not saved`);
       if (owner) unsaved.set(name, owner);
     }
-    let isGone = false;
+    let end: Unsaved = "saved";
     let why: Unsaved = "failing";
     for (const [name, holder] of unsaved) {
       if (holder !== owner) {
         unsaved.delete(name);
-        isGone = true;
+        end = "gone";
         continue;
       }
       if (!hasRoom()) {
@@ -78,14 +79,12 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
       const answer = await keeper.saveAgain(name);
       if (answer === "nothing") {
         unsaved.delete(name);
-        isGone = true;
+        if (end === "saved") end = "over";
       } else if (answer === "locked") why = "locked";
       else if ((await tend()).renewed.includes(name)) unsaved.delete(name);
     }
     if (unsaved.size) say(why);
-    // What the user was told stays true when the keyring's memory went.
-    else if (isGone) said = "saved";
-    else say("saved");
+    else if (["full", "locked", "failing"].includes(said)) say(end);
   };
 
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -109,8 +109,8 @@ test("what went with the keyring's memory is not said to be saved", async () => 
   await it.until(() => it.said.length === 1);
   it.owner = ":1.9";
   it.disk.full = false;
-  await Bun.sleep(300);
-  expect(it.said).toEqual(["full"]);
+  await it.until(() => it.said.length === 2);
+  expect(it.said).toEqual(["full", "gone"]);
 });
 
 test("the keyring writes all it has when the last password is named again", async () => {

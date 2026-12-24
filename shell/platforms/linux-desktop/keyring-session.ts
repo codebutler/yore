@@ -11,6 +11,7 @@ import {
   lockedAfterLogin,
   lockedLogin,
   loginGavePassword,
+  othersKeyrings,
   renewedKeyring,
   startKeyring,
 } from "../../../sdk/platform/native/linux/keyring.ts";
@@ -18,6 +19,7 @@ import {
   guardKeyrings,
   isFileOf,
   keyringFolder,
+  setBrokenAside,
   tendKeyrings,
   type Tended,
 } from "../../../sdk/platform/native/linux/keyring-files.ts";
@@ -64,11 +66,17 @@ export interface KeyringSession {
   readonly signal: AbortSignal;
 }
 
+/** How long the old passwords are waited for, in seconds. */
+const COPY_LOOKS = 600;
+
+const TITLE = { title: "Saved Passwords", timeout: 0 } as const;
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Says once why no program can save a password, and lets the user end it. */
 function tellOfOthers(
   bus: DBusConnection,
+  { data, signal }: KeyringSession,
   others: readonly string[],
   failed: (error: unknown) => void,
 ): void {
@@ -82,29 +90,45 @@ function tellOfOthers(
     `Copy your saved passwords from ${whose} to Yore? Until then, programs can’t save passwords.`,
     { title: "Saved Passwords", actions: ["Copy Passwords"], timeout: 0 },
     () => {
-      enableKeyring(bus).catch((error: unknown) => {
-        failed(error);
-        notify(`Couldn’t copy your passwords. ${errorText(error)}`);
-      });
+      enableKeyring(bus)
+        .then(async () => {
+          // Some are copied only once the keyring is unlocked.
+          for (let looks = 0; looks < COPY_LOOKS && !signal.aborted; looks++) {
+            if (!othersKeyrings(data).length) {
+              notify("Your passwords are copied.", { title: TITLE.title });
+              return;
+            }
+            await wait(1000);
+          }
+        })
+        .catch((error: unknown) => {
+          failed(error);
+          notify(`Couldn’t copy your passwords. ${errorText(error)}`);
+        });
     },
   );
 }
 
-const TITLE = { title: "Saved Passwords", timeout: 0 } as const;
-
 /** Says what became of the user's passwords before the keyring started. */
-function tellOfMended({ mended, lost, emptied }: Tended): void {
+function tellOfMended({ mended, lost, emptied }: Tended, startOver: () => void): void {
   const [first] = mended;
   if (first)
     notify(`Yore put back your saved passwords from ${dateTimeText(first.savedAt)}.`, TITLE);
-  if (emptied.length) notify("Your saved passwords are gone. Their file was empty.", TITLE);
-  if (lost.length) notify("Your saved passwords can’t be read. Their file is damaged.", TITLE);
+  if (emptied.length)
+    notify("Your saved passwords are gone. Enter them again when programs ask.", TITLE);
+  if (lost.length)
+    notify(
+      "Your saved passwords can’t be read. Start over? The damaged file is kept.",
+      { ...TITLE, actions: ["Start Over"] },
+      startOver,
+    );
 }
 
-const UNSAVED: Record<Exclude<Unsaved, "saved">, string> = {
+const UNSAVED: Record<Exclude<Unsaved, "saved" | "over">, string> = {
   full: "The disk is full, so new passwords aren’t saved. Make space.",
   locked: "New passwords aren’t saved. Unlock your passwords in Settings ▸ Secrets.",
-  failing: "New passwords can’t be saved on this disk.",
+  failing: "New passwords can’t be saved. Check your disk.",
+  gone: "Your newest passwords are gone. Enter them again when programs ask.",
 };
 
 /** Says that passwords are not saved, and once they are. */
@@ -113,6 +137,7 @@ function unsavedTeller(): (unsaved: Unsaved) => void {
   return (unsaved) => {
     shown?.dismiss();
     shown = null;
+    if (unsaved === "over") return;
     if (unsaved === "saved") notify("Your new passwords are saved now.", { title: TITLE.title });
     else shown = notify(UNSAVED[unsaved], TITLE);
   };
@@ -237,10 +262,29 @@ export async function serveKeyring(
   /** Mends the files, which oo7 does not start with otherwise. */
   const mendFirst = async () => {
     const atRest = !(await hasKeyring(bus));
-    const found = await tendKeyrings(folder, { copies, atRest });
-    if (atRest || session.atLogin) tellOfMended(found);
-    // It came before the desktop, and has left out what it could not read.
-    if (!atRest && session.atLogin && found.mended.length) await renewedKeyring(bus, wait);
+    // What it had when it was started the desktop's keeper sees to.
+    if (!atRest && !session.atLogin) return;
+    // It came before the desktop: it has left out what it could not read, and
+    // has in memory what broke since.
+    const known = atRest ? [] : await secrets.collections();
+    const found = await tendKeyrings(folder, atRest ? { copies, atRest } : {});
+    const [had, leftOut] = [true, false].map((has) =>
+      found.mended.filter(({ name }) => known.some(({ path }) => isFileOf(name, path)) === has),
+    );
+    tellOfMended({ ...found, mended: leftOut ?? [] }, () => {
+      Promise.resolve()
+        .then(() => {
+          setBrokenAside(folder, found.lost);
+          return startKeyring(bus, data);
+        })
+        .catch((error: unknown) => {
+          failed(error);
+          notify(`Couldn’t start over. ${errorText(error)}`);
+        });
+    });
+    // For the keeper: they were written since, and not what they are now.
+    for (const { name } of had ?? []) copies.set(name, 0n);
+    if (leftOut?.length && !had?.length) await renewedKeyring(bus, wait);
   };
   const keepFiles = () => {
     if (signal.aborted) return;
@@ -270,7 +314,7 @@ export async function serveKeyring(
         console.warn(
           `[linux-desktop] keyring: not started, or it would copy ${became.others.join(", ")}`,
         );
-        tellOfOthers(bus, became.others, failed);
+        tellOfOthers(bus, session, became.others, failed);
       } else if (session.atLogin && became !== "another")
         // One that was there before took what the login gave, and does not say.
         await atLogin(became === "started" ? gavePassword : null);

@@ -155,7 +155,15 @@ export async function changeKeyringPassword(
   let fault = "";
   try {
     await secrets.changeWith(keyring, path, from, to);
-    if (!keyring.isOo7 || (await files.opens(path, to))) return { opens: to, problem: "" };
+    if (!keyring.isOo7) return { opens: to, problem: "" };
+    if (await files.opens(path, to)) {
+      try {
+        files.forgetOlder(path);
+      } catch (error) {
+        console.warn("[keyring] an older copy stays:", String(error));
+      }
+      return { opens: to, problem: "" };
+    }
   } catch (error) {
     fault = reasonOf(error);
   }

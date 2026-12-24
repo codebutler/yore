@@ -102,15 +102,31 @@ function contentOf(data: Uint8Array): KeyringContent {
   };
 }
 
-/** What a keyring's file holds. "broken" when it is empty, cut off or something
- *  else; "unknown" for a version that is not known here, which may be whole. */
+const isZero = (bytes: Uint8Array) => bytes.every((byte) => byte === 0);
+
+/** Whether a part of what is encrypted was never written, which leaves zeros
+ *  there. Nothing encrypted has a block of them. */
+const hasHole = ({ salt, items }: KeyringContent): boolean =>
+  isZero(salt) ||
+  items.some(({ sealed }) => {
+    for (let at = 0; at < sealed.length; at += BLOCK_BYTES)
+      if (isZero(sealed.subarray(at, at + BLOCK_BYTES))) return true;
+    return false;
+  });
+
+/** What a keyring's file holds. "broken" when it is empty, cut off, has a part
+ *  that was not written, or is something else; "unknown" for a version that is
+ *  not known here, which may be whole. What else is wrong with it only its
+ *  password would tell (`opensKeyring`). */
 export function readKeyring(bytes: Uint8Array): KeyringContent | "broken" | "unknown" {
   if (!HEADER.every((byte, at) => bytes[at] === byte)) return "broken";
   const version = bytes.subarray(HEADER.length, HEADER.length + VERSION.length);
   if (version.length < VERSION.length) return "broken";
-  if (!VERSION.every((byte, at) => version[at] === byte)) return "unknown";
+  if (!VERSION.every((byte, at) => version[at] === byte))
+    return isZero(bytes.subarray(HEADER.length)) ? "broken" : "unknown";
   try {
-    return contentOf(bytes.subarray(HEADER.length + VERSION.length));
+    const content = contentOf(bytes.subarray(HEADER.length + VERSION.length));
+    return isSealed(content) && hasHole(content) ? "broken" : content;
   } catch (error) {
     if (error instanceof Cut) return "broken";
     throw error;

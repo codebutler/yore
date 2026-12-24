@@ -68,6 +68,7 @@ async function login(options: {
       saving: (work) => work(),
       mend: () => Promise.resolve(options.disk !== "broken"),
       opens: (_path, given) => Promise.resolve(string(given) === file),
+      forgetOlder: () => {},
     },
     ask(question, whenLocked) {
       asked.push(question);

@@ -9,6 +9,7 @@ import {
 import { askDesktop } from "../../../../sdk/platform/native/linux/desktop-bus.ts";
 import {
   changeKeyringPassword,
+  hasKeyring,
   knownKeyring,
   renewedKeyring,
 } from "../../../../sdk/platform/native/linux/keyring.ts";
@@ -37,7 +38,12 @@ const bindSecrets: SingleAppBinding = () =>
         const release = keepOutOfDumps();
         const keyring = async () => {
           const known = await knownKeyring(bus);
-          if (!known) throw new Error("This keyring asks for its password itself.");
+          if (!known)
+            throw new Error(
+              (await hasKeyring(bus))
+                ? "This keyring asks for its password itself."
+                : "No password keyring is running. Log in again.",
+            );
           return known;
         };
         return {

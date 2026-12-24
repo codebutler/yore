@@ -256,6 +256,86 @@ test("a guest may write once the host's document has come, and not before", asyn
   expect(guest.status().state).toBe("connected");
 });
 
+test("a guest asks again for a document that got lost on its way", async () => {
+  // Its waits, which this test says when they are over.
+  const waits: { readonly ms: number; readonly isOver: () => void }[] = [];
+  const later = globalThis.setTimeout;
+  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms = 0) => {
+    if (ms < 15_000) return later(fn, ms);
+    waits.push({ ms, isOver: fn });
+    return later(() => {}, 0);
+  }) as typeof setTimeout);
+  try {
+    const guest = await session("peer");
+    const document = new Y.Doc();
+    document.getText("content").insert(0, "Milk");
+    const host = computer(HOST, document);
+    let losses = 3;
+    const isLost = (action: string) => action === "y-sync" && losses-- > 0;
+    joinRooms(guest.room, "me", host, "host");
+    const { deliver } = host;
+    host.deliver = (action, data, to) => {
+      if (!isLost(action)) deliver(action, data, to);
+    };
+    void says(host, HOST, "host", "Ada");
+    await settled();
+    expect(guest.status()).toMatchObject({ state: "connecting", hostName: "Ada" });
+    for (const ms of [15_000, 30_000]) {
+      expect(waits.at(-1)?.ms).toBe(ms);
+      waits.at(-1)?.isOver();
+      await settled();
+      expect(guest.status().state).toBe("connecting");
+    }
+    expect(waits.at(-1)?.ms).toBe(60_000);
+    waits.at(-1)?.isOver();
+    await settled();
+    expect(guest.status().state).toBe("connected");
+    expect(guest.doc.getText("content").toString()).toBe("Milk");
+  } finally {
+    timers.mockRestore();
+  }
+});
+
+test("whoever asks again while the answer is still going out gets no second one", async () => {
+  const host = await session("host");
+  host.doc.getText("content").insert(0, "Milk");
+  const guest = computer(null, null);
+  joinRooms(host.room, "me", guest, "guest");
+  await settled();
+  const answers = () =>
+    host.room.sent.filter(
+      ({ action, data }) =>
+        action === "y-sync" && (data as Uint8Array)[0] === syncProtocol.messageYjsSyncStep2,
+    ).length;
+  const [send] = guest.makeAction("y-sync");
+  const ask = async () => {
+    const encoder = encoding.createEncoder();
+    syncProtocol.writeSyncStep1(encoder, new Y.Doc());
+    void send(encoding.toUint8Array(encoder));
+    await settled();
+  };
+  const sent = Promise.withResolvers<void>();
+  host.room.sending = sent.promise;
+  await ask();
+  await ask();
+  expect(answers()).toBe(1);
+  // It is through, or lost: the next question is answered.
+  sent.resolve();
+  await settled();
+  await ask();
+  expect(answers()).toBe(2);
+  // Nor does one who comes back wait for the answer over the old connection.
+  const stalled = Promise.withResolvers<void>();
+  host.room.sending = stalled.promise;
+  await ask();
+  host.room.leave("guest");
+  joinRooms(host.room, "me", guest, "guest");
+  host.room.sending = Promise.resolve();
+  await ask();
+  stalled.resolve();
+  expect(answers()).toBe(4);
+});
+
 test("a host lists nobody under a key of somebody else", async () => {
   const host = await session("host");
   const [bob, mallory] = [computer(OTHER), computer(ME)];

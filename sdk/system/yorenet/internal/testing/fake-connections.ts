@@ -59,6 +59,8 @@ export class FakeRoom {
   readonly sent: { action: string; data: unknown; to: string | undefined }[] = [];
   /** Where what this end sends goes. */
   deliver: (action: string, data: unknown, to: string | undefined) => void = () => {};
+  /** What a send that is made now waits for. */
+  sending: Promise<void> = Promise.resolve();
   readonly #handlers = new Map<string, Handler>();
   readonly #join: ((peerId: string) => void)[] = [];
   readonly #leave: ((peerId: string) => void)[] = [];
@@ -71,7 +73,7 @@ export class FakeRoom {
         const copy: unknown = structuredClone(data);
         this.sent.push({ action, data: copy, to });
         this.deliver(action, copy, to);
-        return Promise.resolve();
+        return this.sending;
       },
       (handler) => {
         this.#handlers.set(action, handler);

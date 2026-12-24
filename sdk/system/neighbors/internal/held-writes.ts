@@ -30,8 +30,14 @@
 // - Its old contents are kept before the first byte is taken, or it is refused.
 // - A save that gets too long for the file's history is refused at that write.
 //   What a pause let into the file goes again, and the old contents are back.
-// - Once the user has changed the file, it is the user's. What the machine had
-//   sent stays beside it, and the machine is refused, at the close at the latest.
+//
+// Once the user has changed a file, older or not, it is the user's. What the
+// machine had sent stays beside it, and the machine is refused, at the close at
+// the latest.
+//
+// A pause can't be told from the end of a save. If the page goes down after one
+// in the middle, the first part stands in the file, and what an older file had
+// is in its history.
 
 import { staysInHistory } from "./made-by-machine.ts";
 
@@ -54,7 +60,7 @@ export class HeldFile {
   isBeside = false;
   /** Why it could not be stored. */
   refused: Error | null = null;
-  /** Why this opening of an older file stores no more. */
+  /** Why this opening stores no more. */
   over: Error | null = null;
   /** An older file's contents before the save that goes on now. */
   old: Blob | null = null;
@@ -94,7 +100,7 @@ export interface HeldServer<Open> {
   /** Keeps what the user's file has now where the user can get it back; false
    *  where that can't be done. */
   keepOld(open: Open): Promise<boolean>;
-  /** Whether the user has changed an older file since a machine stored it. */
+  /** Whether the user has changed the file since a machine stored it. */
   isUsers(open: Open): Promise<boolean>;
   /** The bytes held: how many, a copy of them, and others in their place. */
   size(open: Open): number;
@@ -129,10 +135,10 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
     const { held } = open;
     if (held.over) throw held.over;
     await this.mustBeStored(open);
+    if (!held.dirty && (await this.#server.isUsers(open))) throw await this.#leaveToUser(open);
     if (!held.isOlder) return;
     const { name } = this.#server.about(open);
     if (!held.dirty) {
-      if (await this.#server.isUsers(open)) throw await this.#leaveToUser(open);
       // A new save, unless this only adds to the end of one that had paused, or
       // that has not reached the file yet.
       if (!held.isBeside && from < this.#server.size(open)) {
@@ -244,7 +250,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
       if (held.over) {
         if (held.isInPlace) await this.#putBack(open);
       } else if (isFinished) {
-        if (held.isOlder && (held.dirty || held.isBeside) && (await this.#server.isUsers(open)))
+        if ((held.dirty || held.isBeside) && (await this.#server.isUsers(open)))
           await this.#leaveToUser(open);
         else if (held.dirty || held.isBeside) {
           if (held.emptied && held.hasOld) await this.#keepOld(open);
@@ -276,7 +282,7 @@ export class HeldWrites<Open extends { readonly held: HeldFile }> {
 
   async #storeUnfinished(open: Open, isQuiet: boolean): Promise<void> {
     const { held } = open;
-    if (held.isOlder && (await this.#server.isUsers(open))) {
+    if (await this.#server.isUsers(open)) {
       await this.#leaveToUser(open);
       return;
     }

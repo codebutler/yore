@@ -185,8 +185,13 @@ the Macs as disks of their own where the user lets others change them; without
   contents are kept in the history before the first byte is taken, or the write
   is refused (`HeldWrites.mayTake`). A save goes into the file itself only when
   the writing pauses or ends; one that passes 10 MB is refused and the old
-  contents are put back. Restoring a version takes the mark off. When the user
-  changes the file during a save, the machine's bytes go beside it and the next
+  contents are put back. Restoring a version takes the mark off. A pause can't be
+  told from the end: after a crash in mid-save the first part may stand in the
+  file, with the old contents in the history.
+- **A file the user has changed is the user's**, also one a machine made in this
+  run (`MachineFiles` remembers what the server stored). Only new contents
+  count, not a name, a tag or a colour. The machine can't write, rename or delete
+  it any more; what it was saving goes beside it, "(incomplete)", and the next
   write or the close fails.
 - **Mac metadata uses the desktop's existing fields**: `macType`,
   `macCreator`, `finderFlags`, `forks.rsrc`. Finder flags (Invisible

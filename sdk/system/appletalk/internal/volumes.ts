@@ -110,8 +110,8 @@ import {
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
 import {
-  isMachines,
   machineMark,
+  MachineFiles,
   staysInHistory,
 } from "../../neighbors/internal/made-by-machine.ts";
 
@@ -504,6 +504,8 @@ export class VolumeHost {
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
   #closing = false;
   readonly #held: HeldWrites<Fork>;
+  /** What this run has stored in the user's files. */
+  readonly #machines = new MachineFiles();
   /** The files made beside those whose old contents could not be kept. */
   readonly #beside = new Map<Node, BesideFile>();
   /** Calls started or finished (what "the engine is still closing" means). */
@@ -538,7 +540,7 @@ export class VolumeHost {
         keepOld: (fork) => this.#keepOld(fork),
         isUsers: async (fork) => {
           await this.#mayStore(fork);
-          return !(await this.#isMachines(fork.node));
+          return !this.#vfs.whole && !(await this.#isMachines(fork.node));
         },
         size: (fork) => fork.buffer?.length ?? 0,
         copy: (fork) => new Blob([fork.buffer?.slice() ?? new Uint8Array(0)]),
@@ -899,7 +901,7 @@ export class VolumeHost {
       }
       case OP.volumeDelete: {
         const node = await this.#resolve(volume, r.u32(), r.str());
-        this.#mustOwn(volume, node, "delete");
+        this.#mustOwn(volume, node, "delete", await this.#isDropped(volume, node));
         for (const [handle, fork] of this.#forks)
           if (fork.node === node)
             fail(AFP.accessDenied, `${node.path} is open (#${String(handle)})`);
@@ -918,7 +920,7 @@ export class VolumeHost {
       case OP.volumeRename: {
         const node = await this.#resolve(volume, r.u32(), r.str());
         const name = r.str();
-        this.#mustOwn(volume, node, "rename");
+        this.#mustOwn(volume, node, "rename", await this.#isDropped(volume, node));
         const parent = volume.node(node.parent) ?? volume.root;
         const to = childPath(parent.path, name);
         if (to !== node.path) await this.#mustBeFree(parent, to, name, node.path);
@@ -1223,7 +1225,7 @@ export class VolumeHost {
       // What is beside the file is the user's from here on, once the file's
       // other fork puts nothing there any more either.
       const isDone = ![...this.#forks.values()].some(
-        ({ node, held }) => node === fork.node && held.isBeside,
+        ({ node, held }) => node === fork.node && (held.isBeside || held.dirty),
       );
       if (!isStored && isDone) this.#beside.delete(fork.node);
     }
@@ -1353,6 +1355,12 @@ export class VolumeHost {
     fork.buffer = grown.subarray(0, length);
   }
 
+  /** Whether the Mac dropped a file in this run and the user has not changed it. */
+  async #isDropped(volume: Volume, node: Node): Promise<boolean> {
+    if (!volume.dropped.has(node.cnid)) return false;
+    return this.#vfs.whole ? true : await this.#isMachines(node);
+  }
+
   /** Only a file the Mac dropped in this run may be changed, except in a folder
    *  that is the Macs' as a whole, and except to save to it (`#mayWrite`). */
   #mustOwn(
@@ -1371,18 +1379,17 @@ export class VolumeHost {
   }
 
   /** `#mustOwn` for a file's contents: an older file that a machine made may be
-   *  saved to again, while the user has not changed it. */
+   *  saved to as well, while the user has not changed it. */
   async #mayWrite(volume: Volume, node: Node): Promise<void> {
-    const isTheirs = volume.dropped.has(node.cnid) || (await this.#isMachines(node));
-    this.#mustOwn(volume, node, "write", isTheirs);
+    this.#mustOwn(volume, node, "write", !this.#vfs.whole && (await this.#isMachines(node)));
   }
 
   async #isMachines(node: Node): Promise<boolean> {
-    if (this.#vfs.whole || node.dir || node.vfsId === null) return false;
+    if (node.dir || node.vfsId === null) return false;
     const entry = await this.#vfs.statById(node.vfsId);
     return (
       entry !== null &&
-      (await isMachines(entry, {
+      (await this.#machines.areTheirs(entry, {
         data: () => this.#vfs.readBlob(node.path),
         rsrc: () => this.#vfs.readFork(node.path, "rsrc"),
       }))
@@ -1424,6 +1431,7 @@ export class VolumeHost {
     } as FileRecord);
     const node = volume.nodeFor({ ...entry, name: path.slice(dir.path.length + 1) }, dir);
     volume.dropped.add(node.cnid);
+    this.#machines.stored(entry);
     volume.invalidate(dir.cnid);
     return path;
   }
@@ -1446,7 +1454,7 @@ export class VolumeHost {
     // refused (measured on System 7.5). So anything the Mac does not own is
     // answered with success and nothing is kept: it cannot change a thing
     // that was there, and the copy goes ahead.
-    if (!this.#vfs.whole && !volume.dropped.has(node.cnid))
+    if (!this.#vfs.whole && !(await this.#isDropped(volume, node)))
       return `${node.path} (not the Mac's: nothing kept)`;
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
@@ -1494,10 +1502,11 @@ export class VolumeHost {
     const record = await this.#vfs.statById(id);
     // (Not on the file beside it, which is the user's once the Mac is done, nor
     // where all that is in the folder is the Macs' to change.)
-    const mark =
+    const has =
       id === fork.node.vfsId && !this.#vfs.whole
-        ? await machineMark(record, id, fork.rsrc ? "rsrc" : "data", bytes)
-        : {};
+        ? await this.#machines.with(record, id, fork.rsrc ? "rsrc" : "data", bytes)
+        : null;
+    const mark = has ? machineMark(id, has) : {};
     if (fork.rsrc) {
       before = record ? rsrcSize(record) : 0;
       const forks: Record<string, Blob> = {};
@@ -1535,6 +1544,7 @@ export class VolumeHost {
       if (typeof kept.size === "number" && kept.size !== bytes.length)
         fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
+    if (has) this.#machines.stored(kept, has);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);

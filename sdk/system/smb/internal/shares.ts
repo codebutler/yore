@@ -36,9 +36,9 @@ import {
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
 import {
-  isMachines,
   isMarked,
   machineMark,
+  MachineFiles,
   staysInHistory,
 } from "../../neighbors/internal/made-by-machine.ts";
 import { FILE_ATTR, NTSTATUS } from "./types.ts";
@@ -293,6 +293,8 @@ export class ShareHost {
   readonly #handles = new Map<number, OpenHandle>();
   /** VFS record ids created by guests during this server run (drop-box ownership). */
   readonly #dropped = new Set<string>();
+  /** What this run has stored in the user's files. */
+  readonly #machines = new MachineFiles();
   readonly #held: HeldWrites<OpenHandle>;
   #nextHandleId = 1;
   #bufferedBytes = 0;
@@ -317,10 +319,7 @@ export class ShareHost {
           const { entry, vfsPath } = await this.#validateHandle(h, true);
           return this.#keepOld(entry, vfsPath, h.held.isOlder);
         },
-        isUsers: async (h) => {
-          const { entry, vfsPath } = await this.#validateHandle(h, true);
-          return !(await this.#isMachines(entry, vfsPath));
-        },
+        isUsers: (h) => this.#isUsers(h),
         size: (h) => h.buffer?.length ?? 0,
         copy: (h) => new Blob([h.buffer?.slice() ?? new Uint8Array(0)]),
         replace: (h, bytes) => {
@@ -456,10 +455,20 @@ export class ShareHost {
   }
 
   #isMachines(entry: FileEntry, vfsPath: string): Promise<boolean> {
-    return isMachines(entry, {
+    return this.#machines.areTheirs(entry, {
       data: () => this.#vfs.readBlob(vfsPath),
       rsrc: () => this.#rsrc(vfsPath),
     });
+  }
+
+  /** Whether a guest made a file in this run and the user has not changed it. */
+  async #isDropped(entry: FileEntry, vfsPath: string): Promise<boolean> {
+    return this.#dropped.has(entry.id ?? "") && (await this.#isMachines(entry, vfsPath));
+  }
+
+  async #isUsers(h: OpenHandle): Promise<boolean> {
+    const { entry, vfsPath } = await this.#validateHandle(h, true);
+    return !(await this.#isMachines(entry, vfsPath));
   }
 
   async #rsrc(vfsPath: string): Promise<Blob | null> {
@@ -546,7 +555,9 @@ export class ShareHost {
           throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "already exists");
         }
 
-        const isDropped = !!existing.entry.id && this.#dropped.has(existing.entry.id);
+        const isDropped =
+          (writeIntent || deleteOnClose) &&
+          (await this.#isDropped(existing.entry, existing.vfsPath));
         const mayWrite =
           isDropped ||
           (!isDir &&
@@ -687,6 +698,7 @@ export class ShareHost {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
       }
       this.#dropped.add(created.id);
+      this.#machines.stored(created);
 
       const handleId = this.#nextHandleId++;
       const handle: OpenHandle = {
@@ -821,7 +833,8 @@ export class ShareHost {
           "drop box: existing items cannot be deleted",
         );
       }
-      await this.#validateHandle(h);
+      if (await this.#isUsers(h))
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
       h.deleteOnClose = del;
     });
   }
@@ -853,6 +866,8 @@ export class ShareHost {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: cannot rename existing item");
       }
       await this.#validateHandle(h);
+      if (await this.#isUsers(h))
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
       const parsed = parseSmbRelativePath(newRelativePath);
       if (!parsed.ok || parsed.stream !== null || parsed.segments.length !== 1) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box: invalid rename target");
@@ -866,7 +881,8 @@ export class ShareHost {
         (c) => c.id !== h.vfsId && !!c.name && sameSmbName(c.name, newName),
       );
       if (collision) {
-        if (!replaceIfExists || !collision.id || !this.#dropped.has(collision.id)) {
+        const path = collision.path ?? `${h.share.path}/${newName}`;
+        if (!replaceIfExists || !collision.id || !(await this.#isDropped(collision, path))) {
           throw new SmbStatusError(NTSTATUS.OBJECT_NAME_COLLISION, "target already exists");
         }
         await this.#vfs.removeById(collision.id);
@@ -985,14 +1001,21 @@ export class ShareHost {
         h.held.dirty = h.held.writing = h.held.emptied = h.held.isBeside = false;
         await this.#held.end(h, false);
         await this.#removeBeside(h);
-        if (this.#dropped.delete(h.vfsId)) await this.#vfs.removeById(h.vfsId).catch(() => {});
+        // (Null: the file is gone already.)
+        const isUsers = await this.#isUsers(h).catch(() => null);
+        if (!this.#dropped.has(h.vfsId) || isUsers === null) return null;
+        if (isUsers)
+          throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "the user has changed the file");
+        this.#dropped.delete(h.vfsId);
+        await this.#vfs.removeById(h.vfsId).catch(() => {});
         return null;
       }
       if (!h.write) return null;
       const isFinished = !abort && !this.#stopping;
-      // A time goes with the bytes. Of an older file, only with new ones.
+      // A time goes with the bytes. Of an older file, only with new ones; of one
+      // the user has changed, not at all.
       if (isFinished && h.buffer && h.pendingMtimeMs !== null && !h.held.isOlder)
-        h.held.dirty = true;
+        h.held.dirty ||= !(await this.#isUsers(h));
       await this.#held.end(h, isFinished);
       const entry = await this.#vfs.statById(h.vfsId).catch(() => null);
       return entry ? this.#statOf(h.share, entry) : null;
@@ -1061,7 +1084,7 @@ export class ShareHost {
     if (id === h.vfsId) h.session ??= await this.#vfs.beginSession(path);
     // (The file beside it gets no mark: it is the user's once the guest is done.)
     const before = id === h.vfsId ? await this.#vfs.statById(id) : null;
-    const mark = id === h.vfsId ? await machineMark(before, id, "data", h.buffer) : {};
+    const has = id === h.vfsId ? await this.#machines.with(before, id, "data", h.buffer) : null;
     const written = await this.#vfs.writeById(
       id,
       {
@@ -1073,13 +1096,14 @@ export class ShareHost {
         creator: SMB_MADE,
         ...(h.pendingMtimeMs !== null ? { modifiedAt: h.pendingMtimeMs } : {}),
         ...ofMac(before),
-        ...mark,
+        ...(has ? machineMark(id, has) : {}),
       },
       id === h.vfsId && h.session ? { session: h.session.id } : undefined,
     );
     if (typeof written.size === "number" && written.size !== blob.size) {
       throw new SmbStatusError(NTSTATUS.DISK_FULL, "committed size mismatch");
     }
+    if (has) this.#machines.stored(written, has);
     this.#log?.(`commit ${path} ${String(blob.size)} bytes`);
     return written;
   }

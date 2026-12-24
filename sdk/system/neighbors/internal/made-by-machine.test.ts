@@ -14,6 +14,7 @@ import {
 } from "../../appletalk/internal/records.ts";
 import { VolumeHost, volumeSpecs } from "../../appletalk/internal/volumes.ts";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import type { FileEntry } from "../../files/internal/entries.ts";
 import {
   ACCESS_MASK,
   CREATE_DISP,
@@ -269,6 +270,33 @@ describe("an old Mac", () => {
     expect(await mac(here).save(COPY, "more")).toBe(AFP.accessDenied);
   });
 
+  test("has the same rule for a file it has only just made", async () => {
+    const here = await desktop();
+    const now = mac(here);
+    await now.create("Letter");
+    expect(await now.save("Letter", "plain", 1)).toBe(0);
+    expect(await now.save("Letter", "first")).toBe(0);
+    // A new name, a colour: the file is the Mac's still.
+    await here.files.rename(LETTER, "/Home/Shared/Post");
+    await here.files.rename("/Home/Shared/Post", LETTER);
+    const colour: FileEntry = { finderFlags: 4 };
+    await here.files.patch(LETTER, colour);
+    expect(await now.save("Letter", "second")).toBe(0);
+    const { fork } = await now.open("Letter");
+    expect(await now.empty(fork)).toBe(0);
+    expect(await now.write(fork, "third")).toBe(0);
+    await here.change("mine now");
+    expect(await now.close(fork)).toBe(AFP.accessDenied);
+    expect(await here.has(`/Home/Shared/${COPY}`)).toBe("third");
+    for (const status of [
+      await now.save("Letter", "fourth"),
+      await now.rename("Letter", "Post"),
+      await now.remove("Letter"),
+    ])
+      expect(status).toBe(AFP.accessDenied);
+    expect(await here.has()).toBe("mine now");
+  });
+
   test("may not once the user has restored an earlier version", async () => {
     const here = await withLetter();
     const now = mac(here);
@@ -369,6 +397,21 @@ describe("a Windows guest", () => {
     await refused(guest.host.closeHandle(handleId));
     expect(await here.has()).toBe("mine now");
     expect(await here.has(`/Home/Shared/${COPY}`)).toBe("today");
+  });
+
+  test("has the same rule for a file it has only just made", async () => {
+    const here = await desktop();
+    const guest = windows(here);
+    await guest.save("first");
+    await guest.save("second");
+    const { handleId } = await guest.open(CREATE_DISP.OPEN);
+    await guest.host.write(handleId, 0, encode("third!"));
+    await here.change("mine now");
+    await refused(guest.host.closeHandle(handleId));
+    expect(await here.has(`/Home/Shared/${COPY}`)).toBe("third!");
+    await refused(guest.save("fourth"));
+    await refused(guest.open(CREATE_DISP.OPEN, CREATE_OPT.DELETE_ON_CLOSE));
+    expect(await here.has()).toBe("mine now");
   });
 
   test("leaves the old file whole when a save gets too long after a pause", async () => {

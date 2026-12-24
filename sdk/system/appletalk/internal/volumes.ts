@@ -61,12 +61,12 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   data folder (/Home/Library/appletalk/desktop-db.json) — never as a
 //   "Desktop" file in the share. Without one, the engine keeps an in-memory
 //   database per volume while the server runs.
-// - Calls are answered ONE AT A TIME, in arrival order (`#queue`): the caps
-//   below are checked and reserved with nothing else in flight, and create,
-//   rename and write cannot interleave. Each call is bounded by
-//   CALL_TIMEOUT_MS, so a stuck VFS call fails that one AFP request instead
-//   of stalling the queue behind it (the engine's ASP tickles run on their
-//   own timers and do not wait for volume replies).
+// - The calls to one shared folder are answered ONE AT A TIME, in arrival order
+//   (neighbors/internal/folder-queues.ts): create, rename and write cannot
+//   interleave. Each folder has a queue of its own, so a disk that hangs stops
+//   only the calls to it, and those get an error in time (the engine's ASP
+//   tickles run on their own timers and do not wait for volume replies). The
+//   caps below are for all folders: they are checked and taken in one go.
 // - Data: a fork opened for reading reads its Blob once and slices it per
 //   read; a fork opened for writing buffers in memory and is stored whole,
 //   when the Mac closes it and, while it stays open, soon after it was written
@@ -109,6 +109,7 @@ import {
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
+import { FolderQueues, FolderSilent, type Turn } from "../../neighbors/internal/folder-queues.ts";
 import {
   dataSize,
   MachineChanges,
@@ -361,11 +362,6 @@ interface Fork {
   readonly held: HeldFile;
 }
 
-/** One volume call's state, shared with its timeout. */
-interface CallToken {
-  abandoned: boolean;
-}
-
 const FOLDER_TYPES = new Set(["folder"]);
 const LISTING_TTL_MS = 2000;
 /** AFP 2.x carries a volume's free and total bytes as 32-bit fields, and a
@@ -515,23 +511,22 @@ export class VolumeHost {
   readonly #warn: (line: string) => void;
   readonly #now: () => number;
   readonly #limits: Limits;
-  readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
   readonly #desktopDb: DesktopDb | null;
-  #queue: Promise<void> = Promise.resolve();
+  readonly #queues: FolderQueues;
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
   #closing = false;
   readonly #held: HeldWrites<Fork>;
   /** What this run has stored in the user's files. */
   readonly #machines = new MachineFiles();
-  readonly #changes: MachineChanges;
+  /** By a volume's path: the folders with one queue have one of these. */
+  readonly #changes = new Map<string, MachineChanges>();
   /** The files made beside those whose old contents could not be kept. */
   readonly #beside = new Map<Node, BesideFile>();
   /** Open files with a fork whose writing did not end whole, by record id. */
   readonly #notWhole = new Map<string, Outcome>();
-  /** Calls started or finished (what "the engine is still closing" means). */
-  #activity = 0;
-  #inFlight = 0;
+  /** Bytes of forks that are being read to be opened for writing. */
+  #opening = 0;
 
   constructor(options: VolumeHostOptions) {
     this.#limits = {
@@ -540,7 +535,6 @@ export class VolumeHost {
       forks: MAX_OPEN_FORKS,
       ...options.limits,
     };
-    this.#callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
     this.#isShared = options.isShared ?? (() => true);
     this.#desktopDb = options.desktopDb ?? null;
     this.#vfs = options.vfs;
@@ -552,20 +546,35 @@ export class VolumeHost {
         console.warn("[appletalk]", line);
       });
     this.#now = options.now ?? (() => Date.now());
-    this.#changes = new MachineChanges(
+    const silentMs = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
+    this.#queues = new FolderQueues(
+      options.volumes.map(({ path }) => path),
       {
-        write: (path, record) => this.#vfs.write(path, record),
-        removeById: (id) => this.#vfs.removeById(id),
-        renameById: (id, to) => this.#vfs.renameById(id, to),
-        isMachines: (entry, path) => this.#isAsStored(entry, path),
-        isOpen: (id) => [...this.#forks.values()].some(({ node }) => node.vfsId === id),
+        times: { silentMs },
+        onStuck: (folders, isStuck) => {
+          this.#warn(`${folders.join(", ")} ${isStuck ? "does not answer" : "answers again"}`);
+        },
       },
-      this.#vfs.changes,
-      this.#machines,
     );
+    for (const folders of this.#queues.together) {
+      const changes = new MachineChanges(
+        {
+          write: (path, record) => this.#vfs.write(path, record),
+          removeById: (id) => this.#vfs.removeById(id),
+          renameById: (id, to) => this.#vfs.renameById(id, to),
+          isMachines: (entry, path) => this.#isAsStored(entry, path),
+          isOpen: (id) => [...this.#forks.values()].some(({ node }) => node.vfsId === id),
+        },
+        this.#vfs.changes,
+        this.#machines,
+      );
+      for (const folder of folders) this.#changes.set(folder, changes);
+    }
     this.#held = new HeldWrites<Fork>(
       {
-        later: (_open, work) => this.#later(work),
+        later: async (fork, work) => {
+          await this.#queues.later(fork.volume.spec.path, work);
+        },
         store: (fork) => this.#store(fork),
         storeBeside: (fork) => this.#storeBeside(fork),
         removeBeside: (fork) => this.#removeBeside(fork),
@@ -627,9 +636,9 @@ export class VolumeHost {
     return writer.u32(TICKLE_INTERVAL_MS).u32(SESSION_TIMEOUT_MS).done();
   }
 
-  /** Bytes held by open write forks (what the buffer budget bounds). */
+  /** Bytes held by write forks that are open or being opened (what the buffer budget bounds). */
   get bufferedBytes(): number {
-    let total = 0;
+    let total = this.#opening;
     for (const fork of this.#forks.values()) total += fork.buffer?.buffer.byteLength ?? 0;
     return total;
   }
@@ -647,32 +656,36 @@ export class VolumeHost {
     return nodes.size;
   }
 
-  /** Stores what the Macs have written so far; resolves when that is done. */
-  stored(): Promise<void> {
-    return this.#later(async () => {
-      for (const fork of this.#forks.values())
-        if (fork.held.dirty) await this.#held.storeOpen(fork);
+  /** Stores what the Macs have written so far; resolves when that is done. A disk
+   *  that hangs is not waited for: the user is told what it has not taken. */
+  async stored(): Promise<void> {
+    const silent = await this.#queues.each(async (holds, turn) => {
+      for (const fork of this.#forks.values()) {
+        if (!fork.held.dirty || !holds(fork.volume.spec.path)) continue;
+        await this.#held.storeOpen(fork);
+        turn.going();
+      }
     });
+    this.#tellSilent(
+      [...this.#forks.values()].filter(({ volume }) => silent.includes(volume.spec.path)),
+    );
   }
 
-  /** Runs `work` after the calls that came before it, as one of them. */
-  #later(work: () => Promise<void>): Promise<void> {
-    this.#activity++;
-    this.#inFlight++;
-    const run = this.#queue.then(work).finally(() => {
-      this.#activity++;
-      this.#inFlight--;
-    });
-    this.#queue = run.catch(() => undefined);
-    return run;
+  /** Tells the user what of these forks is not stored, for their disk hangs. */
+  #tellSilent(forks: readonly Fork[]): void {
+    for (const fork of forks) {
+      const { held, volume } = fork;
+      if (!(held.dirty || held.isBeside) || held.refused) continue;
+      held.refused = new FolderSilent(volume.spec.path);
+      this.#held.notStored(fork, held.refused);
+    }
   }
 
-  /** Answers one volume call with its reply record. Never throws. Calls run
-   *  one at a time; each is answered within CALL_TIMEOUT_MS of arriving
-   *  (miscErr), and a call answered that way is abandoned: if it has not
-   *  started it never runs, and if it is running it keeps nothing it would
-   *  have registered (a fork). The next call still waits for it to end, so
-   *  calls never overlap. */
+  /** Answers one volume call with its reply record. Never throws. The calls to
+   *  one folder run one at a time. One whose folder does not answer is answered
+   *  in time all the same (miscErr) and is given up: if it has not started it
+   *  never runs, and if it is running it keeps nothing it would have registered
+   *  (a fork), and the folder's next call waits for it to end. */
   async handle(call: AtRecord): Promise<Uint8Array> {
     // Stopping: the engine's own closes (and any read or write still
     // finishing on a fork it has open) go through; nothing new starts.
@@ -685,41 +698,47 @@ export class VolumeHost {
         payload: new TextEncoder().encode("the server is stopping"),
       });
     }
-    const token: CallToken = { abandoned: false };
-    this.#activity++;
-    this.#inFlight++;
-    const run = this.#queue
-      .then(() => (token.abandoned ? null : this.#run(call, token)))
-      .finally(() => {
-        this.#activity++;
-        this.#inFlight--;
+    const folder = this.#folderOf(call);
+    // (Without one it is refused, or was done already: it asks no disk.)
+    if (folder === null) return this.#run(call, null);
+    try {
+      return await this.#queues.run(folder, (turn) => this.#run(call, turn));
+    } catch {
+      this.#warn(`${opName(call.op)} timed out: ${folder} does not answer`);
+      // The Mac has let go of the fork: it is closed when the disk answers. (One
+      // whose close was under way is closed already by then.)
+      if (call.op === OP.forkClose)
+        void this.#queues.later(folder, async () => {
+          await this.#run(call, null);
+        });
+      return encodeRecord({
+        id: call.id,
+        op: call.op,
+        status: AFP.miscErr,
+        payload: new TextEncoder().encode("the volume did not answer in time"),
       });
-    this.#queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<Uint8Array>((resolve) => {
-      timer = setTimeout(() => {
-        token.abandoned = true;
-        this.#warn(`${opName(call.op)} timed out after ${String(this.#callTimeout)} ms`);
-        resolve(
-          encodeRecord({
-            id: call.id,
-            op: call.op,
-            status: AFP.miscErr,
-            payload: new TextEncoder().encode("the volume did not answer in time"),
-          }),
-        );
-      }, this.#callTimeout);
-    });
-    const answered = run.then((reply) => reply ?? timeout);
-    return Promise.race([answered, timeout]).finally(() => {
-      clearTimeout(timer);
-    });
+    }
   }
 
-  async #run(call: AtRecord, token: CallToken): Promise<Uint8Array> {
+  /** The shared folder that a call is about. */
+  #folderOf({ op, payload }: AtRecord): string | null {
+    const r = new RecordReader(payload);
+    try {
+      const volume =
+        op >= OP.forkRead && op <= OP.forkClose
+          ? this.#forks.get(r.u32())?.volume
+          : this.#volumes.get(r.u16());
+      return volume?.spec.path ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  #changesIn(volume: Volume): MachineChanges {
+    return checkedInvariant(this.#changes.get(volume.spec.path), "required changes");
+  }
+
+  async #run(call: AtRecord, turn: Turn | null): Promise<Uint8Array> {
     const started = this.#now();
     let status = 0;
     let payload: Uint8Array = new Uint8Array(0);
@@ -727,7 +746,7 @@ export class VolumeHost {
     try {
       const r = new RecordReader(call.payload);
       const out = new RecordWriter();
-      what = await this.#dispatch(call.op, r, out, token);
+      what = await this.#dispatch(call.op, r, out, turn);
       payload = out.done();
     } catch (error) {
       status = afpCodeOf(error);
@@ -790,7 +809,7 @@ export class VolumeHost {
         (value) => ({ value }),
         () => ({ value: null }),
       );
-    for (let seen = this.#activity; ; ) {
+    for (let seen = this.#queues.activity; ; ) {
       const wait = Math.min(idleMs, end - Date.now());
       if (wait <= 0) return null;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -806,9 +825,9 @@ export class VolumeHost {
       // calls are running or have run since.
       // The quiet window counts only after the grace: the engine closes the
       // sessions when it ends.
-      if (this.#inFlight === 0 && this.#activity === seen && Date.now() - idleMs >= graceEnd)
-        return null;
-      seen = this.#activity;
+      const { isBusy, activity } = this.#queues;
+      if (!isBusy && activity === seen && Date.now() - idleMs >= graceEnd) return null;
+      seen = activity;
     }
   }
 
@@ -821,33 +840,32 @@ export class VolumeHost {
    *      before the stop goes on;
    *   3. forks still open (the engine is gone) are stored and released, and
    *      the file sessions end.
-   * The first three take up to one CALL_TIMEOUT_MS.
+   * A folder whose disk hangs has CALL_TIMEOUT_MS for each file, and holds up
+   * no other. What it did not take is not stored, and the user is told so.
    */
   async close(): Promise<void> {
     this.#closing = true;
     this.#held.stop();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<false>((resolve) => {
-      timer = setTimeout(() => {
-        resolve(false);
-      }, this.#callTimeout);
-    });
-    const ended = this.#later(async () => {
+    const under = new Set<Fork>();
+    const silent = await this.#queues.end(async (holds, turn) => {
       for (const [handle, fork] of this.#forks) {
+        if (turn.isGivenUp) return;
+        if (!holds(fork.volume.spec.path)) continue;
+        under.add(fork);
         this.#forks.delete(handle);
         await this.#end(fork, false).catch(() => {});
+        under.delete(fork);
+        turn.going();
       }
-    }).then(() => true);
-    if (!(await Promise.race([ended, late]))) {
-      this.#warn(`stopping: volume calls still running after ${String(this.#callTimeout)} ms`);
-      for (const fork of this.#forks.values())
-        if (fork.held.dirty) this.#held.notStored(fork, new Error("no answer in time"));
-    }
-    clearTimeout(timer);
+    });
+    if (silent.length) this.#warn(`stopping: ${silent.join(", ")} did not answer`);
+    this.#tellSilent([...under, ...this.#forks.values()]);
+    this.#forks.clear();
     this.#held.tellCutShort();
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
-    await Promise.allSettled(sessions.map(async (s) => (await s).end()));
+    const ended = Promise.allSettled(sessions.map(async (s) => (await s).end()));
+    if (!silent.length) await ended;
     await this.#desktopDb?.flush();
   }
 
@@ -859,9 +877,9 @@ export class VolumeHost {
     op: number,
     r: RecordReader,
     out: RecordWriter,
-    token: CallToken,
+    turn: Turn | null,
   ): Promise<string> {
-    if (op >= OP.forkRead && op <= OP.forkClose) return this.#forkOp(op, r, out);
+    if (op >= OP.forkRead && op <= OP.forkClose) return this.#forkOp(op, r, out, turn);
     const volume = this.#volume(r.u16());
     switch (op) {
       case OP.volumeInfo: {
@@ -905,7 +923,8 @@ export class VolumeHost {
         this.#mustOwn(volume, dir, "write in");
         const path = childPath(dir.path, name);
         await this.#mustBeFree(dir, path, name);
-        const entry = await (this.#vfs.whole?.mkdir(path) ?? this.#changes.makeFolder(path));
+        const entry = await (this.#vfs.whole?.mkdir(path) ??
+          this.#changesIn(volume).makeFolder(path));
         volume.invalidate(dir.cnid);
         out.u32(volume.nodeFor(entry, dir).cnid);
         return path;
@@ -942,8 +961,8 @@ export class VolumeHost {
         if (this.#vfs.whole || !gone) await this.#vfs.removeById(id);
         else if (node.dir) {
           this.#mustNotHoldShare(node);
-          await this.#changes.removeFolder(node.path, gone);
-        } else await this.#changes.remove(node.path, gone);
+          await this.#changesIn(volume).removeFolder(node.path, gone);
+        } else await this.#changesIn(volume).remove(node.path, gone);
         volume.dropped.delete(node.cnid);
         // (In the Trash it is the same record still, and so it is when this was the
         // end of a save.)
@@ -990,11 +1009,16 @@ export class VolumeHost {
         if (write) {
           bounded(blob.size, this.#limits.fork, "fork");
           this.#reserve(blob.size);
-          fork.buffer = new Uint8Array(await blob.arrayBuffer());
+          this.#opening += blob.size;
+          try {
+            fork.buffer = new Uint8Array(await blob.arrayBuffer());
+          } finally {
+            this.#opening -= blob.size;
+          }
         } else fork.blob = blob;
         // Answered already (timed out): register nothing the engine will
         // never close.
-        if (token.abandoned) return fail(AFP.miscErr, `${node.path}: abandoned`);
+        if (turn?.isGivenUp) return fail(AFP.miscErr, `${node.path}: abandoned`);
         const handle = this.#nextFork++;
         this.#forks.set(handle, fork);
         out.u32(handle);
@@ -1162,7 +1186,12 @@ export class VolumeHost {
     }
   }
 
-  async #forkOp(op: number, r: RecordReader, out: RecordWriter): Promise<string> {
+  async #forkOp(
+    op: number,
+    r: RecordReader,
+    out: RecordWriter,
+    turn: Turn | null,
+  ): Promise<string> {
     const handle = r.u32();
     // Handles are never reused, so a close of one this run issued and
     // already released (closed, or dropped by a failed check) changes
@@ -1216,6 +1245,8 @@ export class VolumeHost {
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
         const end = bounded(offset + data.length, this.#limits.fork, "fork end");
         await this.#held.mayTake(fork, offset, Math.max(end, fork.buffer.length));
+        // (The Mac was told that this one failed.)
+        if (turn?.isGivenUp) return fail(AFP.miscErr, `${label}: abandoned`);
         if (end > fork.buffer.length) this.#grow(fork, end);
         fork.buffer.set(data, offset);
         this.#held.wrote(fork);
@@ -1232,6 +1263,7 @@ export class VolumeHost {
         const length = bounded(r.u64(), this.#limits.fork, "fork length");
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
         await this.#held.mayTake(fork, Math.min(length, fork.buffer.length), length);
+        if (turn?.isGivenUp) return fail(AFP.miscErr, `${label}: abandoned`);
         const was = fork.buffer.length;
         if (length > was) this.#grow(fork, length);
         else fork.buffer = fork.buffer.subarray(0, length);
@@ -1416,7 +1448,7 @@ export class VolumeHost {
 
   /** Whether what is at `path` is the Macs' to change, whoever made it. */
   #mayChange(path: string): boolean {
-    return this.#vfs.whole !== undefined || this.#changes.mayChange(path);
+    return this.#vfs.whole !== undefined || (this.#vfs.changes?.mayChange(path) ?? false);
   }
 
   /** Whether a file is the Mac's to delete, rename and describe: one that a machine
@@ -1424,7 +1456,8 @@ export class VolumeHost {
    *  back, only one of this run.) */
   async #isTheirs(volume: Volume, node: Node): Promise<boolean> {
     if (this.#mayChange(node.path)) return true;
-    if (node.dir || (!this.#changes.isKept && !volume.dropped.has(node.cnid))) return false;
+    if (node.dir || (!this.#changesIn(volume).isKept && !volume.dropped.has(node.cnid)))
+      return false;
     return this.#isMachines(node);
   }
 
@@ -1434,7 +1467,7 @@ export class VolumeHost {
     const id = idOf(node);
     const entry =
       (await this.#vfs.statById(id)) ?? fail(AFP.objectNotFound, `${node.path} is gone`);
-    const now = await this.#changes.move(node.path, to, entry);
+    const now = await this.#changesIn(volume).move(node.path, to, entry);
     if (now.id === id) {
       volume.moved(node, to, dir.cnid);
       return;
@@ -1449,7 +1482,7 @@ export class VolumeHost {
   }
 
   #mustNotHoldShare(node: Node): void {
-    if (this.#changes.holdsShare(node.path))
+    if (this.#vfs.changes?.holdsShare(node.path) ?? true)
       fail(AFP.accessDenied, `${node.path} is a shared folder, or has one in it`);
   }
 
@@ -1514,7 +1547,7 @@ export class VolumeHost {
     if (!this.#vfs.isWritablePath(path)) fail(AFP.accessDenied, `${dir.path} is not writable`);
     await this.#mustBeFree(dir, path, name);
     const { macType, macCreator } = typeCreatorFor(path, null);
-    const entry = await this.#changes.create(path, {
+    const entry = await this.#changesIn(volume).create(path, {
       type: "file",
       creator: MAC_MADE,
       size: 0,
@@ -1606,7 +1639,7 @@ export class VolumeHost {
       isUsers &&
       record &&
       dataSize(record) + rsrcSize(record) > 0 &&
-      !this.#changes.isAsLeft(record) &&
+      !this.#changesIn(fork.volume).isAsLeft(record) &&
       !(await this.#keepOld(fork))
     )
       fail(AFP.accessDenied, `the old contents of ${path} can't be kept`);
@@ -1646,7 +1679,7 @@ export class VolumeHost {
         fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
     if (has) this.#machines.stored(kept, has);
-    else if (isUsers) this.#changes.left(kept);
+    else if (isUsers) this.#changesIn(fork.volume).left(kept);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);

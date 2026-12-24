@@ -253,6 +253,11 @@ export class FolderQueues {
     this.#groups = together.map((each) => new Group(each, this.#times, said));
   }
 
+  /** The folders, those with one queue together. */
+  get together(): readonly (readonly string[])[] {
+    return this.#groups.map(({ folders }) => folders);
+  }
+
   /** Goes up whenever work comes or ends. */
   get activity(): number {
     return this.#activity;

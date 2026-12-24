@@ -615,10 +615,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const removeToolbarCommands = addToolbarCommands(win);
     const removeAboutCommand = addAboutCommand(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) => {
-      openMenuAt(windowFrameMenu(win), x, y);
+      openMenuAt(win, windowFrameMenu(win), x, y);
     });
     const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) => {
-      openMenuAt(windowToolbarMenu(win), x, y);
+      openMenuAt(win, windowToolbarMenu(win), x, y);
     });
     return () => {
       stopMenu();

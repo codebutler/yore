@@ -24,11 +24,8 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
     params.role === "read-only"
       ? "Your own changes are not sent to them."
       : "So can you, for everybody.";
-  let refused: { localRoot: string; error: unknown } | null = null;
   for (;;) {
     const localRoot = await newShareRoot(name, await shares());
-    // Asked again, the same question would have the same end.
-    if (refused?.localRoot === localRoot) throw refused.error;
     const join = await confirmDialog(
       `Join the shared folder “${name}”?\n\nIts owner is ${owner}. Join only if you were expecting this invite.\n\nIt will be in a new folder on this computer, ${localRoot}, and its members can add, change and delete the files in it. ${yours}`,
       { title: "Join This Shared Folder?", okLabel: "Join", defaultButton: "cancel" },
@@ -40,8 +37,9 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
     try {
       return await joinShare(link, { localRoot });
     } catch (error) {
-      if (!isFolderTaken(error)) throw error;
-      refused = { localRoot, error };
+      // Asked again, the same question would have the same end.
+      if (!isFolderTaken(error) || (await newShareRoot(name, await shares())) === localRoot)
+        throw error;
     }
   }
 }

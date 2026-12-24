@@ -33,6 +33,10 @@ export class HeadlessPage implements PageShareEntry {
   given = 0;
   /** Runs once, while the next page is on its way in. */
   meanwhile: (() => void) | null = null;
+  /** Takes no edits, as an editor that holds another tree than they are for. */
+  isRefusing = false;
+  /** How often it refused. */
+  refused = 0;
 
   constructor(html: string) {
     this.tree = pageOf(html);
@@ -73,6 +77,10 @@ export class HeadlessPage implements PageShareEntry {
     meanwhile?.();
     await Promise.resolve();
     if (this.html !== over.source) return null;
+    if (this.isRefusing && "tree" in content && content.edits) {
+      this.refused++;
+      throw new Error("Rich change makes a tree no document can hold");
+    }
     this.given++;
     if ("tree" in content && content.edits) this.make(content.edits, content.tree);
     else this.tree = this.collabAdmit(content);

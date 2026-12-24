@@ -81,6 +81,10 @@ const LAST_WAIT_MS = 250;
 /** How long the end of sharing waits for the last changes to get in. */
 const LAST_CHANGES_MS = 5000;
 
+/** The window is closing: nobody is to be told of an error. */
+const isRetired = (error: unknown): boolean =>
+  error instanceof YoreError && error.code === "EDITOR_RETIRED";
+
 const pause = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
@@ -162,6 +166,18 @@ export function createPageBinding({
     onFault(error);
   }
 
+  /** Has the editor show `content`. Edits it does not take are no reason to end
+   *  the sharing: it is given the whole page then. */
+  async function give(content: PageContent, at: PageCheckpoint): Promise<string | null> {
+    try {
+      return await entry.collabReceive(content, at);
+    } catch (error) {
+      if (!("tree" in content) || !content.edits || isRetired(error)) throw error;
+      trace("edits refused", { error: String(error), edits: content.edits.length });
+      return entry.collabReceive({ tree: content.tree }, at);
+    }
+  }
+
   /** Shows the shared document in the editor, which holds `at`; false when the
    *  user has typed since. */
   async function show(at: PageCheckpoint, form: PageForm): Promise<boolean> {
@@ -170,10 +186,9 @@ export function createPageBinding({
     let content: PageContent | null;
     try {
       content = form.next(at);
-      if (content) source = await entry.collabReceive(content, at);
+      if (content) source = await give(content, at);
     } catch (error) {
-      // The window is closing: nobody is to be told of an error.
-      if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;
+      if (isRetired(error)) throw error;
       fail(error);
       throw error;
     }

@@ -350,6 +350,35 @@ test("a page that says the same is not shown again, and nothing shown is sent ba
   await end();
 });
 
+test("an editor that refuses the edits is given the whole page, and the sharing goes on", async () => {
+  const log: unknown[] = [];
+  const { pages, settle, end } = await people("<p>One</p><p>Two</p>", 2, (what) => log.push(what));
+  const [host, guest] = pages;
+  if (!host || !guest) throw new Error("Two people were asked for");
+  guest.isRefusing = true;
+  host.replace("One", "One, more");
+  await settle();
+  expect(guest.html).toBe("<p>One, more</p><p>Two</p>");
+  expect(guest.refused).toBe(1);
+  expect(log.filter((what) => what === "edits refused")).toHaveLength(1);
+  // Typed on while the page is on its way in: they meet again.
+  host.replace("more", "and more");
+  guest.meanwhile = () => {
+    guest.replace("Two", "Two, too");
+  };
+  await settle();
+  expect(guest.html).toBe("<p>One, and more</p><p>Two, too</p>");
+  expect(host.html).toBe(guest.html);
+  // Edits are made again as soon as it takes them.
+  guest.isRefusing = false;
+  const { refused } = guest;
+  host.replace("too", "as well");
+  await settle();
+  expect(guest.html).toBe("<p>One, and more</p><p>Two, as well</p>");
+  expect(guest.refused).toBe(refused);
+  await end();
+});
+
 test("a page with nothing in it is shared as one", async () => {
   const { pages, docs, settle, end } = await people("", 2);
   const [host, guest] = pages;

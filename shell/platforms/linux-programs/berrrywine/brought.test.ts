@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import {
+  existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -54,6 +56,45 @@ linux("one among other files comes with the libraries beside it", async () => {
   expect(path).toEndWith("/tool/tool.exe");
   expect(readdirSync(dirname(path)).sort()).toEqual(["lib.dll", "tool.exe"]);
   expect(await bring(join(share, "tool.exe"), { folder: null }, top)).toBe(path);
+});
+
+linux("a library that is a link comes when it leads to a file beside the program", async () => {
+  /** Whether a copy was made: only then what a crash left is removed. */
+  const made = async (path: string, folder: string | null) => {
+    const left = join(top, `new-${crypto.randomUUID()}`);
+    mkdirSync(left, { recursive: true });
+    const copy = await bring(path, { folder }, top);
+    const is = !existsSync(left);
+    rmSync(left, { recursive: true, force: true });
+    return { copy, is };
+  };
+  writeFileSync(join(at, "far.dll"), "MZ far");
+  for (const own of [true, false]) {
+    const folder = join(share, own ? "Linked" : "Many");
+    put(`${basename(folder)}/tool.exe`, `MZ ${folder}`);
+    put(`${basename(folder)}/real.dll`, "MZ real");
+    symlinkSync("real.dll", join(folder, "near.dll"));
+    symlinkSync(join(at, "far.dll"), join(folder, "far.dll"));
+    symlinkSync(at, join(folder, "out"));
+    const start = () => made(join(folder, "tool.exe"), own ? folder : null);
+
+    const first = await start();
+    expect(first.is).toBe(true);
+    const near = join(dirname(first.copy), "near.dll");
+    expect(lstatSync(near).isFile()).toBe(true);
+    expect(readFileSync(near, "utf8")).toBe("MZ real");
+    expect(readdirSync(dirname(first.copy)).sort()).toEqual(["near.dll", "real.dll", "tool.exe"]);
+    // The next start has that copy, though a library is missing in it.
+    expect(await start()).toEqual({ copy: first.copy, is: false });
+
+    // With the library there, it is another program.
+    rmSync(join(folder, "far.dll"));
+    put(`${basename(folder)}/far.dll`, "MZ far");
+    const second = await start();
+    expect(second.is).toBe(true);
+    expect(readFileSync(join(dirname(second.copy), "far.dll"), "utf8")).toBe("MZ far");
+    expect(await start()).toEqual({ copy: second.copy, is: false });
+  }
 });
 
 linux(

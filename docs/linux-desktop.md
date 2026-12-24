@@ -2105,8 +2105,10 @@ Whether the folder a program is in is its own is said by `programPlace`
 Documents on another disk, or a home folder that is a link, too. A program on
 another computer (a neighbor's share, a file server, whatever `/proc/self/mounts`
 says comes over a network) is copied here with its folder, and the copy is what
-is asked about and started: over there it could change in between. The user's
-home folder is their own even so.
+is asked about and started: over there it could change in between. A link comes as
+the file it leads to when that is in the folder too; any other stays out, and the
+log says which library the copy is without. The user's home folder is their own even
+so.
 
 Two rules for whoever adds one. A guest can leave a link in any folder it writes
 to, so nothing in there is written, copied or thrown away by a path from outside:

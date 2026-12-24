@@ -180,8 +180,12 @@ function objectOf(
 ) {
   const parsed = parseSlideObjectSurfaceId(id);
   if (parsed) {
-    const object = itemAt(layerOf(entry, parsed.layer).objects, parsed.index);
-    if (object && normalizedObjectId(object.id) === parsed.objectId) return object;
+    const { objects } = layerOf(entry, parsed.layer);
+    const isMeant = (object: SlideObj) => normalizedObjectId(object.id) === parsed.objectId;
+    const object = itemAt(objects, parsed.index);
+    if (object && isMeant(object)) return object;
+    // Somebody else may have deleted an object before it since.
+    return objects.find(isMeant);
   }
   return layerOf(entry, layer as SlideLayer).objects.find((object) => object.id === id);
 }

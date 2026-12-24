@@ -172,7 +172,8 @@ back and uploaded: the same picture, slower.
 frame is copied unless `YORE_WEBGL_CARD=1` is in the app's environment.
 
 **Which way a canvas gets.** `MeshView` asks for `webgl-or-software`, and draws by
-itself on the processor. With `YORE_WEBGL_CARD=1` it gets WebGL from a graphics card,
+itself on the processor, as it does in a packaged Mac app, which carries no ANGLE.
+With `YORE_WEBGL_CARD=1` it gets WebGL from a graphics card,
 though not where Mesa's software renderer (llvmpipe) would draw in its place. An app
 that asks for `webgl` or `webgl2` gets it from a card or from llvmpipe. Where ANGLE
 does not start, it is told "This computer's graphics driver has no WebGL.", and the

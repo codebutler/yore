@@ -426,6 +426,52 @@ describe("Unified SMB Client <-> Server loopback", () => {
     }
   });
 
+  test("an error in the middle of a file is not its end", async () => {
+    const { backend, files } = makeTestBackend();
+    const long = new Uint8Array(200_000).map((_, at) => at % 251);
+    let broken = false;
+    for (const wanted of [445, 139]) {
+      const client = await connectSmbClient({
+        host: "10.0.2.1",
+        serverName: "YORE",
+        credentials: { kind: "guest" },
+        connectTcp: (_host, port) => {
+          if (port !== wanted) return Promise.reject(new Error("ECONNREFUSED"));
+          let stream: SmbByteStream | null = null;
+          const mux = new SmbConnectionMux({
+            directTcp: wanted === 445,
+            backend: {
+              ...backend,
+              read: (handle, offset, length) =>
+                broken && offset >= 100_000
+                  ? Promise.reject(new SmbStatusError(NTSTATUS.ACCESS_DENIED, "bad sector"))
+                  : backend.read(handle, offset, length),
+            },
+            connId: `loop-broken-${String(wanted)}`,
+            send: (bytes) => {
+              queueMicrotask(() => {
+                stream?.onData?.(bytes);
+              });
+            },
+          });
+          stream = makeLoopbackPair(mux);
+          return Promise.resolve(stream);
+        },
+      });
+      const share = await client.connectShare("Shared");
+      if (!files.has("/Home/Shared/Film.bin")) await upload(share, "Film.bin", long);
+      expect(await share.readRange("Film.bin", 0, long.length)).toEqual(long);
+      expect(await share.readRange("Film.bin", long.length, 10)).toHaveLength(0);
+      broken = true;
+      for (const from of [0, 150_000])
+        expect(
+          await share.readRange("Film.bin", from, long.length).catch((e: unknown) => e),
+        ).toBeInstanceOf(SmbStatusError);
+      broken = false;
+      await client.close();
+    }
+  });
+
   test("Hostile server sending oversized frame fails cleanly without hanging", async () => {
     let failed = false;
     try {

@@ -443,6 +443,10 @@ export interface ProgressDialogOptions {
   /** Keeps the text on one line and the window at one size, for a text that
    *  changes (a file's name). What does not fit is cut. */
   oneLine?: boolean;
+  /** For a window that opens by itself, some time after what the user did: it
+   *  comes in front, and the keyboard stays where it is until the user goes to
+   *  it. */
+  opensInactive?: boolean;
   /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
   /** The owner's lifetime: when it aborts the window closes without calling
@@ -495,7 +499,7 @@ export interface PromptOptions {
  * @wren-callback onCancel once
  */
 export function progressDialog(
-  { title, message = "", oneLine, cancelLabel, signal }: ProgressDialogOptions = {},
+  { title, message = "", oneLine, opensInactive, cancelLabel, signal }: ProgressDialogOptions = {},
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
@@ -566,6 +570,7 @@ export function progressDialog(
           noCollapse: true,
           noResize: true,
           noTaskButton: true,
+          ...(opensInactive ? { opensInactive } : {}),
           mobile,
         },
       })

@@ -571,7 +571,8 @@ export async function rename(
  * Directory copies preserve nested records and empty folders; they require a new
  * destination and a backend supporting no-overwrite directory rename. A copy that
  * fails or is stopped leaves nothing. onProgress hears of each file, and of a
- * long one several times where it is copied in pieces.
+ * long one several times where it is copied in pieces. A script's copy that is
+ * still running when the script ends is stopped.
  *
  * @example
  * ```wren

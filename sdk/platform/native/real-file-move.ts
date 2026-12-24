@@ -23,6 +23,7 @@ import {
 import { constants, type Stats } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { YoreError } from "../../std/errors.ts";
+import { copyRangeHost } from "../copy-range.ts";
 import { copySteps, type CopySteps, type CopyWatch } from "../copy-steps.ts";
 import {
   REAL_WRITE_TEMP_PREFIX,
@@ -371,6 +372,12 @@ function pathOfOpen(file: FileHandle, info: Stats): string | null {
 const LONG = 8 << 20;
 /** How much of a file may wait for a slow disk while its copy is watched. */
 const WAITING = 64 << 20;
+/** How much the system copies at a time of such a file, which it cannot be
+ *  stopped in. */
+const RANGE = 8 << 20;
+/** What the system says where it cannot copy a piece: the two files are on
+ *  different volumes, or on one that does not do it. */
+const NO_RANGE = new Set(["EXDEV", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "ENOSYS"]);
 
 /** Copies an open file to the new file `at`: as the system does it, which may
  *  share the bytes on the disk, and byte by byte where that cannot be had.
@@ -397,17 +404,30 @@ export async function copyOpenFile(
   const copy = await open(at, "wx", 0o600);
   try {
     const part = new Uint8Array(1 << 20);
+    let ranges = source && watched && watched.size >= LONG ? copyRangeHost() : null;
     for (let done = 0, stored = 0; ; ) {
       watched?.steps.goOn();
-      const { bytesRead } = await file.read(part, 0, part.length, done);
-      if (!bytesRead) break;
-      await writeAll(copy, part.subarray(0, bytesRead), done);
-      done += bytesRead;
+      let copied = 0;
+      if (ranges) {
+        const result = await ranges.copy(file.fd, copy.fd, done, RANGE);
+        if (typeof result === "number") copied = result;
+        else if (!NO_RANGE.has(result))
+          throw new YoreError(`${result}: cannot copy to ${at}`, result);
+        // (Nothing may be the end, or a volume that copies nothing this way.)
+        if (!copied) ranges = null;
+      }
+      if (!copied) {
+        const { bytesRead } = await file.read(part, 0, part.length, done);
+        if (!bytesRead) break;
+        await writeAll(copy, part.subarray(0, bytesRead), done);
+        copied = bytesRead;
+      }
+      done += copied;
       if (sure && watched?.asked && done - stored >= WAITING) {
         await handleOnDisk(copy);
         stored = done;
       }
-      watched?.steps.copied(bytesRead);
+      watched?.steps.copied(copied);
     }
     if (sure) await handleOnDisk(copy);
   } catch (error) {

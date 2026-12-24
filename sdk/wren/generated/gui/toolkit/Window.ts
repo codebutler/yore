@@ -63,6 +63,7 @@ export const Window = defineClass("Window", {
                   noTitlebar: t.optional(t.bool),
                   dragAnywhere: t.optional(t.bool),
                   noActivate: t.optional(t.bool),
+                  opensInactive: t.optional(t.bool),
                   noTaskButton: t.optional(t.bool),
                   utility: t.optional(t.bool),
                   compact: t.optional(t.bool),

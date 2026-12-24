@@ -615,6 +615,25 @@ test("a program's next window has the keyboard when its last one had it", async 
   expect(calls).toContain("keyboard 3");
 });
 
+test("a window that comes by itself leaves the keyboard where it is, once", async () => {
+  const { calls, clients, say, appear, make } = rig();
+  appear(1, 1);
+  await make();
+  say({ type: "focus-requested", id: 1, earned: true });
+  calls.length = 0;
+  clients.opensInactive(1);
+  appear(2, 1);
+  await make();
+  expect(calls).not.toContain("keyboard 2");
+  // The user goes to it.
+  say({ type: "focus-requested", id: 2, earned: true });
+  expect(calls).toContain("keyboard 2");
+  // The one after it is like any other.
+  appear(3, 1);
+  await make();
+  expect(calls).toContain("keyboard 3");
+});
+
 test("behind the lock no program has the keyboard, and then the right one", async () => {
   const { calls, clients, say, appear, make } = rig();
   appear(1);

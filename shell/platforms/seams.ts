@@ -451,6 +451,33 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindCopyRangeHost",
+    module: "sdk/platform/copy-range.ts",
+    // The Linux desktop's, and its apps' that show how far a copy is
+    // (linux-app/services/copy-range.ts).
+    owner: {
+      yoreos: "platform",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    adapters: [LINUX_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindInactiveWindowHost",
+    module: "sdk/platform/inactive-windows.ts",
+    // A program of its own, whose next window its desktop would give the
+    // keyboard. The desktop itself gives it to none of its own.
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindPermissionQuestionHost",
     module: "sdk/platform/permission-questions.ts",
     // A program of its own, on a desktop that others may use. The desktop

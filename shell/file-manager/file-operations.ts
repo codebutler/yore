@@ -106,7 +106,14 @@ export async function showWork<T>(
     return part > 0 && part < 1 ? part : null;
   };
   const timer = setTimeout(() => {
-    const says = { title, message: name, oneLine: true, signal: over.signal };
+    // (Whoever types elsewhere by now goes on typing there.)
+    const says = {
+      title,
+      message: name,
+      oneLine: true,
+      opensInactive: true,
+      signal: over.signal,
+    };
     const shown = progressDialog(says, () => {
       stop.abort();
     });

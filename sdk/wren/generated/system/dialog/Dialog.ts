@@ -114,6 +114,7 @@ export const Dialog = defineService("Dialog", {
               title: t.optional(t.string),
               message: t.optional(t.string),
               oneLine: t.optional(t.bool),
+              opensInactive: t.optional(t.bool),
               cancelLabel: t.optional(t.string),
             },
             "ProgressDialogOptions",

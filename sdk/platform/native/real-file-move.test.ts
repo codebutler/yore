@@ -22,14 +22,18 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readSync,
   renameSync,
   symlinkSync,
   writeFileSync,
+  writeSync,
   type Stats,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
+import { bindCopyRangeHost } from "../copy-range.ts";
+import { copySteps } from "../copy-steps.ts";
 import {
   nameToUser,
   type RealFileAttributes,
@@ -757,6 +761,116 @@ describe("a copy that is watched", () => {
       expect((await stat(at("films", "a"))).size).toBe(3 * MiB);
       expect((await stat(at("films", "old", "b"))).size).toBe(MiB / 2);
     }
+  });
+});
+
+describe("a long file whose copy is watched", () => {
+  const MiB = 1024 * 1024;
+  const size = 20 * MiB + 5;
+  let pieces: [at: number, length: number][] = [];
+  let release = () => {};
+  /** A system that copies pieces, at most `most` of each: until `refused`, if
+   *  it is given, which it says from the `after`th on. */
+  function system({ most = Infinity, refused = "", after = 0 } = {}) {
+    pieces = [];
+    release = bindCopyRangeHost({
+      copy(from, to, at, length) {
+        if (refused && pieces.length >= after) return Promise.resolve(refused);
+        const part = new Uint8Array(Math.min(length, most));
+        const count = readSync(from, part, 0, part.length, at);
+        if (count) writeSync(to, part, 0, count, at);
+        pieces.push([at, length]);
+        return Promise.resolve(count);
+      },
+    });
+  }
+  /** Copies it (as nothing copies it whole); `stopAt`: how much is enough. */
+  async function copyIt(source: string | null = at("nowhere"), stopAt = Infinity) {
+    const said: number[] = [];
+    const stop = new AbortController();
+    const steps = copySteps({
+      signal: stop.signal,
+      onProgress({ done }) {
+        said.push(done);
+        if (done >= stopAt) stop.abort();
+      },
+    });
+    const file = await open(at("long"), "r");
+    try {
+      await copyOpenFile(file, at("copy"), source, true, { steps, size, asked: false });
+    } finally {
+      await file.close();
+    }
+    return said;
+  }
+  const isWhole = async () =>
+    Buffer.compare(await readFile(at("copy")), await readFile(at("long"))) === 0;
+  beforeEach(() =>
+    writeFile(
+      at("long"),
+      new Uint8Array(size).map((_, i) => i % 251),
+    ),
+  );
+  afterEach(() => {
+    release();
+  });
+
+  test("the system copies it a piece at a time, and it says how far it is", async () => {
+    system();
+    expect(await copyIt()).toEqual([8 * MiB, 16 * MiB, size]);
+    expect(pieces.map(([at]) => at)).toEqual([0, 8 * MiB, 16 * MiB, size]);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("a piece that comes short goes on where it ended", async () => {
+    system({ most: 5 * MiB });
+    expect((await copyIt()).slice(0, 2)).toEqual([5 * MiB, 10 * MiB]);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("stopped between two pieces, nothing of it is left", async () => {
+    system();
+    const stopped = await copyIt(at("nowhere"), 8 * MiB).catch((error: unknown) => error);
+    expect((stopped as Error).name).toBe("AbortError");
+    expect(pieces).toHaveLength(1);
+    expect(existsSync(at("copy"))).toBe(false);
+    expect((await stat(at("long"))).size).toBe(size);
+  });
+
+  test.each(["EXDEV", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "ENOSYS"])(
+    "where the system copies no piece (%s) the bytes are read and written",
+    async (refused) => {
+      for (const after of [0, 1]) {
+        system({ refused, after });
+        expect((await copyIt()).at(-1)).toBe(size);
+        expect(pieces).toHaveLength(after);
+        expect(await isWhole()).toBe(true);
+        release();
+        await rm(at("copy"));
+      }
+    },
+  );
+
+  test("a volume that says it copied nothing is not taken for the end", async () => {
+    system({ most: 0 });
+    expect((await copyIt()).at(-1)).toBe(size);
+    expect(pieces).toHaveLength(1);
+    expect(await isWhole()).toBe(true);
+  });
+
+  test("another error ends the copy, and nothing of it is left", async () => {
+    system({ refused: "ENOSPC", after: 1 });
+    expect(await copyIt().catch((error: unknown) => (error as { code: string }).code)).toEqual(
+      "ENOSPC",
+    );
+    expect(existsSync(at("copy"))).toBe(false);
+  });
+
+  test("what a program shows as files is read and written", async () => {
+    system();
+    await copyIt(null);
+    expect(pieces).toEqual([]);
+    expect(await isWhole()).toBe(true);
   });
 });
 

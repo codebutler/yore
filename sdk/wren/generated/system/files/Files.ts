@@ -286,7 +286,7 @@ export const Files = defineService("Files", {
       t.value(FileEntry),
       "Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.",
       {
-        docs: 'Directory copies preserve nested records and empty folders; they require a new\ndestination and a backend supporting no-overwrite directory rename. A copy that\nfails or is stopped leaves nothing. onProgress hears of each file, and of a\nlong one several times where it is copied in pieces.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.copy(docs + "/hello.txt", docs + "/hello copy.txt")\nSystem.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS\n```',
+        docs: 'Directory copies preserve nested records and empty folders; they require a new\ndestination and a backend supporting no-overwrite directory rename. A copy that\nfails or is stopped leaves nothing. onProgress hears of each file, and of a\nlong one several times where it is copied in pieces. A script\'s copy that is\nstill running when the script ends is stopped.\n\n```wren\nimport "system/files" for Files\nvar docs = Files.folder("documents")\nFiles.copy(docs + "/hello.txt", docs + "/hello copy.txt")\nSystem.print(Files.readText(docs + "/hello copy.txt")) //> Hello from the VFS\n```',
       },
     ),
     move: method(

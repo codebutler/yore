@@ -325,6 +325,8 @@ const RAISE_MS = 10_000;
 /** How long before the word that it may come forward a program may have said
  *  which window it would have there. */
 const WISH_MS = 2000;
+/** How long a program may take to open the window it says comes by itself. */
+const INACTIVE_MS = 5000;
 /** How long a program brought forward may take to say which window that is, or
  *  to open one, before its last used one comes. */
 const CHOICE_MS = 500;
@@ -408,6 +410,8 @@ export interface LinuxClients {
   keepsAwake(): ScreenHolder | null;
   /** Until released, a window of process `pid` asks for a permission. */
   askingPermission(pid: number): () => void;
+  /** The next window of process `pid` leaves the keyboard where it is. */
+  opensInactive(pid: number): void;
   /** Whether `root` is a window of such a program. */
   asksPermission(root: WidgetId): boolean;
   /** Lets process `pid` bring a window of its own forward: the one it asks
@@ -431,6 +435,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   const pictures = new Map<number, OwnLayer>();
   /** The programs that ask for a permission in a window of their own. */
   const permissions = new Set<{ readonly pid: number }>();
+  /** Until when the next window of a program comes by itself, by process. */
+  const inactive = new Map<number, number>();
   /** The room panels keep now. */
   let kept: readonly { readonly edge: Edge; readonly size: number }[] = [];
   let struts: (() => void)[] = [];
@@ -1209,22 +1215,26 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     // So does the first window of a program the user started, if they did
     // nothing since; one that comes up later on its own waits to be picked.
     // (Those it opens with it are made after it.) And the next one of a program
-    // whose window the user just closed, a question they answered say.
-    const next = isAwaited(top);
+    // whose window the user just closed, a question they answered say. None that
+    // its program says comes by itself.
+    const comesInactive = !parent && performance.now() < (inactive.get(top.pid) ?? 0);
+    if (!parent) inactive.delete(top.pid);
+    const next = !comesInactive && isAwaited(top);
     const first = [...toplevels.values()].every(
       (each) => each === top || each.pid !== top.pid || !each.win,
     );
     const age = first && !parent && !x11 ? (options.processAge?.(top.pid) ?? null) : null;
     if (
-      (parent && host.frameState(parent).active) ||
-      ((!parent || host.isPresented(parent)) &&
-        (next ||
-          [...toplevels.values()].some(
-            (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
-          ))) ||
-      isGranted(top.pid) ||
-      (age !== null && age < performance.now() - lastInput) ||
-      (start && !parent && start.at > lastInput)
+      !comesInactive &&
+      ((parent && host.frameState(parent).active) ||
+        ((!parent || host.isPresented(parent)) &&
+          (next ||
+            [...toplevels.values()].some(
+              (each) => each.pid === top.pid && each.win && host.frameState(each.win).active,
+            ))) ||
+        isGranted(top.pid) ||
+        (age !== null && age < performance.now() - lastInput) ||
+        (start && !parent && start.at > lastInput))
     )
       win.activate();
     else if (parent && !host.isPresented(parent)) {
@@ -2079,6 +2089,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       return () => {
         permissions.delete(one);
       };
+    },
+    opensInactive(pid) {
+      inactive.set(pid, performance.now() + INACTIVE_MS);
     },
     asksPermission: (root) =>
       permissions.size > 0 &&

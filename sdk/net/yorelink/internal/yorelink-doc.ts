@@ -109,6 +109,8 @@ interface YoreLinkEntryBase {
 
 interface YoreLinkSession {
   hooks: YoreLinkHooks;
+  /** Somebody ends it already, and tells the app. */
+  isEnding?: boolean;
   binding: DocBinding;
   transport: { leave: () => Promise<void> } | null;
   status: YoreLinkStatus | null;
@@ -295,8 +297,12 @@ export function createYoreLink<TEntry extends object>({
       await pending.done;
     }
     if (sharedEntry !== entry) return;
-    const hooks = session?.hooks;
+    const ending = session;
+    const isTold = ending?.isEnding ?? true;
+    if (ending) ending.isEnding = true;
     await leaveSession();
+    if (isTold) return;
+    const hooks = ending?.hooks;
     if (typeof hooks?.onStop === "function") {
       try {
         hooks.onStop(why);
@@ -397,7 +403,9 @@ export function createYoreLink<TEntry extends object>({
     current.retirement = (async () => {
       try {
         await current.binding.unobserve?.();
-      } catch {}
+      } catch (error) {
+        console.error(`[${scheme}/collab] the last changes did not get in:`, error);
+      }
       try {
         await current.transport?.leave();
       } catch {}

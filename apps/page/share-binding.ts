@@ -1,4 +1,5 @@
 import { Y } from "../../vendor/yjs/yjs.mjs";
+import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Optional structural projection beside the authoritative legacy HTML channel. */
 export interface PagePeerSnapshot {
@@ -136,6 +137,8 @@ export function createPageBinding(
           at.source,
         );
       } catch (error) {
+        // The window is closing: nobody is to be told of an error.
+        if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;
         fault = { error };
         console.error("[page] a shared change cannot be shown:", error);
         onFault();

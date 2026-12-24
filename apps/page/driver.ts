@@ -766,7 +766,13 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
   entry.collabReceive = async (content, over) => {
-    const html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
+    let html: string | null;
+    try {
+      html = await surface.receiveOver(pageReceipt(content, documentPolicy), over);
+    } catch (error) {
+      if (!active()) throw retiredError;
+      throw error;
+    }
     if (!active()) throw retiredError;
     if (html !== null) {
       updateStatus();

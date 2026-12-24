@@ -519,6 +519,8 @@ export function spawnAppWorker(
   /** A key for the worker's open overlay; false leaves it to the others. */
   const overlayKey = (sample: KeyInput): boolean => {
     const everyKey = keyboardGrabKeys === "all";
+    // A menu does nothing on a release: it may come as late as it likes.
+    const press = sample.kind === "down";
     const oldest = unanswered.values().next().value;
     if (!everyKey && !(keyboardGrabKeys as ReadonlySet<string>).has(sample.key)) return false;
     if (everyKey) {
@@ -541,7 +543,7 @@ export function spawnAppWorker(
         // Too late, a key would act on a menu this side has closed. Every key
         // that waits has the first one's limit: none runs without those
         // before it.
-        ...(everyKey ? { until: (oldest ?? wallMs()) + menuAnswer * 0.75 } : {}),
+        ...(everyKey && press ? { until: (oldest ?? wallMs()) + menuAnswer * 0.75 } : {}),
         sample: {
           key: sample.key,
           code: sample.code,
@@ -559,7 +561,7 @@ export function spawnAppWorker(
           inMultilineText: sample.inMultilineText,
         },
       },
-      awaitAnswer,
+      press ? awaitAnswer : undefined,
     );
     return true;
   };

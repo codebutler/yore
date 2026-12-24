@@ -20,6 +20,14 @@ import { openContextMenu } from "../../../../gui/menu.ts";
 import { Menu } from "../../../../gui/internal/menu-tree.ts";
 import { environmentOf } from "../../../../gui/environment.ts";
 
+/** Keeps the thread busy for `ms`. */
+function spin(ms: number): void {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    /* spin */
+  }
+}
+
 export function create(context: AppFactoryContext) {
   let lateKill = false;
   let split: SplitView | null = null;
@@ -86,13 +94,14 @@ export function create(context: AppFactoryContext) {
       }
       return { released, reported };
     },
-    /** Opens a menu of one row over the window. */
-    openMenu: () => {
+    /** Opens a menu of one row over the window; the row's work takes `busyMs`. */
+    openMenu: (busyMs = 0) => {
       const win = requireFixture(itemAt(context.windows.windows(), 0), "expected a window");
       const menu = new Menu();
       menu.add(
         new Menu("Delete").onClick(() => {
           chosen++;
+          spin(busyMs);
         }),
       );
       openContextMenu(20, 20, menu, environmentOf(win));
@@ -102,10 +111,7 @@ export function create(context: AppFactoryContext) {
     /** Answers nothing for `ms`, from just after this call. */
     hang: (ms: number) => {
       setTimeout(() => {
-        const end = performance.now() + ms;
-        while (performance.now() < end) {
-          /* spin */
-        }
+        spin(ms);
       }, 0);
     },
     hide: () => {},

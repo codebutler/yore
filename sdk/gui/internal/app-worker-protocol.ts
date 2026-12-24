@@ -308,8 +308,8 @@ export type WorkerMessage =
       /** Worker time in root.flush plus optional mailbox publication. */
       readonly flushMs?: number;
       readonly response?: WidgetEventResponse;
-      /** A menu's key was read after its `until`: the worker closed the menu
-       *  instead of acting on it. */
+      /** A key was read after its `until` with its menu still open: the worker
+       *  closed the menu instead of acting on it. */
       readonly late?: true;
     }
   /** The answer to a `ping`, sent from the message handler itself. */

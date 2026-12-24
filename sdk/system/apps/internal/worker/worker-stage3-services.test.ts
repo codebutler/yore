@@ -89,6 +89,7 @@ interface TestDesktop {
   /** Whether a worker's open overlay has a claim on keys. */
   overlayHasKeys(): boolean;
   pressKey(key: string, code?: string): boolean;
+  releaseKey(key: string): void;
   /** The keys that got past every menu, to the rest of the desktop. */
   readonly typed: readonly string[];
   pressWidget(node: WidgetNode): void;
@@ -112,6 +113,26 @@ function createTestDesktop(app: string): TestDesktop {
   );
   let activeRegistrations = 0;
   let overlayGrabs = 0;
+
+  const sendKey = (kind: "down" | "up", key: string, code: string): boolean =>
+    keyboard.dispatch({
+      kind,
+      key,
+      code,
+      keyCode: 0,
+      location: 0,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      shift: false,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      inMultilineText: false,
+      consume() {},
+      preventDefault() {},
+    }).propagation === "stop";
 
   // Delegate KeyboardRegistrationPort so tests can wait deterministically for
   // the worker's transient keyboard grab (`keyboard.push`) to arrive on main.
@@ -288,26 +309,9 @@ function createTestDesktop(app: string): TestDesktop {
     typed,
     hasKeyboardGrab: () => activeRegistrations > 0,
     overlayHasKeys: () => overlayGrabs > 0,
-    pressKey(key: string, code = key): boolean {
-      const result = keyboard.dispatch({
-        kind: "down",
-        key,
-        code,
-        keyCode: 0,
-        location: 0,
-        alt: false,
-        ctrl: false,
-        meta: false,
-        shift: false,
-        repeat: false,
-        composing: false,
-        inText: false,
-        inLocalControl: false,
-        inMultilineText: false,
-        consume() {},
-        preventDefault() {},
-      });
-      return result.propagation === "stop";
+    pressKey: (key: string, code = key) => sendKey("down", key, code),
+    releaseKey(key: string) {
+      sendKey("up", key, key);
     },
     pressWidget(node: WidgetNode) {
       renderer.emit({
@@ -1111,15 +1115,17 @@ async function menuApp(menuAnswerMs: number) {
   await app.show();
   await until(() => desktop.windows.length === 1);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const win = required(desktop.windows[0], "fixture window");
+  windowSystem(win).applyFrameState({ active: true });
   return {
     desktop,
-    win: required(desktop.windows[0], "fixture window"),
+    win,
     end,
     wait,
     chosen: () => app.chosen(),
     menuGone: () => desktop.overlays.length === 0,
-    openMenu: async () => {
-      await app.openMenu();
+    openMenu: async (busyMs = 0) => {
+      await app.openMenu(busyMs);
       await until(() => desktop.overlays.length === 1 && desktop.overlayHasKeys());
     },
     /** Returns once the app has stopped answering. */
@@ -1202,6 +1208,26 @@ test("a key an app reads too late closes its menu, and the keys behind it choose
     // Meant for the menu that closed: the window gets none of it.
     desktop.pressKey("c");
     expect(desktop.typed).toEqual([]);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("what is typed after a menu's slow command is not held back", async () => {
+  const { desktop, chosen, end, menuGone, openMenu } = await menuApp(4_000);
+  try {
+    // The row works past the keys' limit (3 s), but its menu has closed by the
+    // time the app reads the release of Enter and the press after it.
+    await openMenu(3_200);
+    desktop.pressKey("ArrowDown");
+    desktop.releaseKey("ArrowDown");
+    desktop.pressKey("Enter");
+    desktop.releaseKey("Enter");
+    desktop.pressKey("ArrowDown");
+    expect(await chosen()).toBe(1);
+    await until(() => menuGone() && !desktop.overlayHasKeys());
+    desktop.pressKey("h");
+    expect(desktop.typed).toEqual(["h"]);
   } finally {
     await end();
   }

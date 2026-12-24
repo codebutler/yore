@@ -20,7 +20,7 @@ import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
 import { keysForGrab } from "./keyboard-grab.ts";
 import type { KeyboardRegistrationOptions } from "../../../../platform/keyboard.ts";
-import { closeAllMenus } from "../../../../gui/internal/menu-engine.ts";
+import { closeAllMenus, menuIsOpen } from "../../../../gui/internal/menu-engine.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -1840,13 +1840,14 @@ function handleMessage(message: MainMessage): void {
     case "keyboard-event": {
       const kb = workerKeyboard;
       const started = wallMs();
-      const late = message.until !== undefined && started > message.until;
+      const expired = message.until !== undefined && started > message.until;
+      // A menu that has closed by then did its work: only the app was slow.
+      const late = expired && workerEnvironment !== null && menuIsOpen(workerEnvironment);
       try {
         // Too late for this key is too late for the menu: the keys behind it
         // would act on a row the user had already moved from.
-        if (late) {
-          if (workerEnvironment) closeAllMenus(workerEnvironment);
-        } else if (kb)
+        if (late && workerEnvironment) closeAllMenus(workerEnvironment);
+        else if (kb && !expired)
           deliverWorkerInput(
             () => {
               kb.dispatch({

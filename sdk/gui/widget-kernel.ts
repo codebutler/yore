@@ -2865,7 +2865,12 @@ export class WidgetNode {
       attempt(() => {
         child.dispose();
       });
-      // One that threw before it left would be asked again for ever.
+      // An override that threw before it got here still lets go of what the
+      // widget holds. One that stays even so would be asked again for ever.
+      if (this.childNodes[0] === child)
+        attempt(() => {
+          WidgetNode.prototype.dispose.call(child);
+        });
       if (this.childNodes[0] === child) this.childNodes.shift();
     }
     attempt(() => this.#cancelMountedActions?.());

@@ -486,6 +486,11 @@ export function closeAllMenus(environment: UiEnvironment): void {
   context.stack.closeAll();
 }
 
+/** Whether a menu is open in this environment. */
+export function menuIsOpen(environment: UiEnvironment): boolean {
+  return (contexts.get(environment)?.stack.length ?? 0) > 0;
+}
+
 /** Whether a press belongs to an active menu in this environment. */
 export function isMenuTarget(
   environment: UiEnvironment,

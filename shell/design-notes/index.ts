@@ -36,18 +36,23 @@ export function initDesignNotes(): () => void {
         console.error("[design-notes] could not start", error);
       });
   };
-  const releases = [
-    onTakeDesignNotes(start),
-    desktopEnvironment().services.keyboard.push(
-      "design-note-key",
-      (key) => {
-        if (key.kind !== "down" || !isDesignNoteChord(key) || !designNotesEnabled()) return false;
-        if (!key.repeat) start();
-        return true;
-      },
-      { tier: "first" },
-    ),
-  ];
+  const releases = [onTakeDesignNotes(start)];
+  try {
+    releases.push(
+      desktopEnvironment().services.keyboard.push(
+        "design-note-key",
+        (key) => {
+          if (key.kind !== "down" || !isDesignNoteChord(key) || !designNotesEnabled()) return false;
+          if (!key.repeat) start();
+          return true;
+        },
+        { tier: "first" },
+      ),
+    );
+  } catch (error) {
+    // Without its key the desktop still starts, and the app still takes notes.
+    console.error("[design-notes] no key", error);
+  }
   return () => {
     live = false;
     for (const release of releases) release();

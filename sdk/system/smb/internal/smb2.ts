@@ -1879,14 +1879,22 @@ export class Smb2ServerConnection {
     return concatBytes(...aligned);
   }
 
+  /** Closes what is open, all at once: a file on a disk that does not answer
+   *  keeps no other open. */
+  async #closeOpens(which: (open: Smb2Open) => boolean, abortWrites: boolean): Promise<void> {
+    const its = Array.from(this.#opens).filter(([, open]) => which(open));
+    for (const [fid] of its) this.#opens.delete(fid);
+    await Promise.all(
+      its.map(async ([, { hostHandleId }]) => {
+        if (hostHandleId === null) return;
+        await this.#backend.closeHandle(hostHandleId, abortWrites).catch(() => {});
+      }),
+    );
+  }
+
   /** Clean up all handles and sessions when the TCP connection closes. */
   async close(abortWrites = true): Promise<void> {
-    for (const open of this.#opens.values()) {
-      if (open.hostHandleId !== null) {
-        await this.#backend.closeHandle(open.hostHandleId, abortWrites).catch(() => {});
-      }
-    }
-    this.#opens.clear();
+    await this.#closeOpens(() => true, abortWrites);
     this.#trees.clear();
     for (const s of this.#sessions.values()) {
       await this.#backend.closeSession(s.key, abortWrites).catch(() => {});
@@ -1958,13 +1966,7 @@ export class Smb2ServerConnection {
         case SMB2_CMD.LOGOFF: {
           const sess = this.#sessions.get(ctx.sessionId);
           if (sess) {
-            for (const [fid, open] of this.#opens) {
-              if (open.sessionId !== sess.id) continue;
-              if (open.hostHandleId !== null) {
-                await this.#backend.closeHandle(open.hostHandleId, false).catch(() => {});
-              }
-              this.#opens.delete(fid);
-            }
+            await this.#closeOpens(({ sessionId }) => sessionId === sess.id, false);
             for (const [tid, t] of this.#trees) {
               if (t.sessionId === sess.id) this.#trees.delete(tid);
             }
@@ -1984,13 +1986,7 @@ export class Smb2ServerConnection {
           if (!tree || tree.sessionId !== ctx.sessionId) {
             return makeReply(NTSTATUS.NETWORK_NAME_DELETED, encodeSmb2ErrorBody());
           }
-          for (const [fid, open] of this.#opens) {
-            if (open.treeId !== tree.id) continue;
-            if (open.hostHandleId !== null) {
-              await this.#backend.closeHandle(open.hostHandleId, false).catch(() => {});
-            }
-            this.#opens.delete(fid);
-          }
+          await this.#closeOpens(({ treeId }) => treeId === tree.id, false);
           this.#trees.delete(tree.id);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);

@@ -1,17 +1,12 @@
 // Reaching files of a shared folder, and nothing outside it: a symbolic link
 // was not given, wherever it stands and whenever it was put there.
 import { constants, realpathSync, type Stats } from "node:fs";
-import { open, readlink, type FileHandle } from "node:fs/promises";
+import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { named } from "../../../sdk/platform/native/open-folders.ts";
 
 const { O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
 /** To hold a folder, whether or not it may be listed. (Node has no name for it.) */
 const O_PATH = 0o10000000;
-
-/** How many files of one folder are looked at at once. Each takes one of the
- *  process's 64 file threads for as long as its disk does not answer, and the
- *  other shared folders need some too (yore-launch.c). */
-export const AT_ONCE = 8;
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
@@ -25,6 +20,46 @@ export function realFolder<T extends { readonly path: string }>(folder: T): T | 
     return path === "/" ? null : { ...folder, path };
   } catch {
     return null;
+  }
+}
+
+/** Where shared folders really are, found out without waiting for a disk. */
+export class RealFolders {
+  readonly #known = new Map<string, string>();
+  /** The paths that are being looked up, and whether to look again after that. */
+  readonly #asked = new Map<string, boolean>();
+
+  /** `changed` hears when a folder is found, or is gone. */
+  constructor(private readonly changed: () => void) {}
+
+  /** Those of `folders` that are known, with the path of where they are. */
+  of<T extends { readonly path: string }>(folders: readonly T[]): T[] {
+    return folders.flatMap((folder) => {
+      const path = this.#known.get(folder.path);
+      return path === undefined ? [] : [{ ...folder, path }];
+    });
+  }
+
+  /** Looks up `paths`, and forgets all others. Resolves when all have answered. */
+  async look(paths: readonly string[]): Promise<void> {
+    for (const path of this.#known.keys()) if (!paths.includes(path)) this.#known.delete(path);
+    await Promise.all(paths.map((path) => this.#look(path)));
+  }
+
+  /** (A disk that does not answer keeps one thread, however often it is asked for.) */
+  async #look(path: string): Promise<void> {
+    const isAsked = this.#asked.has(path);
+    this.#asked.set(path, isAsked);
+    if (isAsked) return;
+    let real: string | null = null;
+    do {
+      this.#asked.set(path, false);
+      real = await realpath(path).catch(() => null);
+    } while (this.#asked.get(path));
+    this.#asked.delete(path);
+    if (real === null || real === "/") this.#known.delete(path);
+    else this.#known.set(path, real);
+    this.changed();
   }
 }
 

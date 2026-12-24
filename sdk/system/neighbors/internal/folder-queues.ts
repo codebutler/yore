@@ -59,7 +59,7 @@ const left = new Set<{ readonly folders: readonly string[]; readonly ended: Prom
 
 const isIn = (folder: string, other: string) =>
   folder === other || folder.startsWith(other === "/" ? other : `${other}/`);
-const touch = (some: readonly string[], others: readonly string[]) =>
+export const touch = (some: readonly string[], others: readonly string[]) =>
   some.some((a) => others.some((b) => isIn(a, b) || isIn(b, a)));
 const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 

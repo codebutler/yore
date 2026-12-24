@@ -838,18 +838,29 @@ export class Smb1ServerConnection {
     }
   }
 
+  /** Closes what is open, all at once: a file on a disk that does not answer
+   *  keeps no other open. */
+  async #closeOpens(which: (open: Smb1Open) => boolean, abortWrites: boolean): Promise<void> {
+    const its = Array.from(this.#opens).filter(([, open]) => which(open));
+    for (const [fid] of its) this.#opens.delete(fid);
+    await Promise.all(
+      its.map(async ([, { hostHandleId }]) => {
+        if (hostHandleId === null) return;
+        await this.#backend.closeHandle(hostHandleId, abortWrites).catch(() => {});
+      }),
+    );
+  }
+
   /** Clean up handles/searches/sessions when connection closes. */
   async close(abortWrites = true): Promise<void> {
-    for (const s of this.#searches.values()) {
-      await this.#backend.closeHandle(s.hostHandleId, false).catch(() => {});
-    }
+    const searches = [...this.#searches.values()];
     this.#searches.clear();
-    for (const o of this.#opens.values()) {
-      if (o.hostHandleId !== null) {
-        await this.#backend.closeHandle(o.hostHandleId, abortWrites).catch(() => {});
-      }
-    }
-    this.#opens.clear();
+    await Promise.all([
+      ...searches.map(async ({ hostHandleId }) => {
+        await this.#backend.closeHandle(hostHandleId, false).catch(() => {});
+      }),
+      this.#closeOpens(() => true, abortWrites),
+    ]);
     this.#trees.clear();
     for (const sess of this.#sessions.values()) {
       await this.#backend.closeSession(sess.key, abortWrites).catch(() => {});
@@ -898,13 +909,7 @@ export class Smb1ServerConnection {
       case SMB1_CMD.TREE_DISCONNECT: {
         const tree = this.#trees.get(hdr.tid);
         if (tree) {
-          for (const [fid, o] of this.#opens) {
-            if (o.tid !== tree.tid) continue;
-            if (o.hostHandleId !== null) {
-              await this.#backend.closeHandle(o.hostHandleId, false).catch(() => {});
-            }
-            this.#opens.delete(fid);
-          }
+          await this.#closeOpens(({ tid }) => tid === tree.tid, false);
           this.#trees.delete(tree.tid);
         }
         return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };

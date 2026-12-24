@@ -33,10 +33,11 @@ import type {
   Outcome,
   VolumeVfs,
 } from "../../../sdk/system/appletalk/internal/volumes.ts";
+import { AT_ONCE } from "../../../sdk/system/neighbors/internal/folder-calls.ts";
 import type { FileEntry, FileRecord } from "../../../sdk/system/files.ts";
 import type { RealShare } from "./real-shares.ts";
 import { letGoOfKept, OWN_KEPT, settleKept, type Aside, type Left } from "./kept-files.ts";
-import { AT_ONCE, folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
+import { folderOf, keyOf, nameOf, openWithin, within } from "./within.ts";
 
 const { O_RDONLY, O_RDWR, O_CREAT, O_EXCL, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = constants;
 

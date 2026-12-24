@@ -198,6 +198,31 @@ test("a folder a link took the place of is not listed", async () => {
   expect(await isRefused(server.queryDirectory(handleId, "*"))).toBe(true);
 });
 
+test("a connection that ends closes all it had open at once", async () => {
+  const server = backend();
+  await openToDelete(server, "note.txt");
+  const { handleId } = await openToDelete(server, "Old");
+  await server.setDeleteOnClose(handleId, true);
+  const closing = server.closeSession("1", true);
+  expect(await isRefused(server.statHandle(handleId))).toBe(true);
+  await closing;
+  expect(readdirSync(join(root, "Papers")).sort()).toEqual(["note.txt", "up", "way-out"]);
+});
+
+test("a listing in parts misses nothing", async () => {
+  for (let i = 0; i < 20; i++) writeFileSync(join(root, `Papers/Old/${String(i)}`), "");
+  const server = backend();
+  const { handleId } = await openToDelete(server, "Old");
+  const names: string[] = [];
+  for (;;) {
+    const some = await server.queryDirectory(handleId, "*", { maxEntries: 3 });
+    if (!some.length) break;
+    names.push(...some.map(({ name }) => name));
+  }
+  expect(names).toHaveLength(22);
+  expect(new Set(names).size).toBe(22);
+});
+
 /** Two or more messages as one. */
 function compound(messages: readonly Uint8Array[]): Uint8Array {
   const parts = messages.map((message, i) => {

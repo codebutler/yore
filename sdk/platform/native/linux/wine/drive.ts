@@ -4,7 +4,17 @@
 //
 // Once a program has run, its changes may be anything, links to the user's
 // files too. So nothing is written there any more, and no link is followed.
-import { lstat, mkdir, open, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export interface RegistryValue {
@@ -208,9 +218,10 @@ export async function setUpDrive(
 }
 
 async function isSame(one: string, other: string): Promise<boolean> {
-  const files = await Promise.all([open(one), open(other).catch(() => null)]);
-  const [a, b] = files;
+  const a = await open(one);
+  let b: FileHandle | null = null;
   try {
+    b = await open(other).catch(() => null);
     if (!b || (await a.stat()).size !== (await b.stat()).size) return false;
     const PIECE = 1 << 20;
     const [left, right] = [Buffer.alloc(PIECE), Buffer.alloc(PIECE)];
@@ -221,7 +232,7 @@ async function isSame(one: string, other: string): Promise<boolean> {
       if (left.compare(right, 0, same.bytesRead, 0, got.bytesRead) !== 0) return false;
     }
   } finally {
-    for (const file of files) await file?.close();
+    await Promise.all([a.close(), b?.close()]);
   }
 }
 

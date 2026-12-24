@@ -91,8 +91,13 @@ async function openNameless(folder: string): Promise<FileHandle> {
   await mkdir(folder, { recursive: true, mode: 0o700 });
   const name = join(folder, randomUUID());
   const file = await open(name, "wx+", 0o600);
-  await unlink(name);
-  return file;
+  try {
+    await unlink(name);
+    return file;
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
 }
 
 async function readFrom(file: FileHandle, at: number, count: number) {

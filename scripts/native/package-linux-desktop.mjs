@@ -163,7 +163,7 @@ export function treeProblems(root) {
     "usr/lib/yore/engines/doom1.wad",
     "usr/lib/yore/yore-media",
     "usr/lib/yore/libyore-usb.so",
-    // (yore-search reads documents with it.)
+    // (yore-search reads documents with it, and yore-netd draws their first pages.)
     "usr/lib/yore/assets/vendor/pdfium/pdfium.wasm",
     "usr/lib/udev/rules.d/70-yore-devices.rules",
     "usr/share/wayland-sessions/yore.desktop",

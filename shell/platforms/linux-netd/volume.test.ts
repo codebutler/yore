@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { YoreError } from "../../../sdk/std/errors.ts";
 import type { WrittenFile } from "../../../sdk/platform/native/linux/fuse/server.ts";
+import type { ThumbnailAsk } from "../../../sdk/system/files/internal/file-thumbnail.ts";
 import type { PutFile } from "../../../sdk/system/neighbors/internal/client.ts";
 import { MAX_PART_BYTES } from "../../../sdk/system/neighbors/internal/protocol.ts";
 import type { NetFsProxyEntry } from "../../../sdk/system/neighbors/internal/proxy-vfs.ts";
@@ -39,6 +40,7 @@ function setup(
   };
   const parts: number[] = [];
   const written: [string, Record<string, unknown>][] = [];
+  const asked: [string, string, Omit<ThumbnailAsk, "signal">][] = [];
   const sent = { file: null as PutFile | null, bytes: [] as number[], ended: "" };
   const files: NeighborFiles = {
     ownIdentity: () => null,
@@ -70,6 +72,10 @@ function setup(
       written.push([path, record]);
       return Promise.resolve();
     },
+    thumbnail(pubkey, path, { signal: _, ...ask }) {
+      asked.push([pubkey, path, ask]);
+      return Promise.resolve(new Blob(["small"]));
+    },
     openPut(_pubkey, _path, file) {
       if (options.old) return Promise.resolve(null);
       sent.file = file;
@@ -91,7 +97,7 @@ function setup(
       });
     },
   };
-  return { volume: neighborsVolume(files), parts, written, sent };
+  return { volume: neighborsVolume(files), parts, written, sent, asked };
 }
 
 test("neighbors and their shares are folders, under names a file can have", async () => {
@@ -201,4 +207,20 @@ test("a file that breaks off is given up, and its program hears of it", async ()
   // A Yore from before pieces takes no more than one request.
   const { volume: older } = setup({ old: true });
   expect(await codeOf(older.create("/Bob's-PC/Work/film.mp4", film))).toBe("EFBIG");
+});
+
+test("a picture of a file is asked of its owner, by their name for it, and nothing is read", async () => {
+  const { volume, asked, parts } = setup();
+  const { signal } = new AbortController();
+  const picture = await volume.picture("/Bob's-PC/Work/a.bin", 32, signal);
+  expect(await picture?.text()).toBe("small");
+  expect(asked).toEqual([
+    [BOB, "/Documents/Work/a.bin", { type: "file", modifiedAt: 5, size: 5, px: 32 }],
+  ]);
+  for (const none of ["/", "/Bob's-PC", "/Bob's-PC/Work", "/Bob's-PC/Work/Deep"])
+    expect(await volume.picture(none, 32, signal)).toBeNull();
+  expect(await volume.picture("/Ann·cccc/Needs a newer Yore.txt", 32, signal)).toBeNull();
+  expect(await volume.picture("/Bob's-PC/Work/none", 32, signal)).toBeNull();
+  expect(asked).toHaveLength(1);
+  expect(parts).toEqual([]);
 });

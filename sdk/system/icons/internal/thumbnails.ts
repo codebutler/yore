@@ -21,7 +21,6 @@
 // `localStorage["yore.files.thumbnailDebug"]="1"` traces each request
 // (`[thumbnails]`).
 
-import { movieContainer } from "../../../platform/movie-container.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import {
   DrawingOverrun,
@@ -37,6 +36,7 @@ import { openReadSource } from "../../files/internal/open-read-source.ts";
 import { fileThumbnail, mayHaveThumbnail } from "../../files/internal/file-thumbnail.ts";
 import { detectEntry } from "../../files/internal/type-detect.ts";
 import { upgradeGlyphSpecWhenDetected } from "../../icons.ts";
+import { readAskedFile } from "./asked-file.ts";
 import { pdfCover } from "./pdf-cover.ts";
 
 /** What this module reads of a file entry. */
@@ -378,49 +378,6 @@ export function upgradeGlyph(
   });
 }
 
-// What is read for somebody else's icon, of files they may have left here
-// themselves: less than for the user's own.
-const MAX_ASKED_BYTES = 20 * 1024 * 1024;
-/** A player reads the parts of a movie it needs, not the whole. */
-const MAX_ASKED_MOVIE_BYTES = 1024 * 1024 * 1024;
-const ASKED_PAGE_BYTES = 8 * 1024;
-
-/** What a file is drawn from for a neighbor, by its first bytes alone: its
- *  name and type may be the neighbor's own words, and what else tells a file's
- *  type here reads more of it than a stranger should have read. */
-async function sourceForNeighbor(
-  file: ThumbnailEntry,
-  path: string,
-  px: number,
-): Promise<ThumbnailSource | null> {
-  if ((file.size ?? 0) > MAX_ASKED_MOVIE_BYTES) return null;
-  const bytes = await readBlob(path);
-  if (file.type === "page")
-    return { kind: "text", bytes: bytes.slice(0, ASKED_PAGE_BYTES), page: true };
-  const start = bytes.slice(0, TEXT_BYTES);
-  const head = new Uint8Array(await start.arrayBuffer());
-  if (movieContainer(head))
-    return bytes.size > MAX_ASKED_MOVIE_BYTES ? null : { kind: "video", bytes };
-  if (file.type !== "image" && file.type !== "movie" && isWords(head))
-    return { kind: "text", bytes: start };
-  if (bytes.size > MAX_ASKED_BYTES) return null;
-  if (String.fromCharCode(...head.subarray(0, 5)) !== "%PDF-") return { kind: "image", bytes };
-  const pixels = await pdfCover(new Uint8Array(await bytes.arrayBuffer()), px, true);
-  return pixels && { kind: "page", pixels };
-}
-
-/** Whether a file begins as text does, and not as a drawing written down. */
-function isWords(head: Uint8Array): boolean {
-  try {
-    // What `head` cuts in two is no error.
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true });
-    const controls = head.some((byte) => byte < 0x20 && !(byte >= 0x09 && byte <= 0x0d));
-    return !controls && !text.startsWith("%PDF-") && !/<svg[\s>]/i.test(text);
-  } catch {
-    return false;
-  }
-}
-
 /** The thumbnail of a file of this computer's that a neighbor asked for, in a
  *  `px` square, or null when it has none or may be too much work to draw.
  *  Fails with a DrawingOverrun when it took too long. The caller has settled
@@ -432,8 +389,15 @@ export async function thumbnailForNeighbor(
 ): Promise<CanvasPixels | null> {
   if (!file.path || !mayHaveThumbnail(file.type) || overran.has(versionOf(file))) return null;
   try {
-    const source = await sourceForNeighbor(file, file.path, px);
-    return source && (await thumbnailEngine().render(source, px, { untrusted: true }));
+    const asked = await readAskedFile(file, file.path);
+    if (!asked) return null;
+    let source: ThumbnailSource;
+    if (asked.kind === "pdf") {
+      const pixels = await pdfCover(new Uint8Array(await asked.bytes.arrayBuffer()), px, true);
+      if (!pixels) return null;
+      source = { kind: "page", pixels };
+    } else source = asked;
+    return await thumbnailEngine().render(source, px, { untrusted: true });
   } catch (error) {
     if (error instanceof DrawingOverrun) noteOverrun(file);
     throw error;

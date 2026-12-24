@@ -51,8 +51,8 @@ const LAUNCHER = "scripts/native/linux/desktop-launcher.ts";
 const DESKTOP = ["scripts/native/linux/desktop.ts", "scripts/native/system-worker-factories.ts"];
 
 /** Files that what yore-netd starts reads: Wren, for the scripts in the pages of
- *  the user's web site. */
-const NETD_FILES = ["vendor/wren/wren.wasm"];
+ *  the user's web site, and PDFium, for the pictures neighbors ask for. */
+const NETD_FILES = ["vendor/wren/wren.wasm", "vendor/pdfium/pdfium.wasm"];
 
 /** The folders of what the shell names at run time, not from its code. */
 const CONTENT = ["fonts", "img", "sounds"];
@@ -70,7 +70,8 @@ function contentFiles(): string[] {
 }
 
 /** A process of the system's own (`yore-<name>`, <name>-launcher.ts): one module,
- *  the workers it starts, the files they read, and no app, window or renderer in it. */
+ *  the workers it starts, the files they read, and no app or window in it. (What
+ *  draws a file for a neighbor is in yore-netd's, for a process of its own.) */
 async function buildService(
   usr: string,
   name: string,
@@ -85,7 +86,7 @@ async function buildService(
     ? join(sources, name, "source")
     : mkdtempSync(join(tmpdir(), `yore-linux-${name}-`));
   mkdirSync(folder, { recursive: true });
-  // The renderer's are named in what a service imports, and it draws nothing.
+  // The renderer's are named in what a service imports, and it shows nothing.
   const programs = packagedWorkers([relative(repository, launcher)], []).programs.filter(
     (program) => !program.startsWith("sdk/platform/renderer/"),
   );

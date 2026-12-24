@@ -155,6 +155,29 @@ One gap showed up on the way. In Bun, which the native desktops run on,
 ending a worker does not interrupt WebAssembly that is still running. The
 browser stops it; Bun waits. The native side will need a process it can kill.
 
+## A process it can kill
+
+That process came with Yore's desktop on Linux. There YoreNet is a program with
+no window, `yore-netd`, which shares the user's folders and shows the neighbors'
+as folders in the file system. It drew nothing, and said so, and the folders it
+made were files like any other, with no way to say that a picture could be had.
+
+It would have been easy to bind the drawing engine in it. But that process has
+the user's key and the network, and anybody who may put a file in a shared
+folder may then ask for its picture, with nobody at the computer doing
+anything. So it reads the bytes, and hands them to a process that has nothing
+else: a sandbox with no home, no network and no other process in it. One file
+each. The process says when it is ready for the file and when it begins to draw,
+so that a slow start is not taken for a slow file, and fifteen seconds after the
+second sign it is killed, WebAssembly or not. The next one is started ahead,
+since starting takes longer than most pictures. Where no such sandbox can be
+made, neighbors are told that nobody draws here, as before.
+
+The other direction needed one question. Filer sees `cat.jpg` in a folder, and
+the rule still holds: it does not read it. The file system asks `yore-netd`,
+which knows whose file that is and what they call it, and asks them. A link on
+the desktop to a neighbor's file finds its way there too.
+
 ## What I would tell the next person
 
 - **When you add the cheap way, look for who still uses the expensive one.**

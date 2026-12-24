@@ -193,6 +193,36 @@ test("orphan repeats and key-ups never resolve current registrations", () => {
   expect(calls).toBe(0);
 });
 
+test("a key that closed what took it does nothing more while it is held down", () => {
+  const nothing = { nativeDefault: "suppress", propagation: "stop" } as const;
+  // Alone, and with something that hears every key.
+  for (const hears of [false, true]) {
+    const keyboard = new UiKeyboard();
+    const calls: string[] = [];
+    if (hears) keyboard.push("listener", (event) => void calls.push(event.kind), { tier: "first" });
+    keyboard.push("text", () => void calls.push("text"), { tier: "semantic" });
+    const close = keyboard.push(
+      "menu",
+      (event) => {
+        event.consume();
+        close();
+      },
+      { keys: "all" },
+    );
+    let consumed = 0;
+    const held = { ...repeat("Enter"), consume: () => void consumed++ };
+    expect(keyboard.dispatch(key("down", "Enter"))).toEqual(nothing);
+    expect(keyboard.dispatch(held)).toEqual(nothing);
+    expect(keyboard.dispatch(held)).toEqual(nothing);
+    expect(consumed).toBe(2);
+    expect(calls).toEqual(hears ? ["down", "down", "down"] : []);
+    keyboard.dispatch(key("up", "Enter"));
+    // The next press is the text's again.
+    keyboard.dispatch(key("down", "Enter"));
+    expect(calls.at(-1)).toBe("text");
+  }
+});
+
 test("factory cancellation, unregistration, and disposal retire returned orphan routes once", () => {
   for (const action of ["cancel", "unregister", "dispose"] as const) {
     const keyboard = new UiKeyboard();

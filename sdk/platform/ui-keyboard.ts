@@ -429,7 +429,15 @@ export class UiKeyboard {
 
   #repeat(key: string, event: KeyInput, source: "local" | "remote"): KeyDispatchResult {
     const sequence = this.#routes.get(key);
-    if (!sequence || !this.#current(sequence)) return ignored();
+    // What took the key may have closed with it (a menu). The focused widget
+    // behind it gets nothing of a key that is still held down.
+    const taken = this.#taken.get(source);
+    const by = taken?.key === key && !taken.by.focus && !taken.by.kept ? taken.by : null;
+    if (!sequence || !this.#current(sequence)) {
+      if (!by) return ignored();
+      event.consume();
+      return disposition(true, true);
+    }
     const state = this.#sample(event, sequence.context);
     const snapshot = Object.freeze([...sequence.routes]);
     try {
@@ -440,6 +448,8 @@ export class UiKeyboard {
         this.#noteTaken(source, key, record.registration, state.result(), event.key);
         if (!this.#current(sequence) || state.stopped()) break;
       }
+      if (by && !snapshot.some((each) => each.registration.text === by && each.state === "live"))
+        state.sample.consume();
       return state.result();
     } catch (error) {
       return aggregate(

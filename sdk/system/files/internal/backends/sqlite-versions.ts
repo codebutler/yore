@@ -7,6 +7,9 @@
 // transactions, so no program waits long for another: until the last of it is
 // there the row carries its program (`owner`) and is not listed.
 //
+// A version that is a clone of the file has the clone's name instead, and what
+// the clone was last found to hold. The clone is deleted once the version is.
+//
 // What the user deletes is really gone: a deleted row is overwritten
 // (`secure_delete`), and the pages it left are given back to the disk
 // (`auto_vacuum`, `giveBack`).
@@ -16,18 +19,20 @@ import type { SqliteDatabase, SqliteFileHost, SqliteRow, SqliteValue } from "./s
 import type { EncodedChunk } from "../chunk-codec.ts";
 import type { LedgerRecord, LedgerVersion } from "../version-ledger.ts";
 import type { ChunkRef } from "../version-pack.ts";
+import type { RealFileClones } from "../../../../platform/real-file-clones.ts";
 import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "../version-store.ts";
 import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, path TEXT NOT NULL, device INTEGER NOT NULL, signature TEXT NOT NULL,
-  let_go REAL, gone REAL, gone_day INTEGER);
+  let_go REAL, gone REAL, gone_day INTEGER, told INTEGER);
 CREATE INDEX IF NOT EXISTS files_path ON files(path);
 CREATE TABLE IF NOT EXISTS versions (
   vid INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL, ts REAL NOT NULL,
-  size INTEGER NOT NULL, snapshot TEXT NOT NULL, session TEXT, reason TEXT, label TEXT, owner TEXT);
+  size INTEGER NOT NULL, snapshot TEXT NOT NULL, session TEXT, reason TEXT, label TEXT, owner TEXT,
+  clone TEXT, held INTEGER);
 CREATE INDEX IF NOT EXISTS versions_record ON versions(record_id);
 CREATE TABLE IF NOT EXISTS version_chunks (
   vid INTEGER NOT NULL, n INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (vid, n)) WITHOUT ROWID;
@@ -94,7 +99,22 @@ function under(path: string): [string, SqliteValue[]] {
   return ["(path = ? OR substr(path, 1, ?) = ?)", [path, prefix.length, prefix]];
 }
 
-function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
+/** Whether a version is a clone of just what its file holds now. */
+const LIVE = `(clone IS NOT NULL AND EXISTS (SELECT 1 FROM version_state state
+  WHERE state.record_id = versions.record_id
+    AND json_extract(state.payload, '$.capturedVid') = versions.vid
+    AND json_extract(state.payload, '$.capturedRev') = json_extract(state.payload, '$.rev')))`;
+
+/** What a version that is a clone is made of. */
+const clonePart = (row: SqliteRow): ChunkRef[] =>
+  row.clone === null ? [] : [{ hash: `clone:${text(row.clone)}`, bytes: Number(row.held) }];
+
+/** `deleted` hears of each clone whose version goes. */
+function transactionOf(
+  sql: SqliteDatabase,
+  owner: string,
+  deleted: (clone: string) => void,
+): VersionTransaction {
   const added: number[] = [];
   const run = (statement: string, ...bindings: SqliteValue[]) =>
     sql.query(statement).run(...bindings);
@@ -129,8 +149,11 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       vid,
       vid,
     );
+    const row = get("SELECT record_id, clone, held FROM versions WHERE vid = ?", vid);
+    const clone = textOrNull(row?.clone);
+    if (clone !== null) deleted(clone);
     // The file as it is may be this version: it is no longer kept.
-    const recordId = text(get("SELECT record_id FROM versions WHERE vid = ?", vid)?.record_id);
+    const recordId = text(row?.record_id);
     const state = stateOf(recordId);
     if (state?.capturedVid === vid) putState({ ...state, capturedVid: null, capturedRev: -1 });
     run(
@@ -142,7 +165,7 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
     );
     run("DELETE FROM version_chunks WHERE vid = ?", vid);
     run("DELETE FROM versions WHERE vid = ?", vid);
-    return Number(freed?.bytes);
+    return Number(freed?.bytes) + Number(row?.held ?? 0);
   }
 
   return {
@@ -198,7 +221,8 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       }
       return Promise.resolve(
         all(
-          "SELECT vid, ts, size, session, label, owner FROM versions WHERE record_id = ?",
+          `SELECT vid, ts, size, session, label, owner, clone, held, ${LIVE} AS live
+           FROM versions WHERE record_id = ?`,
           recordId,
         ).map(
           (row): PruneRow => ({
@@ -207,8 +231,9 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
             size: Number(row.size),
             session: textOrNull(row.session),
             label: textOrNull(row.label),
-            parts: parts.get(Number(row.vid)) ?? [],
+            parts: parts.get(Number(row.vid)) ?? clonePart(row),
             pending: row.owner !== null,
+            live: row.live === 1,
           }),
         ),
       );
@@ -321,6 +346,33 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       if (last) run("UPDATE versions SET owner = NULL WHERE vid = ?", vid);
       return true;
     },
+    putClone(vid, name) {
+      if (!get("SELECT 1 AS there FROM versions WHERE vid = ?", vid)) return false;
+      // (It is weighed next. Until then it must not push another one out.)
+      run("UPDATE versions SET owner = NULL, clone = ?, held = 0 WHERE vid = ?", name, vid);
+      return true;
+    },
+    cloneOf: (vid) => textOrNull(get("SELECT clone FROM versions WHERE vid = ?", vid)?.clone),
+    clones: (id) =>
+      all(
+        `SELECT vid, clone, size, ts, label FROM versions
+         WHERE record_id = ? AND clone IS NOT NULL`,
+        id,
+      ).map((row) => ({
+        vid: Number(row.vid),
+        clone: text(row.clone),
+        size: Number(row.size),
+        ts: Number(row.ts),
+        label: textOrNull(row.label),
+      })),
+    allClones: () =>
+      all("SELECT record_id, clone FROM versions WHERE clone IS NOT NULL").map((row) => ({
+        clone: text(row.clone),
+        recordId: text(row.record_id),
+      })),
+    setHeld(vid, bytes) {
+      run("UPDATE versions SET held = ? WHERE vid = ? AND clone IS NOT NULL", bytes, vid);
+    },
     contentOf: (vid) =>
       all("SELECT hash FROM version_chunks WHERE vid = ? ORDER BY n", vid).map((row) =>
         text(row.hash),
@@ -331,20 +383,32 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
       const enc: EncodedChunk["enc"] = row.enc === "deflate-raw" ? "deflate-raw" : "raw";
       return { enc, data: row.data.slice().buffer };
     },
-    storedBytes: () => Number(get("SELECT COALESCE(SUM(bytes), 0) AS bytes FROM chunks")?.bytes),
+    storedBytes: () =>
+      Number(
+        get(
+          `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM chunks)
+             + (SELECT COALESCE(SUM(held), 0) FROM versions) AS bytes`,
+        )?.bytes,
+      ),
     capRows: () =>
-      all("SELECT vid, record_id, ts, label FROM versions WHERE owner IS NULL").map((row) => ({
+      all(
+        `SELECT vid, record_id, ts, label, held, ${LIVE} AS live FROM versions
+         WHERE owner IS NULL`,
+      ).map((row) => ({
         vid: Number(row.vid),
         recordId: text(row.record_id),
         ts: Number(row.ts),
         label: textOrNull(row.label),
+        held: Number(row.held ?? 0),
+        live: row.live === 1,
       })),
     unnamedBytes: () =>
       Number(
         get(
-          `SELECT COALESCE(SUM(bytes), 0) AS bytes FROM chunks WHERE hash NOT IN (
-             SELECT part.hash FROM version_chunks part JOIN versions ON versions.vid = part.vid
-             WHERE versions.label IS NOT NULL)`,
+          `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM chunks WHERE hash NOT IN (
+               SELECT part.hash FROM version_chunks part JOIN versions ON versions.vid = part.vid
+               WHERE versions.label IS NOT NULL))
+             + (SELECT COALESCE(SUM(held), 0) FROM versions WHERE label IS NULL) AS bytes`,
         )?.bytes,
       ),
     sizes() {
@@ -358,17 +422,24 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
         list.push({ hash: text(row.hash), bytes: Number(row.bytes) });
         parts.set(vid, list);
       }
-      return all("SELECT vid, record_id, label FROM versions WHERE owner IS NULL").map((row) => ({
-        recordId: text(row.record_id),
-        named: row.label !== null,
-        parts: parts.get(Number(row.vid)) ?? [],
-      }));
+      return all("SELECT vid, record_id, label, clone, held FROM versions WHERE owner IS NULL").map(
+        (row) => ({
+          recordId: text(row.record_id),
+          named: row.label !== null,
+          parts: parts.get(Number(row.vid)) ?? clonePart(row),
+        }),
+      );
     },
     filesWithHistory: () =>
       all(
         `SELECT record_id AS id FROM versions
          UNION SELECT id FROM files WHERE let_go IS NOT NULL`,
       ).map((row) => text(row.id)),
+    firstTold(id) {
+      if (!get("SELECT 1 AS there FROM files WHERE id = ? AND told IS NULL", id)) return false;
+      run("UPDATE files SET told = 1 WHERE id = ?", id);
+      return true;
+    },
     forgetLetGo(id) {
       run("UPDATE files SET let_go = NULL WHERE id = ?", id);
     },
@@ -399,8 +470,13 @@ function transactionOf(sql: SqliteDatabase, owner: string): VersionTransaction {
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** The store in the database at `path`, opened by its first operation. */
-export function createSqliteVersionStore(path: string, host: SqliteFileHost): RealFileVersionStore {
+/** The store in the database at `path`, opened by its first operation. `clones`
+ *  are those its versions name. */
+export function createSqliteVersionStore(
+  path: string,
+  host: SqliteFileHost,
+  clones?: Pick<RealFileClones, "remove">,
+): RealFileVersionStore {
   const owner = createSqliteOwner(path, host);
   let database: SqliteDatabase | null = null;
   let tail: Promise<unknown> = Promise.resolve();
@@ -446,6 +522,12 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
             opened.exec(
               "ALTER TABLE files ADD COLUMN gone_day INTEGER;UPDATE files SET gone = NULL;",
             );
+          if (found >= 1 && found <= 3)
+            opened.exec(
+              `ALTER TABLE files ADD COLUMN told INTEGER;
+               ALTER TABLE versions ADD COLUMN clone TEXT;
+               ALTER TABLE versions ADD COLUMN held INTEGER;`,
+            );
           opened.exec(`${SCHEMA}PRAGMA user_version=${String(SCHEMA_VERSION)};COMMIT;`);
         } catch (error) {
           opened.exec("ROLLBACK");
@@ -476,10 +558,11 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
         await patiently(() => {
           sql.exec("BEGIN IMMEDIATE");
         });
+        const gone: string[] = [];
+        let answer: T;
         try {
-          const answer = await operation(transactionOf(sql, owner.id));
+          answer = await operation(transactionOf(sql, owner.id, (clone) => gone.push(clone)));
           sql.exec("COMMIT");
-          return answer;
         } catch (error) {
           try {
             sql.exec("ROLLBACK");
@@ -488,6 +571,12 @@ export function createSqliteVersionStore(path: string, host: SqliteFileHost): Re
           }
           throw error;
         }
+        // (One that is left is found by the next look after all files.)
+        for (const clone of gone)
+          await clones?.remove(clone).catch((error: unknown) => {
+            console.warn("[file-history]", clone, error);
+          });
+        return answer;
       }),
     // (A commit is on the disk by itself only under FULL, which each save
     // would wait for. One such commit takes all before it along.)

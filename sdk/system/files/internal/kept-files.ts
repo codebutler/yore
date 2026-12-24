@@ -41,6 +41,7 @@ import { lettingGo, type CopyWatch } from "../../../platform/copy-steps.ts";
 import type {
   RealFileOperations,
   RealMoving,
+  RealFileSource,
   RealStat,
   RealWritten,
   RealCopies,
@@ -199,7 +200,7 @@ export interface KeptOperations extends Omit<
    *  looked at again when the bytes take the place of `was`. */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     how?: Pick<Use, "was" | "into" | "unchanged"> & {
       readonly holds?: (stat: RealStat) => boolean;
     },

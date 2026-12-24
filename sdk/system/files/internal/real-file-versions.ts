@@ -3,7 +3,12 @@
 // over a store of its own); without it real files keep no versions, and
 // asking for them rejects with ENOTSUP.
 
-import { realFileOperations, type RealSpace, type RealStat } from "../../../platform/real-files.ts";
+import {
+  realFileOperations,
+  type RealFileSource,
+  type RealSpace,
+  type RealStat,
+} from "../../../platform/real-files.ts";
 import type {
   HistoryUsage,
   SessionParticipant,
@@ -60,7 +65,9 @@ export type Whereabouts =
 
 /** The content of a file as it was: a save by replacement leaves it there. */
 export interface FileContent {
-  /** Null when it is not there any more. */
+  /** The clone it is, of a large file: that is kept, and not read. */
+  readonly clone?: string;
+  /** Null when it is not there any more, or is a clone. */
   read(): Promise<Uint8Array | null>;
   close(): void;
 }
@@ -76,6 +83,8 @@ export interface FileAt {
 export interface FileMoment extends FileAt {
   /** Null for a file whose versions are not kept. */
   readonly content: FileContent | null;
+  /** Its versions would be kept, but it is large and cannot be cloned. */
+  readonly unkept?: boolean;
 }
 
 export interface FileSave {
@@ -84,8 +93,16 @@ export interface FileSave {
   /** What the save replaced; null when it made the file. */
   readonly before: FileMoment | null;
   readonly after: RealStat;
-  readonly bytes: Uint8Array;
+  readonly bytes: Uint8Array | RealFileSource;
   readonly context?: WriteCtx | undefined;
+}
+
+/** The content of a version that is a clone of the file. */
+export interface ClonedContent {
+  /** Reads it when it is read, and as long as the version is there. */
+  blob(type: string): Promise<Blob>;
+  /** It, whatever becomes of the version, until that is closed. */
+  hold(): Promise<{ readonly source: RealFileSource; close(): void }>;
 }
 
 export interface FileVersionContent {
@@ -93,7 +110,7 @@ export interface FileVersionContent {
   /** The file's name then. */
   readonly name: string;
   readonly mime: string;
-  readonly bytes: Uint8Array;
+  readonly content: Uint8Array | ClonedContent;
 }
 
 /** A version that was kept of a file before it came to this computer. */

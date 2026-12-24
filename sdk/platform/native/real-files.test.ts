@@ -78,6 +78,27 @@ test("a save keeps the file's permissions", async () => {
   expect(await readFile(path, "utf8")).toBe("three");
 });
 
+test("a file is written from another one, and is a new file all the same", async () => {
+  const [source, path, fresh] = [join(root, "source"), join(root, "a.txt"), join(root, "b.txt")];
+  await writeFile(source, "as it was", { mode: 0o600 });
+  await utimes(source, 1, 1);
+  await writeFile(path, "now");
+  await chmod(path, 0o640);
+  await writeFile(join(root, "like"), "");
+  const from = { path: source, size: 9 };
+  const { stat: made } = await ops().write(path, from);
+  await ops().write(fresh, from);
+  expect(await readFile(path, "utf8")).toBe("as it was");
+  expect(await readFile(source, "utf8")).toBe("as it was");
+  expect(made.size).toBe(9);
+  expect(made.modifiedAt).toBeGreaterThan(Date.now() - 60_000);
+  const modeOf = async (at: string) => (await stat(at)).mode & 0o777;
+  expect(await modeOf(path)).toBe(0o640);
+  // What any new file here gets, and not what the source had.
+  expect(await modeOf(fresh)).toBe(await modeOf(join(root, "like")));
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt", "like", "source"]);
+});
+
 test("a save through a symlink writes its target and keeps the link", async () => {
   const target = join(root, "target.txt");
   const link_ = join(root, "link.txt");

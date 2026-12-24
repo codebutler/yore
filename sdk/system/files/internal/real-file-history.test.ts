@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import {
   appendFile,
   chmod,
+  copyFile,
   link,
   mkdir,
   mkdtemp,
@@ -23,8 +24,12 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { RealFileClones } from "../../../platform/real-file-clones.ts";
+import { realFileClones } from "../../../platform/native/real-file-clones.ts";
+import { bunFileSpace, bunFileUnlock } from "../../../platform/native/real-file-space.ts";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
 import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
@@ -63,6 +68,8 @@ interface Program {
   readonly app?: string;
   readonly cap?: number;
   readonly store?: RealFileVersionStore;
+  /** What clones large files; without it none can be. */
+  readonly clones?: RealFileClones;
   /** Free bytes of a disk of 100 GB. */
   readonly free?: number;
   /** The kernel finds only the files the program holds open (Linux). */
@@ -115,6 +122,7 @@ function start({
   app = "text",
   cap,
   store,
+  clones,
   free = 50 * GB,
   held = onLinux,
   foreign,
@@ -126,7 +134,8 @@ function start({
   const records = createSqliteRealFileRecords(join(root, "files.sqlite3"), bunSqliteFileHost);
   const release = bindRealFileVersions(
     createRealFileVersions({
-      store: store ?? createSqliteVersionStore(DATABASE(), bunSqliteFileHost),
+      store: store ?? createSqliteVersionStore(DATABASE(), bunSqliteFileHost, clones),
+      ...(clones ? { clones } : {}),
       source: app,
       ...(cap === undefined ? {} : { cap }),
       ...(foreign ? { foreign } : {}),
@@ -1675,6 +1684,269 @@ test("a file that grew too large has the versions there are, and gets no more", 
   expect(await readFile(path, "utf8")).toBe("one");
 });
 
+const LARGE = 64 * 1024 * 1024;
+const CLONES = () => join(root, "history/clones");
+const cloned = () => readdir(CLONES()).catch(() => []);
+
+/** Copies for clones, on any disk. Each has all of its bytes for itself, or
+ *  `own` of them. */
+const copying = (own = Infinity) =>
+  realFileClones(CLONES(), {
+    clone: (from, to) => copyFile(from, to),
+    space: async (path) => {
+      const { size } = await stat(path);
+      return { size, own: Math.min(size, own) };
+    },
+  });
+
+/** Copies for clones, as if on a disk that shares: what the file at `path` holds
+ *  now takes nothing beside it, and anything else all of its size. */
+const sharingWith = (path: () => string) =>
+  realFileClones(CLONES(), {
+    clone: (from, to) => copyFile(from, to),
+    space: async (at) => {
+      const [{ size }, one, other] = await Promise.all([stat(at), startOf(at), startOf(path())]);
+      return { size, own: one === other ? 0 : size };
+    },
+  });
+const startOf = async (path: string) => await Bun.file(path).slice(0, 3).text();
+
+/** Saves a large file that begins with `text`. */
+async function saveLarge(path: string, text: string): Promise<void> {
+  const bytes = new Uint8Array(LARGE);
+  bytes.set(new TextEncoder().encode(text));
+  await fs.write(path, { type: "file", blob: new Blob([bytes]) });
+}
+
+/** How the versions of a large file begin, the newest first. */
+async function startsOf(path: string): Promise<string[]> {
+  const id = await idOf(path);
+  const starts: string[] = [];
+  for (const { vid } of await fs.listVersionsById(id)) {
+    const blob = (await fs.readVersionById(id, vid))?.snapshot.blob;
+    if (blob instanceof Blob) starts.push(await blob.slice(0, 3).text());
+  }
+  return starts;
+}
+
+/** Makes the file at `path` a large one, which begins with `text`. */
+async function makeLarge(path: string, text: string): Promise<void> {
+  await writeFile(path, text);
+  await truncate(path, LARGE);
+}
+
+test("a large file is kept as a clone, read from it, and put back", async () => {
+  await restart({ clones: copying() });
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  await fs.writeText(path, "small");
+  const id = await idOf(path);
+  const [version] = await fs.listVersionsById(id);
+  expect(version?.size).toBe(LARGE);
+  expect(await cloned()).toHaveLength(1);
+  const snapshot = (await fs.readVersionById(id, version?.vid ?? 0))?.snapshot;
+  const blob = snapshot?.blob;
+  expect(blob instanceof Blob && (await blob.slice(0, 5).text())).toBe("large");
+  // (What the file holds now is kept first, and may push out what is put back.)
+  await fs.restoreVersionById(id, version?.vid ?? 0);
+  expect((await stat(path)).size).toBe(LARGE);
+  expect((await readFile(path)).subarray(0, 5).toString()).toBe("large");
+  expect(await idOf(path)).toBe(id);
+  expect((await fs.listVersionsById(id)).map(({ size }) => size)).toContain(5);
+  await fs.clearVersionsById(id);
+  await stop();
+  expect(await cloned()).toEqual([]);
+  expect(told).toEqual([]);
+  start();
+});
+
+test("a large file that is only opened and closed leaves no clone behind", async () => {
+  await restart({ clones: copying(0) });
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  const session = await fs.beginSession(path, { app: "page" });
+  await session.end();
+  const versions = await fs.listVersions(path);
+  await stop();
+  expect(await cloned()).toHaveLength(versions.length);
+  start();
+});
+
+test("a change another program made to a large file is kept", async () => {
+  await restart({ clones: copying(0) });
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "one");
+  await fs.checkpoint(path);
+  await makeLarge(path, "two");
+  await fs.checkpoint(path);
+  expect(await startsOf(path)).toEqual(["two", "one"]);
+});
+
+test("what a large file was before stays when its window closes, or it is renamed", async () => {
+  const path = join(docs, "disk.img");
+  await restart({ clones: sharingWith(() => path) });
+  await makeLarge(path, "one");
+  const session = await fs.beginSession(path, { app: "page" });
+  await saveLarge(path, "two");
+  await session.end();
+  expect(await startsOf(path)).toEqual(["two", "one"]);
+  // One earlier version is what there is room for.
+  const next = await fs.beginSession(path, { app: "page" });
+  await saveLarge(path, "six");
+  await next.end();
+  expect(await startsOf(path)).toEqual(["six", "two"]);
+  expect(told).toEqual([]);
+
+  const other = join(docs, "other.img");
+  const renamed = join(docs, "renamed.img");
+  let now = other;
+  await restart({ clones: sharingWith(() => now) });
+  await makeLarge(other, "one");
+  await saveLarge(other, "two");
+  await fs.rename(other, renamed);
+  now = renamed;
+  expect(await startsOf(renamed)).toEqual(["two", "one"]);
+});
+
+test("a clone is unlocked, and is none when that changes what it holds", async () => {
+  const path = join(docs, "disk.img");
+  await writeFile(path, "locked");
+  const unlocked: string[] = [];
+  const clonesWith = (unlock: (at: string) => void) =>
+    realFileClones(CLONES(), {
+      clone: (from, to) => copyFile(from, to),
+      space: () => Promise.resolve(null),
+      unlock,
+    });
+  const name = await clonesWith((at) => unlocked.push(at)).take(path);
+  expect(unlocked).toEqual([join(CLONES(), name ?? "")]);
+  expect(await cloned()).toEqual([name ?? ""]);
+  expect(
+    await clonesWith((at) => {
+      truncateSync(at, 0);
+    }).take(path),
+  ).toBeNull();
+  expect(await cloned()).toEqual([name ?? ""]);
+});
+
+test.if(process.platform === "darwin")(
+  "the clone of a locked file is not locked, and keeps its other flags",
+  async () => {
+    // (Without the flag of a compressed file, its clone would be empty.)
+    const path = join(docs, "a.txt");
+    await writeFile(path, "text");
+    const run = (...command: string[]) => Bun.spawnSync(command).stdout.toString().trim();
+    const flags = (at: string) => run("stat", "-f", "%Sf", at);
+    run("chflags", "uchg,hidden", path);
+    try {
+      expect(flags(path)).toBe("uchg,hidden");
+      const clones = realFileClones(CLONES(), {
+        clone: async (from, to) => {
+          await copyFile(from, to);
+          run("chflags", "uchg,hidden", to);
+        },
+        space: bunFileSpace(),
+        unlock: bunFileUnlock(),
+      });
+      const name = (await clones.take(path)) ?? "";
+      expect(flags(clones.pathOf(name))).toBe("hidden");
+      expect(await readFile(clones.pathOf(name), "utf8")).toBe("text");
+      await clones.remove(name);
+      expect(await cloned()).toEqual([]);
+    } finally {
+      run("chflags", "nouchg", path);
+    }
+  },
+);
+
+test("a clone that cannot be deleted does not end the look after all files", async () => {
+  const real = copying(0);
+  const clones = {
+    ...real,
+    remove: (name: string) =>
+      name === "locked" ? Promise.reject(new Error("EPERM")) : real.remove(name),
+  };
+  const program = { clones, sweep: { afterMs: 0 } };
+  await restart(program);
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  await fs.checkpoint(path);
+  await writeFile(join(CLONES(), "locked"), "x");
+  await writeFile(join(CLONES(), "open"), "x");
+  setSystemTime(Date.now() + 2 * HOUR);
+  await restart(program);
+  await swept;
+  const left = await cloned();
+  expect(left).toContain("locked");
+  expect(left).not.toContain("open");
+  expect(await fs.listVersions(path)).toHaveLength(1);
+});
+
+test("a clone counts by what it holds, and nothing while the file has it all", async () => {
+  await restart({ clones: copying(0) });
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  await fs.checkpoint(path);
+  expect(await historyUsage()).toMatchObject({ bytes: 0, files: [{ versions: 1 }] });
+  // The file is another by now, and shares nothing.
+  await writeFile(path, "small");
+  expect((await historyUsage())?.bytes).toBeGreaterThan(LARGE - 10);
+});
+
+test("a clone over the limit goes, pushes no other out, and that is said once", async () => {
+  const program = { clones: copying(), cap: 70_000 };
+  await restart(program);
+  const [path, other] = [join(docs, "disk.img"), join(docs, "a.txt")];
+  await writeFile(other, "old");
+  await fs.writeText(other, "new");
+  for (const text of ["one", "two"]) {
+    await makeLarge(path, "large");
+    await fs.writeText(path, text);
+    await restart(program);
+  }
+  expect(await readFile(path, "utf8")).toBe("two");
+  expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
+  expect(await kept(other)).toEqual(["old"]);
+  expect(await cloned()).toEqual([]);
+  expect(told).toEqual(["No earlier version of “disk.img” was kept."]);
+});
+
+test("where a large file cannot be cloned each save is a save, and it is said once", async () => {
+  const [path, other] = [join(docs, "disk.img"), join(docs, "other.img")];
+  for (const text of ["one", "two"]) {
+    await makeLarge(path, "large");
+    await fs.writeText(path, text);
+    expect(await readFile(path, "utf8")).toBe(text);
+    await restart();
+  }
+  expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
+  // A new file replaced nothing.
+  await fs.writeText(join(docs, "new.txt"), "new");
+  await makeLarge(other, "large");
+  await fs.writeText(other, "small");
+  await restart();
+  const none = (name: string) => `No earlier version of “${name}” was kept.`;
+  expect(told).toEqual([none("disk.img"), none("other.img")]);
+});
+
+test("a clone that a stopped program left goes, and those that are versions stay", async () => {
+  const program = { clones: copying(0), sweep: { afterMs: 0 } };
+  await restart(program);
+  const path = join(docs, "disk.img");
+  await makeLarge(path, "large");
+  await fs.checkpoint(path);
+  await writeFile(join(CLONES(), "left"), "x");
+  await restart(program);
+  await swept;
+  // (It may be one that another program is making.)
+  expect(await cloned()).toContain("left");
+  setSystemTime(Date.now() + 2 * HOUR);
+  await restart(program);
+  await swept;
+  expect(await cloned()).toHaveLength(1);
+  expect(await fs.listVersions(path)).toHaveLength(1);
+});
+
 test("a save of another Yore program is not another program's change", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "one");
@@ -1823,6 +2095,7 @@ for (const [version, older] of [
   [1, "ALTER TABLE files DROP COLUMN gone; ALTER TABLE files DROP COLUMN gone_day"],
   // (What it found to be gone may have been there.)
   [2, "UPDATE files SET gone = 1; ALTER TABLE files DROP COLUMN gone_day"],
+  [3, "UPDATE files SET gone = NULL"],
 ] as const)
   test(`a store of version ${String(version)} is read, and goes on`, async () => {
     const path = join(docs, "a.txt");
@@ -1830,7 +2103,11 @@ for (const [version, older] of [
     await fs.checkpoint(path);
     await stop();
     const database = bunSqliteFileHost.open(DATABASE(), { create: false });
-    database.exec(`${older}; DROP TABLE days; PRAGMA user_version=${String(version)}`);
+    if (version < 3) database.exec("DROP TABLE days");
+    database.exec(
+      `${older}; ALTER TABLE files DROP COLUMN told; ALTER TABLE versions DROP COLUMN clone;
+       ALTER TABLE versions DROP COLUMN held; PRAGMA user_version=${String(version)}`,
+    );
     database.close();
     const store = createSqliteVersionStore(DATABASE(), bunSqliteFileHost);
     expect(await store.run((tx) => tx.files())).toMatchObject([

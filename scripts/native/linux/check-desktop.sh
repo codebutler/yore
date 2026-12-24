@@ -20,7 +20,10 @@ docker run --rm --init --shm-size=1g --security-opt seccomp=unconfined --securit
     scripts/e2e/linux-web-liar.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
   useradd -m yore
   install -d -m 700 -o yore /run/yore
-  su yore -c "XDG_RUNTIME_DIR=/run/yore timeout 600 /b/bun/bun scripts/e2e/linux-web.ts /web /b/native/lib/libyore-skia.so"' |
+  su yore -c "XDG_RUNTIME_DIR=/run/yore timeout 600 /b/bun/bun scripts/e2e/linux-web.ts /web /b/native/lib/libyore-skia.so"
+  # Without what WebKit plays with, a page that has a player ends.
+  rm /usr/lib/gstreamer-1.0/libgstautodetect.so
+  su yore -c "XDG_RUNTIME_DIR=/run/yore timeout 60 /b/bun/bun scripts/e2e/linux-web.ts /web /b/native/lib/libyore-skia.so no-media"' |
   tee "$out/web.log"
 # In a container that is thrown away, the tree goes where a package puts it.
 docker run --rm -v yore-linux-build:/b:ro -v "$here":/src:ro -v "$out":/out -w /src \

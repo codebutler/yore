@@ -174,6 +174,17 @@ static WebKitWebContext *context;
 static WebKitNetworkSession *session;
 static const char *data_folder, *cache_folder;
 static WebKitSettings *settings, *settings_no_scripts;
+/// How a film looks in a page that has none to play. Null: pages play them.
+static WebKitUserStyleSheet *no_media;
+/// What is left of players without media is "new Audio()". It makes the tag
+/// nobody knows then, as createElement("audio") does.
+static WebKitUserScript *no_audio;
+static const char no_audio_source[] =
+    "Audio = function (src) {"
+    "  const sound = document.createElement('audio');"
+    "  if (src !== undefined) sound.setAttribute('src', src);"
+    "  return sound;"
+    "};";
 static char *clipboard_text;
 
 /// The bridge is a script of the app's in a world of its own: it sees the
@@ -1362,6 +1373,11 @@ static Page *page_new(uint32_t id, WebKitWebView *web, int flags, int width, int
   page->toplevel = wpe_view_get_toplevel(page->wpe);
   ((YoreView *)page->wpe)->page = page;
   g_object_set_data(G_OBJECT(page->web), "yore-page", page);
+  if (no_media) {
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(page->web);
+    webkit_user_content_manager_add_style_sheet(content, no_media);
+    webkit_user_content_manager_add_script(content, no_audio);
+  }
   const struct { const char *name; GCallback call; } signals[] = {
       {"notify::title", G_CALLBACK(on_title)},
       {"notify::uri", G_CALLBACK(on_location)},
@@ -1637,7 +1653,7 @@ static gboolean run_command(gpointer data) {
 
 // --- The thread -------------------------------------------------------------
 
-typedef struct { char *data, *cache, *modules, *schemes, *languages, *primary, *render; uint32_t *codes; uint64_t *modifiers; uint32_t formats; } Options;
+typedef struct { char *data, *cache, *modules, *schemes, *languages, *primary, *render, *no_media; uint32_t *codes; uint64_t *modifiers; uint32_t formats; } Options;
 
 static void begin(const Options *options) {
   GError *error = NULL;
@@ -1675,8 +1691,17 @@ static void begin(const Options *options) {
     webkit_web_context_set_web_process_extensions_initialization_user_data(
         context, g_variant_new_strv((const char *const *)own_schemes, -1));
     data_folder = options->data, cache_folder = options->cache;
-    settings = webkit_settings_new();
-    settings_no_scripts = webkit_settings_new_with_settings("enable-javascript-markup", FALSE, NULL);
+    // A page that plays where GStreamer has nothing to play with ends.
+    gboolean media = !*options->no_media;
+    settings = webkit_settings_new_with_settings("enable-media", media, NULL);
+    settings_no_scripts =
+        webkit_settings_new_with_settings("enable-media", media, "enable-javascript-markup", FALSE, NULL);
+    if (!media) {
+      no_media = webkit_user_style_sheet_new(options->no_media, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                             WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+      no_audio = webkit_user_script_new(no_audio_source, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+    }
   }
   pthread_mutex_lock(&lock);
   state = ok ? 1 : -1;
@@ -1714,8 +1739,9 @@ static void post(GSourceFunc run, gpointer data, GDestroyNotify free) {
 /// Starts the engine, once in a process; `woken_by` is called on any thread
 /// when there is something new to read, and not again until it is read.
 /// `text` has fields: where data and cache go (empty: nothing is kept), the
-/// folder of process.c's module, the schemes the app answers, languages, and
-/// the GPU's two device files (empty: pictures in memory).
+/// folder of process.c's module, the schemes the app answers, languages, the
+/// GPU's two device files (empty: pictures in memory), and the style of films in
+/// pages that play none (empty: they do).
 /// `formats` has, for each format the app shows, its fourcc and its modifier's
 /// halves. Null, or why it did not start.
 API const char *yore_web_start(void (*woken_by)(void), const char *text, const uint32_t *formats,
@@ -1726,7 +1752,8 @@ API const char *yore_web_start(void (*woken_by)(void), const char *text, const u
   wake = woken_by;
   Options *options = g_new0(Options, 1);
   char **into[] = {&options->data,      &options->cache,   &options->modules, &options->schemes,
-                   &options->languages, &options->primary, &options->render};
+                   &options->languages, &options->primary, &options->render,
+                   &options->no_media};
   for (size_t i = 0; i < G_N_ELEMENTS(into); i++) {
     *into[i] = g_strdup(text);
     text += strlen(text) + 1;

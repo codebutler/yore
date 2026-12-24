@@ -4,12 +4,13 @@
 // pressed; one with "lie" or "claim" is a page process that has been taken over
 // (linux-web-liar.c). Fails, naming the rule, when one is gone.
 //   bun scripts/e2e/linux-web.ts <folder of libyore-web.so and web/> <libyore-skia.so> [<cases>]
+// An engine is started once in a process, so "no-media" runs only by itself.
 import { mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { refused } from "../../sdk/lib/webkit/addresses.ts";
 import { heldPage } from "../../sdk/gui/internal/web-page.ts";
-import { failurePage, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
+import { failurePage, NO_MEDIA_STYLE, RELOAD } from "../../sdk/lib/webkit/failure-page.ts";
 import { contentBridge, pagePolicy, sandboxPolicy } from "../../sdk/lib/webkit/web-content.ts";
 import type { WebViewSandbox } from "../../sdk/platform/renderer/types.ts";
 import {
@@ -20,6 +21,7 @@ import {
   type WebPageOptions,
   type WebRequest,
 } from "../../sdk/platform/native/linux/webkit/engine.ts";
+import { playsMedia } from "../../sdk/platform/native/linux/webkit/media.ts";
 
 const [library = "", graphics = "", only = ""] = process.argv.slice(2);
 const SITE = `yore://${"aa".repeat(32)}`;
@@ -269,6 +271,7 @@ const engine = startWebEngine({
   folders: { data: join(kept, "data"), cache: join(kept, "cache") },
   schemes: [{ name: "yore" }, { name: "yore-file", local: true }],
   languages: ["en-US"],
+  noMedia: only === "no-media" ? NO_MEDIA_STYLE : undefined,
   request: (request) => Promise.resolve(answer(request)),
   copied() {},
   replace(made, path) {
@@ -915,6 +918,31 @@ cases["places"] = async () => {
   const answer = page(`<script>document.onclick = () => false</script>`);
   holds("one the page answers itself stays", await pressed(within, answer), ["0", 1]);
 };
+cases["no-media"] = async () => {
+  // Where nothing plays, WebKit would end each of these pages.
+  holds("GStreamer says that nothing plays", await playsMedia(), false);
+  const inside = `const f = document.createElement("iframe"); document.body.append(f); new f.contentWindow.Audio("/a.ogg")`;
+  for (const what of [`new Audio("/a.ogg").play()`, `new Audio("/a.ogg")`, inside]) {
+    const tab = await new Tab().to(`${WEB}/`);
+    await tab.page.evaluate(`try { ${what} } catch {}; ""`).catch(() => {});
+    await wait(1500);
+    holds(`a page stays when it says ${what}`, [tab.at, tab.heard("gone").length], [`${WEB}/`, 0]);
+    tab.close();
+  }
+  const film = `<video src="/a.webm" autoplay muted></video><audio controls></audio><audio></audio>`;
+  const says = `[...document.body.children].map((e) => getComputedStyle(e, "::before").content).join("|")`;
+  for (const noScripts of [false, true]) {
+    const tab = new Tab({ noScripts });
+    tab.page.html(film, `${WEB}/`);
+    await wait(1500);
+    holds(
+      `a film says that it can't play${noScripts ? ", without scripts too" : ""}`,
+      await tab.page.evaluate(says, true).catch(String),
+      `"This video can't play. See Surf's Help."|"This sound can't play. See Surf's Help."|none`,
+    );
+    tab.close();
+  }
+};
 // The last: what its page began goes on for a while.
 cases["race"] = async () => {
   // A page that guesses where the user is on the way to.
@@ -927,7 +955,7 @@ cases["race"] = async () => {
 };
 
 for (const [name, run] of Object.entries(cases)) {
-  if (only && !only.split(",").includes(name)) continue;
+  if (only ? !only.split(",").includes(name) : name === "no-media") continue;
   asked = [];
   await run().catch((reason: unknown) => {
     failures++;

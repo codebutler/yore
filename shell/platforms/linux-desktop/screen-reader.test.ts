@@ -5,13 +5,15 @@ import {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { createMemoryBus } from "../../../sdk/platform/native/linux/dbus/memory-bus.ts";
 import { NO_SUCH_UNIT } from "../../../sdk/platform/native/linux/systemd.ts";
+import { bindTestStorage } from "../../../sdk/platform/storage-test-fixture.ts";
 import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
 import { runScreenReader, type ScreenReaderOptions } from "./screen-reader.ts";
 
 let calls: string[];
 let installed: boolean;
 let bus: DBusConnection;
-let stop: () => void;
+let stop = () => {};
+let releaseStorage = () => {};
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 const run = async (failed: ScreenReaderOptions["failed"] = () => {}) => {
@@ -26,7 +28,7 @@ const run = async (failed: ScreenReaderOptions["failed"] = () => {}) => {
 beforeEach(async () => {
   calls = [];
   installed = true;
-  setScreenReader(false);
+  releaseStorage = bindTestStorage(new Map(), { tellsWrites: true });
   const all = createMemoryBus();
   bus = all.connect();
   const system = all.connect();
@@ -62,7 +64,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   stop();
-  setScreenReader(false);
+  releaseStorage();
 });
 
 test("it runs while it is on, and programs are told when nobody reads them", async () => {

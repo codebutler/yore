@@ -5,6 +5,7 @@ import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import { Box, Menu } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import {
   add,
   onClick,
@@ -139,7 +140,7 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
   }
 });
 
-test("over a window that covers the taskbar, only what must stay in sight shows, with its menu", () => {
+test("over a window that covers the taskbar, only what must stay in sight shows, with its menu", async () => {
   for (const mobile of [false, true]) {
     const host = setup(mobile);
     const corner = () =>
@@ -163,7 +164,9 @@ test("over a window that covers the taskbar, only what must stay in sight shows,
       expect(ids(corner())).toEqual(["seen"]);
       const [shown] = corner()?.childNodes ?? [];
       const before = host.mountedRoots.length;
-      host.renderer.emit(press(shown.id));
+      host.renderer.emit(press(required(shown, "the icon in the corner").id));
+      // A menu opens once its rows are known.
+      for (let i = 0; i < 10; i++) await Promise.resolve();
       expect(host.mountedRoots.length).toBeGreaterThan(before);
       remove("seen");
       expect(corner()).toBeUndefined();

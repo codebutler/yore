@@ -184,9 +184,12 @@ file copied in from a Mac and back again is unchanged.
   closing down in 1 minute(s)" with the reason, and a few seconds later
   "The file server's connection has unexpectedly closed down"; a notice here
   says which Macs were disconnected. If a Mac is copying a file to this
-  computer at that moment, Yore asks before going on: the copy stops, the
-  Mac reports that the file couldn't be written, and the unfinished file is
-  removed from the shared folder.
+  computer at that moment, Yore asks before going on: the copy stops, and
+  what arrived of the file stays in the shared folder, incomplete.
+- **A document saved on a Mac** is in the shared folder a few seconds later,
+  also while it stays open there. If the Mac is switched off in the middle of
+  a save, a notice names the file. The version before is in its Version
+  History.
 - **After a Mac restarts** its volume is not mounted again by itself. In the
   Chooser's list of volumes, tick a volume's box ("Checked items will be
   opened at system startup time") to have the Mac mount it each time it

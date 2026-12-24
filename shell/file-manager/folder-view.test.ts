@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import * as iconMenu from "./icon-menu.ts";
+import * as operations from "./file-operations.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as binding from "../../sdk/system/files/internal/files-binding.ts";
@@ -445,6 +448,51 @@ for (const mode of ["icons", "list", "columns"] as const) {
   });
 }
 
+test("the picker's right-click menus hang on the picker's window", async () => {
+  const picker = new Window({ frame: { name: "picker" } });
+  const parents: unknown[] = [];
+  const opened = [
+    spyOn(iconMenu, "openIconMenu").mockImplementation((_x, _y, _entry, options) => {
+      parents.push(options?.parent);
+      return Promise.resolve();
+    }),
+    spyOn(iconMenu, "openFolderMenu").mockImplementation((_x, _y, _path, options) => {
+      parents.push(options?.parent);
+    }),
+  ];
+  const unbindRuntime = bindAppRuntime({
+    APPS: {},
+    iconForType: () => "px-file",
+  } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
+  const path = "/Home/Test/Tidy.wren";
+  const root = new Box().w(320).h(200);
+  const view = createFolderView({
+    path: "/Home/Test",
+    entries: [{ path, name: "Tidy.wren", type: "wren", size: 10 }],
+    dialogParent: () => picker,
+  });
+  view.mountInto(root);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "picker-menus");
+  try {
+    await Promise.resolve();
+    const grid = requiredFixtureValue(findGrid(root), "grid");
+    renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+    const tile = requiredFixtureValue(grid.visibleTileWidget(path), "tile");
+    const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+    for (const { id } of [tile, grid])
+      renderer.emit({ type: "context-press", id, clientX: 5, clientY: 5, modifiers });
+    expect(parents).toEqual([picker, picker]);
+  } finally {
+    for (const spy of opened) spy.mockRestore();
+    mounted.dispose();
+    view.destroy();
+    unbindRuntime();
+    unbindFiles();
+  }
+});
+
 /** A folder shown, whose files the test has others change. */
 function followed(mode: "icons" | "list" | "columns") {
   const host = recordingEnvironment();
@@ -476,6 +524,7 @@ function followed(mode: "icons" | "list" | "columns") {
     list,
     spyOn(files, "isWritablePath").mockReturnValue(true),
     spyOn(files, "isUserReadOnly").mockReturnValue(false),
+    spyOn(files, "isSharedPath").mockReturnValue(false),
     spyOn(apps, "iconForType").mockReturnValue("px-file"),
   ];
   const win = new Window({ frame: { name: `followed-${mode}` } });
@@ -521,6 +570,12 @@ function followed(mode: "icons" | "list" | "columns") {
       }
     },
     shown: () => listed.filter(({ path }) => view.getEntry(path)).map(({ name }) => name),
+    texts: () =>
+      descendants(win).flatMap((node) =>
+        node instanceof Text
+          ? [{ id: node.id, text: widgetKernel(node).state.content.text ?? "" }]
+          : [],
+      ),
     fields: () => descendants(win).filter((node): node is Input => node instanceof Input),
     close() {
       view.destroy();
@@ -584,6 +639,76 @@ for (const mode of ["icons", "list", "columns"] as const) {
       folder.close();
     }
   });
+
+  test(`${mode} keep a file selected that gets another name`, async () => {
+    const folder = followed(mode);
+    const rename = spyOn(operations, "renameItem").mockResolvedValue();
+    try {
+      await folder.settle();
+      folder.view.setSelection(["/Home/Docs/a.txt"]);
+      await folder.settle();
+      folder.view.renameSelected();
+      await folder.settle();
+      const [field] = folder.fields();
+      if (!field) throw new Error("no name is edited");
+      field.editValue("z.txt", 5, 5);
+      folder.host.renderer.emit({
+        type: "key",
+        id: field.id,
+        kind: "down",
+        key: "Enter",
+        code: "Enter",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      await folder.settle();
+      expect(rename.mock.calls.map(([, name]) => name)).toEqual(["z.txt"]);
+      // Its folder is listed after that, and may be more than once.
+      for (const size of [3, 4]) {
+        await folder.change([folder.entry("b.txt", size), folder.entry("z.txt")]);
+        expect(folder.shown()).toEqual(["b.txt", "z.txt"]);
+        expect([...folder.view.getSelection()]).toEqual(["/Home/Docs/z.txt"]);
+        expect(folder.view.canRename()).toBe(true);
+      }
+    } finally {
+      rename.mockRestore();
+      folder.close();
+    }
+  });
+}
+
+for (const mode of ["icons", "list"] as const) {
+  test(`${mode} say why a folder does not open in place of its files`, async () => {
+    const folder = followed(mode);
+    const menu = spyOn(iconMenu, "openFolderMenu").mockImplementation(() => {});
+    try {
+      await folder.settle();
+      expect(folder.collection()).toBeDefined();
+      folder.list.mockRejectedValue(new Error("Choose another folder."));
+      folder.tell();
+      await folder.settle(500);
+      // Not in a grid or a table, whose columns are narrow.
+      expect(folder.collection()).toBeUndefined();
+      const said = folder.texts().find(({ text }) => text.startsWith("Can’t open “Docs”"));
+      if (!said) throw new Error("nothing is said");
+      folder.host.renderer.emit({
+        type: "context-press",
+        id: said.id,
+        clientX: 5,
+        clientY: 5,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(menu.mock.calls.map(([, , path]) => path)).toEqual(["/Home/Docs"]);
+      folder.list.mockResolvedValue([folder.entry("a.txt")]);
+      menu.mock.calls[0]?.[3]?.onRefresh?.();
+      await folder.settle(500);
+      expect(folder.collection()).toBeDefined();
+    } finally {
+      menu.mockRestore();
+      folder.close();
+    }
+  });
 }
 
 test("many changes at once are few listings", async () => {
@@ -620,6 +745,41 @@ test("a file that grows keeps its tile", async () => {
     expect(file?.getSpec()).toBeTruthy();
   } finally {
     clearSyncedPaths();
+    folder.close();
+  }
+});
+
+test("a link may be renamed whatever it leads to", async () => {
+  const folder = followed("icons");
+  try {
+    for (const linkWritable of [true, false]) {
+      const link = { ...folder.entry("a.txt"), writable: false, linkTarget: "/gone", linkWritable };
+      folder.list.mockResolvedValue([link]);
+      folder.view.setSelection([link.path]);
+      await folder.settle();
+      expect(folder.view.canRename()).toBe(linkWritable);
+    }
+  } finally {
+    folder.close();
+  }
+});
+
+test("columns keep the rows of files nobody changed", async () => {
+  const folder = followed("columns");
+  try {
+    await folder.settle();
+    const row = () => {
+      const strip = folder.collection();
+      return strip instanceof ColumnBrowser ? strip.itemWidget("/Home/Docs/b.txt") : null;
+    };
+    const before = row();
+    expect(before).not.toBeNull();
+    await folder.change([folder.entry("b.txt"), folder.entry("c.txt")]);
+    expect(row()).toBe(before);
+    await folder.change([folder.entry("b.txt", 5000), folder.entry("c.txt")]);
+    expect(row()).not.toBeNull();
+    expect(row()).not.toBe(before);
+  } finally {
     folder.close();
   }
 });
@@ -662,6 +822,125 @@ test("a slow folder that keeps changing is shown as far as it was listed", async
     answers[1]?.(["first.txt", "second.txt"]);
     await folder.settle();
     expect(has("second.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+/** Columns that show Docs with its folders, whose own files come when the test
+ *  says so: `answers` has one for each time they were asked for. */
+async function drilled(...folders: readonly string[]) {
+  const folder = followed("columns");
+  const answers: { path: string; give: (...names: string[]) => Promise<void> }[] = [];
+  const subfolder = (name: string) => ({ ...folder.entry(name), type: "folder" });
+  let docs = folders.map(subfolder);
+  folder.list.mockImplementation((path) => {
+    if (path === "/Home/Docs") return Promise.resolve(docs);
+    const asked = Promise.withResolvers<files.FileEntry[]>();
+    answers.push({
+      path,
+      async give(...names) {
+        asked.resolve(names.map((name) => ({ ...folder.entry(name), path: `${path}/${name}` })));
+        await folder.settle();
+      },
+    });
+    return asked.promise;
+  });
+  const [first] = folders;
+  await folder.settle();
+  folder.view.setSelection([`/Home/Docs/${String(first)}`]);
+  await folder.settle();
+  return {
+    ...folder,
+    answers,
+    has: (path: string) => folder.view.getEntry(`/Home/Docs/${path}`) !== undefined,
+    add(name: string) {
+      docs = [...docs, subfolder(name)];
+      folder.tell();
+      return folder.settle();
+    },
+    click(name: string) {
+      const strip = folder.collection();
+      if (!(strip instanceof ColumnBrowser)) throw new Error("no columns are shown");
+      folder.host.renderer.emit({ type: "resize", id: strip.id, width: 640, height: 200 });
+      const row = requiredFixtureValue(strip.itemWidget(`/Home/Docs/${name}`), `${name}'s row`);
+      folder.host.renderer.emit({
+        type: "press",
+        id: row.id,
+        button: 0,
+        clientX: 0,
+        clientY: 0,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      return folder.settle();
+    },
+  };
+}
+
+test("a slow column shows what was listed although changes go on", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.add("Other");
+    expect(folder.answers.map(({ path }) => path)).toEqual(["/Home/Docs/Slow", "/Home/Docs/Slow"]);
+    await folder.answers[0]?.give("first.txt");
+    expect(folder.has("Slow/first.txt")).toBe(true);
+    expect(folder.has("Other")).toBe(true);
+    await folder.answers[1]?.give("first.txt", "second.txt");
+    expect(folder.has("Slow/second.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+test("what a column was before does not come after what it is", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.add("Other");
+    await folder.answers[1]?.give("new.txt");
+    await folder.answers[0]?.give("old.txt");
+    expect(folder.has("Slow/new.txt")).toBe(true);
+    expect(folder.has("Slow/old.txt")).toBe(false);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a column that takes its time to be listed again stays as it is meanwhile", async () => {
+  const folder = await drilled("Slow");
+  try {
+    await folder.answers[0]?.give("first.txt");
+    await folder.add("Other");
+    await folder.settle(1200);
+    expect(folder.has("Other")).toBe(true);
+    expect(folder.has("Slow/first.txt")).toBe(true);
+  } finally {
+    folder.close();
+  }
+});
+
+test("a click while the columns are listed again shows its column, and the change", async () => {
+  const folder = await drilled("Slow", "Quick");
+  try {
+    await folder.answers[0]?.give("first.txt");
+    // Listed again, which waits for Slow.
+    await folder.add("Added");
+    expect(folder.answers).toHaveLength(2);
+    await folder.click("Quick");
+    expect(folder.answers[2]?.path).toBe("/Home/Docs/Quick");
+    await folder.answers[2]?.give("quick.txt");
+    expect(folder.has("Quick/quick.txt")).toBe(true);
+    // The listing the click overtook shows nothing: Slow is no column any more.
+    await folder.answers[1]?.give("first.txt", "late.txt");
+    expect(folder.has("Slow/first.txt")).toBe(false);
+    // So all is listed once more.
+    await folder.settle(700);
+    expect(folder.answers[3]?.path).toBe("/Home/Docs/Quick");
+    await folder.answers[3]?.give("quick.txt", "more.txt");
+    expect(folder.has("Quick/more.txt")).toBe(true);
+    expect(folder.has("Added")).toBe(true);
+    expect(folder.watched()).toEqual(["/Home/Docs", "/Home/Docs/Quick"]);
   } finally {
     folder.close();
   }

@@ -1247,6 +1247,53 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
   }
 });
 
+test("an alert gets wider for its buttons, as far as it may, and what it says does not", () => {
+  const measured = (maxWidth?: number) => {
+    const options = {
+      name: "Question",
+      dialog: "alert" as const,
+      ...(maxWidth === undefined ? {} : { maxWidth }),
+    };
+    const words = new Box().maxW(438).child(new Text("A long message ".repeat(20)));
+    const buttons = ["Block", "Always Allow", "Allow Once", "Don't Allow"].map((label) =>
+      new Button(label).size(20),
+    );
+    const window = new Window({ frame: options })
+      .child(words)
+      .child(new Box().flexRow().flexNone().gap(8).padX(16).children(buttons));
+    const snapshot = frameOf(window).snapshot();
+    const scene = new RetainedScene(snapshot);
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, {
+        ...environment,
+        metrics: { ...environment.metrics, viewportWidth: 1024, containingWidth: 1024 },
+        frameOptions: options,
+        frameActive: false,
+      });
+      const width = (id: Parameters<typeof layout.get>[0]) => layout.get(id).rect.width;
+      return {
+        frame: width(snapshot.id),
+        words: width(words.id),
+        buttons: buttons.map((each) => width(each.id)),
+      };
+    } finally {
+      layout.dispose();
+      scene.dispose();
+      window.dispose();
+    }
+  };
+  const narrow = measured();
+  const wide = measured(640);
+  expect(narrow.frame).toBe(440);
+  expect(wide.frame).toBeGreaterThan(440);
+  expect(wide.frame).toBeLessThan(640);
+  expect(wide.words).toBe(438);
+  // 10 px a character, and what a button adds round them.
+  expect(wide.buttons[1]).toBeGreaterThan("Always Allow".length * 10);
+  expect(wide.buttons[1]).toBeGreaterThan(narrow.buttons[1] ?? 0);
+});
+
 test("phone windows give editable fields the same touch sizes as the DOM", () => {
   const field = new Input().w(120);
   const area = new TextArea().w(120).h(40);

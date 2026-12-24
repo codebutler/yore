@@ -298,6 +298,10 @@ function inodeKey(stat: Pick<RealStat, "device" | "inode" | "createdAt">): strin
 const linkIdOf = (stat: RealStat): string | null =>
   stat.link ? `link:${inodeKey(own(stat))}` : null;
 
+/** Whether `stat` was reached by a link that leads somewhere: its path is the
+ *  link's, and what it says is of an item that is elsewhere. */
+const isElsewhere = (stat: RealStat): boolean => stat.link !== undefined && !stat.link.broken;
+
 /** The bytes a record being written to `path` stands for. */
 async function recordBytes(record: object, path: string): Promise<Uint8Array> {
   const r = record as {
@@ -342,6 +346,9 @@ const READ_BODY_MAX = 256 * 1024 * 1024;
 const REPLACED_WITHIN_MS = 10_000;
 /** How long late answers are gathered before they are told of. */
 const LATE_MS = 200;
+/** How long nothing in a folder that is to be deleted may answer, at first (a
+ *  disk may have to start) and after that. */
+const REMOVE_WAITS = { first: 10_000, quiet: 2000 };
 
 function isTextMime(mime: string): boolean {
   return (
@@ -566,15 +573,36 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   // size), for the change events the disk watcher derives. Set by this
   // backend's own mutations and by the watcher; a plain stat only records an
   // id it has not seen, so reading a file never hides a change the watcher
-  // has yet to report.
-  const seen = new Map<string, { path: string; signature: string; folder: boolean }>();
+  // has yet to report. `byLink`: only a link to it is known, and `path` is that
+  // link's. What becomes of the link does not happen to the item.
+  const seen = new Map<
+    string,
+    { path: string; signature: string; folder: boolean; byLink: boolean }
+  >();
   const signatureOf = (stat: RealStat) => `${String(stat.modifiedAt)}:${String(stat.size)}`;
 
   function track(id: string, path: string, stat: RealStat): void {
     const known = seen.get(id);
-    seen.set(id, { path, signature: signatureOf(stat), folder: stat.kind === "directory" });
+    const byLink = isElsewhere(stat);
+    // Another way to what is known already.
+    if (byLink && known) path = known.path;
+    seen.set(id, {
+      path,
+      signature: signatureOf(stat),
+      folder: stat.kind === "directory",
+      byLink: byLink && (known?.byLink ?? true),
+    });
     const dir = dirname(path);
     if ((!known || dirname(known.path) !== dir) && !diskWatches.covers(dir)) diskWatches.sync();
+  }
+
+  /** The item `id`, known by a link to it, is at `path`. (What it held stays as
+   *  it was seen: a change since then is still told.) */
+  function located(id: string, path: string): void {
+    const known = seen.get(id);
+    if (!known) return;
+    seen.set(id, { ...known, path, byLink: false });
+    if (!diskWatches.covers(dirname(path))) diskWatches.sync();
   }
 
   // ── Order ────────────────────────────────────────────────────────────
@@ -1084,7 +1112,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         await holdId(id, path, stat);
       } else if (stat.createdAt === undefined) bound.add(id);
     }
-    if (!seen.has(id)) track(id, path, stat);
+    const known = seen.get(id);
+    if (!known) track(id, path, stat);
+    else if (known.byLink && !isElsewhere(stat)) located(id, path);
     const name = basename(path);
     const { link } = stat;
     // (Whether what a broken link leads to is writable cannot be asked.)
@@ -1094,7 +1124,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       ...receiptFields(path, stat),
       // Not `target`, which is a Yore alias's or a shortcut's and is sent on:
       // where a link leads is this computer's own.
-      ...(link ? { linkTarget: link.target, linkId: linkIdOf(stat) } : {}),
+      ...(link
+        ? {
+            linkTarget: link.target,
+            linkId: linkIdOf(stat),
+            linkWritable: await ops.isWritable(dirname(path)),
+          }
+        : {}),
     };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
@@ -1345,7 +1381,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function classify(path: string): Promise<void> {
     const info = await ops.stat(path);
     const here: string[] = [];
-    for (const [id, known] of seen) if (known.path === path) here.push(id);
+    for (const [id, known] of seen) {
+      if (known.path !== path) continue;
+      // The link to it went, and nothing became of the item.
+      if (!info && known.byLink) seen.delete(id);
+      else here.push(id);
+    }
     // (What a link led to is gone with it, and the link is there.)
     const isBroken = info?.link?.broken === "gone";
     if (!info || isBroken) {
@@ -1375,6 +1416,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     let id = idFor(info, path);
     const known = seen.get(id);
     if (known && known.path !== path) {
+      // Another way to it: it is where it was.
+      if (isElsewhere(info)) {
+        notify(path);
+        return;
+      }
+      const link = known.byLink ? await ops.stat(known.path) : null;
+      if (link && inodeKey(link) === inodeKey(info)) {
+        located(id, path);
+        if (known.signature === signatureOf(info) || info.kind === "directory") notify(path);
+        else {
+          track(id, path, info);
+          dropUrl(id);
+          notify(path, { id });
+          history()?.changed(path);
+        }
+        return;
+      }
       history()?.moved(known.path, path);
       notifyMove(known.path, path, id, info);
       return;
@@ -1390,6 +1448,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       // there. Only an empty path is a removal.
       for (const other of here) {
         if (other === id) continue;
+        // The link leads to another now.
+        if (seen.get(other)?.byLink) {
+          seen.delete(other);
+          continue;
+        }
         const now = await pathOfId(other);
         if (now === path) {
           id = other;
@@ -1414,7 +1477,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // A known folder's modified time moves with its children, which report
     // themselves.
     if (before.signature === signatureOf(info) || info.kind === "directory") return;
-    seen.set(id, { path, signature: signatureOf(info), folder: false });
+    seen.set(id, { ...before, signature: signatureOf(info) });
     dropUrl(id);
     notify(path, { id });
     history()?.changed(path);
@@ -2378,6 +2441,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       }
     if (moved.link) {
       // The document it leads to has not moved.
+      const known = seen.get(id);
+      if (known?.byLink && known.path === from) {
+        seen.set(id, { ...known, path: to });
+        diskWatches.sync();
+      }
       vacate(from);
       notify(from, { kind: "remove" });
       notify(to);
@@ -2481,6 +2549,23 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (id !== null) deleted(id);
   }
 
+  /** The items of folders that are to be deleted. */
+  const standing = createLateAnswers<true>(REMOVE_WAITS);
+
+  /** Rejects when an item in the folder at `path` doesn't answer, before anything
+   *  waits for it with no end. (Once a deletion has begun nobody can give it up:
+   *  it may go on whenever the place is back.) */
+  async function mustAnswer(path: string): Promise<void> {
+    const items = (await ops.names(path)).map(({ name }) => join(path, name));
+    standing.forget((at) => at.startsWith(`${path}/`));
+    const said = () => true as const;
+    const answers = await standing.ask(
+      items.map((at) => ({ key: at, ask: () => ops.stat(at).then(said, said) })),
+    );
+    const late = items.find((_, index) => !answers[index]);
+    if (late !== undefined) throw new YoreError(`ETIMEDOUT: ${late} does not answer`, "ETIMEDOUT");
+  }
+
   /** The same of a folder, which other programs may still save in: what is in it
    *  is looked at again until nothing is. */
   async function removeFolder(
@@ -2491,6 +2576,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   ): Promise<void> {
     for (;;) {
       try {
+        await mustAnswer(path);
         for (const item of await ops.list(path, was))
           await removeTree(join(path, item.name), item.stat, deleted, looks);
         await ops.remove(path, was);
@@ -2659,15 +2745,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       { ...own(info), exact: itemId !== undefined },
       asSeen !== undefined,
     );
-    // Nothing went: a link leads to the Trash, and the item is there already.
-    const still = await ops.stat(path);
-    if (still && inodeKey(still) === inodeKey(info)) return trashed;
     // The system's own call may take a path, and with it what has the name by
     // then. (Who saw the item before looks for more than that.)
     if (!asSeen && !(await isInTrashAs(info, normalize(trashed)))) {
       await takeBack(normalize(trashed), path);
       throw anotherItem(path);
     }
+    // Nothing went: a link leads to the Trash, and the item is there already.
+    const still = await ops.stat(path);
+    if (still && inodeKey(still) === inodeKey(info)) return trashed;
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));
     if (options.trash) trashChanged(normalize(trashed));
@@ -2702,8 +2788,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       }),
     );
     records.movePaths(path, restored);
-    if (!info.link) history()?.moved(path, restored);
-    notifyMove(path, restored, id, there.stat ?? info);
+    if (info.link) {
+      // What it leads to was not in the Trash.
+      vacate(path);
+      notify(path, { kind: "remove" });
+      notify(restored);
+    } else {
+      history()?.moved(path, restored);
+      notifyMove(path, restored, id, there.stat ?? info);
+    }
     trashChanged(path);
     return restored;
   }

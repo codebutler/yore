@@ -3,11 +3,16 @@
 //! candidates is a surface of the first shown at the text cursor of the second.
 
 use smithay::backend::input::Keycode;
-use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
+use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2::{
+    self, ZwpInputMethodKeyboardGrabV2,
+};
 use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use smithay::reexports::wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{delegate_dispatch, delegate_global_dispatch};
+use smithay::reexports::wayland_server::backend::ClientId;
+use smithay::reexports::wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, Resource, delegate_dispatch, delegate_global_dispatch,
+};
 use smithay::utils::{Logical, Point, Rectangle, Size};
 use smithay::wayland::input_method::{
     InputMethodHandler, InputMethodKeyboardUserData, InputMethodManagerGlobalData,
@@ -15,7 +20,8 @@ use smithay::wayland::input_method::{
 };
 use smithay::wayland::text_input::TextInputSeat;
 
-use super::{Kind, Role, State, surfaces};
+use super::{Role, State, surfaces};
+use crate::linux::late;
 
 /// The most text that is written at once, in bytes: more is left out.
 const LONGEST_TEXT: usize = 16 * 1024;
@@ -107,7 +113,17 @@ impl State {
         let parent = Self::composing_on(popup)
             .and_then(|parent| self.id_of(&parent))
             .unwrap_or(0);
-        self.emit(Kind::PopupPlace, id, &[f64::from(parent)], &[]);
+        self.emit_popup_place(id, parent, Self::cursor_of(popup));
+    }
+
+    /// Where the text cursor is, in the window composed on.
+    fn cursor_of(popup: &PopupSurface) -> Rectangle<i32, Logical> {
+        let origin = Self::composing_on(popup)
+            .map(|parent| surfaces::geometry(&parent).loc)
+            .unwrap_or_default();
+        let mut cursor = popup.text_input_rectangle();
+        cursor.loc -= origin;
+        cursor
     }
 
     pub(super) fn place_candidates(
@@ -116,13 +132,8 @@ impl State {
         popup: &PopupSurface,
         room: Rectangle<i32, Logical>,
     ) {
-        let origin = Self::composing_on(popup)
-            .map(|parent| surfaces::geometry(&parent).loc)
-            .unwrap_or_default();
-        let mut cursor = popup.text_input_rectangle();
-        cursor.loc -= origin;
         let size = surfaces::geometry(popup.wl_surface()).size;
-        popup.set_location(beside(cursor, size, room));
+        popup.set_location(beside(Self::cursor_of(popup), size, room));
         self.publish(id);
     }
 
@@ -166,11 +177,42 @@ impl InputMethodHandler for State {
     }
 }
 
+impl Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodKeyboardUserData<Self>> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        grab: &ZwpInputMethodKeyboardGrabV2,
+        request: zwp_input_method_keyboard_grab_v2::Request,
+        data: &InputMethodKeyboardUserData<Self>,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        <InputMethodManagerState as Dispatch<_, _, Self>>::request(
+            state, client, grab, request, data, display, init,
+        );
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        grab: &ZwpInputMethodKeyboardGrabV2,
+        data: &InputMethodKeyboardUserData<Self>,
+    ) {
+        // Smithay would end whichever hold there is.
+        let another = |held: &ZwpInputMethodKeyboardGrabV2| held != grab && held.is_alive();
+        if state.method.as_ref().is_some_and(another) {
+            return;
+        }
+        late::way(|| "the input method lets go of the keyboard".into());
+        <InputMethodManagerState as Dispatch<_, _, Self>>::destroyed(state, client, grab, data);
+        state.method_let_go();
+    }
+}
+
 // What `delegate_input_method_manager!` writes, less the input method itself
-// (`focus.rs`).
+// (`focus.rs`) and its hold on the keyboard.
 delegate_global_dispatch!(State: [ZwpInputMethodManagerV2: InputMethodManagerGlobalData] => InputMethodManagerState);
 delegate_dispatch!(State: [ZwpInputMethodManagerV2: ()] => InputMethodManagerState);
-delegate_dispatch!(State: [ZwpInputMethodKeyboardGrabV2: InputMethodKeyboardUserData<State>] => InputMethodManagerState);
 delegate_dispatch!(State: [ZwpInputPopupSurfaceV2: InputMethodPopupSurfaceUserData] => InputMethodManagerState);
 
 #[cfg(test)]
@@ -184,7 +226,10 @@ mod tests {
         assert!(pieces("").is_empty());
         // Whole characters, whatever their length.
         let sent = pieces(&"\u{1f642}".repeat(1500));
-        assert_eq!(sent.iter().map(String::len).collect::<Vec<_>>(), [4000, 2000]);
+        assert_eq!(
+            sent.iter().map(String::len).collect::<Vec<_>>(),
+            [4000, 2000]
+        );
         let sent = pieces(&"\u{20ac}".repeat(100_000));
         assert!(sent.iter().all(|piece| piece.len() <= LONGEST_PIECE));
         let whole: usize = sent.iter().map(String::len).sum();

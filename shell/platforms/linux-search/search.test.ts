@@ -86,7 +86,7 @@ test("what is no text has no words, and a private key is left alone", async () =
   expect(plainText(new Uint8Array([1, 0, 2]))).toBeNull();
   expect(plainText(new Uint8Array([0xff, 0xfe, 0x41, 0]))).toBe("A");
   expect(plainText(new Uint8Array([0x63, 0x61, 0x66, 0xe9]))).toBe("café");
-  expect(plainText(bytes("café").slice(0, -1))).toBe("caf");
+  expect(plainText(bytes("café").slice(0, -1), true)).toBe("caf");
   expect(await wordsOf("id", bytes("-----BEGIN OPENSSH PRIVATE KEY-----\nabc"), noPdf)).toBeNull();
   expect(await wordsOf("server.key", bytes("abc"), noPdf)).toBeNull();
   const key = "-----BEGIN PRIVATE KEY-----";

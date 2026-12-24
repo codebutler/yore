@@ -2,6 +2,7 @@
 // automatic login gives no password, and one that was changed since opens it
 // no more. Asked once, and not at all when the keyring holds nothing.
 import { changeKeyringPassword, reasonOf } from "../../../sdk/platform/native/linux/keyring.ts";
+import type { KeyringGuard } from "../../../sdk/platform/native/linux/keyring-files.ts";
 import type { SecretCollection } from "../../../sdk/platform/secrets.ts";
 import type {
   SecretAnswer,
@@ -24,6 +25,7 @@ export interface KeyringLogin {
    *  when that is not known. */
   readonly gavePassword: boolean | null;
   readonly secrets: Pick<SecretService, "unlockWith" | "changeWith" | "lock">;
+  readonly files: KeyringGuard;
   /** `whileLocked`: the question goes, unanswered, once the keyring is open. */
   readonly ask: (question: SecretQuestion, whileLocked: boolean) => Promise<SecretAnswer | null>;
   /** Whether that is the user's login password, and what the system says. */
@@ -151,6 +153,7 @@ export async function askAtLogin(login: KeyringLogin): Promise<Uint8Array | null
   if (!to) return from;
   const { opens, problem } = await changeKeyringPassword(
     secrets,
+    login.files,
     keyring,
     login.renewed,
     path,

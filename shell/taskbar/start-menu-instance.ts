@@ -192,39 +192,42 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     ownAction(() =>
       Promise.resolve().then(() => {
         if (cancelled) return;
-        unregister = desktopEnvironment().services.keyboard.push("start-menu", (event) => {
-          if (event.kind !== "down") return;
-          if (event.key === "Escape") {
-            onClose();
+        // Every key is the open menu's, as in the menu engine.
+        unregister = desktopEnvironment().services.keyboard.push(
+          "start-menu",
+          (event) => {
+            if (event.kind !== "down") return;
+            if (event.key === "Escape") {
+              onClose();
+              return true;
+            }
+            if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
+            else if (event.key === "ArrowUp")
+              active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
+            else if (event.key === "Home") active = 0;
+            else if (event.key === "End") active = items.length - 1;
+            else if (event.key === "ArrowRight") {
+              items[active]?.expand?.();
+              return true;
+            } else if (event.key === "ArrowLeft") {
+              opts.onLeft?.();
+              return true;
+            } else if (event.key === "Enter" || event.key === " ") {
+              items[active]?.activate();
+              return true;
+            } else if (event.key === "Tab") {
+              onClose();
+              return true;
+            } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
+              const jump = typeAhead.find(event.key, items, active, (item) => item.label);
+              if (jump < 0) return true;
+              active = jump;
+            } else return true;
+            highlight();
             return true;
-          }
-          if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
-          else if (event.key === "ArrowUp")
-            active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
-          else if (event.key === "Home") active = 0;
-          else if (event.key === "End") active = items.length - 1;
-          else if (event.key === "ArrowRight" && active >= 0 && items[active]?.expand) {
-            const activeItem = items[active];
-            activeItem?.expand?.();
-            return true;
-          } else if (event.key === "ArrowLeft" && opts.onLeft) {
-            opts.onLeft();
-            return true;
-          } else if (event.key === "Enter" || event.key === " ") {
-            if (active < 0) return false;
-            items[active]?.activate();
-            return true;
-          } else if (event.key === "Tab") {
-            onClose();
-            return true;
-          } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
-            const jump = typeAhead.find(event.key, items, active, (item) => item.label);
-            if (jump < 0) return true;
-            active = jump;
-          } else return false;
-          highlight();
-          return true;
-        });
+          },
+          { keys: "all" },
+        );
       }),
     );
     return () => {

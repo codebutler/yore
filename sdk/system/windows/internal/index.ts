@@ -138,9 +138,18 @@ export function snapRectFor(
     )[region] ?? null
   );
 }
+const roomListeners = new Set<() => void>();
+/** Hears that the room for windows (`workingArea`) may be another. */
+export function onWorkingAreaChange(listener: () => void): () => void {
+  roomListeners.add(listener);
+  return () => {
+    roomListeners.delete(listener);
+  };
+}
 function onChrome(): void {
   clampAllWindows();
   reapplyMaximized();
+  for (const listener of roomListeners) listener();
 }
 
 /** A strut's `size` function now answers differently (the taskbar laid

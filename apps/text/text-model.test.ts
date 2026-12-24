@@ -7,6 +7,8 @@ import {
   lineColLabel,
   wordsLabel,
   charsLabel,
+  linesFit,
+  LONG_LINES_LIMIT_UNITS,
   markdownPreviewNotice,
   MARKDOWN_AUTO_PREVIEW_LIMIT_BYTES,
 } from "./text-model.ts";
@@ -65,9 +67,26 @@ test("large and binary Markdown starts with preview off but ordinary Markdown do
     "large",
   );
   expect(markdownPreviewNotice("界".repeat(175_000))).toContain("large");
-  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("binary");
+  expect(markdownPreviewNotice("# Notes\u0000data")).toContain("does not look like text");
   expect(markdownPreviewNotice("a".repeat(9000) + "\ufffd" + "b".repeat(9000))).toBeNull();
   expect(markdownPreviewNotice("a".repeat(2047) + "😀界" + "b".repeat(2047))).toBeNull();
   expect(markdownPreviewNotice("# Notes\fNew page")).toBeNull();
   expect(markdownPreviewNotice("# Notes\n\nA tab\tand a line.\n")).toBeNull();
+});
+
+test("only lines that are too long keep a file out, however large it is", () => {
+  const limit = LONG_LINES_LIMIT_UNITS;
+  expect(linesFit("a".repeat(limit))).toBe(true);
+  expect(linesFit("a".repeat(limit + 1))).toBe(false);
+  expect(linesFit("short\n" + "a".repeat(limit + 1) + "\nshort\n")).toBe(false);
+  // Several long ones may show together.
+  expect(linesFit(("a".repeat(limit / 4) + "\n").repeat(4))).toBe(true);
+  expect(linesFit(("a".repeat(limit / 4) + "\n").repeat(5))).toBe(false);
+  // A tab is drawn as up to four spaces.
+  expect(linesFit("\t".repeat(limit / 4))).toBe(true);
+  expect(linesFit("\t".repeat(limit / 4 + 1))).toBe(false);
+  expect(linesFit("a\t".repeat(limit / 4))).toBe(false);
+  // Ordinary lines, whatever ends them.
+  for (const end of ["\n", "\r\n", "\r"])
+    expect(linesFit(("a".repeat(120) + end).repeat(40_000))).toBe(true);
 });

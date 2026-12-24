@@ -80,6 +80,7 @@ import {
   DNS_TYPE_AAAA,
 } from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
+import { withinTime } from "./vnet/internal/time-limit.ts";
 import { heldAddress, inOwnNetworks, linkLocalOf } from "./vnet/internal/own-side.ts";
 import type { Opener } from "./vnet/internal/reach.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
@@ -193,11 +194,16 @@ export interface NetworkStack {
     open(opts?: { host?: string; port?: number }): Promise<UdpSocket>;
   };
   tcp: {
-    listen(opts: { host?: string; port: number }): Promise<AsyncIterable<TcpConnection>>;
+    listen(opts: {
+      host?: string;
+      port: number;
+    }): Promise<AsyncIterable<TcpConnection> & { close(): Promise<void> }>;
     connect(opts: {
       host: string;
       port: number;
       interface?: NetworkInterface;
+      /** Gives the attempt up, and what the stack holds for it. */
+      signal?: AbortSignal;
     }): Promise<TcpConnection>;
   };
   ping: {
@@ -1369,6 +1375,9 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (/^localhost\.?$/i.test(name)) return "127.0.0.1";
   const literal = normalizeIpLiteral(name);
   if (literal) return literal;
+  // Only an address has a colon. One in a form that is not read here
+  // (::ffff:10.0.2.1, fe80::1%2) is no name either: nobody is asked for it.
+  if (name.includes(":")) return null;
   // A computer of YoreNet answers by its IPv6 address, everything else by IPv4.
   const ask = (type: "A" | "AAAA") => answerOwnName(name, type, config, activeCidr6());
   const own = looksLikeProxyZoneName(name) ? ask("AAAA") : (ask("A") ?? ask("AAAA"));
@@ -1537,42 +1546,48 @@ export async function hostConnect(
   if (isOwnAddress(connectIp) && !services.answersOnTcp(port, opener)) {
     throw connectError("ECONNREFUSED", ip, port);
   }
-  const duplexP = liveStack.tcp.connect({ host: connectIp, port, interface: scopedInterface });
-  services.trackOpener(liveStack, opener, duplexP);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = await Promise.race([
-    duplexP.then((d) => ({ ok: true as const, d })),
-    new Promise<{ ok: false }>((resolve) => {
-      timer = setTimeout(() => {
-        resolve({ ok: false });
-      }, HOST_CONNECT_MS);
-    }),
-  ])
-    .catch((error: unknown) => {
-      const { code } = error as { code?: string };
-      if (code === "ECONNREFUSED" || code === "ETIMEDOUT") throw connectError(code, ip, port);
-      throw error;
-    })
-    .finally(() => {
-      clearTimeout(timer);
+  const connectOn = liveStack;
+  const attempt = (signal: AbortSignal) => {
+    const connecting = connectOn.tcp.connect({
+      host: connectIp,
+      port,
+      interface: scopedInterface,
+      signal,
     });
-  if (!timedOut.ok) {
-    // Best-effort abort of the still-pending connect: one lwIP makes after all
-    // is closed at once, so that it takes no place among the connections.
-    duplexP
-      .then((d) => {
-        adaptByteStream(d).close();
-      })
-      .catch(() => {});
-    throw connectError("ETIMEDOUT", ip, port);
+    services.trackOpener(connectOn, opener, connecting);
+    return connecting;
+  };
+  try {
+    // One that is given up takes no place among the connections any more.
+    const connection = await withinTime(attempt, {
+      ms: HOST_CONNECT_MS,
+      late: () => connectError("ETIMEDOUT", ip, port),
+      discard: (made) => {
+        adaptByteStream(made).close();
+      },
+    });
+    return adaptByteStream(connection);
+  } catch (error) {
+    const { code } = error as { code?: string };
+    if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOBUFS") {
+      throw connectError(code, ip, port);
+    }
+    throw error;
   }
-  return adaptByteStream(timedOut.d);
 }
 
 /** Why a connection was not made. A shell or a program shows the message. */
-function connectError(code: "ECONNREFUSED" | "ETIMEDOUT", ip: string, port: number): Error {
+function connectError(
+  code: "ECONNREFUSED" | "ETIMEDOUT" | "ENOBUFS",
+  ip: string,
+  port: number,
+): Error {
   const at = `${ip.includes(":") ? `[${ip}]` : ip}:${String(port)}`;
-  const message = code === "ECONNREFUSED" ? `connection refused by ${at}` : `${at} did not answer`;
+  const message = {
+    ECONNREFUSED: `connection refused by ${at}`,
+    ETIMEDOUT: `${at} did not answer`,
+    ENOBUFS: "too many connections are open; close some and try again",
+  }[code];
   return Object.assign(new Error(message), { code });
 }
 

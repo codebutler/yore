@@ -29,7 +29,10 @@ import { Image } from "../../../gui/internal/widgets/image.ts";
 import * as mail from "../../mail/internal/store.ts";
 import { deleteShare } from "../../sync/internal/store.ts";
 import { bindHost, defineService, implement, method, t } from "../../../wren/bindings/index.ts";
-import { createNativeSqliteUserFs } from "./backends/native-sqlite-user-fs.ts";
+import {
+  createNativeSqliteUserFs,
+  createNativeSqliteUserFsStorage,
+} from "./backends/native-sqlite-user-fs.ts";
 import { closeRecords } from "./closed-records.ts";
 import {
   bindFileSystem,
@@ -217,7 +220,19 @@ test("only what is in the Trash goes back, and never to a record's place", async
 
 test("a record whose folder is gone is not found by its id", async () => {
   const { id } = await files.read(RECORD);
-  await files.remove(FOLDER);
+  // An older Yore deleted a folder alone, and left what was in it.
+  release();
+  await vfs.dispose();
+  const storage = createNativeSqliteUserFsStorage({ rootDirectory: directory });
+  await storage.ready();
+  await storage.write(async (tx) => {
+    const record = required(await tx.getRecord(id), "the record");
+    await tx.putRecord({ ...record, parentId: "deleted" });
+  });
+  await storage.dispose();
+  vfs = createVfsInstance({ userFs: createNativeSqliteUserFs({ rootDirectory: directory }) });
+  await vfs.init();
+  release = bindFileSystem(vfs);
   expect(await refusal(() => files.readById(id))).toContain(closed);
   expect(await refusal(() => files.renameById(id, { name: "mine" }))).toContain(closed);
   expect(await refusal(() => files.removeById(id))).toContain(closed);

@@ -228,27 +228,39 @@ export interface TreeStoreController {
   destroy(): void;
 }
 
-export function createTreeStore(opts: {
-  onChange: () => void;
-  /** The window this tree is shown in, read lazily — a host mounts its tree
-   *  before its own window resolves. Forwarded to the icon menu so its dialogs
-   *  sheet onto that window, matching the folder body's menu. The file picker
-   *  passes nothing (its own dialog is already a sheet). */
-  parent?: () => DialogParent;
-  /** Where a neighbor's sign-in sheet hangs when it is not `parent` (the
-   *  file picker's own window: its tree's other menus keep their dialogs
-   *  as they were). */
-  sheetParent?: () => DialogParent;
-}): TreeStoreController {
-  const connectParent = (): DialogParent => opts.sheetParent?.() ?? opts.parent?.() ?? null;
-  const rootNode: TreeNodeData = {
+/** The rows of a tree, as far as they are listed. */
+interface Forest {
+  roots: TreeNodeData[];
+  readonly nodes: Map<string, TreeNodeData>;
+  /** The folders whose items are among them. */
+  readonly loaded: Set<string>;
+}
+
+function newForest(): Forest {
+  const computer: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
     icon: "px-computer",
     children: [],
   };
-  const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
-  const loaded = new Set<string>();
+  return { roots: [computer], nodes: new Map([["/", computer]]), loaded: new Set() };
+}
+
+export function createTreeStore(opts: {
+  onChange: () => void;
+  /** The window this tree is shown in, read lazily — a host mounts its tree
+   *  before its own window resolves. The icon menu's dialogs and a neighbor's
+   *  sign-in are sheets on it, matching the folder body's menu. */
+  parent?: () => DialogParent;
+}): TreeStoreController {
+  const connectParent = (): DialogParent => opts.parent?.() ?? null;
+  /** What is shown. */
+  let forest = newForest();
+  /** What a rebuild lists meanwhile: it is shown when it is whole. */
+  let next: Forest | null = null;
+  /** The folder being listed for the tree. What changes in it now may come too
+   *  late for the listing. */
+  let listing: string | null = null;
   /** The loaded folders, each watched on its disk too. `treeWatch` hears what is
    *  told of them: these only have it looked for. */
   const watches = new Map<string, FileWatch>();
@@ -261,18 +273,17 @@ export function createTreeStore(opts: {
   }
   function dropWatches(): void {
     for (const [path, watch] of watches)
-      if (destroyed || !loaded.has(path)) {
+      if (destroyed || !forest.loaded.has(path)) {
         watches.delete(path);
         watch.cancel();
       }
   }
   const expanded = new Set<string>(["/"]);
-  let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
   const closed = new AbortController();
 
   // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
-  // the same node map, and a rebuild throws it away and refills it with fresh
+  // the same node map, and a rebuild replaces it by one with fresh
   // node objects: interleaved, a reveal's listing of the home folder landed on a node
   // the rebuild had already replaced, home was marked loaded and expanded,
   // and the tree showed Home open with nothing under it (the file picker
@@ -402,21 +413,21 @@ export function createTreeStore(opts: {
     return node;
   }
 
-  async function ensureLoaded(path: string): Promise<void> {
-    const node = nodesById.get(path);
+  async function ensureLoaded(path: string, { nodes, loaded } = forest): Promise<void> {
+    const node = nodes.get(path);
     if (!node || loaded.has(path) || !Array.isArray(node.children)) {
       dbg("ensureLoaded skip", path, { node: !!node, loaded: loaded.has(path) });
       return;
     }
     dbg("ensureLoaded fetch", path);
     watchLoaded(path);
+    listing = path;
     const kids = await fetchChildren(path);
+    listing = null;
     if (destroyed) return;
-    // sameNode=false: the node was replaced while its children loaded.
-    const sameNode = nodesById.get(path) === node;
-    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","), { sameNode });
+    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","));
     node.children = kids;
-    for (const k of kids) nodesById.set(k.id, k);
+    for (const k of kids) nodes.set(k.id, k);
     loaded.add(path);
   }
 
@@ -451,28 +462,40 @@ export function createTreeStore(opts: {
   }
 
   // Rebuild the whole forest (PC + promoted roots + Host slot) and reload the
-  // previously-expanded subtrees. Runs at boot and on every mount/unmount.
+  // previously-expanded subtrees. Runs at boot and on every mount/unmount. What
+  // is shown stays until all of it is listed: that may take seconds.
   async function rebuild(): Promise<void> {
+    const listed = newForest();
+    next = listed;
+    try {
+      await list(listed);
+      if (destroyed) return;
+      forest = listed;
+    } finally {
+      next = null;
+    }
+    for (const id of Array.from(expanded)) if (!forest.nodes.has(id)) expanded.delete(id);
+    dropWatches();
+    dbg("rebuild done", describe());
+    opts.onChange();
+  }
+
+  async function list(into: Forest): Promise<void> {
+    const { roots, nodes } = into;
     const keepExpanded = new Set(expanded);
     dbg("rebuild start", [...keepExpanded]);
-    nodesById.clear();
-    loaded.clear();
-    rootNode.children = [];
-    nodesById.set("/", rootNode);
-
-    const roots: TreeNodeData[] = [rootNode];
     const { network, volumes, hostMount } = classifyMounts();
     for (const p of [...network, ...volumes]) {
       const node = await buildMountRoot(p, network.includes(p) ? "Neighbors" : pathLeaf(p));
       if (destroyed) return;
-      nodesById.set(p, node);
+      nodes.set(p, node);
       roots.push(node);
     }
     // Mounted neighbor volumes sit with the other volumes, as entry points
     // to their place under Neighbors.
     for (const v of mountedVolumes.get()) {
       const node = neighborVolumeNode(v);
-      nodesById.set(node.id, node);
+      nodes.set(node.id, node);
       roots.push(node);
     }
     for (const server of fileServers()) {
@@ -483,41 +506,36 @@ export function createTreeStore(opts: {
         icon: iconOfServer(server),
         ...detailOfServer(server),
       };
-      nodesById.set(node.id, node);
+      nodes.set(node.id, node);
       roots.push(node);
     }
     if (supportsHostMounts()) {
       if (hostMount) {
         const node = await buildMountRoot(hostMount, "Host");
         if (destroyed) return;
-        nodesById.set(hostMount, node);
+        nodes.set(hostMount, node);
         roots.push(node);
       } else {
         const slot: TreeNodeData = { id: HOST_SLOT_ID, label: "Host", icon: HOST_ICON };
-        nodesById.set(HOST_SLOT_ID, slot);
+        nodes.set(HOST_SLOT_ID, slot);
         roots.push(slot);
       }
     }
-    currentRoots = roots;
 
     for (const r of roots) {
       const queue = [r.id];
       while (queue.length) {
         const path = queue.shift() as string;
         if (path === "/" || keepExpanded.has(path)) {
-          await ensureLoaded(path);
+          await ensureLoaded(path, into);
           if (destroyed) return;
         }
-        const node = nodesById.get(path);
+        const node = nodes.get(path);
         if (node && Array.isArray(node.children)) {
           for (const k of node.children) if (keepExpanded.has(k.id)) queue.push(k.id);
         }
       }
     }
-    for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
-    dropWatches();
-    dbg("rebuild done", describe());
-    if (!destroyed) opts.onChange();
   }
 
   /** Whoever asks for a server while it is being asked waits for the same. */
@@ -641,14 +659,16 @@ export function createTreeStore(opts: {
     const value = entry as { id: string; type: string; path: string };
     await openIconMenu(x, y, value, {
       onOpen: () => onOpen(value.path),
-      parent: opts.parent?.() ?? null,
+      parent: connectParent(),
     });
   }
 
   // The loaded forest as one line per expanded node: what the tree is given.
   function describe(): string {
     return [...expanded]
-      .map((id) => `${id}→[${(nodesById.get(id)?.children ?? []).map((c) => c.label).join(",")}]`)
+      .map(
+        (id) => `${id}→[${(forest.nodes.get(id)?.children ?? []).map((c) => c.label).join(",")}]`,
+      )
       .join(" ");
   }
 
@@ -681,8 +701,10 @@ export function createTreeStore(opts: {
       scheduleReload();
       return;
     }
+    // (What a rebuild has not listed yet it lists as it is by then.)
+    const { loaded } = next ?? forest;
     const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-    if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
+    if (!paths.some((p) => p && (loaded.has(parentOf(p)) || listing === parentOf(p)))) return;
     if (evt.kind === "move" || evt.kind === "remove") {
       scheduleReload();
       return;
@@ -725,7 +747,7 @@ export function createTreeStore(opts: {
   void serialized(rebuild);
 
   return {
-    roots: () => currentRoots,
+    roots: () => forest.roots,
     expanded: () => expanded,
     ensureLoaded: (path) => serialized(() => ensureLoaded(path)),
     toggle: (path, expand) => serialized(() => toggle(path, expand)),

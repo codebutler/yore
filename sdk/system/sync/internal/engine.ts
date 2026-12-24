@@ -3,6 +3,7 @@ import { propertyAt } from "../../../std/record.ts";
 // read-only role enforcement; `.syncignore`; same-account peers; idle synced state;
 // optional encrypted Blossom offline blob & manifest relay.
 
+import { nameToUser } from "../../../platform/real-files.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
@@ -66,7 +67,7 @@ import {
   unseen,
 } from "./disk.ts";
 import { libraryRoot } from "./folders.ts";
-import { walkLocalTree } from "./manifest.ts";
+import { leftExchanged, walkLocalTree } from "./manifest.ts";
 import { joinShareRoom, type ShareRoom, type PeerInfo, type UnprovenPeer } from "./lobby.ts";
 import {
   listShares,
@@ -151,10 +152,12 @@ interface Session {
   peerById: Map<string, PeerInfo>;
   /** In the room, and not proven to be who they say. */
   unproven: UnprovenPeer[];
-  /** The versions each peer is known to have had (`hadKey`): it was given
-   *  them, or told of them itself. With how many changes of its own it had
-   *  made by then: only the ones after can be of that version. */
-  had: Map<string, number>;
+  /** Of each path, the versions that computers are known to have had
+   *  (`hadKey`): they were given them, or told of them themselves. With how many
+   *  changes of its own each had made by then: only the ones after can be of
+   *  that version. A deletion ends it, of earlier versions too: what is taken
+   *  back, or kept, is not what they had. */
+  had: Map<string, Map<string, number>>;
   /** Deletions told by a Yore that does not look twice, until they were. */
   hasty: Map<string, { remote: SyncEntry; from: PeerInfo }>;
   hastyTimer: ReturnType<typeof setTimeout> | null;
@@ -599,8 +602,7 @@ function me(): string {
   return current()?.signingPubkey ?? "";
 }
 
-const hadKey = (peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">) =>
-  [peerClockKey(peer.pubkey, peer.deviceId), entry.hash, entry.path].join(" ");
+const hadKey = (peer: PeerInfo, { hash }: Pick<SyncEntry, "hash">) => `${computer(peer)} ${hash}`;
 
 /** What this desktop has at `rel`; null when the disk does not say. */
 async function versionHere(
@@ -653,7 +655,7 @@ function decide(
   remote: SyncEntry,
   peer: PeerInfo,
 ): MergeOp {
-  const had = ours ? session.had.get(hadKey(peer, ours)) : undefined;
+  const had = ours ? session.had.get(ours.path)?.get(hadKey(peer, ours)) : undefined;
   const op = decideMerge({
     ours,
     remote,
@@ -670,8 +672,10 @@ function decide(
 }
 
 function noteHad(session: Session, peer: PeerInfo, entry: Pick<SyncEntry, "path" | "hash">): void {
+  const of = session.had.get(entry.path) ?? new Map<string, number>();
+  session.had.set(entry.path, of);
   const key = hadKey(peer, entry);
-  if (!session.had.has(key)) session.had.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
+  if (!of.has(key)) of.set(key, propertyAt(peer.vectorClock, peer.pubkey) ?? 0);
 }
 
 /** Notes a file that is as new as it is here: the name was free, or of one that
@@ -694,6 +698,7 @@ function noteMade({ made }: Session, remote: SyncEntry, ours: SyncEntry | null):
 function adopt(session: Session, remote: SyncEntry, ours: SyncEntry | null): void {
   const { share } = session;
   noteMade(session, remote, ours);
+  if (remote.deleted) session.had.delete(remote.path);
   const same = ours !== null && versionOf(ours) === versionOf(remote);
   const rev = Math.max(remote.rev ?? 0, same ? (ours.rev ?? 0) : 0);
   const blobRef = remote.blobRef ?? (same ? ours.blobRef : undefined);
@@ -723,6 +728,13 @@ function noteOwn(session: Pick<Session, "share">, entry: SyncEntry): SyncEntry {
 function insist(ours: SyncEntry, remote: SyncEntry): SyncEntry {
   const { blobRef: _, ...rest } = including(ours, remote);
   return { ...rest, rev: Math.max(ours.rev ?? 1, remote.rev ?? 1) + 1 };
+}
+
+/** `ours` stays, whatever `remote`, its deletion, says: also when it says so
+ *  again. */
+function keep(session: Session, ours: SyncEntry, remote: SyncEntry): SyncEntry {
+  session.had.delete(ours.path);
+  return noteOwn(session, insist(ours, remote));
 }
 
 /** Whether the share's folder is still the one it was; else the share stops. */
@@ -967,6 +979,45 @@ async function copyName(
   throw new Error(`no free name beside ${entry.path}`);
 }
 
+/** Gives what Yore was stopped with a name that the user sees: a file that was
+ *  exchanged for one that came, and may be a save from that very moment. One
+ *  that is known, the version that was in step or a second copy of what is
+ *  there, is deleted. */
+async function showLeft(share: ShareRecord, ignore: SyncIgnoreMatcher): Promise<void> {
+  const root = share.localRoot;
+  for (const left of await leftExchanged(root, ignore)) {
+    try {
+      const name = basename(left);
+      const path = left.slice(0, left.length - name.length) + nameToUser(name);
+      const at = joinRoot(root, left);
+      const look = await lookAt(root, left);
+      const its = look.at === "there" ? look : { hash: "", size: 0, mtime: 0, sight: null };
+      // (One too large to be sent is known by nothing, and stays.)
+      if (look.at === "gone" || (look.at === "unknown" && look.why !== "large")) continue;
+      const { hash, size, mtime } = its;
+      const entry: SyncEntry = { path, type: "file", hash, size, mtime, peer: me(), seq: 0 };
+      const there = await lookAt(root, path);
+      const known = [propertyAt(share.synced, path), there.at === "there" ? there : null];
+      const isKnown = known.some((one) => one && versionOf(one) === versionOf(entry));
+      const copy = isKnown ? null : await copyName(root, entry, hostnameCache);
+      if (!copy?.free) {
+        await vfsRemove(at);
+        continue;
+      }
+      await (its.sight ?? (await sightOf(at))).rename(basename(copy.path));
+      status.addConflict({
+        shareId: share.id,
+        path: copy.path,
+        absPath: joinRoot(root, copy.path),
+        at: Date.now(),
+        peerHostname: hostnameCache,
+      });
+    } catch (error) {
+      console.warn("[folder-sync] stays as it was left:", left, error);
+    }
+  }
+}
+
 /** A file or folder that goes to the Trash, as it was when that was decided. */
 interface Going {
   readonly remote: SyncEntry;
@@ -989,7 +1040,7 @@ async function takeDeletion(
   const { look, ours } = here;
   const op = decide(session, ours, remote, from);
   if (op.op === "noop" && op.adopt) adopt(session, remote, ours);
-  if (op.op === "keep") told.push(noteOwn(session, insist(ours, remote)));
+  if (op.op === "keep") told.push(keep(session, ours, remote));
   return op.op === "delete-local" ? { remote, ours, look, from } : null;
 }
 
@@ -1829,6 +1880,7 @@ async function confirmDeletions(session: Session): Promise<void> {
     return;
   }
   const told = noteDeletions(share, gone);
+  for (const entry of told) session.had.delete(entry.path);
   if (gone.includes(SYNC_IGNORE_FILE)) await takeList(session);
   await announce(session, told);
   if (back.length) await takeLocalChanges(session, back);
@@ -2095,8 +2147,7 @@ async function answerHeld(
     // What was changed here while the question stood stays.
     if (answer === "delete" && decide(session, ours, remote, held.from).op === "delete-local")
       going.push({ remote, ours, look, from: held.from });
-    else if (roleOf(session.share) === "read-write")
-      told.push(noteOwn(session, insist(ours, remote)));
+    else if (roleOf(session.share) === "read-write") told.push(keep(session, ours, remote));
   }
   told.push(...(await trashAll(session, going)));
   await persist(session.share);
@@ -2167,6 +2218,7 @@ async function startSessionImpl(share: ShareRecord, answered?: Answered): Promis
     holdList(share, lastList, share.ignoreList ?? "");
     ignore = await loadIgnore(share);
   }
+  if (sameRoot) await showLeft(share, ignore);
   let changed: SyncEntry[] = [];
   let problems = new Map<string, ProblemReason>();
   let notSeen: string[] | undefined;

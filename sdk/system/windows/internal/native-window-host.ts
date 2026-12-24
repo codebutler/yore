@@ -332,6 +332,12 @@ export interface NativeWindowHost extends DesktopRootHost {
   dispose(quitting?: boolean): void;
 }
 
+/** The largest a popup may be on the desktop. */
+export interface PopupRoom {
+  readonly width: number;
+  readonly height: number;
+}
+
 export function createNativeWindowHost(
   app: NativeSkiaApp,
   render: NativeWindowRenderer,
@@ -345,6 +351,9 @@ export function createNativeWindowHost(
     /** What is behind a window shows where it draws nothing (`seeThrough`),
      *  and the OS gives a popup no shadow. */
     readonly seeThroughPopups?: boolean;
+    /** The largest a popup may be beside the taskbar, where the OS does not
+     *  say (null: it is not known). */
+    readonly popupRoom?: () => PopupRoom | null;
     /** Runs the menu bar item the user chose (app event 38: its command id). */
     readonly menuCommand?: (id: string) => void;
   } = {},
@@ -353,6 +362,8 @@ export function createNativeWindowHost(
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
   const popups = new Map<WidgetNode, PopupRecord>();
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** The windows that had lent their keyboard to a popup that closed. */
+  const lenders = new WeakMap<NativeSkiaWindow, WindowRecord>();
   /** Ticks left out to drain a window's presentation queue, and the gaps
    *  that windows closed since had left (`drained`). */
   let drainSkipsGone = 0;
@@ -547,6 +558,7 @@ export function createNativeWindowHost(
     if (popup.os) {
       popupsByOs.delete(popup.os);
       const os = popup.os;
+      if (popup.takesKeyboard) lenders.set(os, popup.base);
       try {
         render.releasePopup(popup.root);
       } finally {
@@ -746,11 +758,15 @@ export function createNativeWindowHost(
     if (!popup || popup.disposed) return null;
     const { usable } = popup.base.os.displayBounds();
     const at = popup.base.screen;
+    // Where the desktop places the windows it moves the popup to where there is
+    // room, but one that is too long for that stays so.
+    const most = options.popupRoom?.();
     return {
       left: usable.x - at.x,
       top: usable.y - at.y,
       width: usable.width,
       height: usable.height,
+      ...(most ? { most } : {}),
     };
   }
 
@@ -800,6 +816,26 @@ export function createNativeWindowHost(
     render.showPopup(popup.root, popup.os, placed);
   }
 
+  /** The desktop put a popup elsewhere than asked, to keep it in sight. What
+   *  opens from it (a submenu) is placed by where it is. One that asks for its
+   *  first place again and is moved as before gets no second event: `bounds` is
+   *  then where it asked to be. */
+  function popupMoved(popup: PopupRecord, x: number, y: number) {
+    const { bounds, os, kind } = popup;
+    if (!bounds || !os || popup.disposed || kind === "panel") return;
+    const by = { x: x - bounds.left, y: y - bounds.top };
+    if (by.x === 0 && by.y === 0) return;
+    const root = widgetKernel(popup.root);
+    const { left, top } = root.state.layout;
+    if (left?.unit !== "px" || top?.unit !== "px") return;
+    root.layout({
+      left: { unit: "px", value: left.value + by.x },
+      top: { unit: "px", value: top.value + by.y },
+    });
+    popup.bounds = { ...bounds, left: x, top: y };
+    render.showPopup(popup.root, os, popup.bounds);
+  }
+
   /** Another window has the user now: the panels of `except`'s stay. */
   function dismissPanels(except: WindowRecord | null) {
     for (const popup of popups.values())
@@ -821,12 +857,25 @@ export function createNativeWindowHost(
     // The window system took the popup down.
     if (kind === 1 && popup.kind === "panel") dismissOverlay(popup.root);
     if (kind === 11 || kind === 1) return;
+    if (kind === 28 && osFrameGestures)
+      popupMoved(popup, event.values[2] ?? 0, event.values[3] ?? 0);
     if (kind !== undefined && kind >= 2 && kind <= 9) {
       inputWindow = popup.base;
       render.popupInput(popup.root, event);
     }
     // VoiceOver pressing or focusing an item of a menu.
     if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
+  }
+
+  /** What the OS had sent a popup before it heard that the popup closed: its
+   *  keys and text are its window's, which has the keyboard back. Without the
+   *  release of the key that closed it, that key would count as held, and the
+   *  text after it would go nowhere. */
+  function closedPopupEvent(os: NativeSkiaWindow, event: NativeSkiaAppEvent) {
+    const base = lenders.get(os);
+    const kind = event.values[0];
+    if (!base || base.disposed || !base.key || kind === undefined) return;
+    if (kind >= 6 && kind <= 9) osEvent(base, event);
   }
 
   function mountWindow(win: Window, presentation?: WindowManifest) {
@@ -1262,7 +1311,8 @@ export function createNativeWindowHost(
         if (record && !record.disposed) osEvent(record, event);
         else {
           const popup = popupsByOs.get(event.window);
-          if (popup && !popup.disposed) popupEvent(popup, event);
+          if (popup) popupEvent(popup, event);
+          else closedPopupEvent(event.window, event);
         }
       }
     });

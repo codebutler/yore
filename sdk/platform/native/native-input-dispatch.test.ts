@@ -5,11 +5,13 @@
 
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../keyboard.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
 import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
 import type { EditingInput } from "../renderer/editing-contract.ts";
 import {
   coalesceNativeWheels,
   dispatchNativeInput,
+  type NativeInputKeyboard,
   type NativeInputWindow,
 } from "./native-input-dispatch.ts";
 
@@ -23,7 +25,11 @@ function record(kind: number, fields: Record<number, number> = {}, text = "") {
   return { values, text };
 }
 
-function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
+function recording(
+  hitPopup: (x: number, y: number) => boolean = () => false,
+  ownKeyboard: NativeInputKeyboard | null = null,
+  editor: { composing: boolean; sendsBoth?: true } = { composing: false },
+) {
   const calls: Array<[string, unknown, unknown?]> = [];
   const keys: KeyInput[] = [];
   const captures: boolean[] = [];
@@ -32,7 +38,7 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     pointer: (tree: string, sample: SkiaPointerSample) => calls.push(["pointer", tree, sample]),
     wheel: (tree: string, sample: SkiaWheelSample) => calls.push(["wheel", tree, sample]),
     textInput: (input: EditingInput) => calls.push(["text", input]),
-    editingTarget: () => ({ composing: false, multiline: true }),
+    editingTarget: () => ({ multiline: true, ...editor }),
     observeHostBlur: (tree: string) => {
       calls.push(["blur", tree]);
     },
@@ -40,8 +46,9 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
       calls.push(["focus", tree]);
     },
   };
-  const keyboard = {
+  const keyboard: NativeInputKeyboard = ownKeyboard ?? {
     dispatch: (event: KeyInput) => keys.push(event),
+    admitsText: () => true,
     captureCancellation: () => ({
       finish() {
         cancellations++;
@@ -300,6 +307,115 @@ test("single-root window routes pointer and wheel straight to root without redun
     ["pointer", "window"],
     ["wheel", "window"],
   ]);
+});
+
+/** The C key (keycode 99, scancode 6), and the text it types. */
+const keyC = (kind: 6 | 7, repeat = 0) => record(kind, { 6: 99, 7: 6, 9: repeat });
+const typed = (r: ReturnType<typeof recording>) =>
+  r.calls.flatMap(([name, input]) => (name === "text" ? [input] : []));
+
+test("a key an open menu takes types nothing, and its text comes back once the menu is gone", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const close = keyboard.push("context-menu", (event) => event.kind === "down", { keys: "all" });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  expect(typed(r)).toEqual([]);
+
+  // An input method's text comes with no key of its own.
+  r.send(record(9, { 13: 0, 14: 1 }, "か"));
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([]);
+
+  close();
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([{ type: "text", text: "c" }]);
+});
+
+test("a key that closes the menu types nothing, held down or not", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const close = keyboard.push(
+    "context-menu",
+    (event) => {
+      if (event.kind === "down") close();
+      return true;
+    },
+    { keys: "all" },
+  );
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(6, 1));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([]);
+  r.send(keyC(7));
+  r.send(record(8, {}, "é"));
+  expect(typed(r)).toEqual([{ type: "text", text: "é" }]);
+});
+
+test("a widget's own handler that takes a key takes its text, unless the widget wants both", () => {
+  for (const sendsBoth of [undefined, true] as const) {
+    const keyboard = new UiKeyboard();
+    const r = recording(undefined, keyboard, { composing: false, ...(sendsBoth && { sendsBoth }) });
+    keyboard.push("semantic-widget-input", () => true, { tier: "semantic" });
+    r.send(keyC(6));
+    r.send(record(8, {}, "c"));
+    expect(typed(r)).toEqual(sendsBoth ? [{ type: "text", text: "c" }] : []);
+    r.send(keyC(7));
+
+    // A menu over such a canvas still has every key.
+    keyboard.push("context-menu", () => true, { keys: "all" });
+    r.calls.length = 0;
+    r.send(keyC(6));
+    r.send(record(8, {}, "c"));
+    expect(typed(r)).toEqual([]);
+  }
+});
+
+test("a handler that keeps the text leaves it to the focused widget", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard, { composing: false, sendsBoth: true });
+  keyboard.push("remote-desktop", () => true, { keepsText: true });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([{ type: "text", text: "c" }]);
+});
+
+test("a mode over an open menu types into its own field", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  keyboard.push("context-menu", () => true, { keys: "all" });
+  let takes = false;
+  const leave = keyboard.push("mode", () => takes, { tier: "first", exclusive: true });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  // An input method's text comes with no key of its own.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([
+    { type: "text", text: "c" },
+    { type: "text", text: "か" },
+  ]);
+
+  r.calls.length = 0;
+  takes = true;
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  leave();
+  // The menu has the keys again.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([]);
+});
+
+test("a composition a menu opens over is ended, not left open", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard, { composing: true });
+  keyboard.push("context-menu", () => true, { keys: "all" });
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([{ type: "preedit", text: "", start: 0, length: 0 }]);
 });
 
 test("a mouse held in place says how far it went; one that is not is where it is", () => {

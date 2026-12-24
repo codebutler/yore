@@ -18,6 +18,8 @@ import { TerminalSurface } from "../../gui/internal/widgets/terminal-surface.ts"
 import { themePalette } from "../theme-palette.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
+import { dispatchNativeInput } from "../native/native-input-dispatch.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -204,6 +206,38 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     renderer.textInput({ type: "cancel-composition" });
     expect(renderer.editingTarget()).toMatchObject({ composing: false, multiline: true });
     expect(data.slice(cancelledStart)).toEqual([]);
+    // Shift is held and reported to the program; the input method keeps the
+    // key itself and sends only its text, which still arrives.
+    const keyboard = new UiKeyboard();
+    let shiftTaken = false;
+    keyboard.push(
+      "semantic-widget-input",
+      (event) => {
+        // As the kernel hands it on: its values, without the event's functions,
+        // which no worker can be sent.
+        const { kind, key: name, code, keyCode, location, shift } = event;
+        const taken = port.key({ ...key, kind, key: name, code, keyCode, location, shift });
+        if (event.key === "Shift") shiftTaken = taken;
+        return taken;
+      },
+      { tier: "semantic" },
+    );
+    const send = (kind: number, fields: Record<number, number>, typed = "") => {
+      const values = new Float64Array(16);
+      values[0] = kind;
+      for (const [index, value] of Object.entries(fields)) values[Number(index)] = value;
+      dispatchNativeInput(
+        renderer,
+        keyboard,
+        { root: tree, trees: () => [tree], hit: () => true, pointerOwner: undefined, capture() {} },
+        { values, text: typed },
+      );
+    };
+    send(6, { 6: 0x400000e1, 7: 225, 8: 1, 14: 1 });
+    expect(shiftTaken).toBe(true);
+    send(8, {}, "！");
+    await until(() => data.includes("！"));
+    send(7, { 6: 0x400000e1, 7: 225, 8: 0, 14: 1 });
     renderer.textInput({ type: "text", text: "host paste", source: "paste" });
     await until(() => data.includes("\x1b[200~host paste\x1b[201~"));
     renderer.pointer(tree, { type: "down", x: 2 * port.session.cellWidth, y: 2, button: 0 });

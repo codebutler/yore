@@ -28,6 +28,7 @@ import { programSpec, type Program } from "./program/internal/program.ts";
 import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import {
   ensureNostr,
+  nostrAccount,
   type NostrFilter as WireFilter,
   type NostrNote as WireNote,
 } from "./nostr/internal/ensure.ts";
@@ -284,8 +285,7 @@ export function defaultBlossomServers(): string[] {
 export async function account(): Promise<NostrAccount> {
   const remote = nostrWorkerTransport();
   if (remote) return remote.account();
-  const h = await ensureNostr();
-  return { pubkey: h.pubkey, npub: h.npub, mock: h.mock };
+  return nostrAccount();
 }
 
 /**

@@ -98,6 +98,8 @@ function standalone(
     readonly seeThroughPopups?: boolean;
     /** Hears the menu bar items chosen (app event 38). */
     readonly menuCommand?: (id: string) => void;
+    /** The largest a popup may be (Wayland). */
+    readonly popupRoom?: () => { readonly width: number; readonly height: number } | null;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
     /** Whether things move (default: reduced motion). */
@@ -159,6 +161,7 @@ function standalone(
       osFrameGestures: options.osFrameGestures === true,
       seeThroughPopups: options.seeThroughPopups === true,
       ...(options.menuCommand ? { menuCommand: options.menuCommand } : {}),
+      ...(options.popupRoom ? { popupRoom: options.popupRoom } : {}),
     },
   );
   environment = new UiEnvironment(
@@ -1961,6 +1964,90 @@ test("a menu that would leave the display flips onto it, whatever the window", a
   }
 });
 
+test("a menu is no longer than the desktop leaves room for, and scrolls", async () => {
+  let room: { width: number; height: number } | null = null;
+  const s = standalone({ popupRoom: () => room });
+  try {
+    const { os } = await placedAt(s, "Alpha", 0, 0);
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    const heightIn = async (given: typeof room) => {
+      room = given;
+      const menu = new Menu("Context");
+      for (let i = 0; i < 60; i++) menu.add(new Menu(`Item ${String(i)}`));
+      openContextMenu(20, 10, menu, s.environment);
+      await s.settle();
+      const [shown] = popups(s, "menu");
+      if (!shown) throw new Error("no menu window");
+      const { height } = shown.rect;
+      closeAllMenus(s.environment);
+      await s.settle(300);
+      return height;
+    };
+    // Unknown (another desktop): as the OS says.
+    expect(await heightIn(null)).toBeGreaterThan(400);
+    expect(await heightIn({ width: 1440, height: 400 })).toBeLessThanOrEqual(400);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the room for a menu says how long it may be, not where it opens", async () => {
+  const s = standalone({ popupRoom: () => ({ width: 1440, height: 400 }) });
+  try {
+    const { os } = await placedAt(s, "Alpha", 0, 0);
+    os.display = {
+      bounds: { x: 0, y: 0, width: 4000, height: 1440 },
+      usable: { x: 0, y: 0, width: 4000, height: 1440 },
+      scale: 1,
+    };
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    // A larger monitor than the one the room is of.
+    openContextMenu(2200, 1000, new Menu("Context").add(new Menu("First")), s.environment);
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    expect(menu?.options.offset).toEqual({ x: 2200, y: 1000 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a submenu opens beside its row where the desktop moved the menu", async () => {
+  const s = standalone({ osFrameGestures: true });
+  try {
+    const { os } = await placedAt(s, "Alpha", 100, 100);
+    s.native.push(os, 2, { 2: 20, 3: 10, 8: 0 });
+    await s.settle();
+    const submenuAt = async (moved: number) => {
+      openContextMenu(
+        20,
+        110,
+        new Menu("Context").add(new Menu("New").add(new Menu("Folder"))),
+        s.environment,
+      );
+      await s.settle();
+      const [menu] = popups(s, "menu");
+      if (!menu) throw new Error("no menu window");
+      if (moved) s.native.push(menu, 28, { 2: 20, 3: 110 - moved });
+      await s.settle();
+      // Into the submenu by its row.
+      s.native.push(menu, 6, { 6: 0x40000051, 7: 81, 8: 0, 9: 0, 13: 0, 14: 0 });
+      s.native.push(menu, 6, { 6: 0x4000004f, 7: 79, 8: 0, 9: 0, 13: 0, 14: 0 });
+      await s.settle(300);
+      const offset = popups(s, "menu")[1]?.options.offset;
+      if (!offset) throw new Error("no submenu window");
+      closeAllMenus(s.environment);
+      await s.settle(300);
+      return offset;
+    };
+    const { x, y } = await submenuAt(0);
+    expect(await submenuAt(60)).toEqual({ x, y: y - 60 });
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a popover past the display's left edge is kept on the display", async () => {
   const s = standalone();
   try {
@@ -2101,6 +2188,32 @@ test("a window's field takes text again once a popup with a field of its own clo
     expect(os.textInputActive).toBe(true);
     s.native.push(os, 8, {}, "b");
     await s.settle();
+    expect(field.getValue()).toBe("b");
+  } finally {
+    s.dispose();
+  }
+});
+
+test("what is typed before the OS hears that a popup closed goes to its window", async () => {
+  const s = standalone();
+  try {
+    const field = new Input();
+    const { win, os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+    s.native.focus(os);
+    field.focus();
+    await s.settle();
+    win.openCommandPalette();
+    await s.settle();
+    const [palette] = popups(s, "menu");
+    if (!palette) throw new Error("no palette window");
+    // Escape and the B key, all sent to the palette's window in one turn.
+    s.native.push(palette, 6, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 7, { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 6, { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 });
+    s.native.push(palette, 8, {}, "b");
+    s.native.push(palette, 7, { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 });
+    await s.settle(300);
+    expect(palette.disposed).toBe(true);
     expect(field.getValue()).toBe("b");
   } finally {
     s.dispose();

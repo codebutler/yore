@@ -74,7 +74,7 @@ test("a file that is another than was asked for is not kept", async () => {
   sent = content.map((byte) => byte ^ 1);
   try {
     const store = packageFolder(folder);
-    expect(store.fetchInto?.(file("c.gguf"), options())).rejects.toThrow("checksum");
+    expect(store.fetchInto?.(file("c.gguf"), options())).rejects.toThrow("damaged");
     expect(await store.has("models", "c.gguf")).toBe(false);
     // Nor is it gone on with the next time.
     sent = content;

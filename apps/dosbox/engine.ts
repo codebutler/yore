@@ -24,6 +24,7 @@
 import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { createPcmPlayer } from "../../sdk/lib/engine-worker.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
@@ -118,7 +119,7 @@ export async function bootEngine({
     if (persistent) {
       sab = createSab();
       const root = dosDir();
-      const backing = vfsSyncBacking(vfs, root);
+      const backing = vfsSyncBacking(keepFiles(vfs), root);
       servicer = createServicer(sab, backing);
       // Evict the read-cache when the data folder changes under us (a file
       // dropped in Filer); the guest's own writes stay self-consistent.

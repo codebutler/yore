@@ -2850,23 +2850,42 @@ export class WidgetNode {
       parent.#queueChildren();
       root?.releaseDisposedFocus();
     }
+    // One cleanup that throws must not keep the others from letting go of what
+    // they hold (a popover's Escape): all of them run, then it is reported.
+    const failures: unknown[] = [];
+    const attempt = (step: Dispose): void => {
+      try {
+        step();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
     while (this.childNodes.length) {
       const child = this.childNodes[0];
       if (!child) break;
-      child.dispose();
+      attempt(() => {
+        child.dispose();
+      });
+      // An override that threw before it got here still lets go of what the
+      // widget holds. One that stays even so would be asked again for ever.
+      if (this.childNodes[0] === child)
+        attempt(() => {
+          WidgetNode.prototype.dispose.call(child);
+        });
+      if (this.childNodes[0] === child) this.childNodes.shift();
     }
-    this.#cancelMountedActions?.();
+    attempt(() => this.#cancelMountedActions?.());
     this.#cancelMountedActions = null;
     this.#mountedActions = [];
     this._environmentHooks = null;
     this._absentHooks = null;
-    this.#webAnswer?.();
+    attempt(() => this.#webAnswer?.());
     this.#webAnswer = null;
     this.#handlers.clear();
     this.#declaredInteractions.clear();
     this.#declaredDragBlock = false;
     for (const retired of this.#generations.splice(0)) retired.active = false;
-    for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
+    for (const cleanup of this.#cleanups.splice(0).reverse()) attempt(cleanup);
     this._lifecycle = "disposed";
     this._publishLifecycle();
     if (root) root.queue({ type: "dispose", id: this.id });
@@ -2885,6 +2904,8 @@ export class WidgetNode {
     root?.unindexNode(this);
     this._root = null;
     this._detachedRoot = null;
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Widget disposal failed");
   }
 
   /** A retained composition may derive its layout from descendant values.

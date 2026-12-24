@@ -118,6 +118,52 @@ describe("adaptByteStream", () => {
     expect(released).toBe(1);
   });
 
+  test("what was sent before a close goes out first, and nothing after it", async () => {
+    const duplex = makeDuplex();
+    const events: string[] = [];
+    let written!: () => void;
+    const socket = adaptByteStream({
+      readable: duplex.readable,
+      writable: new WritableStream<Uint8Array>({
+        write(chunk) {
+          events.push(`sent ${String(chunk[0])}`);
+          return new Promise<void>((resolve) => {
+            written = resolve;
+          });
+        },
+      }),
+      close: () => void events.push("closed"),
+    });
+    socket.send(new Uint8Array([1]));
+    socket.close();
+    socket.send(new Uint8Array([2]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["sent 1"]);
+    written();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["sent 1", "closed"]);
+  });
+
+  test("a closed connection is broken off when the other end takes nothing", async () => {
+    const duplex = makeDuplex();
+    let aborted = 0;
+    const socket = adaptByteStream(
+      {
+        readable: duplex.readable,
+        writable: new WritableStream<Uint8Array>({ write: () => new Promise<void>(() => {}) }),
+        close() {},
+        abort: () => void aborted++,
+      },
+      20,
+    );
+    socket.send(new Uint8Array([1]));
+    socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(aborted).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(aborted).toBe(1);
+  });
+
   test("closing a TCP duplex uses its full close operation once", async () => {
     const duplex = makeDuplex();
     let closes = 0;

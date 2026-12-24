@@ -264,6 +264,6 @@ test("folders and binary files are refused cleanly instead of opening garbled st
     openFile: (entry: { path?: string }) => Promise<void> | undefined;
   };
   expect(await rejectionMessage(mod.openFile({ path: folderPath }))).toMatch(/Folders/i);
-  expect(await rejectionMessage(mod.openFile({ path: pngPath }))).toMatch(/plain text/i);
+  expect(await rejectionMessage(mod.openFile({ path: pngPath }))).toMatch(/Only text files/);
   expect(appWindows("stickies")).toHaveLength(0);
 });

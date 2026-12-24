@@ -24,10 +24,15 @@ export const Packages = defineService("Packages", {
       { docs: "A program is asked once whether it may install and remove packages." },
     ),
     remove: method(
-      { id: t.string },
+      {
+        id: t.string,
+        options: t.optional(t.record({ confirm: t.optional(t.bool) }, "RemovePackageOptions")),
+      },
       t.bool,
-      "Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.",
-      { docs: "A program is asked once whether it may install and remove packages." },
+      "Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.",
+      {
+        docs: "When an app uses it, the user is asked first, with what would be shut down;\nthe package stays when they cancel, or cancel what the app itself asks.\nA program is asked once whether it may install and remove packages.",
+      },
     ),
     ensureDisc: method(
       { id: t.string },

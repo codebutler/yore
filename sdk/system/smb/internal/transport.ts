@@ -2,6 +2,7 @@
 
 export interface SmbWorkerTransport {
   confirmSmbWritesStop(action: string): Promise<boolean>;
+  storeSmbWrites(): Promise<void>;
 }
 
 let transport: SmbWorkerTransport | null = null;

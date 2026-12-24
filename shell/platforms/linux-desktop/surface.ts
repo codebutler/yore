@@ -493,6 +493,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         },
         wheel: (sample, admission) => router.wheel(sample, admission),
         key: (sample, admission) => router.key(sample, admission),
+        admitsText: () => router.admitsText(),
         cancelPointer: (id) => {
           router.cancelPointer(id);
         },

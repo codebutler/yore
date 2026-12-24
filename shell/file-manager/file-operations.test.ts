@@ -4,6 +4,8 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
+  readlink,
   realpath,
   rename,
   rm,
@@ -17,7 +19,8 @@ import { YoreError } from "../../sdk/std/errors.ts";
 import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
 import * as dialogs from "../../sdk/system/dialog.ts";
 import * as notices from "../../sdk/system/notify.ts";
-import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { bindFileSystem, boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
 import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
@@ -26,6 +29,7 @@ import {
   duplicateFile,
   failureText,
   renameFile,
+  renameItem,
   showWork,
 } from "./file-operations.ts";
 
@@ -340,6 +344,24 @@ test("Empty Trash deletes all it can, and names what stayed", async () => {
   }
 });
 
+test("a folder with something in it that does not answer stays, and holds nothing up", async () => {
+  const { trash, files, said, end } = await trashWith(["folder/far", "folder/near", "z.txt"]);
+  try {
+    files.sleep(join(trash, "folder", "far"));
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual(["folder"]);
+    expect(said).toEqual(["Couldn’t delete “folder” from the Trash."]);
+    // Nothing goes on by itself when the place is back.
+    files.wake(join(trash, "folder", "far"));
+    expect((await readdir(join(trash, "folder"))).sort()).toEqual(["far", "near"]);
+    await confirmEmptyTrash();
+    expect(await readdir(trash)).toEqual([]);
+    expect(said).toHaveLength(1);
+  } finally {
+    await end();
+  }
+});
+
 test("Empty Trash leaves what got an item's name while it asked", async () => {
   const { root, trash, files, said, confirm, end } = await trashWith([
     "a.txt",
@@ -369,6 +391,51 @@ test("Empty Trash leaves what got an item's name while it asked", async () => {
     expect((await readdir(trash)).sort()).toEqual(["a.txt", "asleep", "file", "link"]);
     // Nobody can tell whether the late one is the one that was shown.
     expect(said).toEqual(["Couldn’t delete “asleep” from the Trash."]);
+  } finally {
+    await end();
+  }
+});
+
+test("a link is renamed and duplicated itself, wherever it leads", async () => {
+  const { root, end } = await trashWith([]);
+  const docs = join(root, "Documents");
+  const leads = { live: "plan.txt", gone: "nothing" };
+  try {
+    await writeFile(join(docs, "plan.txt"), "plan");
+    for (const [name, to] of Object.entries(leads)) await symlink(to, join(docs, name));
+    const files = boundFileSystem();
+    const listed = async (name: string) => {
+      const entry = (await files.list(docs)).find((each) => each.name === name);
+      if (!entry) throw new Error(`${name} is not listed`);
+      return { ...entry, path: join(docs, name) };
+    };
+    // What a link leads to is known already, under its own name.
+    await listed("plan.txt");
+    for (const name of Object.keys(leads)) {
+      const link = await listed(name);
+      expect(isUserWritableEntry(link, true)).toBe(true);
+      await duplicateFile(link.path);
+      await renameItem(link, `${name} too`);
+    }
+    expect((await readdir(docs)).sort()).toEqual([
+      "gone copy",
+      "gone too",
+      "live copy",
+      "live too",
+      "plan.txt",
+    ]);
+    for (const [name, to] of Object.entries(leads))
+      for (const now of ["copy", "too"])
+        expect(await readlink(join(docs, `${name} ${now}`))).toBe(to);
+    expect(await readFile(join(docs, "plan.txt"), "utf8")).toBe("plan");
+    // Another item that has the link's place by now keeps its name.
+    const link = await listed("gone too");
+    await rm(link.path);
+    await writeFile(link.path, "another");
+    expect(await renameItem(link, "third").catch((error: unknown) => String(error))).toContain(
+      "Another item",
+    );
+    expect(await readFile(link.path, "utf8")).toBe("another");
   } finally {
     await end();
   }

@@ -325,6 +325,7 @@ import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
   noteCanvasCheck,
+  pictureDelta,
   outputDamageDebug,
   outputDamageDisabled,
   opaqueRegionsDisabled,
@@ -2352,11 +2353,20 @@ export class SkiaTree {
   #liveChange(): RootChange {
     const changes = [...this.#canvasChanges];
     this.#canvasChanges.clear();
+    const moving =
+      this.painter.animating ||
+      this.motionActive ||
+      this.shade !== null ||
+      !!this.effectGeometry ||
+      !!this.frameMotion;
     const inputs = {
       ...this.#presentationInputs(),
       paint: this.#otherPaint,
       left: this.left,
       top: this.top,
+      // The frame in which it comes to rest moves nothing any more, and shows
+      // another picture than the one before.
+      moving,
     };
     const previous = this.#liveInputs;
     this.#liveInputs = plainClone(inputs);
@@ -2366,11 +2376,7 @@ export class SkiaTree {
       this.#damaged.size > 0 ||
       this.windowMirrors.size > 0 ||
       this.videoIds.size > 0 ||
-      this.painter.animating ||
-      this.motionActive ||
-      this.shade ||
-      this.effectGeometry ||
-      this.frameMotion ||
+      moving ||
       this.#blursItself()
     )
       return "bounds";
@@ -4989,6 +4995,8 @@ export class SkiaTree {
       this.#pictureScroll = this.layout.scrollOffsets;
       this.#pictureHitRevision = this.hitRevision;
       this.#pictureStale = true;
+      // Before what it asks of is cleared.
+      const change = this.#liveChange();
       this.#damaged.clear();
       // A raster recorded after direct paints is a first one again, as a
       // display list's is.
@@ -5020,7 +5028,7 @@ export class SkiaTree {
                     : `${String(this.#pictureMisses)} consecutive input changes`,
         );
       this.#blitPlan = { kind: "direct" };
-      return this.#liveChange();
+      return change;
     }
     this.#notLive();
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
@@ -6720,11 +6728,11 @@ export class SkiaTree {
             surface.dispose();
           }
         });
-        if (!ours || !theirs) return;
-        let delta = ours.length === theirs.length ? 0 : Infinity;
-        for (let i = 0; i < ours.length && delta < Infinity; i++)
-          delta = Math.max(delta, Math.abs((ours[i] ?? 0) - (theirs[i] ?? 0)));
-        noteCanvasCheck(id, delta);
+        if (ours && theirs)
+          noteCanvasCheck(
+            id,
+            pictureDelta(Uint8Array.from(ours), Uint8Array.from(theirs), expected.width()),
+          );
       } finally {
         expected.delete();
       }
@@ -14390,6 +14398,17 @@ export class SkiaWidgetRenderer
       }
     }
     const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      !sample.suppressContextMenu &&
+      editingHit !== undefined &&
+      this.#eligible(tree, editingHit)
+    ) {
+      this.#focus(tree, editingHit, false);
+      const point = this.#sliderPoint(tree, editingHit, sample);
+      if (point) tree.editor(editingHit).contextPress(point.x, point.y);
+    }
     if (sample.type === "move" && !tree.editorDrag) {
       for (const [editorId, editor] of tree.editors)
         editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);
@@ -15089,12 +15108,14 @@ export class SkiaWidgetRenderer
    * what the DOM derives from a focused textarea or contenteditable.
    * `textEntry` is how the host's keyboard treats what is typed there: a
    * field's declared traits, verbatim in a code editor or a terminal, prose
-   * in rich text. */
+   * in rich text. `sendsBoth` marks a canvas that takes keys and their text
+   * (a browser engine, a remote screen): a key it took still types. */
   editingTarget(): {
     composing: boolean;
     caret: Rect | null;
     multiline: boolean;
     textEntry: TextEntryTraits;
+    sendsBoth?: true;
   } | null {
     const target = this.#focusedEditor();
     if (target) {
@@ -15130,6 +15151,7 @@ export class SkiaWidgetRenderer
         caret: canvas.tree.canvasCaret(canvas.id),
         multiline: false,
         textEntry: PROSE_TEXT_ENTRY,
+        sendsBoth: true,
       };
     }
     return null;

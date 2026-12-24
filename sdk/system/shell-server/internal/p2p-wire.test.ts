@@ -164,18 +164,23 @@ test("session frames are accepted only from the peer bound on each side", () => 
 
   const host = { data: 0, resize: 0, hangup: 0 };
   const client = { data: 0, hangup: 0 };
+  let said: string | undefined;
   hostLive.set("session", {
     peerId: "alice",
     pubkey: "alice-key",
     push: () => host.data++,
     resize: () => host.resize++,
     hangup: () => host.hangup++,
+    end: () => {},
   });
   clientLive.set("session", {
     peerId: "bob",
     pubkey: "bob-key",
     push: () => client.data++,
-    hangup: () => client.hangup++,
+    hangup: (why) => {
+      client.hangup++;
+      said = why;
+    },
   });
   const bytes = new Uint8Array([65]);
   const meta = { v: PROTOCOL_VERSION, sid: "session" };
@@ -194,6 +199,7 @@ test("session frames are accepted only from the peer bound on each side", () => 
   data(bytes, "bob", meta);
   hangup(meta, "bob");
   expect(client).toEqual({ data: 1, hangup: 1 });
+  expect(said).toBe("The connection to that computer has ended.");
 
   // The same peer ids, of which nobody is proven any more to be that computer.
   proven.set("alice", "other-key");
@@ -216,6 +222,7 @@ test("session frames are accepted only from the peer bound on each side", () => 
     push() {},
     resize() {},
     hangup: () => second++,
+    end() {},
   });
   hangUpUnproven("alice");
   expect(host.hangup).toBe(2);

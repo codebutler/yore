@@ -230,6 +230,8 @@ export function create(context: AppFactoryContext) {
       await shareStop(entry, mod);
       return;
     }
+    // The window of a picture Brush could not open does not show it.
+    if (entry.readOnly) return;
     const starting = beginSharingHost(entry);
     ownStartup(starting);
     const link = await starting;
@@ -287,15 +289,14 @@ export function create(context: AppFactoryContext) {
       await stopRetiringShare(entry, mod);
       return null;
     }
-    // Seed the shared board with the host's current artwork as the baseline
-    // image stroke so late joiners replay it first (snapshot() resolves the
-    // PNG data URL async now — the bitmap itself is captured at call time).
+    // Seed the shared board with the shared part of the host's current artwork
+    // as the baseline image stroke, so late joiners replay it first.
     const baseline = {
       strokeId: (await import("./strokes.ts")).newStrokeId(),
       tool: "image",
       color: "#ffffff",
       size: 1,
-      dataURL: entry.driver ? await entry.driver.snapshot() : undefined,
+      ...entry.driver?.boardSnapshot(),
     };
     if (isRetiring()) {
       await stopRetiringShare(entry, mod);

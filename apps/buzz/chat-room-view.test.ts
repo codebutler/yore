@@ -1,11 +1,21 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Button, Image, Text, TextArea, Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { buildRoomView, type RoomViewOpts } from "./chat-room-view.ts";
 import type { RoomConvo } from "./store.ts";
+
+// A message's time is written with the hours the user chose.
+let releaseStorage = () => {};
+beforeEach(() => {
+  releaseStorage = bindTestStorage(new Map());
+});
+afterEach(() => {
+  releaseStorage();
+});
 
 function descendants(node: WidgetNode): WidgetNode[] {
   return [node, ...node.childNodes.flatMap(descendants)];

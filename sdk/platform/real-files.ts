@@ -254,13 +254,19 @@ export interface RealFileOperations {
 /** How the temporary file an atomic `write` renames into place is named
  *  begins: a watcher ignores these. */
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
+/** … and goes on for one that exchanges names with what it replaces. */
+export const EXCHANGED = "exchanged-";
+
+/** Whether a file called `name` was exchanged for another, or was about to be. */
+export const isExchanged = (name: string): boolean =>
+  name.startsWith(REAL_WRITE_TEMP_PREFIX + EXCHANGED);
 
 /** What a file called `name` is to its user: one that is just being saved says
  *  so at the end of its temporary name. */
 export function nameToUser(name: string): string {
   if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
   const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
-  return /^\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+  return /^(?:exchanged-)?\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
 }
 
 let current: RealFileOperations | null = null;

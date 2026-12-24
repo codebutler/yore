@@ -136,6 +136,21 @@ test("Brush's legacy PNG data URL codec round-trips through CanvasKit", async ()
   destination.dispose();
 });
 
+test("a PNG of the upper-left part holds that part alone", () => {
+  const source = surface(8, 6);
+  source.value.getCanvas().clear(kit.parseColorString("#336699"));
+  applyStroke({ ...draft("brush"), points: [{ x: 6, y: 5 }], size: 1 }, source.receipt);
+  const part = decodeBrushImage(
+    source.receipt,
+    encodeBrushSurface(source.receipt, { width: 5, height: 4 }),
+  );
+  expect([part.width, part.height]).toEqual([5, 4]);
+  expect(() => encodeBrushSurface(source.receipt, { width: 9, height: 4 })).toThrow(
+    "out of bounds",
+  );
+  source.dispose();
+});
+
 test("Brush refuses malformed image bytes and stale presentation receipts", () => {
   return fixturePromise(() => {
     const target = surface();

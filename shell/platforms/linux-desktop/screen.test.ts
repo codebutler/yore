@@ -6,7 +6,8 @@ import {
   onGlobalPointerPosition,
   onIdleResetActivity,
 } from "../../../sdk/platform/input.ts";
-import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
+import { bindTestStorage } from "../../../sdk/platform/storage-test-fixture.ts";
+import { screenReaderOn } from "../../../sdk/system/screen-reader.ts";
 import { observeInput } from "../observed-input.ts";
 import { createRemoteInput } from "./remote-input.ts";
 import { createScreen, type Screen, type ScreenOptions } from "./screen.ts";
@@ -24,6 +25,7 @@ let picture: number | null;
 let darks: boolean[];
 /** Whether the keys are a screen reader's. */
 let read: boolean;
+let releaseStorage: () => void;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -41,7 +43,7 @@ beforeEach(() => {
   picture = Date.now();
   darks = [];
   read = false;
-  setScreenReader(false);
+  releaseStorage = bindTestStorage(new Map());
   options = {
     readerKeys: { take: () => read },
     rest: {
@@ -88,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   screensaverActive.set(false);
   screen.dispose();
+  releaseStorage();
   jest.useRealTimers();
 });
 

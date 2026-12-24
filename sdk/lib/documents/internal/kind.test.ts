@@ -294,7 +294,7 @@ describe("closing a window", () => {
     const { win } = fixtureValue(windows[0], "draft window");
     const cfg = fixtureValue(f.installed[0], "installed draft").cfg;
     // The user closed it: the chrome accepted the close (beforeClose).
-    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win);
+    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win, { discards: false });
     f.edited.add(win);
     // Mounted while it leaves: the window's state is read then.
     Object.defineProperty(win, "lifecycle", { value: "mounted" });

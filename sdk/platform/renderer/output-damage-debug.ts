@@ -109,8 +109,42 @@ export function outputDamageTotals(): { readonly verified: number; readonly mism
 /** How often the count of checked pictures is logged. */
 const TELL_EVERY = 200;
 
+/** How much of the contrast at an edge a clip may change (`pictureDelta`). */
+const CLIPPED_EDGE = 0.6;
+
+/** The most any channel of `drawn`, drawn in parts, differs from `whole`, drawn
+ *  at once, beyond what a clip does to an edge. Both are RGBA, `width` across.
+ *
+ *  CanvasKit works out a curve within a clip from the piece that is left of
+ *  it, so single pixels on its edge are covered otherwise. Measured on
+ *  CanvasKit alone (software, 1200 clips each): circles by up to 0.57 of the
+ *  contrast around the pixel, rounded rectangles by 0.36, rectangles by one
+ *  step, and none where the picture around is flat. So an edge pixel has that
+ *  much room, and a flat place, where something left behind shows, has none.
+ *  A sharp point of a free path can differ by more, and is told. */
+export function pictureDelta(drawn: Uint8Array, whole: Uint8Array, width: number): number {
+  if (drawn.length !== whole.length) return Infinity;
+  const row = width * 4;
+  let most = 0;
+  for (let i = 0; i < whole.length; i++) {
+    const delta = Math.abs((drawn[i] ?? 0) - (whole[i] ?? 0));
+    if (delta <= most) continue;
+    let [low, high] = [255, 0];
+    const x = Math.floor((i % row) / 4);
+    for (let down = -row; down <= row; down += row)
+      for (let across = -1; across <= 1; across++) {
+        const near = whole[i + down + across * 4];
+        if (near === undefined || x + across < 0 || x + across >= width) continue;
+        low = Math.min(low, near);
+        high = Math.max(high, near);
+      }
+    most = Math.max(most, delta - Math.floor((high - low) * CLIPPED_EDGE));
+  }
+  return most;
+}
+
 /** A canvas's picture that was drawn over in a part was compared with it drawn
- *  whole (verify): `delta` is the most any channel differs. The oracle cannot
+ *  whole (verify): `delta` is their `pictureDelta`. The oracle cannot
  *  see such a fault: both of its frames show that picture. */
 export function noteCanvasCheck(canvas: number, delta: number): void {
   // A blur worked out within a clip rounds otherwise.

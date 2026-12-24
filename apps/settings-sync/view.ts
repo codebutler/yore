@@ -17,7 +17,7 @@ import {
   warningColor as warn,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
+import { confirmDialog, promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import {
   answerShare,
   loadShares,
@@ -124,6 +124,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     if (soon) clearTimeout(soon);
   });
 
+  /** Makes a new folder of the name the user gives, and syncs it. */
   async function onCreate(): Promise<void> {
     const name = await promptDialog("Name:", {
       parent: cx.window,
@@ -132,19 +133,46 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       okLabel: "Create",
     });
     if (!name) return;
+    await add(name.trim(), undefined, "Couldn’t create the folder.");
+  }
+
+  /** Syncs a folder there is already, under its own name. */
+  async function onChoose(): Promise<void> {
     const picked = await openFolderDialog({
-      title: "Folder to Sync (Cancel: a new one)",
+      parent: cx.window,
+      title: "Sync a Folder",
       folder: folder("home"),
-      okLabel: "Use Folder",
+      okLabel: "Sync This Folder",
     });
+    if (!picked) return;
+    const name = picked.slice(picked.lastIndexOf("/") + 1);
+    await add(name, picked, "Couldn’t sync this folder.");
+  }
+
+  async function add(name: string, localRoot: string | undefined, failed: string): Promise<void> {
     try {
-      const rec = await addShare(name.trim(), picked || undefined);
+      const rec = await addShare(name, localRoot);
       await refresh();
-      status.set(`Created “${rec.name}”. Copy the invite link to share it.`);
+      status.set(`Syncing “${rec.name}”. Copy the invite link to share it.`);
     } catch (e) {
       console.warn("[settings-sync] create failed", e);
-      status.set(failureText("Couldn’t create the folder.", e));
+      status.set(failureText(failed, e));
     }
+  }
+
+  /** Asks first: joining again makes another folder, and a row that shrinks
+   *  can put this button under the pointer. */
+  async function onLeave(s: SyncShare): Promise<void> {
+    const leaves = await confirmDialog(`Leave “${s.name}”? Its files stay on this computer.`, {
+      parent: cx.window,
+      title: "Leave Synced Folder",
+      okLabel: "Leave",
+      cancelLabel: "Cancel",
+    });
+    if (!leaves) return;
+    await removeShare(s.id);
+    await refresh();
+    status.set("Left the folder.");
   }
 
   async function onJoin(): Promise<void> {
@@ -258,13 +286,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
             await refresh();
           }),
         )
-        .child(
-          tintBtn("Leave").onClick(async () => {
-            await removeShare(s.id);
-            await refresh();
-            status.set("Left the folder.");
-          }),
-        );
+        .child(tintBtn("Leave").onClick(() => onLeave(s)));
 
       return new Box()
         .flexCol()
@@ -346,7 +368,14 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     .padX(12)
     .padY(12)
     .child(sectionLabel("Synced folders"))
-    .child(tintBtn("New synced folder…").onClick(() => void onCreate()))
+    .child(
+      new Box()
+        .flexRow()
+        .flexWrap("wrap")
+        .gap(6)
+        .child(tintBtn("New synced folder…").onClick(() => void onCreate()))
+        .child(tintBtn("Sync existing folder…").onClick(() => void onChoose())),
+    )
     .child(new Box().flexCol().gap(4).child(shareList))
     .child(
       new Box()

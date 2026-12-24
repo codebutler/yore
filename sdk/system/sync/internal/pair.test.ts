@@ -14,10 +14,13 @@ import {
   stat,
   symlink,
   truncate,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { temporaryFor } from "../../../platform/native/real-file-move.ts";
+import { EXCHANGED, isExchanged } from "../../../platform/real-files.ts";
 import type { SyncEntry } from "./protocol.ts";
 import { stopWords } from "./stop-words.ts";
 import type { ShareRecord } from "./store.ts";
@@ -380,6 +383,41 @@ test(
     expect(Object.keys(files)).toContain("Letter.txt");
     expect(await a.files()).toEqual(files);
     expect((await b.status()).shares[0]?.problems).toEqual([]);
+  },
+  LIMIT,
+);
+
+test(
+  "what Yore was stopped with in that moment has a name again at the next start",
+  async () => {
+    for (const role of [undefined, "read-only"] as const) {
+      const pair = await together({ ...letter, "Trip/plan.txt": "plan" }, { role });
+      const { a, b } = pair;
+      await b.ask("stop");
+      await pair.part();
+      const left = (path: string) => temporaryFor(join(b.root, path), EXCHANGED);
+      // A save, and the version that was in step.
+      await writeFile(left("Trip/plan.txt"), "saved here in that moment");
+      await writeFile(left("Trip/plan.txt"), "plan");
+      if (!role) {
+        // One that is there already.
+        await writeFile(join(b.root, "Letter.txt"), "Dear all, hello");
+        await writeFile(left("Letter.txt"), "Dear all, hello");
+      }
+      // One that was not whole yet is nobody's.
+      await writeFile(temporaryFor(join(b.root, "Letter.txt")), "from the");
+      await b.ask("start");
+      await pair.connect();
+      await pair.rest();
+      const copy = "Trip/plan (from Laptop).txt";
+      const files = await b.files();
+      expect(files).toMatchObject({ "Trip/plan.txt": "plan", [copy]: "saved here in that moment" });
+      expect(Object.keys(files)).toHaveLength(3);
+      const names = await readdir(b.root, { recursive: true });
+      expect(names.filter((name) => isExchanged(basename(name)))).toEqual([]);
+      expect((await b.status()).conflicts.map(({ path }) => path)).toEqual([copy]);
+      if (!role) expect(await a.files()).toEqual(files);
+    }
   },
   LIMIT,
 );
@@ -1225,6 +1263,7 @@ test(
       });
       await pair.rest();
       expect(await stopOf(a)).toBeUndefined();
+      expect(Object.keys(await a.files())).toHaveLength(18);
       expect(Object.keys((await a.share()).hastyTaken ?? {})).toHaveLength(12);
       if (n === 0) for (const [name, text] of some) await a.write(name, text);
       await pair.rest();
@@ -1234,6 +1273,38 @@ test(
     });
     await pair.rest();
     expect(await stopOf(a)).toMatchObject({ why: "many", files: 8, trashed: 12 });
+  },
+  LIMIT,
+);
+
+test.each([
+  ["a file that is taken back as old as it was", "Dear all"],
+  ["an earlier text that is put back", "Dear all, two"],
+])(
+  "%s does not go by the deletion told before",
+  async (_what, last) => {
+    const pair = await together({ ...letter, "Other.txt": "x" });
+    const { a, b } = pair;
+    let deletion: Record<string, unknown> | undefined;
+    b.outgoing = (kind, payload) => {
+      const shown = older(kind, payload);
+      if (kind === "chg") deletion = shown;
+      return shown;
+    };
+    await a.write("Letter.txt", last);
+    await pair.rest();
+    await b.asOneDeletion(() => b.remove("Letter.txt"));
+    await pair.rest();
+    expect(await a.files()).toEqual({ "Other.txt": "x" });
+    // It is told of again before Laptop hears that the file is back.
+    a.outgoing = () => null;
+    await writeFile(join(a.root, "Letter.txt"), "Dear all");
+    await utimes(join(a.root, "Letter.txt"), new Date(2020, 0, 1), new Date(2020, 0, 1));
+    await a.ask("changed", { paths: ["Letter.txt"] });
+    await a.ask("looked");
+    await a.ask("wire", { kind: "chg", payload: deletion });
+    await pair.rest();
+    expect(await a.files()).toEqual({ ...letter, "Other.txt": "x" });
   },
   LIMIT,
 );

@@ -3,6 +3,7 @@ import {
   type RichTypingFont,
 } from "../../../platform/renderer/rich-text-style.ts";
 import type { RichHtmlNode } from "../../../platform/renderer/rich-text-html.ts";
+import { richLookInEffect } from "../../../platform/renderer/rich-text-compact.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
 import { richTreePoint, richSelectionPoints } from "./selection.ts";
 import { setRichInlineMark } from "./marks.ts";
@@ -36,17 +37,22 @@ export function previewRichComposition(
   const selection = base.current.selection;
   const candidate = richTextLeaf(text);
   const attributes = richTypingFontAttributes(text.length ? typingFont : {});
-  const insertion: RichHtmlNode = Object.keys(attributes).length
-    ? {
-        nodeType: 1,
-        namespace: "http://www.w3.org/1999/xhtml",
-        tagName: "SPAN",
-        attributes,
-        childNodes: [candidate],
-      }
-    : candidate;
   const caret =
     selection.anchor === selection.focus ? base.current.treeSelection?.focus : undefined;
+  // A look switched on at the caret stays on while typing, but only its first
+  // letter needs a SPAN: one inside the other for every letter would soon be
+  // deeper than a document can be written.
+  const insertion: RichHtmlNode =
+    Object.keys(attributes).length &&
+    !(caret && richLookInEffect(base.current.root, caret, attributes))
+      ? {
+          nodeType: 1,
+          namespace: "http://www.w3.org/1999/xhtml",
+          tagName: "SPAN",
+          attributes,
+          childNodes: [candidate],
+        }
+      : candidate;
   const result = replaceRichRange(
     base.current.root,
     { from: selection.anchor, to: selection.focus },
@@ -59,8 +65,9 @@ export function previewRichComposition(
     true,
   );
   if (!result.inserted) throw new Error("Rich composition lost its inserted text span");
-  const inserted = result.copyOf(candidate);
-  if (!inserted) throw new Error("Rich composition lost its candidate node");
+  const from = result.placeOf(candidate, start);
+  const to = result.placeOf(candidate, start + length);
+  if (!from || !to) throw new Error("Rich composition lost its candidate node");
   let root = result.root;
   // Remove opposing semantic marks before adding one: sub/superscript are
   // exclusive and inherited wrappers must split around the inserted candidate.
@@ -84,8 +91,8 @@ export function previewRichComposition(
   const treeSelection =
     root === result.root
       ? {
-          anchor: richTreePoint(root, inserted, start),
-          focus: richTreePoint(root, inserted, start + length),
+          anchor: richTreePoint(root, from.node, from.offset),
+          focus: richTreePoint(root, to.node, to.offset),
         }
       : richSelectionPoints(root, nextSelection, options.offsets);
   const document = transactRichDocument(

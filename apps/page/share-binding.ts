@@ -1,5 +1,5 @@
 import { Y } from "../../vendor/yjs/yjs.mjs";
-import type { RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
+import type { RichTextEdit, RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** A document as HTML, with its tree where one says the same. */
@@ -8,13 +8,23 @@ export interface PageReceipt {
   readonly treeBody?: string;
 }
 /** What an editor is given to show. */
-export type PageContent = PageReceipt | { readonly tree: RichTextTreeNode };
+export type PageContent =
+  | PageReceipt
+  | {
+      readonly tree: RichTextTreeNode;
+      /** What makes the tree of the one the editor holds. It changes only those
+       *  places then; without this the page is shown anew. */
+      readonly edits?: readonly RichTextEdit[];
+    };
 
 /** What the editor holds. */
 export interface PageCheckpoint {
   /** Its HTML. */
   readonly source: string;
   readonly tree: RichTextTreeNode;
+  /** The tree's number in the editor, which edits of it are made for. Without
+   *  one the editor takes whole pages only. */
+  readonly at?: number;
 }
 
 // Structural slice of PageEntry (apps/page/driver.ts) this binding
@@ -23,9 +33,10 @@ export interface PageCheckpoint {
 export interface PageShareEntry {
   collabRead: () => string;
   collabCheckpointDocument: () => Promise<PageCheckpoint>;
-  /** Shows `content`, made from the editor's own HTML `over`. Answers with the
-   *  editor's HTML then, or null when the user has typed since. */
-  collabReceive: (content: PageContent, over: string) => Promise<string | null>;
+  /** Shows `content`, made from what the editor held, `over`. Answers with the
+   *  editor's HTML then, or null when the user has typed since or is composing
+   *  text there. */
+  collabReceive: (content: PageContent, over: PageCheckpoint) => Promise<string | null>;
   /** `content` as the editor would take it: only what a page may be made of. */
   collabAdmit: (content: PageContent) => RichTextTreeNode;
   /** What is held, as older Yore writes it. */
@@ -145,7 +156,7 @@ export function createPageBinding({
     let content: PageContent | null;
     try {
       content = form.next(at);
-      if (content) source = await entry.collabReceive(content, at.source);
+      if (content) source = await entry.collabReceive(content, at);
     } catch (error) {
       // The window is closing: nobody is to be told of an error.
       if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;

@@ -52,12 +52,12 @@ export class HeadlessPage implements PageShareEntry {
     await Promise.resolve();
     return { source: this.html, tree: this.tree };
   };
-  collabReceive = async (content: PageContent, over: string): Promise<string | null> => {
+  collabReceive = async (content: PageContent, over: PageCheckpoint): Promise<string | null> => {
     const { meanwhile } = this;
     this.meanwhile = null;
     meanwhile?.();
     await Promise.resolve();
-    if (this.html !== over) return null;
+    if (this.html !== over.source) return null;
     this.given++;
     this.tree = this.collabAdmit(content);
     return this.html;

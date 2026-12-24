@@ -42,13 +42,13 @@ class Editor implements PageShareEntry {
   });
   collabAdmit = () => NO_TREE;
 
-  collabReceive = async (content: PageContent, over: string): Promise<string | null> => {
+  collabReceive = async (content: PageContent, over: PageCheckpoint): Promise<string | null> => {
     const { meanwhile } = this;
     this.meanwhile = null;
     meanwhile?.();
     await Promise.resolve();
     if (this.fault) throw this.fault.error;
-    if (this.html !== over) return null;
+    if (this.html !== over.source) return null;
     if (!("html" in content)) throw new Error("The page is shared as HTML");
     this.given.push(`${content.treeBody === undefined ? "html" : "tree"}:${content.html}`);
     this.html = content.html;

@@ -30,7 +30,7 @@ test.if(process.platform === "linux")(
   async () => {
     const [user, secret] = [join(at, "user"), join(at, "user/setup")];
     for (const it of ["user/setup", "user/Lode"]) mkdirSync(join(at, it), { recursive: true });
-    const { command, close } = await macCommand({
+    const mac = await macCommand({
       start: {
         access: "files",
         path: join(user, "Lode/Lode Runner"),
@@ -55,6 +55,7 @@ test.if(process.platform === "linux")(
       token: "",
     });
     try {
+      const { command } = mac;
       const text = command.join(" ");
       const disk = "/mnt/Macintosh HD";
       for (const place of [secret, `${disk}/Home/setup`]) {
@@ -69,7 +70,7 @@ test.if(process.platform === "linux")(
       expect(mounts[last + 1]).toBe("/mnt");
       expect(mounts.slice(last + 2)).toEqual(["--chdir", "/"]);
     } finally {
-      close();
+      mac.close();
     }
   },
 );

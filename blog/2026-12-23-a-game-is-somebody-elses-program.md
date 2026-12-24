@@ -125,8 +125,8 @@ The last of these was found by accident: a container has no sound card.
 The build after that passed all but one of those lines; the one was Doom's music.
 The build after _that_ played it, and every engine was seen in its own app's
 window: Doom in its first level, a WASM-4 game going back to a saved state, a
-Flash movie, MilkDrop in Amp. The emulator, Doom and MilkDrop were then killed
-under their apps, and each app stayed up and said so.
+Flash movie, MilkDrop in Amp. Each engine was then killed under its app, and
+every app stayed up and said so.
 
 ## What is not known yet
 

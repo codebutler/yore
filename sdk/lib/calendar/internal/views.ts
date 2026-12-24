@@ -13,6 +13,7 @@ import {
   formatMonthYear,
   formatTime,
   formatTimeRange,
+  MONTH_LABELS,
   monthGridDays,
   sameDay,
   startOfDay,
@@ -318,12 +319,24 @@ export function agenda(events: CalEvent[], focus: number, now: number): AgendaVa
   return rows;
 }
 
+/** A week's range, with a month and a year said once where both days share it:
+ *  "December 21 – 27, 2026", "November 29 – December 5, 2026". */
+function formatWeek(start: Date, end: Date): string {
+  const month = (d: Date) => String(MONTH_LABELS[d.getMonth()]);
+  const last = `${String(end.getDate())}, ${String(end.getFullYear())}`;
+  const first = `${month(start)} ${String(start.getDate())}`;
+  if (start.getFullYear() !== end.getFullYear())
+    return `${first}, ${String(start.getFullYear())} – ${month(end)} ${last}`;
+  if (start.getMonth() !== end.getMonth()) return `${first} – ${month(end)} ${last}`;
+  return `${first} – ${last}`;
+}
+
 /** The period title over a view: "June 2003", a week's range, a day, or "Agenda". */
 export function periodTitle(view: string, focus: number): string {
   const d = new Date(focus);
   if (view === "week") {
     const start = startOfWeek(d);
-    return `${formatDateLong(start)} – ${formatDateLong(addDays(start, 6))}`;
+    return formatWeek(start, addDays(start, 6));
   }
   if (view === "day") return formatDateLong(d);
   if (view === "agenda") return "Agenda";

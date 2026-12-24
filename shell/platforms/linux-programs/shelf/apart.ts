@@ -80,12 +80,14 @@ export function startApart(options: ApartOptions): ShelfStart {
   };
 }
 
-/** Runs a tool that sees nothing but `folders`. */
+/** Runs a tool that sees nothing but `folders`. One made with SDL starts with
+ *  neither a screen nor sound, and it has none here. */
 export async function runApart(
   folders: readonly SandboxFolder[],
   command: readonly string[],
 ): Promise<void> {
-  const sandbox = openSandbox({ folder: "/", folders, environment: {} }, command);
+  const environment = { SDL_VIDEODRIVER: "dummy", SDL_AUDIODRIVER: "dummy" };
+  const sandbox = openSandbox({ folder: "/", folders, environment }, command);
   let said = "";
   try {
     const [program = "", ...args] = sandbox.command;

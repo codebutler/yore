@@ -45,8 +45,6 @@ export interface ShelfViewOptions {
   /** The settings of a game, in categories, and what they are if untouched. */
   settings(item: ShelfItem): readonly PropertySection[];
   readonly defaults: Readonly<Record<string, ShelfValue>>;
-  /** Asked before one is removed; what of it goes along, a sentence. */
-  removal(item: ShelfItem): string;
   /** After one was removed. */
   removed?(item: ShelfItem): Promise<void>;
   /** The folder it is in, to show; null for none. */
@@ -126,7 +124,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       const now = item.get();
       if (!now) return;
       if (shelf.running.get().has(now.id)) throw new Error(`Stop “${now.name}” first.`);
-      const agreed = await confirmDialog(options.removal(now), {
+      const agreed = await confirmDialog(options.folder(now) ? "Its files are kept." : "", {
         title: `Remove ${now.name}?`,
         okLabel: "Remove",
         parent: win,
@@ -221,7 +219,6 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
               key: MENU,
               label: "In Start menu",
               kind: "boolean",
-              description: "Starts it from the Start menu, without this window.",
             },
           ],
         },
@@ -271,7 +268,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
             computed(() => {
               const now = item.get();
               if (!now) return "";
-              if (isRunning.get()) return `Restart ${now.name} to use new settings.`;
+              if (isRunning.get()) return `${now.name} is running`;
               return options.folder(now) ?? "";
             }),
           ),

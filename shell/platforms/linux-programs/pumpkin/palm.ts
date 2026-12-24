@@ -50,7 +50,6 @@ const SCALE = {
   label: "Pixels",
   kind: "enum" as const,
   options: ["1", "2", "3"].map((value) => ({ value, label: `${value} × ${value}` })),
-  description: "How many of the screen’s pixels one of the Palm’s takes, each way.",
 };
 
 export const settingsOf = (id: string): readonly PropertySection[] => [

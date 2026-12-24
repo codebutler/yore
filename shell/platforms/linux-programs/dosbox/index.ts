@@ -44,8 +44,7 @@ export function create(context: AppFactoryContext) {
     ],
     async start(item, names) {
       if (item.id === PROMPT) await mkdir(item.place, { recursive: true });
-      else if (!(await isFolder(item.place)))
-        throw new Error(`Its folder ${item.place} is not there any more.`);
+      else if (!(await isFolder(item.place))) throw new Error(`Its folder is gone: ${item.place}`);
       const program = item.values[PROGRAM];
       const settings = "/run/user/yore/dosbox.conf";
       const text = configuration({
@@ -101,7 +100,9 @@ export function create(context: AppFactoryContext) {
 
   /** Adds the archive or the program `file`, once the user agreed to what the
    *  program gets. */
-  const addFile = async (file: string, win?: Window): Promise<string | null> => {
+  const addFile = async (given: string, win?: Window): Promise<string | null> => {
+    // What the user is asked about is what the program gets, links or not.
+    const file = await realpath(given);
     if (!isDosProgram(file)) return addFolder(await unpack(file, games()));
     const name = basename(file);
     const known = shelf.items
@@ -181,8 +182,6 @@ export function create(context: AppFactoryContext) {
                   label: "Start",
                   kind: "enum",
                   options: options.map((value) => ({ value, label: value })),
-                  description:
-                    "The program of the game’s that is started. One of them often sets up its sound.",
                 },
                 ...(PROGRAM_SETTINGS.specs ?? []),
               ],
@@ -191,7 +190,6 @@ export function create(context: AppFactoryContext) {
           ];
         },
         folder: (item) => item.place,
-        removal: () => "Its files are kept.",
       }),
     {
       onQuit(view) {

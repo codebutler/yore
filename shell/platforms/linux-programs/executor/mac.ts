@@ -227,6 +227,7 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
       {
         app: id,
         instance: mark,
+        mac: true,
       },
     );
     const sandbox = openSandbox(

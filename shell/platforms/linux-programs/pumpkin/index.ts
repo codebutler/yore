@@ -45,7 +45,7 @@ export function create(context: AppFactoryContext) {
     start(item, names) {
       const other = shelf.items.get().find(({ id }) => id !== item.id && isRunning(id));
       // They are two looks at one Palm.
-      if (other) throw new Error(`Quit “${other.name}” first. Both are the same Palm.`);
+      if (other) throw new Error(`“${other.name}” is running. Close it first.`);
       return palmStart({ item, names, data, starters });
     },
   });
@@ -107,7 +107,6 @@ export function create(context: AppFactoryContext) {
         defaults: DEFAULTS,
         settings: ({ id }) => settingsOf(id),
         folder: ({ place }) => place,
-        removal: () => "",
       }),
     {
       onShow() {

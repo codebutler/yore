@@ -28,7 +28,9 @@ put files on it.
 Pick a game to change how it runs. A game that is too fast wants a slower
 computer: choose an older one under **Speed**. **Start** chooses which of a
 game's programs runs; run its setup program once to choose its sound card
-(address 220, interrupt 7, DMA 1).
+(address 220, interrupt 7, DMA 1 and 5).
+
+New settings count from the next start.
 
 **In Start menu** lists the game there, beside your other programs.
 

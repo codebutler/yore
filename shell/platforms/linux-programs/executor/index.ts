@@ -343,7 +343,7 @@ export function create() {
       const began = performance.now();
       try {
         if (!(await start.unchanged()))
-          throw new Error("Something changed in its folder just now. Start it again.");
+          throw new Error("Its folder has just changed. Start it again.");
         const guest = await startGuest({
           unit: guestUnit(entryId(APP, id)),
           description: name,
@@ -428,11 +428,11 @@ export function create() {
       image: "Copy",
       plain: "Copy",
     }[file.kind];
-    const agreed = await confirmDialog(
-      `${what} “${name}” to the Mac disk and open it?` +
-        (file.kind === "image" ? "\n\nIts programs can change everything on the Mac disk." : ""),
-      { title: TITLE, okLabel: what, ...(parent ? { parent } : {}) },
-    );
+    const agreed = await confirmDialog(`${what} “${name}” to the Mac disk and open it?`, {
+      title: TITLE,
+      okLabel: what,
+      ...(parent ? { parent } : {}),
+    });
     if (!agreed) return;
     await seeding.catch(() => {});
     let programs: string[] = [];
@@ -546,7 +546,7 @@ export function create() {
             setExecutorDecorations(mode);
             return Promise.resolve(mode);
           },
-          modeNote: "Programs that run now keep the windows they have.",
+          modeNote: "Applies to programs started later.",
           running: runs,
           actions: (selected) => [
             new Command("executor.add", "Add…")
@@ -593,7 +593,7 @@ export function create() {
                   ),
               ),
             new Command("executor.show-disk", "Show Mac Disk")
-              .icon("folder")
+              .icon("server")
               .group("Executor")
               .onRun(
                 () =>

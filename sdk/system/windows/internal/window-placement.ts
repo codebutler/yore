@@ -354,6 +354,8 @@ function fitOnOpen(
   if (host.mobile) return;
   let opening = true;
   let sized = false;
+  /** Where the last fit left it. */
+  let fittedAt: { left: number; top: number } | null = null;
   const opened = () => {
     opening = false;
     stopSize();
@@ -394,13 +396,21 @@ function fitOnOpen(
           decision,
         }),
       );
-    if (decision.kind === "resize" || decision.kind === "move") {
+    // Its program has put it elsewhere since: too large to fit anywhere, it
+    // stays there.
+    const placedSince =
+      fittedAt !== null &&
+      !systemPlaced &&
+      (Math.abs(fittedAt.left - place.left) >= 0.5 || Math.abs(fittedAt.top - place.top) >= 0.5);
+    if (decision.kind === "resize" || (decision.kind === "move" && !placedSince)) {
       appWindow.setGeometry(decision.geometry);
       if (systemPlaced) {
         const frame = appWindow.frame();
         chosen.place = { left: frame.left, top: frame.top };
       }
     } else if (decision.kind === "maximize") host.maximize();
+    const { left, top } = appWindow.frame();
+    fittedAt = { left, top };
   };
   const stopSize = host.observeSize(fit);
   const stopGesture = host.onGestureStart(opened);

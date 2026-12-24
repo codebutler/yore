@@ -233,8 +233,8 @@ enum Kept {
     /// (`wp_security_context`).
     Sandboxed,
     /// A sandbox of Yore's, for a program the user does not trust (`apart.rs`):
-    /// what it is known as, by who started it.
-    Apart(Arc<str>),
+    /// what it is known as, by who started it, and what its user pastes with.
+    Apart(Arc<str>, apart::Pastes),
 }
 
 struct Client {
@@ -1004,7 +1004,7 @@ impl State {
                 if forward {
                     if down
                         && let Some(focus) = &focus
-                        && apart::pastes(modifiers, &key)
+                        && apart::pastes(focus, modifiers, &key, evdev, &state.pressed)
                     {
                         state.hand_over(focus);
                     }

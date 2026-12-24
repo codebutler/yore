@@ -1,7 +1,7 @@
 // The listening sockets systemd hands a service (socket activation). The runtime
 // cannot listen on a socket that is open already, so a thread waits for what
 // comes and takes it; what it took goes on in this one.
-import { Socket } from "node:net";
+import { Socket, type TcpSocketConnectOpts } from "node:net";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
 
@@ -187,7 +187,9 @@ export function listenOn(
       return;
     }
     const to = ownPlace(data.socket);
-    const socket = new Socket({ fd: data.socket, readable: true, writable: true });
+    // (`new Socket({ fd })` stays closed in the runtime we have, 1.4.5.)
+    const taken: { fd: number } & Partial<TcpSocketConnectOpts> = { fd: data.socket };
+    const socket = new Socket().connect(taken as TcpSocketConnectOpts);
     // It is told to whoever has it, too.
     socket.on("error", () => {});
     if (to) heard.connection({ socket, from: data.from, to });

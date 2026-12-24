@@ -1,3 +1,4 @@
+import { rejection } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -55,7 +56,8 @@ export function defineUserFsConformance(
         expect(now).toMatchObject({ id: made.id, name: "Letter", macType: "TEXT", x: 12 });
         const forks = now.forks as Record<string, Blob>;
         expect(await forks.rsrc?.text()).toBe("styles");
-        await expect(fs.patch("/Nothing", { x: 1 })).rejects.toThrow("ENOENT");
+        const refused = await rejection(fs.patch("/Nothing", { x: 1 }));
+        expect(refused.message).toContain("ENOENT");
       } finally {
         await fs.dispose();
       }

@@ -50,7 +50,7 @@ export async function syncDeviceFolder(
  *  something about, by code. */
 const REASONS: Readonly<Record<string, string>> = {
   EEXIST: "This folder is in another synced folder, or has one in it.",
-  EACCES: "This folder can’t be synced.",
+  EACCES: "Choose another folder.",
   HOLDS_APP_DATA: "It holds the data of your apps. Choose a folder in it.",
   EROFS: "This folder is read-only.",
   ENOSPC: "Not enough disk space.",

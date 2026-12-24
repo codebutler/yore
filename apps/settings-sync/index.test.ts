@@ -98,6 +98,11 @@ test("a failure says why only when the reason is one we know", () => {
   expect(failureText("Couldn’t sync this folder.", home)).toBe(
     "Couldn’t sync this folder. It holds the data of your apps. Choose a folder in it.",
   );
+  // What went wrong is said once, then what to do.
+  const refused = new YoreError("Folder policy disables sync for /System", "EACCES");
+  expect(failureText("Couldn’t sync this folder.", refused)).toBe(
+    "Couldn’t sync this folder. Choose another folder.",
+  );
   for (const other of [new Error("boom"), new YoreError("odd", "toString"), "EEXIST", null])
     expect(failureText("Couldn’t join the folder.", other)).toBe("Couldn’t join the folder.");
 });

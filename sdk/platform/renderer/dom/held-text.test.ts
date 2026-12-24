@@ -7,6 +7,7 @@ function page() {
     value: "ab",
     selectionStart: 1,
     selectionEnd: 1,
+    maxLength: -1,
     setSelectionRange(start: number, end: number) {
       field.selectionStart = start;
       field.selectionEnd = end;
@@ -157,6 +158,70 @@ test("the last of a composition goes too when the browser says so only afterward
   p.end("仮名");
   expect(p.field.value).toBe("ab");
   p.stop();
+});
+
+test("the input event that Firefox sends once a composition has ended goes with it", () => {
+  // Newer ones tell of the last text before the end, too.
+  for (const toldBefore of [false, true]) {
+    const p = page();
+    p.hold(true);
+    p.begin();
+    p.compose("かな");
+    p.send("beforeinput", { inputType: "insertCompositionText" });
+    p.send("compositionupdate");
+    p.field.value = "a仮名b";
+    if (toldBefore) p.send("input", { inputType: "insertCompositionText" });
+    p.end("仮名");
+    p.hold(false);
+    p.send("input", { inputType: "insertCompositionText" });
+    expect(p.heard).toEqual([]);
+    expect(p.field.value).toBe("ab");
+    // Only that one: the next composition is the field's to its last event.
+    p.begin();
+    p.compose("か");
+    p.end("か");
+    p.send("input", { inputType: "insertCompositionText" });
+    expect(p.heard.slice(-2)).toEqual(["compositionend", "input"]);
+    p.stop();
+  }
+});
+
+test("where no such event comes, what is written next is heard", () => {
+  const dropOne = () => {
+    const p = page();
+    p.hold(true);
+    p.begin();
+    p.compose("か");
+    p.end("か");
+    p.hold(false);
+    return p;
+  };
+  const typing = dropOne();
+  typing.type("x");
+  expect(typing.heard).toEqual(["beforeinput", "input"]);
+  typing.stop();
+  const elsewhere = dropOne();
+  elsewhere.send("input", { inputType: "insertCompositionText" }, new EventTarget());
+  expect(elsewhere.heard).toEqual(["input"]);
+  elsewhere.stop();
+});
+
+test("a composition cut to the field's length as it ends goes too", () => {
+  for (const [maxLength, data, left] of [
+    [3, "仮名", "a仮b"],
+    // Half a character is not left.
+    [4, "野𠮷", "a野b"],
+  ] as const) {
+    const p = page();
+    p.field.maxLength = maxLength;
+    p.hold(true);
+    p.begin();
+    p.compose("かなかな");
+    p.field.value = left;
+    p.end(data);
+    expect(p.field.value).toBe("ab");
+    p.stop();
+  }
 });
 
 test("a field that goes while it is composed into keeps nothing from the others", () => {

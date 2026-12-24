@@ -8,6 +8,7 @@
 // gateway) is injected so the state machine is tested headless in service.test.ts.
 
 import type { HeldNotice } from "../../neighbors/internal/held-writes.ts";
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import { MOST_CONNECTIONS, MOST_FROM_ONE, QUIET_MS } from "./limits.ts";
 import { toNetBiosName } from "./netbios.ts";
 import { STYPE, type RpcServerInfo, type RpcShareInfo } from "./rpc.ts";
@@ -112,7 +113,7 @@ export interface SmbServiceDeps {
   };
   readonly vfs: ShareVfs;
   /** See ShareHostOptions. */
-  readonly mayServe?: (path: string) => Promise<boolean>;
+  readonly mayServe?: MayServe;
   readonly spawnEngine: (
     backend: SmbServerBackend,
     onCrash: (reason: string) => void,

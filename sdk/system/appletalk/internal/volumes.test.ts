@@ -1,6 +1,7 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { fromMacName, macNamesFor, sameMacName, toMacName } from "./names.ts";
 import { AFP, OP, RecordReader, RecordWriter, decodeRecord } from "./records.ts";
@@ -18,6 +19,7 @@ function setup(
   limits?: { fork?: number; buffered?: number; forks?: number },
   share: { live: boolean } = { live: true },
   files: { noHistory?: boolean } = {},
+  mayServe?: MayServe,
 ) {
   const vfs = memoryVfs(
     {
@@ -44,6 +46,7 @@ function setup(
     volumes,
     limits,
     isShared: () => share.live,
+    mayServe,
     warn: (line) => warnings.push(line),
     tell: ({ text }) => notices.push(text),
     storeTimes: { quietMs: 100, latestMs: 300, retryMs: 50 },
@@ -501,6 +504,39 @@ describe("authorization is decided at use time", () => {
     expect(await open()).toBe(0);
     isGiven = false;
     expect(await open()).toBe(AFP.objectNotFound);
+  });
+
+  test("a link in a share that leads out of it is not there", async () => {
+    const out = ["/Home/Shared/docs", "/Home/Shared/key"];
+    const t = setup(undefined, undefined, undefined, (root, path = root) =>
+      Promise.resolve(!out.some((link) => path === link || path.startsWith(`${link}/`))),
+    );
+    const add = (path: string, type: string, linkTarget?: string) =>
+      t.vfs.records.set(path, {
+        id: path,
+        name: path.slice(path.lastIndexOf("/") + 1),
+        type,
+        modifiedAt: 0,
+        ...(type === "file" ? { size: 7, blob: new Blob(["private"]) } : {}),
+        ...(linkTarget ? { linkTarget } : {}),
+      });
+    add("/Home/Shared/docs", "folder", "/Home/Documents");
+    add("/Home/Shared/docs/b.txt", "file");
+    add("/Home/Shared/key", "file", "/Home/Documents/key");
+    add("/Home/Shared/near.txt", "file", "/Home/Shared/Read Me.txt");
+    const names = (await t.list()).map((item) => item.name);
+    expect(names).toContain("near.txt");
+    expect(names).not.toContain("docs");
+    expect(names).not.toContain("key");
+    expect((await t.open("docs\0b.txt", 1)).status).toBe(AFP.objectNotFound);
+    expect((await t.open("key", 1)).status).toBe(AFP.objectNotFound);
+
+    // A folder on the way becomes such a link once a file in it is open.
+    const { handle } = await t.open("Folder\0Inside.txt", 1);
+    const read = () => t.call(OP.forkRead, (w) => w.u32(handle).u64(0).u32(6));
+    expect((await read()).status).toBe(0);
+    out.push("/Home/Shared/Folder");
+    expect((await read()).status).toBe(AFP.objectNotFound);
   });
 
   async function prepared() {

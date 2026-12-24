@@ -223,6 +223,53 @@ describe("ShareHost drop-box & security invariants", () => {
     expect(await host.read(handleId, 0, 5).catch(() => "refused")).toBe("refused");
   });
 
+  test("a link in a share that leads out of it is not there", async () => {
+    const { vfs, files } = makeMemVfs([
+      { path: "/Home/Shared", type: "folder" },
+      { path: "/Home/Shared/Sub", type: "folder" },
+      { path: "/Home/Shared/Sub/a.txt", type: "file", body: "hello" },
+      { path: "/Home/Shared/docs", type: "folder" },
+      { path: "/Home/Shared/docs/b.txt", type: "file", body: "private" },
+      { path: "/Home/Shared/key", type: "file", body: "private" },
+      { path: "/Home/Shared/near.txt", type: "file", body: "hello" },
+    ]);
+    for (const [name, to] of [
+      ["docs", "/Home/Documents"],
+      ["key", "/Home/Documents/key"],
+      ["near.txt", "/Home/Shared/Sub/a.txt"],
+    ])
+      Object.assign(files.get(`/Home/Shared/${name ?? ""}`) ?? {}, { linkTarget: to });
+    const out = ["/Home/Shared/docs", "/Home/Shared/key"];
+    const host = new ShareHost({
+      vfs,
+      shares: shareSpecs(["/Shared"], (p) => vfs.isWritablePath(p), "/Home"),
+      isShared: () => true,
+      mayServe: (root, path = root) =>
+        Promise.resolve(!out.some((link) => path === link || path.startsWith(`${link}/`))),
+    });
+    const open = (relativePath: string, createOptions = 0) =>
+      host.open({
+        ownerSession: "s1",
+        shareName: "Shared",
+        relativePath,
+        desiredAccess: ACCESS_MASK.FILE_READ_DATA,
+        createDisposition: CREATE_DISP.OPEN,
+        createOptions,
+      });
+    const root = await open("", CREATE_OPT.DIRECTORY_FILE);
+    const names = (await host.queryDirectory(root.handleId, "*")).map((item) => item.name);
+    expect(names).toEqual([".", "..", "Sub", "near.txt"]);
+    await expectSmbStatus(open("docs"), NTSTATUS.OBJECT_NAME_NOT_FOUND);
+    await expectSmbStatus(open("docs\\b.txt"), NTSTATUS.OBJECT_PATH_NOT_FOUND);
+    await expectSmbStatus(open("key"), NTSTATUS.OBJECT_NAME_NOT_FOUND);
+
+    // A folder on the way becomes such a link once a file in it is open.
+    const { handleId } = await open("Sub\\a.txt");
+    expect((await host.read(handleId, 0, 5)).length).toBe(5);
+    out.push("/Home/Shared/Sub");
+    await expectSmbStatus(host.read(handleId, 0, 5), NTSTATUS.OBJECT_NAME_NOT_FOUND);
+  });
+
   test("lists non-hidden files, reads case-insensitively, and enforces drop-box writes", async () => {
     const { vfs, files } = makeMemVfs([
       { path: "/Home/Shared", type: "folder" },

@@ -2,7 +2,7 @@
 // link, and one that is changed later leads elsewhere.
 import { YoreError } from "../../../std/errors.ts";
 import { folder } from "../../files.ts";
-import { checkMayGive, realPathOf } from "../../files/internal/files-binding.ts";
+import { checkMayGive, isFileInside, realPathOf } from "../../files/internal/files-binding.ts";
 import { forDesktop } from "../../program/internal/calling.ts";
 import { isHiddenBelow } from "./reserved.ts";
 
@@ -30,7 +30,10 @@ export async function whereItLeads(path: string): Promise<Lead | null> {
   }
 }
 
-/** Whether the shared folder `path` may be served now: only on a clear answer.
- *  To be asked for each request, for a link in it may have changed since. */
-export const mayServe = async (path: string): Promise<boolean> =>
-  (await whereItLeads(path)) === "given";
+export type MayServe = (root: string, path?: string) => Promise<boolean>;
+
+/** Whether the shared folder `root`, or what is at `path` in it, may be served
+ *  now: only on a clear answer. A link in it that leads out of it shares nothing.
+ *  To be asked for each request, for a link may have changed since. */
+export const mayServe: MayServe = async (root, path = root) =>
+  (await whereItLeads(root)) === "given" && (path === root || (await isFileInside(path, root)));

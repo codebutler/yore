@@ -82,6 +82,7 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   the old ones are kept (`#mayChange`).
 
 import type { FileEntry, FileRecord } from "../../files.ts";
+import type { MayServe } from "../../sharing/internal/where-it-leads.ts";
 import { DesktopDbError, type DesktopDb } from "./desktop-db.ts";
 import {
   AFP,
@@ -487,9 +488,9 @@ export interface VolumeHostOptions {
   /** Whether the folder at this VFS path is still shared (asked at every
    *  call). Absent: the volumes are fixed for the run. */
   isShared?: (path: string) => boolean;
-  /** Whether what that folder leads to now may be given to others (asked at each
-   *  use). Absent: it always may. */
-  mayServe?: ((path: string) => Promise<boolean>) | undefined;
+  /** Whether what the shared folder `root` leads to now may be given to others, and
+   *  what is at `path` in it is really in it (asked at each use). Absent: always. */
+  mayServe?: MayServe | undefined;
   /** Persistent AFP Desktop database (FPOpenDT / dt* calls 0x50–0x57). Absent:
    *  the host declines dt calls and the engine keeps an in-memory database. */
   desktopDb?: DesktopDb;
@@ -514,7 +515,7 @@ export class VolumeHost {
   readonly #limits: Limits;
   readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
-  readonly #mayServe: (path: string) => Promise<boolean>;
+  readonly #mayServe: MayServe;
   readonly #desktopDb: DesktopDb | null;
   #queue: Promise<void> = Promise.resolve();
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
@@ -1627,15 +1628,14 @@ export class VolumeHost {
    * The use-time check every op goes through (the invariant at the top):
    * the share is live; the record still exists, found by its VFS id (a
    * rename in place is followed, a move to another folder is refused);
-   * its current path is inside the shared root; nothing from the root to
-   * it is hidden. A node that fails is forgotten. `taken` leaves the first
+   * its current path is inside the shared root, links followed; nothing from
+   * the root to it is hidden. A node that fails is forgotten. `taken` leaves the first
    * out, for bytes that were taken while the folder was shared.
    */
   async #validate(volume: Volume, node: Node, write = false, taken = false): Promise<Node> {
     const root = volume.spec.path;
     if (!taken && !this.#isShared(root))
       return fail(AFP.accessDenied, `${volume.spec.name} is no longer shared`);
-    if (!(await this.#mayServe(root))) return fail(AFP.objectNotFound, `${root} leads elsewhere`);
     if (write && (volume.spec.readOnly || !this.#vfs.isWritablePath(node.path)))
       return fail(AFP.accessDenied, `${node.path} is not writable`);
     let path = node.path;
@@ -1650,6 +1650,8 @@ export class VolumeHost {
     }
     if (path !== root && !path.startsWith(root + "/"))
       return this.#gone(volume, node, "is outside the share");
+    if (!(await this.#mayServe(root, path)))
+      return fail(AFP.objectNotFound, `${path} leads elsewhere`);
     const rootEntry = await this.#vfs.stat(root);
     if (!rootEntry || rootEntry.hidden) return fail(AFP.objectNotFound, `${root} is gone`);
     let at = root;
@@ -1724,6 +1726,7 @@ export class VolumeHost {
       for (const entry of await this.#vfs.list(folder)) {
         if (entry.hidden || typeof entry.name !== "string" || !entry.name) continue;
         if (++seen > USED_MAX_ENTRIES) break walk;
+        if (await this.#leadsOut(volume, folder, entry)) continue;
         if (FOLDER_TYPES.has(String(entry.type))) folders.push(`${folder}/${entry.name}`);
         else bytes += dataSize(entry) + rsrcSize(entry);
       }
@@ -1732,15 +1735,24 @@ export class VolumeHost {
     return bytes;
   }
 
+  /** Whether an item of `folder`, which is in the share, is a link that leads out of it. */
+  async #leadsOut(volume: Volume, folder: string, entry: FileEntry): Promise<boolean> {
+    const path = `${folder}/${String(entry.name)}`;
+    return !!entry.linkTarget && !(await this.#mayServe(volume.spec.path, path));
+  }
+
   /** A folder's entries a Mac may see, with node ids and Mac names: never a
-   *  hidden record (the host hides it; a Mac may not reveal it). */
+   *  hidden record (the host hides it; a Mac may not reveal it), nor a link that
+   *  leads out of the share. */
   async #children(volume: Volume, dir: Node): Promise<Child[]> {
     const now = this.#now();
     const cached = volume.cachedListing(dir.cnid, now);
     if (cached) return cached;
-    const entries = (await this.#vfs.list(dir.path)).filter(
-      (e) => !e.hidden && typeof e.name === "string" && e.name !== "",
-    );
+    const entries: FileEntry[] = [];
+    for (const entry of await this.#vfs.list(dir.path)) {
+      if (entry.hidden || typeof entry.name !== "string" || entry.name === "") continue;
+      if (!(await this.#leadsOut(volume, dir.path, entry))) entries.push(entry);
+    }
     const macNames = macNamesFor(entries.map((e) => checkedInvariant(e.name, "required e.name")));
     const children = entries.map((entry, i) => ({
       node: volume.nodeFor(entry, dir),

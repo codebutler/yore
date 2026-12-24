@@ -65,15 +65,20 @@ inline float pixelRow(SkTypeface &face) {
   return row / EM;
 }
 
-/** `shape`, a letter as large as the screen shows it, on whole pixels. */
-inline SkPath fittedLetter(const SkPath &shape) {
+/** `shape`, a letter as large as the screen shows it, on whole pixels. `size` is
+ *  its font's: an outline many times as large is no letter, and stays as it is,
+ *  since any installed font comes here and its picture would take the memory. */
+inline SkPath fittedLetter(const SkPath &shape, float size) {
   // The ink of each row of pixels, through the middle of it.
   struct Run {
     float left, width;
     int y;
   };
   constexpr int FINE = 32; // steps to a pixel, sideways
-  SkIRect area = shape.getBounds().roundOut();
+  const SkRect bounds = shape.getBounds();
+  if (!(std::max(bounds.width(), bounds.height()) <= 4 * size))
+    return shape;
+  SkIRect area = bounds.roundOut();
   if (area.isEmpty())
     return SkPath();
   area.outset(1, 1);
@@ -194,21 +199,35 @@ public:
       int to = from + 1;
       while (to < run.count && run.glyphs[to] / PAGE == page)
         ++to;
+      const auto face = faceOf(run.font, scale, page);
+      if (!face) {
+        canvas.drawGlyphs(SkSpan(run.glyphs + from, size_t(to - from)),
+                          SkSpan(run.positions + from, size_t(to - from)),
+                          origin, run.font, paint);
+        from = to;
+        continue;
+      }
       SkFont font(run.font);
-      font.setTypeface(faceOf(run.font, scale, page));
+      font.setTypeface(face);
       font.setSubpixel(false);
       font.setHinting(SkFontHinting::kNone);
       const size_t count = size_t(to - from);
-      canvas.drawGlyphs(SkSpan(run.glyphs + from, count),
+      inPage.clear();
+      for (int i = from; i < to; ++i)
+        inPage.push_back(SkGlyphID(run.glyphs[i] % PAGE));
+      canvas.drawGlyphs(SkSpan(inPage.data(), count),
                         SkSpan(run.positions + from, count), origin, font, paint);
       from = to;
     }
   }
 
 private:
+  // The letters of a page are a face of their own, numbered from 0: a face's
+  // table goes up to its highest number, and a large font has 65,535.
   static constexpr int PAGE = 64;
   using Key = std::tuple<SkTypefaceID, float, int>;
 
+  /** Null where the page has no letter that could be made. */
   sk_sp<SkTypeface> faceOf(const SkFont &of, float scale, int page) {
     const float size = of.getSize() * scale;
     const Key key{of.getTypeface()->uniqueID(), size, page};
@@ -224,19 +243,18 @@ private:
     for (int glyph = page * PAGE; glyph < end; ++glyph) {
       const auto shape = font.getPath(SkGlyphID(glyph));
       // A letter of this face is one em large, and is drawn `size` large.
-      builder.setGlyph(SkGlyphID(glyph), 0,
-                       (shape ? fittedLetter(*shape) : SkPath())
+      builder.setGlyph(SkGlyphID(glyph % PAGE), 0,
+                       (shape ? fittedLetter(*shape, size) : SkPath())
                            .makeTransform(SkMatrix::Scale(1 / size, 1 / size)));
     }
     auto made = builder.detach();
-    if (!made)
-      made = sk_ref_sp(of.getTypeface());
     faces.emplace(key, made);
     return made;
   }
 
   std::map<SkTypefaceID, float> rows;
   std::map<Key, sk_sp<SkTypeface>> faces;
+  std::vector<SkGlyphID> inPage;
 };
 
 /** Paints a paragraph with its pixel faces fitted to the screen. */

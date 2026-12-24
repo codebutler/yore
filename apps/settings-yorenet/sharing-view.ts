@@ -398,6 +398,13 @@ export function buildSharingTabs(): SharingTabsHandle {
       if (before) void refreshFolders();
     }),
   );
+  // Known only once the kept identity is read, which may be after the window opens.
+  const computer = signal(hostnameProp.get());
+  onCleanup(
+    hostnameProp.on((name) => {
+      computer.set(name);
+    }),
+  );
   let noticeListener: ((text: string) => void) | null = null;
 
   onCleanup(
@@ -692,7 +699,7 @@ export function buildSharingTabs(): SharingTabsHandle {
   });
 
   const server = folderSharing();
-  const others = server && networkFolders(server, () => hostnameProp.get());
+  const others = server && networkFolders(server, () => computer.get());
 
   const folderRows = each(
     computed((): (string | { readonly silent: string })[] => {

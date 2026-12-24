@@ -214,6 +214,16 @@ test("a guest sends nothing before the sheet has come in", () => {
   expect(net.waiting).toBe(0);
 });
 
+test("a sheet without cells to read deletes nobody's", async () => {
+  const { host, guest, settle } = await pair();
+  const { cells } = guest.state;
+  guest.state.cells = [] as unknown as SheetState["cells"];
+  expect(() => guest.binding?.push()).toThrow(TypeError);
+  guest.state.cells = cells;
+  await settle();
+  expect(host.state).toEqual(sheet());
+});
+
 test("a change that came in is not sent back, and is shown once", async () => {
   const { host, guest, settle } = await pair();
   const before = guest.shown;

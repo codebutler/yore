@@ -420,9 +420,10 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
         editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
           if (!images || disposed) return;
           const edited = images.find((image) => image.id === action.imageId);
-          if (!edited) return;
+          // Somebody may have deleted it while its dialog was open.
+          if (!edited || !entry.state.images.some((image) => image.id === edited.id)) return;
           entry.history?.record("Edit Fancy Text");
-          // The pictures may be others since, and this one may have moved.
+          // The others may have changed since, and this one may have moved.
           const { text, styleId } = edited;
           entry.state.images = entry.state.images.map((image) =>
             image.id === action.imageId ? { ...image, text, styleId } : image,

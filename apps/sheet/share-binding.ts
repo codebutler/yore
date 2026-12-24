@@ -134,10 +134,13 @@ export function createSheetBinding(
   function publish(): void {
     // What is shown is about to be the shared sheet; that sends the rest.
     if (isApplying || !hasJoined) return;
-    trace("publish", { cells: Object.keys(entry.state.cells).length });
+    const mine = cloneJson(entry.state.cells);
+    // Taken for an empty sheet it would delete every cell of the others.
+    if (!isRecord(mine)) throw new TypeError("A sheet's cells are a record");
+    trace("publish", { cells: Object.keys(mine).length });
     // At once, so that a row goes in together with its height and pictures.
     ydoc.transact(() => {
-      cells = pushUnits(yCells, cells, recordOf(cloneJson(entry.state.cells)));
+      cells = pushUnits(yCells, cells, mine);
       if (!isHost && !parts.exists()) {
         sendOlder(entry.state);
         return;

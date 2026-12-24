@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SyncEntry } from "./protocol.ts";
+import { stopWords } from "./stop-words.ts";
 import type { ShareRecord } from "./store.ts";
 import type { statusProp } from "./status.ts";
 
@@ -1047,7 +1048,16 @@ test.each([
       expect(stop).toBeUndefined();
       return;
     }
-    expect(stop).toMatchObject({ why: "many", files: 8, known: 14, from: "Laptop" });
+    expect(stop).toMatchObject({
+      why: "many",
+      files: 8,
+      known: 14,
+      from: "Laptop",
+      trashed: 16,
+    });
+    expect(stop && stopWords(stop).text).toBe(
+      "Laptop deleted 8 of 14 files. They are still here. 16 more are in the Trash already.",
+    );
     await a.ask("answer", { answer: "keep", question: stop?.question });
     await pair.rest();
     expect(Object.keys(await a.files())).toEqual(names.slice(16));

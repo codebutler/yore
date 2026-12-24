@@ -134,6 +134,8 @@ interface HeldDeletions {
   question: number;
   from: PeerInfo;
   entries: Map<string, SyncEntry>;
+  /** What the count began with: files in the Trash already. */
+  trashed: number;
 }
 
 interface Session {
@@ -386,6 +388,7 @@ function stopView(share: ShareRecord, session?: Session): { stopped?: ShareStop 
       files: [...session.held.entries.values()].filter((e) => e.type === "file").length,
       known: liveFiles(share, session.ignore),
       from: session.held.from.hostname,
+      ...(session.held.trashed ? { trashed: session.held.trashed } : {}),
     },
   };
 }
@@ -964,7 +967,12 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   ) {
     const entries = new Map(session.held?.entries);
     for (const { remote } of going) entries.set(remote.path, remote);
-    session.held = { question: nextQuestion++, from: session.held?.from ?? first.from, entries };
+    session.held = {
+      question: nextQuestion++,
+      from: session.held?.from ?? first.from,
+      entries,
+      trashed: session.held?.trashed ?? before,
+    };
   } else {
     await trashAll(session, going);
     noteHastyTaken(share, recent, going);

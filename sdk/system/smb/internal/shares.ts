@@ -12,6 +12,9 @@
 //    - A file created by a guest during this server run is tracked by VFS id
 //      in `#dropped` so multi-step Explorer copies (create -> set info -> write
 //      chunks -> set mtime -> close, or delete-on-close on cancel) succeed cleanly.
+//    - An older file that a machine made may be saved to again while the user has
+//      not changed it (neighbors/internal/made-by-machine.ts), once its old
+//      contents are kept. It can't be deleted or renamed.
 // 3. Bounded resources:
 //    - MAX_FILE_BYTES (64 MiB), MAX_BUFFERED_BYTES (128 MiB), MAX_OPEN_HANDLES (64).
 //    - Serialized VFS queue with CALL_TIMEOUT_MS (20 s).
@@ -32,6 +35,12 @@ import {
   type HeldNotice,
   type StoreTimes,
 } from "../../neighbors/internal/held-writes.ts";
+import {
+  isMachines,
+  isMarked,
+  machineMark,
+  staysInHistory,
+} from "../../neighbors/internal/made-by-machine.ts";
 import { FILE_ATTR, NTSTATUS } from "./types.ts";
 import {
   isValidGuestCreateName,
@@ -49,6 +58,8 @@ export interface ShareVfs {
   list(path: string): Promise<FileEntry[]>;
   stat(path: string): Promise<FileEntry | null>;
   readBlob(path: string): Promise<Blob>;
+  /** Absent: no file has one. */
+  readFork?(path: string, name: string): Promise<Blob | null>;
   write(path: string, record: ShareWriteRecord, opts?: { session?: string }): Promise<FileEntry>;
   renameById(id: string, to: { name: string }): Promise<FileEntry>;
   removeById(id: string): Promise<unknown>;
@@ -223,6 +234,14 @@ function allocSize(size: number): number {
   return Math.ceil(size / 4096) * 4096;
 }
 
+/** What an old Mac keeps with a file. A guest here knows nothing of it. */
+function ofMac(entry: FileEntry | null): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const field of ["forks", "macType", "macCreator", "finderFlags"])
+    if (entry?.[field] !== undefined && entry[field] !== null) kept[field] = entry[field];
+  return kept;
+}
+
 function isWriteIntent(desiredAccess: number, disposition: number): boolean {
   if (
     disposition === CREATE_DISP.CREATE ||
@@ -295,7 +314,8 @@ export class ShareHost {
         storeBeside: (h) => this.#storeBeside(h),
         removeBeside: (h) => this.#removeBeside(h),
         keepOld: async (h) => {
-          await this.#validateHandle(h, true);
+          const { entry, vfsPath } = await this.#validateHandle(h, true);
+          await this.#mayWrite(entry, vfsPath);
           return (await this.#vfs.keepOld?.(h.vfsId ?? "")) ?? false;
         },
         size: (h) => h.buffer?.length ?? 0,
@@ -426,13 +446,51 @@ export class ShareHost {
     return { entry, vfsPath: currentPath };
   }
 
+  #isMachines(entry: FileEntry, vfsPath: string): Promise<boolean> {
+    return isMachines(entry, {
+      data: () => this.#vfs.readBlob(vfsPath),
+      rsrc: () => this.#rsrc(vfsPath),
+    });
+  }
+
+  async #rsrc(vfsPath: string): Promise<Blob | null> {
+    return (await this.#vfs.readFork?.(vfsPath, "rsrc")) ?? null;
+  }
+
+  /** A guest may write to what guests made in this run, and to an older file that
+   *  a machine made and the user has not changed. */
+  async #mayWrite(entry: FileEntry, vfsPath: string): Promise<void> {
+    if (entry.id && this.#dropped.has(entry.id)) return;
+    if (!(await this.#isMachines(entry, vfsPath)))
+      throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, `${vfsPath} is not the machines' any more`);
+  }
+
+  /** Keeps what an older file holds, before any of it is taken. */
+  async #keepBefore(entry: FileEntry, vfsPath: string): Promise<void> {
+    const size = (entry.size ?? 0) + ((await this.#rsrc(vfsPath))?.size ?? 0);
+    if (!staysInHistory(size) || !(await this.#vfs.keepOld?.(entry.id ?? "")))
+      throw new SmbStatusError(
+        NTSTATUS.ACCESS_DENIED,
+        `${vfsPath}: its old contents can't be kept`,
+      );
+  }
+
+  /** The guest begins to change a file. An older one has to be as a machine left
+   *  it, and what it holds has to be kept; or else the guest is refused. */
+  async #mayChange(h: OpenHandle, entry: FileEntry, vfsPath: string): Promise<void> {
+    if (h.held.dirty || (entry.id && this.#dropped.has(entry.id))) return;
+    await this.#mayWrite(entry, vfsPath);
+    if (h.held.hasOld) await this.#keepBefore(entry, vfsPath);
+  }
+
   #statOf(share: ShareSpec, entry: FileEntry, bufferedSize?: number): SmbFileStat {
     const isDir = entry.type === "folder";
     const size = isDir ? 0 : (bufferedSize ?? entry.size ?? 0);
     const modifiedMs = typeof entry.modifiedAt === "number" ? entry.modifiedAt : Date.now();
     const createdMs = typeof entry.createdAt === "number" ? entry.createdAt : modifiedMs;
     const isDropped = !!entry.id && this.#dropped.has(entry.id);
-    const readOnly = share.readOnly || (!isDir && !isDropped);
+    // (Whether a marked file is still as a machine left it is asked at its open.)
+    const readOnly = share.readOnly || (!isDir && !isDropped && !isMarked(entry));
     const attributes = isDir
       ? FILE_ATTR.DIRECTORY
       : (readOnly ? FILE_ATTR.READONLY : 0) | FILE_ATTR.ARCHIVE;
@@ -500,11 +558,18 @@ export class ShareHost {
         }
 
         const isDropped = !!existing.entry.id && this.#dropped.has(existing.entry.id);
+        const mayWrite =
+          isDropped ||
+          (!isDir &&
+            !share.readOnly &&
+            writeIntent &&
+            !deleteOnClose &&
+            (await this.#isMachines(existing.entry, existing.vfsPath)));
         if (!isDir && (writeIntent || deleteOnClose)) {
           if (share.readOnly) {
             throw new SmbStatusError(NTSTATUS.MEDIA_WRITE_PROTECTED, "share is read-only");
           }
-          if (!isDropped) {
+          if (!mayWrite) {
             throw new SmbStatusError(
               NTSTATUS.ACCESS_DENIED,
               "drop box: existing files cannot be modified or deleted",
@@ -515,7 +580,7 @@ export class ShareHost {
           throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "directories cannot be deleted");
         }
 
-        const openForWrite = !isDir && isDropped && writeIntent;
+        const openForWrite = !isDir && mayWrite && writeIntent;
         let buffer: Uint8Array | null = null;
         let isEmptied = false;
         let createAction: number = CREATE_ACTION.OPENED;
@@ -525,6 +590,8 @@ export class ShareHost {
             disp === CREATE_DISP.OVERWRITE_IF ||
             disp === CREATE_DISP.SUPERSEDE
           ) {
+            if (!isDropped && existing.entry.size)
+              await this.#keepBefore(existing.entry, existing.vfsPath);
             buffer = new Uint8Array(0);
             isEmptied = true;
             createAction =
@@ -686,17 +753,18 @@ export class ShareHost {
     return this.#run(`write(${String(handleId)})`, async () => {
       const h = this.#handles.get(handleId);
       if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      if (!h.write || !h.buffer || !h.vfsId || !this.#dropped.has(h.vfsId)) {
+      if (!h.write || !h.buffer || !h.vfsId) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "handle not writable");
       }
       if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "invalid write offset");
       }
-      await this.#validateHandle(h);
+      const { entry, vfsPath } = await this.#validateHandle(h);
       const end = offset + data.length;
       if (end > MAX_FILE_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "file exceeds 64 MiB cap");
       }
+      await this.#mayChange(h, entry, vfsPath);
       await this.#held.mustBeStored(h);
       if (end > h.buffer.length) {
         const grow = end - h.buffer.length;
@@ -723,7 +791,7 @@ export class ShareHost {
     return this.#run(`setEof(${String(handleId)})`, async () => {
       const h = this.#handles.get(handleId);
       if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
-      if (!h.write || !h.buffer || !h.vfsId || !this.#dropped.has(h.vfsId)) {
+      if (!h.write || !h.buffer || !h.vfsId) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "handle not writable");
       }
       if (!Number.isSafeInteger(newSize) || newSize < 0) {
@@ -732,7 +800,8 @@ export class ShareHost {
       if (newSize > MAX_FILE_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "EOF exceeds cap");
       }
-      await this.#validateHandle(h);
+      const { entry, vfsPath } = await this.#validateHandle(h);
+      await this.#mayChange(h, entry, vfsPath);
       await this.#held.mustBeStored(h);
       const was = h.buffer.length;
       const delta = newSize - was;
@@ -771,7 +840,7 @@ export class ShareHost {
       await this.#validateHandle(h);
       // Acknowledge folder housekeeping silently so Windows Explorer doesn't abort copies.
       if (h.isDir) return;
-      if (!h.vfsId || !this.#dropped.has(h.vfsId)) {
+      if (!h.vfsId || !(h.write || this.#dropped.has(h.vfsId))) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "existing file metadata is read-only");
       }
       if (mtimeMs !== null) {
@@ -943,6 +1012,7 @@ export class ShareHost {
 
   async #store(h: OpenHandle): Promise<void> {
     const { entry, vfsPath } = await this.#validateHandle(h, true);
+    await this.#mayWrite(entry, vfsPath);
     await this.#commit(h, h.vfsId ?? "", entry.name ?? nameOf(vfsPath), vfsPath);
   }
 
@@ -993,6 +1063,9 @@ export class ShareHost {
     if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
     // One session until the handle closes: a burst of writes is one version.
     if (id === h.vfsId) h.session ??= await this.#vfs.beginSession(path);
+    // (The file beside it gets no mark: it is the user's once the guest is done.)
+    const before = id === h.vfsId ? await this.#vfs.statById(id) : null;
+    const mark = id === h.vfsId ? await machineMark(before, id, "data", h.buffer) : {};
     const written = await this.#vfs.writeById(
       id,
       {
@@ -1003,6 +1076,8 @@ export class ShareHost {
         origName: name,
         creator: SMB_MADE,
         ...(h.pendingMtimeMs !== null ? { modifiedAt: h.pendingMtimeMs } : {}),
+        ...ofMac(before),
+        ...mark,
       },
       id === h.vfsId && h.session ? { session: h.session.id } : undefined,
     );

@@ -78,6 +78,28 @@ would have deleted it there. A review found that before anybody did. Now the
 server touches it only where it was made and as it was last written, and
 otherwise it belongs to the user.
 
+## The day after
+
+The next morning the Mac is switched on again, and the letter can't be saved. The
+rule for a shared folder is that machines may add files and change nothing, and
+the server knew which files were a Mac's own only while it ran. So everything
+saved yesterday was the user's today.
+
+The old contents are kept now, so the rule could give a little: a machine may save
+again to a file that a machine made. The question was how to know. Every record
+has a `creator`, but that is only a label, and it stays on the file when the user
+opens it here and rewrites it. "Made by a Mac" is not the same as "still the
+Mac's".
+
+The server now writes a mark with the bytes: the record's id, and a digest of what
+the machine had in the file. Nobody has to remove it. A copy has another id, and
+a file the user has changed has another digest, so in both cases the mark no
+longer fits. No program in Yore that writes files has to know that it exists.
+
+If the old text can't be kept, the Mac is refused before the first byte. That
+includes files over 10 MB: the history has room for 20, so the second save would
+push out the first. Deleting and renaming stay as they were.
+
 ## What stays open
 
 - A long copy is stored whole every ten seconds, up to 64 MB each time.

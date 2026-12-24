@@ -9411,7 +9411,8 @@ Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest 
 
 - `static packages()` → `system/packages.Packages.packages` — `packages() as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
 - `static install(_)` → `system/packages.Packages.install` — `install(id as String) as Bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
-- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
+- `static remove(_,_)` → `system/packages.Packages.remove` — `remove(id as String, options as RemovePackageOptions) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
 - `static ensureDisc(_)` → `system/packages.Packages.ensureDisc` — `ensureDisc(id as String) as String`. Makes sure the disc `id` is installed and mounted (the Setup wizard runs only when it must fetch); answers its `/Discs` path.
 - `static ensurePackage(_)` → `system/packages.Packages.ensurePackage` — `ensurePackage(id as String) as String or Null`. Makes sure the package `id` of either kind is installed; answers a disc's `/Discs` path, or null for cached files.
 - `static ensureApp(_)` → `system/packages.Packages.ensureApp` — `ensureApp(appId as String) as Map(of String, String)`. Makes sure every package the app `appId` declares is installed (a checklist when it has optional ones); answers each disc's path by package id.

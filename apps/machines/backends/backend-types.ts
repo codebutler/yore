@@ -365,6 +365,8 @@ export interface Backend {
   settingsFields?(profile: Profile): SettingsField[];
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
+  /** optional: the packages (by id) a machine of this profile runs from */
+  packages?(profile: Profile): readonly string[];
   boot(
     container: Box,
     profile: Profile,

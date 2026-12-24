@@ -30,10 +30,9 @@ import {
   remove as removePackage,
   type PackageInfo,
 } from "../../sdk/system/packages.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { persisted, requestPersistence } from "../../sdk/system/storage.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-import { removalMessage, packageRowStatus } from "./status.ts";
+import { packageRowStatus } from "./status.ts";
 
 export interface PackagesView {
   refresh(): void;
@@ -94,33 +93,17 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   async function doUninstall(pkg: PackageInfo): Promise<void> {
     if (busy.get()) return;
-    // Remove-while-running guard (#401): removing a package out from under
-    // its running owner (linux's resident kernel) is surprising — offer to
-    // shut the app down as part of the removal instead of silently yanking it.
-    const owner = pkg.running;
-    const label = pkg.ownerTitle;
-    const ok = await confirmDialog(removalMessage(pkg), {
-      parent: cx.window,
-      title: "Remove Package",
-      okLabel: owner ? "Shut Down & Remove" : "Remove",
-      cancelLabel: "Cancel",
-    });
-    if (!ok) return;
     busy.set(true);
+    let outcome: string;
     try {
-      // remove() shuts the owner down first; if it won't stop (a vetoed close
-      // prompt), nothing is touched.
-      if (!(await removePackage(pkg.id))) {
-        status.set(`${label} is still running — ${pkg.title} was not removed.`);
-        return;
-      }
-      status.set(`${pkg.title} removed.`);
+      const removed = await removePackage(pkg.id, { confirm: true, parent: cx.window });
+      outcome = `${pkg.title} was ${removed ? "" : "not "}removed.`;
     } catch (err) {
-      status.set(`Couldn't remove ${pkg.title}: ${(err as Error).message}`);
-    } finally {
-      busy.set(false);
-      void refresh();
+      outcome = `Couldn't remove ${pkg.title}: ${(err as Error).message}`;
     }
+    busy.set(false);
+    await refresh();
+    status.set(outcome);
   }
 
   // Standard Button face; danger rows tint the label accent.

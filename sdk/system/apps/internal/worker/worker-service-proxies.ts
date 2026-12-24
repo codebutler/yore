@@ -143,6 +143,7 @@ import {
 } from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
+import type { RemovalQuestion } from "../../../packages/internal/removal.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 import type { NostrAccount } from "../../../nostr.ts";
 import type { NetFsIdentity } from "../../../neighbors/identity.ts";
@@ -712,7 +713,7 @@ export function installWorkerServiceProxies(options: {
     setPackagesWorkerTransport({
       packages: () => call<PackageInfo[]>("packages", "list", []),
       install: (id) => call<boolean>("packages", "install", [id]),
-      remove: (id) => call<boolean>("packages", "remove", [id]),
+      remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>
         checkPackageCancel(await call("packages", "ensureDisc", [id])) as string,
       ensurePackage: async (id) =>

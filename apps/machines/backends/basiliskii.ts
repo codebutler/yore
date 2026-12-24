@@ -236,6 +236,9 @@ export const basiliskiiBackend: Backend = {
   catalog(): Profile[] {
     return BASILISKII_PROFILES;
   },
+  packages(profile) {
+    return [(profile.config as unknown as BasiliskConfig).diskPackage];
+  },
   async boot(
     container: Box,
     profile,

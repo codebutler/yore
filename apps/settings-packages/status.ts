@@ -75,13 +75,3 @@ export function packageRowStatus(
             : ["Remove"];
   return { line, actions };
 }
-
-export function removalMessage(pkg: PackageInfo): string {
-  return pkg.removalNote
-    ? `Remove ${pkg.title}? ${pkg.removalNote}${pkg.running ? ` ${pkg.ownerTitle} will shut down.` : ""}`
-    : pkg.running
-      ? `${pkg.ownerTitle} is currently running and using ${pkg.title}. Shut down ${pkg.ownerTitle} and remove the package?`
-      : pkg.kind === "files"
-        ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
-        : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`;
-}

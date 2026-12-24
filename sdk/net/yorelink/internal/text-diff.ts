@@ -16,13 +16,21 @@ function requiredFrontierItem(items: Int32Array, index: number): number {
   return value;
 }
 
+/** Whether `index` lies inside one character of `text` that takes two units (an
+ *  emoji). Yjs puts U+FFFD in place of both halves of one cut there. */
+function isInsidePair(text: string, index: number): boolean {
+  return (text.codePointAt(index - 1) ?? 0) > 0xffff;
+}
+
 // Compute the minimal splice turning `prev` into `next`. Returns null when
-// the strings are identical, else { start, delLen, insStr }.
+// the strings are identical, else { start, delLen, insStr }. It never cuts a
+// character in two.
 export function computeTextDiff(prev: string, next: string) {
   if (prev === next) return null;
   let start = 0;
   const minLen = Math.min(prev.length, next.length);
   while (start < minLen && prev.charCodeAt(start) === next.charCodeAt(start)) start++;
+  if (start > 0 && (isInsidePair(prev, start) || isInsidePair(next, start))) start--;
   let endPrev = prev.length,
     endNext = next.length;
   while (
@@ -32,6 +40,13 @@ export function computeTextDiff(prev: string, next: string) {
   ) {
     endPrev--;
     endNext--;
+  }
+  const isCut =
+    (endPrev > start && isInsidePair(prev, endPrev)) ||
+    (endNext > start && isInsidePair(next, endNext));
+  if (isCut) {
+    endPrev++;
+    endNext++;
   }
   return { start, delLen: endPrev - start, insStr: next.slice(start, endNext) };
 }
@@ -103,7 +118,7 @@ export interface TextSplice {
   readonly ins: string;
 }
 
-const TOKEN = /[A-Za-z0-9_]+|\s+|[^A-Za-z0-9_\s]/g;
+const TOKEN = /[A-Za-z0-9_]+|\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|[^A-Za-z0-9_\s]/g;
 
 export function codeTokens(text: string): string[] {
   return text.match(TOKEN) ?? [];
@@ -229,6 +244,10 @@ export function tokenSplices(prev: string, next: string, maxEdits = 2000): TextS
   return out;
 }
 
+/** An edit of more words than this goes in as one piece: the search for the
+ *  places grows with their square. */
+const WORD_EDITS = 500;
+
 /** Apply the edit from `prev` to `next` to a Y.Text in as many places as it was
  *  made: what others write between two of them stays where it is. */
 export function applyWordDiff(yText: YTextLike, prev: string, next: string): void {
@@ -237,7 +256,7 @@ export function applyWordDiff(yText: YTextLike, prev: string, next: string): voi
   const { start, delLen, insStr } = whole;
   const splices =
     delLen && insStr
-      ? tokenSplices(prev.slice(start, start + delLen), insStr)
+      ? tokenSplices(prev.slice(start, start + delLen), insStr, WORD_EDITS)
       : [{ at: 0, del: delLen, ins: insStr }];
   yText.doc?.transact(() => {
     applyTokenSplices(

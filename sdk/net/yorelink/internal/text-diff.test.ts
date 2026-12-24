@@ -193,3 +193,28 @@ test("applyWordDiff changes only the words of an edit in several places", () => 
   write("", "<p>new</p>");
   doc.destroy();
 });
+
+test("an edit never cuts a character of two units", () => {
+  // They share their first half, or their second.
+  const edits = [
+    ["\u{1F600}", "\u{1F601}\u{1F600}"],
+    ["\u{1F601}\u{1F600}", "\u{1F600}"],
+    ["\u{1F600} and \u{1F600}", "\u{1F601} and \u{1F602}"],
+    ["a\u{1F600}b", "a\u{1FA00}b"],
+    ["\u{1F600}\u{1F600}", "\u{1F600}"],
+    ["\u{1F600}", ""],
+  ] as const;
+  for (const apply of [applyTextDiff, applyWordDiff])
+    for (const [prev, next] of edits) {
+      const doc = new Y.Doc();
+      const other = new Y.Doc();
+      const text = doc.getText("t");
+      text.insert(0, prev);
+      apply(text, prev, next);
+      Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+      expect(text.toString()).toBe(next);
+      expect(other.getText("t").toString()).toBe(next);
+      doc.destroy();
+      other.destroy();
+    }
+});

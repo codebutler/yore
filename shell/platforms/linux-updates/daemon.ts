@@ -91,7 +91,7 @@ export function lockedBy(database: string, processes = "/proc"): string | null {
       // It just ended.
     }
   }
-  return `An installation broke off earlier and left pacman locked, though nothing is installing now. Look at the end of /var/log/pacman.log, then take the lock away in a terminal: sudo rm ${lock}`;
+  return `An earlier update was interrupted. To unlock updates, run this in Terminal: sudo rm ${lock}`;
 }
 
 /** Whether `sender` may do `action`, asking the user for a password if polkit
@@ -162,7 +162,7 @@ export function endingOf(
     if (stopped !== "interrupted" || changed >= packages.length)
       return { outcome: nothingToDo ? "nothing" : "done", error: "" };
     if (!changed) return { outcome: "cancelled", error: "" };
-    return { outcome: "failed", error: "It was stopped in the middle. Update again." };
+    return { outcome: "failed", error: "The update didn't finish. Update again." };
   }
   const ended =
     // What Ctrl+C has ended leaves 130.
@@ -174,7 +174,7 @@ export function endingOf(
     outcome: "failed",
     error:
       errors.join("\n") ||
-      `pacman ended ${status === null ? "before it was done" : `with status ${String(status)}`}.${changed ? " What it had begun may be half installed: update again." : ""}`,
+      `${changed ? "The update didn't finish. Update again." : "The update failed. Try again."} (pacman: ${status === null ? "ended early" : String(status)})`,
   };
 }
 
@@ -340,7 +340,7 @@ export async function runUpdatesDaemon(options: {
           // The update may be one that matters: it goes on without.
           const older = previousPackage(missing, kept);
           if (!has)
-            said += `There is no package of Yore ${missing} to go back to: it is not in pacman's cache, and could not be downloaded again.${older ? ` Go Back leads to Yore ${older.version}.` : ""}\n\n`;
+            said += `Yore ${missing} is no longer available.${older ? ` You can go back to Yore ${older.version}.` : ""}\n\n`;
         }
         // The version the user went back from does not come again: a newer one does.
         ended = await pacman(
@@ -373,7 +373,7 @@ export async function runUpdatesDaemon(options: {
   const goBack = async (): Promise<Ended> => {
     const from = installedVersion(database);
     const previous = previousPackage(from, kept);
-    if (!previous) throw failed("No earlier version of Yore is kept on this computer.");
+    if (!previous) throw failed("No earlier version of Yore is available.");
     wayBack = `${YORE_PACKAGE}-${previous.version}`;
     const ended = await pacman("-U", previous.file);
     if (from && installedVersion(database) === previous.version) {
@@ -477,7 +477,7 @@ export async function runUpdatesDaemon(options: {
         ? begin(kind, sender, () => update())
         : begin(kind, sender, goBack, () => {
             if (!previousPackage(installedVersion(database), kept))
-              throw failed("No earlier version of Yore is kept on this computer.");
+              throw failed("No earlier version of Yore is available.");
           }),
     async install(names, withUpdate, sender) {
       const strange = names.find((name) => !isOptionalPackage(name));

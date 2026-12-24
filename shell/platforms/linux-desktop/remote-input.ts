@@ -86,11 +86,18 @@ export interface RemoteInput {
   dispose(): void;
 }
 
+/** A number in an event or a place; what is none ends the visit, before it is
+ *  the pointer's. */
+function sound(value: number): number {
+  if (!Number.isFinite(value)) throw new RangeError("a visitor's input is no number");
+  return value;
+}
+
 /** A key pressed has the sign it types as its text. */
 function event(kind: number, slots: Readonly<Record<number, number>> = {}, text = "") {
   const values = new Float64Array(SLOTS);
   values[0] = kind;
-  for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = value;
+  for (const [slot, value] of Object.entries(slots)) values[Number(slot)] = sound(value);
   return { values, text };
 }
 
@@ -108,6 +115,11 @@ export function createRemoteInput(options: {
   wake(): void;
   /** It ended here: the screen was locked, or taken back. */
   ended(): void;
+  /** It is a program that works beside whoever sits here: what they do takes
+   *  from it what it holds, and does not end it. */
+  readonly beside?: boolean;
+  /** What was held is let go. */
+  released?(): void;
 }): RemoteInput {
   const { gate } = options;
   let started = false;
@@ -125,6 +137,7 @@ export function createRemoteInput(options: {
   const letGo = () => {
     queue = [];
     lettingGo = true;
+    options.released?.();
     options.wake();
   };
   const stop = () => {
@@ -148,7 +161,7 @@ export function createRemoteInput(options: {
     const { left, top, width, height } = area;
     const told = toldSize(area);
     const within = (at: number, size: number, is: number) =>
-      Math.min(Math.max((at * size) / is, 0), size - 1);
+      sound(Math.min(Math.max((at * size) / is, 0), size - 1));
     return { x: left + within(x, width, told.width), y: top + within(y, height, told.height) };
   };
 
@@ -325,6 +338,7 @@ export function createRemoteInput(options: {
     end,
     active: () => started,
     here({ values }) {
+      if (options.beside && !started) return;
       const kind = values[0];
       const does =
         kind === PRESS ||
@@ -334,7 +348,9 @@ export function createRemoteInput(options: {
       if (!does) return;
       lastHere = performance.now();
       // Then they answer the question the visitor cannot.
-      if (gate.visiting() !== "waits") end();
+      if (gate.visiting() === "waits") return;
+      if (options.beside) letGo();
+      else end();
     },
     sinceHere: () => performance.now() - lastHere,
     *events() {
@@ -359,6 +375,26 @@ export function createRemoteInput(options: {
     },
   };
 }
+
+/** What the desktop hears a visitor by. */
+export type VisitorInput = Pick<RemoteInput, "here" | "events" | "end" | "active">;
+
+/** Two that use the desktop at once, as one. */
+export const together = (first: VisitorInput, second: VisitorInput): VisitorInput => ({
+  here(event) {
+    first.here(event);
+    second.here(event);
+  },
+  *events() {
+    yield* first.events();
+    yield* second.events();
+  },
+  end() {
+    first.end();
+    second.end();
+  },
+  active: () => first.active() || second.active(),
+});
 
 /** What was done here and by the visitor, in the order the desktop is to hear
  *  it. What takes the desktop back is heard once the visitor holds nothing any

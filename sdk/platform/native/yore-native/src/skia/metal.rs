@@ -5532,6 +5532,12 @@ pub unsafe extern "C" fn ys_host_text_geometry_context(
     })
 }
 
+/// VoiceOver does not say whether it is on: the tree is always wanted.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_host_accessibility_wanted(h: u32) -> c_int {
+    main_boundary(-1, || get_host(h).map(|_| 1))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_accessibility_frames(h: u32, query: YoreAccessibleFrame) -> c_int {
     main_boundary(-1, || {

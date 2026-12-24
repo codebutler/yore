@@ -35,6 +35,8 @@ export interface DesktopFocus {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** Until released, a window of process `pid` asks for a permission. */
+  askingPermission(pid: number): () => void;
   /** What was copied last is a secret, and leaves the clipboard after `ms`. */
   forgetCopied(ms: number): void;
   /** Asks what to run. */
@@ -101,7 +103,11 @@ export async function serveDesktop(
   const { notices, visits } = parts;
   /** The programs that show a password, or ask for one. */
   const keeping = new Map<string, { readonly cancels: boolean; release(): void }>();
+  /** The programs that ask for a permission. */
+  const asking = new Map<string, { release(): void }>();
   const letGo = (name: string) => {
+    asking.get(name)?.release();
+    asking.delete(name);
     keeping.get(name)?.release();
     keeping.delete(name);
   };
@@ -132,6 +138,23 @@ export async function serveDesktop(
           async call(_args, { sender }) {
             const pid = await senderPid(bus, sender);
             return [pid > 0 && pid === focus.focusedPid() ? focus.activationToken() : ""];
+          },
+        },
+        // While a program of Yore's asks for a permission: nothing another
+        // program or computer sends goes to its windows.
+        AskPermission: {
+          in: "b",
+          out: "",
+          async call([on], { sender }) {
+            if (!sender || (on === true && asking.has(sender))) return undefined;
+            asking.get(sender)?.release();
+            asking.delete(sender);
+            if (on !== true) return undefined;
+            const mine = { release() {} };
+            asking.set(sender, mine);
+            const pid = await senderPid(bus, sender);
+            if (pid > 0 && asking.get(sender) === mine) mine.release = focus.askingPermission(pid);
+            return undefined;
           },
         },
         // A program's window is one of a group of its own, and docked so.
@@ -285,7 +308,7 @@ export async function serveDesktop(
   const stop = () => {
     unserve();
     unfollow();
-    for (const name of Array.from(keeping.keys())) letGo(name);
+    for (const name of [...keeping.keys(), ...asking.keys()]) letGo(name);
   };
   if (!(await bus.own(DESKTOP_BUS))) {
     stop();

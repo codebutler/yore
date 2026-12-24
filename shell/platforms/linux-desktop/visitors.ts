@@ -47,7 +47,7 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
   return clean ? `${clean} (${short})` : short;
 };
 
-const WHAT_THEY_CAN =
+export const WHAT_THEY_CAN =
   "can do everything you can: open and change your files, run programs, and send things in your name.";
 
 function worded(question: VisitQuestion): Shown {

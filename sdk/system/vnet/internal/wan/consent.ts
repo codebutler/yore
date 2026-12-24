@@ -14,7 +14,7 @@
 // Shown at most once per profile: the decision is remembered (decline sets a
 // flag; consent leaves the pref enabled, which the guard also treats as decided).
 // The panel can still enable/disable/change the relay afterwards.
-import { customDialog } from "../../../dialog.ts";
+import { permissionDialog } from "../../../dialog/internal/open-dialog.ts";
 import { Box, Select, signal, Text } from "../../../../gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs, UPLINK_OFFERED_KEY } from "../../wan/config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
@@ -78,7 +78,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
 
   // Screen modal by design: a system-level consent prompt that any app's first
   // outbound request can trigger, so no single window owns it.
-  const ok = await customDialog({
+  const ok = await permissionDialog({
     title: "Connect to the Internet",
     body,
     okLabel: "Connect",

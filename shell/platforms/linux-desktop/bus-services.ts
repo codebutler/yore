@@ -67,6 +67,7 @@ import { createNoticeLog } from "./notice-log.ts";
 import { serveNotifications } from "./notifications.ts";
 import { servePortal, type PortalOptions } from "./portal.ts";
 import { serveStatusItems, themePicture } from "./status-items.ts";
+import { runScreenReader, type ScreenReaderOptions } from "./screen-reader.ts";
 import { showLayout, showListening, showQuiet, showWatching } from "./settings-tray.ts";
 import { printPortal, type PrintPortalOptions } from "./print-portal.ts";
 import { showPrinting, tellFailedPrint, tellNotPrinted } from "./print-tray.ts";
@@ -157,6 +158,8 @@ export interface BusServicesOptions {
   readonly config: string;
   /** Where the user's programs keep their data. */
   readonly dataFolder: string;
+  /** A screen reader runs on this desktop, not on the one it is a window of. */
+  readonly reader: ScreenReaderOptions | null;
   readonly keyring: Pick<KeyringSession, "runtime" | "atLogin" | "checkLogin">;
   /** Resolves when what is on the screens now has been shown. */
   shown(): Promise<void>;
@@ -294,6 +297,8 @@ export function startBusServices(options: BusServicesOptions): BusServices {
       },
     }),
   );
+  const { reader } = options;
+  if (reader) start("screen reader", session, (bus) => runScreenReader(bus, reader));
   const turns = createTurns();
   start("keyring", session, (bus) =>
     serveKeyring(bus, {

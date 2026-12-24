@@ -21,6 +21,7 @@ import {
 import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia-api.ts";
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
+import { createReader, type Readable } from "./reader.ts";
 import { createSeen } from "./seen.ts";
 import { turnMeterOf } from "./turn-meter.ts";
 import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
@@ -32,6 +33,10 @@ import {
   type SkiaDesktopEnvironment,
 } from "../../../sdk/platform/renderer/skia-desktop-environment.ts";
 import {
+  skiaAccessibleAction,
+  skiaAccessibleDesktop,
+  skiaAccessibleDesktopRevision,
+  skiaAccessibleFrame,
   skiaDesktopBackgroundAt,
   skiaKeyboardIngress,
   skiaPointerCursorAt,
@@ -58,7 +63,10 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
-import { bothInputs, isComposed, type RemoteInput } from "./remote-input.ts";
+import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
+import type { WidgetId } from "../../../sdk/platform/renderer/widget-id-contract.ts";
+import { createSentInput } from "./sent-input.ts";
+import { bothInputs, isComposed, type VisitorInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -90,6 +98,11 @@ export interface LinuxSurfaceSession {
   take(event: NativeSkiaEvent): boolean;
   /** Whether typed text is wanted with no field focused (the lock's). */
   typing(): boolean;
+  /** What a screen reader may be told of. */
+  readable(): Readable;
+  /** Whether what `root` shows gives a permission: no visitor answers it, and
+   *  no program. */
+  asksPermission(root: WidgetId): boolean;
   /** What clients were told of the turn's input goes out. */
   flush(): void;
   /** Hands on a key or a press, `route` being the desktop's own handling. */
@@ -106,7 +119,7 @@ export interface LinuxSurfaceSession {
    *  keyboard. */
   write(text: string): void;
   /** Someone who uses the desktop from another computer. */
-  readonly visitor: Pick<RemoteInput, "here" | "events" | "end" | "active">;
+  readonly visitor: VisitorInput;
   /** The visitor moved the pointer there; it is one pointer. */
   placePointer(x: number, y: number): void;
   /** Hands files dragged over a program on to it. */
@@ -506,6 +519,30 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         }
       },
     });
+    const reader = createReader({
+      desktop: {
+        roots: (may) => skiaAccessibleDesktop(host, may),
+        revision: (may) => skiaAccessibleDesktopRevision(host, may),
+        frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
+        action(root, widget, action) {
+          skiaAccessibleAction(host, root, widget, action);
+        },
+      },
+      editor: host.renderer,
+      window: peer,
+      readable: () => running.readable(),
+    });
+    releases.push(() => {
+      reader.dispose();
+    });
+    const reaches = createSentInput({
+      rootAt: (x, y) => router.rootAt(x, y),
+      keyboardRoot() {
+        const lead = running.windows.inputLead();
+        return lead && windowSystem(running.windows.inputWindow(lead)).frameId();
+      },
+      asks: (root) => running.asksPermission(root),
+    });
     /** `sign` is what a visitor's key types on their keyboard. */
     const dispatch = (event: NativeSkiaEvent, sign = "") => {
       const value = (index: number) =>
@@ -517,7 +554,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         pointer.known = true;
         pointer.stale = true;
       }
-      if (running.take(event)) return;
+      if (reader.isLate(event) || running.take(event)) return;
+      if (reader.take(event)) return;
       const route = () => {
         input.dispatch(event);
       };
@@ -590,11 +628,13 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         editing !== null || running.typing(),
         editing?.textEntry,
       );
+      reader.begin();
       for (const { from, event } of bothInputs(app.events(), running.visitor)) {
         busy = true;
         if (from === "visitor") {
           // What fails is their visit, not the desktop.
           try {
+            if (!reaches(event)) continue;
             if (event && isComposed(event) && !host.renderer.editingTarget())
               running.write(event.text);
             else if (event) {
@@ -668,6 +708,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         );
       }
       parts?.mark("the pointer's picture");
+      reader.update(focused);
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");

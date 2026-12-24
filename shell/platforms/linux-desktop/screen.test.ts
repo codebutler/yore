@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
 import { bindInputObservers, onIdleResetActivity } from "../../../sdk/platform/input.ts";
+import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
 import { observeInput } from "../observed-input.ts";
 import { createRemoteInput } from "./remote-input.ts";
 import { createScreen, type Screen, type ScreenOptions } from "./screen.ts";
@@ -13,6 +14,8 @@ let asked: { who: string; why: string } | null;
 let calls: string[];
 let options: ScreenOptions;
 let dark: boolean;
+/** Whether the keys are a screen reader's. */
+let read: boolean;
 
 const event = (kind: number, dx = 0) => {
   const values = new Float64Array(20);
@@ -27,7 +30,10 @@ beforeEach(() => {
   asked = null;
   calls = [];
   dark = false;
+  read = false;
+  setScreenReader(false);
   options = {
+    readerKeys: { take: () => read },
     rest: {
       darken(on) {
         dark = on;
@@ -58,6 +64,7 @@ beforeEach(() => {
       ask: () => asked,
       freePointer: () => calls.push("pointer free"),
       letGo: () => calls.push("keys let go"),
+      lockChanged: (on) => calls.push(on ? "no keyboard" : "the keyboard back"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
     power: (over) => calls.push(over ? "power, locked" : "power"),
@@ -89,7 +96,13 @@ test("a saver and the lock screen take the pointer from the program that holds i
   screen.lockChanged(true);
   screen.lockChanged(false);
   // A key held while it is locked types nothing more.
-  expect(calls).toEqual(["pointer free", "pointer free", "keys let go"]);
+  expect(calls).toEqual([
+    "pointer free",
+    "pointer free",
+    "keys let go",
+    "no keyboard",
+    "the keyboard back",
+  ]);
 });
 
 test("over a locked screen the first key only takes the saver away", () => {
@@ -362,4 +375,47 @@ test("a movie keeps the screen lit", () => {
   asked = { who: "Films", why: "" };
   jest.advanceTimersByTime(3_000_000);
   expect(calls).not.toContain("dark");
+});
+
+test("a screen reader's keys are not the desktop's, nor the password's", () => {
+  const key = (kind: number, itsOwn = false) => {
+    const { values, text } = event(kind);
+    values[5] = itsOwn ? 1 : 0;
+    values[13] = 58;
+    return screen.take({ values, text });
+  };
+  const unheard = () => calls.splice(0).filter((call) => /unheard|heard|password/.test(call));
+  read = true;
+  for (const lockedNow of [false, true]) {
+    locked = lockedNow;
+    calls.length = 0;
+    expect(key(6)).toBe(true);
+    expect(key(8)).toBe(true);
+    expect(key(7)).toBe(true);
+    // Num Lock with the reader's key held is still Num Lock for the programs.
+    expect(unheard()).toEqual(["58 down, unheard", "58 up, unheard"]);
+    // Caps Lock as the reader's own key locks nothing anywhere.
+    expect(key(6, true)).toBe(true);
+    expect(key(7, true)).toBe(true);
+    expect(unheard()).toEqual([]);
+  }
+});
+
+test("Super+Alt+S switches the screen reader, at the lock too", () => {
+  const press = (kind: number) => {
+    const { values, text } = event(kind);
+    values[6] = "s".charCodeAt(0);
+    values[7] = 22;
+    // Alt and Super.
+    values[8] = 2 | 8;
+    values[13] = 31;
+    return screen.take({ values, text });
+  };
+  expect(press(6)).toBe(true);
+  expect(press(7)).toBe(true);
+  expect(screenReaderOn()).toBe(true);
+  locked = true;
+  expect(press(6)).toBe(true);
+  expect(screenReaderOn()).toBe(false);
+  expect(calls.some((call) => call.startsWith("password"))).toBe(false);
 });

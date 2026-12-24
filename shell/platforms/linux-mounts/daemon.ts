@@ -24,6 +24,8 @@ import {
 } from "../../../sdk/platform/native/linux/file-servers-bus.ts";
 import { mountFuse } from "../../../sdk/platform/native/linux/fuse/mount.ts";
 import { readText } from "../../../sdk/platform/native/linux/kept-file.ts";
+import { reasonOf } from "../../../sdk/platform/native/linux/keyring.ts";
+import { guardKeyrings, keyringFolder } from "../../../sdk/platform/native/linux/keyring-files.ts";
 import {
   openSecretService,
   type SecretService,
@@ -288,6 +290,15 @@ export async function runMounts(options: {
   const devices = pluggedDevices(options.usb, scratch, unsent, sayAside, () => {
     void servers.lookForDevices().catch(() => {});
   });
+  const passwords = keyringPasswords(() =>
+    Promise.resolve(
+      (secrets ??= openSecretService(
+        bus,
+        undefined,
+        guardKeyrings(keyringFolder(folders.data)).saving,
+      )),
+    ),
+  );
   const servers = createServers({
     devices,
     protocols: {
@@ -296,7 +307,18 @@ export async function runMounts(options: {
       davs: web(scratch, unsent, sayAside, find),
       dav: web(scratch, unsent, sayAside, find),
     },
-    passwords: keyringPasswords(() => Promise.resolve((secrets ??= openSecretService(bus)))),
+    passwords: {
+      ...passwords,
+      async keep(address, user, password) {
+        try {
+          await passwords.keep(address, user, password);
+        } catch (error) {
+          // The user wants it remembered, and the folder opens all the same.
+          notices.show(reasonOf(error), { title: "Password Not Saved" });
+          throw error;
+        }
+      },
+    },
     folder,
     mount: (path, name, serve) => mountFuse(path, name, serve, options.library),
     readKept: () => {

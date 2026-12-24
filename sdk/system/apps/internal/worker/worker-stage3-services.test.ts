@@ -1096,6 +1096,10 @@ async function menuApp(menuAnswerMs: number) {
     current: () => true,
     apps: defaultApps(),
     menuAnswerMs,
+    // These tests hang the app on purpose, for as long as the runner takes.
+    onNotResponding: (control) => {
+      control.wait();
+    },
     onDeath: (err) => {
       console.error("worker died:", err);
     },
@@ -1108,10 +1112,12 @@ async function menuApp(menuAnswerMs: number) {
   await handle.ready;
   const app = requiredProperty(handle.module, "create", "fixture create").create(
     desktop.context,
-  ) as unknown as Record<
-    "show" | "openMenu" | "hang" | "chosen",
-    (ms?: number) => Promise<unknown>
-  >;
+  ) as unknown as {
+    show(): Promise<unknown>;
+    openMenu(busyMs: number): Promise<unknown>;
+    hang(gate: SharedArrayBuffer, skipMs: number): Promise<unknown>;
+    chosen(): Promise<unknown>;
+  };
   await app.show();
   await until(() => desktop.windows.length === 1);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1128,10 +1134,17 @@ async function menuApp(menuAnswerMs: number) {
       await app.openMenu(busyMs);
       await until(() => desktop.overlays.length === 1 && desktop.overlayHasKeys());
     },
-    /** Returns once the app has stopped answering. */
-    hang: async (ms: number) => {
-      await app.hang(ms);
-      await wait(50);
+    /** Returns once the app has stopped answering, with what wakes it. Its
+     *  clock is then `skipMs` further on: a long limit passes without a wait. */
+    hang: async (skipMs = 0) => {
+      const buffer = new SharedArrayBuffer(8);
+      const gate = new Int32Array(buffer);
+      await app.hang(buffer, skipMs);
+      await until(() => Atomics.load(gate, 0) === 1);
+      return () => {
+        Atomics.store(gate, 1, 1);
+        Atomics.notify(gate, 1);
+      };
     },
   };
 }
@@ -1143,8 +1156,7 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
     // same. What is pressed while the menu shows, and in the moment after, is
     // the menu's; a second later the window's own keys work as ever.
     await openMenu();
-    await hang(4_000);
-    const hung = performance.now();
+    let wake = await hang();
     expect(desktop.pressKey("Escape")).toBe(true);
     desktop.pressKey("x");
     await until(menuGone);
@@ -1153,9 +1165,9 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
     await wait(1_000);
     desktop.pressKey("z");
     expect(desktop.typed).toEqual(["z"]);
-    expect(performance.now() - hung).toBeLessThan(3_900);
 
     // The worker is back: its menu stays closed and it can open another.
+    wake();
     expect(await chosen()).toBe(0);
     expect(menuGone()).toBe(true);
     expect(desktop.overlayHasKeys()).toBe(false);
@@ -1165,7 +1177,7 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
 
     // An Enter it hears too late chooses nothing. Another window's keys are
     // free as soon as it is in front.
-    await hang(2_000);
+    wake = await hang();
     desktop.pressKey("ArrowDown");
     desktop.pressKey("Enter");
     await until(menuGone);
@@ -1173,15 +1185,17 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
     desktop.pressKey("a");
     expect(desktop.typed).toEqual(["z", "w", "a"]);
     windowSystem(win).applyFrameState({ active: true });
+    wake();
     expect(await chosen()).toBe(0);
 
     // Another window becomes the active one: the menu goes at once.
     await openMenu();
-    await hang(500);
+    wake = await hang();
     windowSystem(win).applyFrameState({ active: false });
     expect(menuGone()).toBe(true);
     desktop.pressKey("b");
     expect(desktop.typed).toEqual(["z", "w", "a", "b"]);
+    wake();
     expect(await chosen()).toBe(0);
     expect(menuGone()).toBe(true);
     expect(desktop.overlayHasKeys()).toBe(false);
@@ -1191,18 +1205,19 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
 }, 60_000);
 
 test("a key an app reads too late closes its menu, and the keys behind it choose nothing", async () => {
-  const { desktop, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(2_000);
+  const { desktop, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(60_000);
   try {
     await openMenu();
     // The row is highlighted while the app still answers.
     desktop.pressKey("ArrowDown");
     expect(await chosen()).toBe(0);
-    // It is back before the desktop closes the menu, but too late for Down;
-    // Enter came only just before that.
-    await hang(1_750);
+    // It is back before the desktop closes the menu (60 s), but too late for
+    // Down (45 s); Enter came only just before that.
+    const wake = await hang(44_500);
     desktop.pressKey("ArrowDown");
-    await wait(1_400);
+    await wait(1_000);
     desktop.pressKey("Enter");
+    wake();
     await until(menuGone);
     expect(await chosen()).toBe(0);
     // Meant for the menu that closed: the window gets none of it.
@@ -1214,11 +1229,11 @@ test("a key an app reads too late closes its menu, and the keys behind it choose
 }, 60_000);
 
 test("what is typed after a menu's slow command is not held back", async () => {
-  const { desktop, chosen, end, menuGone, openMenu } = await menuApp(4_000);
+  const { desktop, chosen, end, menuGone, openMenu } = await menuApp(60_000);
   try {
-    // The row works past the keys' limit (3 s), but its menu has closed by the
+    // The row works past the keys' limit (45 s), but its menu has closed by the
     // time the app reads the release of Enter and the press after it.
-    await openMenu(3_200);
+    await openMenu(50_000);
     desktop.pressKey("ArrowDown");
     desktop.releaseKey("ArrowDown");
     desktop.pressKey("Enter");

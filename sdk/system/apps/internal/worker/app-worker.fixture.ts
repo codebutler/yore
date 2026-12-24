@@ -20,12 +20,10 @@ import { openContextMenu } from "../../../../gui/menu.ts";
 import { Menu } from "../../../../gui/internal/menu-tree.ts";
 import { environmentOf } from "../../../../gui/environment.ts";
 
-/** Keeps the thread busy for `ms`. */
-function spin(ms: number): void {
-  const end = performance.now() + ms;
-  while (performance.now() < end) {
-    /* spin */
-  }
+/** Moves this worker's clock ahead: work of `ms` that takes no time. */
+function skipClock(ms: number): void {
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + ms;
 }
 
 export function create(context: AppFactoryContext) {
@@ -94,24 +92,31 @@ export function create(context: AppFactoryContext) {
       }
       return { released, reported };
     },
-    /** Opens a menu of one row over the window; the row's work takes `busyMs`. */
+    /** Opens a menu of one row over the window; the row's work takes `busyMs`
+     *  on this worker's clock. */
     openMenu: (busyMs = 0) => {
       const win = requireFixture(itemAt(context.windows.windows(), 0), "expected a window");
       const menu = new Menu();
       menu.add(
         new Menu("Delete").onClick(() => {
           chosen++;
-          spin(busyMs);
+          if (busyMs) skipClock(busyMs);
         }),
       );
       openContextMenu(20, 20, menu, environmentOf(win));
     },
     /** How often the menu's row was chosen. */
     chosen: () => chosen,
-    /** Answers nothing for `ms`, from just after this call. */
-    hang: (ms: number) => {
+    /** Answers nothing, from just after this call until the test wakes it:
+     *  the gate's first number says that it hangs, the second one ends it.
+     *  Its clock is then `skipMs` further on. */
+    hang: (buffer: SharedArrayBuffer, skipMs: number) => {
+      const gate = new Int32Array(buffer);
       setTimeout(() => {
-        spin(ms);
+        Atomics.store(gate, 0, 1);
+        // A test that fails before it wakes this must still be able to end.
+        Atomics.wait(gate, 1, 0, 40_000);
+        if (skipMs) skipClock(skipMs);
       }, 0);
     },
     hide: () => {},

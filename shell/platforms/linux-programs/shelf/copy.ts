@@ -4,18 +4,9 @@
 // reached through the open one it is in, and what is copied is the file that was
 // opened and looked at.
 import { closeSync, constants } from "node:fs";
-import {
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-  type FileHandle,
-} from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { freshFolder, isIn, isName } from "./folders.ts";
+import { filledFolder, isIn, isName } from "./folders.ts";
 import { holdAnyFolder, holdFile } from "./held.ts";
 
 const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = constants;
@@ -146,23 +137,6 @@ async function copyBytes(from: FileHandle, to: string, mode: number): Promise<vo
     }
   } finally {
     await copy.close();
-  }
-}
-
-/** A new folder for `name` in `parent`, once `fill` put into it what belongs
- *  there, by where it really is. When that fails, there is none. */
-export async function filledFolder(
-  parent: string,
-  name: string,
-  fill: (folder: string) => Promise<unknown>,
-): Promise<string> {
-  const folder = await realpath(await freshFolder(parent, name));
-  try {
-    await fill(folder);
-    return folder;
-  } catch (error) {
-    await rm(folder, { recursive: true, force: true });
-    throw error;
   }
 }
 

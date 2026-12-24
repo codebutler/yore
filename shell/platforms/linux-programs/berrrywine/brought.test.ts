@@ -9,14 +9,19 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { unfinishedName } from "../shelf/unfinished.ts";
 import { bring } from "./brought.ts";
 
 // A folder is copied through /proc.
 const linux = test.if(process.platform === "linux");
+
+/** No process has a number as high. */
+const NOBODY = 2 ** 30;
 
 const at = realpathSync(mkdtempSync(join(tmpdir(), "yore-brought-")));
 afterAll(() => {
@@ -61,8 +66,9 @@ linux("one among other files comes with the libraries beside it", async () => {
 linux("a library that is a link comes when it leads to a file beside the program", async () => {
   /** Whether a copy was made: only then what a crash left is removed. */
   const made = async (path: string, folder: string | null) => {
-    const left = join(top, `new-${crypto.randomUUID()}`);
+    const left = join(top, unfinishedName(NOBODY));
     mkdirSync(left, { recursive: true });
+    utimesSync(left, 0, 0);
     const copy = await bring(path, { folder }, top);
     const is = !existsSync(left);
     rmSync(left, { recursive: true, force: true });
@@ -148,22 +154,20 @@ linux("no name leads out of the copies", async () => {
     "not where it says",
   );
   for (const name of before) expect(readdirSync(top)).toContain(name);
-  expect(readdirSync(top).filter((name) => name.startsWith("new-"))).toEqual([]);
+  expect(readdirSync(top).filter((name) => name.startsWith("."))).toEqual([]);
 });
 
 linux("a copy that a crash left is removed, and one that is still made is not", async () => {
-  const id = () => crypto.randomUUID();
-  // No process has a number as high.
-  const left = [`new-${id()}`, `new-${String(2 ** 30)}-${id()}`];
-  const [made, users] = [`new-${String(process.pid)}-${id()}`, "new-game"];
-  for (const name of [...left, made, users]) {
+  const [left, made, users] = [unfinishedName(NOBODY), unfinishedName(), "new-game"];
+  for (const name of [left, made, users]) {
     mkdirSync(join(top, name), { recursive: true });
     writeFileSync(join(top, name, "level"), "one");
+    utimesSync(join(top, name), 0, 0);
   }
   put("late.exe", "MZ late");
   await bring(join(share, "late.exe"), { folder: null }, top);
   const now = readdirSync(top);
-  for (const name of left) expect(now).not.toContain(name);
+  expect(now).not.toContain(left);
   for (const name of [made, users]) expect(now).toContain(name);
   for (const name of [made, users]) rmSync(join(top, name), { recursive: true });
 });

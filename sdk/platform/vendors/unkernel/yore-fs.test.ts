@@ -561,8 +561,8 @@ test("a file too large to be held in memory is changed where it is", async () =>
     expect(files.get("/big")).toBe("01XY456789");
     expect(new TextDecoder().decode(await f.read(1, 4))).toBe("1XY4");
     await f.write(10, enc.encode("!"));
-    await f.setattr?.({ size: 12 });
-    await f.setattr?.({ size: 5 });
+    await f.setattr({ size: 12 });
+    await f.setattr({ size: 5 });
     await f.write(0, enc.encode("ab"));
     expect(new TextDecoder().decode(await f.read(0, 100))).toBe("abXY4");
     disk.fail(Object.assign(new Error("full"), { code: "ENOSPC" }));

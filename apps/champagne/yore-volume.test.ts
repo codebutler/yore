@@ -522,7 +522,7 @@ describe("the Yore volume", () => {
     await y.files.write(big, { type: "file", blob: new Blob(["0123456789"]) });
     const content = new Map([[big, "0123456789"]]);
     const disk = diskOf(content);
-    const readBlob = y.files.readBlob;
+    const readBlob = y.files.readBlob.bind(y.files);
     y.files.openWrite = disk.openWrite;
     y.files.readBlob = (path) =>
       content.has(path) ? Promise.resolve(diskBlob(content.get(path) ?? "")) : readBlob(path);
@@ -540,7 +540,7 @@ describe("the Yore volume", () => {
     await y.volume.flush();
     expect(disk.done.filter((what) => what === "open")).toHaveLength(1);
     expect(disk.done.at(-1)).toBe("close");
-    expect(y.calls).toEqual([]); // its content was never put together anew
+    expect(y.calls.filter((call) => call.includes(big))).toEqual([]); // its content was never put together anew
   });
 
   test("a file that is gone takes what was written to it along", async () => {

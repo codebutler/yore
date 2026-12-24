@@ -15,10 +15,10 @@ export function diskOf(files: Map<string, string>) {
   return {
     done,
     /** Every write fails from now on, or none does. */
-    fail(error: Error | null) {
+    fail: (error: Error | null) => {
       failure = error;
     },
-    openWrite(path: string) {
+    openWrite: (path: string) => {
       done.push("open");
       const read = () => files.get(path) ?? "";
       const act = (what: string, content: () => string) => {

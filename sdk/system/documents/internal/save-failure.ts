@@ -24,6 +24,20 @@ export function recoveryAction(
   return recovery.full ? "Save a Copy…" : `Export as ${formatLabel}…`;
 }
 
+/** What a window says that stays unsaved and has left its session, when the user
+ *  knows already that it is not saved. */
+export function sharingEndedText(name: string): string {
+  return `“${name}” is no longer shared.`;
+}
+
+/** What the user is told of a document whose window went with its app before it
+ *  was saved: its save failed, or was still under way. */
+export function notSavedText(name: string, outcome: "failed" | "late"): string {
+  return outcome === "failed"
+    ? `Your latest changes to “${name}” were not saved.`
+    : `Your latest changes to “${name}” may be missing. Open it to check.`;
+}
+
 /** The notice for a failed save of the document `name` in `appLabel`.
  *  `formatLabel` names the recovery export's format ("Plain Text"). A
  *  recovery that keeps everything is a copy; one that does not is called an
@@ -49,7 +63,9 @@ export function saveFailureNotice(
             ? "The file is read-only."
             : code === "EFBIG"
               ? "The document is too large."
-              : "Something went wrong.";
+              : code === "ETIMEDOUT"
+                ? "Saving takes too long."
+                : "Something went wrong.";
   const kept = `Closing the window loses them.${sharingEnded ? " Sharing has ended." : ""}`;
   if (!recovery || !formatLabel)
     return {

@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { recoveryAction, saveFailureNotice } from "./save-failure.ts";
+import {
+  notSavedText,
+  recoveryAction,
+  saveFailureNotice,
+  sharingEndedText,
+} from "./save-failure.ts";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
 const replaced = Object.assign(new Error("ENOENT: id real:1:2"), { code: "ENOENT" });
@@ -49,6 +54,18 @@ test("the notice says that sharing has ended, only if it has", () => {
   expect(notice(true)).toEndWith("Closing the window loses them. Sharing has ended.");
   expect(notice(false)).toEndWith("Closing the window loses them.");
   expect(notice()).toBe(notice(false));
+});
+
+test("a save that does not end, and a document that is not shared any more", () => {
+  const slow = Object.assign(new Error("late"), { code: "ETIMEDOUT" });
+  expect(saveFailureNotice("x", "Text", slow, undefined, undefined).text).toContain(
+    "Saving takes too long.",
+  );
+  expect(sharingEndedText("Plan")).toBe("“Plan” is no longer shared.");
+  expect(notSavedText("Plan", "failed")).toBe("Your latest changes to “Plan” were not saved.");
+  expect(notSavedText("Plan", "late")).toBe(
+    "Your latest changes to “Plan” may be missing. Open it to check.",
+  );
 });
 
 test("a document whose folder is another by now offers a copy", () => {

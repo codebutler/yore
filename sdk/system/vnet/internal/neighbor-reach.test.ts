@@ -516,6 +516,8 @@ const OWN_ADDRESSES = [
   "localhost.",
   "gateway.internal",
   "mail.internal",
+  "::ffff:10.0.2.1",
+  "::ffff:7f00:1",
 ];
 /** What the gateway made of its MAC: its address on the LAN itself. */
 const LINK_GATEWAY = "fe80::5054:ff:fecb:1";
@@ -524,15 +526,12 @@ const DARK_ADDRESSES = [
   "127.0.0.2",
   "0.0.0.0",
   "::",
-  "::ffff:10.0.2.1",
-  "::ffff:127.0.0.1",
   "10.0.2.255",
   "255.255.255.255",
   "224.0.0.1",
   "ff02::1",
   LINK_GATEWAY,
   `${LINK_GATEWAY}%1`,
-  "::ffff:a00:201",
 ];
 /** The gateway's, and what the ports of the LAN made of their MACs. */
 const LINK_ADDRESSES = [LINK_GATEWAY, "fe80::5054:ff:fecb:201", "fe80::5054:ff:fecb:208"];
@@ -672,6 +671,7 @@ test("a datagram of this computer's own reaches a listener by who sent it", asyn
     "ff02::1",
     "fe80::5054:ff:fecb:1",
     "::ffff:10.0.2.1",
+    "::ffff:a00:201",
     MY_GATEWAY,
     MY_NODE,
   ])

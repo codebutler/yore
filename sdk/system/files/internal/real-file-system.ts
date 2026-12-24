@@ -3290,15 +3290,20 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     );
   }
 
-  /** Gives what was not meant for the Trash its place at `path` back. (The
-   *  desktop does it, whoever asked: a program that may not open the Trash's
-   *  hidden folder is not asked about it, and nothing stays there for that.) */
+  /** Gives what was not meant for the Trash its place at `path` back, unless
+   *  something has that by now. (The desktop does it, whoever asked: a program
+   *  that may not open the Trash's hidden folder is not asked about it, and
+   *  nothing stays there for that.) */
   async function takeBack(trashed: string, path: string): Promise<void> {
-    await forDesktop(() => (options.trash ? restoreFromTrash(trashed) : move(trashed, path))).catch(
-      (error: unknown) => {
-        console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
-      },
-    );
+    await forDesktop(async () => {
+      const [there, here] = await Promise.all([trashed, path].map((at) => ops.stat(at)));
+      // It never went: a link leads to the Trash, and the item was there before.
+      // To restore it would take it out of there.
+      if (there && here && inodeKey(there) === inodeKey(here)) return;
+      await (options.trash ? restoreFromTrash(trashed) : move(trashed, path));
+    }).catch((error: unknown) => {
+      console.warn(`[real-files] another item at ${path} is in the Trash:`, error);
+    });
   }
 
   /** `itemId`: the item it has to be. `asSeen`: what was seen there. */

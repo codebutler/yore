@@ -9,7 +9,8 @@ import {
   authorizeDocumentClose,
   type DocumentClosing,
 } from "./internal/document-close-lifecycle.ts";
-import { lastSave } from "./internal/last-save.ts";
+import { lastSave, saveForQuit as saveAllForQuit } from "./internal/last-save.ts";
+import { tellNotSaved } from "./internal/not-saved.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -25,9 +26,22 @@ import {
 } from "../windows/internal/window-policy-state.ts";
 import { isSessionEnding } from "../windows/internal/session-end.ts";
 
-export { saveForQuit } from "./internal/last-save.ts";
-
 export type DocWin = Window;
+
+/** The last saves of an app that quits (`internal/last-save.ts`). The user is
+ *  told of each document that was not saved: its window goes all the same. */
+export function saveForQuit(windows: readonly DocWin[], cfg: DocumentCfg): Promise<void> {
+  return saveAllForQuit(windows, cfg, (win, name, outcome) => {
+    try {
+      const remote = documentsWorkerTransport();
+      if (remote) remote.lastSaveOver(win, name, outcome);
+      else if (outcome !== "saved") tellNotSaved(name, outcome);
+    } catch (error) {
+      // The desktop itself ends.
+      console.warn(`[documents] nobody is told that “${name}” was not saved:`, error);
+    }
+  });
+}
 
 export interface ExporterCfg {
   formats: string[] | ((win: DocWin) => string[]);

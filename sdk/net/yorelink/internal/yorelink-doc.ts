@@ -41,6 +41,7 @@ import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import { YoreError } from "../../../std/errors.ts";
+import { withinTime } from "../../../std/internal/time-limit.ts";
 import { folderPolicyForPath } from "../../../system/files/policy.ts";
 
 function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
@@ -60,6 +61,10 @@ async function loadIdentity(): Promise<void> {
   }
   await loadLocalIdentity();
 }
+
+/** How long the last changes may take to get into a document that leaves its
+ *  session: the app that quits, and the next session, wait for them. */
+const LAST_CHANGES_MS = 5000;
 
 /** Set in a side's presence as its session ends by a fault. Older Yore reads
  *  only the names it knows there. */
@@ -430,7 +435,16 @@ export function createYoreLink<TEntry extends object>({
     current.leaving = true;
     current.retirement = (async () => {
       try {
-        await current.binding.unobserve?.();
+        await withinTime(
+          async () => {
+            await current.binding.unobserve?.();
+          },
+          {
+            ms: LAST_CHANGES_MS,
+            late: () => new YoreError("They took too long", "ETIMEDOUT"),
+            discard: () => {},
+          },
+        );
       } catch (error) {
         console.error(`[${scheme}/collab] the last changes did not get in:`, error);
       }

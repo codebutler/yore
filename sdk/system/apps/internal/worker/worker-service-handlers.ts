@@ -39,7 +39,11 @@ import type {
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
-import { noteSharingEnded } from "../../../documents/internal/last-save.ts";
+import {
+  noteLastSaved,
+  noteSharingEnded,
+  noteTimedThere,
+} from "../../../documents/internal/last-save.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -176,7 +180,7 @@ export function rehydrateWorkerDocumentCfg(
       : {}),
     ...(raw.saveId !== undefined
       ? {
-          save: async (win: Window) => {
+          save: noteTimedThere(async (win: Window) => {
             const ref = ctx.resolveWindowRef(win);
             if (ref === null || raw.saveId === undefined) return;
             await ctx.invokeDocumentCallback({
@@ -184,7 +188,7 @@ export function rehydrateWorkerDocumentCfg(
               callbackId: raw.saveId,
               window: ref,
             });
-          },
+          }),
         }
       : {}),
     ...(raw.beforeCloseId !== undefined
@@ -1162,6 +1166,15 @@ export function createWorkerServiceHandlers(
     "documents.sharingEnded": (ref) => {
       const win = ctx.resolveWindow(ref as WindowRef);
       if (win) noteSharingEnded(win);
+    },
+    // The notice is the desktop's, not the app's: that one's go with it.
+    "documents.lastSaveOver": async (ref, name, outcome) => {
+      const win = ref === null ? null : ctx.resolveWindow(ref as WindowRef);
+      // (Not told twice, when the app's time was over before this came.)
+      const isNews = !win || noteLastSaved(win);
+      if (outcome === "saved" || !isNews) return;
+      const { tellNotSaved } = await import("../../../documents/internal/not-saved.ts");
+      tellNotSaved(name as string, outcome as "failed" | "late");
     },
     "documents.saveFailed": async (ref, rawErr) => {
       const win = ctx.resolveWindow(ref as WindowRef);

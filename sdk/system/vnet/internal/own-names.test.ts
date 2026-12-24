@@ -165,14 +165,25 @@ test("a neighbor's dotted name is not looked up among the neighbors", async () =
 
 test("an address that cannot be read is not looked up as a name", async () => {
   asked.length = 0;
-  for (const address of ["::ffff:10.0.2.1", "[::ffff:10.0.2.1]", "fe80::1%1", "1:2:3", ":"]) {
+  for (const address of ["::ffff:10.0.2", "[::ffff:10.0.2.1", "fe80::1%1", "1:2:3", ":"]) {
     internet.set(address, "93.184.215.14");
     expect([address, await vnet.hostResolve(address)]).toEqual([address, null]);
+    expect([address, await guestResolve(address)]).toEqual([address, null]);
     expect(await vnet.hostUdpConnect(address, 9, "desktop").catch(String)).toContain(
       `cannot resolve ${address}`,
     );
   }
   expect(asked).toEqual([]);
+});
+
+test("an IPv4 address written as an IPv6 one is that address", async () => {
+  for (const [written, address] of [
+    ["::ffff:10.0.2.1", "10.0.2.1"],
+    ["::FFFF:a00:201", "10.0.2.1"],
+    ["[::ffff:10.0.2.51]", "10.0.2.51"],
+    ["0:0:0:0:0:ffff:5db8:d70e", "93.184.215.14"],
+  ] as const)
+    expect([written, await vnet.hostResolve(written)]).toEqual([written, address]);
 });
 
 test("a neighbor is found by the name it is shown under", async () => {

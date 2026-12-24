@@ -902,6 +902,42 @@ test("what is put back goes to the folder that was there, or stays in the Trash"
   }
 });
 
+test("what was in the Trash before stays there when it is another by now", async () => {
+  const share = join(home, "Trash");
+  await mkdir(join(share, "files"), { recursive: true, mode: 0o700 });
+  await mkdir(join(share, "info"), { recursive: true, mode: 0o700 });
+  const { files, file } = await exchanged({ trashed: true });
+  const thrown = join(share, "files", "thrown");
+  await writeFile(thrown, "thrown");
+  // Where it would go if it were restored.
+  const back = join(dirname(file), "thrown");
+  await writeFile(join(share, "info", "thrown.trashinfo"), `[Trash Info]\nPath=${back}\n`);
+  await symlink(join(share, "files"), join(home, "bin"));
+  const trash = createXdgTrash({ home: share, uid: process.getuid?.() ?? 0 });
+  let asked = 0;
+  const release = bindFilePanelHost({
+    embeddable: false,
+    pick: () => Promise.resolve(null),
+    async trash(path, at) {
+      asked++;
+      await writeFile(thrown, `changed ${"again ".repeat(asked)}`);
+      return at === undefined ? trash.trash(path) : trash.trash(at, path);
+    },
+  });
+  try {
+    for (const path of [join(home, "bin", "thrown"), thrown]) {
+      const sight = await files.sightOf?.(path);
+      expect(await sight?.moveToTrash(new Map()).then(() => null, codeOf)).toBe("EBUSY");
+      expect(await readFile(thrown, "utf8")).toStartWith("changed");
+      expect(await readdir(dirname(file))).toEqual(["settings"]);
+    }
+    expect(asked).toBe(2);
+  } finally {
+    release();
+    await rm(share, { recursive: true });
+  }
+});
+
 test("on another computer a file may have another number at each look, and is still the one", async () => {
   const { files, file, now } = await exchanged({ shared: true, numbered: true });
   await files.writeText(file, "changed");

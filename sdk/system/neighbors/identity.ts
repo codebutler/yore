@@ -146,11 +146,13 @@ function followStored(rec: NetFsIdentity): void {
  *  it since `rec` was read. One change after the other, and none waits for a disk. */
 function change(rec: NetFsIdentity, update: (now: NetFsIdentity) => void): Promise<void> {
   const done = turn.then(async () => {
-    const now = (await readRecord()) ?? { ...rec };
-    now.sharedPaths = notRefused(now.sharedPaths);
-    update(now);
-    await writeRecord(now);
-    take(rec, now);
+    const changed = await updateRecord((stored) => {
+      const now = stored ?? { ...rec };
+      now.sharedPaths = notRefused(now.sharedPaths);
+      update(now);
+      return now;
+    });
+    take(rec, changed);
   });
   turn = done.catch(() => {});
   return done;
@@ -164,11 +166,35 @@ async function readRecord(): Promise<NetFsIdentity | null> {
   return record;
 }
 
-async function writeRecord(rec: NetFsIdentity): Promise<void> {
+async function updateRecord(
+  update: (stored: NetFsIdentity | null) => NetFsIdentity,
+): Promise<NetFsIdentity> {
   const owner = identityPersistence();
   const revision = identityPersistenceRevision();
-  await owner.writeNeighborIdentity(rec);
+  let record: NetFsIdentity;
+  if (owner.updateNeighborIdentity) record = await owner.updateNeighborIdentity(update);
+  else {
+    record = update(await owner.readNeighborIdentity());
+    assertIdentityPersistenceRevision(revision);
+    await owner.writeNeighborIdentity(record);
+  }
   assertIdentityPersistenceRevision(revision);
+  return record;
+}
+
+/** The stored record with all it has to have, or a new one. */
+function whole(stored: NetFsIdentity | null, pubkey: string): NetFsIdentity {
+  const first = firstShares();
+  if (!stored) return { pubkey, hostname: randomHostname(), ...first, createdTs: Date.now() };
+  return {
+    ...stored,
+    pubkey,
+    sharedPaths: notRefused(
+      Array.isArray(stored.sharedPaths) ? stored.sharedPaths : first.sharedPaths,
+    ),
+    sharingEnabled:
+      typeof stored.sharingEnabled === "boolean" ? stored.sharingEnabled : first.sharingEnabled,
+  };
 }
 
 // The machine's pubkey — the system identity's Nostr x-only key (64-hex).
@@ -193,37 +219,10 @@ export async function getIdentity() {
   await answersOf(Array.isArray(listed) ? shareable(listed) : firstShares().sharedPaths);
   assertIdentityPersistenceRevision(revision);
   // The disks may have taken long: what is stored by now counts.
-  let rec = await readRecord();
-  assertIdentityPersistenceRevision(revision);
-  if (!rec) {
-    rec = {
-      pubkey,
-      hostname: randomHostname(),
-      ...firstShares(),
-      createdTs: Date.now(),
-    };
-    await writeRecord(rec);
-  } else {
-    let dirty = false;
-    if (rec.pubkey !== pubkey) {
-      rec.pubkey = pubkey;
-      dirty = true;
-    }
-    if (!Array.isArray(rec.sharedPaths)) {
-      rec.sharedPaths = firstShares().sharedPaths;
-      dirty = true;
-    }
-    const paths = notRefused(rec.sharedPaths);
-    if (paths.join("\n") !== rec.sharedPaths.join("\n")) {
-      rec.sharedPaths = paths;
-      dirty = true;
-    }
-    if (typeof rec.sharingEnabled !== "boolean") {
-      rec.sharingEnabled = firstShares().sharingEnabled;
-      dirty = true;
-    }
-    if (dirty) await writeRecord(rec);
-  }
+  const stored = await readRecord();
+  let rec = whole(stored, pubkey);
+  if (JSON.stringify(rec) !== JSON.stringify(stored))
+    rec = await updateRecord((now) => whole(now, pubkey));
   assertIdentityPersistenceRevision(revision);
   // Two may have asked at once: all hold the one record.
   const first = getIdentitySync();

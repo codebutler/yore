@@ -250,6 +250,23 @@ test("a change keeps what another process stored since", async () => {
   }
 });
 
+test("a store that can changes the record in one step", async () => {
+  const store = records();
+  store.store(shares(["/Shared", "/Music"]));
+  store.persistence.writeNeighborIdentity = () => Promise.reject(new Error("two steps"));
+  store.persistence.updateNeighborIdentity = (change) =>
+    fixturePromise(() => structuredClone(store.store(change(structuredClone(store.neighbor())))));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    await setSharingEnabled(false);
+    await removeSharedPath("/Music");
+    expect(store.neighbor()).toMatchObject({ sharedPaths: ["/Shared"], sharingEnabled: false });
+    expect(getSharingEnabledSync()).toBe(false);
+  } finally {
+    release();
+  }
+});
+
 test("record validation and exact binding disposal preserve a replacement lifetime", async () => {
   const invalid = records({
     ...generateKeypair(),

@@ -179,7 +179,7 @@ export interface LinuxSurfaceOptions {
   ): SkiaWorkerSurfaces & { dispose(): void };
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
   /** Ends each turn, after the frame it drew if it drew one. */
-  turned?(): void;
+  turned?(lit: boolean): void;
 }
 
 /** `YORE_FRAME_DEBUG=1`: each second something was shown, how many frames and
@@ -298,7 +298,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       geometry: status.geometry,
       acquireFrame(geometry) {
         const now = peer.poll();
-        if (now.hidden || now.inFlight >= 2) {
+        if (now.hidden || now.unseen || now.inFlight >= 2) {
           unshown = true;
           return null;
         }
@@ -608,6 +608,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
           continue;
         }
         const [kind = 0] = event.values;
+        // Its last frame was shown: this turn draws the next.
+        if (kind === 42) continue;
         if (kind >= MOTION && kind <= WHEEL) pointer.visitor = false;
         dispatch(event);
       }
@@ -620,7 +622,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       parts?.mark("input");
       const before = performance.now();
       // With the screens another session's, or off, it waits for them.
-      if (!status.hidden && status.inFlight < 2 && takeUnshown()) host.drawNow();
+      if (!status.hidden && !status.unseen && status.inFlight < 2 && takeUnshown()) host.drawNow();
       parts?.mark("drawing");
       advance();
       parts?.mark("the desktop's own work");
@@ -652,12 +654,12 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.();
+      options.turned?.(!status.hidden);
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
-      busy ||= nextDueMs === 0 || (unshown && !status.hidden);
+      busy ||= nextDueMs === 0 || (unshown && !status.hidden && !status.unseen);
       if (busy) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         const delay = Math.max(0, due - now);

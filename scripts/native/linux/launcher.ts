@@ -13,6 +13,7 @@ import {
 import { raiseWithToken } from "../../../sdk/platform/native/linux/desktop-bus.ts";
 import { makeUserFolders, xdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import { createMadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
+import { setOutputDamageDebug } from "../../../sdk/platform/renderer/output-damage-debug.ts";
 import { runPackagedAppOn } from "../../../shell/platforms/macos-app/run.ts";
 import type { SingleAppBinding } from "../../../shell/platforms/macos-app/runtime.ts";
 import { linuxAppRoot } from "../../../shell/platforms/linux-app/root.ts";
@@ -37,6 +38,8 @@ export async function runLinuxPackagedApp(
   // Which of two files of one name it is.
   const running = process.env["YORE_INSTANCE"] ?? name;
   delete process.env["YORE_INSTANCE"];
+  // As the desktop does (desktop.ts): what is drawn in part is checked.
+  if (process.env["YORE_SKIA_OUTPUT_DAMAGE_VERIFY"] === "1") setOutputDamageDebug({ verify: true });
   const told = process.env["YORE_TOLD"] !== undefined;
   delete process.env["YORE_TOLD"];
   const instance = await openAppInstance(

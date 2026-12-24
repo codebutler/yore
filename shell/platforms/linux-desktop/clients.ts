@@ -149,6 +149,9 @@ export interface LinuxClientsOptions {
   /** A program has the pointer: it stays where it is, or in a part of the
    *  desktop; null: it is free. */
   holdPointer(hold: "locked" | WaylandRect | null): void;
+  /** The least time between two pictures of a wallpaper or saver, in ms: more
+   *  than a frame where drawing is dear (0: every frame). */
+  readonly pictureMs?: () => number;
   /** Keeps room at an edge of that screen, for a panel. */
   reserve(edge: Edge, size: number): () => void;
   /** The app a window with `appId`, of process `pid`, is one of. */
@@ -266,6 +269,8 @@ interface Layer {
   /** Its picture's. */
   size: WaylandSize;
   bound: boolean;
+  /** When it was last told to draw on. */
+  presentedAt?: number;
 }
 
 export type OwnLayer = "wallpaper" | "saver";
@@ -381,6 +386,9 @@ export interface LinuxClients {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
+  /** Whether the desktop is on a screen now. While it is not, every window's
+   *  program is told that nobody sees it; the frames stop by themselves. */
+  seen(on: boolean): void;
   /** The display, or the room on it, changed. */
   displayChanged(): void;
   /** The program of a window that shows and asks for the screen to stay on. */
@@ -448,6 +456,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
+  /** The screens are off, or another session's. */
+  let dark = false;
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>
     toplevels.get(id)?.surface ?? popups.get(id)?.view ?? layers.get(id)?.view ?? null;
@@ -456,6 +466,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     popups.get(id)?.rect ??
     layers.get(id)?.rect ??
     null;
+  /** The desktop has shown `id`'s last picture: it may draw the next, a
+   *  wallpaper or saver not before its time. */
+  function presented(id: number) {
+    const layer = layers.get(id);
+    const wait =
+      layer && !layer.asked
+        ? (layer.presentedAt ?? -Infinity) + (options.pictureMs?.() ?? 0) - performance.now()
+        : 0;
+    if (wait > 1) {
+      setTimeout(() => {
+        if (!disposed && layers.get(id) === layer) presented(id);
+      }, wait);
+      return;
+    }
+    if (layer) layer.presentedAt = performance.now();
+    server.presented(id);
+  }
+
   const resizing = (top: Toplevel): boolean =>
     (grab?.id === top.id && grab.edges !== 0) || (top.win !== null && host.isResizing(top.win));
 
@@ -465,7 +493,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     target.bound = true;
     surfaces.claim(id, () =>
       view.transfer(size.width, size.height, () => {
-        if (!disposed && viewOf(id)) server.presented(id);
+        if (!disposed && viewOf(id)) presented(id);
       }),
     );
   }
@@ -815,7 +843,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const state = {
       maximized: host.frameState(top.win).maximized,
       fullscreen: top.fullscreen !== null,
-      suspended: !host.isPresented(top.win),
+      suspended: dark || !host.isPresented(top.win),
     };
     const next = JSON.stringify(state);
     if (next === top.told) return;
@@ -1345,7 +1373,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     const first = !layer.view;
     layer.size = size;
     if (first) {
-      const view = host.mountLayer({ z: layer.z, input: layer.input });
+      const view = host.mountLayer({
+        z: layer.z,
+        input: layer.input,
+        // A saver is black where it draws nothing.
+        covers: !layer.asked && layer.z === OWN_Z.saver,
+      });
       layer.view = view;
       if (layer.input)
         wirePointer(layer.id, view, () => {
@@ -1956,6 +1989,11 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       const own = groups.get(pid) ?? new Map<string, Grouped>();
       groups.set(pid, own.set(title.trim(), { place, covered }));
       joinGroups();
+    },
+    seen(on) {
+      if (on !== dark) return;
+      dark = !on;
+      for (const top of toplevels.values()) tellState(top);
     },
     displayChanged() {
       if (layers.size) arrange();

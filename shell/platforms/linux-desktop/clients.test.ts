@@ -78,6 +78,13 @@ function rig() {
   /** The programs that were started, and wait for their window. */
   const starts: { id: string; label: string; at: number }[] = [];
   let layerPointer: ((sample: WaylandPointerSample) => void) | null = null;
+  /** Says that the desktop showed a wallpaper's or saver's last picture. */
+  let layerShown = () => {};
+  /** The surfaces that may draw their next picture, and when each was told. */
+  const drawing: { id: number; at: number }[] = [];
+  /** The windows whose programs think that nobody sees them. */
+  const unseen = new Set<number>();
+  let pictureMs = 0;
 
   type Body = NonNullable<ReturnType<(typeof bodies)["get"]>>;
   function place(body: Body, frame: Body["frame"]) {
@@ -126,6 +133,7 @@ function rig() {
     if (large.has(key)) maximized.add(window);
     const surface = partial<WaylandSurfaceView>("surface", {
       setDragBlocked: nothing,
+      transfer: nothing,
       // The picture's own place, which is not the window's while it is held.
       clientRect: () => (picture ? { ...body.frame, ...picture } : body.frame),
       hold: (next) => {
@@ -153,7 +161,12 @@ function rig() {
       dispatch: () => 0,
       events: () => queue.splice(0),
       activate: (id) => calls.push(`keyboard ${String(id)}`),
-      state: (id, now) => told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`),
+      state(id, now) {
+        told.push(`${String(id)} ${now.maximized ? "maximized" : "plain"}`);
+        if (now.suspended) unseen.add(id);
+        else unseen.delete(id);
+      },
+      presented: (id) => drawing.push({ id, at: performance.now() }),
       resize: (id, { width, height }, now) =>
         calls.push(`size ${String(id)} ${String(width)}x${String(height)}${now ? " so far" : ""}`),
       motion: (id, x, y) => calls.push(`over ${String(id)} ${String(x)},${String(y)}`),
@@ -179,10 +192,11 @@ function rig() {
         takesText && evdev === 16 && text !== "q" && typed.push(`wrote ${text}`) > 0,
       dragFiles: (list) => calls.push(`offered ${list.trim()}`),
     }),
-    surfaces: { claim: nothing, drawn: nothing },
+    surfaces: { claim: (_id, claim) => claim(), drawn: nothing },
     host: partial<WaylandWindowHost>("host", {
       mountPopup: () =>
         partial<WaylandPopupView>("popup", {
+          transfer: nothing,
           place: ({ left, top }) => calls.push(`popup at ${String(left)},${String(top)}`),
           onPointer: nothing,
           onWheel: nothing,
@@ -193,6 +207,7 @@ function rig() {
       mountLayer: ({ input }) => {
         calls.push(`layer${input ? "" : " without input"}`);
         return partial<WaylandPopupView>("layer", {
+          transfer: (_width, _height, shown) => void (layerShown = shown),
           place: ({ left, top, width, height }) =>
             calls.push(`at ${String(left)},${String(top)} ${String(width)}x${String(height)}`),
           setBacking: nothing,
@@ -254,6 +269,7 @@ function rig() {
     free: () => ({ left: 0, top: 0, width: 1000, height: 670 }),
     bare: () => active === null,
     shut: () => shut,
+    pictureMs: () => pictureMs,
     holdPointer: (hold) =>
       pointing.push(
         typeof hold === "object" && hold
@@ -428,6 +444,12 @@ function rig() {
     pull,
     letGo,
     shown,
+    drawing,
+    unseen,
+    slow: (ms: number) => void (pictureMs = ms),
+    pictureShown: () => {
+      layerShown();
+    },
   };
 }
 
@@ -1309,6 +1331,40 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
   appear(3, 3);
   await make();
   expect(calls).toEqual([]);
+});
+
+test("a wallpaper draws again once its picture was shown, and no sooner than it is let", async () => {
+  const { say, draw, clients, drawing, slow, pictureShown } = rig();
+  clients.showAs(9, "wallpaper");
+  say({ type: "created", id: 1, client: 1, pid: 9 });
+  draw(1, 1000, 700);
+  pictureShown();
+  pictureShown();
+  // With a GPU: each time.
+  expect(drawing.map(({ id }) => id)).toEqual([1, 1]);
+  slow(40);
+  pictureShown();
+  expect(drawing).toHaveLength(2);
+  await Bun.sleep(80);
+  expect(drawing).toHaveLength(3);
+  expect((drawing[2]?.at ?? 0) - (drawing[1]?.at ?? 0)).toBeGreaterThanOrEqual(38);
+  // One that is gone is told nothing.
+  slow(200);
+  pictureShown();
+  say({ type: "destroyed", id: 1 });
+  await Bun.sleep(230);
+  expect(drawing).toHaveLength(3);
+});
+
+test("while the screens are off no program is seen", async () => {
+  const { appear, make, clients, unseen } = rig();
+  appear(1);
+  await make();
+  expect([...unseen]).toEqual([]);
+  clients.seen(false);
+  expect([...unseen]).toEqual([1]);
+  clients.seen(true);
+  expect([...unseen]).toEqual([]);
 });
 
 test("Yore's own wallpaper is no window: it shows once it fills the display, and hears no pointer", () => {

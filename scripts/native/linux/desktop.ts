@@ -189,6 +189,7 @@ import {
   reserveStrut,
   workingArea,
 } from "../../../sdk/system/windows/internal/index.ts";
+import { glyphForApp } from "../../../sdk/system/icons.ts";
 import { pictureDecoder } from "../../../shell/platforms/linux-desktop/pictures.ts";
 import { ACCENT_SWATCHES } from "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { createIconTheme } from "../../../sdk/platform/native/linux/icon-theme.ts";
@@ -299,6 +300,9 @@ function followPointerSettings(display: LinuxDisplay): () => void {
 /** A little more than the display settings give the user to say that they see
  *  the monitors. */
 const TRIAL_LIMIT_MS = 18_000;
+/** The time between two pictures of a wallpaper or saver where the processor
+ *  draws in place of a GPU. */
+const SOFTWARE_PICTURE_MS = 50;
 
 function asMonitors(screens: readonly LinuxScreen[]): Monitor[] {
   const list = screens.map(asMonitor);
@@ -462,6 +466,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     push(bindPdfEngine(pdf.engine));
 
     let server: WaylandServer | null = null;
+    /** Hears each turn whether what is drawn is on a screen. */
+    let onSeen: ((seen: boolean) => void) | null = null;
     let surfaces: ClientSurfaces | null = null;
     const running = () => {
       if (!server) throw new Error("The Wayland server is not running");
@@ -490,8 +496,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
-      turned() {
+      turned(lit) {
         options.display?.showPointer();
+        onSeen?.(lit);
       },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
@@ -877,6 +884,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         {
                           showAs: (pid, layer) => shown().showAs(pid, layer),
                           obstacles: getObstacleRects,
+                          isSeen: () => surface.isLit(),
                           taken: roomTaken,
                           onInput(heard: (sample: RawInputSample) => void) {
                             return observed.observers.onInput(heard);
@@ -963,6 +971,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             free: workingArea,
             bare: () => activeSemanticWindow() === null && !typing(),
             shut: () => screen?.active() ?? lock.locked(),
+            pictureMs: () => (running().software() ? SOFTWARE_PICTURE_MS : 0),
             holdPointer(hold) {
               surface.peer.relativeMouse(hold === "locked");
               options.display?.confinePointer(hold === "locked" ? null : hold);
@@ -976,8 +985,12 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
           });
           clients = made;
+          onSeen = (seen) => {
+            made.seen(seen);
+          };
           releases.push(
             () => {
+              onSeen = null;
               made.dispose();
             },
             surface.onFrame(() => {
@@ -1144,6 +1157,10 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             computer,
             takesPowerKey: options.display !== null,
             nameOf,
+            iconOf(app) {
+              const { app: id, unknown } = installed().identify(app, 0);
+              return unknown ? null : glyphForApp(id);
+            },
             programOf(pid) {
               const { label, unknown } = installed().identify("", pid);
               return unknown ? null : label;

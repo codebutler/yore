@@ -108,6 +108,12 @@ import {
 } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
 import { documentsWorkerTransport } from "./documents/internal/transport.ts";
+import {
+  areChangesSaved,
+  noteChange,
+  noteChangesSaved,
+  noteTyping,
+} from "./documents/internal/unsaved-changes.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -913,10 +919,11 @@ async function doRevert(
     if (!(await restoreOrAsk((options) => vfs.restoreVersionById(inode, vid, options), win)))
       return;
     getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
-    await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
-    // gets reverted has earned the close-prompt.
+    // gets reverted has earned the close-prompt. (Before it is shown: then the
+    // window holds what its file does.)
     markDocumentEdited(win);
+    await getWindowRevert(win)?.apply?.();
   } catch (e) {
     reportFailure(win, "Revert", "The document could not be reverted.", e);
   }
@@ -1155,7 +1162,10 @@ async function doDuplicate(win: DocWin, documentCfg: DocumentCfg) {
     const appId = win.app() ?? "";
     if (!s) throw new Error("Duplicated document is missing");
     const newWin = getInstanceWindow(appId, s.id);
-    if (newWin) markDocumentEdited(newWin);
+    if (!newWin) return;
+    const isAsItsFile = areChangesSaved(newWin) !== false;
+    markDocumentEdited(newWin);
+    if (isAsItsFile) noteChangesSaved(newWin, noteChange(newWin));
   } catch (e) {
     console.warn("[document] mark duplicate edited failed:", e);
   }
@@ -1443,8 +1453,10 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
   });
 }
 
-/** The window's save succeeded: a failure reported earlier is over. */
-export function documentSaved(win: DocWin): void {
+/** The window's save succeeded: a failure reported earlier is over. `changes`:
+ *  the number that `noteChange` gave as the save began. */
+export function documentSaved(win: DocWin, changes?: number): void {
+  if (changes !== undefined) noteChangesSaved(win, changes);
   if (!noteSave(win)) return;
   saveNotices.get(win)?.dismiss();
   saveNotices.delete(win);
@@ -1505,10 +1517,17 @@ function noteRecent(documentCfg: DocumentCfg, path: string | null) {
 
 // Apps call this on the first user-driven content change. Flips a
 // monotonic "edited this session" flag on the window and recomputes
-// data-dirty. Subsequent calls are no-ops, so wiring it into a hot
-// input handler is fine.
+// data-dirty. Later calls only note that there is a change to save, so wiring
+// it into a hot input handler is fine, and right: call it on every one.
 export function markDocumentEdited(win: DocWin) {
   markPolicyDocumentEdited(win);
+}
+
+/** Says whether the user is typing in a box of the document whose text is in no
+ *  save until the box is left. The document is told as unsaved meanwhile, when
+ *  its app stops; it is no edit yet. */
+export function setDocumentTyping(win: DocWin, isTyping: boolean): void {
+  noteTyping(win, isTyping);
 }
 
 /** Whether the window's document was edited this session (markDocumentEdited). */

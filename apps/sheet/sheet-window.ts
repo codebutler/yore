@@ -15,7 +15,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { markDocumentEdited, setDocumentTyping, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { sheetContextMenu } from "./context-menu.ts";
@@ -192,10 +192,15 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     entry.view.setActiveButtons(ids);
     formula.setValue(cell.f != null ? cell.f : cell.v == null ? "" : String(cell.v));
     isFormulaTyped = false;
+    noteTyping();
   }
 
   /** The formula field holds what the user typed, and no cell does yet. */
   let isFormulaTyped = false;
+  /** What is typed in a cell or the formula field is in no save until it is left. */
+  function noteTyping(): void {
+    if (!entry.isPeer) setDocumentTyping(entry.win, sheet.isEditing() || isFormulaTyped);
+  }
 
   function updateStatus(): void {
     entry.view.setStatus(summarize(entry.state), entry.path || "");
@@ -637,6 +642,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     return { type: "consume" } as const;
   };
   sheet.onKeyStroke(structureStroke);
+  // A cell's box takes the focus as it opens, and gives it back.
+  sheet.onFocusChange(noteTyping);
   formula.onKeyStroke(structureStroke);
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
@@ -645,6 +652,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   });
   formula.onInput(() => {
     isFormulaTyped = true;
+    noteTyping();
   });
   formula.onKeys((key) => {
     if (key.kind !== "down") return;

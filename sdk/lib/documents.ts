@@ -43,6 +43,7 @@ import { documentSaved, documentSaveFailed } from "../system/documents.ts";
 import { changedFile } from "../system/documents/internal/changed-file.ts";
 import { busyIn } from "../system/documents/internal/busy-window.ts";
 import { watchFile } from "../system/documents/internal/file-watch.ts";
+import { noteChange } from "../system/documents/internal/unsaved-changes.ts";
 import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
@@ -118,8 +119,9 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     readById: (id) => asked(() => files.readById(id)),
     writeById: (id, record, opts) =>
       asked(() => files.writeById(id, record as Parameters<typeof files.writeById>[1], opts)),
-    saved: (win) => {
-      documentSaved(win);
+    saving: noteChange,
+    saved: (win, changes) => {
+      documentSaved(win, changes);
     },
     saveFailed: (win, error) => {
       documentSaveFailed(win, error);

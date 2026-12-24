@@ -89,8 +89,10 @@ export interface DocumentFileDeps {
     record: Record<string, unknown>,
     opts: { window?: Window; base?: FileBase },
   ): Promise<FileBase>;
+  /** A save of the window begins; `saved` gets the number. */
+  saving?(win: Window): number;
   /** The window's last save worked, or failed: its edits are only there. */
-  saved?(win: Window): void;
+  saved?(win: Window, changes?: number): void;
   saveFailed?(win: Window, error: unknown): void;
   /** What the window does when another program has changed the file. */
   changedFile?(win: Window): ChangedFile;
@@ -207,9 +209,13 @@ export async function openDocumentFile(
       );
     },
     {
-      saved: () => {
+      saving: () => {
         const win = windowOf();
-        if (win) deps.saved?.(win);
+        return win ? deps.saving?.(win) : undefined;
+      },
+      saved: (changes) => {
+        const win = windowOf();
+        if (win) deps.saved?.(win, changes);
       },
       failed: (error) => {
         const win = windowOf();

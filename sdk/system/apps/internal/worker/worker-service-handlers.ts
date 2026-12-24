@@ -44,6 +44,7 @@ import {
   noteSharingEnded,
   noteTimedThere,
 } from "../../../documents/internal/last-save.ts";
+import { takeChangesSaved } from "../../../documents/internal/unsaved-changes.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -1166,6 +1167,11 @@ export function createWorkerServiceHandlers(
     "documents.sharingEnded": (ref) => {
       const win = ctx.resolveWindow(ref as WindowRef);
       if (win) noteSharingEnded(win);
+    },
+    // (At once: the app may be silent from here on.)
+    "documents.changesSaved": (ref, areSaved) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (win) takeChangesSaved(win, areSaved === true);
     },
     // The notice is the desktop's, not the app's: that one's go with it.
     "documents.lastSaveOver": async (ref, name, outcome) => {

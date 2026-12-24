@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
 import { setWindowDocumentEdited } from "../../windows/internal/window-policy-state.ts";
+import { noteChange, noteChangesSaved, noteTyping } from "./unsaved-changes.ts";
 import {
   askForSave,
   awaitsAnswer,
@@ -252,9 +253,33 @@ test("only a window that was edited and has not made its last save may be unsave
   expect(mayBeUnsaved(win)).toBe(false);
   setWindowDocumentEdited(win, true);
   expect(mayBeUnsaved(win)).toBe(true);
+  // Saved, and nothing changed since.
+  noteChangesSaved(win, noteChange(win));
+  expect(mayBeUnsaved(win)).toBe(false);
+  // Edited on while the next save was made.
+  const saving = noteChange(win);
+  noteChange(win);
+  noteChangesSaved(win, saving);
+  expect(mayBeUnsaved(win)).toBe(true);
   expect(noteLastSaved(win)).toBe(true);
   expect(mayBeUnsaved(win)).toBe(false);
   expect(noteLastSaved(win)).toBe(false);
+});
+
+test("text that is being typed is in no save, also in a window that was not edited", () => {
+  const win = new Window({ frame: { name: "typing" } });
+  noteTyping(win, true);
+  expect(mayBeUnsaved(win)).toBe(true);
+  // A save that ends meanwhile does not have it.
+  noteChangesSaved(win, noteChange(win));
+  expect(mayBeUnsaved(win)).toBe(true);
+  noteTyping(win, false);
+  expect(mayBeUnsaved(win)).toBe(false);
+  // Left with nothing changed.
+  const other = new Window({ frame: { name: "looked at" } });
+  noteTyping(other, true);
+  noteTyping(other, false);
+  expect(mayBeUnsaved(other)).toBe(false);
 });
 
 test("a window does not wait for ever to hear where its file is, nor twice", async () => {

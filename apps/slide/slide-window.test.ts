@@ -25,6 +25,11 @@ afterFilesTest(async () => {
 });
 import { expect, test } from "bun:test";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import {
+  areChangesSaved,
+  noteChange,
+  noteChangesSaved,
+} from "../../sdk/system/documents/internal/unsaved-changes.ts";
 import type {
   ArtboardResize,
   DesignChange,
@@ -881,4 +886,14 @@ test("another program's stack is shown on the card in view, unless the user is a
     "no stack",
   );
   expect([shown(), steps]).toEqual(["other", ["shown"]]);
+});
+
+test("a card's text counts as unsaved for as long as it is being typed", async () => {
+  const { entry } = await editingDriver();
+  // Its box is open, and a save that ends now does not have what is typed.
+  expect(areChangesSaved(entry.win)).toBe(false);
+  noteChangesSaved(entry.win, noteChange(entry.win));
+  expect(areChangesSaved(entry.win)).toBe(false);
+  entry.endText?.();
+  expect(areChangesSaved(entry.win)).toBe(true);
 });

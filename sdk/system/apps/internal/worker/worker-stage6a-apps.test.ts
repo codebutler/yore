@@ -1304,9 +1304,10 @@ test("the user hears which documents an app that is ended did not save", async (
     };
     await app.show();
     await app.showStuck();
-    await until(() => desktop.mountedWindows.length === 3, 10_000, "the windows");
+    await until(() => desktop.mountedWindows.length === 4, 10_000, "the windows");
     for (const win of desktop.mountedWindows) setWindowDocumentEdited(win, true);
     await app.onQuit();
+    // (Not of “Kept”, which had been saved and not changed since.)
     await until(() => told.length === 2, 10_000, "both notices");
     expect(told.sort()).toEqual([
       "Not Saved: Your latest changes to “Refused” were not saved.",

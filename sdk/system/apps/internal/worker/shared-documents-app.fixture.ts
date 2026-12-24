@@ -1,8 +1,10 @@
 // A worker app with two shared documents, for the app-worker tests: one that
 // is only shared (nothing of it is written), and one whose file the disk
-// refuses. On request a third, whose save never ends.
+// refuses. On request two more, whose save never ends as the app quits: one
+// had been saved before.
 
 import type { AppFactoryContext } from "../../../apps.ts";
+import { noteChange, noteChangesSaved } from "../../../documents/internal/unsaved-changes.ts";
 import { saveForQuit, type DocumentCfg, type DocWin } from "../../../documents/model.ts";
 
 export function create(context: AppFactoryContext) {
@@ -37,12 +39,17 @@ export function create(context: AppFactoryContext) {
       document,
     });
     shown.push({ win, document });
+    return win;
   };
   return {
     async show() {
       for (const shared of [cfg("Shared"), refused]) await mount(shared);
     },
-    showStuck: () => mount(stuck),
+    async showStuck() {
+      await mount(stuck);
+      const win = await mount({ ...stuck, appLabel: "Kept" });
+      noteChangesSaved(win, noteChange(win));
+    },
     async onQuit() {
       await Promise.allSettled(shown.map(({ win, document }) => saveForQuit([win], document)));
     },

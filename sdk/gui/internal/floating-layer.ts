@@ -336,9 +336,64 @@ function screenAt(at: DesktopRect | undefined, viewport: Viewport): DesktopRect 
   return { left: 0, top: 0, width: viewport.width, height: viewport.height };
 }
 
+/** What a menu opened at `at` hangs from when that is on the taskbar: the
+ *  taskbar's edge there, so that the menu stands on it, beside what was
+ *  pressed, and covers none of its icons. Null for any other place, and where
+ *  the host says itself where `root` may lie. */
+export function taskbarEdgeAt(
+  root: WidgetNode,
+  environment: UiEnvironment,
+  at: Bounds,
+): EdgeAnchor | null {
+  const { geometry } = environment.services;
+  if (geometry.floatingArea?.(root)) return null;
+  const rect = boundsRect(at);
+  return onTaskbarEdge(screenAt(rect, geometry.read()), desktopWorkArea(rect), at);
+}
+
+/** A box to hang from, and which side of it. */
+export interface EdgeAnchor {
+  readonly bounds: Bounds;
+  readonly placement: Placement;
+}
+
+/** `taskbarEdgeAt` of a screen and what the taskbar leaves of it. */
+export function onTaskbarEdge(
+  screen: DesktopRect,
+  work: DesktopRect | null,
+  at: Bounds,
+): EdgeAnchor | null {
+  if (!work || work.width <= 0 || work.height <= 0) return null;
+  const right = work.left + work.width;
+  const bottom = work.top + work.height;
+  const { left: x, right: xEnd, top: y, bottom: yEnd } = at;
+  // A point counts as the pixel it is in.
+  if (y >= bottom)
+    return {
+      bounds: { left: x, right: xEnd, top: bottom, bottom: screen.top + screen.height },
+      placement: "top-start",
+    };
+  if (Math.max(yEnd, y + 1) <= work.top)
+    return {
+      bounds: { left: x, right: xEnd, top: screen.top, bottom: work.top },
+      placement: "bottom-start",
+    };
+  if (x >= right)
+    return {
+      bounds: { left: right, right: screen.left + screen.width, top: y, bottom: yEnd },
+      placement: "left-start",
+    };
+  if (Math.max(xEnd, x + 1) <= work.left)
+    return {
+      bounds: { left: screen.left, right: work.left, top: y, bottom: yEnd },
+      placement: "right-start",
+    };
+  return null;
+}
+
 /** The part of `screen` a floating layer opened at `at` may use: what the
  *  taskbar leaves of it (`work`), or all of it for what is opened from the
- *  taskbar itself, whose menus lie over it. */
+ *  taskbar itself, whose hints lie over it. */
 export function besideTaskbar(
   screen: DesktopRect,
   work: DesktopRect | null,

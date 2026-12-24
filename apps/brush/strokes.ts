@@ -19,7 +19,7 @@
 //     fill                → { point: {x,y}, points?: [{x,y}, ...] }
 //                           (`points`: where the same fill goes on, in parts
 //                            of the board that only meet outside it)
-//     clear               → { seen: { [writer]: count } }
+//     clear               → { seen: [writer, count][] }
 //                           (what others drew meanwhile stays on the board:
 //                            shared-board.ts)
 //     image               → { dataURL, end: {x: width, y: height} }
@@ -44,7 +44,7 @@ export interface StrokeEnvelope extends BrushDraft {
   /** The window that drew it, in this session. */
   writer?: string;
   /** With `clear`: how many strokes of each writer its maker had seen. */
-  seen?: Record<string, number>;
+  seen?: [writer: string, count: number][];
 }
 
 /** What a stroke is drawn on: a picture, or the part of one that is shared. */

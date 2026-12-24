@@ -13,9 +13,17 @@ const PIECE_MS = 30;
 /** What the kept pictures may take in memory: about 20 of the largest board. */
 const KEPT_BYTES = 32 * 1024 * 1024;
 
+/** The strokes in the shared list. A guest can put anything in it. */
+export function strokesIn(list: readonly unknown[]): StrokeEnvelope[] {
+  return list.filter((entry): entry is StrokeEnvelope => isRecord(entry));
+}
+
 /** Who made a stroke, as Clear counts them. Older versions do not say which of
  *  one person's windows it was. */
-const writerOf = (stroke: StrokeEnvelope): string => stroke.writer ?? stroke.fromPubkey ?? "";
+function writerOf(stroke: StrokeEnvelope): string {
+  const writer: unknown = stroke.writer ?? stroke.fromPubkey;
+  return typeof writer === "string" ? writer : "";
+}
 
 /** The stroke as `writer` puts it at the end of the list as it has it. */
 export function strokeOf(
@@ -24,20 +32,21 @@ export function strokeOf(
   strokes: readonly StrokeEnvelope[],
 ): StrokeEnvelope {
   if (stroke.tool !== "clear") return { ...stroke, writer };
-  const seen: Record<string, number> = {};
+  const seen = new Map<string, number>();
   for (const earlier of strokes) {
     const by = writerOf(earlier);
-    seen[by] = (seen[by] ?? 0) + 1;
+    seen.set(by, (seen.get(by) ?? 0) + 1);
   }
-  return { ...stroke, writer, seen };
+  return { ...stroke, writer, seen: [...seen] };
 }
 
 /** Whether the maker of `clear` had seen this writer's stroke of this number. */
 function isSeen(clear: StrokeEnvelope, writer: string, count: number): boolean {
   const seen: unknown = clear.seen;
   // Older versions do not say what they had seen.
-  if (!isRecord(seen)) return true;
-  const most = Object.hasOwn(seen, writer) ? seen[writer] : 0;
+  if (!Array.isArray(seen)) return true;
+  const entry: unknown = seen.find((one: unknown) => Array.isArray(one) && one[0] === writer);
+  const most: unknown = Array.isArray(entry) ? entry[1] : 0;
   return typeof most !== "number" || count <= most;
 }
 
@@ -229,11 +238,21 @@ export function createSharedBoard({
     }
   }
 
+  /** Without the size of the host's picture, the strokes are drawn still. */
+  function tryResize(image: StrokeEnvelope): boolean {
+    try {
+      return resize(image);
+    } catch (error) {
+      console.error("[brush] the shared board could not get its size:", error);
+      return false;
+    }
+  }
+
   return {
     update() {
       const list = strokes();
       const image = list.filter(({ tool }) => tool === "image").at(-1);
-      if (image && resize(image)) {
+      if (image && tryResize(image)) {
         shown = [];
         kept = [];
         aside = null;

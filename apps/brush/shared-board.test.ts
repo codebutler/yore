@@ -12,6 +12,7 @@ import {
   boardSteps,
   createSharedBoard,
   strokeOf,
+  strokesIn,
   type SharedBoardOptions,
 } from "./shared-board.ts";
 import {
@@ -31,7 +32,10 @@ const HEIGHT = 30;
 
 /** Somebody's window in a session. Of two strokes made at once, the one of the
  *  lower number is first in the list. Pieces after the first wait for `turns`. */
-function person(id: number, options: Pick<SharedBoardOptions, "now" | "keptBytes"> = {}) {
+function person(
+  id: number,
+  options: Partial<Pick<SharedBoardOptions, "now" | "keptBytes" | "resize">> = {},
+) {
   const surface = requiredFixtureValue(kit.MakeSurface(WIDTH, HEIGHT), "a surface for the board");
   const canvas = claimCanvasDrawing(new Canvas().backing(WIDTH, HEIGHT));
   const renderer = new RecordingRenderer();
@@ -50,7 +54,7 @@ function person(id: number, options: Pick<SharedBoardOptions, "now" | "keptBytes
   const turns: (() => void)[] = [];
   let whole = 0;
   const board = createSharedBoard({
-    strokes: () => list.toArray(),
+    strokes: () => strokesIn(list.toArray()),
     board: () => picture,
     resize: () => false,
     empty: (part) => {
@@ -77,7 +81,7 @@ function person(id: number, options: Pick<SharedBoardOptions, "now" | "keptBytes
     whole: () => whole,
     drawn: () => drawn,
     draw: (stroke: StrokeEnvelope) => {
-      list.push([strokeOf(String(doc.clientID), stroke, list.toArray())]);
+      list.push([strokeOf(String(doc.clientID), stroke, strokesIn(list.toArray()))]);
     },
     at: (x: number, y: number) => pickBrushColor(picture, x, y),
     pixels: (): CanvasPixels => readBrushPixels(picture),
@@ -205,7 +209,7 @@ test("a fill the other had not seen goes with Clear, not over the whole board", 
     { ...line(RED, 5), writer: "a" },
     { ...fill(GREEN, 5, 2), writer: "b" },
     { ...line(BLUE, 9), writer: "b" },
-    { ...clear(GREY), writer: "a", seen: { a: 1 } },
+    { ...clear(GREY), writer: "a", seen: [["a", 1]] },
   ]);
   expect(steps.map(({ tool, color }) => [tool, color])).toEqual([
     ["clear", GREY],
@@ -214,7 +218,7 @@ test("a fill the other had not seen goes with Clear, not over the whole board", 
 });
 
 test("Clear of an older version, or one that says nonsense, takes all before it", () => {
-  for (const seen of [undefined, null, 4, { b: "many" }]) {
+  for (const seen of [undefined, null, 4, { b: 0 }, [["b", "many"]]]) {
     const steps = boardSteps([
       { ...line(RED, 5), fromPubkey: "b" },
       { ...clear(GREY), fromPubkey: "a", seen } as unknown as StrokeEnvelope,
@@ -353,4 +357,61 @@ test("a stroke that cannot be drawn does not stop the others", () => {
   } finally {
     logged.mockRestore();
   }
+});
+
+test("what is no stroke in the list does not stop those after it", () => {
+  together((one, other) => {
+    one.list.push([null, 4, "line", []] as unknown as StrokeEnvelope[]);
+    one.draw(line(RED, 10));
+    other.draw(down(BLUE, 20));
+    meet(one, other);
+    for (const { at } of [one, other]) expect([at(5, 10), at(20, 20)]).toEqual([RED, BLUE]);
+    other.draw(clear(GREY));
+    meet(one, other);
+    expect(one.at(5, 10)).toBe(GREY);
+    expect(one.pixels()).toEqual(other.pixels());
+  });
+});
+
+test("a board that cannot get the host's size shows what is drawn still", () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const host = person(1);
+  const guest = person(2, {
+    resize: () => {
+      throw new Error("no room");
+    },
+  });
+  try {
+    const image = {
+      ...line(GREY, 0),
+      tool: "image",
+      dataURL: encodeBrushSurface(host.picture),
+      end: { x: WIDTH, y: HEIGHT },
+    };
+    host.board.isShown(image);
+    host.list.push([image]);
+    host.draw(line(RED, 10));
+    meet(host, guest);
+    expect(guest.at(20, 10)).toBe(RED);
+    guest.draw(line(BLUE, 20));
+    meet(host, guest);
+    expect(host.at(20, 20)).toBe(BLUE);
+    expect(logged).toHaveBeenCalled();
+  } finally {
+    logged.mockRestore();
+    host.dispose();
+    guest.dispose();
+  }
+});
+
+test("Clear takes away the strokes of any writer, whatever its name", () => {
+  together((one, other) => {
+    for (const [index, writer] of ["__proto__", "constructor", 7, {}].entries())
+      other.list.push([{ ...line(RED, 5 + index * 5), writer } as unknown as StrokeEnvelope]);
+    meet(one, other);
+    one.draw(clear(GREY));
+    meet(one, other);
+    for (const { at } of [one, other])
+      for (const y of [5, 10, 15, 20]) expect(at(20, y)).toBe(GREY);
+  });
 });

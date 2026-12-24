@@ -30,7 +30,7 @@ import {
 import type { BrushDraft, BrushDriver, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
 import { newStrokeId, type StrokeEnvelope } from "./strokes.ts";
-import { strokeOf, type SharedBoard } from "./shared-board.ts";
+import { strokeOf, strokesIn, type SharedBoard } from "./shared-board.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 import { brushCursorState } from "./cursor-state.ts";
@@ -60,7 +60,7 @@ const collab = createYoreLink<BrushShareEntry>({
   scheme: "brush",
   createBinding({ ydoc, awareness, entry, trace }) {
     const yArr = ydoc.getArray<StrokeEnvelope>("strokes");
-    const board = brushDriver(entry).shareBoard(() => yArr.toArray());
+    const board = brushDriver(entry).shareBoard(() => strokesIn(yArr.toArray()));
     entry.share = { ydoc, yArr, awareness, board, lastCursorSentAt: 0, cancelFrame: null, trace };
 
     // Observed BEFORE joining, so that the sync handshake's initial backfill
@@ -116,7 +116,7 @@ export function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft): Pro
         fromName: id?.screenName ?? undefined,
         ts: Date.now(),
       },
-      share.yArr.toArray(),
+      strokesIn(share.yArr.toArray()),
     );
     // The host's own picture, just taken from the window.
     if (enriched.tool === "image") share.board.isShown(enriched);

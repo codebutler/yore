@@ -528,6 +528,13 @@ export class Synth {
   /** Stops waiting for a sound output, while a looping song does. */
   #unwait: (() => void) | null = null;
   #request = 0;
+  /** Counts what ends a start that is still on its way: a pause, a stop, a
+   *  later start. */
+  #starts = 0;
+  /** The song is not to be heard, though it may only be on its way yet. */
+  #paused = false;
+  /** Where the song is to begin, until it has. */
+  #from: number | null = null;
   #closed = false;
 
   static {
@@ -562,8 +569,9 @@ export class Synth {
     });
   }
 
-  /** Neither follows a song nor waits to play one. */
+  /** Neither follows a song nor goes on starting or waiting to play one. */
   #halt(): void {
+    this.#starts++;
     this.#watch?.stop();
     this.#watch = null;
     this.#unwait?.();
@@ -607,33 +615,47 @@ export class Synth {
     if (this.#closed) throw new Error("This synthesizer is closed.");
     const request = ++this.#request;
     const isClosed = () => this.#closed;
+    const isPaused = () => this.#paused;
     this.#halt();
+    this.#song = this.#from = null;
+    this.#paused = false;
     this.#backend.stop();
     await ensureMidiParser();
     if (request !== this.#request || isClosed()) return;
     const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
     const midi = parseMidi(buffer);
-    this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
     await this.#backend.loadMidi(midi, buffer);
     if (request !== this.#request || isClosed()) return;
+    const skip = firstNoteSec(midi);
+    this.#song = { duration: midi.duration, skip, loop: !!options.loop };
     const from = options.fromSeconds;
-    await this.#start(
+    this.#from =
       from === undefined || !Number.isFinite(from)
-        ? undefined
-        : Math.max(0, Math.min(midi.duration, from)),
-    );
+        ? skip
+        : Math.max(0, Math.min(midi.duration, from));
+    // Paused while it was loaded: `resumeSong` starts it.
+    if (!isPaused()) await this.#start(this.#from);
   }
 
   async #start(from?: number): Promise<void> {
     const song = this.#song;
     if (!song) return;
-    const isClosed = () => this.#closed;
     this.#halt();
+    const start = this.#starts;
+    const isOver = () => this.#starts !== start;
+    const at = (this.#from = from ?? song.skip);
     // A context the browser suspended until a click plays once it resumes.
     await resumeAudio().catch(() => {});
-    if (this.#song !== song || isClosed()) return;
-    await this.#backend.play(from ?? song.skip);
-    if (this.#song !== song || isClosed()) return;
+    if (isOver()) return;
+    await this.#backend.play(at);
+    if (isOver()) {
+      // It plays all the same: what ended this came before it did.
+      if (this.#closed) return;
+      if (!this.#song) this.#backend.stop();
+      else if (this.#paused) this.#backend.pause();
+      return;
+    }
+    this.#from = null;
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,
@@ -650,20 +672,22 @@ export class Synth {
   /** Pauses the song where it is; `resumeSong` goes on from there. */
   pauseSong(): void {
     this.#halt();
+    this.#paused = true;
     this.#backend.pause();
   }
 
   /** Goes on with a paused song (nothing happens with none, or while it plays). */
   async resumeSong(): Promise<void> {
+    this.#paused = false;
     if (!this.#song || this.#backend.playing) return;
-    await this.#start(this.#backend.getPositionSec());
+    await this.#start(this.#from ?? this.#backend.getPositionSec());
   }
 
   /** Stops the song (notes played with noteOn go on). */
   stopSong(): void {
     this.#request++;
     this.#halt();
-    this.#song = null;
+    this.#song = this.#from = null;
     this.#backend.stop();
   }
 

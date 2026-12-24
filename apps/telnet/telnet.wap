@@ -715,13 +715,14 @@ modules:
           if (opened == null) {
             _pendingInput = ""
             var refused = "%(task.error)".contains("ECONNREFUSED")
+            var silent = "%(task.error)".contains("ETIMEDOUT")
             var local = ["localhost", "127.0.0.1", "::1"].contains(target["host"])
             if (refused && local) {
               _terminal.write("\r\n[Nothing on this computer answers on port %(target["port"]). The Yore Shell answers on port 23 when Remote Shell is turned on in Settings > YoreNet > Sharing.]\r\n")
             } else {
-              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : task.error)]\r\n")
+              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : silent ? "no answer" : task.error)]\r\n")
             }
-            setStatus_(refused ? "%(address) refused the connection" : "Could not connect to %(address)")
+            setStatus_(refused ? "%(address) refused the connection" : silent ? "%(address) did not answer" : "Could not connect to %(address)")
             return
           }
           var connection = opened

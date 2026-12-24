@@ -68,6 +68,8 @@ interface Look {
   readonly file: bigint;
   /** When it was written, in nanoseconds. */
   readonly time: bigint;
+  /** When it came to be there, or was last given another name. */
+  readonly placed: bigint;
   readonly bytes: Buffer;
   readonly content: ReturnType<typeof readKeyring>;
 }
@@ -82,9 +84,9 @@ function look(path: string): Look | null {
     throw error;
   }
   try {
-    const { ino, mtimeNs } = fstatSync(file, { bigint: true });
+    const { ino, mtimeNs, ctimeNs } = fstatSync(file, { bigint: true });
     const bytes = readFileSync(file);
-    return { file: ino, time: mtimeNs, bytes, content: readKeyring(bytes) };
+    return { file: ino, time: mtimeNs, placed: ctimeNs, bytes, content: readKeyring(bytes) };
   } finally {
     closeSync(file);
   }
@@ -247,9 +249,10 @@ function putBack(path: string, broken: Look, copy: string, isOnlyOne: boolean): 
 }
 
 /** Whether what is there now was put there in the place of a broken file, and
- *  not written since. */
-const wasPutBack = (path: string, { time }: Look): boolean =>
-  statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time;
+ *  not written since. A keyring that started later, at `started`, has read it. */
+const wasPutBack = (path: string, { time, placed }: Look, started: number): boolean =>
+  statSync(path + BROKEN, { bigint: true, throwIfNoEntry: false })?.mtimeNs === time &&
+  Number(placed / 1_000_000n) > started;
 
 export interface Mended {
   /** The keyring's file. */
@@ -304,6 +307,8 @@ export async function tendKeyrings(
   options: {
     readonly copies?: Map<string, bigint>;
     readonly atRest?: boolean;
+    /** When the keyring started that runs now, in milliseconds since 1970. */
+    readonly started?: number;
     readonly write?: WriteWhole;
   } = {},
 ): Promise<Tended> {
@@ -332,7 +337,9 @@ export async function tendKeyrings(
         copies.set(name, seen.time);
         if (!isSealed(seen.content) || keepCopy(path, seen, write)) renewed.push(name);
         else if (
-          last === undefined ? !options.atRest && wasPutBack(path, seen) : last !== seen.time
+          last === undefined
+            ? wasPutBack(path, seen, options.started ?? Infinity)
+            : last !== seen.time
         )
           mended.push(mendedBy(name, seen.content));
         return;

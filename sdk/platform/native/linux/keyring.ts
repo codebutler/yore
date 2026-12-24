@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { errorText } from "../../../std/errors.ts";
 import type { SecretCollection } from "../../secrets.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
-import { busPeer } from "./bus-peer.ts";
+import { busPeer, processStart } from "./bus-peer.ts";
 import type { KeyringGuard } from "./keyring-files.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
@@ -126,6 +126,7 @@ export async function knownKeyring(
         name,
         still: () => stillKeyring(identify, name, before),
         isOo7: before.program === OO7,
+        startedAt: processStart(before.process),
       }
     : null;
 }

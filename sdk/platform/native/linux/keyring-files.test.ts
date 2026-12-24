@@ -228,13 +228,16 @@ test("a desktop that starts again knows what was put back and not written since"
   await tendKeyrings(folder, { copies: new Map() });
   save(LOGIN, new Uint8Array());
   await tendKeyrings(folder, { copies: new Map() });
-  expect((await tendKeyrings(folder, { copies: new Map() })).mended).toHaveLength(1);
-  // Before oo7 starts nothing is in its memory.
-  expect((await tendKeyrings(folder, { copies: new Map(), atRest: true })).mended).toEqual([]);
+  const comes = async (started?: number) =>
+    (await tendKeyrings(folder, { copies: new Map(), ...(started ? { started } : {}) })).mended;
+  expect(await comes(1)).toHaveLength(1);
+  // An oo7 that started later has read it, and one that does not run has nothing.
+  expect(await comes(Date.now() + 1000)).toEqual([]);
+  expect(await comes()).toEqual([]);
   await Bun.sleep(5);
   save(LOGIN, sampleKeyring("test", 1_760_000_000));
   await tendKeyrings(folder, { copies: new Map() });
-  expect((await tendKeyrings(folder, { copies: new Map() })).mended).toEqual([]);
+  expect(await comes(1)).toEqual([]);
 });
 
 test("a keyring that cannot be looked at does not keep the others from being saved", async () => {

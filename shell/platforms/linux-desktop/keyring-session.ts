@@ -288,7 +288,9 @@ export async function serveKeyring(
       copies,
       owner: async () => {
         const keyring = await knownKeyring(bus);
-        return keyring?.isOo7 ? keyring.name : "";
+        return keyring?.isOo7
+          ? { name: keyring.name, startedAt: keyring.startedAt ?? Infinity }
+          : null;
       },
       saveAgain: (file) => saveKeyringAgain(plain, file),
       tell: unsavedTeller(),

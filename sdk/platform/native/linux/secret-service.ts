@@ -58,6 +58,8 @@ export interface PasswordTaker {
   readonly still: () => Promise<boolean>;
   /** It is oo7, whose files are known (keyring-files.ts). */
   readonly isOo7?: boolean;
+  /** In milliseconds since 1970. */
+  readonly startedAt?: number;
 }
 
 /** `changed` runs after anything there changed, or the keeper itself. All that

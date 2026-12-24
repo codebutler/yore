@@ -45,7 +45,7 @@ function oo7() {
   keepKeyrings({
     folder,
     copies: new Map(),
-    owner: () => Promise.resolve(it.owner),
+    owner: () => Promise.resolve({ name: it.owner, startedAt: 0 }),
     saveAgain() {
       if (it.refuses) return Promise.reject(new Error("The target file has changed"));
       if (it.locked) return Promise.resolve("locked");

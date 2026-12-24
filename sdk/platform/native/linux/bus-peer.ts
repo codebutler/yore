@@ -5,6 +5,7 @@
 // to lengths: that may start the real file with code of its own in it, or
 // trace it.
 import { readFile, readlink, stat } from "node:fs/promises";
+import { uptime } from "node:os";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { senderPid } from "./desktop-bus.ts";
 
@@ -22,6 +23,13 @@ async function startOf(pid: number, proc: string): Promise<string> {
   const line = await readFile(`${proc}/${String(pid)}/stat`, "utf8");
   // Field 22 of the line, 19 after the name.
   return line.slice(line.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+}
+
+/** When a peer's `process` started, in milliseconds since 1970. */
+export function processStart(process: string): number {
+  // The kernel shows a hundred ticks a second, whatever it counts itself.
+  const sinceBoot = Number(process.split("@")[1]) * 10;
+  return Date.now() - uptime() * 1000 + sinceBoot;
 }
 
 /** Null for one that is gone. */

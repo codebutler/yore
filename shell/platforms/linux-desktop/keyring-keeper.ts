@@ -25,9 +25,9 @@ export interface KeyringKeeper {
   readonly folder: string;
   /** When each keyring was written: as the desktop has seen it so far. */
   readonly copies: Map<string, bigint>;
-  /** The keyring's own name on the bus, which changes when it starts again:
-   *  its memory is gone then. "" when there is none. */
-  owner(): Promise<string>;
+  /** The keyring's own name on the bus, which changes when it starts again: its
+   *  memory is gone then. And when it started; null when there is none. */
+  owner(): Promise<{ readonly name: string; readonly startedAt: number } | null>;
   /** Has the keyring write all it has in the one of that file. "nothing" when
    *  it has nothing there, or does not know that file. */
   saveAgain(name: string): Promise<"asked" | "locked" | "nothing">;
@@ -75,7 +75,8 @@ export async function mendKeyrings(options: {
 
 export function keepKeyrings(keeper: KeyringKeeper): void {
   const { folder, signal } = keeper;
-  const tend = () => tendKeyrings(folder, keeper);
+  const tend = (started?: number) =>
+    tendKeyrings(folder, { ...keeper, ...(started === undefined ? {} : { started }) });
   /** What only the keyring of that name on the bus has. */
   const unsaved = new Map<string, string>();
   let said: Unsaved = "over";
@@ -94,10 +95,11 @@ export function keepKeyrings(keeper: KeyringKeeper): void {
   };
 
   const look = async () => {
-    const found = await tend();
+    const keyring = await keeper.owner();
+    const owner = keyring?.name ?? "";
+    const found = await tend(keyring?.startedAt);
     for (const name of found.renewed) unsaved.delete(name);
     const broken = [...found.mended.map(({ name }) => name), ...found.lost];
-    const owner = await keeper.owner();
     for (const name of broken) {
       console.warn(`[keyring] ${name} was not saved`);
       if (owner) unsaved.set(name, owner);

@@ -48,6 +48,8 @@ export class Tally {
   numbered = 0;
   /** Files of apps there were two of. */
   aside = 0;
+  /** Files with something in them that only somebody else can open. */
+  closed = 0;
   versions = 0;
   versionsLost = 0;
   settings = 0;
@@ -87,6 +89,8 @@ export class Tally {
        *  signed by nobody (an older Yore), and then said by the user to be
        *  theirs or not. */
       readonly proof: "own" | "said" | "others" | "unsigned";
+      /** Whether the passphrase of its keys was given. */
+      readonly hadKeys: boolean;
       /** Where what there were two of is, as the user reads it. */
       readonly beside: string;
       /** The folders the browser had been let into. */
@@ -134,6 +138,14 @@ export class Tally {
       const { files, named } = list(this.#aside);
       beside.push(
         `${some(files, "file")} from ${named} ${isOrAre(files, "is", "are")} in ${about.beside}/Set Aside, because ${isOrAre(files, "it", "they")} could be programs. Nothing there starts by itself. Open or move only what you know.`,
+      );
+    }
+    if (this.closed) {
+      const files = some(this.closed, "letter or event", "letters and events");
+      beside.push(
+        about.hadKeys
+          ? `${files} can’t be opened: ${isOrAre(this.closed, "it belongs", "they belong")} to another user.`
+          : `${files} can’t be opened without the profile’s passphrase. Import the profile again and enter it.`,
       );
     }
     if (this.numbered)

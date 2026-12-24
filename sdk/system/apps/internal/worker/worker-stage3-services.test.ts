@@ -331,7 +331,7 @@ function atEnd(undo: () => Promise<void>): () => Promise<void> {
   return end;
 }
 afterEach(async () => {
-  for (const end of [...ends]) await end();
+  for (const end of ends) await end();
 });
 
 test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, and parks/unparks", async () => {

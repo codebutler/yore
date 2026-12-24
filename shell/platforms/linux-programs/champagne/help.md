@@ -34,7 +34,9 @@ from outside the home folder comes with the folder it is in.
 
 - TextEdit takes a document from outside only when it starts. If it is running,
   use its own File menu.
-- Nothing can be copied from a Mac program to another program, or the other way.
+- Only text can be copied between a Mac program and other programs. Paste what
+  comes from outside with **Ctrl+V**: Paste in the program's own menu knows only
+  what was copied in the program itself or pasted there before.
 - There is no sound.
 - **Stop** ends a program at once. Choose Quit in its own menu to be asked
   whether to save.

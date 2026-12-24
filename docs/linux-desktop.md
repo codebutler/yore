@@ -1479,7 +1479,9 @@ All run in the sandbox (`shelf/apart.ts`, `executor/mac.ts`), without the networ
 
 - A Mac OS X program has a Mac disk of its own and, as a second one, the home
   folder without what is hidden. It is not asked about: it is one of the few of
-  Apple's system that the app offers.
+  Apple's system that the app offers. Text it copies goes to the clipboard, and
+  comes from it, as with any program kept apart; the engine hands it to Apple's
+  own pasteboard (its `docs/pasteboard.md`).
 
 Mac OS X itself is in no package. The app offers to download it (`champagne/system.ts`):
 the pieces the browser reads one by one, put together to one image of 4.8 GB.
@@ -1532,8 +1534,8 @@ they saved with what was typed.
   close that, but it could then save, rename and delete nothing right in the home
   folder.
 - Archiver unpacks a `.sit` without resource forks; Executor keeps them.
-- Champagne: no sound, no network, and nothing copied from or to other programs.
-  Input methods do not reach a Mac program, and the pointer stays an arrow. A
+- Champagne: no sound and no network. Only text is copied from and to other
+  programs, and it is pasted with Ctrl+V, not from the program's own menu. Input methods do not reach a Mac program, and the pointer stays an arrow. A
   document given to a program that runs is refused. Mac OS X, once downloaded, is
   not looked after: no newer one is fetched. Each program has its own Mac disk, so
   what one saves on it another does not see.

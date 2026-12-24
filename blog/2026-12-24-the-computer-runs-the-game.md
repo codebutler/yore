@@ -112,8 +112,9 @@ started on a Linux machine from its shelf.
 
 Some things are known to be missing. The system's DOSBox is an old one, without
 saved states and without the smooth scaling of the browser's. Nothing in a sandbox
-has the network, so no two Doom players meet over IPX. Champagne has no sound, and
-nothing can be copied between a Mac OS X program and the rest of the desktop.
+has the network, so no two Doom players meet over IPX. Champagne has no sound,
+and only text can be copied between a Mac OS X program and the rest of the
+desktop.
 
 ## What to keep
 

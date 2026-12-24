@@ -468,6 +468,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     let server: WaylandServer | null = null;
     /** Hears each turn whether what is drawn is on a screen. */
     let onSeen: ((seen: boolean) => void) | null = null;
+    /** The screens are another session's. */
+    let elsewhere = false;
     let surfaces: ClientSurfaces | null = null;
     const running = () => {
       if (!server) throw new Error("The Wayland server is not running");
@@ -496,9 +498,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
-      turned(lit) {
+      // (In another desktop's window it is that one that decides.)
+      drawsInTheDark: () => options.display !== undefined && !elsewhere,
+      turned(seen) {
         options.display?.showPointer();
-        onSeen?.(lit);
+        onSeen?.(seen);
       },
       workerSurfaces(_app, window) {
         const { geometry } = window.poll().geometry;
@@ -745,8 +749,6 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               return true;
             }),
           );
-          /** Another session has the screens. */
-          let elsewhere = false;
           const gate = createVisitorGate({
             away: () => elsewhere || lock.locked() || screensaverActive.get(),
           });
@@ -884,7 +886,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                         {
                           showAs: (pid, layer) => shown().showAs(pid, layer),
                           obstacles: getObstacleRects,
-                          isSeen: () => surface.isLit(),
+                          isSeen: () => surface.isSeen(),
                           taken: roomTaken,
                           onInput(heard: (sample: RawInputSample) => void) {
                             return observed.observers.onInput(heard);
@@ -1085,6 +1087,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             drawFrame: () => {
               surface.drawFrame();
             },
+            watch: () => surface.watch(),
             pointer: () => surface.pointer(),
           });
           /** What `yore-netd` has a visitor's picture and input over. Without

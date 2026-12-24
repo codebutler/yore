@@ -386,7 +386,7 @@ export interface LinuxClients {
     place: WindowGroupPlace,
     covered: (side: CoveredSide) => void,
   ): void;
-  /** Whether the desktop is on a screen now. While it is not, every window's
+  /** Whether anybody sees the desktop now. While nobody does, every window's
    *  program is told that nobody sees it; the frames stop by themselves. */
   seen(on: boolean): void;
   /** The display, or the room on it, changed. */
@@ -456,7 +456,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   /** The user's own press or key is being handled. */
   let byUser = false;
   let cursor: WaylandCursor = { name: "default" };
-  /** The screens are off, or another session's. */
+  /** The screens are off and nobody looks from elsewhere, or they are another
+   *  session's. */
   let dark = false;
 
   const viewOf = (id: number): WaylandSurfaceView | WaylandPopupView | null =>

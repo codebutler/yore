@@ -68,6 +68,7 @@ import {
   type CanvasBlitTarget,
 } from "../../../gui/canvas-surface.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../../../gui/internal/system-layer.ts";
 import { computed, effect, untrack } from "../../../std/signal.ts";
 
 /** The toolkit's shapes, by the CSS cursor names guests ask for. A name the
@@ -288,9 +289,8 @@ function waylandWindowFor(appWindow: Window): WaylandWindow {
 
 function layerView(z: number, input = true, covers = false): WaylandPopupView {
   const canvas = new Canvas().backing(1, 1).pixelated().wFull().hFull().noOutline().opaque(covers);
-  const surface = new Surface({ shadow: false })
+  const surface = systemLayer(new Surface({ shadow: false }), z)
     .fixed()
-    .z(z)
     .pointerEvents(input ? null : "none")
     .left(0)
     .top(0)
@@ -313,6 +313,9 @@ function layerView(z: number, input = true, covers = false): WaylandPopupView {
       width = rect.width;
       height = rect.height;
       surface.left(rect.left).top(rect.top).w(rect.width).h(rect.height);
+    },
+    setZ(next) {
+      systemLayer(surface, next);
     },
     blitPixels(pixels, x, y) {
       canvas.backing(

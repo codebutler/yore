@@ -20,7 +20,12 @@ import { usageOf } from "./history-usage.ts";
 import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeApps, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { contentChanged, othersWroteSince, payloadSize } from "./versions-policy.ts";
+import {
+  contentChanged,
+  MADE_BY_MACHINE,
+  othersWroteSince,
+  payloadSize,
+} from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
 import { NOT_KEPT } from "./real-file-versions.ts";
@@ -716,7 +721,8 @@ export function createUserFs({
       if (!version) throw new Error("ENOENT: version " + String(vid) + " of id " + id);
       const current = await backend.readById(id);
       const next: Record<string, unknown> = { ...version.snapshot };
-      for (const key of ["id", "parentId", "name", "path"]) Reflect.deleteProperty(next, key);
+      for (const key of ["id", "parentId", "name", "path", MADE_BY_MACHINE])
+        Reflect.deleteProperty(next, key);
       for (const key of ["x", "y", "originalPath"]) {
         if (current[key] !== undefined) next[key] = current[key];
         else Reflect.deleteProperty(next, key);

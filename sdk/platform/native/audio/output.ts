@@ -1,10 +1,14 @@
 import { PcmProducer } from "./producer.ts";
 import { AudioHistory, nativeAudioAnalysis } from "./analysis.ts";
-import type { AudioHost } from "../../audio-host.ts";
+import { NoSoundOutputError, SoundQueueFullError, type AudioHost } from "../../audio-host.ts";
+import { systemSoundHost } from "../../system-sound.ts";
 import type { PcmClip } from "../../audio-host.ts";
 
 export interface AudioDriver {
   ensure(): void;
+  /** Looks for the computer's sound system anew, at the next `open`: the last
+   *  one found nothing to play on. Nothing happens while a stream is open. */
+  renew(): void;
   open(rate: number, channels: number): number;
   format(stream: number, rate: number, channels: number): void;
   put(stream: number, data: Float32Array): void;
@@ -15,6 +19,16 @@ export interface AudioDriver {
   close(stream: number): void;
   dispose(): void;
 }
+
+/** For how many seconds a computer that had no sound output is taken to have
+ *  none, at first and at most. To look anew starts the sound system again, so
+ *  a game that goes on asking waits longer each time; one who presses Play now
+ *  and then does not. */
+const NONE_FOR = 2;
+const NONE_FOR_MOST = 30;
+/** For how many seconds after the last try the system is asked to tell of an
+ *  output: longer than the longest pause between two tries. */
+const FOLLOWED_FOR = 60;
 
 /** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
 /** A native audio output: SDL streams the device consumes on its own
@@ -64,12 +78,108 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     }
     throw error;
   }
+  /** While there is no output: why, for how long that is the answer, and until
+   *  when. It is one for all that plays here. */
+  let none: { readonly error: unknown; readonly lasts: number; readonly until: number } | null =
+    null;
+  const waiting = new Set<() => void>();
+  let looking: ReturnType<typeof setTimeout> | null = null;
+  let unfollow: (() => void) | null = null;
+  let following: ReturnType<typeof setTimeout> | null = null;
+  function known() {
+    if (none && now() < none.until) throw none.error;
+  }
+  function missed(error: unknown): never {
+    if (!(error instanceof NoSoundOutputError)) throw error;
+    if (!none) console.warn("[audio] there is no sound output:", error.cause ?? "");
+    const goesOnAsking = none && now() < none.until + NONE_FOR;
+    const lasts = none && goesOnAsking ? Math.min(none.lasts * 2, NONE_FOR_MOST) : NONE_FOR;
+    none = { error, lasts, until: now() + lasts };
+    follow();
+    schedule();
+    throw error;
+  }
+  function open(rate: number, channels: number): number {
+    known();
+    if (none) driver.renew();
+    let handle: number;
+    try {
+      handle = driver.open(rate, channels);
+    } catch (error) {
+      missed(error);
+    }
+    if (none) {
+      none = null;
+      rest();
+      // The sound that found it is played first.
+      for (const listener of waiting) queueMicrotask(listener);
+      waiting.clear();
+    }
+    return handle;
+  }
+  function rest() {
+    if (looking !== null) clearTimeout(looking);
+    looking = null;
+    stopFollowing();
+  }
+  function stopFollowing() {
+    if (following !== null) clearTimeout(following);
+    following = null;
+    unfollow?.();
+    unfollow = null;
+  }
+  /** The system tells when an output comes, where it can (Linux). To follow it
+   *  costs a program of its own, so not for one who gave up. */
+  function follow() {
+    if (following !== null) clearTimeout(following);
+    following = setTimeout(stopFollowing, FOLLOWED_FOR * 1000);
+    let had = false;
+    unfollow ??=
+      systemSoundHost()?.subscribeDevices(() => {
+        const has = !!systemSoundHost()?.devices()?.outputs.length;
+        if (has && !had) lookAgain();
+        had = has;
+      }) ?? null;
+  }
+  function schedule() {
+    if (looking !== null) clearTimeout(looking);
+    looking =
+      waiting.size && none
+        ? setTimeout(look, Math.ceil(Math.max(0, none.until - now()) * 1000))
+        : null;
+  }
+  /** Looks for whoever waits, with a stream that plays nothing. */
+  function look() {
+    looking = null;
+    if (disposed || !none || !waiting.size) return;
+    // A timer may be a little early.
+    if (now() < none.until) {
+      schedule();
+      return;
+    }
+    try {
+      driver.close(open(48000, 1));
+    } catch (error) {
+      if (!(error instanceof NoSoundOutputError)) console.error("[audio] no output:", error);
+    }
+  }
+  /** There may be an output now: the next sound asks for it at once, and if it
+   *  is not ready yet, soon after. */
+  function lookAgain() {
+    if (!none) return;
+    none = { ...none, lasts: NONE_FOR / 2, until: now() };
+    schedule();
+  }
   function ensure() {
     alive();
-    if (!started) {
+    if (started) return;
+    known();
+    try {
       driver.ensure();
-      started = true;
+    } catch (error) {
+      missed(error);
     }
+    started = true;
   }
   function createPlayer(queueSeconds = 2) {
     alive();
@@ -123,7 +233,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
         }
         ensure();
         if (!owner.handle) {
-          const handle = driver.open(rate, channels.length);
+          const handle = open(rate, channels.length);
           try {
             driver.gain(handle, gain);
           } catch (error) {
@@ -143,7 +253,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
           owner.channels = channels.length;
         }
         if (queued + data.byteLength > rate * channels.length * 4 * queueSeconds)
-          throw new Error("Native PCM queue exceeds two seconds");
+          throw new SoundQueueFullError();
         driver.put(owner.handle, data);
         owner.history.write(data, rate, channels.length, queued / (4 * channels.length), now());
       },
@@ -195,6 +305,8 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     }
   }
   const host: Omit<AudioHost, "createPlayer"> & {
+    /** There may be an output now: the next sound asks for it at once. */
+    lookAgain(): void;
     createPlayer: () => ReturnType<typeof createPlayer>;
     subscribe(callback: () => void): () => void;
     /** Calls `callback` whenever the output goes from no players to one;
@@ -206,7 +318,15 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     readonly queuedBytes: number;
     readonly gains: number[];
   } = {
-    ensure,
+    ensure() {
+      // Getting ready is no sound yet: one with nothing to play it on says so
+      // when it is played.
+      try {
+        ensure();
+      } catch (error) {
+        if (!(error instanceof NoSoundOutputError)) throw error;
+      }
+    },
     analysis,
     subscribe(callback) {
       alive();
@@ -224,6 +344,21 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     },
     playPcm,
     createPlayer: () => createPlayer(),
+    whenOutput(listener: () => void) {
+      alive();
+      // One of its own: the same listener may wait twice.
+      let over = false;
+      const heard = () => {
+        if (!over) listener();
+      };
+      waiting.add(heard);
+      schedule();
+      return () => {
+        over = true;
+        if (waiting.delete(heard)) schedule();
+      };
+    },
+    lookAgain,
     setGain(value) {
       alive();
       if (!Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("Invalid gain");
@@ -269,6 +404,8 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       tones.clear();
       consumers.clear();
       busyListeners.clear();
+      waiting.clear();
+      rest();
       const failures: unknown[] = [];
       for (const player of players) {
         try {

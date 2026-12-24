@@ -87,7 +87,8 @@ export interface DocumentCfg {
   save?: (win: DocWin) => Promise<unknown> | undefined;
   /** Ends the window's YoreLink session, if it is in one, and resolves once
    *  what the others changed until then is in the window. A closing window runs
-   *  it right before its last `save`. Every app that shares its documents has
+   *  it right before its last `save`. Nothing, or a promise of `false`, says
+   *  that there was no session to end. Every app that shares its documents has
    *  one. */
   stopSharing?: (win: DocWin) => Promise<unknown> | undefined;
   /** Whether the window is in a YoreLink session, as the one whose file it is. */

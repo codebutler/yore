@@ -113,6 +113,8 @@ export const Dialog = defineService("Dialog", {
             {
               title: t.optional(t.string),
               message: t.optional(t.string),
+              oneLine: t.optional(t.bool),
+              opensInactive: t.optional(t.bool),
               cancelLabel: t.optional(t.string),
             },
             "ProgressDialogOptions",
@@ -123,7 +125,7 @@ export const Dialog = defineService("Dialog", {
       t.handle(ProgressDialog),
       'Opens a "please wait" window with a progress bar, which stays until closed.',
       {
-        docs: 'It does not block the desktop. The Cancel button (or the window\'s close\nbox) calls onCancel once and closes the window; `close()` is the\nsuccess path and does not call it.\n\n```wren\nimport "system/dialog" for Dialog\nvar p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }\np.setProgress(0.5)\np.close()\n```',
+        docs: 'It does not block the desktop. The Cancel button (or Escape, or the close\nbox) calls onCancel once and closes the window; `close()` is the\nsuccess path and does not call it.\n\n```wren\nimport "system/dialog" for Dialog\nvar p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }\np.setProgress(0.5)\np.close()\n```',
       },
     ),
     prompt: method(

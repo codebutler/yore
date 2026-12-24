@@ -213,7 +213,10 @@ test("a Skia Terminal runs its real VT worker and paints ANSI, cursor, selection
     keyboard.push(
       "semantic-widget-input",
       (event) => {
-        const taken = port.key({ ...key, ...event });
+        // As the kernel hands it on: its values, without the event's functions,
+        // which no worker can be sent.
+        const { kind, key: name, code, keyCode, location, shift } = event;
+        const taken = port.key({ ...key, kind, key: name, code, keyCode, location, shift });
         if (event.key === "Shift") shiftTaken = taken;
         return taken;
       },

@@ -14,7 +14,16 @@
 
 // The structural slice of the vendored VirtualFS this adapter drives.
 export interface GuestFs {
-  files: Map<string, { data: Uint8Array; attrs: number; _capacityData?: Uint8Array | undefined }>;
+  files: Map<
+    string,
+    {
+      data: Uint8Array;
+      attrs: number;
+      _capacityData?: Uint8Array | undefined;
+      /** The size, where `data` does not have the bytes. */
+      _size?: number;
+    }
+  >;
   dirs: Set<string>;
   handles: Map<number, { path: string; closed?: boolean }>;
   writeFile(

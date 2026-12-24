@@ -6740,6 +6740,14 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         assertActive();
         return controller.loadTree(root);
       },
+      receive: async (content) => {
+        assertActive();
+        return controller.receive(content);
+      },
+      receiveOver: async (content, over) => {
+        assertActive();
+        return controller.receiveOver(content, over);
+      },
       input: async (command) => {
         assertActive();
         const readOnly = widgetKernel(node).state.control.readOnly ?? false;
@@ -6897,8 +6905,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         code: !!code,
         language: code?.language,
         codeState: code,
+        wholeLines: this.environment?.services.longLines !== "in-part",
       },
     );
+    if (presentation.linesTooLong) this.hostServices?.windows?.linesTooLong?.(node);
     if (presentation.changed) {
       owner.authored = presentation.document;
       if (code) {

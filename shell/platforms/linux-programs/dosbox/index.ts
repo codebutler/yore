@@ -58,6 +58,7 @@ export function create(context: AppFactoryContext) {
       });
       // No other game may write where the prompt's disk is, and by now one may
       // have written where this one's is.
+      const data = await realpath(appDataFolder(APP));
       const place = item.id === PROMPT ? await realpath(item.place) : item.place;
       return startApart({
         app: APP,
@@ -65,7 +66,7 @@ export function create(context: AppFactoryContext) {
         names,
         sandbox: {
           folder: DISK,
-          folders: [{ from: holdFolder(place), to: DISK, writable: true }],
+          folders: [{ from: holdFolder(place, data), to: DISK, writable: true }],
           texts: { [settings]: text },
           environment: {},
           controllers: true,

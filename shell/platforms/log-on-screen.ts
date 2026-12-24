@@ -5,6 +5,7 @@
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { onScreensChange, screens } from "../../sdk/platform/screens.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../../sdk/gui/internal/system-layer.ts";
 import { makeWindowFramePreview } from "../../sdk/gui/desktop.ts";
 import {
   accentColor as accent,
@@ -267,13 +268,12 @@ export function openLogOnScreen(
   };
   follow();
   const unfollow = onScreensChange(follow);
-  const screen = new Surface({ shadow: false })
+  const screen = systemLayer(new Surface({ shadow: false }), options.z)
     .fixed()
     .left(0)
     .top(0)
     .right(0)
     .bottom(0)
-    .z(options.z)
     .foreground(fg(0.9))
     .uiFont()
     .children([curtainBackdrop(), place]);

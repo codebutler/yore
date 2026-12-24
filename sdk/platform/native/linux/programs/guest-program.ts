@@ -4,9 +4,21 @@
 // ends, can be found again by name, and is ended whole.
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { totalmem } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { scopeArguments, scopeName, systemdRelease } from "../scopes.ts";
+
+/** What a program may have at most, with all it starts. */
+export interface GuestLimits {
+  readonly memoryBytes: number;
+  readonly swapBytes: number;
+  /** Processes and threads. */
+  readonly tasks: number;
+}
+/** The one that was hit. */
+export type GuestLimit = "memory" | "tasks";
 
 export interface GuestStart {
   /** Its scope, from `guestUnit`. */
@@ -20,6 +32,8 @@ export interface GuestStart {
   readonly environment: Readonly<Record<string, string>>;
   /** Open files it finds as 3, 4, … They stay the caller's to close. */
   readonly files?: readonly number[];
+  /** A program that hits one is ended. */
+  readonly limits?: GuestLimits;
 }
 
 export interface GuestEnd {
@@ -27,6 +41,8 @@ export interface GuestEnd {
   readonly code: number | null;
   /** The last it said about what went wrong. */
   readonly said: string;
+  /** Null: it hit none. */
+  readonly limit: GuestLimit | null;
 }
 
 export interface Guest {
@@ -63,12 +79,66 @@ export function namedEnvironment(...names: readonly string[]): Record<string, st
   );
 }
 
+const GB = 1024 ** 3;
+/** Far above what a game needs, and low enough that the desktop goes on: 2 GB of
+ *  the computer's `memory` are left to it, or half where there is little. */
+export const roomyLimits = (memory = totalmem()): GuestLimits => ({
+  memoryBytes: Math.floor(Math.max(memory - 2 * GB, memory / 2)),
+  swapBytes: 2 * GB,
+  tasks: 2048,
+});
+
+const OUT_OF_MEMORY = "yore-guest: out of memory";
+/** Runs the program and says so when the kernel ended something of it for its
+ *  memory: the scope, which knows, is gone at once. Asked to end, it waits for
+ *  the program, which is asked too. */
+const TELL = `
+trap : TERM INT HUP
+"$@"
+code=$?
+group=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)
+if grep -q '^oom_kill [1-9]' "$group/memory.events" 2>/dev/null; then echo "$0" >&2; fi
+exit "$code"
+`;
+
+/** The code a program ended with; null when a signal ended it, as when it is
+ *  stopped. The shell around it (`TELL`) says 128 and the signal's number. */
+export const endCode = (code: number | null): number | null =>
+  code !== null && code > 128 && code <= 128 + 64 ? null : code;
+
+/** Which limit a scope hit, by the kernel's `memory.events` and `pids.events`. */
+export function limitIn(memory: string, pids: string): GuestLimit | null {
+  if (/^oom_kill [1-9]/m.test(memory)) return "memory";
+  return /^max [1-9]/m.test(pids) ? "tasks" : null;
+}
+
+function limitHit(unit: string): GuestLimit | null {
+  const read = (name: string) => {
+    try {
+      return readFileSync(join(scopesFolder(), unit, name), "utf8");
+    } catch {
+      return ""; // it has just ended, or not begun
+    }
+  };
+  return limitIn(read("memory.events"), read("pids.events"));
+}
+
 /** Resolves once it runs; rejects when it cannot be started. */
 export async function startGuest(guest: GuestStart): Promise<Guest> {
-  const { unit, description, command, folder, environment, files = [] } = guest;
+  const { unit, description, command, folder, environment, files = [], limits } = guest;
   const child = spawn(
     "systemd-run",
-    scopeArguments(unit, description, command, await systemdRelease("systemd-run")),
+    scopeArguments(
+      unit,
+      description,
+      limits ? ["sh", "-c", TELL, OUT_OF_MEMORY, ...command] : command,
+      await systemdRelease("systemd-run"),
+      limits && [
+        `MemoryMax=${String(limits.memoryBytes)}`,
+        `MemorySwapMax=${String(limits.swapBytes)}`,
+        `TasksMax=${String(limits.tasks)}`,
+      ],
+    ),
     {
       cwd: folder,
       detached: true,
@@ -80,16 +150,34 @@ export async function startGuest(guest: GuestStart): Promise<Guest> {
   child.stderr?.on("data", (bytes: Uint8Array) => {
     said = (said + new TextDecoder().decode(bytes)).slice(-SAID_BYTES);
   });
+  let limit: GuestLimit | null = null;
+  // The kernel ends one process that takes too much memory, and none for their
+  // number. What is left of the program goes too.
+  const looking =
+    limits &&
+    setInterval(() => {
+      limit = limitHit(unit);
+      if (!limit) return;
+      clearInterval(looking);
+      stopGuest(unit).catch((error: unknown) => {
+        console.warn(`[programs] ${unit} hit a limit and goes on:`, String(error));
+      });
+    }, LOOK_MS);
   const ended = new Promise<GuestEnd>((resolve) => {
     child.once("exit", (code) => {
+      clearInterval(looking);
       // What it said last may still be on its way.
       setTimeout(() => {
-        resolve({ code, said: said.trim() });
+        if (limits && said.includes(OUT_OF_MEMORY)) limit ??= "memory";
+        resolve({ code: limits ? endCode(code) : code, said: said.trim(), limit });
       }, 100);
     });
   });
   await new Promise<void>((resolve, reject) => {
-    child.once("error", reject);
+    child.once("error", (error) => {
+      clearInterval(looking);
+      reject(error);
+    });
     child.once("spawn", resolve);
   });
   child.unref();

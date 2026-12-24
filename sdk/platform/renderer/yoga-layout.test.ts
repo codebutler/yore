@@ -476,6 +476,13 @@ describe("retained Yoga layout", () => {
         "x",
       ),
     ).toBe(100);
+    const smaller = (value: number) =>
+      resolveLayoutLength(
+        { unit: "calculation", left: px(value), operator: "min", right: px(100) },
+        metrics,
+        "x",
+      );
+    expect([smaller(40), smaller(140)]).toEqual([40, 100]);
     expect(resolveLayoutLength({ unit: "em", value: 2 }, metrics, "x")).toBe(40);
     expect(resolveLayoutLength({ unit: "character", value: 3 }, metrics, "x")).toBe(30);
     expect(resolveLayoutLength({ unit: "viewport-height", value: 50 }, metrics, "y")).toBe(300);

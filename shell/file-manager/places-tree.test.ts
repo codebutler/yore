@@ -154,6 +154,36 @@ test("a folder made while its parent is listed is in the tree", async () => {
   }
 });
 
+test("the rows stay while they are listed again, and change all at once", async () => {
+  let isSlow = false;
+  const unbind = bindFakeFolders(() => (isSlow ? 40 : 1));
+  const store = createTreeStore({ onChange: () => {} });
+  const before = propertyAt(FOLDERS, "/") ?? [];
+  try {
+    await store.setCurrentPath("/Home/Documents");
+    await settle();
+    isSlow = true;
+    FOLDERS["/"] = [...before, "Usb"];
+    tell({ kind: "mount", path: "/Usb" });
+    const seen: unknown[] = [];
+    for (let turn = 0; turn < 500; turn++) {
+      const now = [childLabels(store.roots(), "/"), childLabels(store.roots(), "/Home")];
+      if (JSON.stringify(now) !== JSON.stringify(seen.at(-1))) seen.push(now);
+      if (now[0]?.includes("Usb")) break;
+      await settle(5);
+    }
+    const home = ["Desktop", "Documents", "Music"];
+    expect(seen).toEqual([
+      [before, home],
+      [[...before, "Usb"], home],
+    ]);
+  } finally {
+    FOLDERS["/"] = before;
+    store.destroy();
+    unbind();
+  }
+});
+
 test("the folders whose items show are watched, until the tree goes", async () => {
   const unbind = bindFakeFolders(() => 1);
   const store = createTreeStore({ onChange: () => {} });

@@ -5,6 +5,7 @@ import { Window } from "../../../gui/internal/widgets/window.ts";
 import {
   awaitsAnswer,
   endDocumentSharing,
+  hasEndedSharing,
   hasFailedSave,
   isUnaskedSave,
   lastSave,
@@ -14,9 +15,10 @@ import {
   saveForQuit,
 } from "./last-save.ts";
 
-let quiet: ReturnType<typeof spyOn>;
+const quieten = () => spyOn(console, "error").mockImplementation(() => {});
+let quiet: ReturnType<typeof quieten>;
 beforeEach(() => {
-  quiet = spyOn(console, "error").mockImplementation(() => {});
+  quiet = quieten();
 });
 afterEach(() => {
   quiet.mockRestore();
@@ -72,6 +74,37 @@ test("the last save rejects when it failed, handed on or only reported", async (
   expect(await lastSave(win, { save: () => undefined }).catch((e: unknown) => e)).toBe(full);
   noteSave(win);
   await lastSave(win, { save: () => undefined });
+});
+
+test("a last save that failed knows whether the sharing ended with it", async () => {
+  const full = new Error("no space");
+  const failing = async (stopSharing: () => Promise<unknown> | undefined) => {
+    const win = new Window({ frame: { name: "failing" } });
+    let duringSave = false;
+    await lastSave(win, {
+      stopSharing,
+      save: () => {
+        duringSave = hasEndedSharing(win);
+        return Promise.reject(full);
+      },
+    }).catch(() => {});
+    // An app that reports its failed save itself does so during it.
+    expect(duringSave).toBe(hasEndedSharing(win));
+    return win;
+  };
+  const left = await failing(() => Promise.resolve());
+  expect(hasEndedSharing(left)).toBe(true);
+  // Saved after all: what comes later is not about that session.
+  noteSave(left);
+  expect(hasEndedSharing(left)).toBe(false);
+  // Nothing was shared, or the session could not be left.
+  expect(hasEndedSharing(await failing(() => undefined))).toBe(false);
+  expect(hasEndedSharing(await failing(() => Promise.resolve(false)))).toBe(false);
+  expect(hasEndedSharing(await failing(() => Promise.reject(new Error("no network"))))).toBe(false);
+
+  const { win, cfg } = sharedDocument("saved");
+  await lastSave(win, cfg);
+  expect(hasEndedSharing(win)).toBe(false);
 });
 
 test("a quit takes what each window holds at once, then what came in until the session ended", async () => {

@@ -67,6 +67,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
 import {
   awaitsAnswer,
+  hasEndedSharing,
   hasFailedSave,
   isUnaskedSave,
   lastSave,
@@ -1385,6 +1386,7 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     error,
     recovery,
     recovery ? exportFormatLabel(recovery.format) : undefined,
+    hasEndedSharing(win),
   );
   const shown = notify(
     notice.text,

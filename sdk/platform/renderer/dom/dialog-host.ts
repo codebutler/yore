@@ -33,11 +33,12 @@ import { BASE_DURATION as GENIE_MS, runGenie } from "./window-effects-genie.ts";
 
 /** A modal's layer and backdrop, and a sheet's dim over its parent: their
  *  looks and fades written inline (`fadeIn`/`fadeOut` move the opacity the
- *  transition animates). The classes stay as markers for hit testing. */
+ *  transition animates). The classes stay as markers for hit testing.
+ *  The layer is `absolute` with no z of its own: a `fixed` one would be a
+ *  stacking context, and a question in it would then lie no higher than it. */
 const MODAL_HOST_STYLE = {
-  position: "fixed",
+  position: "absolute",
   inset: "0",
-  zIndex: String(Z_LAYERS.dialog),
   width: "100%",
   height: "100%",
   margin: "0",
@@ -51,6 +52,7 @@ const MODAL_HOST_STYLE = {
 const MODAL_BACKDROP_STYLE = {
   position: "absolute",
   inset: "0",
+  zIndex: String(Z_LAYERS.dialog),
   background: `rgb(0 0 0 / ${String(MODAL_BACKDROP_OPACITY)})`,
   opacity: "0",
   transition: `opacity ${String(MODAL_BACKDROP_FADE_MS)}ms ease-out`,
@@ -147,7 +149,7 @@ export function modalHostElement(host: ModalHost): HTMLElement {
   return native;
 }
 
-/** A screen modal's destination: a full-screen layer with its backdrop. */
+/** A screen modal's destination: a layer over the page with its backdrop. */
 export function createModalHost(): ModalHost {
   const host = document.createElement("div");
   host.className = "yore-modal-host";
@@ -162,8 +164,22 @@ export function createModalHost(): ModalHost {
   return capability;
 }
 
+/** Where a question about permission goes: beside the page's popups. Windows
+ *  under the compositor are drawn into the screen's canvas, which lies below
+ *  every popup however high a window in it is; a question's own z counts here. */
+export function createQuestionHost(): ModalHost {
+  const host = document.createElement("div");
+  // As for a modal's: a frame in it is live DOM, never wrapped in a canvas.
+  host.className = "yore-modal-host";
+  host.style.display = "contents";
+  document.body.append(host);
+  const capability = new ModalHost();
+  nativeHosts.set(capability, host);
+  return capability;
+}
+
 export interface ModalBackdrop {
-  /** Put the backdrop at the shared rect. Its z is the host layer's. */
+  /** Put the backdrop at the shared rect, in the layer just below its modal. */
   place(rect: TransientBackdropRect): void;
   /** Fade the backdrop out; `closed` settles once the host is gone. */
   close(): void;
@@ -297,6 +313,7 @@ export function hostModal(
       backdrop.style.top = `${String(rect.top)}px`;
       backdrop.style.width = `${String(rect.width)}px`;
       backdrop.style.height = `${String(rect.height)}px`;
+      backdrop.style.zIndex = String(rect.zIndex);
     },
     close: () => {
       settle(release("close"), "Modal host teardown failed");

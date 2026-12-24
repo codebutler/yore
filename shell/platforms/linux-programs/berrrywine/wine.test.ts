@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentCommand, complaint, request } from "./wine.ts";
+import { agentCommand, complaint, loggedTo, request } from "./wine.ts";
 
 test("what Wine says is told only as far as it helps", () => {
   const log = [
@@ -43,6 +43,29 @@ test.if(Bun.which("bash") !== null && process.platform === "linux")(
       expect(readFileSync(said, "utf8").trim().split("\n").sort()).toEqual(
         [`${process.cwd()}|regedit /S C:\\a.reg`, `${top}|first a b`, "/|second it's ü"].sort(),
       );
+    } finally {
+      rmSync(top, { recursive: true });
+    }
+  },
+);
+
+test.if(Bun.which("bash") !== null && process.platform === "linux")(
+  "a program that says too much goes on, and its log ends at its size",
+  async () => {
+    const top = mkdtempSync(join(tmpdir(), "yore-log-"));
+    try {
+      const log = join(top, "log");
+      const run = async (script: string) => {
+        const [command = "", ...args] = loggedTo(log, ["bash", "-c", script]);
+        const child = spawn(command, args, { stdio: "ignore" });
+        return new Promise((resolve) => child.once("exit", resolve));
+      };
+      expect(await run("echo first >&2; head -c 20000000 /dev/zero >&2; exit 7")).toBe(7);
+      const until = performance.now() + 5000;
+      while (statSync(log).size < 16 * 1024 * 1024 && performance.now() < until)
+        await Bun.sleep(20);
+      expect(statSync(log).size).toBe(16 * 1024 * 1024);
+      expect(readFileSync(log).subarray(0, 6).toString()).toBe("first\n");
     } finally {
       rmSync(top, { recursive: true });
     }

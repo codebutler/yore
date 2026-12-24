@@ -227,10 +227,11 @@ export function openDialog({
           btnsBox.flexCol().items("stretch").padT(12).padX(16).padBSafeArea(12).gap(8);
           if (edgeToEdge) btnsBox.borderTop(accentColor(0.35));
         } else {
-          btnsBox.flexRow().justify("end");
+          // Where they do not fit on one line, they take another.
+          btnsBox.flexRow().justify("end").flexWrap("wrap");
           if (edgeToEdge) btnsBox.padX(12).padT(12).padB(12).borderTop(accentColor(0.35));
           if (mobile) {
-            btnsBox.flexWrap("wrap").padT(12).padX(16).padBSafeArea(12).gap(10);
+            btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
           }
         }
 

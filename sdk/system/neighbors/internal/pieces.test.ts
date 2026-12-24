@@ -400,6 +400,33 @@ describe("from a neighbor", () => {
     expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
   });
 
+  test("a copy says how far it is, and stopped on the way it leaves nothing", async () => {
+    await theirs.write("/Home/Shared/film.bin", pdf(LONG));
+    await mine.write("/Home/mine.bin", pdf(LONG));
+    for (const [from, to] of [
+      [`${AT}/film.bin`, "/Home/film.bin"],
+      ["/Home/mine.bin", `${AT}/mine.bin`],
+    ] as const) {
+      const stop = new AbortController();
+      const copying = mine.copy(from, to, {
+        signal: stop.signal,
+        onProgress: ({ done }) => {
+          if (done > 0) stop.abort();
+        },
+      });
+      expect(await copying.catch((error: unknown) => error === stop.signal.reason)).toBe(true);
+      expect(await mine.stat(to)).toBeNull();
+      const said: number[] = [];
+      await mine.copy(from, to, { onProgress: ({ done }) => said.push(done) });
+      expect(said.length).toBeGreaterThan(2);
+      expect(said.at(-1)).toBe(LONG.length);
+    }
+    for (const files of [mine, theirs]) {
+      const names = (await files.list("/Home", { hidden: true })).map((entry) => entry.name);
+      expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+    }
+  });
+
   test("read whole, or a range of it", async () => {
     await theirs.write("/Home/Shared/range.bin", pdf(LONG));
     expect(await content(mine, `${AT}/range.bin`)).toEqual(LONG);

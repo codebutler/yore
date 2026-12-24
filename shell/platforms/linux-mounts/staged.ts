@@ -48,6 +48,9 @@ interface Held {
   noting: Promise<void>;
   /** Runs while something written is not on the disk here. */
   saving: ReturnType<typeof setTimeout> | null;
+  /** All that was written before the last `save` is on the disk here, or could
+   *  not be put there. */
+  saved: Promise<void>;
   /** A write went wrong here: it is not what the program meant, and is not sent. */
   spoilt: Error | null;
 }
@@ -212,15 +215,20 @@ export function stageFiles(options: {
       console.warn("[yore-mounts] a note on an unsent file:", String(error));
     });
 
-  /** Soon has it on the disk here, unless it is sent before. */
-  const saveSoon = (held: Held) => {
-    held.saving ??= setTimeout(() => {
-      held.saving = null;
-      if (held.sent === held.changes) return;
-      held.file.datasync().catch((error: unknown) => {
+  /** Has it on the disk here, unless it was sent. */
+  const save = (held: Held): Promise<void> => {
+    clearTimeout(held.saving ?? undefined);
+    held.saving = null;
+    if (held.sent === held.changes) return held.saved;
+    return (held.saved = Promise.all([held.saved, held.file.datasync()]).then(
+      () => {},
+      (error: unknown) => {
         console.warn("[yore-mounts] an unsent file is not on the disk:", String(error));
-      });
-    }, SAFE_MS);
+      },
+    ));
+  };
+  const saveSoon = (held: Held) => {
+    held.saving ??= setTimeout(() => void save(held), SAFE_MS);
   };
 
   /** Changes the file here by `work`, with a note of it first. */
@@ -250,7 +258,15 @@ export function stageFiles(options: {
         if (held.spoilt) throw held.spoilt;
         const { changes, name, time: modifiedAt } = held;
         const length = held.size ?? 0;
-        await options.send(held.path, { name, length, modifiedAt });
+        // On the disk here meanwhile. The program waits for that only when the
+        // other side does not take it: then this is all there is of it.
+        const saved = save(held);
+        try {
+          await options.send(held.path, { name, length, modifiedAt });
+        } catch (error) {
+          await saved;
+          throw error;
+        }
         held.sent = changes;
       }
       // Before the program goes on: the next start would say it was not sent.
@@ -293,6 +309,7 @@ export function stageFiles(options: {
             noted: null,
             noting: Promise.resolve(),
             saving: null,
+            saved: Promise.resolve(),
             spoilt: null,
           };
           all.set(path, held);
@@ -359,7 +376,7 @@ export function stageFiles(options: {
             if (--mine.users === 0) {
               drop(mine);
               clearTimeout(mine.saving ?? undefined);
-              if (waits) await mine.file.datasync().catch(() => {});
+              await mine.saved;
               await mine.file.close();
               await mine.noting;
               if (!waits)

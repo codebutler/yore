@@ -41,6 +41,9 @@ came. A terminal never asks: `wine program.exe` there, or the name of the file
 where Wine is known to the system, runs the program with all your files and a
 drive `C:` that Berrrywine does not know.
 
+A program that takes nearly all memory, or starts programs without end, is
+closed, and Yore tells you.
+
 ## Installed programs
 
 What an installer puts in its Start menu appears in Yore's Start menu, and

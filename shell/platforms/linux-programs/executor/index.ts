@@ -46,6 +46,7 @@ import {
   entryId,
   programEntries,
 } from "../../../../sdk/platform/native/linux/programs/program-entries.ts";
+import { privatePlaces } from "../../../../sdk/platform/native/linux/programs/wide-folder.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { compressedPngBytesFromRgba } from "../../../../sdk/platform/pixels-png.ts";
 import { AsyncRetirement } from "../../../../sdk/std/async-retirement.ts";
@@ -58,7 +59,6 @@ import {
   openFileDialog,
   type DialogParent,
 } from "../../../../sdk/system/dialog.ts";
-import { libraryFolders } from "../../../../sdk/system/emulated.ts";
 import * as files from "../../../../sdk/system/files.ts";
 import { appleDouble } from "../../../../sdk/system/files/classic-mac.ts";
 import { openEntry } from "../../../../sdk/system/files/internal/file-opener.ts";
@@ -71,10 +71,13 @@ import { readLocalStorage, writeLocalStorage } from "../../../../sdk/system/pref
 import { hideWindowGroup, showWindowGroup } from "../../../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../../../sdk/system/windows/mount.ts";
 import { mountToolkitWindow } from "../../../../sdk/system/windows/toolkit-app.ts";
+import { linuxUserPlaces } from "../../linux-app/folders.ts";
 import { isIn } from "../shelf/folders.ts";
+import { documentFolders } from "../shelf/home.ts";
 import { freeId } from "../shelf/items.ts";
 import { heldFiles, makeFolder } from "./held-files.ts";
-import { macCommand, privatePlaces } from "./mac.ts";
+import { eachStart, followKept, noteKept, notedKept, type KeptFiles } from "./kept.ts";
+import { macCommand } from "./mac.ts";
 import {
   copyImage,
   copyMacFile,
@@ -290,11 +293,48 @@ export function create() {
         release();
       });
   }
-  // Those an earlier run of the app started.
+  // What they delete and write over.
+  const systems = join(data, "Systems");
+  const keeping = new Set<KeptFiles>();
+  const keep = async (at: string, mark: string): Promise<KeptFiles> => {
+    const kept = await followKept(at, mark, ({ path, folder }) => {
+      void say(TITLE, `“${basename(path)}” couldn’t go to the Trash. It’s still in ${folder}.`);
+    });
+    keeping.add(kept);
+    return {
+      stop: () => kept.stop(),
+      over: () => kept.over().finally(() => keeping.delete(kept)),
+    };
+  };
+  // Those an earlier run of the app started, and what is left of others.
+  const noted = notedKept(systems);
+  const still = new Set<string>();
   for (const { id } of [browser, ...known]) {
     const [unit] = runningGuests(guestPrefix(entryId(APP, id)));
-    if (unit) follow(id, watchGuest(unit, ending.signal));
+    if (!unit) continue;
+    still.add(id);
+    const untilItEnds = async () => {
+      const kept: KeptFiles[] = [];
+      const own = (await noted).filter((run) => run.id === id);
+      await eachStart(own, async ({ at, mark }) => void kept.push(await keep(at, mark)));
+      await watchGuest(unit, ending.signal);
+      if (!ending.signal.aborted) for (const it of kept) await it.over();
+    };
+    follow(id, untilItEnds());
   }
+  const catchingUp = noted.then((all) =>
+    eachStart(
+      all.filter(({ id }) => !still.has(id)),
+      async ({ at, mark }) => {
+        if (!ending.signal.aborted) await (await keep(at, mark)).over();
+      },
+    ),
+  );
+  retirement.own(
+    catchingUp.catch((error: unknown) => {
+      console.warn("[executor] what a Mac deleted is still set aside:", error);
+    }),
+  );
 
   /** A program that runs apart can write to its folder. While it does, no
    *  other that may do more is started from there, or the other way round. */
@@ -323,25 +363,35 @@ export function create() {
       const token = bus ? await requestActivationToken(bus) : "";
       bus?.close();
       const home = await realpath(files.folder("home"));
+      const hidden = privatePlaces(linuxUserPlaces(folders));
+      const at = join(systems, start.profile ?? BROWSER);
+      const mark = randomBytes(4).toString("hex");
       const command = await macCommand({
         start,
         id: entryId(APP, id),
         name,
         args,
         sound: prefs.sound,
-        at: join(data, "Systems", start.profile ?? BROWSER),
+        at,
         disk: mac,
         home,
-        hidden: await privatePlaces(home, libraryFolders(), runtime),
+        hidden,
+        data,
+        documents: await documentFolders(home, Object.values(folders.user), hidden),
         looks: join(assets, "vendor/executor/appearance"),
+        apart: join(dirname(process.execPath), "yore-apart"),
         runtime,
-        mark: randomBytes(4).toString("hex"),
+        mark,
         token,
       });
       // The desktop has its name before its window comes.
       await writing;
       const began = performance.now();
+      let kept: KeptFiles | null = null;
       try {
+        await noteKept(at, mark, { id, places: command.places });
+        kept = await keep(at, mark);
+        const files = kept;
         if (!(await start.unchanged()))
           throw new Error("Its folder has just changed. Start it again.");
         const guest = await startGuest({
@@ -357,6 +407,7 @@ export function create() {
           id,
           guest.ended.then(async ({ code, said }) => {
             await command.over();
+            await files.over();
             await start.ended();
             if (!code || performance.now() - began > STARTED_MS || ending.signal.aborted) return;
             const why = said.split("\n").at(-1) || `It ended at once (${String(code)}).`;
@@ -365,6 +416,7 @@ export function create() {
         );
       } catch (error) {
         await command.over();
+        await kept?.over();
         throw error;
       } finally {
         command.close();
@@ -381,6 +433,7 @@ export function create() {
     starting.add(key);
     try {
       await seeding.catch(() => {});
+      await catchingUp.catch(() => {});
       if (!(await ready(PACKAGES, "Mac programs run in it.", parent))) return;
       const program = path === null ? browser : (await learn([path]))[0];
       if (!program) return;
@@ -644,6 +697,7 @@ export function create() {
     },
     async onQuit(): Promise<void> {
       ending.abort();
+      for (const kept of keeping) await kept.stop();
       await writing;
       await retirement.settled();
     },

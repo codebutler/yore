@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import * as iconMenu from "./icon-menu.ts";
+import * as operations from "./file-operations.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import * as files from "../../sdk/system/files.ts";
 import * as binding from "../../sdk/system/files/internal/files-binding.ts";
@@ -568,6 +570,12 @@ function followed(mode: "icons" | "list" | "columns") {
       }
     },
     shown: () => listed.filter(({ path }) => view.getEntry(path)).map(({ name }) => name),
+    texts: () =>
+      descendants(win).flatMap((node) =>
+        node instanceof Text
+          ? [{ id: node.id, text: widgetKernel(node).state.content.text ?? "" }]
+          : [],
+      ),
     fields: () => descendants(win).filter((node): node is Input => node instanceof Input),
     close() {
       view.destroy();
@@ -631,6 +639,76 @@ for (const mode of ["icons", "list", "columns"] as const) {
       folder.close();
     }
   });
+
+  test(`${mode} keep a file selected that gets another name`, async () => {
+    const folder = followed(mode);
+    const rename = spyOn(operations, "renameItem").mockResolvedValue();
+    try {
+      await folder.settle();
+      folder.view.setSelection(["/Home/Docs/a.txt"]);
+      await folder.settle();
+      folder.view.renameSelected();
+      await folder.settle();
+      const [field] = folder.fields();
+      if (!field) throw new Error("no name is edited");
+      field.editValue("z.txt", 5, 5);
+      folder.host.renderer.emit({
+        type: "key",
+        id: field.id,
+        kind: "down",
+        key: "Enter",
+        code: "Enter",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      await folder.settle();
+      expect(rename.mock.calls.map(([, name]) => name)).toEqual(["z.txt"]);
+      // Its folder is listed after that, and may be more than once.
+      for (const size of [3, 4]) {
+        await folder.change([folder.entry("b.txt", size), folder.entry("z.txt")]);
+        expect(folder.shown()).toEqual(["b.txt", "z.txt"]);
+        expect([...folder.view.getSelection()]).toEqual(["/Home/Docs/z.txt"]);
+        expect(folder.view.canRename()).toBe(true);
+      }
+    } finally {
+      rename.mockRestore();
+      folder.close();
+    }
+  });
+}
+
+for (const mode of ["icons", "list"] as const) {
+  test(`${mode} say why a folder does not open in place of its files`, async () => {
+    const folder = followed(mode);
+    const menu = spyOn(iconMenu, "openFolderMenu").mockImplementation(() => {});
+    try {
+      await folder.settle();
+      expect(folder.collection()).toBeDefined();
+      folder.list.mockRejectedValue(new Error("Choose another folder."));
+      folder.tell();
+      await folder.settle(500);
+      // Not in a grid or a table, whose columns are narrow.
+      expect(folder.collection()).toBeUndefined();
+      const said = folder.texts().find(({ text }) => text.startsWith("Can’t open “Docs”"));
+      if (!said) throw new Error("nothing is said");
+      folder.host.renderer.emit({
+        type: "context-press",
+        id: said.id,
+        clientX: 5,
+        clientY: 5,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(menu.mock.calls.map(([, , path]) => path)).toEqual(["/Home/Docs"]);
+      folder.list.mockResolvedValue([folder.entry("a.txt")]);
+      menu.mock.calls[0]?.[3]?.onRefresh?.();
+      await folder.settle(500);
+      expect(folder.collection()).toBeDefined();
+    } finally {
+      menu.mockRestore();
+      folder.close();
+    }
+  });
 }
 
 test("many changes at once are few listings", async () => {
@@ -667,6 +745,41 @@ test("a file that grows keeps its tile", async () => {
     expect(file?.getSpec()).toBeTruthy();
   } finally {
     clearSyncedPaths();
+    folder.close();
+  }
+});
+
+test("a link may be renamed whatever it leads to", async () => {
+  const folder = followed("icons");
+  try {
+    for (const linkWritable of [true, false]) {
+      const link = { ...folder.entry("a.txt"), writable: false, linkTarget: "/gone", linkWritable };
+      folder.list.mockResolvedValue([link]);
+      folder.view.setSelection([link.path]);
+      await folder.settle();
+      expect(folder.view.canRename()).toBe(linkWritable);
+    }
+  } finally {
+    folder.close();
+  }
+});
+
+test("columns keep the rows of files nobody changed", async () => {
+  const folder = followed("columns");
+  try {
+    await folder.settle();
+    const row = () => {
+      const strip = folder.collection();
+      return strip instanceof ColumnBrowser ? strip.itemWidget("/Home/Docs/b.txt") : null;
+    };
+    const before = row();
+    expect(before).not.toBeNull();
+    await folder.change([folder.entry("b.txt"), folder.entry("c.txt")]);
+    expect(row()).toBe(before);
+    await folder.change([folder.entry("b.txt", 5000), folder.entry("c.txt")]);
+    expect(row()).not.toBeNull();
+    expect(row()).not.toBe(before);
+  } finally {
     folder.close();
   }
 });

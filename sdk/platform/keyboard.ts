@@ -89,6 +89,10 @@ export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
   /** Optional explicit key allowlist this handler claims (used by worker grabs). */
   readonly keys?: readonly string[] | "all";
+  /** Only with `keys: "all"`: what had every key has closed, and this keeps the
+   *  keys that still come for it from the widget behind it. Text that an input
+   *  method begins to compose now is that widget's (`UiKeyboard.hasOpenMenu`). */
+  readonly late?: boolean;
   /** The handler wants the key alone: its text still goes to the focused
    *  widget, which sends both on (a remote screen). Without it, the text of a
    *  key the handler took goes nowhere. */

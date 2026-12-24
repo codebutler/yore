@@ -18,6 +18,7 @@ import {
 } from "../floating-layer.ts";
 import { Widget, px } from "./widget.ts";
 import { Listeners } from "../listeners.ts";
+import { openedBy } from "../opened-by.ts";
 
 /** What a popover shows and where it hangs. */
 export interface PopoverOptions {
@@ -102,6 +103,8 @@ export class Popover extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root popover can open as an overlay");
     }
+    const { trigger, band } = this.#options;
+    if (trigger) openedBy(this, trigger, Z_BANDS[band ?? "modal"]);
     const mounted = environment.mount(this);
     this.#unmountOverlay = () => {
       mounted.dispose();

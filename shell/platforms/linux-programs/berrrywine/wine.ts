@@ -103,12 +103,23 @@ export function request({ folder, words }: WineCommand): Uint8Array {
   return new TextEncoder().encode([String(all.length), ...all, ""].join("\0"));
 }
 
+/** How long a log gets, in KB. */
+const LOG_KB = 16 * 1024;
+/** The rest of what is said goes nowhere. (To end with the program, and not
+ *  before it, it takes no notice when all are asked to.) */
+const LOGGED = `exec "$@" 2> >(
+  trap '' XFSZ TERM INT HUP
+  ulimit -f ${String(LOG_KB)}
+  cat >"$0" 2>/dev/null
+  exec cat >/dev/null
+)`;
+
 /** `command` with what it says about errors in the file `log`: a pipe to here
  *  would break when the app ends before the program. */
 export const loggedTo = (log: string, command: readonly string[]) => [
-  "sh",
+  "bash",
   "-c",
-  'exec "$@" 2>"$0"',
+  LOGGED,
   log,
   ...command,
 ];

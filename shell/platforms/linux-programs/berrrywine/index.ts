@@ -169,6 +169,10 @@ export function create() {
     failed: (name, why) => {
       retirement.own(say(`${name} did not start`, why));
     },
+    exceeded: (name, limit) => {
+      const what = limit === "memory" ? "used too much memory" : "started too many programs";
+      retirement.own(say("Program Closed", `“${name}” was closed because it ${what}.`));
+    },
     stay,
   }).then((places) => {
     opened = places;

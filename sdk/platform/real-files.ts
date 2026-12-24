@@ -8,6 +8,7 @@
  * YoreOS binds none: it keeps its own VFS. Asked for with nothing bound,
  * `realFileOperations()` throws "Real file operations are not bound".
  */
+import type { CopyWatch } from "./copy-steps.ts";
 
 /** What a real file or folder is. */
 export interface RealStat {
@@ -88,7 +89,7 @@ export interface RealFileAttributes {
 }
 
 /** How `RealFileOperations.move` moves. */
-export interface RealMoveOptions {
+export interface RealMoveOptions extends CopyWatch {
   /** Replace the item that has the new name. */
   readonly overwrite?: boolean;
   /** Where the new name is on another volume, copy the item there, and then
@@ -97,6 +98,13 @@ export interface RealMoveOptions {
   /** Asked there of the item that was copied, before anything is removed: when
    *  it is not the one meant, nothing has moved (`EBUSY`). */
   readonly isMeant?: (item: RealStat) => boolean;
+}
+
+/** New content that is a file already, on the same volume: it is cloned where the
+ *  volume can do that, and copied where not. */
+export interface RealFileSource {
+  readonly path: string;
+  readonly size: number;
 }
 
 /** What a write made, told of the file itself and not of what has its name by
@@ -193,7 +201,7 @@ export interface RealFileOperations {
    *  (`EBUSY`). A link is never the one. */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     holds?: (stat: RealStat) => boolean,
     isMeant?: (item: RealStat | null) => boolean,
   ): Promise<RealWritten>;
@@ -209,7 +217,7 @@ export interface RealFileOperations {
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<RealCopies>;
+  copy(from: string, to: string, watch?: CopyWatch): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;
@@ -253,13 +261,19 @@ export interface RealFileOperations {
 /** How the temporary file an atomic `write` renames into place is named
  *  begins: a watcher ignores these. */
 export const REAL_WRITE_TEMP_PREFIX = ".yore-write-";
+/** … and goes on for one that exchanges names with what it replaces. */
+export const EXCHANGED = "exchanged-";
+
+/** Whether a file called `name` was exchanged for another, or was about to be. */
+export const isExchanged = (name: string): boolean =>
+  name.startsWith(REAL_WRITE_TEMP_PREFIX + EXCHANGED);
 
 /** What a file called `name` is to its user: one that is just being saved says
  *  so at the end of its temporary name. */
 export function nameToUser(name: string): string {
   if (!name.startsWith(REAL_WRITE_TEMP_PREFIX)) return name;
   const own = name.slice(REAL_WRITE_TEMP_PREFIX.length);
-  return /^\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
+  return /^(?:exchanged-)?\d+-\d+-[a-z0-9]*-(.+)$/s.exec(own)?.[1] ?? name;
 }
 
 let current: RealFileOperations | null = null;

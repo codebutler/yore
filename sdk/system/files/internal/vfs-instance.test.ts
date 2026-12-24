@@ -531,6 +531,53 @@ test("Games omits an empty Beta folder and shows it when a beta game exists", as
   }
 });
 
+test("who follows a file hears when a folder it is in is renamed, put in the Trash or deleted", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-follow-folder-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  const settle = () => Bun.sleep(20);
+  try {
+    await vfs.init();
+    await vfs.mkdir("/Home/Documents/Work");
+    await vfs.mkdir("/Home/Documents/Work/2026");
+    await vfs.mkdir("/Home/Documents/Work 2");
+    const write = (path: string) => vfs.write(path, { type: "file", body: path });
+    const files = {
+      deep: await write("/Home/Documents/Work/2026/deep.txt"),
+      moved: await write("/Home/Documents/Work/moved.txt"),
+      beside: await write("/Home/Documents/Work 2/beside.txt"),
+    };
+    const heard: string[] = [];
+    const stops = Object.entries(files).map(([name, file]) =>
+      followById(vfs, file.id, {
+        onPath: (path) => heard.push(`${name} ${String(path)}`),
+        onGone: () => heard.push(`${name} gone`),
+      }),
+    );
+    await settle();
+    await vfs.move("/Home/Documents/Work", "/Home/Documents/Job");
+    await settle();
+    expect(heard).toEqual([
+      "deep /Home/Documents/Job/2026/deep.txt",
+      "moved /Home/Documents/Job/moved.txt",
+    ]);
+    // What leaves the folder first is not told of it any more.
+    await vfs.move("/Home/Documents/Job/moved.txt", "/Home/Documents/moved.txt");
+    await settle();
+    heard.length = 0;
+    const inTrash = await vfs.moveToTrash("/Home/Documents/Job");
+    await settle();
+    expect(heard).toEqual([`deep ${inTrash}/2026/deep.txt`]);
+    heard.length = 0;
+    await vfs.emptyTrash();
+    await settle();
+    expect(heard).toEqual(["deep gone"]);
+    for (const stop of stops) stop();
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});
+
 test("two native VFS instances isolate mounts, records, subscriptions, and disposal", async () => {
   const firstRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-b-"));

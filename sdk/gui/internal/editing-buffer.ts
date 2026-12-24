@@ -4,9 +4,15 @@ import {
   EditorSelection,
   ChangeSet,
 } from "../../../vendor/editor-state/editor-state.mjs";
-import type { TransactionSpec } from "@codemirror/state";
+import type { Transaction, TransactionSpec } from "@codemirror/state";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
 import { itemAt } from "../../std/array.ts";
+import {
+  LONG_LINE_UNITS,
+  LONG_LINES_LIMIT_UNITS,
+  longLineUnits,
+  mostLaidOut,
+} from "../../std/long-lines.ts";
 
 const selectionRange = (range: EditingSelection) => {
   if (!validEditingBidi(range.bidi)) throw new Error("Invalid editing bidi affinity");
@@ -55,6 +61,11 @@ const HISTORY_STEPS = 256;
 const GROUP_MS = { typing: 500, replacement: 10_000 };
 type Group = keyof typeof GROUP_MS;
 
+/** An edit the buffer did not make: it would leave lines too long to lay out. */
+export class LinesTooLong extends Error {
+  override readonly name = "LinesTooLong";
+}
+
 /** Shared text/selection transaction store. The vendor supplies persistent text
  * trees and change mapping only: no EditorView, DOM, CSS or host input policy.
  * History retains changed text, never a pair of whole-document snapshots. */
@@ -72,6 +83,9 @@ export interface EditingBufferCarry {
 
 export class EditingBuffer {
   collaborative = false;
+  /** Whether an edit that leaves lines too long to lay out throws
+   *  `LinesTooLong`, with nothing changed. */
+  limitLines = false;
   onChange: ((edits: readonly { from: number; to: number; text: string }[]) => void) | null = null;
   onMap: ((map: (offset: number, association?: -1 | 1) => number) => void) | null = null;
   #state: EditorState;
@@ -386,9 +400,26 @@ export class EditingBuffer {
     );
   }
 
+  #leavesLinesTooLong({ changes, newDoc }: Transaction): boolean {
+    if (changes.empty || mostLaidOut(newDoc.length) <= LONG_LINES_LIMIT_UNITS) return false;
+    // Typing in a large file of ordinary lines reads only the lines it changes.
+    const changed: { from: number; to: number }[] = [];
+    changes.iterChangedRanges((_from, _to, from, to) => changed.push({ from, to }));
+    const long = changed.some(({ from, to }) => {
+      const lines = newDoc.iterLines(newDoc.lineAt(from).number, newDoc.lineAt(to).number + 1);
+      for (const line of lines) if (mostLaidOut(line.length) >= LONG_LINE_UNITS) return true;
+      return false;
+    });
+    if (!long) return false;
+    const units = longLineUnits(newDoc.toString());
+    // One that already holds such lines can still be made shorter.
+    return units > LONG_LINES_LIMIT_UNITS && units > longLineUnits(this.document);
+  }
+
   #commit(spec: TransactionSpec, label: string, group: Group | null = null): void {
     const previous = this.#state;
     const transaction = previous.update(spec);
+    if (this.limitLines && this.#leavesLinesTooLong(transaction)) throw new LinesTooLong();
     this.#state = transaction.state;
     if (!transaction.docChanged) {
       if (!sameSelections(previous.selection, this.#state.selection))

@@ -388,15 +388,43 @@ describe("sharing (G7.3)", () => {
     await settle();
     peerOpen.document.set("eggs, milk");
     await settle();
-    let sharedAtWrite: boolean | null = null;
-    const write = files.deps.writeById;
-    files.deps.writeById = (id, rec, opts) => {
-      sharedAtWrite = hostOpen.session() !== null;
+    const sharedAtWrite: boolean[] = [];
+    const write = files.deps.writeById.bind(files.deps);
+    files.deps.writeById = async (id, rec, opts) => {
+      sharedAtWrite.push(hostOpen.session() !== null);
+      // Somebody types on while the file is written.
+      if (hostOpen.session()) {
+        peerOpen.document.set("eggs, milk, tea");
+        await settle();
+      }
       return write(id, rec, opts);
     };
-    await hostOpen.close();
-    expect(sharedAtWrite).toBe(false);
-    expect(files.writes.map((w) => w.body)).toEqual(["eggs, milk"]);
+    const closing = hostOpen.close();
+    // A program that quits may not wait for the session: what it has is being
+    // written already.
+    expect(sharedAtWrite).toEqual([true]);
+    await closing;
+    expect(sharedAtWrite).toEqual([true, false]);
+    expect(files.writes.map((w) => w.body)).toEqual(["eggs, milk", "eggs, milk, tea"]);
+  });
+
+  test("a session that could not be left still lets the document go on with its history", async () => {
+    const hub = createTestSessionHub();
+    const files = fakeFiles("eggs");
+    const hostOpen = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Shopping", scheme: "jotter" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(SPEC, hub.sessions(BOB).join(session.invite));
+    await settle();
+    peerOpen.document.set("eggs, milk");
+    await settle();
+    session.leave = () => Promise.reject(new Error("no network"));
+    expect(await hostOpen.detachSession().catch((e: unknown) => String(e))).toContain("no network");
+    // The first step after it goes back to what was there then, not to what
+    // was there before the others changed it.
+    hostOpen.document.set("eggs, milk, tea");
+    hostOpen.history.undo();
+    expect(hostOpen.document.value).toBe("eggs, milk");
   });
 
   test("a JSON document is shared by key: two people's keys both stay", async () => {

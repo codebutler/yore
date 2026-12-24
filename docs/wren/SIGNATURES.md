@@ -2202,8 +2202,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `static new()` (Wren) — `new()`. An empty browser.
 - `columnWidth` (Wren) — `columnWidth as Num`. The width of every column (200 by default).
 - `columnWidth=(_)` (Wren) — `columnWidth=(value as Num)`. The width of every column (200 by default).
-- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `selectedItems` (Wren) — `selectedItems as List(of String)`. Marks the chosen entries (highlighted, like the open branches).
 - `selectedItems=(_)` (Wren) — `selectedItems=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))`. Marks the chosen entries (highlighted, like the open branches).
 - `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
@@ -2212,8 +2212,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `arrowKeys=(_)` (Wren) — `arrowKeys=(value as Bool)`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
 - `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
 - `getColumnWidth()` → `gui/lists.ColumnBrowser.getColumnWidth` — `getColumnWidth() as Num`. The width of every column, in pixels.
-- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `bindColumns(_)` (Wren) — `bindColumns(signal as Signal(of List(of ColumnBrowserColumn)) or Computed(of List(of ColumnBrowserColumn)) or (Fn() as List(of ColumnBrowserColumn)))`. Follows a signal of the stack of columns (see `columns`).
 - `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
 - `selectedItems()` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems()`. Marks the chosen entries (highlighted, like the open branches).
@@ -2231,7 +2231,7 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
 - `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
 - `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
-- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label. An entry that `columns` gives again as the same object keeps its row; another object with its id has the row filled again.
 - `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
 - `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
 - `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
@@ -3922,7 +3922,7 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static slashCrumbs(_,_)` → `gui/toolkit.Toolkit.slashCrumbs` — `slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)`. A slash path's crumbs: the root, then each part down to the last.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
-- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
+- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract" or "min", right as Length) as Length`. Combine two semantic lengths: their sum, their difference, or the smaller of them ("min"). Both renderers resolve the expression against the same containing geometry.
 - `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length`. Read a host safe-area inset as a semantic length.
 - `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
 - `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
@@ -5265,7 +5265,7 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `unit` — `unit as String`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
 - `value` — `value as Num or Null`. The number of units.
 - `left` — `left as Length or Null`. A calculation's first length.
-- `operator` — `operator as "add" or "subtract" or Null`. A calculation's "add" or "subtract".
+- `operator` — `operator as "add" or "subtract" or "min" or Null`. A calculation's "add", "subtract", or "min" (the smaller of the two).
 - `right` — `right as Length or Null`. A calculation's second length.
 - `name` — `name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null`. The safe-area inset an environment length names.
 
@@ -8720,6 +8720,7 @@ A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or 
 - `stopSong()` → `system/audio.Synth.stopSong` — `stopSong()`. Stops the song (notes played with noteOn go on).
 - `close()` → `system/audio.Synth.close` — `close()`. Stops everything and lets the synthesizer go; it cannot play after.
 - `onSongEnded(_)` → `system/audio.Synth.onSongEnded` — `onSongEnded(fn as Fn(SynthSongEndedEvent))`. A song played to its end (not a looping one, and not one stopped).
+- `onSongFailed(_)` → `system/audio.Synth.onSongFailed` — `onSongFailed(fn as Fn(SynthSongFailedEvent))`. The song stopped by itself; `reason` says why ("No sound output. …"). A looping song starts again when the computer has a sound output.
 
 ## SoundEndedEvent (value, import "system/audio")
 
@@ -8731,6 +8732,13 @@ What a Sound's Ended event carries.
 
 What a Synth's SongEnded event carries.
 
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## SynthSongFailedEvent (value, import "system/audio")
+
+What a Synth's SongFailed event carries.
+
+- `reason` — `reason as String`. The song stopped by itself; `reason` says why ("No sound output. …"). A looping song starts again when the computer has a sound output.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Awareness (service, import "system/awareness-publish")
@@ -8869,8 +8877,11 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static rename(_,_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String, opts as CopyOptions) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
+- `static copy(_,_,_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String, opts as CopyOptions, onProgress as Fn(CopyProgress)) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static move(_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
+- `static move(_,_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions, onProgress as Fn(CopyProgress)) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
@@ -8990,6 +9001,13 @@ A file being written piece by piece: Files.openWrite made it.
 - `flush()` → `system/files.FileWriter.flush` — `flush()`. Persist buffered mutations, if any.
 - `close()` → `system/files.FileWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
 - `abort()` → `system/files.FileWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
+
+## CopyProgress (value, import "system/files")
+
+How far a copy is.
+
+- `name` — `name as String`. The name of the file it is at.
+- `done` — `done as Num`. How many bytes are copied.
 
 ## FileVersion (value, import "system/files")
 

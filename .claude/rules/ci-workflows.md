@@ -286,9 +286,10 @@ Pinned to Node 22:
 
 No pin needed (no ambient-node step):
 - `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
-  screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
-  pool. It needs Docker on the runner, which nothing else
-  here does; it has not run in CI yet.
+  screen, `scripts/native/linux/check-desktop.sh`, then runs the Rust unit
+  tests of yore-native, `scripts/native/linux/test-natives.sh`, without those
+  of its features `rtc` and `webgl`; no other workflow runs any of them). Manual only, on the heavy pool. It needs Docker on the
+  runner, which nothing else here does; it has not run in CI yet.
   The pacman packages that are published are not built by any workflow, and no
   runner may ever get their key: the Docker daemon is shared with jobs that run
   pull request code (docs/linux-packages.md).

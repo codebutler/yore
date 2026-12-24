@@ -370,7 +370,10 @@ export class DocumentKind {
       open: (path) => this.#openFile(path),
       save: (win) => this.#byWindow(win)?.open.flush(),
       isSharing: (win) => !!this.#byWindow(win)?.open.session(),
-      stopSharing: (win) => this.#byWindow(win)?.open.detachSession(),
+      stopSharing: (win) => {
+        const open = this.#byWindow(win)?.open;
+        return open?.session() ? open.detachSession() : undefined;
+      },
       ...(formats.length
         ? { exporter: { formats, build: (win, format) => this.#export(win, format) } }
         : {}),

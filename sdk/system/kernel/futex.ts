@@ -126,7 +126,14 @@ export const OP = {
   POLL_TTY: 30, // buffered terminal-input readiness
   SYNC: 31, // wait for the backing's pending writes to commit
   TTY_MODE: 32, // the process set its terminal's local modes (argLen = termios c_lflag)
+  THROW_AWAY: 33, // move an item to the Trash, a folder with all that is in it
+  MAY_REPLACE: 34, // ask the user about replacing a file; wrote = a REPLACE_ANSWERS index
 };
+
+/** What the user can say when a program is about to replace a file: `all` is
+ *  meant for the rest of what the program is doing too. */
+const REPLACE_ANSWERS = ["no", "yes", "all"] as const;
+export type ReplaceAnswer = (typeof REPLACE_ANSWERS)[number];
 
 /** A process's controlling terminal; inherited independently of its stdio. */
 export interface TerminalIO {
@@ -786,6 +793,23 @@ export class SyncVfsClient {
     this._round(OP.MOVE, { path: src, argLen: dstBytes.length, data: dstBytes }, src);
   }
 
+  /** Moves an item to the Trash. False where there is none for it. */
+  throwAway(path: string): boolean {
+    try {
+      this._round(OP.THROW_AWAY, { path }, path);
+      return true;
+    } catch (error) {
+      if (error instanceof VfsError && (error.code === "EXDEV" || error.code === "ENOSYS"))
+        return false;
+      throw error;
+    }
+  }
+
+  /** Waits for the user's answer. */
+  mayReplace(path: string): ReplaceAnswer {
+    return REPLACE_ANSWERS[this._round(OP.MAY_REPLACE, { path }, path).wrote] ?? "no";
+  }
+
   /** Blocking read of up to `size` bytes from the process's stdin. Returns an
    * empty Uint8Array at EOF. */
   readStdin(size: number) {
@@ -1148,6 +1172,8 @@ export function createServicer(
     terminal?: TerminalIO;
     stdinIsTty?: boolean;
     winsize?: () => { cols: number; rows: number };
+    /** Asks the user whether a program may replace the file at `path`. */
+    mayReplace?: (path: string) => Promise<ReplaceAnswer>;
     /** The process set its terminal's local modes (termios c_lflag bits). */
     ttyMode?: (lflag: number) => void;
     spawn?: (argv: string[], cwd: string) => Promise<number>;
@@ -1331,6 +1357,14 @@ export function createServicer(
           await vfs.move(req.path, dst);
           break;
         }
+        case OP.THROW_AWAY:
+          if (!vfs.throwAway) result = { status: ERRNO.ENOSYS };
+          else await vfs.throwAway(req.path);
+          break;
+        case OP.MAY_REPLACE:
+          if (!opts.mayReplace) result = { status: ERRNO.ENOSYS };
+          else result = { wrote: REPLACE_ANSWERS.indexOf(await opts.mayReplace(req.path)) };
+          break;
         case OP.SPAWN: {
           // SPAWN is serviced asynchronously: the worker is parked in
           // Atomics.wait while the applet runs on the main thread. When the

@@ -38,7 +38,7 @@ export function importedBody(
           .map((line) => `<p>${escapeHtml(line) || "<br>"}</p>`)
           .join("");
   // As the tree, so that nothing takes the copy for such a file again.
-  return encodeRichTextDocument(decodeRichTextDocument(html, policy).root, policy);
+  return encodeRichTextDocument(compactRichTree(decodeRichTextDocument(html, policy).root), policy);
 }
 
 /** Establish the persisted comparison from the tree the editor actually
@@ -72,11 +72,12 @@ export async function checkpointPagePeerSnapshot(
   policy: RichTextHtmlPolicy,
 ): Promise<PageCheckpoint> {
   const { html, tree } = await surface.checkpointDocument();
+  const source = html;
   const whole = encodeIfItFits(wholeRichText(tree), policy);
-  if (whole !== null) return { html, treeBody: whole };
+  if (whole !== null) return { source, html, treeBody: whole };
   const treeBody = encodeIfItFits(compactRichTree(tree), policy);
-  if (treeBody === null) return { html };
-  return { html: decodeRichTextDocument(treeBody, policy).html, treeBody };
+  if (treeBody === null) return { source, html };
+  return { source, html: decodeRichTextDocument(treeBody, policy).html, treeBody };
 }
 
 /** The written tree, null where it is too large to be written. */

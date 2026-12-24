@@ -28,7 +28,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
-import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
+import { newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 import { brushCursorState } from "./cursor-state.ts";
@@ -60,9 +60,8 @@ const collab = createYoreLink<BrushShareEntry>({
     entry.share = { ydoc, yArr, awareness, lastCursorSentAt: 0, cancelFrame: null, trace };
 
     // Subscribe to remote-origin Y.Array inserts BEFORE joining so the sync
-    // handshake's initial backfill triggers applyStroke for every historical
-    // stroke. Walk the delta: for each `insert` op, iterate the items and
-    // applyStroke.
+    // handshake's initial backfill draws every historical stroke. Walk the
+    // delta: for each `insert` op, iterate the items and draw them.
     const onRemote = (event: Y.YArrayEvent<StrokeEnvelope>, transaction: { origin: string }) => {
       if (transaction.origin === "local") return;
       const delta = event.changes.delta;
@@ -71,12 +70,11 @@ const collab = createYoreLink<BrushShareEntry>({
           const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
           for (const stroke of items) {
             trace("apply", { origin: "remote", strokeId: stroke.strokeId });
-            if (entry.baseSurface) {
-              try {
-                applyStroke(stroke, entry.baseSurface);
-              } catch (error) {
-                console.error("[brush] shared stroke replay failed:", error);
-              }
+            try {
+              entry.driver?.drawShared(stroke);
+              entry.driver?.remoteDrawn();
+            } catch (error) {
+              console.error("[brush] shared stroke replay failed:", error);
             }
           }
         }
@@ -152,10 +150,8 @@ export function startCursorLoop(entry: BrushShareEntry, cursors: VectorCanvas): 
   if (!share || share.cancelFrame) return;
   const tick = () => {
     // Self-terminate if the session ended. stopSharing nulls entry.share
-    // before onStop runs stopCursorLoop (intentional, so scheduleSave's
-    // `if (entry.share) return` guard lets the post-leave save through),
-    // which means stopCursorLoop can't cancel this rAF — so the loop must
-    // stop itself once entry.share is gone.
+    // before onStop runs stopCursorLoop, which then can't cancel this rAF, so
+    // the loop must stop itself once entry.share is gone.
     const s = shareState(entry);
     if (!s) return;
     s.cancelFrame = nextFrame(cursors, tick);

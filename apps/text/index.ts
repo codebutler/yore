@@ -43,6 +43,7 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import * as share from "./share.ts";
@@ -76,6 +77,12 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
+import {
+  linesFit,
+  LONG_LINE_UNITS,
+  LONG_LINES_LIMIT_UNITS,
+  mostLaidOut,
+} from "../../sdk/std/long-lines.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
@@ -90,10 +97,6 @@ import {
   LIVE_MARKDOWN_PREVIEW_LIMIT_UNITS,
   statusCounts,
   FILE_LIMIT_BYTES,
-  linesFit,
-  LONG_LINE_UNITS,
-  LONG_LINES_LIMIT_UNITS,
-  mostLaidOut,
   WORD_WRAP_KEY,
   isReadingAloud,
 } from "./text-model.ts";
@@ -191,6 +194,14 @@ export function create() {
     draftBody: { type: "txt", creator: "text", body: "" },
     open: (p: string) => show(p),
     save: (win) => flushSave(entryOf(win)),
+    stopSharing: async (win) => {
+      const entry = entryOf(win);
+      if (!entry) return false;
+      const shared = share.isSharing(entry);
+      // Also a session that is still starting.
+      await share.stopSharing(entry);
+      return shared;
+    },
     isSharing: (win) => {
       const entry = entryOf(win);
       return entry !== undefined && isSharing(entry);
@@ -198,18 +209,11 @@ export function create() {
     beforeClose: async (win) => {
       const entry = entryOf(win);
       lifecycleTrace("before-close", { id: entry?.id, path: entry?.path });
-      await textRetirement([
-        async () => {
-          if (
-            entry === speakingSignal.get() ||
-            liveTexts().every((other) => other === win || other.isClosed())
-          )
-            await retireVoice();
-        },
-        async () => {
-          if (entry) await share.stopSharing(entry);
-        },
-      ])();
+      if (
+        entry === speakingSignal.get() ||
+        liveTexts().every((other) => other === win || other.isClosed())
+      )
+        await retireVoice();
       lifecycleTrace("before-close-complete", { id: entry?.id });
     },
     exporter: {
@@ -495,7 +499,14 @@ export function create() {
         const e = getEntry();
         if (!e) return;
         if (speakingSignal.get() === e) stopSpeaking();
-        else void speakDocument(e);
+        else
+          speakDocument(e).catch((error: unknown) => {
+            console.error("[text] speaking failed:", error);
+            void alertDialog(error instanceof Error ? error.message : String(error), {
+              title: "Speak",
+              parent: e.win,
+            }).catch(reportDialogFailure);
+          });
       },
       onShare: () => {
         const e = getEntry();
@@ -1051,8 +1062,17 @@ export function create() {
     lifecycleTrace("quit", {
       windows: liveTexts().map((win) => ({ id: entryOf(win)?.id, closed: win.isClosed() })),
     });
-    await Promise.all(liveTexts().map((win) => Promise.resolve(flushSave(entryOf(win)))));
-    await retire();
+    try {
+      // A closed window's save may still be under way.
+      const settled = Promise.all(
+        liveTexts()
+          .filter((win) => win.isClosed())
+          .map(async (win) => flushSave(entryOf(win))),
+      );
+      await Promise.all([saveForQuit(liveTexts(), textDocumentCfg), settled]);
+    } finally {
+      await retire();
+    }
     lifecycleTrace("quit-complete");
   }
 

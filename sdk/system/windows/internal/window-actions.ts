@@ -580,10 +580,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     animationState(win).preMaxRect = null;
   }
 
-  function openMenuAt(menu: Menu | null, x: number, y: number): void {
+  function openMenuAt(win: Window, menu: Menu | null, x: number, y: number): void {
     if (!menu) return;
-    void import("../../../gui/menu.ts").then(({ openMenu }) =>
-      openMenu({ menu, x, y }, desktopEnvironment()),
+    void import("../../../gui/internal/menu-engine.ts").then(({ openMenu }) =>
+      openMenu({ items: menu, x, y, opener: win }, desktopEnvironment()),
     );
   }
 
@@ -591,7 +591,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
    *  built from the window's own Window commands. */
   function openWindowSnapMenu(win: Window, anchor: WindowEffectRect): void {
     if (!win.canMaximize()) return;
-    openMenuAt(windowSnapMenu(win), anchor.left, anchor.top + anchor.height + 2);
+    openMenuAt(win, windowSnapMenu(win), anchor.left, anchor.top + anchor.height + 2);
   }
 
   /**
@@ -616,10 +616,10 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     const removeToolbarCommands = addToolbarCommands(win);
     const removeAboutCommand = addAboutCommand(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) => {
-      openMenuAt(windowFrameMenu(win), x, y);
+      openMenuAt(win, windowFrameMenu(win), x, y);
     });
     const stopToolbarMenu = frameSystem(win).onToolbarMenu(({ x, y }) => {
-      openMenuAt(windowToolbarMenu(win), x, y);
+      openMenuAt(win, windowToolbarMenu(win), x, y);
     });
     return () => {
       stopMenu();

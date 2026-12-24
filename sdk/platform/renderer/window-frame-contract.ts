@@ -146,6 +146,9 @@ export interface WindowFrameOptions {
   readonly noTitlebar?: boolean;
   readonly dragAnywhere?: boolean;
   readonly noActivate?: boolean;
+  /** It comes in front without the keyboard, which it gets once the user goes
+   *  to it. */
+  readonly opensInactive?: boolean;
   readonly noTaskButton?: boolean;
   readonly utility?: boolean;
   readonly compact?: boolean;
@@ -153,7 +156,8 @@ export interface WindowFrameOptions {
   readonly alwaysOnTop?: boolean;
 
   readonly minWidth?: number | "content";
-  /** How wide an alert may get for what is in it: 440 unless it says. */
+  /** How wide an alert may get for what is in it: 440 unless it says, and
+   *  never as wide as the desktop. */
   readonly maxWidth?: number;
   readonly minHeight?: number | "content";
   readonly aspectBody?: string;

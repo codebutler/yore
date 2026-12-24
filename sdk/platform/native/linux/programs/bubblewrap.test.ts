@@ -23,6 +23,28 @@ test.if(process.platform === "linux")("a folder that was opened is given as that
   }
 });
 
+// The program is told "saved", and it would be gone with the sandbox.
+test.if(process.platform === "linux")("nothing can be saved in a folder that is covered", () => {
+  const sandbox = openSandbox(
+    {
+      folder: "/",
+      folders: [{ from: "/srv", to: "/home", writable: true }],
+      covers: [{ at: "/home/Documents/Work", isFolder: true }],
+      environment: {},
+    },
+    ["true"],
+  );
+  try {
+    const text = sandbox.command.join(" ");
+    const cover = " --tmpfs /home/Documents/Work --remount-ro /home/Documents/Work ";
+    expect(text).toContain(cover);
+    // Else the folder would be put over the cover.
+    expect(text.indexOf(cover)).toBeGreaterThan(text.indexOf(" --bind /srv /home "));
+  } finally {
+    sandbox.close();
+  }
+});
+
 // Opening the pipes for its filter needs the system's C library.
 test.if(process.platform === "linux")("only what is named is in a sandbox", () => {
   const folder = mkdtempSync(join(tmpdir(), "yore-sandbox-"));
@@ -40,6 +62,7 @@ test.if(process.platform === "linux")("only what is named is in a sandbox", () =
     expect(command[0]).toBe("bwrap");
     // Never the session's network: its services' abstract sockets are in it.
     expect(command).toContain("--unshare-net");
+    expect(text).not.toContain("resolv.conf");
     expect(command).toContain("--unshare-pid");
     expect(command).toContain("--clearenv");
     expect(text).toContain(`--bind ${folder} /folder`);
@@ -53,6 +76,35 @@ test.if(process.platform === "linux")("only what is named is in a sandbox", () =
     rmSync(folder, { recursive: true });
   }
 });
+
+const bubblewrap = Bun.file("/usr/bin/bwrap");
+const isSetuid = (await bubblewrap.exists()) && ((await bubblewrap.stat()).mode & 0o4000) !== 0;
+test.if(process.platform === "linux")(
+  "a program has the network only if it can be kept from the session's services",
+  () => {
+    const commandWith = (apart: string) => {
+      const sandbox = openSandbox(
+        { folder: "/", folders: [], environment: {}, network: { apart } },
+        ["true"],
+      );
+      sandbox.close();
+      return sandbox.command;
+    };
+    // `true` and `false` answer in the place of `yore-apart --check`.
+    if (!isSetuid) {
+      const kept = commandWith("/usr/bin/true");
+      expect(kept.slice(0, 2)).toEqual(["/usr/bin/true", "bwrap"]);
+      expect(kept).not.toContain("--unshare-net");
+      expect(kept).toContain("/etc/resolv.conf");
+    }
+    for (const apart of ["/usr/bin/false", "/not/there"]) {
+      const command = commandWith(apart);
+      expect(command[0]).toBe("bwrap");
+      expect(command).toContain("--unshare-net");
+      expect(command).not.toContain("/etc/resolv.conf");
+    }
+  },
+);
 
 test.if(process.platform === "linux")("a bare sandbox holds the programs and nothing else", () => {
   const sandbox = openBareSandbox(["/usr/bin/true"]);

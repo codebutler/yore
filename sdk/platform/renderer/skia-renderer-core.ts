@@ -325,6 +325,7 @@ import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
   noteCanvasCheck,
+  pictureDelta,
   outputDamageDebug,
   outputDamageDisabled,
   opaqueRegionsDisabled,
@@ -6727,11 +6728,11 @@ export class SkiaTree {
             surface.dispose();
           }
         });
-        if (!ours || !theirs) return;
-        let delta = ours.length === theirs.length ? 0 : Infinity;
-        for (let i = 0; i < ours.length && delta < Infinity; i++)
-          delta = Math.max(delta, Math.abs((ours[i] ?? 0) - (theirs[i] ?? 0)));
-        noteCanvasCheck(id, delta);
+        if (ours && theirs)
+          noteCanvasCheck(
+            id,
+            pictureDelta(Uint8Array.from(ours), Uint8Array.from(theirs), expected.width()),
+          );
       } finally {
         expected.delete();
       }

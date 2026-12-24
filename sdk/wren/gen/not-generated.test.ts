@@ -145,10 +145,10 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
         "The paste verdict must be answered while the browser's paste is still happening; a script's block runs on the program's own thread and answers too late.",
     },
     {
-      key: "RichTextEditor.receiveTree",
+      key: "RichTextEditor.receiveOver",
       file: "sdk/gui/internal/widgets/rich-text-editor.ts",
       reason:
-        "A remote document tree is a recursive worker data structure; Wren receives Page collaboration through HTML until its value format can represent that tree.",
+        "The content may be a document tree, a recursive worker data structure Wren's value format cannot represent yet; Wren receives a changed document whole, through receiveHtml.",
     },
     {
       key: "TileGrid.onTileRecycle",

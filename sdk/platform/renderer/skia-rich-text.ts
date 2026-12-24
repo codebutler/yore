@@ -1467,42 +1467,22 @@ export class SkiaRichText {
             return snapshot.current.source;
           }),
         };
-      case "receive-html": {
-        const current = this.#presented();
+      case "receive-html":
         return {
           type: "string-task",
-          value: this.#owner
-            .apply({
-              session: this.#owner.session,
-              baseRevision: current.state.revision,
-              command: { type: "receive-document", source: action.html },
-            })
-            .then((snapshot) => {
-              this.#check();
-              return snapshot.current.source;
-            }),
+          value: this.#owner.receive({ html: action.html }).then((snapshot) => {
+            this.#check();
+            return snapshot.current.source;
+          }),
         };
-      }
-      case "receive-tree": {
-        const current = this.#presented();
+      case "receive-over":
         return {
-          type: "string-task",
-          value: this.#owner
-            .apply({
-              session: this.#owner.session,
-              baseRevision: current.state.revision,
-              command: {
-                type: "receive-tree",
-                root: action.root,
-                ...(action.adoptEquivalentStructure ? { adoptEquivalentStructure: true } : {}),
-              },
-            })
-            .then((snapshot) => {
-              this.#check();
-              return snapshot.current.source;
-            }),
+          type: "nullable-string-task",
+          value: this.#owner.receiveOver(action.content, action.over).then((snapshot) => {
+            this.#check();
+            return snapshot && snapshot.current.source;
+          }),
         };
-      }
       case "history-action": {
         this.#presented();
         const action_ = action.action;

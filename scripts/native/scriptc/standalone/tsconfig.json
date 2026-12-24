@@ -45,6 +45,8 @@
     "../../../../sdk/platform/native/aside-name.ts",
     "../../../../sdk/platform/native/write-all.ts",
     "../../../../sdk/platform/native/real-file-rename.ts",
+    "../../../../sdk/platform/native/real-file-clones.ts",
+    "../../../../sdk/platform/native/real-file-space.ts",
     "../../../../sdk/platform/native/macos/inode-path.ts",
     "../../../../sdk/platform/native/linux/inode-path.ts"
   ],

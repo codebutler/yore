@@ -43,4 +43,15 @@ describe("user-facing VFS write policy", () => {
       isUserWritableEntry({ path: "/Home/Trash/linux.iso", type: "file", writable: true }, true),
     ).toBe(false);
   });
+
+  test("a symbolic link goes by the folder it is in, not by what it leads to", () => {
+    const link = { path: "/Home/Documents/plan", type: "file", linkTarget: "/gone/plan" };
+    for (const writable of [true, false]) {
+      expect(isUserWritableEntry({ ...link, writable, linkWritable: true }, true)).toBe(true);
+      expect(isUserWritableEntry({ ...link, writable, linkWritable: false }, true)).toBe(false);
+      expect(isUserWritableEntry({ ...link, writable, linkWritable: true }, false)).toBe(false);
+    }
+    // One that does not answer says nothing of it.
+    expect(isUserWritableEntry({ ...link, writable: false }, true)).toBe(false);
+  });
 });

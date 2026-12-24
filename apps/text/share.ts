@@ -27,6 +27,7 @@ const starts = new ShareStarts<ShareEntry>();
 interface ShareEntry {
   editor: {
     getValue(): string;
+    setValue(document: string): void;
     collaboration(id: CodeEditorCollaborationId | null): void;
   };
   win?: Window;
@@ -314,7 +315,12 @@ function leaveSession(owned = session, entry = sharedEntry): Promise<void> {
   owned.leaving = true;
   const retire = shareRetirement([
     () => {
+      const text = owned.yText.toString();
       entry?.editor.collaboration(null);
+      // In a worker the editor hears of the others' last edits later than the
+      // shared text does, and no more once it lets go: the host keeps them.
+      if (entry && owned.role === "host" && entry.editor.getValue() !== text)
+        entry.editor.setValue(text);
     },
     () => {
       owned.collaboration.dispose();

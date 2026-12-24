@@ -235,6 +235,19 @@ test("the top of a disc is the program's, that of a disk with other things is no
   expect(await own("/Apps/setup.exe")).toBeNull();
 });
 
+test("what the computer knows of a folder counts before its name", async () => {
+  const programs = "/Home/Library/berrrywine/Programs";
+  const own = (path: string) => ownFolder(path, programs);
+  kinds.set("/run/media/ann/NEW", "wide").set("/run/media/ann/MAC", "disc");
+  // A link to Documents; and Yore's own, where only the app puts programs.
+  kinds.set("/Home/papers", "wide").set(`${programs}/Game`, "wide");
+  expect(await own("/run/media/ann/NEW/setup.exe")).toBeNull();
+  expect(await own("/run/media/ann/MAC/setup.exe")).toBe("/run/media/ann/MAC");
+  expect(await own("/Home/papers/x.exe")).toBeNull();
+  expect(await own(`${programs}/Game/x.exe`)).toBe(`${programs}/Game`);
+  kinds.clear();
+});
+
 /** A disk with these files, and what was done to it. */
 function diskOf(paths: string[], links: Record<string, string> | null = null) {
   const done: string[] = [];

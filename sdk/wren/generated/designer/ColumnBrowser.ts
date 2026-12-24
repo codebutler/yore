@@ -67,7 +67,7 @@ export const ColumnBrowserDesign: DesignerControl = {
       key: "columns",
       label: "Columns",
       description:
-        "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
+        "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.",
       kind: "formula",
       setter: "columns",
       reader: "getColumns",

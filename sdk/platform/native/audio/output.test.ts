@@ -1,6 +1,7 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { renderTone } from "../../tone-renderer.ts";
+import { NoSoundOutputError, SoundQueueFullError } from "../../audio-host.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 
 function fixture() {
@@ -8,6 +9,7 @@ function fixture() {
   const streams = new Map<number, { gain: number; data: Float32Array[]; queued: number }>();
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open() {
       const id = ++next;
       streams.set(id, { gain: 1, data: [], queued: 0 });
@@ -85,7 +87,7 @@ test("PCM bounds, malformed samples and queued format changes fail explicitly wi
   p.play(8000, [new Float32Array(16000)]);
   expect(() => {
     p.play(8000, [new Float32Array(1)]);
-  }).toThrow("queue");
+  }).toThrow(SoundQueueFullError);
   expect(() => {
     p.play(16000, [new Float32Array(1)]);
   }).toThrow("Drain");
@@ -315,5 +317,126 @@ test("whenBusy hears the first player open, not later ones, and again after all 
   unwatch();
   host.createPlayer().close();
   expect(busy).toBe(2);
+  host.dispose();
+});
+
+test("a computer without sound is asked anew after a while, and then heard", () => {
+  const { driver, streams } = fixture();
+  let time = 0;
+  let there = false;
+  let asked = 0;
+  let renewed = 0;
+  const open = driver.open.bind(driver);
+  driver.renew = () => renewed++;
+  driver.open = (rate, channels) => {
+    asked++;
+    if (!there) throw new NoSoundOutputError();
+    return open(rate, channels);
+  };
+  const host = createAudioOutput(driver, () => time);
+  const beep = () => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  };
+  expect(beep).toThrow(NoSoundOutputError);
+  there = true;
+  // The next sound at once gets the same answer, without asking.
+  expect(beep).toThrow(NoSoundOutputError);
+  expect([asked, renewed, host.resources]).toEqual([1, 0, 0]);
+  time = 3;
+  beep();
+  expect([asked, renewed, streams.size]).toEqual([2, 1, 1]);
+  host.dispose();
+});
+
+test("getting ready without a sound system is quiet; the sound itself says so", () => {
+  const { driver } = fixture();
+  driver.ensure = () => {
+    throw new NoSoundOutputError();
+  };
+  const host = createAudioOutput(driver, () => 0);
+  host.ensure();
+  expect(host.state).toBe(null);
+  expect(() => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  }).toThrow(NoSoundOutputError);
+  host.dispose();
+});
+
+/** A computer that has no output until it is given one. */
+function silentComputer() {
+  const { driver, streams } = fixture();
+  const state = { time: 0, there: false, asked: [] as number[] };
+  const open = driver.open.bind(driver);
+  driver.open = (rate, channels) => {
+    state.asked.push(state.time);
+    if (!state.there) throw new NoSoundOutputError();
+    return open(rate, channels);
+  };
+  const host = createAudioOutput(driver, () => state.time);
+  const beep = () => {
+    host.playPcm({ sampleRate: 48000, at: 0, data: new Float32Array([1]) });
+  };
+  return { state, streams, host, beep };
+}
+
+test("a game that goes on asking waits longer each time, one who presses Play does not", () => {
+  const { state, host, beep } = silentComputer();
+  for (; state.time <= 100; state.time++) expect(beep).toThrow(NoSoundOutputError);
+  expect(state.asked).toEqual([0, 2, 6, 14, 30, 60, 90]);
+  for (const time of [200, 202]) {
+    state.time = time;
+    expect(beep).toThrow(NoSoundOutputError);
+  }
+  expect(state.asked.slice(-2)).toEqual([200, 202]);
+  host.dispose();
+});
+
+test("who waits for an output hears of it once, when the system tells", async () => {
+  const { state, streams, host, beep } = silentComputer();
+  let heard = 0;
+  let gone = 0;
+  expect(beep).toThrow(NoSoundOutputError);
+  host.whenOutput(() => heard++);
+  host.whenOutput(() => gone++)();
+  state.there = true;
+  host.lookAgain();
+  await Bun.sleep(20);
+  expect([heard, gone, streams.size]).toEqual([1, 0, 0]);
+  beep();
+  await Bun.sleep(0);
+  expect(heard).toBe(1);
+  host.dispose();
+});
+
+test("a timer that is early looks again, and one taken back late is not told", async () => {
+  const { state, host, beep } = silentComputer();
+  expect(beep).toThrow(NoSoundOutputError);
+  state.there = true;
+  state.time = 1.99;
+  let heard = 0;
+  host.whenOutput(() => heard++);
+  const late = host.whenOutput(() => (heard += 10));
+  await Bun.sleep(40);
+  expect([heard, state.asked]).toEqual([0, [0]]);
+  state.time = 2.01;
+  beep();
+  // The sound just found it; this one no longer waits.
+  late();
+  await Bun.sleep(0);
+  expect(heard).toBe(1);
+  host.dispose();
+});
+
+test("an early timer finds the output by itself", async () => {
+  const { state, host, beep } = silentComputer();
+  expect(beep).toThrow(NoSoundOutputError);
+  state.there = true;
+  state.time = 1.99;
+  let heard = 0;
+  host.whenOutput(() => heard++);
+  await Bun.sleep(40);
+  state.time = 2.01;
+  await Bun.sleep(60);
+  expect(heard).toBe(1);
   host.dispose();
 });

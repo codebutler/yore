@@ -366,8 +366,14 @@ pub struct State {
     asked: Option<(u32, u32)>,
     /// It was told that no text field is active, and did not let go yet.
     method_stopping: bool,
-    /// What it was handed since.
+    /// Whose that hold is or was, and whether that program takes the keyboard
+    /// anew for each text field.
+    method_client: Option<ClientId>,
+    method_renews: bool,
+    /// What it was handed and did not give back, of the last second.
     unread: Vec<unread::Unread>,
+    /// What each virtual keyboard of another program holds.
+    virtual_keys: HashMap<ObjectId, unread::Virtual>,
     pointer: PointerHandle<State>,
     hold: pointer::Hold,
     drag: drag::Drag,
@@ -555,7 +561,10 @@ impl Server {
             method: None,
             asked: None,
             method_stopping: false,
+            method_client: None,
+            method_renews: false,
             unread: Vec::new(),
+            virtual_keys: HashMap::new(),
             pointer,
             hold: pointer::Hold::default(),
             drag: drag::Drag::default(),
@@ -1093,7 +1102,7 @@ impl State {
     fn let_go(&mut self) {
         let time = self.time();
         self.keys.told().release_all(time);
-        self.unread.clear();
+        self.forget_unread();
     }
 
     fn set_keyboard(&mut self, setup: &Setup) -> Result<(), String> {

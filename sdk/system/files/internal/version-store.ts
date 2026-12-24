@@ -1,7 +1,8 @@
 // Where the versions of real files are kept, as their history
 // (real-file-history.ts) uses it: the ledger's rows (version-ledger.ts), the
 // chunks a version's content is in, and what each file was when it was last
-// accounted for.
+// accounted for. A large file's version is a clone of the file instead
+// (real-file-clones.ts), which the store names.
 
 import type { EncodedChunk } from "./chunk-codec.ts";
 import type { VersionSize } from "./history-usage.ts";
@@ -24,6 +25,16 @@ export interface VersionedFile {
   readonly goneAt: number | null;
   /** The days since then on which Yore ran. */
   readonly goneDays: number;
+}
+
+/** A version that is kept as a clone of the file. */
+export interface ClonedVersion {
+  readonly vid: number;
+  /** The clone's name. */
+  readonly clone: string;
+  readonly size: number;
+  readonly ts: number;
+  readonly label: string | null;
 }
 
 /** One transaction. Every answer is there at once: nothing is waited for
@@ -50,15 +61,26 @@ export interface VersionTransaction extends LedgerStore {
   rename(from: string, to: string): void;
   /** The versions of a file that have their content. */
   listVersions(id: string): LedgerVersion[];
-  /** Whether a version's content is all there. */
+  /** Whether a version's content is all there (its clone may be gone). */
   hasContent(vid: number): boolean;
   /** Adds the next chunks of a version's content; `last`: that was all.
    *  False: the version is gone. */
   putContent(vid: number, at: number, chunks: readonly EncodedChunk[], last: boolean): boolean;
-  /** The names of a version's chunks, in order. */
+  /** The content of a version is the clone `name`, which the store deletes
+   *  with it. False: the version is gone. */
+  putClone(vid: number, name: string): boolean;
+  /** The name of the clone a version is kept as; null for another. */
+  cloneOf(vid: number): string | null;
+  /** The clones of a file's versions. */
+  clones(id: string): ClonedVersion[];
+  /** The names of all clones, and the files they are of. */
+  allClones(): { readonly clone: string; readonly recordId: string }[];
+  /** What a version's clone takes, as was found now. */
+  setHeld(vid: number, bytes: number): void;
+  /** The names of a version's chunks, in order; none of a clone's. */
   contentOf(vid: number): string[];
   chunk(hash: string): Pick<EncodedChunk, "data" | "enc"> | null;
-  /** The bytes all chunks take. */
+  /** The bytes all chunks and clones take. */
   storedBytes(): number;
   /** Of those, what no version with a name has. */
   unnamedBytes(): number;
@@ -66,6 +88,9 @@ export interface VersionTransaction extends LedgerStore {
   sizes(): VersionSize[];
   /** The files that have versions, or had some that were let go. */
   filesWithHistory(): string[];
+  /** Notes that the user was told that no version of the file was kept; whether
+   *  that is new. */
+  firstTold(id: string): boolean;
   /** That versions of the file were let go does not matter any more. */
   forgetLetGo(id: string): void;
   /** Lets a version go for the store's size, and notes it with its file;

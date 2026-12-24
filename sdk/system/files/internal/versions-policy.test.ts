@@ -131,6 +131,17 @@ describe("pruneVersions", () => {
     expect(pruneVersions([v(9, now - 1000, 5000)], now, { byteBudget: 100 })).toEqual([]);
   });
 
+  test("byte budget spares the version before one that is no earlier state, or may not stay", () => {
+    const versions = [
+      v(1, now - 10 * 60 * 1000, 600),
+      v(2, now - 5 * 60 * 1000, 600),
+      { ...v(3, now - 60 * 1000), parts: [], live: true },
+    ];
+    expect(pruneVersions(versions, now, { byteBudget: 100 })).toEqual([1]);
+    const pending = [...versions.slice(0, 2), { ...v(3, now - 60 * 1000), pending: true }];
+    expect(pruneVersions(pending, now, { byteBudget: 100 })).toEqual([1]);
+  });
+
   test("named versions are never pruned and do not count toward the budget", () => {
     const named = { vid: 1, ts: now - 30 * DAY, size: 5000, label: "Sent to Ada" };
     const versions = [

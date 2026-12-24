@@ -29,6 +29,7 @@ import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
 import {
   bindOpaqueRegionsSwitch,
   outputDamageTotals,
+  pictureDelta,
   resetOutputDamageDebug,
   setOutputDamageDebug,
 } from "./output-damage-debug.ts";
@@ -723,7 +724,8 @@ test("a picture drawn over in its changed part is what it is when drawn whole", 
   expect(outputDamageTotals().verified).toBeGreaterThanOrEqual(3);
   expect(outputDamageTotals().mismatches).toBe(0);
   const whole = await play([170.3], 9);
-  expect(maxDelta(moved.shown, whole.shown)).toBeLessThanOrEqual(1);
+  // What the oracle allows: a clip cuts the circles, and rounds the shadows.
+  expect(pictureDelta(moved.shown, whole.shown, 400)).toBeLessThanOrEqual(2);
   expect(moved.smallest).toBeLessThan((400 * 300) / 4);
 });
 

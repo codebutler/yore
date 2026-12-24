@@ -1375,6 +1375,9 @@ export async function hostResolve(host: string): Promise<string | null> {
   if (/^localhost\.?$/i.test(name)) return "127.0.0.1";
   const literal = normalizeIpLiteral(name);
   if (literal) return literal;
+  // Only an address has a colon. One in a form that is not read here
+  // (::ffff:10.0.2.1, fe80::1%2) is no name either: nobody is asked for it.
+  if (name.includes(":")) return null;
   // A computer of YoreNet answers by its IPv6 address, everything else by IPv4.
   const ask = (type: "A" | "AAAA") => answerOwnName(name, type, config, activeCidr6());
   const own = looksLikeProxyZoneName(name) ? ask("AAAA") : (ask("A") ?? ask("AAAA"));
@@ -1609,18 +1612,20 @@ export async function hostUdpConnect(
   const writer = raw.writable.getWriter();
   const reader = raw.readable.getReader();
   let closed = false;
+  let lastSent: Promise<unknown> = Promise.resolve();
   const sock: HostSocket = {
     onData: null,
     onClose: null,
     send(bytes) {
-      writer.write({ host: ip, port, data: bytes }).catch(() => {});
+      if (closed) return;
+      lastSent = writer.write({ host: ip, port, data: bytes }).catch(() => {});
     },
     close() {
       if (closed) return;
       closed = true;
-      writer.close().catch(() => {});
       reader.cancel().catch(() => {});
-      void raw.close();
+      // A socket that is closed at once drops what was sent right before
+      void lastSent.then(() => raw.close()).catch(() => {});
     },
   };
   queueMicrotask(() => {

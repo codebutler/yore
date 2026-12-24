@@ -166,8 +166,8 @@ export type FolderViewMode = "icons" | "list" | "columns";
 interface FolderColumn {
   path: string;
   entries: FolderEntry[];
-  /** What the browser was given for this listing; the same list keeps the
-   *  column's rows and scroll. */
+  /** What the browser was given for this listing: one for each of `entries`. A
+   *  file that is as it was has the same one, and with it its row. */
   items: readonly ColumnBrowserItem[];
   labels: Map<string, IconGridLabel>;
   err: Error | null;
@@ -785,10 +785,12 @@ export function createFolderView(opts: {
       return;
     }
     clearBody();
-    if (mode === "list" || mode === "columns") {
-      body = buildListBody(entries, listErr);
+    if (listErr) {
+      body = buildErrorBody(listErr);
+    } else if (mode === "list" || mode === "columns") {
+      body = buildListBody(entries);
     } else {
-      body = buildIconBody(entries, listErr);
+      body = buildIconBody(entries);
     }
     root.replaceChildren([body]);
     focusRebuiltList();
@@ -842,16 +844,38 @@ export function createFolderView(opts: {
   const editName =
     (path: string): EditName =>
     (onCommit) => {
-      const folder = getEntry(path)?.type === "folder";
+      const entry = getEntry(path);
+      const chosen = selectionSet;
+      // (One named from its menu is selected then, unless the user chose
+      // another meanwhile.)
+      const isAlone = entry && !chosen.has(path) && isGridEntrySelectable(entry);
+      const commit = async (name: string) => {
+        await onCommit(name);
+        followRename(path, name, isAlone && selectionSet === chosen);
+      };
       dispatchFolderAction(async () => {
         const release = hold();
         try {
-          await startRename(path, onCommit, { folder });
+          await startRename(path, commit, { folder: entry?.type === "folder" });
         } finally {
           release();
         }
       });
     };
+
+  /** What was selected stays selected under its new name. */
+  function followRename(from: string, name: string, isAlone = false): void {
+    const to = joinPath(parentOf(from), name);
+    const now = (path: string) =>
+      path === from || isUnder(path, from) ? to + path.slice(from.length) : path;
+    const focused = isAlone ? to : focus.get();
+    const next = isAlone ? [to] : [...selectionSet].map(now);
+    if (focused !== null) focus.set(now(focused));
+    if (_anchor !== null) _anchor = now(_anchor);
+    selectionSet = new Set(next);
+    notifySelection();
+    void syncColumns();
+  }
 
   /** The one selected entry, when its name may be changed. */
   function renamable() {
@@ -870,7 +894,28 @@ export function createFolderView(opts: {
     onSelectionChange(new Set(selectionSet));
   }
 
-  function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
+  /** Why the folder's files are not shown. */
+  function buildErrorBody(error: Error): Box {
+    const path = currentPath;
+    return new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .child(
+        new Text(notListed(path, error))
+          .p(12)
+          .foreground(dangerColor())
+          .uiFont()
+          .selectable()
+          .normalWhitespace(),
+      )
+      .onRightClick(({ x, y }) => {
+        openFolderMenu(x, y, path, { onRefresh: refresh, parent: sheetParent() });
+        return { type: "consume" };
+      });
+  }
+
+  function buildIconBody(entries: FolderEntry[]) {
     const grid = new IconGrid().tileWidth(fileTileWidth(iconSize));
     iconGrid = grid;
     const tileIconSize = iconSize;
@@ -881,18 +926,6 @@ export function createFolderView(opts: {
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
-
-    if (listErr) {
-      grid.child(
-        new Text()
-          .style("inline")
-          .p(12)
-          .foreground(dangerColor())
-          .uiFont()
-          .selectable()
-          .text(notListed(currentPath, listErr)),
-      );
-    }
 
     const tiles = new Map<string, FileTile>();
     let activeSyncListeners = 0;
@@ -1026,7 +1059,7 @@ export function createFolderView(opts: {
       grid.data([...items.values()], (_id, item) => drawTile(item));
     };
     showIcons(entries);
-    if (!listErr) update = showIcons;
+    update = showIcons;
 
     startRename = (path, onCommit, options) => {
       const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
@@ -1171,7 +1204,7 @@ export function createFolderView(opts: {
         into: targetPath,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths, point) => {
-          for (const sp of srcPaths) await dropOnFolder(sp, targetPath, dropKeys(point));
+          await dropOnFolder(srcPaths, targetPath, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(
@@ -1200,7 +1233,7 @@ export function createFolderView(opts: {
     widgetKernel(widget).fileDropTarget({
       into: targetPath,
       onDrop: async (paths, point) => {
-        for (const path of paths) await dropOnFolder(path, targetPath, dropKeys(point));
+        await dropOnFolder(paths, targetPath, dropKeys(point));
       },
       onExternalDropError: (error) =>
         notify(
@@ -1212,25 +1245,13 @@ export function createFolderView(opts: {
     });
   }
 
-  function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
+  function buildListBody(entries: readonly FolderEntry[]) {
     const wrap = new Box().flexCol().grow().minH(0).relative();
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
-
-    if (listErr) {
-      return wrap.child(
-        new Text()
-          .style("inline")
-          .p(12)
-          .foreground(dangerColor())
-          .uiFont()
-          .selectable()
-          .text(notListed(currentPath, listErr)),
-      );
-    }
 
     // Row selection. Honors `multi` for range/Cmd; single-pick clears on
     // every plain click. Declared before the grid so its onRowClick/
@@ -1455,9 +1476,10 @@ export function createFolderView(opts: {
         if (byPath.has(path)) continue;
         nameCells.delete(path);
         rowLabels.delete(path);
-        sel.delete(path);
       }
-      if (anch && !byPath.has(anch)) anch = null;
+      sel.clear();
+      for (const path of selectionSet) if (byPath.has(path)) sel.add(path);
+      if (anch && !byPath.has(anch)) anch = [...sel][0] ?? null;
       grid.data(rowsNow());
     };
 
@@ -1573,7 +1595,7 @@ export function createFolderView(opts: {
         into: entry.path,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (paths, point) => {
-          for (const path of paths) await dropOnFolder(path, entry.path, dropKeys(point));
+          await dropOnFolder(paths, entry.path, dropKeys(point));
         },
         onExternalDropError: (error) =>
           notify(
@@ -1783,34 +1805,45 @@ export function createFolderView(opts: {
         (listing.generation === null || listing.generation < existing.generation)
       )
         return existing;
+      const kept = existing?.path === listing.path ? existing : undefined;
+      const shown = new Map(
+        kept?.entries.map((entry, at) => [entry.path, { entry, item: kept.items[at] }]),
+      );
       const column: FolderColumn = {
         path: listing.path,
         entries: listing.entries,
-        labels: new Map(),
+        labels: kept?.labels ?? new Map<string, IconGridLabel>(),
         err: listing.err,
         generation: listing.generation ?? 0,
         items: listing.err
           ? []
           : listing.entries.map((entry) => {
               const selectable = isGridEntrySelectable(entry);
-              return {
+              const item = {
                 id: entry.path,
                 label: entry.label || entry.name || "",
                 branch: entry.type === "folder",
                 landable: selectable || entry.type === "folder",
                 muted: unmountedVolume(entry) || (!selectable && entry.type !== "folder"),
               };
+              const was = shown.get(entry.path);
+              // (Another choice of files dims others: the rows say so.)
+              if (
+                was?.item &&
+                sameEntry(was.entry, entry) &&
+                JSON.stringify(was.item) === JSON.stringify(item)
+              )
+                return was.item;
+              return item;
             }),
       };
-      // (Another choice of files dims others: the rows say so.)
       const isSame =
-        existing?.path === column.path &&
-        existing.err?.message === column.err?.message &&
-        sameEntries(existing.entries, column.entries) &&
-        JSON.stringify(existing.items) === JSON.stringify(column.items);
-      if (!isSame) return column;
-      existing.generation = column.generation;
-      return existing;
+        kept?.err?.message === column.err?.message &&
+        kept?.items.length === column.items.length &&
+        column.items.every((item, at) => item === kept.items[at]);
+      if (!kept || !isSame) return column;
+      kept.generation = column.generation;
+      return kept;
     });
     columns = next;
     syncColumnMarks();
@@ -1845,7 +1878,11 @@ export function createFolderView(opts: {
       .minW(0)
       .nowrap()
       .ellipsis();
-    column.labels.set(entry.path, label);
+    const { labels } = column;
+    labels.set(entry.path, label);
+    label.own(() => {
+      if (labels.get(entry.path) === label) labels.delete(entry.path);
+    });
     row.leading(rowGlyph(entry, strip)).child(label);
     wireRowTransfer(
       row,
@@ -1978,7 +2015,7 @@ export function createFolderView(opts: {
 
   function navigate(path: string) {
     currentPath = path;
-    selectionSet.clear();
+    selectionSet = new Set();
     _anchor = null;
     focus.set(null);
     notifySelection();

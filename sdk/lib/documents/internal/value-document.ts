@@ -353,16 +353,25 @@ export async function openDocumentFile(
       sharing.attach(session, doc.value);
     },
     async detachSession() {
-      await sharing.detach();
-      history.sync();
+      try {
+        await sharing.detach();
+      } finally {
+        history.sync();
+      }
     },
     history,
     revert,
     flush: write,
     async close() {
       try {
-        // What the others changed until now is written too.
-        if (sharing.session()) await sharing.detach();
+        if (sharing.session()) {
+          // Written at once, since a program that quits may not wait for the
+          // session to end; what the others change meanwhile is written below.
+          await write().catch((error: unknown) => {
+            console.warn("[documents] save failed:", error);
+          });
+          await sharing.detach();
+        }
       } finally {
         try {
           await write();

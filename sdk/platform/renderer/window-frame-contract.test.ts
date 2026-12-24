@@ -108,6 +108,7 @@ test("window frame options cover the current mount configuration", () => {
     noTitlebar: false,
     dragAnywhere: true,
     noActivate: false,
+    opensInactive: false,
     noTaskButton: false,
     utility: false,
     compact: true,

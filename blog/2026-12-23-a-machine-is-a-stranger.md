@@ -128,15 +128,42 @@ for what they had.
 The same reading found that the folder was looked at, and then used again by its name. That
 was the rule from two chapters ago, broken by whoever wrote it down.
 
+## The first visitor
+
+Then somebody knocked. The visitor was `smbclient`, Samba's own client, in a container,
+at the socket the way systemd hands it over. The server took every connection and answered
+none.
+
+There was no error anywhere. The kernel showed each visitor's first words waiting, unread.
+Bun can wrap a socket that is open already: `new Socket({ fd })`. In the version we ship,
+1.4.5, that makes a socket that is closed. It says so in an error event, and our handler
+for that event was empty. On the Mac where the code was written, Bun is 1.5.0 and the same
+line works. `connect({ fd })` works in both.
+
+After that one line, the folders opened with every version from SMB 2.0.2 to 3.1.1, and
+30 MB went there and came back the same. The list of what still went wrong was short, and
+the last one on it was bad.
+
+- **A client that insists on encryption was sent away.** Every 3.1.1 session was sealed.
+  The answer to the sign-in did not say so, and a careful client leaves.
+- **Over SMB1, files arrived damaged.** The server announces that it takes writes of more
+  than 64 KB. The length of such a write is in two halves, and it read the low one. Of each
+  130,048 bytes it wrote 64,512, and the client went on after the last. The file had the
+  right size and the right name. `smbclient` complained in one line and then reported how
+  fast it had been.
+
+Both are mended. On either of the old ports, 3 MB now go there and come back the same.
+
+SMB1 is what the oldest Windows speaks, and that code was not new. It had tests. None of
+them wrote more than eleven bytes at once. What found it was `cmp`, on 3 MB of random
+bytes, in a script that was written to look at something else.
+
 ## Not proven yet
 
-Here the post would like to show a picture of Windows with a Yore folder open, and there is
-none. As I write this, all of the above is written, typechecked, and in part read by
-somebody else. A machine has not yet started in the finished app, no Windows and no old Mac
-has opened a folder, and the tests have not run. The test VM has no KVM either, so
-the fastest path can only be read there.
-
-One round on one build will try all of it. What it finds belongs here, the faults first.
+Here the post would still like to show a picture of Windows with a Yore folder open, and
+there is none. No real Windows and no old Mac has opened a folder, a machine has not yet
+started in the finished app, and the kernel of a Linux computer has not mounted one. The
+test VM has no KVM either, so the fastest path can only be read there.
 
 ## What I would tell the next one
 
@@ -146,5 +173,7 @@ One round on one build will try all of it. What it finds belongs here, the fault
 - **Look for the guest before you build the house.** The plan for old Macs took it for
   granted that one could knock.
 - **Look for the house, too.** The server was in the repository.
+- **An empty error handler needs a reason beside it.** Ours had one, and it was wrong.
+- **Compare the bytes.** A size, a name and a speed are not the file.
 - **A copy kept for safety should say what it is a copy of,** whether it is whole, and
   when it stops being needed.

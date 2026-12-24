@@ -26,7 +26,8 @@ function after(config: string): string {
 }
 
 test("a login that uses Yore's PAM service gets greetd's own back", () => {
-  const rest = '# service = "yore-login"\n[default_session]\ncommand = "tuigreet --cmd yore-session"\n';
+  const rest =
+    '# service = "yore-login"\n[default_session]\ncommand = "tuigreet --cmd yore-session"\n';
   expect(after(`[general]\nservice = "yore-login" # mine\n${rest}`)).toBe(
     `[general]\nservice = "greetd" # mine\n${rest}`,
   );
@@ -34,6 +35,10 @@ test("a login that uses Yore's PAM service gets greetd's own back", () => {
 });
 
 test("any other configuration stays as it is", () => {
-  for (const config of ["", '[general]\nservice = "mine"\n', '[general]\nservice = "yore-login2"\n'])
+  for (const config of [
+    "",
+    '[general]\nservice = "mine"\n',
+    '[general]\nservice = "yore-login2"\n',
+  ])
     expect(after(config)).toBe(config);
 });

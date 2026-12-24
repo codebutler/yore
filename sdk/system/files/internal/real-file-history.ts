@@ -72,7 +72,7 @@ import {
 } from "./version-ledger.ts";
 import type { RealFileVersionStore, VersionedFile, VersionTransaction } from "./version-store.ts";
 import { lettingGoOrder, VERSIONS_CAP } from "./versions-cap.ts";
-import { sessionsToSweep, type SessionRow } from "./versions-policy.ts";
+import { othersWroteSince, sessionsToSweep, type SessionRow } from "./versions-policy.ts";
 
 /** Whose session a change another program made is (app-face.ts names it). */
 export const OUTSIDE_APP = "outside";
@@ -1445,14 +1445,14 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         await replaceAside(file.id, context, context?.answer === "theirs" ? null : vid);
       }),
     asideSaved: (id, context) => asked(() => replaceAside(id, context, null)),
-    async isOwn(id, stat) {
+    async isOwn(id, stat, readAt) {
       await Promise.race([tail, pause(LIST_WAIT_MS)]);
       return store
-        .run(
-          async (tx) =>
-            tx.file(id)?.signature === signatureOf(stat) &&
-            (await tx.getState(id))?.lastOwn === true,
-        )
+        .run(async (tx) => {
+          if (tx.file(id)?.signature !== signatureOf(stat)) return false;
+          const state = await tx.getState(id);
+          return state?.lastOwn === true && !othersWroteSince(state, readAt);
+        })
         .catch(() => false);
     },
     was: (file, old) =>

@@ -29,7 +29,10 @@ import {
   isUndecidedSave,
 } from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import {
   applyStroke,
   clearBrushSurface,
@@ -138,7 +141,7 @@ export interface BrushDriver {
   scheduleSave(): void;
   /** Somebody else drew on the shared board: the host's file gets it too. */
   remoteDrawn(): void;
-  loadInto(): Promise<void>;
+  loadInto(options?: WindowRevertOptions): Promise<void>;
   pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (exports). */
   snapshot(): Promise<string>;
@@ -429,17 +432,30 @@ export function createBrushDriver(
 
   // ── persistence ───────────────────────────────────────────────────────
   /** The file as this window last read or wrote it. */
-  const saves = documentSaves(entry.win, (bytes: Uint8Array, to) => {
-    if (!entry.id) throw new TypeError("Brush document has no file id");
-    const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-    return vfs.writeById(
-      entry.id,
-      { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
-      to,
-    );
-  });
+  const saves = documentSaves(
+    entry.win,
+    (bytes: Uint8Array, to) => {
+      if (!entry.id) throw new TypeError("Brush document has no file id");
+      const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
+      return vfs.writeById(
+        entry.id,
+        { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
+        to,
+      );
+    },
+    {
+      file: entry.id,
+      isBusy: () => entry.drawing || drawingPointer !== null,
+      holds: () => (unreadable || entry.win.isClosed() ? undefined : encodeBoard()),
+    },
+  );
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
+
+  function encodeBoard(): Uint8Array {
+    const encoded = encodeSave(currentBase());
+    return typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+  }
 
   function setUnreadable(on: boolean, error?: unknown): void {
     if (unreadable === on) return;
@@ -455,28 +471,35 @@ export function createBrushDriver(
     );
   }
 
-  async function loadInto(): Promise<void> {
+  async function loadInto({ ifUnedited, replacing }: WindowRevertOptions = {}): Promise<void> {
     let body = "";
     let bytes: Uint8Array | null = null;
     if (entry.id == null) return;
+    const revision = saveRevision;
+    let take = () => {};
     try {
       const rec = await vfs.readById(entry.id);
-      // What was still due is of the picture that goes.
-      if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
-      entry.saveTimer = null;
-      acceptedSaveRevision = saveRevision;
-      saves.loaded(rec, new Uint8Array());
+      take = () => {
+        // What was still due is of the picture that goes.
+        if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+        acceptedSaveRevision = saveRevision;
+        saves.loaded(rec);
+      };
+      if (!ifUnedited) take();
       body = rec.body || "";
       let blob = rec.blob instanceof Blob ? rec.blob : null;
       // A file on a real disk says what it is, not what is in it.
       if (!body && !blob && entry.path) blob = await vfs.readBlob(entry.path);
       if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
     } catch (error) {
+      if (ifUnedited) throw error;
       setUnreadable(true, error);
       return;
     }
     // A new picture has nothing in it yet.
     if (!body && !bytes?.length) {
+      if (ifUnedited) return;
       setUnreadable(false);
       return;
     }
@@ -486,9 +509,14 @@ export function createBrushDriver(
       // Validate the image before publishing any dimension or pixel changes.
       image = bytes ? target.decodeImage(bytes) : decodeBrushImage(target, body);
     } catch (error) {
+      if (ifUnedited) throw error;
       setUnreadable(true, error);
       return;
     }
+    // (What was drawn is saved in a moment, and that asks whose picture stays.)
+    if (ifUnedited && saveRevision !== revision) return;
+    if (replacing?.() === false) return;
+    if (ifUnedited) take();
     try {
       const width = image.width;
       const height = image.height;
@@ -527,8 +555,7 @@ export function createBrushDriver(
       // Snapshot and PNG encoding complete synchronously before the
       // window can release its host-owned surface. The immutable body is then
       // serialized behind every previously accepted write.
-      const encoded = encodeSave(currentBase());
-      bytes = typeof encoded === "string" ? bytesFromImageSource(encoded) : encoded;
+      bytes = encodeBoard();
     } catch (error) {
       // Capturing a newer immutable snapshot failed, but every older accepted
       // write still owns the VFS until it settles. Chain the exact capture

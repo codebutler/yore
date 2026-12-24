@@ -369,6 +369,7 @@ export class DocumentKind {
       ...(icon ? { fileIcon: icon } : {}),
       open: (path) => this.#openFile(path),
       save: (win) => this.#byWindow(win)?.open.flush(),
+      isSharing: (win) => !!this.#byWindow(win)?.open.session(),
       stopSharing: (win) => {
         const open = this.#byWindow(win)?.open;
         return open?.session() ? open.detachSession() : undefined;

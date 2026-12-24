@@ -47,7 +47,10 @@ import {
 import { pageContextMenu } from "./context-menu.ts";
 import { plainPasteVerdict } from "./paste-policy.ts";
 import type { PageViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import { isWindowDocumentEdited } from "../../sdk/system/windows/state.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -149,9 +152,9 @@ export interface PageDriver {
   print(): void;
   flushSave(): Promise<void>;
   scheduleSave(): void;
-  loadInto(): Promise<void>;
+  loadInto(): Promise<unknown>;
   /** Document-menu "Revert to ▸": reload the record, refresh status + history. */
-  revert(): Promise<void>;
+  revert(options?: WindowRevertOptions): Promise<void>;
   focus(): void;
   cancelPendingUi(): void;
   applyWritability(): void;
@@ -274,21 +277,34 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
   }
 
   let loaded = false;
-  const persistence = documentSaves(entry.win, (body, to) =>
-    writeById(persistedId(), { type: "page", creator: "page", body }, to),
+  const persistence = documentSaves(
+    entry.win,
+    (body, to) => writeById(persistedId(), { type: "page", creator: "page", body }, to),
+    { file: entry.id },
   );
 
-  async function loadInto(): Promise<void> {
+  /** False: the window was left as it is (`WindowRevertOptions`). */
+  async function loadInto({ ifUnedited, replacing }: WindowRevertOptions = {}): Promise<boolean> {
     await persistence.settled();
     if (retired) throw retiredError;
+    const shown = ifUnedited ? surface.getHtml() : "";
+    const written = ifUnedited ? await checkpointPageDocument(surface, documentPolicy) : null;
     const rec = await readById(persistedId());
     if (typeof rec.body !== "string")
       throw new YoreError(`Page content unavailable: ${String(entry.path ?? entry.id)}`, "ENOENT");
     if (readRetired()) throw retiredError;
+    // (What was typed is saved in a moment, and that asks whose text stays.)
+    if (ifUnedited && (!rec.body || entry.saveTimer || surface.getHtml() !== shown)) return false;
+    if (rec.body === written) {
+      persistence.loaded(rec, written);
+      return false;
+    }
+    if (replacing?.() === false) return false;
     const admitted = await loadPageDocument(rec.body, surface, documentPolicy);
     if (!active()) throw retiredError;
     persistence.loaded(rec, admitted);
     loaded = true;
+    return true;
   }
 
   function flushSave(): Promise<void> {
@@ -839,8 +855,8 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     flushSave,
     scheduleSave,
     loadInto,
-    revert: async () => {
-      await loadInto();
+    revert: async (options) => {
+      if (!(await loadInto(options))) return;
       updateStatus();
       currentHistory()?.sync?.();
     },

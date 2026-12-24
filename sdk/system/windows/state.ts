@@ -21,6 +21,7 @@ export {
   getWindowClosePrompt,
   getWindowHistory,
   getWindowRevert,
+  type WindowRevertOptions,
 } from "./internal/window-policy-state.ts";
 
 export {

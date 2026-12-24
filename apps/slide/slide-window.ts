@@ -79,7 +79,10 @@ import {
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { measureImage } from "../../sdk/system/canvas.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import {
+  createWindowInstanceKey,
+  type WindowRevertOptions,
+} from "../../sdk/system/windows/state.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { ScriptSession } from "./script.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
@@ -131,12 +134,8 @@ export interface SlideDriver {
   flushSave(): Promise<unknown> | undefined;
   /** Finish an open text edit or paint stroke, into the stack. */
   endEditing(): void;
-  /** Drop an open text edit without writing it into the stack. Restore and
-   *  undo call this before replacing the stack, so the editor's commit cannot
-   *  land on the version being restored. */
-  abandonTextEdit(): void;
-  /** The stack was read from `file` and shows it. */
-  loaded(file: (FileBase & { readonly body?: unknown }) | null): void;
+  /** Shows the stack as its file has it now. */
+  revert(options?: WindowRevertOptions): Promise<void>;
   newCard(): void;
   newBackground(): void;
   duplicateCard(): void;
@@ -412,16 +411,70 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.saveTimer = setTimeout(() => void flushSave(), SAVE_DEBOUNCE_MS);
   }
 
-  const saves = documentSaves(entry.win, (body, to) => {
-    if (!entry.id) throw new TypeError("Slide document has no file id");
-    return writeById(entry.id, { type: "slide", creator: "slide", body }, to);
+  /** An object is being dragged or resized. */
+  let isGesturing = false;
+  author.surface.onGesture((phase) => {
+    isGesturing = phase === "begin";
   });
+
+  const saves = documentSaves(
+    entry.win,
+    (body, to) => {
+      if (!entry.id) throw new TypeError("Slide document has no file id");
+      return writeById(entry.id, { type: "slide", creator: "slide", body }, to);
+    },
+    {
+      file: entry.isPeer ? null : entry.id,
+      // (A show goes on with the cards it began with.)
+      isBusy: () => !!editingId || isGesturing || !!entry.playState || presentationActive,
+    },
+  );
 
   function loaded(file: (FileBase & { readonly body?: unknown }) | null): void {
     if (!entry.stack) return;
     const content = serializeStack(entry.stack);
     if (entry.id && !entry.isPeer && (!file || !holdsDocument(file))) saves.unreadable(content);
     else saves.loaded(file, content);
+  }
+
+  async function revert({ ifUnedited, replacing }: WindowRevertOptions = {}): Promise<void> {
+    if (ifUnedited) return showChanged(replacing);
+    replacing?.();
+    // Dropped, not committed: it would land on the version being shown.
+    abandonTextEdit();
+    const record = entry.id ? await readById(entry.id).catch(() => null) : null;
+    entry.stack = parseStack(typeof record?.body === "string" ? record.body : "");
+    loaded(record);
+    gotoCard(entry.stack.current);
+    entry.history?.sync();
+  }
+
+  /** Shows the file as another program left it, on the card in view, if the
+   *  user has not gone on and it holds a stack. */
+  async function showChanged(replacing: WindowRevertOptions["replacing"]): Promise<void> {
+    if (!entry.stack || !entry.id) return;
+    const shown = serializeStack(entry.stack);
+    const record = await readById(entry.id);
+    if (!record.body) return;
+    if (!holdsDocument(record)) throw new TypeError("The file holds no stack");
+    // A stroke on its way is an edit too. (What was edited is saved in a
+    // moment, and that asks whose version stays.)
+    endPainting();
+    if (serializeStack(entry.stack) !== shown) {
+      if (!entry.saveTimer) scheduleSave();
+      return;
+    }
+    const next = parseStack(record.body);
+    next.current = Math.min(entry.stack.current, next.cards.length - 1);
+    const isSame = serializeStack(next) === shown;
+    if (!isSame) {
+      if (replacing?.() === false) return;
+      entry.stack = next;
+    }
+    loaded(record);
+    if (isSame) return;
+    gotoCard(next.current, false);
+    entry.history?.sync();
   }
 
   function flushSave(): Promise<unknown> | undefined {
@@ -852,7 +905,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   async function editShape(id: string, layer: SlideLayer): Promise<void> {
     if (!canAuthor()) return;
-    const object = objectOf(entry, id, layer);
+    let object = objectOf(entry, id, layer);
     if (!object || object.kind !== "shape") return;
     const body = new Box();
 
@@ -908,7 +961,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       }).result())
     )
       return;
-    if (!canAuthor()) return;
+    // (The stack may be another since.)
+    object = objectOf(entry, id, layer);
+    if (!canAuthor() || object?.kind !== "shape") return;
     object.shape = typeSelect.getValue();
     // Colour text: a theme colour or a light/dark pair stays live on the card.
     object.stroke = strokeColor.getValue().toString();
@@ -932,7 +987,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   async function editButton(id: string, layer: SlideLayer): Promise<void> {
     if (!canAuthor()) return;
-    const object = objectOf(entry, id, layer);
+    let object = objectOf(entry, id, layer);
     if (!object || object.kind !== "button") return;
     let draft = {
       label: object.label || "",
@@ -951,7 +1006,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         continue;
       }
       draft = result.draft;
-      if (!canAuthor()) return;
+      object = objectOf(entry, id, layer);
+      if (!canAuthor() || object?.kind !== "button") return;
       object.label = draft.label;
       if (draft.linkKey === "url") object.link = { kind: "url", url: draft.url };
       else if (draft.linkKey === "file") object.link = { kind: "file", path: draft.path };
@@ -1439,8 +1495,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       endTextEdit();
       endPainting();
     },
-    loaded,
-    abandonTextEdit,
+    revert,
     newCard,
     newBackground,
     duplicateCard,

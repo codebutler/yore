@@ -12,7 +12,12 @@
 // moves and shares it in a YoreLink session.
 
 import type { FileBase } from "../../../system/files.ts";
-import { saveQueue, type ChangedFile } from "../../../system/documents/internal/save-queue.ts";
+import {
+  saveQueue,
+  type ChangedFile,
+  type DocumentSaves,
+} from "../../../system/documents/internal/save-queue.ts";
+import type { WindowRevertOptions } from "../../../system/windows/state.ts";
 import { answered } from "../../../system/files/internal/answered-save.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { valueText } from "../../../std/value-text.ts";
@@ -89,6 +94,8 @@ export interface DocumentFileDeps {
   saveFailed?(win: Window, error: unknown): void;
   /** What the window does when another program has changed the file. */
   changedFile?(win: Window): ChangedFile;
+  /** Calls `changed` when the file may be another than `win` knows it. */
+  watch?(win: Window, id: string, changed: DocumentSaves["fileChanged"]): void;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
   follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
@@ -117,7 +124,7 @@ export type DocumentHistory = ReturnType<typeof createHistory<JsonValue>>;
 export interface DocumentRevert {
   enabled(): boolean;
   flush(): Promise<void>;
-  apply(): Promise<void>;
+  apply(options?: WindowRevertOptions): Promise<void>;
 }
 
 /** What the embedder does when the program (or YoreLink…) asks to
@@ -268,7 +275,10 @@ export async function openDocumentFile(
       showShareInfo: () => events.share?.showShareInfo(open),
       windowFrame: () =>
         events.window?.frame() ?? { label: path, document: false, documentIcon: null },
-      attached: (win) => events.window?.attached(win),
+      attached: (win) => {
+        events.window?.attached(win);
+        deps.watch?.(win, id, saves.fileChanged);
+      },
     },
     value,
   );
@@ -296,12 +306,30 @@ export async function openDocumentFile(
     flush: () => write(),
     // The chrome restored the file and recorded the step: read it back
     // without saving it again, and keep the history (sync, never clear).
-    async apply() {
-      if (pending !== null) deps.clearTimeout(pending);
-      pending = null;
+    async apply({ ifUnedited, replacing } = {}) {
+      const drop = () => {
+        if (pending !== null) deps.clearTimeout(pending);
+        pending = null;
+      };
+      if (!ifUnedited) drop();
+      const shown = encodeDocument(spec.content, doc.value);
       const rec = await deps.readById(id);
-      const restored = decodeDocument(spec.content, rec ? bodyText(rec) : "");
-      saves.loaded(rec, encodeDocument(spec.content, restored));
+      const body = rec ? bodyText(rec) : "";
+      const restored = decodeDocument(spec.content, body);
+      const encoded = encodeDocument(spec.content, restored);
+      if (ifUnedited) {
+        // (What was edited is saved in a moment, and that asks whose stays.)
+        if (!rec || pending !== null || encodeDocument(spec.content, doc.value) !== shown) return;
+        // (An app's own format is never nothing: it is being written.)
+        if (spec.content === "json" && !body.trim()) return;
+        if (encoded === shown) {
+          saves.loaded(rec, encoded);
+          return;
+        }
+      }
+      if (replacing?.() === false) return;
+      drop();
+      saves.loaded(rec, encoded);
       replaceDocumentValue(doc, restored);
       history.sync();
     },

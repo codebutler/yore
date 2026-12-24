@@ -185,6 +185,7 @@ export function create() {
       driver?.exitSymbolEdit();
       return driver?.flushSave();
     },
+    isSharing: (win) => !!getWindowInstance(win, burstWindowInstanceKey)?.share,
     stopSharing: (win) => {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       if (!entry?.share || !entry.shareMod) return;
@@ -479,7 +480,7 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !entry.share && entry.path != null && isWritablePath(entry.path),
       flush: () => entry.driver?.flushSave(),
-      apply: () => entry.driver?.revertApply(),
+      apply: (options) => entry.driver?.revertApply(options),
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {

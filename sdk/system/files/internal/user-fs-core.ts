@@ -20,7 +20,12 @@ import { usageOf } from "./history-usage.ts";
 import { LEFT_OVER, isLeftOver, leftoverGroups, mayBeApps, type Leftover } from "./leftovers.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { contentChanged, MADE_BY_MACHINE, payloadSize } from "./versions-policy.ts";
+import {
+  contentChanged,
+  MADE_BY_MACHINE,
+  othersWroteSince,
+  payloadSize,
+} from "./versions-policy.ts";
 import { folderPolicyForSubPath } from "./folder-policy.ts";
 import { validateEntryName } from "./linux-posix.ts";
 import { NOT_KEPT } from "./real-file-versions.ts";
@@ -210,7 +215,7 @@ export function createUserFs({
     if (since === undefined || existing.modifiedAt === since || !contentChanged(existing, next))
       return false;
     const state = await tx.ledger.getState(existing.id);
-    return !!state && !state.lastOwn && state.lastWriteAt > since;
+    return !!state && othersWroteSince(state, since);
   }
   /** Puts `next` in the place of `existing`; or, where another program has
    *  changed the file and the user has not said to replace that, leaves the

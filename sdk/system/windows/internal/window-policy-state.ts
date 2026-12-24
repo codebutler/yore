@@ -23,12 +23,22 @@ export interface WindowHistory {
   record?: (label?: HistoryLabel) => void;
 }
 
+/** How a window comes to show its file as it is now. */
+export interface WindowRevertOptions {
+  /** Another program changed the file, and the user has not asked for it: the
+   *  window stays as it is when the user has gone on by the time the file is
+   *  read, and when the file holds nothing the window can show. */
+  readonly ifUnedited?: boolean;
+  /** To be called right before the document changes, and only if it does. False:
+   *  the user is in the middle of something, and it stays as it is. */
+  readonly replacing?: () => boolean;
+}
+
 export interface WindowRevert {
   enabled?: () => boolean;
   flush?: (() => void) | (() => Promise<unknown>);
-  /** Shows the file as it is now. `ifUnedited`: not when the user has gone on
-   *  typing by the time it is read; the window stays as it is then. */
-  apply?: (options?: { ifUnedited?: boolean }) => void | Promise<void>;
+  /** Shows the file as it is now. */
+  apply?: (options?: WindowRevertOptions) => void | Promise<void>;
 }
 
 export type WindowClosePrompt = () => Promise<boolean>;

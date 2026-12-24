@@ -174,6 +174,10 @@ export function create() {
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
     stopSharing: (win) => {
       const entry = getWindowInstance(win, pageWindowInstanceKey);
       return entry?.shareMod?.isSharing(entry) ? entry.shareMod.stopSharing(entry) : undefined;
@@ -539,8 +543,8 @@ export function create() {
       flush: async () => {
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        await entry.driver?.revert();
+      apply: async (options) => {
+        await entry.driver?.revert(options);
       },
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {

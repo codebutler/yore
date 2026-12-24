@@ -474,6 +474,7 @@ export function create() {
     draftBody: { ...WRENCH_RECORD, body: "" },
     open: (p: string) => openProject(p),
     save: (win) => flushSave(entryOf(win)),
+    isSharing: (win) => sharing(entryOf(win)),
     stopSharing: (win) => {
       const entry = entryOf(win);
       return entry && sharing(entry) ? shareMod?.stopSharing(shareEntryOf(entry)) : undefined;
@@ -948,7 +949,11 @@ export function create() {
       pathSignal: init.pathSignal,
       // The body only: a made app opened on its own file keeps its launch
       // stamp (creator), icon and Start-menu choice (F10).
-      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to)),
+      saves: documentSaves(init.win, (body, to) => patchById(init.id, { body }, to), {
+        file: init.id,
+        // (A running program locks its forms.)
+        isBusy: () => isRunning(entryOf(init.win)),
+      }),
       saveTimer: null,
       saved: init.saved ?? "",
       libraries: init.libraries ?? {},
@@ -1698,11 +1703,30 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => isWritablePath(entry.path) && !isRunning(entry) && !sharing(entry),
       flush: () => flushSave(entry),
-      apply: async () => {
+      apply: async ({ ifUnedited, replacing } = {}) => {
+        const shown = entry.store.serialize();
         const loaded = await loadDocument(entry.id, entry.path);
+        if (ifUnedited) {
+          if (!loaded.ok) throw new Error(loaded.message);
+          // (What was edited is saved in a moment, and that asks whose stays.)
+          if (!loaded.text.trim() || entry.saveTimer || entry.store.serialize() !== shown) return;
+          if (serializeProject(loaded.project) === shown) {
+            entry.saves.loaded(loaded.file, shown);
+            return;
+          }
+        }
         if (loaded.ok) {
+          if (replacing?.() === false) return;
+          const { run } = entry;
+          if (run) {
+            run.end();
+            await run.ended;
+          }
           changeFromElsewhere(entry);
-          entry.store.restore(loaded.project, "Restore");
+          entry.store.restore(
+            loaded.project,
+            replacing ? { label: "File changed", joins: true } : "Restore",
+          );
           entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else

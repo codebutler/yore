@@ -143,6 +143,9 @@ export interface RecordVersionState {
   /** Whether the live state is the user's own doing in Yore: a document
    *  window's save, or an older version put back. */
   lastOwn?: boolean;
+  /** When what others last wrote to the file was written: whoever read it before
+   *  has not seen that, also when a window has saved over it since. */
+  othersAt?: number;
   lastWriteAt: number;
   /** When the current burst's first write landed. */
   burstStart: number;
@@ -158,6 +161,12 @@ export function freshVersionState(recordId: string, modifiedAt = 0): RecordVersi
     lastWriteAt: modifiedAt,
     burstStart: modifiedAt,
   };
+}
+
+/** Whether others have written to the file since a window read it, when it was
+ *  from `readAt`. */
+export function othersWroteSince(state: RecordVersionState, readAt: number): boolean {
+  return (state.lastOwn ? (state.othersAt ?? 0) : state.lastWriteAt) > readAt;
 }
 
 export interface CaptureInput {

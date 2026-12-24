@@ -2292,6 +2292,10 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const after = through(before, made.stat);
     unclaimed.delete(path);
     const written = id ?? idFor(after, path);
+    // (A window that has not seen what this replaces still has not.)
+    const generation = before && id !== null ? generationOf(id, before) : undefined;
+    if (id !== null && generation !== undefined)
+      successors.set(id, { generation, signature: signatureOf(after) });
     if (id) await carry(id, record, before, path, after, hold);
     else if (hold) keepHeld(written, after, hold);
     if (past && (await past.keeps(path, after)))
@@ -2380,7 +2384,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const moved = rebased.get(id);
     if (signatureOf(now) === (moved?.was === known ? moved.now : known)) return null;
     // What the user did in another window is no other program's change.
-    if (await history()?.isOwn(id, now)) return null;
+    if (await history()?.isOwn(id, now, base.modifiedAt)) return null;
     return changed;
   }
 

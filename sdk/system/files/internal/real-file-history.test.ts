@@ -392,6 +392,32 @@ test("another window's save of the same file is no other program's change", asyn
   await second.close();
 });
 
+test("a window that has not seen what another program wrote asks, whatever another window did", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const [first, second] = [await showing(path), await showing(path)];
+  await first.save("from the first");
+  await writeFile(path, "theirs");
+  await first.close();
+  // This one has read it, and goes on with it.
+  const third = await showing(path);
+  await third.save("theirs, and more");
+  expect(await refusal(second.save("without theirs"))).toBe("ECHANGED");
+  await second.save("without theirs", "mine");
+  await second.save("without theirs, still");
+  expect(await readFile(path, "utf8")).toBe("without theirs, still");
+  expect(await kept(path)).toEqual(expect.arrayContaining(["theirs", "theirs, and more"]));
+
+  // The same where theirs looks as the file did.
+  const fourth = await showing(path);
+  await disguise(path, "without them, really.");
+  await fs.readById(fourth.id);
+  const fifth = await showing(path);
+  await fifth.save("theirs again, and more");
+  expect(await refusal(fourth.save("unseen"))).toBe("ECHANGED");
+  for (const { close } of [second, third, fourth, fifth]) await close();
+});
+
 test("where no version can be kept, the one that loses is a file beside it", async () => {
   const path = join(docs, "a.txt");
   await fs.writeText(path, "start");

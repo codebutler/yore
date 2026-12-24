@@ -11,7 +11,7 @@ import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
-import { closeWindowPresentation } from "./window-presentation-state.ts";
+import { closeWindowPresentation, topSheet } from "./window-presentation-state.ts";
 import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
@@ -487,12 +487,17 @@ test("replacement slots: a second screen modal or sheet on the same parent repla
       firstSheetDismissed++;
       void closeWindowPresentation(firstSheet);
     });
+    // One that must not take its place goes on it.
+    expect(topSheet(parent)).toBe(firstSheet);
+    expect(topSheet(firstSheet)).toBe(firstSheet);
     const secondSheet = await host.mounts.mountWindow(
       { app: "dialog", title: "Sheet 2", sheet: parent, width: 180, height: 100, body: new Box() },
       null,
     );
     expect(firstSheetDismissed).toBe(1);
+    expect(topSheet(parent)).toBe(secondSheet);
     await closeWindowPresentation(secondSheet);
+    expect(topSheet(parent)).toBe(parent);
   } finally {
     host.dispose();
   }

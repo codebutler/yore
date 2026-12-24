@@ -1,14 +1,19 @@
 // How often a document window hears of a file that other programs change.
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 
+import type { KeyStrokeSample } from "../../../gui/toolkit.ts";
 import type { FileBase, statById, watch } from "../../files.ts";
 import type { VfsEvent } from "../../files/internal/vfs-instance.ts";
-import { watchFile } from "./file-watch.ts";
+import { composingIn } from "./busy-window.ts";
+import { reloading, watchFile } from "./file-watch.ts";
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => void jest.useRealTimers());
 
-function watched(changed: (look: () => Promise<FileBase | null>) => Promise<void>) {
+function watched(
+  changed: (look: () => Promise<FileBase | null>) => Promise<void>,
+  isBusy?: () => boolean,
+) {
   const listeners = new Set<(event: VfsEvent) => unknown>();
   let close = () => {};
   const files = {
@@ -27,6 +32,7 @@ function watched(changed: (look: () => Promise<FileBase | null>) => Promise<void
     "a",
     changed,
     files as unknown as { statById: typeof statById; watch: typeof watch },
+    isBusy,
   );
   return {
     tell: (event: VfsEvent) => listeners.forEach((fn) => fn(event)),
@@ -40,6 +46,30 @@ async function pass(ms: number): Promise<void> {
   jest.advanceTimersByTime(ms);
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
+
+test("a window that only shows a file reads it again once it is another", async () => {
+  let file: FileBase | null = { modifiedAt: 1, size: 5 };
+  let isWhole = false;
+  let times = 0;
+  const changed = reloading({ modifiedAt: 1, size: 5 }, () => {
+    times++;
+    return isWhole ? Promise.resolve() : Promise.reject(new Error("half a file"));
+  });
+  const look = () => Promise.resolve(file);
+  await changed(look);
+  expect(times).toBe(0);
+  file = null;
+  await changed(look);
+  file = { modifiedAt: 2, size: 1 };
+  expect(await changed(look).catch(() => "not read")).toBe("not read");
+  isWhole = true;
+  await changed(look);
+  await changed(look);
+  expect(times).toBe(2);
+  file = { modifiedAt: 2, size: 1, generation: 1 };
+  await changed(look);
+  expect(times).toBe(3);
+});
 
 test("a file that goes on changing is heard about once a second", async () => {
   let times = 0;
@@ -94,4 +124,58 @@ test("a change while the window is busy with the last one is heard after it", as
   await pass(0);
   await pass(5000);
   expect([times, listening()]).toEqual([2, 0]);
+});
+
+test("a word that is being composed is finished before the file is shown", async () => {
+  let press: (sample: KeyStrokeSample) => unknown = () => {};
+  const isBusy = composingIn({
+    onKeyStroke(handler: typeof press) {
+      press = handler;
+    },
+  } as never);
+  let times = 0;
+  const { tell } = watched(() => {
+    times++;
+    return Promise.resolve();
+  }, isBusy);
+  const key = (composing: boolean) => press({ composing } as KeyStrokeSample);
+  key(true);
+  tell({ id: "a" });
+  await pass(300);
+  await pass(1000);
+  await pass(1000);
+  expect(times).toBe(0);
+  key(false);
+  await pass(1000);
+  expect(times).toBe(1);
+  // One that nobody finishes does not hold it for good.
+  key(true);
+  tell({ id: "a" });
+  for (let i = 0; i < 32; i++) await pass(1000);
+  expect(times).toBe(2);
+});
+
+test("a window whose user is in the middle of something hears of the file after it", async () => {
+  let isBusy = false;
+  let times = 0;
+  const { tell, close } = watched(
+    () => {
+      times++;
+      // Begun while the file was being read.
+      isBusy = times === 1;
+      return Promise.resolve();
+    },
+    () => isBusy,
+  );
+  tell({ id: "a" });
+  await pass(300);
+  await pass(1000);
+  await pass(1000);
+  expect(times).toBe(1);
+  isBusy = false;
+  await pass(1000);
+  expect(times).toBe(2);
+  await pass(3000);
+  expect(times).toBe(2);
+  close();
 });

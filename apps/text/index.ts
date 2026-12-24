@@ -572,11 +572,12 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !isSharing(entry) && isWritablePath(entry.path),
       flush: () => flushSave(entry),
-      apply: async ({ ifUnedited } = {}) => {
+      apply: async ({ ifUnedited, replacing } = {}) => {
         const shown = entry.view.editor.getValue();
         const { file, body, undecoded } = await readFileBody(entry.id, entry.path);
         // (What was typed is saved in a moment, and that asks whose text stays.)
         if (ifUnedited && (entry.saveTimer || entry.view.editor.getValue() !== shown)) return;
+        if (body !== shown && replacing?.() === false) return;
         entry.undecoded = undecoded;
         applyWritability(entry);
         entry.view.editor.setValue(body);

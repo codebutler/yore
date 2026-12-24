@@ -6,6 +6,8 @@
 // and native file panels).
 
 import type { MessageBoxOptions, MessageDialogOptions, PromptOptions } from "../../dialog.ts";
+import { noteQuestion } from "../../../gui/internal/open-questions.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import type { OpenFileOptions, OpenFolderOptions, SaveFileOptions } from "./file-picker.ts";
 
 export interface DialogWorkerTransport {
@@ -23,9 +25,32 @@ let transport: DialogWorkerTransport | null = null;
 
 /** Install the remote dialog transport for an app worker realm. */
 export function setDialogWorkerTransport(next: DialogWorkerTransport): () => void {
-  transport = next;
+  const installed = noted(next);
+  transport = installed;
   return () => {
-    if (transport === next) transport = null;
+    if (transport === installed) transport = null;
+  };
+}
+
+/** The same, where this realm knows what the user is asked elsewhere. */
+function noted(to: DialogWorkerTransport): DialogWorkerTransport {
+  const asked = <T>(
+    opts: { parent?: Window | null; signal?: AbortSignal | null; modal?: boolean },
+    answer: Promise<T>,
+  ): Promise<T> => {
+    if (opts.modal !== false || opts.parent)
+      noteQuestion(opts.parent, answer, { signal: opts.signal });
+    return answer;
+  };
+  return {
+    alert: (message, opts) => asked(opts, to.alert(message, opts)),
+    confirm: (message, opts) => asked(opts, to.confirm(message, opts)),
+    message: (message, opts) => asked(opts, to.message(message, opts)),
+    prompt: (message, opts) => asked(opts, to.prompt(message, opts)),
+    openFile: (opts) => asked(opts, to.openFile(opts)),
+    openFiles: (opts) => asked(opts, to.openFiles(opts)),
+    openFolder: (opts) => asked(opts, to.openFolder(opts)),
+    saveFile: (opts) => asked(opts, to.saveFile(opts)),
   };
 }
 

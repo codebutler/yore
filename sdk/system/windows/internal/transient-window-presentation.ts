@@ -433,7 +433,6 @@ function retainedPresentation(
 // Replacement slots (§2.6): one screen modal per window system and one sheet
 // per parent window. Opening a new one dismisses the existing occupant.
 const screenModalSlots = new WeakMap<object, Window>();
-const sheetSlots = new WeakMap<Window, Window>();
 
 export async function presentTransientWindow(
   win: Window,

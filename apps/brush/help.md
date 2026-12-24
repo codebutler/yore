@@ -17,6 +17,8 @@ A pixel image editor for creating and editing bitmaps.
   it, and edits are tracked so you're prompted before losing unsaved
   changes.
 - Double-click an image file anywhere in the system to open it in Brush.
+- When another program changes the file, Brush shows it. If you have changes
+  that are not saved yet, Brush asks whose version to keep.
 
 ## Tips
 

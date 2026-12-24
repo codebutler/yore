@@ -9,12 +9,13 @@ const RESTS_MS = 300;
 const EVERY_MS = 1000;
 
 /** Calls `changed` when the file `id` may be another than it was, until the
- *  window closes; `look` says how it is then. */
+ *  window closes; `look` says how it is then. While `isBusy` it waits. */
 export function watchFile(
   win: Pick<DocWin, "own">,
   id: string,
   changed: (look: () => Promise<FileBase | null>) => Promise<void>,
   files: { readonly statById: typeof statById; readonly watch: typeof watch },
+  isBusy: () => boolean = () => false,
 ): void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last = -Infinity;
@@ -34,6 +35,10 @@ export function watchFile(
 
   async function tell(): Promise<void> {
     timer = null;
+    if (isBusy()) {
+      timer = setTimeout(() => void tell(), EVERY_MS);
+      return;
+    }
     isTelling = true;
     last = performance.now();
     try {
@@ -42,7 +47,8 @@ export function watchFile(
       console.warn("[document] the file as it is now is not shown:", error);
     }
     isTelling = false;
-    if (!isLate) return;
+    // (What the user began meanwhile may have kept it from being shown.)
+    if (!isLate && !isBusy()) return;
     isLate = false;
     soon();
   }
@@ -55,4 +61,29 @@ export function watchFile(
     if (timer !== null) clearTimeout(timer);
     watching.cancel();
   });
+}
+
+/** Whether a file is still as it was. */
+export function isSameFile(now: FileBase, before: FileBase): boolean {
+  return (
+    now.modifiedAt === before.modifiedAt &&
+    now.size === before.size &&
+    now.generation === before.generation
+  );
+}
+
+/** What a window that only shows a file does when it changed: `reload`, unless
+ *  the file is still as it was `read`. When that rejects the window shows what
+ *  it did, and the next change tries again. */
+export function reloading(
+  read: FileBase,
+  reload: () => Promise<void>,
+): (look: () => Promise<FileBase | null>) => Promise<void> {
+  let shown = read;
+  return async (look) => {
+    const now = await look();
+    if (!now || isSameFile(now, shown)) return;
+    await reload();
+    shown = now;
+  };
 }

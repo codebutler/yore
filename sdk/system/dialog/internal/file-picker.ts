@@ -14,6 +14,7 @@
  *
  * @wren-service
  */
+import { noteQuestion } from "../../../gui/internal/open-questions.ts";
 import { Style } from "../../../gui/internal/style.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
@@ -318,7 +319,10 @@ export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<st
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath(opts: PickPathOpts = {}): Promise<string | string[] | null> {
   const host = boundFilePanels();
-  const picked = await userPicked(() => host.pick(panelRequest(opts), opts.signal));
+  const answer = userPicked(() => host.pick(panelRequest(opts), opts.signal));
+  // (A panel of the system's own is no window of Yore's.)
+  noteQuestion(opts.parent, answer, { signal: opts.signal });
+  const picked = await answer;
   if (!picked?.length) return null;
   return opts.multi ? picked : (picked[0] ?? null);
 }

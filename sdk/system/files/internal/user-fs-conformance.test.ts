@@ -419,6 +419,17 @@ export function defineUserFsConformance(
         expect(
           await codeOf(fs.writeById(id, text("and from this"), { ...window, base: seen })),
         ).toBeNull();
+
+        // But where that window had another program's text before it, this one
+        // has not seen that.
+        const old = await fs.readById(id);
+        await later();
+        const base = await fs.write("/file", text("theirs, unseen"));
+        await later();
+        await fs.writeById(id, text("theirs, and more"), { ...window, base });
+        expect(
+          await codeOf(fs.writeById(id, text("without theirs"), { ...window, base: old })),
+        ).toBe("ECHANGED");
       } finally {
         await fs.dispose();
       }

@@ -1,4 +1,8 @@
-import { documentSaves, isUndecidedSave } from "../../sdk/system/documents/saves.ts";
+import {
+  documentSaves,
+  isUndecidedSave,
+  type DocumentSaves,
+} from "../../sdk/system/documents/saves.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 // One MIDI document per inode. The shared document service owns drafts,
 // Save/Export, recents, close confirmation, history and rename/move policy.
@@ -141,35 +145,23 @@ export function create() {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let dirty = false;
     let closed = false;
-    const saves = documentSaves(
-      () => win,
-      async (payload: ReturnType<typeof record>, to) => {
-        const {
-          file: _file,
-          body: _body,
-          blob: _blob,
-          id: _id,
-          name: _name,
-          path: _path,
-          parent: _parent,
-          parentId: _parentId,
-          modifiedAt: _modifiedAt,
-          writable: _writable,
-          ...metadata
-        } = await files.readById(id);
-        return files.writeById(id, { ...metadata, ...payload }, to);
-      },
-      {
-        saved: () => {
-          if (!dirty) saveStatus.set("Saved");
-        },
-        failed: (error) => {
-          dirty = true;
-          saveStatus.set(isUndecidedSave(error) ? "Not saved" : "Save failed");
-        },
-      },
-    );
-    saves.loaded(stat, record(song));
+    let saves: DocumentSaves<ReturnType<typeof record>> | null = null;
+    const write = async (payload: ReturnType<typeof record>, to: files.WriteOptions) => {
+      const {
+        file: _file,
+        body: _body,
+        blob: _blob,
+        id: _id,
+        name: _name,
+        path: _path,
+        parent: _parent,
+        parentId: _parentId,
+        modifiedAt: _modifiedAt,
+        writable: _writable,
+        ...metadata
+      } = await files.readById(id);
+      return files.writeById(id, { ...metadata, ...payload }, to);
+    };
     const editor = createEditor(song, () => {
       transport?.stop();
       dirty = true;
@@ -188,6 +180,7 @@ export function create() {
     function flush(): Promise<void> {
       if (timer) clearTimeout(timer);
       timer = null;
+      if (!saves) return Promise.resolve();
       if (!dirty) return saves.settled();
       dirty = false;
       return saves.save(record(editor.song.get()));
@@ -224,23 +217,48 @@ export function create() {
         await closeWindow(win);
         return;
       }
+      const player = transport;
+      const saving = documentSaves(win, write, {
+        saved: () => {
+          if (!dirty) saveStatus.set("Saved");
+        },
+        failed: (error) => {
+          dirty = true;
+          saveStatus.set(isUndecidedSave(error) ? "Not saved" : "Save failed");
+        },
+        file: id,
+        // (What plays is played to its end.)
+        isBusy: () => player.playing.get(),
+      });
+      saves = saving;
+      saving.loaded(stat, record(song));
       const entry: Entry = { win, editor, transport, flush };
       entries.set(id, entry);
       setDocumentHistory(win, editor.history);
       setDocumentRevert(win, {
         enabled: () => !closed,
         flush,
-        apply: async () => {
+        apply: async ({ ifUnedited, replacing } = {}) => {
+          const shown = editor.song.get();
           const current = await files.statById(id);
           if (!current?.path) return;
           const now = parseSong(
             new Uint8Array(await (await files.readBlob(current.path)).arrayBuffer()),
           );
+          if (ifUnedited) {
+            // (What was edited is saved in a moment, and that asks whose stays.)
+            if (dirty || timer || editor.song.get() !== shown) return;
+            if (JSON.stringify(now) === JSON.stringify(shown)) {
+              saving.loaded(current, record(shown));
+              return;
+            }
+          }
+          if (replacing?.() === false) return;
           if (timer) clearTimeout(timer);
           timer = null;
           dirty = false;
           transport?.stop();
-          saves.loaded(current, record(now));
+          saving.loaded(current, record(now));
           editor.song.set(now);
           editor.selection.set([]);
           editor.history.sync();

@@ -6,6 +6,7 @@ import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
 import { answered } from "../files/internal/answered-save.ts";
 import { changedFile } from "./internal/changed-file.ts";
+import { busyIn } from "./internal/busy-window.ts";
 import { watchFile } from "./internal/file-watch.ts";
 import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
 import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
@@ -13,48 +14,57 @@ import type { Window } from "../../gui/toolkit.ts";
 
 export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 
-/** The saves of the document that a window shows (a function: an app that
- *  reads the file before it has the window). `write` hands its `options` to
+/** The saves of the document that `win` shows. `write` hands its `options` to
  *  the file system as they are. When another program has changed the file the
  *  user is asked whose version stays; the window's `setWindowRevert` shows the
  *  other one. `file` is the file's id: a window that holds nothing unsaved
- *  shows then what others write to it. */
+ *  shows then what others write to it, and waits with that while `isBusy`: the
+ *  user is in the middle of something that is not in the document yet (a stroke,
+ *  a cell being typed in). An open dialog and a word being composed count by
+ *  themselves. */
 export function documentSaves<T = string>(
-  shown: Window | (() => Window | null | undefined),
+  win: Window,
   write: (content: T, options: WriteOptions) => Promise<FileBase>,
-  { file, ...also }: Partial<Pick<SaveTold, "saved" | "failed">> & { file?: string } = {},
+  {
+    file,
+    isBusy = () => false,
+    holds,
+    ...also
+  }: Partial<Pick<SaveTold, "saved" | "failed">> & {
+    file?: string | null | undefined;
+    isBusy?: () => boolean;
+    /** What the window holds now: for an app that can't tell `loaded` what it
+     *  would write. */
+    holds?: () => T | undefined;
+  } = {},
 ): DocumentSaves<T> {
-  const windowOf = typeof shown === "function" ? shown : () => shown;
+  let isUserBusy = () => false;
+  const isInTheMiddle = () => isUserBusy() || isBusy();
   const saves = saveQueue<T>(
     (content, base, answer) => {
-      const win = windowOf();
-      const options = { ...(win ? { window: win } : {}), ...(base ? { base } : {}) };
+      const options = { window: win, ...(base ? { base } : {}) };
       return write(content, answer ? answered(options, answer) : options);
     },
     {
       saved: () => {
-        const win = windowOf();
-        if (win) documentSaved(win);
+        documentSaved(win);
         also.saved?.();
       },
       failed: (error) => {
-        const win = windowOf();
-        if (win) documentSaveFailed(win, error);
+        documentSaveFailed(win, error);
         also.failed?.(error);
       },
       unreadable: (error) => {
-        const win = windowOf();
-        if (win)
-          documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
+        documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
       },
     },
-    () => {
-      const win = windowOf();
-      return win ? changedFile(win) : null;
-    },
+    () => changedFile(win, isInTheMiddle),
+    holds,
   );
-  const win = windowOf();
-  if (file !== undefined && win) watchFile(win, file, saves.fileChanged, { statById, watch });
+  if (file) {
+    isUserBusy = busyIn(win);
+    watchFile(win, file, saves.fileChanged, { statById, watch }, isInTheMiddle);
+  }
   return saves;
 }
 

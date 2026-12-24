@@ -248,6 +248,7 @@ export async function recordWrite(
     const state = freshVersionState(next.id, now);
     state.lastSid = sid;
     state.lastOwn = lastOwn;
+    if (!lastOwn) state.othersAt = next.modifiedAt || now;
     await store.putState(state);
     await store.putSession({ ...session, writes: session.writes + 1, lastWriteAt: now });
     return { captured: null };
@@ -287,6 +288,7 @@ export async function recordWrite(
   state.rev += 1;
   state.lastSid = sid;
   state.lastOwn = lastOwn;
+  if (!lastOwn) state.othersAt = next.modifiedAt || now;
   state.lastWriteAt = now;
   if (!cont) state.burstStart = now;
   await store.putState(state);

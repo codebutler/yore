@@ -157,6 +157,10 @@ export function create() {
     draftBody: () => ({ type: "sheet", creator: "sheet", body: emptyBodyJson() }),
     open: (p: string) => show(p),
     save: (win) => getWindowInstance(win, sheetWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, sheetWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
     stopSharing: (win) => {
       const entry = getWindowInstance(win, sheetWindowInstanceKey);
       return entry?.shareMod?.isSharing(entry) ? entry.shareMod.stopSharing(entry) : undefined;
@@ -445,8 +449,8 @@ export function create() {
       flush: async () => {
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        await entry.driver?.revert();
+      apply: async (options) => {
+        await entry.driver?.revert(options);
       },
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {

@@ -253,6 +253,11 @@ function resize(content: Blob, size: number): Blob {
   return new Blob([content, new Uint8Array(size - content.size)]);
 }
 
+/** Whether a file was not saved because another program has changed it. */
+export function isChanged(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ECHANGED";
+}
+
 async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
   if (a.size !== b.size) return false;
   const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
@@ -291,8 +296,9 @@ export interface YoreVolumeOptions {
   trace?: (op: string, path: string, ms: number) => void;
   /** Delay before saving the id map after a change (500 ms). */
   saveDelayMs?: number;
-  /** Told once per file that what the guest wrote to it could not be saved. It
-   *  is kept and tried again. */
+  /** Told that what the guest wrote to a file could not be saved: once, and once
+   *  more when it is because another program has changed the file (`isChanged`).
+   *  It is kept and tried again. */
   onUnsaved?: (path: string, error: unknown) => void;
   /** Delay before the next try (10 s). */
   retryMs?: number;
@@ -321,7 +327,7 @@ export function createYoreVolume(
   const pending = new Map<string, Pending>();
   const own = new Map<string, number>(); // path → when the volume last changed it
   const inPlace = new Map<string, InPlace>();
-  const toldUnsaved = new Set<string>(); // their ids
+  const toldUnsaved = new Map<string, { isChanged: boolean }>(); // by their ids
   let pruned = false;
 
   function touched(...paths: string[]): void {
@@ -582,8 +588,8 @@ export function createYoreVolume(
       await files.patchById(p.id, patch, { base });
     } catch (error) {
       // (Its bytes may be there from the first try, which failed after them.)
-      const isChanged = error instanceof Error && "code" in error && error.code === "ECHANGED";
-      if (!isChanged || !(await sameBytes(await files.readBlob(p.path), p.content))) throw error;
+      if (!isChanged(error) || !(await sameBytes(await files.readBlob(p.path), p.content)))
+        throw error;
     }
   }
 
@@ -608,8 +614,9 @@ export function createYoreVolume(
           p.isUnsaved = true;
           flushIn(p, options.retryMs ?? RETRY_MS);
         }
-        if (!toldUnsaved.has(p.id)) {
-          toldUnsaved.add(p.id);
+        const told = toldUnsaved.get(p.id);
+        if (!told || (isChanged(error) && !told.isChanged)) {
+          toldUnsaved.set(p.id, { isChanged: isChanged(error) });
           options.onUnsaved?.(p.path, error);
         }
         throw error;

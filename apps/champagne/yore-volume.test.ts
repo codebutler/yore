@@ -3,7 +3,7 @@ import { diskBlob, diskOf } from "../../sdk/std/testing/disk-blob.ts";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
 import { keptFiles } from "../../sdk/system/emulated/internal/kept.ts";
 import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
-import { createYoreVolume, errno, errnoOf, type VolumeFiles } from "./yore-volume.ts";
+import { createYoreVolume, errno, errnoOf, isChanged, type VolumeFiles } from "./yore-volume.ts";
 
 // A small YoreFS, as the real one behaves for the volume: records by UUID,
 // each with a parent and a name; `write` replaces a record (keeping the id of
@@ -499,7 +499,13 @@ describe("the Yore volume", () => {
 
   test("a late save never goes over what another program saved meanwhile", async () => {
     const y = await setup();
-    const volume = createYoreVolume(y.files, LIB, { now: y.clock, saveDelayMs: 0, retryMs: 5 });
+    const told: boolean[] = [];
+    const volume = createYoreVolume(y.files, LIB, {
+      now: y.clock,
+      saveDelayMs: 0,
+      retryMs: 5,
+      onUnsaved: (_path, error) => told.push(isChanged(error)),
+    });
     const note = "/Home/Documents/note.txt";
     y.fill(true);
     await volume.write(note, 0, enc("Jello"));
@@ -509,6 +515,7 @@ describe("the Yore volume", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(y.resolve(note)?.body).toBe("newer");
     expect(volume.unsaved()).toEqual([note]);
+    expect(told).toEqual([false, true]); // it can no longer be saved by making room
     volume.dropUnsaved();
     await volume.flush();
     expect(volume.unsaved()).toEqual([]);

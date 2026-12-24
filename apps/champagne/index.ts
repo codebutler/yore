@@ -23,6 +23,7 @@ import {
   createYoreVolume,
   errno,
   errnoOf,
+  isChanged,
   type VolumeFiles,
   type YoreVolume,
 } from "./yore-volume.ts";
@@ -130,7 +131,9 @@ export function create(context: ToolkitAppContext) {
       notify(
         isFull
           ? `The disk is too full for “${file}”. Make room, and it is saved.`
-          : `“${file}” could not be saved. Save it in another folder.`,
+          : isChanged(error)
+            ? `Another program changed “${file}”. Save yours with another name.`
+            : `“${file}” could not be saved. Save it in another folder.`,
         { title: "Not Saved" },
       );
     },

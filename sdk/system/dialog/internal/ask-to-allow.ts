@@ -3,19 +3,22 @@
 // agrees waits until it could be read (in-front.ts), and once the user went to
 // it Enter and Escape refuse. For a question with more than one way to agree,
 // give `permissionDialog` the same options.
-import { Box, Text } from "../../../gui/toolkit.ts";
+import { Text } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
-import { permissionDialog } from "./open-dialog.ts";
+import { type DialogExtraButton, permissionDialog } from "./open-dialog.ts";
 
 /** The way out for a user who was asked before, and said no. */
 export interface NeverAgain {
-  /** What it does, and for how long. */
+  /** What it does, and for how long: its button's tooltip. */
   readonly note: string;
   /** The user chose it; the question itself is answered with a no. */
   choose(): void;
 }
 /** The button for it. */
 export const NEVER_AGAIN = { label: "Don't Ask Again", value: "never", leading: true } as const;
+/** It among a dialog's buttons, where there is such a way out. */
+export const neverAgainButton = (way: NeverAgain | undefined): DialogExtraButton[] =>
+  way ? [{ ...NEVER_AGAIN, tooltip: way.note }] : [];
 
 /** What is asked, and what the two buttons say. */
 export interface AskedToAllow {
@@ -41,15 +44,10 @@ export async function askToAllow(asked: AskedToAllow): Promise<boolean> {
     typeof body === "string" ? new Text(body).preWrap().wrapAnywhere().maxW(ASKED_WIDTH) : body;
   const answer = await permissionDialog({
     title,
-    body: neverAgain
-      ? new Box()
-          .flexCol()
-          .gap(10)
-          .children([said, new Text(neverAgain.note).preWrap().maxW(ASKED_WIDTH)])
-      : said,
+    body: said,
     okLabel: refuse,
     cancel: false,
-    extraButtons: [...(neverAgain ? [NEVER_AGAIN] : []), { label: agree, value: AGREED }],
+    extraButtons: [...neverAgainButton(neverAgain), { label: agree, value: AGREED }],
     agree: [agree],
     modal: false,
     takenAway,

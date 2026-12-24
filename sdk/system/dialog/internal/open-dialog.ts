@@ -50,6 +50,8 @@ export interface DialogExtraButton {
   readonly value: JsonValue;
   /** Sit at the start of the button row (Help) rather than beside OK. */
   readonly leading?: boolean;
+  /** What it does beyond its label, for whoever points at it. */
+  readonly tooltip?: string;
 }
 
 export function openDialog({
@@ -248,6 +250,7 @@ export function openDialog({
           const btn = new Button(extra.label)
             .dialog({ mobile })
             .enabled(!agree.includes(extra.label));
+          if (extra.tooltip) btn.tooltip(extra.tooltip);
           btn.onClick(() => {
             closeWith(extra.value);
           });

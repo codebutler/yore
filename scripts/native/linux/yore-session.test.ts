@@ -1,9 +1,10 @@
 // The login session's script (session/yore-session), over a desktop that only
 // ends as it is told to.
 import { afterEach, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -339,3 +340,42 @@ test.skipIf(!Bun.which("flock"))(
   },
   90_000,
 );
+
+test("a login told to end leaves no program behind, which turning off would wait for", async () => {
+  const home = mkdtempSync(join(tmpdir(), "yore-login-"));
+  made.push(home);
+  const started = join(home, "started");
+  writeFileSync(join(home, "yore-compositor"), `#!/bin/sh\n: > "${started}"\nexec sleep 60\n`);
+  chmodSync(join(home, "yore-compositor"), 0o755);
+  const login = spawn("sh", [join(import.meta.dir, "session/yore-session")], {
+    // A group of its own, to be asked about after it.
+    detached: true,
+    stdio: "ignore",
+    env: {
+      HOME: home,
+      PATH: `${home}:/usr/bin:/bin`,
+      XDG_RUNTIME_DIR: home,
+      XDG_STATE_HOME: home,
+      DBUS_SESSION_BUS_ADDRESS: "unix:path=/nowhere",
+    },
+  });
+  const ended = new Promise((next) => login.once("exit", next));
+  const group = -(login.pid ?? 0);
+  const isLeft = () => {
+    try {
+      return process.kill(group, 0);
+    } catch {
+      return false;
+    }
+  };
+  const until = async (isSo: () => boolean) => {
+    for (const end = performance.now() + 5000; !isSo() && performance.now() < end; )
+      await Bun.sleep(20);
+  };
+  await until(() => existsSync(started));
+  login.kill("SIGTERM");
+  await ended;
+  // Its wait for a desktop that hangs is ten seconds.
+  await until(() => !isLeft());
+  expect(isLeft()).toBe(false);
+}, 20_000);

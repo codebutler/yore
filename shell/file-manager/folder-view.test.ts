@@ -43,6 +43,13 @@ afterAll(() => {
   unbindStorage();
 });
 
+/** The files these folders are of: what is dropped on a file goes by which
+ *  folder the Trash is. */
+const bindTrash = () =>
+  bindFileSystem({ folder: () => "/Home/.Trash" } as unknown as Parameters<
+    typeof bindFileSystem
+  >[0]);
+
 function findGrid(node: WidgetNode): IconGrid | null {
   if (node instanceof IconGrid) return node;
   for (const child of node.childNodes) {
@@ -64,6 +71,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     APPS: {},
     iconForType: () => null,
   } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
   const root = new Box().w(320).h(200);
   const view = createFolderView({ path: "/Home/Test", entries, readOnly: true });
   view.mountInto(root);
@@ -129,6 +137,7 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     mounted.dispose();
     view.destroy();
     unbindRuntime();
+    unbindFiles();
     expect(syncStatusSubscriberCount()).toBe(baseline);
   }
 });
@@ -158,6 +167,7 @@ test("idle synced badge renders px-check overlay on tiles and transitions cleanl
     APPS: {},
     iconForType: () => "px-file",
   } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const unbindFiles = bindTrash();
   const root = new Box().w(320).h(200);
   const view = createFolderView({ path: "/Home/Sync/Docs", entries, readOnly: true });
   view.mountInto(root);
@@ -213,6 +223,7 @@ test("idle synced badge renders px-check overlay on tiles and transitions cleanl
     mounted.dispose();
     view.destroy();
     unbindRuntime();
+    unbindFiles();
   }
 });
 
@@ -261,6 +272,7 @@ function descendants(node: WidgetNode): WidgetNode[] {
 for (const mode of ["icons", "list", "columns"] as const) {
   test(`${mode} open retains the original entry and native completion after reentrant disposal`, async () => {
     const host = recordingEnvironment();
+    const unbindFiles = bindTrash();
     const win = new Window({ frame: { name: `folder-${mode}` } });
     const entry = {
       id: "report",
@@ -354,6 +366,7 @@ for (const mode of ["icons", "list", "columns"] as const) {
       list.mockRestore();
       writable.mockRestore();
       glyph.mockRestore();
+      unbindFiles();
     }
   });
 }

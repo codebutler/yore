@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -39,6 +40,13 @@ const SITE = "https://yore.computer/packages/arch/aarch64";
 const BUCKET = "yore-pacman/arch/aarch64";
 const KEYCHAIN = "yore-packages";
 const KEYS = "yore-repository";
+const DESKTOP = "yore-desktop";
+/** The engines of some apps, which no other repository has for ARM. Each is
+ *  packaging/arch/<name without yore->, changes with its own version and not
+ *  with the desktop, and is on a computer whose user has asked for it. */
+export const ENGINES = ["yore-executor", "yore-pumpkin", "yore-wine", "yore-wine-fex"] as const;
+/** What an engine does not install without, of those here. */
+export const NEEDS: Readonly<Record<string, string>> = { "yore-wine": "yore-wine-fex" };
 /** What the volume, images and containers of a build are called, with its commit. */
 const NAME = "yore-release-";
 const KEYRING = "usr/share/pacman/keyrings/yore.gpg";
@@ -270,7 +278,8 @@ interface Served extends Signed {
   readonly doubt: string | null;
 }
 
-const isOurs = (name: string) => name === "yore-desktop" || name === KEYS;
+const isEngine = (name: string) => ENGINES.some((each) => each === name);
+const isOurs = (name: string) => name === DESKTOP || name === KEYS || isEngine(name);
 
 /** Why the database in `folder` may not be ours; null when it is. */
 async function doubtOf(
@@ -373,27 +382,53 @@ function strangers(db: Buffer, folder: string): Pick<Served, "release" | "entrie
 /** Compares versions of a package of ours, which count up: below 0 when `a` is the
  *  older one. */
 export function compareVersions(a: string, b: string): number {
-  const numbers = (version: string) =>
-    [...version.replace(/\.g[0-9a-f]+/, "").matchAll(/\d+/g)].map(Number);
-  const [left, right] = [numbers(a), numbers(b)];
-  const at = left.findIndex((each, index) => each !== right[index]);
-  return at < 0 ? 0 : (left[at] ?? 0) - (right[at] ?? 0);
+  // The version and then the pkgrel: 12.0-2 is older than 12.0.1-1.
+  const parts = (version: string) =>
+    version
+      .replace(/\.g[0-9a-f]+/, "")
+      .split("-")
+      .map((part) => [...part.matchAll(/\d+/g)].map(Number));
+  const [left, right] = [parts(a), parts(b)];
+  for (const part of [0, 1]) {
+    const [one = [], other = []] = [left[part], right[part]];
+    for (let at = 0; at < Math.max(one.length, other.length); at++) {
+      const order = (one[at] ?? -1) - (other[at] ?? -1);
+      if (order !== 0) return order;
+    }
+  }
+  return 0;
+}
+
+/** The version that a PKGBUILD makes, or why it is not to be published. */
+export function recipeOf(pkgbuild: string): { version: string } | { missing: string } {
+  const field = (name: string) => new RegExp(`^${name}=(\\S+)$`, "m").exec(pkgbuild)?.[1] ?? "";
+  if (field("_commit").startsWith("@")) return { missing: "its recipe names no commit yet" };
+  const version = `${field("pkgver")}-${field("pkgrel")}`;
+  return /^\d+(\.\d+)*-\d+$/.test(version)
+    ? { version }
+    : { missing: `${version} is no finished release` };
 }
 
 // ---- A release ----
 
-/** The packages in `folder`: one of each name there is, and nothing else. */
+/** The packages in `folder`: the desktop, the keys, at most one of each engine, and
+ *  nothing else. */
 export function packagesIn(folder: string): { name: string; version: string; file: string }[] {
   const files = readdirSync(folder).sort();
   const made = files.map((file) => {
     const [, name = "", version = ""] =
-      /^(yore-desktop|yore-repository)-([a-z0-9.]+-[0-9]+)-aarch64\.pkg\.tar\.(zst|gz)$/.exec(
-        file,
-      ) ?? [];
+      /^(yore(?:-[a-z]+)+)-(\d[a-z0-9.]*-\d+)-aarch64\.pkg\.tar\.(?:zst|gz)$/.exec(file) ?? [];
     return { name, version, file };
   });
-  if (made.map(({ name }) => name).join() !== `yore-desktop,${KEYS}`)
-    throw new Error(`${folder} is to have a yore-desktop and a ${KEYS}, and has: ${files.join()}`);
+  const names = made.map(({ name }) => name);
+  if (
+    ![DESKTOP, KEYS].every((name) => names.includes(name)) ||
+    !names.every(isOurs) ||
+    new Set(names).size !== names.length
+  )
+    throw new Error(
+      `${folder} is to have a ${DESKTOP}, a ${KEYS} and engines, one of each, and has: ${files.join()}`,
+    );
   return made;
 }
 
@@ -402,6 +437,21 @@ function keysOf(file: string, work: string): Key[] {
   const keyring = join(work, "of-package.gpg");
   writeFileSync(keyring, run("tar", ["-xzOf", file, KEYRING]));
   return keysIn(keyring);
+}
+
+/** `fresh` without the engines that nobody could install: what they need is neither
+ *  among them nor in the database, which has `there`. */
+export function installable(
+  fresh: readonly string[],
+  there: readonly string[],
+  say: (line: string) => void,
+): string[] {
+  return fresh.filter((name) => {
+    const needs = NEEDS[name];
+    if (needs === undefined || fresh.includes(needs) || there.includes(needs)) return true;
+    say(`Left out: ${name}, which needs ${needs}, and that is left out`);
+    return false;
+  });
 }
 const listOf = (keys: readonly Key[]) =>
   keys
@@ -426,8 +476,12 @@ async function look(
   const db = join(work, "db");
   mkdirSync(db);
   const served = await fetchServed(publishing, state, db, keyring, known);
-  const found = { state, keyring, known, signer, db, served };
-  if (!served) return found;
+  const fresh = Object.keys(versions);
+  const found = { state, keyring, known, signer, db, served, fresh };
+  if (!served) {
+    found.fresh = installable(found.fresh, [], say);
+    return found;
+  }
 
   say(`Served now: release ${String(served.release)} (yore.db ${served.sha256})`);
   for (const { name, version } of served.entries) say(`  ${name} ${version}`);
@@ -435,19 +489,29 @@ async function look(
     const old = served.entries.find((each) => each.name === name);
     const order = old ? compareVersions(version, old.version) : 1;
     if (order < 0) throw new Error(`${name} ${version} is older than what is served`);
-    return order;
+    return { name, order };
   });
+  found.fresh = compared.filter(({ order }) => order > 0).map(({ name }) => name);
   if (served.doubt !== null) {
     if (!served.entries.length) say("  No version can be read in it, so there is none to compare.");
     say(`ACCEPTED, THOUGH ${served.doubt}.`);
     say("Nothing of it is taken over. The new database has only what is built here.");
     say(`Whether computers know ${signer.fingerprint} cannot be told from it.`);
     // A name is never used twice, and those that are served may be a stranger's.
-    if (compared.includes(0))
+    const same = compared.filter(({ order }) => order === 0).map(({ name }) => name);
+    if (!same.every(isEngine))
       throw new Error(`Each package needs a higher version than the one served, ${KEYS} a pkgrel`);
+    if (same.length)
+      say(`Left out until their pkgrel is higher, and with that built again: ${same.join(", ")}`);
+    found.fresh = installable(found.fresh, [], say);
     return found;
   }
-  if (compared.every((order) => order === 0)) throw new Error("No package is new");
+  found.fresh = installable(
+    found.fresh,
+    served.entries.map(({ name }) => name),
+    say,
+  );
+  if (!found.fresh.length) throw new Error("No package is new");
   const entry = served.entries.find(({ name }) => name === KEYS);
   if (!entry) throw new Error(`No ${KEYS} is served, so no computer knows any key`);
   const file = join(work, entry.file);
@@ -464,14 +528,15 @@ async function look(
   return found;
 }
 
-/** Says before hours of building what would be refused after them. */
+/** Says before hours of building what would be refused after them; the names of
+ *  the packages that are new. */
 export async function lookAhead(
   publishing: Omit<Publishing, "packages" | "add">,
   versions: Readonly<Record<string, string>>,
-): Promise<void> {
+): Promise<readonly string[]> {
   const work = mkdtempSync(join(tmpdir(), "yore-publish-"));
   try {
-    await look(publishing, versions, work);
+    return (await look(publishing, versions, work)).fresh;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -503,14 +568,14 @@ export async function publish(publishing: Publishing): Promise<void> {
     const made = packagesIn(packages);
     const versions = Object.fromEntries(made.map(({ name, version }) => [name, version]));
     const found = await look(publishing, versions, work);
-    const { state, keyring, known, signer, db, served } = found;
+    const { state, keyring, known, signer, db, served, fresh } = found;
     const brought = made.find(({ name }) => name === KEYS);
     if (!brought || listOf(keysOf(join(packages, brought.file), work)) !== listOf(known))
       throw new Error(`The keys in the new ${KEYS} are not those of ${publicKey}`);
 
     // What is served already stays as it is.
     const servedOf = (name: string) => served?.entries.find((each) => each.name === name);
-    const added = made.filter(({ name, version }) => servedOf(name)?.version !== version);
+    const added = made.filter(({ name }) => fresh.includes(name));
     publishing.add(
       added.map(({ file }) => file),
       db,
@@ -533,7 +598,9 @@ export async function publish(publishing: Publishing): Promise<void> {
       say(
         `This key ends on ${new Date(signer.expires * 1000).toISOString().slice(0, 10)}: from then on no computer that has the repository updates anything.`,
       );
-    say("Every computer that has the repository will install this, as root.");
+    say(
+      `Every computer that has the repository will install ${DESKTOP} and ${KEYS}, as root, and those of the others that its user has asked for.`,
+    );
     const answer = await ask(`To sign and publish it, type its number (${String(release)}): `);
     if (answer.trim() !== String(release)) {
       say("Nothing was signed.");
@@ -703,10 +770,24 @@ function checkOut(commit: string, folder: string): void {
   run("git", ["-C", folder, "checkout", "--quiet", "--detach", commit]);
 }
 
-/** Builds the packages of the checkout `source` into `packages`, with nothing that
- *  another build has left: the volume and the images are this commit's own. They
- *  stay when it fails, so that the next try goes on from there. */
-function build(source: string, commit: string, packages: string): void {
+/** Moves `file` from the folder that an engine was built into, and nothing else that is
+ *  there. */
+export function takePackage(from: string, file: string, to: string): void {
+  if (!lstatSync(join(from, file), { throwIfNoEntry: false })?.isFile())
+    throw new Error(`${file} was not built, but: ${readdirSync(from).join()}`);
+  renameSync(join(from, file), join(to, file));
+}
+
+/** Builds the packages of the checkout `source` into `packages`, and `engines` with
+ *  them, with nothing that another build has left: the volumes and the images are
+ *  this commit's own. They stay when it fails, so that the next try goes on from
+ *  there. */
+function build(
+  source: string,
+  commit: string,
+  packages: string,
+  engines: readonly { readonly name: string; readonly version: string }[],
+): void {
   const own = `${NAME}${commit.slice(0, 12)}`;
   const env = {
     ...process.env,
@@ -714,6 +795,8 @@ function build(source: string, commit: string, packages: string): void {
     YORE_LINUX_CONTAINER: own,
     YORE_LINUX_IMAGE: `${own}:build`,
     YORE_LINUX_BASE: `${own}:base`,
+    // Would build something else than what the recipe names.
+    EMULATOR_SOURCE: "",
     JIT: "0",
   };
   const making = `${packages}.new`;
@@ -722,8 +805,24 @@ function build(source: string, commit: string, packages: string): void {
   run("bun", ["install", "--frozen-lockfile", "--ignore-scripts"], { cwd: source, ...inherit });
   run(join(source, "scripts/native/linux/build.sh"), [], { env, ...inherit });
   run(join(source, "scripts/native/linux/make-package.sh"), [making], { env, ...inherit });
+  // What builds an engine is other people's code: each has a volume and a folder of its
+  // own, and of what it leaves there only its one package is taken.
+  const apart = `${making}-engine`;
+  const volumeOf = (name: string) => `${own}-${name}`;
+  for (const { name, version } of engines) {
+    const recipe = name.slice("yore-".length);
+    const script = recipe.startsWith("wine") ? "build-wine.sh" : "build-emulators.sh";
+    const volume = volumeOf(name);
+    const its = { ...env, YORE_WINE_VOLUME: volume, YORE_EMULATOR_VOLUME: volume };
+    rmSync(apart, { recursive: true, force: true });
+    mkdirSync(apart);
+    run(join(source, "scripts/native/linux", script), [apart, recipe], { env: its, ...inherit });
+    takePackage(apart, `${name}-${version}-aarch64.pkg.tar.zst`, making);
+  }
+  rmSync(apart, { recursive: true, force: true });
+  rmSync(packages, { recursive: true, force: true });
   renameSync(making, packages);
-  run("docker", ["volume", "rm", own]);
+  run("docker", ["volume", "rm", own, ...engines.map(({ name }) => volumeOf(name))]);
   run("docker", ["image", "rm", `${own}:build`]);
 }
 
@@ -810,13 +909,30 @@ async function release(state: string): Promise<void> {
     };
     // As make-package.sh and the PKGBUILDs name them.
     const count = git("rev-list", "--count", commit);
-    const desktop = `0.1.0.r${count}.g${git("rev-parse", "--short", commit)}-1`;
-    const keys = readFileSync(join(source, "packaging/arch/repository/PKGBUILD"), "utf8");
-    const field = (name: string) => new RegExp(`^${name}=(\\d+)$`, "m").exec(keys)?.[1] ?? "";
-    const versions = { [KEYS]: `${field("pkgver")}-${field("pkgrel")}`, "yore-desktop": desktop };
-    await lookAhead(publishing, versions);
-    if (existsSync(packages)) say(`Its packages are built already: ${packages}`);
-    else build(source, commit, packages);
+    const versions: Record<string, string> = {
+      [DESKTOP]: `0.1.0.r${count}.g${git("rev-parse", "--short", commit)}-1`,
+    };
+    for (const name of [KEYS, ...ENGINES]) {
+      const folder = name.slice("yore-".length);
+      const recipe = recipeOf(
+        readFileSync(join(source, "packaging/arch", folder, "PKGBUILD"), "utf8"),
+      );
+      if ("version" in recipe) versions[name] = recipe.version;
+      else if (name === KEYS) throw new Error(`${name}: ${recipe.missing}`);
+      else say(`Not published: ${name}, as ${recipe.missing}`);
+    }
+    // An engine that is served already in this version is not built again.
+    const engines = (await lookAhead(publishing, versions)).filter(isEngine);
+    const there = existsSync(packages) ? packagesIn(packages).map(({ name }) => name) : [];
+    if (there.length && engines.every((name) => there.includes(name)))
+      say(`Its packages are built already: ${packages}`);
+    else
+      build(
+        source,
+        commit,
+        packages,
+        engines.map((name) => ({ name, version: versions[name] ?? "" })),
+      );
     await publish({ ...publishing, packages, add: adder(source, commit, packages) });
   } finally {
     rmSync(source, { recursive: true, force: true });

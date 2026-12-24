@@ -64,8 +64,9 @@
 //   hardware address derives it from this (ethernet-address.ts), so the
 //   machine keeps its address across boots the way real hardware does.
 //   `signal` aborts when the machine's window closes while it starts: boot()
-//   ends its downloads and rejects, so that no wait outlasts the window. It
-//   may still resolve; the manager then destroys the handle.
+//   ends its downloads and rejects. An engine that is already starting may go
+//   on, and boot() resolve; the manager then ends the machine (after persist(),
+//   where the handle has it).
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new

@@ -14,6 +14,7 @@
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import { registerService, type AppFactoryContext } from "../../sdk/system/apps.ts";
+import { clearInstanceCache } from "../../sdk/system/windows/mount.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
@@ -78,6 +79,7 @@ import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen, fitWindowToGuest } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
+import { endUnseen } from "./unseen-start.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
 import { folder } from "../../sdk/system/files.ts";
 
@@ -167,6 +169,9 @@ export function createMachines(context: AppFactoryContext) {
   /** The machines whose start goes on. Closing its window, or quitting, ends
    *  the start. */
   const starting = new Map<string, { done: Promise<void>; closing: AbortController }>();
+  /** The windows that say why a machine did not start. */
+  const failed = new Map<string, Window>();
+  let hasQuit = false;
   /** In-flight persist chains per VM — serialize autosave vs final flush. */
   const flushing = new Map<string, Promise<void>>();
   /** A guest may receive both window-close and app-quit notifications. Its
@@ -826,7 +831,7 @@ export function createMachines(context: AppFactoryContext) {
   }
 
   async function bootVm(id: string | null): Promise<void> {
-    if (!id || running.has(id)) return;
+    if (!id || hasQuit || running.has(id)) return;
     const going = starting.get(id);
     if (going) {
       if (!going.closing.signal.aborted) return going.done;
@@ -846,6 +851,9 @@ export function createMachines(context: AppFactoryContext) {
       await previousFinalization;
       finalizing.delete(id);
     }
+    // A new start gets a window of its own: this one's buttons are the old start's.
+    const old = failed.get(id);
+    if (old && !(await closeWindow(old))) return;
     const vmId = id;
     const vms = await listVms();
     const found = vms.find((v) => v.id === vmId);
@@ -907,6 +915,9 @@ export function createMachines(context: AppFactoryContext) {
     let handle: VmHandle | null = null;
     let paused = false;
 
+    // A window of this machine that closed a moment ago is still there while it
+    // fades, and its Unload is over: it is not to be this start's.
+    clearInstanceCache("machines", vm.id);
     const {
       win,
       value: { handle: vmView },
@@ -945,7 +956,20 @@ export function createMachines(context: AppFactoryContext) {
             handle?.monitor?.write(new TextEncoder().encode(cmd + "\r"));
           },
         }),
-    );
+    ).catch(async (error: unknown) => {
+      await releaseLock();
+      throw error;
+    });
+
+    // Machines was quit while the window was made.
+    if (isClosed()) {
+      try {
+        await closeWindow(win);
+      } finally {
+        await releaseLock();
+      }
+      return;
+    }
 
     const errMessage = (err: unknown): string =>
       (err as { message?: string } | undefined)?.message ?? String(err);
@@ -1119,12 +1143,13 @@ export function createMachines(context: AppFactoryContext) {
     };
     // Release the cross-tab claim when the VM window closes — AFTER any
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
-    // Registered before boot() so a failed start still frees the lock when
-    // the user dismisses the window (release is idempotent).
+    // Until the machine runs, all of that is its start's to do (below).
     win.onUnload(() => {
       closing.abort();
+      if (failed.get(id) === win) failed.delete(id);
+      if (!handle) return;
       stopAutosave(id);
-      if (handle) endUse();
+      endUse();
       const saving = persistVm(id, handle, {
         mode: "final",
         lock,
@@ -1155,26 +1180,25 @@ export function createMachines(context: AppFactoryContext) {
         closing.signal,
       );
     } catch (err) {
-      if (isClosed()) {
-        endUse();
-        return;
-      }
+      // Nothing to flush: free the claim, so that another tab can start this
+      // machine without waiting for the failed window to be closed.
+      endUse();
+      await releaseLock();
+      if (isClosed()) return;
+      failed.set(id, win);
       console.error("[machines] boot failed", err);
       const msg = (err as { message?: string } | undefined)?.message ?? err;
       if (typeof msg === "symbol") throw new TypeError("Cannot convert a Symbol value to a string");
       vmView.statusText.set(`${vm.name} — failed to start: ${String(msg)}`);
-      // Nothing to flush — free the claim so another tab can start this VM
-      // without waiting for the failed window to be closed.
-      endUse();
-      await releaseLock();
       return;
     }
     // Its window was closed meanwhile: nobody can see it, or turn it off.
     if (isClosed()) {
       try {
-        await handle.destroy();
+        await endUnseen(handle);
       } finally {
         endUse();
+        await releaseLock();
       }
       return;
     }
@@ -1292,6 +1316,7 @@ export function createMachines(context: AppFactoryContext) {
       onShow: () => refresh(),
       onQuit: (quittingView) => {
         quittingView.dispose();
+        hasQuit = true;
         // Force-quit / kill path. Return the disk→snapshot→destroy chain so
         // the registry keeps storage bound until every guest has flushed and
         // released its worker. The same chain runs on Power Off / pagehide.

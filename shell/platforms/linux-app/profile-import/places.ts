@@ -147,7 +147,7 @@ const NAME_BYTES = 240;
 
 /** A name a real folder can have: never a path, never none. */
 export function realName(name: string, mime = ""): string {
-  let clean = [...name]
+  let clean = Array.from(name)
     .map((char) =>
       char === "/" || char === "\0" ? "-" : char < " " || char === "\u007f" ? " " : char,
     )
@@ -161,7 +161,8 @@ export function realName(name: string, mime = ""): string {
     stem += ending;
     ending = "";
   }
-  while (Buffer.byteLength(stem + ending) > NAME_BYTES) stem = [...stem].slice(0, -1).join("");
+  while (Buffer.byteLength(stem + ending) > NAME_BYTES)
+    stem = Array.from(stem).slice(0, -1).join("");
   return stem + ending;
 }
 
@@ -169,7 +170,7 @@ export function realName(name: string, mime = ""): string {
 function trailOf(items: ReadonlyMap<string, ArchivedItem>, item: ArchivedItem): string[] | null {
   const names: string[] = [];
   const seen = new Set<string>();
-  for (let at: ArchivedItem | undefined = item; at; at = items.get(at.parentId ?? "")) {
+  for (let at: ArchivedItem | undefined = item; at; at = items.get(at.parentId)) {
     if (at.parentId === null) return names.reverse();
     if (seen.has(at.id) || seen.size > DEEPEST) return null;
     seen.add(at.id);

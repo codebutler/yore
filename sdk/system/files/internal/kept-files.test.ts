@@ -395,6 +395,62 @@ test("another program that exchanges a folder has nothing done to what it leads 
   expect(read).not.toBe("the key");
 });
 
+test("a move to a server that does not answer is let go of once it is stopped", async () => {
+  const [file, share] = [join(home, "Documents", "film"), join(home, "Share")];
+  await mkdir(share);
+  await writeFile(file, "mine");
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<string[]>();
+  let isAsleep = false;
+  fs = createRealFileSystem({
+    ops: {
+      ...bunRealFileOperations(() => Promise.resolve(null), {
+        within: withinFolders,
+        renameNew() {
+          isAsleep = true;
+          return "EXDEV";
+        },
+        // (Asked for once the bytes are there, while the copy is a part.)
+        attributes: {
+          list() {
+            if (!isAsleep) return Promise.resolve([]);
+            asked.resolve();
+            return answer.promise;
+          },
+          support: () => Promise.resolve("supported"),
+          get: () => Promise.resolve(null),
+          set: () => Promise.resolve(),
+          remove: () => Promise.resolve(),
+        },
+      }),
+      homeDirectory: () => home,
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const stop = new AbortController();
+  const moving = fs
+    .move(file, join(share, "film"), {
+      acrossVolumes: true,
+      signal: stop.signal,
+      stoppingMs: 20,
+    })
+    .catch((error: unknown) => error);
+  await asked.promise;
+  stop.abort();
+  // It has the folder's own name, which the work itself does not go by.
+  expect(((await moving) as Error).message).toBe(
+    "An unfinished copy of “film” is still in “Share”.",
+  );
+  isAsleep = false;
+  expect(await fs.readText(file)).toBe("mine");
+  expect(await readdir(share)).toHaveLength(1);
+  // The work goes on in the folders it holds, and leaves nothing.
+  answer.resolve([]);
+  while ((await readdir(share)).length) await Bun.sleep(5);
+  expect(await readFile(file, "utf8")).toBe("mine");
+});
+
 test("a second process that exchanges a folder all the time gets nothing either", async () => {
   const documents = join(home, "Documents");
   const folder = join(documents, "folder");

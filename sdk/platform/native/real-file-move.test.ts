@@ -763,46 +763,22 @@ describe("a copy that is watched", () => {
     }
   });
 
-  test.each([false, true])(
-    "a server that does not answer keeps nobody who stops it (a move: %p)",
-    async (isMove) => {
-      const answer = Promise.withResolvers<"program">();
-      const asked = Promise.withResolvers<void>();
-      let isOther = !isMove;
-      const asleep: MoveTools = {
-        volumeKind() {
-          if (!isOther) return Promise.resolve("program");
-          asked.resolve();
-          return answer.promise;
-        },
-        renameNew() {
-          isOther = true;
-          return "EXDEV";
-        },
-        stoppingMs: 20,
-      };
-      await mkdir(at("Share"));
-      const [from, to] = [at("films", "a"), at("Share", "a")];
-      const stop = new AbortController();
-      const watch = { signal: stop.signal };
-      const copying = (
-        isMove
-          ? moveRealItem(from, to, { acrossVolumes: true, ...watch }, asleep)
-          : copyRealItem(from, to, asleep, watch)
-      ).catch((error: unknown) => error);
-      await asked.promise;
-      stop.abort();
-      const error = await copying;
-      expect((error as { code: string }).code).toBe("ECANCELED");
-      expect((error as Error).message).toBe("An unfinished copy of “a” is still in “Share”.");
-      expect(existsSync(to)).toBe(false);
-      expect(await names(at("Share"))).toHaveLength(1);
-      // It removes what it made as soon as the server answers.
-      answer.resolve("program");
-      while ((await names(at("Share"))).length) await Bun.sleep(5);
-      expect((await stat(from)).size).toBe(3 * MiB);
-    },
-  );
+  test("says what there is of it, and nothing once it is taken back", async () => {
+    const other: MoveTools = { ...tools, renameNew: () => "EXDEV" };
+    const made: string[] = [];
+    const watch = (end = "b") => ({
+      ...stopping((name) => name === end),
+      onMade: (what: string) => void made.push(what),
+    });
+    await reason(copyRealItem(at("films"), at("copy"), tools, watch()));
+    expect(made.splice(0)).toEqual(["part", "nothing"]);
+    // (Nobody lets go of a rename: it is done, or it is not.)
+    const how = { acrossVolumes: true, ...watch() };
+    await reason(moveRealItem(at("films"), at("moved"), how, other));
+    expect(made.splice(0)).toEqual(["all", "nothing", "part", "nothing"]);
+    await copyRealItem(at("films"), at("copy"), tools, watch("no such file"));
+    expect(made).toEqual(["part", "all"]);
+  });
 });
 
 describe("a long file whose copy is watched", () => {

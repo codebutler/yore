@@ -1,5 +1,11 @@
 // What a copy says while it runs, and where it may be stopped.
 
+import { YoreError } from "../std/errors.ts";
+
+/** What there is of a copy: a part, which is taken back when it is stopped, or
+ *  all of it, and then it is not stopped any more. */
+export type CopyMade = "nothing" | "part" | "all";
+
 /** Who asked for a copy: hears how far it is, and may stop it. */
 export interface CopyWatch {
   /** Stops the copy, which then rejects with the signal's reason. */
@@ -8,6 +14,10 @@ export interface CopyWatch {
   readonly onProgress?:
     | ((progress: { readonly name: string; readonly done: number }) => void)
     | undefined;
+  /** Hears what there is of it, each time that changes. */
+  readonly onMade?: ((made: CopyMade) => void) | undefined;
+  /** How long it may take to end once it is stopped (`STOPPING_MS` when none). */
+  readonly stoppingMs?: number | undefined;
 }
 
 /** The steps of one copy, told to whoever watches it. */
@@ -16,30 +26,24 @@ export interface CopySteps {
   readonly isWatched: boolean;
   /** Rejects once the copy is to stop. */
   goOn(): void;
-  /** Rejects as `goOn` does. From here on the copy is not stopped any more. */
-  commit(): void;
-  /** Whether it was stopped, and not too late. */
-  readonly isStopped: boolean;
+  /** Says what there is of the copy (nothing at first). */
+  made(what: CopyMade): void;
   /** The file or folder that is next. */
   at(name: string): void;
   /** So many bytes more are copied. */
   copied(bytes: number): void;
 }
 
-export function copySteps({ signal, onProgress }: CopyWatch = {}): CopySteps {
-  let [name, done, isCommitted] = ["", 0, false];
+export function copySteps({ signal, onProgress, onMade }: CopyWatch = {}): CopySteps {
+  let [name, done] = ["", 0];
   const goOn = () => {
     signal?.throwIfAborted();
   };
   return {
     isWatched: Boolean(signal ?? onProgress),
     goOn,
-    commit() {
-      goOn();
-      isCommitted = true;
-    },
-    get isStopped() {
-      return !isCommitted && signal?.aborted === true;
+    made(what) {
+      onMade?.(what);
     },
     at(next) {
       goOn();
@@ -49,6 +53,53 @@ export function copySteps({ signal, onProgress }: CopyWatch = {}): CopySteps {
     copied(bytes) {
       done += bytes;
       onProgress?.({ name, done });
+    },
+  };
+}
+
+/** (A slow server takes a while for the piece it is at.) */
+const STOPPING_MS = 5000;
+
+/** Lets go of a copy that is stopped and does not end: a server that does not
+ *  answer keeps nobody waiting. The copy itself goes on until it hears that it is
+ *  stopped, and takes back what it made. `to`: where its user sees it. */
+export function lettingGo(
+  { signal, stoppingMs = STOPPING_MS }: CopyWatch,
+  from: string,
+  to: string,
+) {
+  let made = "nothing" as CopyMade;
+  const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1) || "/";
+  const unfinished = () =>
+    new YoreError(
+      `An unfinished copy of “${nameOf(from)}” is still in “${nameOf(to.slice(0, to.lastIndexOf("/")))}”.`,
+      "ECANCELED",
+    );
+  return {
+    /** For the copy's `CopyWatch`. */
+    onMade(what: CopyMade) {
+      made = what;
+    },
+    async run<T>(work: () => Promise<T>): Promise<T> {
+      if (!signal) return work();
+      const late = Promise.withResolvers<never>();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        timer = setTimeout(() => {
+          if (made !== "all") late.reject(made === "part" ? unfinished() : signal.reason);
+        }, stoppingMs);
+      };
+      if (signal.aborted) stop();
+      else signal.addEventListener("abort", stop, { once: true });
+      try {
+        return await Promise.race([work(), late.promise]);
+      } catch (error) {
+        // (It could not take back what it had made.)
+        throw signal.aborted && made === "part" ? unfinished() : error;
+      } finally {
+        signal.removeEventListener("abort", stop);
+        clearTimeout(timer);
+      }
     },
   };
 }

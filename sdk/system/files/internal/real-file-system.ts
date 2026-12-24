@@ -2330,6 +2330,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         acrossVolumes: opts.acrossVolumes === true,
         signal: opts.signal,
         onProgress: opts.onProgress,
+        stoppingMs: opts.stoppingMs,
       },
       {
         was: { ...own(info), exact: itemId !== undefined },

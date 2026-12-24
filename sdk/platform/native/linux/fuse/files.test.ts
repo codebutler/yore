@@ -26,7 +26,12 @@ function body(...fields: (bigint | number | string)[]): Uint8Array {
 type Held = { bytes: Uint8Array | null; at: number };
 
 /** Files in memory, and a kernel that asks for them. */
-function setup(begin: Record<string, string | null> = {}) {
+function setup(
+  begin: Record<string, string | null> = {},
+  { isLoose = false, hidesDots = false } = {},
+) {
+  /** As a Mac's disk takes names. */
+  const fold = (path: string) => path.toLowerCase().replaceAll("ß", "ss");
   const files = new Map<string, Held>([["/", { bytes: null, at: 0 }]]);
   for (const [path, held] of Object.entries(begin))
     files.set(path, { bytes: held === null ? null : utf8.encode(held), at: 1_700_000_000_250 });
@@ -48,16 +53,17 @@ function setup(begin: Record<string, string | null> = {}) {
   const volume: FileVolume = {
     async stat(path, signal) {
       await step(`stat ${path}`, signal);
-      const held = files.get(path);
+      const held =
+        files.get(path) ??
+        (isLoose ? [...files].find(([each]) => fold(each) === fold(path))?.[1] : undefined);
       return held ? facts(held) : null;
     },
     async list(path, signal) {
       await step(`list ${path}`, signal);
       return [...files].flatMap(([each, held]) => {
         const name = each.slice(inside(path).length);
-        return each.startsWith(inside(path)) && name && !name.includes("/")
-          ? [{ ...facts(held), name }]
-          : [];
+        const isShown = name && !name.includes("/") && !(hidesDots && name.startsWith("."));
+        return each.startsWith(inside(path)) && isShown ? [{ ...facts(held), name }] : [];
       });
     },
     async open(path, ways, signal) {
@@ -300,6 +306,106 @@ test("a renamed folder's files are found, and an open one stays itself", async (
   expect(await errorOf(OP.RENAME2, 1n, 1n, 1, 0, "e\0x\0")).toBe(17);
 });
 
+test("no server is asked to give an item another spelling of its own name", async () => {
+  const EEXIST = 17;
+  const begin = { "/Notes": "n", "/Strasse": "s", "/Plans": null, "/Plans/a": "a" };
+  const { said, errorOf, files, walk } = setup(begin, { isLoose: true });
+  const plans = await walk("/Plans");
+  for (const names of ["Notes\0notes\0", "NOTES\0Notes\0", "Strasse\0Straße\0", "Plans\0plans\0"]) {
+    // Told to replace (`mv`, a save), and told not to (Filer).
+    expect(await errorOf(OP.RENAME, 1n, 1n, names)).toBe(EEXIST);
+    expect(await errorOf(OP.RENAME2, 1n, 1n, 0, 0, names)).toBe(EEXIST);
+    expect(await errorOf(OP.RENAME2, 1n, 1n, 1, 0, names)).toBe(EEXIST);
+  }
+  // By another spelling of the folder it is in, too.
+  const same = await walk("/plans");
+  expect(await errorOf(OP.RENAME, plans, same, "a\0a\0")).toBe(EEXIST);
+  expect(said.filter((each) => /^(rename|remove|rmdir)/.test(each))).toEqual([]);
+  expect([...files.keys()]).toEqual(["/", ...Object.keys(begin)]);
+});
+
+test("nor when the folder can't be listed", async () => {
+  const { said, before, errorOf } = setup({ "/a": "a", "/b": "b" });
+  before.hook = (what) =>
+    what.startsWith("list") ? Promise.reject(new YoreError("no", "EACCES")) : Promise.resolve();
+  expect(await errorOf(OP.RENAME, 1n, 1n, "a\0b\0")).toBe(13);
+  expect(said.filter((each) => each.startsWith("rename"))).toEqual([]);
+});
+
+test("a server that keeps two spellings apart has two items, and one replaces the other", async () => {
+  const { errorOf, files, held } = setup({
+    "/Strasse": "new",
+    "/Straße": "old",
+    "/Notes": "new",
+    "/notes": "old",
+    "/Plan": "p",
+  });
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Strasse\0Straße\0")).toBe(0);
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Notes\0notes\0")).toBe(0);
+  expect([held("/Straße"), held("/notes")]).toEqual(["new", "new"]);
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Plan\0plan\0")).toBe(0);
+  expect([...files.keys()].sort()).toEqual(["/", "/Straße", "/notes", "/plan"]);
+});
+
+test("two that look alike are told apart by one list, others and a new name by none", async () => {
+  const { said, errorOf } = setup({ "/.part": "new", "/a": "old", "/.more": "newer" });
+  const lists = () => said.filter((each) => each.startsWith("list")).length;
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".part\0a\0")).toBe(0);
+  expect(lists()).toBe(1);
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".more\0a\0")).toBe(0);
+  expect(await errorOf(OP.RENAME, 1n, 1n, "a\0new\0")).toBe(0);
+  expect(lists()).toBe(1);
+  expect(await errorOf(OP.RENAME, 1n, 1n, "gone\0new\0")).toBe(2);
+});
+
+test("an editor saves by way of a hidden file on a server that does not list those", async () => {
+  const begin = { "/a": "old", "/b": "same", "/.b": "size" };
+  const { create, write, close, errorOf, held, names } = setup(begin, {
+    isLoose: true,
+    hidesDots: true,
+  });
+  const { node, handle } = await create(1n, ".a.part");
+  await write(node, handle, 0, "newer");
+  await close(node, handle);
+  expect(await names("/")).toEqual(["a", "b"]);
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".a.part\0a\0")).toBe(0);
+  expect([held("/a"), held("/.a.part")]).toEqual(["newer", undefined]);
+  // Nothing tells these two apart.
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".b\0b\0")).toBe(17);
+  expect([held("/b"), held("/.b")]).toEqual(["same", "size"]);
+});
+
+test("a rename may take longer than one question", async () => {
+  const { before, errorOf, held } = setup({ "/.part": "newer", "/a": "old" });
+  before.hook = (what) => (what.startsWith("rename") ? Bun.sleep(100) : Promise.resolve());
+  expect(await errorOf(OP.RENAME, 1n, 1n, ".part\0a\0")).toBe(0);
+  expect(held("/a")).toBe("newer");
+});
+
+test("a file that is changed while it is looked at is not taken for two", async () => {
+  const { said, before, files, errorOf } = setup({ "/Strasse": "s" }, { isLoose: true });
+  before.hook = (what) => {
+    const it = files.get("/Strasse");
+    if (it && what === "stat /Straße") it.at++;
+    return Promise.resolve();
+  };
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Strasse\0Straße\0")).toBe(17);
+  expect(said.filter((each) => each.startsWith("rename"))).toEqual([]);
+});
+
+test("a name that is gone does not count, though it was listed just now", async () => {
+  const { said, files, names, errorOf } = setup({ "/Straße": "s" }, { isLoose: true });
+  expect(await names("/")).toEqual(["Straße"]);
+  // Another computer gives it its other spelling.
+  const it = files.get("/Straße");
+  if (it) files.set("/Strasse", it);
+  files.delete("/Straße");
+  expect(await names("/")).toEqual(["Strasse"]);
+  expect(await errorOf(OP.RENAME, 1n, 1n, "Straße\0Strasse\0")).toBe(17);
+  expect(said.filter((each) => each.startsWith("rename"))).toEqual([]);
+  expect([...files.keys()]).toEqual(["/", "/Strasse"]);
+});
+
 test("a file is deleted, and a folder that holds something is not", async () => {
   const { walk, errorOf, factsOf, held } = setup({ "/d": null, "/d/a": "one" });
   const [folder, file] = [await walk("/d"), await walk("/d/a")];
@@ -319,9 +425,13 @@ test("what is done to a name waits until the file is closed", async () => {
   };
   await close(node, handle);
   await errorOf(OP.RENAME, 1n, 1n, "a\0b\0");
-  expect(said.slice(-4)).toEqual([
+  expect(said.slice(-8)).toEqual([
     "close /a",
     "close /a: done",
+    "stat /a",
+    "stat /a: done",
+    "stat /b",
+    "stat /b: done",
     "rename /a /b",
     "rename /a /b: done",
   ]);

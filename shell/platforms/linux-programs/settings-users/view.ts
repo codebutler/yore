@@ -196,7 +196,11 @@ async function remove(on: On, host: ComputerUsersHost, user: ComputerUser) {
   if (!held) return;
   const files = `${held.files.toLocaleString("en")} ${held.files === 1 ? "file" : "files"}`;
   const tick = new Checkbox(`Also delete their ${files} (${byteSize(held.bytes)})`);
-  const body = new Box().flexCol().gap(8).w(340).child(new Text("They can no longer log in."));
+  const body = new Box()
+    .flexCol()
+    .gap(8)
+    .w(340)
+    .child(new Text(`${user.label} can no longer log in.`));
   if (held.files) body.child(tick);
   const dialog = customDialog({
     ...on,

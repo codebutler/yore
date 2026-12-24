@@ -1945,7 +1945,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     else throw notFound(path);
     if (typeof partial.name === "string" && partial.name !== entry.name) {
       const to = join(dirname(path), partial.name);
-      entry = await move(path, to, {}, { document: id });
+      entry = await move(path, to, {}, { itemId: id });
       did?.();
       info = await documentAt(id ?? entry.id ?? "", to);
     }
@@ -2122,7 +2122,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   /** The document that moves, and the folder it moves to, when they are known by
    *  their ids. */
   interface MovedIds {
-    readonly document?: string | undefined;
+    readonly itemId?: string | undefined;
     readonly parent?: string | null | undefined;
     /** Called once something is being moved. */
     readonly begun?: (() => void) | undefined;
@@ -2145,13 +2145,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     from: string,
     to: string,
     opts: MoveOptions,
-    { document, parent, begun }: MovedIds,
+    { itemId, parent, begun }: MovedIds,
   ): Promise<FileEntry> {
     const folder = dirname(to);
     const into = parent
       ? await documentAt(parent, folder)
       : ((await ops.stat(folder)) ?? undefined);
-    const info = document === undefined ? await ops.stat(from) : await documentAt(document, from);
+    const info = itemId === undefined ? await ops.stat(from) : await documentAt(itemId, from);
     if (!info) throw notFound(from);
     const id = idFor(info, from); // the id it holds, which the move reports
     if (opts.acrossVolumes && !info.link) track(id, from, info);
@@ -2163,7 +2163,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       to,
       { overwrite: opts.overwrite === true, acrossVolumes: opts.acrossVolumes === true },
       {
-        was: { ...own(info), exact: document !== undefined },
+        was: { ...own(info), exact: itemId !== undefined },
         into: into && { ...into, exact: Boolean(parent) },
         ...(opts.overwrite ? { replaces: replaced && own(replaced) } : {}),
         begun,
@@ -2244,15 +2244,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
   }
 
-  async function copy(from: string, to: string, document?: string): Promise<FileEntry> {
+  async function copy(from: string, to: string, itemId?: string): Promise<FileEntry> {
     from = normalize(from);
     to = normalize(to);
     const into = (await ops.stat(dirname(to))) ?? undefined;
     if (await ops.stat(to)) throw new YoreError(`EEXIST: ${to}`, "EEXIST");
-    const info = document === undefined ? await ops.stat(from) : await documentAt(document, from);
+    const info = itemId === undefined ? await ops.stat(from) : await documentAt(itemId, from);
     if (!info) throw notFound(from);
     const { stat: copied, copies } = await ops.copy(from, to, {
-      was: { ...own(info), exact: document !== undefined },
+      was: { ...own(info), exact: itemId !== undefined },
       into,
     });
     await copyFields(from, to, copies);
@@ -2331,14 +2331,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     }
   }
 
-  /** `document`: the item it has to be. */
-  async function remove(path: string, document?: string): Promise<void> {
+  /** `itemId`: the item it has to be. */
+  async function remove(path: string, itemId?: string): Promise<void> {
     path = normalize(path);
-    const info = document === undefined ? await ops.stat(path) : await documentAt(document, path);
+    const info = itemId === undefined ? await ops.stat(path) : await documentAt(itemId, path);
     if (!info) throw notFound(path);
     await guard.whole(path);
     if (info.link) {
-      await removeTree(path, info, undefined, undefined, document !== undefined);
+      await removeTree(path, info, undefined, undefined, itemId !== undefined);
       vacate(path);
       notify(path, { kind: "remove" });
       await leftTrash(path);
@@ -2347,7 +2347,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const id = idFor(info, path);
     const deleted: string[] = [];
     try {
-      await removeTree(path, info, (file) => deleted.push(file), undefined, document !== undefined);
+      await removeTree(path, info, (file) => deleted.push(file), undefined, itemId !== undefined);
     } finally {
       // (What a folder held when it could not be deleted whole, too.)
       if (deleted.length) history()?.removed(deleted);
@@ -2394,7 +2394,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           to,
           { overwrite: overwrite === true, acrossVolumes: acrossVolumes === true },
           // (A copy to another volume is not begun again and again.)
-          { document: id, parent: parentId, begun: acrossVolumes ? did : undefined },
+          { itemId: id, parent: parentId, begun: acrossVolumes ? did : undefined },
         );
       },
       async (from) => {
@@ -2416,8 +2416,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return candidate;
   }
 
-  /** `document`: the item it has to be. */
-  async function moveToTrash(path: string, was = path, document?: string): Promise<string> {
+  /** `itemId`: the item it has to be. */
+  async function moveToTrash(path: string, was = path, itemId?: string): Promise<string> {
     path = normalize(path);
     was = normalize(was);
     const panels = filePanelHost();
@@ -2425,22 +2425,22 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (was !== path) {
       // The host's Trash goes by where the item is and what it is called there.
       const named = join(dirname(was), await uniqueName(dirname(was), basename(was)));
-      await move(path, named, {}, { document });
+      await move(path, named, {}, { itemId });
       try {
-        return await moveToTrash(named, named, document);
+        return await moveToTrash(named, named, itemId);
       } catch (error) {
         // Not in the Trash: it is where it was.
         if (await ops.stat(named)) await move(named, path);
         throw error;
       }
     }
-    const info = document === undefined ? await ops.stat(path) : await documentAt(document, path);
+    const info = itemId === undefined ? await ops.stat(path) : await documentAt(itemId, path);
     if (!info) throw notFound(path);
     const id = idFor(info, path);
     const trashed = await guard.taking(
       path,
       (at, place) => (at === place ? panels.trash(place) : panels.trash(place, at)),
-      { ...own(info), exact: document !== undefined },
+      { ...own(info), exact: itemId !== undefined },
     );
     // It keeps its inode (and so its id) in the Trash.
     records.movePaths(path, normalize(trashed));

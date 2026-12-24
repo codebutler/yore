@@ -49,6 +49,7 @@ export async function moveDocumentFile(
       await go();
       return true;
     } catch (error) {
+      // (Where only the spelling of its name would change, it is not EEXIST.)
       if (codeOf(error) !== "EEXIST" || tries > 5) throw error;
     }
     const path = await pathOf(files, id);
@@ -59,6 +60,9 @@ export async function moveDocumentFile(
     const there = await files.stat(target);
     // (It is gone again: the name is free.)
     if (!there?.id) continue;
+    // The document itself, under another spelling or another name: it is never in
+    // its own way, nor put in the Trash.
+    if (there.id === id) throw new YoreError(`EEXIST: ${target} is ${path}`, "EEXIST");
     if (!(await confirmReplace(target))) return false;
     // While the user was asked the document went elsewhere: that one is not in its way.
     if ((await files.pathFor(id)) !== path) continue;

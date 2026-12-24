@@ -177,6 +177,8 @@ export async function startPackagedSession(
       hasWindow: () => appWindows(pkg.initialApp).length > 0,
       /** Whether it does something that needs no window. */
       isKept: () => getProc(pkg.initialApp).isKept(),
+      /** While it quits or a window of it is closing, the end of that. */
+      ending: () => getProc(pkg.initialApp).ending(),
       requestQuit: () => runtime.requestQuit(),
       dispose,
     };

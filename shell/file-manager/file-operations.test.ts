@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { duplicateFile, renameFile } from "./file-operations.ts";
+import { duplicateFile, failureText, renameFile } from "./file-operations.ts";
 
 test("Filer rename protects collisions and duplicate/trash/restore preserve exact bytes and IDs", async () => {
   const root = await mkdtemp(join(tmpdir(), "yore-filer-"));
@@ -249,4 +249,13 @@ test("a failed child read removes the incomplete directory without changing the 
     await owner.dispose();
     await rm(root, { recursive: true });
   }
+});
+
+test("the system's own errors are said in words, and others keep theirs", () => {
+  const away = "EHOSTUNREACH: host is unreachable, read";
+  expect(failureText(new Error(away))).toBe(
+    "The other computer isn’t responding. Try again when it is back.",
+  );
+  expect(failureText(new Error("Choose another name."))).toBe("Choose another name.");
+  expect(failureText(new Error("EXYZ: what is this"))).toBe("EXYZ: what is this");
 });

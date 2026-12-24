@@ -908,7 +908,6 @@ export function installWorkerServiceProxies(options: {
       getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
       setHostname: (name) => call<NetFsIdentity>("neighbors", "setHostname", [name]),
       getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
-      setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
       mountVolume: (path, opts) =>

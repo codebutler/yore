@@ -279,20 +279,6 @@ export function getSharedPathsSync() {
   return [...sharedPathsProp.get()];
 }
 
-export async function setSharedPaths(paths: string[] | null) {
-  const remote = neighborsWorkerTransport();
-  if (remote) return remote.setSharedPaths(paths);
-  syncIdentityLifetime();
-  const rec = cached ?? (await getIdentity());
-  const mine = ++asked;
-  const listed = shareable(paths ?? []);
-  await Promise.all(listed.map(ask));
-  await change(rec, (now) => {
-    now.sharedPaths = notRefused(listed).filter((path) => (withdrawn.get(path) ?? 0) < mine);
-  });
-  return [...rec.sharedPaths];
-}
-
 /** Puts the folder `path` on the list once `check` (its disk may take long)
  *  allows it, unless it was taken off meanwhile. */
 export async function addSharedPath(

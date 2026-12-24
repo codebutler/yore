@@ -16,7 +16,7 @@ import type { IdentityRecord } from "../sdk/system/identity/internal/identity-st
 import {
   getIdentity,
   getSharedPaths,
-  setSharedPaths,
+  removeSharedPath,
   type NetFsIdentity,
 } from "../sdk/system/neighbors/identity.ts";
 import { bunRealFileOperations } from "../sdk/platform/native/real-files.ts";
@@ -298,7 +298,7 @@ test("original default manifests use host assets, retry failed reads and preserv
     // The first fallback boot can seed its own Shared folder. It must
     // preserve the signing/neighbor identity and saved sharing choices.
     const pubkey = (await getIdentity()).pubkey;
-    await setSharedPaths([]);
+    for (const path of await getSharedPaths()) await removeSharedPath(path);
     local.delete("yore.shared-seed-version");
     await seedSystemDefaults(assets, "legacy");
     expect((await getIdentity()).pubkey).toBe(pubkey);

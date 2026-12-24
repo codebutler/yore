@@ -12,7 +12,6 @@ import {
   getSharingEnabledSync,
   removeSharedPath,
   setSharingEnabled,
-  setSharedPaths,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
 import { bindVfsFolders } from "../../testing/internal/folders.ts";
@@ -69,10 +68,7 @@ test("the original identity creation, metadata and neighbor policy use one bound
     const neighbor = await neighborIdentity();
     expect(neighbor.pubkey).toBe(first.nostrPubkey);
     expect(neighbor.sharingEnabled).toBe(true);
-    expect(await setSharedPaths(["Shared/", "/Shared", "//Pictures//"])).toEqual([
-      "/Shared",
-      "/Pictures",
-    ]);
+    for (const path of ["Shared/", "/Shared", "//Pictures//"]) await addSharedPath(path);
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
   } finally {
     release();
@@ -93,8 +89,9 @@ test("a stored share list loads in the one form neighbors are served, without wh
   try {
     expect((await neighborIdentity()).sharedPaths).toEqual(["/Shared", "/Pictures"]);
     expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures"]);
-    // Whoever writes the list, an app worker's call included.
-    expect(await setSharedPaths(["Library", "/Home", "/", "/Music"])).toEqual(["/Music"]);
+    // Whoever adds to it.
+    for (const path of ["Library", "/Home", "/", "/Music"]) await addSharedPath(path);
+    expect(store.neighbor()?.sharedPaths).toEqual(["/Shared", "/Pictures", "/Music"]);
   } finally {
     release();
   }
@@ -123,7 +120,8 @@ test("a folder that really is Yore's own leaves the shared list, whoever put it 
   try {
     // One whose disk does not answer stays on it.
     expect((await neighborIdentity()).sharedPaths).toEqual(["/away", "/Shared"]);
-    expect(await setSharedPaths(["/link", "/Music"])).toEqual(["/Music"]);
+    for (const path of ["/link", "/Music"]) await addSharedPath(path);
+    expect(getSharedPathsSync()).toEqual(["/away", "/Shared", "/Music"]);
   } finally {
     release();
     releaseFiles();

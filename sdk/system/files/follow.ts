@@ -57,11 +57,17 @@ export function followById(
   const isIn = (folder: string | undefined) =>
     Boolean(!isGone && folder && at?.startsWith(`${folder}/`));
   const look = async () => vfs.pathFor(id);
+  /** What the first look has come to. */
+  let first: "looking" | "found" | "nothing" | "failed" = "looking";
+  const firstLook = () => first;
   const placed = look().then(
     (path) => {
+      first = path === null ? "nothing" : "found";
       at ??= path ?? undefined;
     },
-    () => {},
+    () => {
+      first = "failed";
+    },
   );
 
   /** What the move or removal of another item is to the file: its own, when that
@@ -71,11 +77,20 @@ export function followById(
     // (A storage that tells of each file itself knows better: a disk that was
     // pulled out has none of them, and they may be back.)
     if (evt.kind === "remove" && !evt.untold) return null;
+    const wentWhileLooking = evt.kind === "remove" && firstLook() === "looking";
     if (where() === undefined) {
       await placed;
       // The folder moved while the file was looked for, which was found after it.
       const to = where();
       if (evt.kind === "move" && to !== undefined && isIn(evt.to)) return { kind: "move", to };
+    }
+    if (wentWhileLooking && firstLook() === "nothing" && where() === undefined) {
+      // Nobody can say any more which folder it was in.
+      const now = await look().catch(() => undefined);
+      at ??= now ?? undefined;
+      if (now !== null || where() !== undefined || isGone) return null;
+      isGone = true;
+      return { kind: "remove" };
     }
     const folder = evt.kind === "move" ? evt.from : evt.path;
     const was = where();

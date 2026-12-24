@@ -215,3 +215,34 @@ test("a folder that moves while its file is looked for is followed", async () =>
   await told;
   expect(heard).toEqual(["/Table/record"]);
 });
+
+test("a file whose folder goes while it is looked for is gone, once", async () => {
+  let looked = deferred<string | null>();
+  const { heard, tell } = follower(() => looked.promise);
+  const told = [
+    tell({ kind: "remove", path: "/Desk", untold: true }),
+    tell({ kind: "remove", path: "/Table", untold: true }),
+  ];
+  looked.resolve(null);
+  await Promise.all(told);
+  expect(heard).toEqual(["gone"]);
+
+  // Not when it is found after all,
+  looked = deferred();
+  const moved = follower(() => looked.promise);
+  const away = moved.tell({ kind: "remove", path: "/Desk", untold: true });
+  looked.resolve("/Table/record");
+  await away;
+  expect(moved.heard).toEqual([]);
+  await moved.tell({ kind: "move", from: "/Table", to: "/Shelf" });
+  expect(moved.heard).toEqual(["/Shelf/record"]);
+
+  // nor when the look fails, or a folder goes later: that says nothing of it.
+  const failing = follower(() => Promise.reject(new Error("offline")));
+  await failing.tell({ kind: "remove", path: "/Desk", untold: true });
+  expect(failing.heard).toEqual([]);
+  const unknown = follower(() => Promise.resolve(null));
+  await new Promise((resolve) => setTimeout(resolve)); // it has been looked for
+  await unknown.tell({ kind: "remove", path: "/Desk", untold: true });
+  expect(unknown.heard).toEqual([]);
+});

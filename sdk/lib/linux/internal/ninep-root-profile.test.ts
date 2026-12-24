@@ -5,7 +5,10 @@ import {
   createMemoryByteTree,
   createMemoryMetaStore,
 } from "../../../system/files/internal/backends/memory-tree-store.ts";
-import { createNinePPortFs } from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
+import {
+  createNinePPortFs,
+  type NinePPortFs,
+} from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
 import { createLinuxRootFs } from "./linux-root-fs.ts";
 import { createNinePRootClient, type NinePRootClientOptions } from "./ninep-root-client.ts";
 import {
@@ -17,7 +20,12 @@ import {
 import type { NinePRootWorkerReply, NinePRootWorkerRequest } from "./ninep-root-protocol.ts";
 import { startNinePRootSession } from "./ninep-root-session.ts";
 import { serveNinePRootWorker } from "./ninep-root-worker-runtime.ts";
-import { checkSystemOffered, fetchSystem, packagesGone } from "./system-source.ts";
+import {
+  checkSystemOffered,
+  followFirstStart,
+  packagesGone,
+  prepareSystem,
+} from "./system-source.ts";
 import {
   LinuxSystemGoneError,
   LinuxSystemUnreachableError,
@@ -308,7 +316,7 @@ describe("where a system comes from", () => {
           await failure(checkSystemOffered(offer, mode, { startSession, fetchImpl })),
         ).toBeInstanceOf(expected);
         const session = await startSession({ engine: mode, nixCacheBaseUrl: CACHE });
-        expect(await failure(fetchSystem(session, SYSTEM, CACHE, fetchImpl))).toBeInstanceOf(
+        expect(await failure(prepareSystem(session, SYSTEM, CACHE, fetchImpl))).toBeInstanceOf(
           expected,
         );
         await session.dispose();
@@ -335,13 +343,96 @@ describe("where a system comes from", () => {
         fetchImpl,
       });
       const session = await startSession({ engine: mode, nixCacheBaseUrl: CACHE });
-      await fetchSystem(session, SYSTEM, CACHE, fetchImpl);
+      expect(await prepareSystem(session, SYSTEM, CACHE, fetchImpl)).toBe(false);
       await session.dispose();
       expect(asked).toBe(0);
     });
   }
 
+  test("a system counts as installed once it has come up", async () => {
+    const { startSession } = makeInMemoryWorkerFactory(undefined, undefined, answers(404));
+    const start = async () => {
+      const session = await startSession({ engine: "nommu", nixCacheBaseUrl: CACHE });
+      const root = createNinePPortFs(session.rootChannel.port, { aname: "/" });
+      return { session, root };
+    };
+    // The system is in the store, without a part that it needs.
+    const store = await startSession({ engine: "nommu" });
+    const { port } = await store.client.connectChannel({
+      mountTag: "all",
+      aname: "/",
+      cacheMode: "none",
+    });
+    const all = createNinePPortFs(port, { aname: "/" });
+    let folder = "";
+    for (const part of [...store.plan.nixStore.aname.split("/"), SYSTEM.slice(11)].filter(
+      Boolean,
+    )) {
+      folder += `/${part}`;
+      await all.mkdir(folder, 0o755).catch(() => undefined);
+    }
+    await all.close();
+    await store.dispose();
+
+    const guestLinks = async (root: NinePPortFs) => {
+      for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+        await root.mkdir(dir, 0o755).catch(() => undefined);
+      await root.symlink("/nix/var/nix/profiles/system-1-link", SYSTEM);
+      await root.symlink("/nix/var/nix/profiles/system", "system-1-link");
+    };
+    const profile = (root: NinePPortFs) =>
+      root.readlink("/nix/var/nix/profiles/system").catch(() => null);
+
+    const first = await start();
+    expect(await prepareSystem(first.session, SYSTEM, CACHE, answers(404))).toBe(true);
+    await guestLinks(first.root);
+    const missing = createNinePPortFs(first.session.nixStoreChannel.port, {
+      aname: "/",
+      readOnly: true,
+    });
+    await missing.getattr("/77777777777777777777777777777777-part").catch(() => undefined);
+    const trouble = await new Promise<unknown>((resolve) => {
+      followFirstStart(first.session, {
+        onConsole: () => () => {},
+        onUp: () => {
+          resolve("up");
+        },
+        onTrouble: resolve,
+        everyMs: 1,
+        quietMs: 5,
+      });
+    });
+    expect(trouble).toBeInstanceOf(LinuxSystemGoneError);
+    await first.session.dispose();
+
+    // The next start is a first one again, and chooses its system anew.
+    const second = await start();
+    expect(await prepareSystem(second.session, SYSTEM, CACHE, answers(404))).toBe(true);
+    expect(await profile(second.root)).toBeNull();
+    await guestLinks(second.root);
+    await new Promise<void>((resolve) => {
+      followFirstStart(second.session, {
+        onConsole: (hear) => {
+          queueMicrotask(() => {
+            hear(new TextEncoder().encode("~ # "));
+            hear(new TextEncoder().encode("\r\n\u001b[1;32mroot@yore\u001b[0m:~# "));
+          });
+          return () => {};
+        },
+        onUp: resolve,
+        onTrouble: () => {},
+      });
+    });
+    await second.session.dispose();
+
+    const third = await start();
+    expect(await prepareSystem(third.session, undefined, undefined)).toBe(false);
+    expect(await profile(third.root)).toBe("system-1-link");
+    await third.session.dispose();
+  });
+
   test("names the packages the cache lists and no longer has", async () => {
+    let last = 200;
     const index = `{
 guest-cc = "/nix/store/44444444444444444444444444444444-guest-cc";
 make-wasm32 = "/nix/store/55555555555555555555555555555555-make";
@@ -349,9 +440,13 @@ guest-cxx = "/nix/store/66666666666666666666666666666666-guest-cxx";
 }`;
     const fetchImpl = ((url: string) => {
       if (url.endsWith("/paths.nix")) return Promise.resolve(new Response(index));
-      const status = url.includes("/444") ? 404 : url.includes("/555") ? 200 : 503;
+      const status = url.includes("/444") ? 404 : url.includes("/555") ? 200 : last;
       return Promise.resolve(new Response(null, { status }));
     }) as unknown as typeof fetch;
     expect(await packagesGone(CACHE, fetchImpl)).toEqual(["guest-cc"]);
+    last = 503;
+    expect(await failure(packagesGone(CACHE, fetchImpl))).toBeInstanceOf(
+      LinuxSystemUnreachableError,
+    );
   });
 });

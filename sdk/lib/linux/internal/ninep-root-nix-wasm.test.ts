@@ -184,6 +184,25 @@ function createMemoryResetVfs(initial: Record<string, "file" | "folder">): {
   return { vfs, entries };
 }
 
+async function installSystem(
+  tree: NinePRootBacking["tree"],
+  meta: NinePRootBacking["meta"],
+  systemPath: string,
+): Promise<void> {
+  const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+  const session = await startNinePRootSession({
+    engine: "mmu",
+    createClient: (clientOpts) =>
+      createNinePRootClient({ ...clientOpts, createWorker: () => bridge.worker }),
+  });
+  const root = createNinePPortFs(session.rootChannel.port, { aname: "/" });
+  for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
+    await root.mkdir(dir, 0o755);
+  await root.symlink("/nix/var/nix/profiles/system", systemPath);
+  await root.close();
+  await session.dispose();
+}
+
 /** A cache that answers and has nothing. */
 const emptyServer = (() =>
   Promise.resolve(new Response(null, { status: 404 }))) as unknown as typeof fetch;
@@ -725,18 +744,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
 
     const systemPath = "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
     // The root has a system of its own: the cache is not asked for one.
-    const installing = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
-    const installed = await startNinePRootSession({
-      engine: "mmu",
-      createClient: (clientOpts) =>
-        createNinePRootClient({ ...clientOpts, createWorker: () => installing.worker }),
-    });
-    const installedRoot = createNinePPortFs(installed.rootChannel.port, { aname: "/" });
-    for (const dir of ["/nix", "/nix/var", "/nix/var/nix", "/nix/var/nix/profiles"])
-      await installedRoot.mkdir(dir, 0o755);
-    await installedRoot.symlink("/nix/var/nix/profiles/system", systemPath);
-    await installedRoot.close();
-    await installed.dispose();
+    await installSystem(tree, meta, systemPath);
     let capturedBootLinuxArgs: Parameters<typeof bootLinux>[0] | undefined;
     let killCount = 0;
     const consoleWrites: string[] = [];
@@ -844,6 +852,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
   test("createKernelService disposes NinePRootSession on boot failure and on worker crash", async () => {
     const tree = createMemoryByteTree();
     const meta = createMemoryMetaStore();
+    await installSystem(tree, meta, "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system");
     const bridge1 = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
 
     // Case 1: bootNixSystem rejects directly
@@ -955,6 +964,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     // ABI 15 image is accepted for 9P root boot.
     const tree = createMemoryByteTree();
     const meta = createMemoryMetaStore();
+    await installSystem(tree, meta, "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system");
     const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
     const abi15Service = createKernelService({
       _fetch: emptyServer,

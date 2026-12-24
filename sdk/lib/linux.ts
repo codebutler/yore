@@ -95,7 +95,12 @@ import {
   startNinePRootSession,
   type NinePRootSession,
 } from "./linux/internal/ninep-root-session.ts";
-import { checkSystemOffered, fetchSystem, packagesGone } from "./linux/internal/system-source.ts";
+import {
+  checkSystemOffered,
+  followFirstStart,
+  packagesGone,
+  prepareSystem,
+} from "./linux/internal/system-source.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   if (readLocalStorage(flag) === "1") console.log(prefix, payload);
@@ -257,6 +262,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   let stateLock: ResourceLock | null = null;
   let activeMode: NixWasmMode | null = null;
   let ninepRootSession: NinePRootSession | null = null;
+  let stopFirstStart: (() => void) | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
 
   function resolveNinePRoot(): LinuxNinePRootOption {
@@ -326,11 +332,12 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
 
   /** Says once for each published set which of its packages cannot be had. */
   async function sayPackagesGone(cacheBaseUrl: string) {
-    const key = "yore.linux.packagesGone";
+    const key = "yore.linux.packagesChecked";
     if (readLocalStorage(key) === cacheBaseUrl) return;
-    const gone = await packagesGone(cacheBaseUrl, opts._fetch).catch(() => []);
-    if (!gone.length) return;
+    const gone = await packagesGone(cacheBaseUrl, opts._fetch).catch(() => null);
+    if (!gone) return;
     writeLocalStorage(key, cacheBaseUrl);
+    if (!gone.length) return;
     notify(`No longer on the server: ${gone.join(", ")}`, { title: "Linux packages" });
   }
 
@@ -481,6 +488,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       let stateImage: Uint8Array | undefined;
       let bootCmdline: string | undefined;
       let ninepRootBoot: NinePRootBootOptions | undefined;
+      let firstStart = false;
 
       if (ninepRootCfg.enabled) {
         const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
@@ -492,7 +500,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
         });
         const systemPath = ninepRootCfg.system ?? img.stateBaseline?.systemPath;
-        if (systemPath) await fetchSystem(ninepRootSession, systemPath, nixCacheUrl, opts._fetch);
+        firstStart = await prepareSystem(ninepRootSession, systemPath, nixCacheUrl, opts._fetch);
         bootCmdline = ninepRootSession.buildCmdline({
           user: ninepRootCfg.user,
           host: ninepRootCfg.host,
@@ -855,7 +863,19 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // every guest). Nothing Linux-specific to do here.
       }
       if (!ninepRootCfg.enabled) startDiskAutosave();
-      if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (firstStart && ninepRootSession) {
+        stopFirstStart = followFirstStart(ninepRootSession, {
+          onConsole: (hear) => h.console(0).onData(hear),
+          onUp: () => {
+            reportBootProgress({ stage: "ready", mode });
+          },
+          onTrouble: (error) => {
+            void shutdown().then(() => {
+              reportBootProgress({ stage: "error", mode, message: error.message });
+            });
+          },
+        });
+      } else if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
       if (img.nixCacheBaseUrl) void sayPackagesGone(img.nixCacheBaseUrl);
       if (!bootInstalled || guestBootDirHidden) {
         try {
@@ -1265,6 +1285,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     guestBootDirHidden = false;
     hostBaselineMirror = null;
     bootExportExpected = null;
+    stopFirstStart?.();
+    stopFirstStart = null;
     handle?.kill();
     handle = null;
     try {

@@ -111,15 +111,44 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-/** Whether a root starts a system of its own. One that cannot be read counts
- *  as having one: it is left to its guest. */
-export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
+/** Whether a path is there. One that cannot be read counts as there. */
+async function isThere(look: Promise<unknown>): Promise<boolean> {
   try {
-    await root.readlink(SYSTEM_LINK_PATH);
+    await look;
     return true;
   } catch (error) {
     return !isMissing(error);
   }
+}
+
+/** In a root whose first system has not come up yet: the guest links the
+ *  profile before it knows whether the system starts. */
+const FIRST_START_PATH = "/.yore-first-start";
+/** The generation a guest links on its first start. */
+const FIRST_LINK = "system-1-link";
+
+/** Whether a root has a system that has come up at least once. */
+export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
+  if (!(await isThere(root.readlink(SYSTEM_LINK_PATH)))) return false;
+  if (!(await isThere(root.getattr(FIRST_START_PATH)))) return true;
+  // Only a running system links another generation.
+  return (await root.readlink(SYSTEM_LINK_PATH).catch(() => null)) !== FIRST_LINK;
+}
+
+/** Marks a root before its first start, and lets the guest choose the system
+ *  anew when an earlier first start linked one. */
+export async function beginFirstStart(root: NinePPortFs): Promise<void> {
+  if (await isThere(root.getattr(FIRST_START_PATH))) {
+    for (const link of [SYSTEM_LINK_PATH, `${PROFILES_DIR}/${FIRST_LINK}`]) {
+      if (await isThere(root.readlink(link))) await root.remove(link, false);
+    }
+    return;
+  }
+  await (await root.create(FIRST_START_PATH, 0o644)).close();
+}
+
+export async function endFirstStart(root: NinePPortFs): Promise<void> {
+  if (await isThere(root.getattr(FIRST_START_PATH))) await root.remove(FIRST_START_PATH, false);
 }
 
 /** Whether this computer has a system for `mode`: one its root starts, or

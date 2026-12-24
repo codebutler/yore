@@ -3,7 +3,7 @@ import { PcmProducer } from "./producer.ts";
 import type { AudioMediaFactory } from "../../media-contract.ts";
 import type { createAudioOutput } from "./output.ts";
 import { blobFile, fileBlobAt } from "../../blob-files.ts";
-import { createAudioDecoder } from "./decoder-client.ts";
+import { createAudioDecoder, type AudioDecoder } from "./decoder-client.ts";
 
 function isAbortFailure(error: unknown): boolean {
   return (
@@ -16,12 +16,13 @@ function isAbortFailure(error: unknown): boolean {
 export function nativeAudioMedia(
   host: ReturnType<typeof createAudioOutput>,
   assets: { read(path: string, signal?: AbortSignal): Promise<Uint8Array> },
-  /** Decodes elsewhere than in a worker of this process (linux/apart.ts). */
-  openDecoder: typeof createAudioDecoder = createAudioDecoder,
+  /** Decodes elsewhere than in a worker of this process, also the file at a
+   *  path (linux/apart.ts). */
+  openApart?: (source: ArrayBuffer | string) => AudioDecoder,
 ): AudioMediaFactory {
   return (source, emit, fail) => {
     const abort = new AbortController();
-    let decoder: ReturnType<typeof createAudioDecoder> | null = null;
+    let decoder: AudioDecoder | null = null;
     let player: ReturnType<typeof host.createPlayer> | null = null;
     let producer: PcmProducer | null = null;
     let unsubscribe: (() => void) | null = null;
@@ -45,24 +46,25 @@ export function nativeAudioMedia(
     let disposal: Promise<void> | null = null;
     const isDisposed = () => disposed;
     const currentPlayer = () => (playing ? player : null);
+    const read = async (): Promise<ArrayBuffer> => {
+      const protocol = /^[a-z][a-z0-9+.-]*:/i.test(source) ? new URL(source).protocol : null;
+      if (protocol === null || protocol === "http:" || protocol === "https:")
+        return (await assets.read(source, abort.signal)).slice().buffer;
+      if (protocol !== "blob:" && protocol !== "data:")
+        throw new Error("Unsupported audio source protocol");
+      const response = await fetch(source, { signal: abort.signal });
+      if (!response.ok) throw new Error(`Read audio source: HTTP ${String(response.status)}`);
+      return response.arrayBuffer();
+    };
     const ready = (async () => {
-      let bytes: ArrayBuffer | string;
       const blob = fileBlobAt(source);
       const file = blob && blobFile(blob);
-      const protocol = /^[a-z][a-z0-9+.-]*:/i.test(source) ? new URL(source).protocol : null;
-      if (file) bytes = file;
-      else if (protocol === null || protocol === "http:" || protocol === "https:") {
-        const data = await assets.read(source, abort.signal);
-        bytes = data.slice().buffer;
-      } else {
-        if (protocol !== "blob:" && protocol !== "data:")
-          throw new Error("Unsupported audio source protocol");
-        const response = await fetch(source, { signal: abort.signal });
-        if (!response.ok) throw new Error(`Read audio source: HTTP ${String(response.status)}`);
-        bytes = await response.arrayBuffer();
-      }
+      const open =
+        openApart && file
+          ? () => openApart(file)
+          : await read().then((bytes) => () => (openApart ?? createAudioDecoder)(bytes));
       if (isDisposed()) return;
-      decoder = openDecoder(bytes);
+      decoder = open();
       const format = await decoder.ready;
       if (isDisposed()) return;
       duration = format.duration;

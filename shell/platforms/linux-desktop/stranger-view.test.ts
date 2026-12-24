@@ -136,7 +136,11 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   };
   releases.push(askAboutStrangers(strangers, 5));
   const until = async (so: () => boolean) => {
-    while (!so()) await Bun.sleep(1);
+    while (!so()) {
+      // A window that closes is gone once it has faded away.
+      host.scheduler.advance(50);
+      await Bun.sleep(1);
+    }
   };
   const question = async (): Promise<Window> => {
     for (;;) {

@@ -245,7 +245,8 @@ test("a question that a visitor takes away has no answer, where whoever asked wa
   if (!root) throw new Error("The question does not show");
   expect(takeQuestionAway(root)).toBe(true);
   await settle();
-  jest.advanceTimersByTime(5000);
+  // Its window is gone once it has faded away.
+  host.scheduler.advance(1000);
   await settle();
   expect(asksPermission(root)).toBe(false);
   expect(answer).toBeUndefined();

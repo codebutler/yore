@@ -62,3 +62,28 @@ export function watchFile(
     watching.cancel();
   });
 }
+
+/** Whether a file is still as it was. */
+export function isSameFile(now: FileBase, before: FileBase): boolean {
+  return (
+    now.modifiedAt === before.modifiedAt &&
+    now.size === before.size &&
+    now.generation === before.generation
+  );
+}
+
+/** What a window that only shows a file does when it changed: `reload`, unless
+ *  the file is still as it was `read`. When that rejects the window shows what
+ *  it did, and the next change tries again. */
+export function reloading(
+  read: FileBase,
+  reload: () => Promise<void>,
+): (look: () => Promise<FileBase | null>) => Promise<void> {
+  let shown = read;
+  return async (look) => {
+    const now = await look();
+    if (!now || isSameFile(now, shown)) return;
+    await reload();
+    shown = now;
+  };
+}

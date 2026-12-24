@@ -7,6 +7,7 @@ A reader for PDF documents and Wavefront OBJ models.
 - Open a `.pdf` or `.obj` file from Filer or the desktop, or launch Viewer to choose one.
 - Each file opens in its own document window. Opening the same file again raises
   its existing window.
+- When another program changes the file, Viewer shows it.
 
 ## Viewing a 3D model
 

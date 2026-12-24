@@ -123,6 +123,15 @@ interface Match {
   readonly found: PdfFindMatch;
 }
 
+/** Where the view was in a document. */
+interface Place {
+  readonly page: number;
+  /** How far below the page's top the view's is, at a zoom of 1. */
+  readonly below: number;
+  /** The match that was current. */
+  readonly match: number;
+}
+
 /**
  * A PDF document's pages, one under another on a grey desk, each drawn as
  * it scrolls into view. Give it a file's bytes with `open`; it reports the
@@ -190,6 +199,8 @@ export class PdfPages extends Widget {
   #searchSeq = 0;
   /** The answer a password request waits for. */
   #password: { readonly seq: number; answer(password: string | null): void } | null = null;
+  /** The password the open document took, if it has one. */
+  #given: string | null = null;
   /** A navigation that arrived before its document was ready. */
   #pendingNavigation: { readonly page: number; readonly smooth: boolean } | null = null;
   #query = "";
@@ -253,6 +264,7 @@ export class PdfPages extends Widget {
       return this;
     }
     const seq = ++this.#loadSeq;
+    this.#given = null;
     this.#teardown();
     this.#open.set(true);
     if (services) this.#openWith(services, bytes, seq);
@@ -278,6 +290,49 @@ export class PdfPages extends Widget {
       }
     }
     return this;
+  }
+
+  /** Shows another version of the open document, as when its file has changed:
+   *  the place in it, the zoom and what `find` looks for stay, and `onLoad`
+   *  reports it. Answers false, and goes on showing the version there was, when
+   *  the bytes are no PDF it can read (a file that is still being written).
+   *  With no document open it does what `open` does. */
+  async reopen(bytes: Uint8Array): Promise<boolean> {
+    const engine = this.hostServices?.sessions?.pdf() ?? null;
+    if (!engine || !this.#ready()) {
+      // (The user is typing its password.)
+      if (this.#password) return false;
+      this.open(bytes);
+      return true;
+    }
+    const seq = ++this.#loadSeq;
+    const given = this.#given;
+    let document: PdfDocument | null = null;
+    let outline: readonly PdfOutlineEntry[];
+    try {
+      document = await engine.open(bytes, {
+        password: (retry) => Promise.resolve(retry ? null : given),
+      });
+      outline = await document.outline();
+    } catch (error) {
+      console.warn("[pdf] the other version is not shown:", error);
+      document?.close();
+      return false;
+    }
+    if (seq !== this.#loadSeq) {
+      document.close();
+      return false;
+    }
+    const page = this.#page.get();
+    const place: Place = {
+      page,
+      below: (this.#scrollTop - (itemAt(this.#layout.tops, page) ?? 0)) / this.#zoomScale,
+      match: this.#current,
+    };
+    this.#teardown();
+    this.#document.set(document);
+    this.#showPages(document, outline, place);
+    return true;
   }
 
   #loadFailed(message: string): void {
@@ -383,6 +438,7 @@ export class PdfPages extends Widget {
     const asked = this.#password;
     if (!asked || asked.seq !== this.#loadSeq) return;
     this.#password = null;
+    this.#given = value;
     asked.answer(value);
   }
 
@@ -533,7 +589,15 @@ export class PdfPages extends Widget {
   async #build(document: PdfDocument, seq: number): Promise<void> {
     this.#document.set(document);
     const outline = await document.outline();
-    if (seq !== this.#loadSeq) return;
+    if (seq === this.#loadSeq) this.#showPages(document, outline, null);
+  }
+
+  /** Lays the pages out, from the first one on or at `place`. */
+  #showPages(
+    document: PdfDocument,
+    outline: readonly PdfOutlineEntry[],
+    place: Place | null,
+  ): void {
     const sizes = document.pageSizes;
     this.#views = sizes.map((_, page) => {
       const view = new PdfPageView().background(PAPER).shadow(PAPER_SHADOW, 0, 2, 8);
@@ -546,14 +610,21 @@ export class PdfPages extends Widget {
       return view;
     });
     this.#column.replaceChildren(this.#views);
-    this.#page.set(0);
+    const page = place ? Math.max(0, Math.min(sizes.length - 1, place.page)) : 0;
+    this.#page.set(page);
     this.#applyScale(); // sizes the pages, draws those in view
-    this.#scrollTo(0, false);
-    this.#scrollTop = 0;
+    let top = 0;
+    if (place) {
+      top = itemAt(this.#layout.tops, page) ?? 0;
+      if (page === place.page) top = Math.max(0, top + place.below * this.#zoomScale);
+    }
+    this.#scrollTo(top, false);
+    this.#scrollTop = top;
+    if (place) this.#drawNear();
     // The document first, so the page in view arrives with its page count.
     for (const handler of this.#loadHandlers.values()) handler({ pages: sizes.length, outline });
-    this.#setPage(0, true);
-    if (this.#query) void this.#runSearch(this.#query);
+    this.#setPage(page, true);
+    if (this.#query) void this.#runSearch(this.#query, place?.match);
     const pending = this.#pendingNavigation;
     this.#pendingNavigation = null;
     if (pending) this.#goToPage(pending.page, pending.smooth);
@@ -667,7 +738,9 @@ export class PdfPages extends Widget {
 
   // ── find ──
 
-  async #runSearch(raw: string): Promise<void> {
+  /** `kept`: the match that was current in another version of the document. The
+   *  view stays where it is then. */
+  async #runSearch(raw: string, kept?: number): Promise<void> {
     const query = raw.trim();
     const seq = ++this.#searchSeq;
     this.#query = query;
@@ -694,9 +767,9 @@ export class PdfPages extends Widget {
         });
     }
     if (seq !== this.#searchSeq) return;
-    this.#setMatches(matches, matches.length ? 0 : -1);
+    this.#setMatches(matches, Math.min(Math.max(0, kept ?? 0), matches.length - 1));
     this.#reportFind();
-    if (this.#current >= 0) this.#showMatch(0);
+    if (this.#current >= 0 && kept === undefined) this.#showMatch(0);
   }
 
   #reportFind(): void {

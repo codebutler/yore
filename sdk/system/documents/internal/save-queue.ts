@@ -7,6 +7,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { FileBase } from "../../files.ts";
 import type { AskedSave, SaveAnswer } from "../../files/internal/answered-save.ts";
+import { isSameFile } from "./file-watch.ts";
 
 export interface DocumentSaves<T = string> {
   /** The window shows the file as `file` was when it was read, which it would
@@ -102,11 +103,7 @@ export function saveQueue<T = string>(
       ? { modifiedAt: file.modifiedAt, size: file.size, generation: file.generation }
       : null;
   };
-  const isBase = (file: FileBase) =>
-    base !== null &&
-    file.modifiedAt === base.modifiedAt &&
-    file.size === base.size &&
-    file.generation === base.generation;
+  const isBase = (file: FileBase) => base !== null && isSameFile(file, base);
 
   /** What the window holds now, or else what it last wanted to save. */
   async function latest(): Promise<T | undefined> {

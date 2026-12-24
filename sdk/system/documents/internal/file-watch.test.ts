@@ -5,7 +5,7 @@ import type { KeyStrokeSample } from "../../../gui/toolkit.ts";
 import type { FileBase, statById, watch } from "../../files.ts";
 import type { VfsEvent } from "../../files/internal/vfs-instance.ts";
 import { composingIn } from "./busy-window.ts";
-import { watchFile } from "./file-watch.ts";
+import { reloading, watchFile } from "./file-watch.ts";
 
 beforeEach(() => void jest.useFakeTimers());
 afterEach(() => void jest.useRealTimers());
@@ -46,6 +46,30 @@ async function pass(ms: number): Promise<void> {
   jest.advanceTimersByTime(ms);
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
+
+test("a window that only shows a file reads it again once it is another", async () => {
+  let file: FileBase | null = { modifiedAt: 1, size: 5 };
+  let isWhole = false;
+  let times = 0;
+  const changed = reloading({ modifiedAt: 1, size: 5 }, () => {
+    times++;
+    return isWhole ? Promise.resolve() : Promise.reject(new Error("half a file"));
+  });
+  const look = () => Promise.resolve(file);
+  await changed(look);
+  expect(times).toBe(0);
+  file = null;
+  await changed(look);
+  file = { modifiedAt: 2, size: 1 };
+  expect(await changed(look).catch(() => "not read")).toBe("not read");
+  isWhole = true;
+  await changed(look);
+  await changed(look);
+  expect(times).toBe(2);
+  file = { modifiedAt: 2, size: 1, generation: 1 };
+  await changed(look);
+  expect(times).toBe(3);
+});
 
 test("a file that goes on changing is heard about once a second", async () => {
   let times = 0;

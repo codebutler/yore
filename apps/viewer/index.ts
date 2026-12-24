@@ -10,6 +10,7 @@ import {
   launchDocumentDialog,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
+import { showChanges } from "../../sdk/system/documents/shown-file.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView } from "./view.ts";
@@ -41,7 +42,12 @@ export function create() {
     open: (path) => show(path),
   };
 
-  async function open(path: string, id: string, format: "pdf" | "obj"): Promise<void> {
+  async function open(
+    path: string,
+    id: string,
+    format: "pdf" | "obj",
+    read: files.FileBase,
+  ): Promise<void> {
     const { win, value } = await mountToolkitInstanceWindow(
       {
         app: "viewer",
@@ -84,9 +90,12 @@ export function create() {
       await closeWindow(win);
       return;
     }
+    let at = path;
     const unfollow = followById(files, id, {
       onPath: (next) => {
-        if (next) win.title(basename(next));
+        if (!next) return;
+        at = next;
+        win.title(basename(next));
       },
       onGone: () => void closeWindow(win),
     });
@@ -98,6 +107,7 @@ export function create() {
       if (entries.get(id) === entry) entries.delete(id);
     });
     await value.loadPath(path);
+    showChanges(win, id, read, () => value.reload(at));
     showWindowGroup(win);
   }
 
@@ -136,7 +146,7 @@ export function create() {
     }
     const inFlight = pending.get(fileId);
     if (inFlight) return inFlight;
-    const task = open(path, fileId, format).finally(() => pending.delete(fileId));
+    const task = open(path, fileId, format, file).finally(() => pending.delete(fileId));
     pending.set(fileId, task);
     return task;
   }

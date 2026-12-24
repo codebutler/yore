@@ -665,7 +665,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       return;
     }
     if (result === "duplicate") {
-      notify("Already shared.");
+      notify("Already on the list.");
       return;
     }
     await refreshFolders();

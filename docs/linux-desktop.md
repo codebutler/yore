@@ -1314,9 +1314,11 @@ It is no sign of a user either: the saver, the dark and the lock come as if nobo
 were there (`person` in `remote-input.ts`). The dark ends it too, a minute before
 the lock, and none begins until somebody lights the screen (`createProgramGate`);
 a person's visit from another computer goes on, for what they do lights it. Always
-Allow is no exception to any of it. A program that needs the screen to stay on asks
-for that (`Inhibit`), and the tray shows that it does. One program at a time, and none is asked about while someone uses the desktop from
-another computer.
+Allow is no exception to any of it: when nobody is there, such a program begins
+only until the saver, the dark or the lock comes, and its question says so. A program
+that needs the screen to stay on asks for that (`Inhibit`), and the tray shows that
+it does. One program at a time, and none is asked about while someone uses the
+desktop from another computer.
 
 Neither a visitor nor a program answers a question that gives a permission: to
 share the screen, the portal's own ones, a new Bluetooth keyboard, what a script

@@ -258,7 +258,7 @@ export function createProgramControl(options: {
           "It ends when the screen locks or goes dark or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
           ...(lasts
             ? [
-                `Always Allow lets it in from now on without asking, also when nobody is here.${
+                `Always Allow lets it in from now on without asking. When nobody is here, it can begin only until the screen saver starts or the screen goes dark or locks.${
                   sees ? " If it sees a window and not a whole screen, it asks each time." : ""
                 }`,
               ]

@@ -193,6 +193,9 @@ export function stageFiles(options: {
           await file.close();
         }
         await rename(`${at}~`, at);
+        // Its name too, or a power cut leaves only the other one.
+        const folder = await openFile(options.scratch, "r");
+        await folder.sync().finally(() => folder.close());
       }
       held.noted = says;
     });
@@ -352,6 +355,7 @@ export function stageFiles(options: {
             if (--mine.users === 0) {
               drop(mine);
               clearTimeout(mine.saving ?? undefined);
+              if (waits) await mine.file.datasync().catch(() => {});
               await mine.file.close();
               await mine.noting;
               if (!waits)

@@ -707,6 +707,7 @@ A PDF document's pages, one under another on a grey desk, each drawn as it scrol
 - `page` (Wren) — `page as Num`. Scrolls smoothly to a page (0 is the first).
 - `page=(_)` (Wren) — `page=(value as Num)`. Scrolls smoothly to a page (0 is the first).
 - `open(_)` → `gui/content.PdfPages.open` — `open(bytes as Bytes)`. Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.
+- `reopen(_)` → `gui/content.PdfPages.reopen` — `reopen(bytes as Bytes) as Bool`. Shows another version of the open document, as when its file has changed: the place in it, the zoom and what `find` looks for stay, and `onLoad` reports it. Answers false, and goes on showing the version there was, when the bytes are no PDF it can read (a file that is still being written). With no document open it does what `open` does.
 - `close()` → `gui/content.PdfPages.close` — `close()`. Closes the document.
 - `hasDocument()` → `gui/content.PdfPages.hasDocument` — `hasDocument() as Bool`. Whether a document is open (from `open` until `close`).
 - `empty(_)` → `gui/content.PdfPages.empty` — `empty(text as String)`. The note shown while it has no document ("" shows none).
@@ -3492,6 +3493,7 @@ A spreadsheet grid: `Sheet`, which shows a document of cells, column widths, row
 - `getSelectedImage()` → `gui/sheet.Sheet.getSelectedImage` — `getSelectedImage() as String or Null`. The selected image's id, or null.
 - `editable(_)` → `gui/sheet.Sheet.editable` — `editable(editable as Bool)`. Lets the user edit cells and move images (a read-only sheet only selects). A dropped Sheet is editable.
 - `isEditable()` → `gui/sheet.Sheet.isEditable` — `isEditable() as Bool`. Whether the user can edit the sheet.
+- `isEditing()` → `gui/sheet.Sheet.isEditing` — `isEditing() as Bool`. Whether the user is typing in a cell: what is typed is not in the document yet (`commitEdit`).
 - `commitEdit()` → `gui/sheet.Sheet.commitEdit` — `commitEdit()`. Ends an open cell edit and keeps what was typed (`onCellCommit`), as Enter does without moving.
 - `onSelectionChange(_)` → `gui/sheet.Sheet.onSelectionChange` — `onSelectionChange(fn as Fn(SheetSelectionChange))`. The active cell or the selection moved (the sheet keeps it already).
 - `onCellCommit(_)` → `gui/sheet.Sheet.onCellCommit` — `onCellCommit(fn as Fn(SheetCellCommit))`. A cell was edited: its position and the text typed. Parse it, compute what depends on it, and show the new document.
@@ -3922,7 +3924,7 @@ The toolkit's widgets: build a window's content from the same fluent classes a T
 - `static slashCrumbs(_,_)` → `gui/toolkit.Toolkit.slashCrumbs` — `slashCrumbs(path as String, rootLabel as String) as List(of AddressCrumb)`. A slash path's crumbs: the root, then each part down to the last.
 - `static openListbox(_)` → `gui/toolkit.Toolkit.openListbox` — `openListbox(options as ListboxOptions) as Listbox`. Opens a listbox on the desktop's floating layer, above its anchor by default, at most 60% of the screen tall.
 - `static openQuickOpen(_)` → `gui/toolkit.Toolkit.openQuickOpen` — `openQuickOpen(options as QuickOpenOptions) as QuickOpen`. Opens a quick-open palette on the desktop's floating layer.
-- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length`. Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.
+- `static calculatedLength(_,_,_)` → `gui/toolkit.Toolkit.calculatedLength` — `calculatedLength(left as Length, operator as "add" or "subtract" or "min", right as Length) as Length`. Combine two semantic lengths: their sum, their difference, or the smaller of them ("min"). Both renderers resolve the expression against the same containing geometry.
 - `static environmentLength(_)` → `gui/toolkit.Toolkit.environmentLength` — `environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length`. Read a host safe-area inset as a semantic length.
 - `static autoLength()` → `gui/toolkit.Toolkit.autoLength` — `autoLength() as Length`. The length the layout picks ("auto").
 - `static contentLength()` → `gui/toolkit.Toolkit.contentLength` — `contentLength() as Length`. As long as the content needs, wrapping allowed.
@@ -5265,7 +5267,7 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `unit` — `unit as String`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
 - `value` — `value as Num or Null`. The number of units.
 - `left` — `left as Length or Null`. A calculation's first length.
-- `operator` — `operator as "add" or "subtract" or Null`. A calculation's "add" or "subtract".
+- `operator` — `operator as "add" or "subtract" or "min" or Null`. A calculation's "add", "subtract", or "min" (the smaller of the two).
 - `right` — `right as Length or Null`. A calculation's second length.
 - `name` — `name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left" or Null`. The safe-area inset an environment length names.
 
@@ -8982,6 +8984,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
+- `generation` — `generation as Num or Null`. Which of the files that had its place it is (see FileBase).
 - `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
@@ -8998,7 +9001,9 @@ A file being written piece by piece: Files.openWrite made it.
 - `size` → `system/files.FileWriter.size` — `size as Num (read-only)`. Current logical byte length, including deferred mutations.
 - `write(_)` → `system/files.FileWriter.write` — `write(data as Bytes)`. Append bytes and persist (or buffer when deferPersistence is enabled).
 - `truncate(_)` → `system/files.FileWriter.truncate` — `truncate(size as Num)`. Shrink the file to `size` bytes (0 ≤ size ≤ current).
+- `writeAt(_,_)` → `system/files.FileWriter.writeAt` — `writeAt(offset as Num, data as Bytes)`. Write bytes at `offset`, over what is there. Past the end the file grows, and what lies between is zeros. A file on another computer can only grow at its end.
 - `flush()` → `system/files.FileWriter.flush` — `flush()`. Persist buffered mutations, if any.
+- `sync()` → `system/files.FileWriter.sync` — `sync()`. Wait until all that was written is on the disk itself, so that a power cut does not lose it. Fails when that cannot be done. It takes time: call it where the program must be certain, not after every write.
 - `close()` → `system/files.FileWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
 - `abort()` → `system/files.FileWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
 
@@ -9089,6 +9094,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `file` — `file as String or Null`. A seeded file's static asset URL.
 - `mime` — `mime as String or Null`. Its media type ("image/png").
 - `size` — `size as Num or Null`. Its size in bytes.
+- `generation` — `generation as Num or Null`. Which of the files that had its place it is (see FileBase).
 - `kind` — `kind as String or Null`. An app entry's kind ("app", "wallpaper", "saver"), or null for imported files without an application kind.
 - `origName` — `origName as String or Null`. The name it arrived with (a dropped file).
 - `originalPath` — `originalPath as String or Null`. In the Trash: where it came from.
@@ -9441,6 +9447,7 @@ A notification with a progress bar, for a job that takes a while.
 Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest systems, language models.
 
 - `static packages()` → `system/packages.Packages.packages` — `packages() as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
+- `static packages(_)` → `system/packages.Packages.packages` — `packages(options as PackageListOptions) as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
 - `static install(_)` → `system/packages.Packages.install` — `install(id as String) as Bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
 - `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
 - `static remove(_,_)` → `system/packages.Packages.remove` — `remove(id as String, options as RemovePackageOptions) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
@@ -9960,6 +9967,7 @@ A folder this desktop syncs.
 - `name` — `name as String`. Its name.
 - `localRoot` — `localRoot as String`. The folder kept in step.
 - `paused` — `paused as Bool`. Whether syncing is paused here.
+- `online` — `online as Bool`. Whether this desktop is on YoreNet; while it is not, the share waits, and goes on by itself.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 - `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.

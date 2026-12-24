@@ -8,10 +8,12 @@ import {
   loadOrCreate,
   publicKeyForPrivateKey,
 } from "../../identity/internal/keys.ts";
-import { ensureOnline } from "../../yorenet.ts";
+import { exists } from "../../files.ts";
+import { ensureOnline, getState } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
 import { syncRoot } from "./folders.ts";
-import { basename } from "./paths.ts";
+import { list, remove } from "./own-files.ts";
+import { basename, dirname } from "./paths.ts";
 import { inTurn, newShareRoot, requireOwnRoot } from "./placing.ts";
 import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
@@ -47,15 +49,69 @@ export {
 
 export type { ShareRecord };
 
-/** The folder of a new share, made: `given`, or one of its own for `name`. */
-async function claimRoot(name: string, given: string | undefined): Promise<string> {
+/** Whether this computer is on YoreNet now, where its shares meet the others'. */
+export const isOnline = (): boolean => getState() === "online";
+
+/** `folder` and those round it that are not there yet, the innermost first. */
+async function missingFolders(folder: string): Promise<string[]> {
+  const missing: string[] = [];
+  for (let at = folder; at !== "/" && !(await exists(at)); at = dirname(at)) missing.push(at);
+  return missing;
+}
+
+/** Takes away what there is of a share that could not be recorded: its record,
+ *  and the folders made for it, unless something was put in them. */
+async function undo(id: string, made: readonly string[]): Promise<void> {
+  try {
+    await deleteShare(id);
+    for (const folder of made) {
+      if (!(await exists(folder))) continue;
+      // (Hidden items are somebody's files too: a list leaves them out.)
+      if ((await list(folder, { hidden: true })).length) return;
+      await remove(folder);
+    }
+  } catch (error) {
+    console.warn("[sync] a share that failed left something behind", error);
+  }
+}
+
+/** Makes the folder of a new share (`given`, or one of its own for `name`) and
+ *  records what `describe` says of it: both, or neither. */
+async function record(
+  name: string,
+  given: string | undefined,
+  describe: (localRoot: string) => ShareRecord,
+): Promise<ShareRecord> {
   const shares = await listShares();
   const localRoot = syncRoot(given || (await newShareRoot(name, shares)));
   if (given) requireOwnRoot(localRoot, shares);
   // Whoever asked has said it may: that is not taken on trust.
   await checkMayGive(localRoot);
-  await ensureLocalRoot(localRoot, name);
-  return localRoot;
+  const share = describe(localRoot);
+  const made = await missingFolders(localRoot);
+  try {
+    await ensureLocalRoot(localRoot, name);
+    await saveShare(share);
+  } catch (error) {
+    await undo(share.id, made);
+    throw error;
+  }
+  return share;
+}
+
+/** Starts a share that was just recorded. It is one from then on: what keeps
+ *  it from starting now is no failure to add it. */
+async function begin({ id }: ShareRecord): Promise<void> {
+  try {
+    await engine.refreshPublishedShares();
+    if (isOnline()) await engine.reloadShare(id);
+    // Every share is started once this computer is on YoreNet, whoever sees to
+    // that and whenever it is (bootstrap.ts).
+    else void ensureOnline().catch(() => {});
+  } catch (error) {
+    console.warn("[sync] a new share does not start yet", id, error);
+  }
+  void announceDeviceRoster().catch(() => {});
 }
 
 export async function createShare(opts: {
@@ -69,14 +125,14 @@ export async function createShare(opts: {
   const writeKey = bytesToHex(writePair.nostrPrivKey);
   const writePubkey = writePair.nostrPubkey;
   const invite = await mintInvite(id.signingPubkey, { role: "read-write", writeKey });
-  const rec = await inTurn(async () => {
-    const made: ShareRecord = {
+  const rec = await inTurn(() =>
+    record(name, opts.localRoot, (localRoot) => ({
       id: newShareId(),
       name,
       secret: invite.secret,
       roomId: invite.roomId,
       creatorPubkey: id.signingPubkey,
-      localRoot: await claimRoot(name, opts.localRoot),
+      localRoot,
       createdAt: Date.now(),
       role: "read-write",
       writeKey,
@@ -87,16 +143,9 @@ export async function createShare(opts: {
       synced: {},
       peerClocks: {},
       lastSyncAt: null,
-    };
-    await saveShare(made);
-    return made;
-  });
-  await ensureOnline().catch(() => {});
-  await engine.reloadShare(rec.id);
-  refreshEnabled().catch((error: unknown) => {
-    console.error("[sync] status refresh failed", error);
-  });
-  void announceDeviceRoster().catch(() => {});
+    })),
+  );
+  await begin(rec);
   return rec;
 }
 
@@ -128,8 +177,7 @@ export async function joinShare(opts: {
     for (const s of await listShares()) {
       if (s.roomId === roomId) return { rec: s, joined: false };
     }
-    const localRoot = await claimRoot(name || DEFAULT_SHARE_NAME, opts.localRoot);
-    const made: ShareRecord = {
+    const made = await record(name || DEFAULT_SHARE_NAME, opts.localRoot, (localRoot) => ({
       id: newShareId(),
       // Two that say no name are told apart by their folders'.
       name: name || basename(localRoot),
@@ -147,17 +195,10 @@ export async function joinShare(opts: {
       synced: {},
       peerClocks: {},
       lastSyncAt: null,
-    };
-    await saveShare(made);
+    }));
     return { rec: made, joined: true };
   });
-  if (!joined) return rec;
-  await ensureOnline().catch(() => {});
-  await engine.reloadShare(rec.id);
-  refreshEnabled().catch((error: unknown) => {
-    console.error("[sync] status refresh failed", error);
-  });
-  void announceDeviceRoster().catch(() => {});
+  if (joined) await begin(rec);
   return rec;
 }
 

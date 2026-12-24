@@ -49,7 +49,7 @@ import {
   textareaWindowEdit,
 } from "./textarea-edit.ts";
 import type { TextareaWindow } from "./textarea-edit.ts";
-import { focusOnRightPress } from "./right-press-focus.ts";
+import { focusOnRightPress, onContextPress } from "./right-press-focus.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
 type EditorKeyObservation = Pick<
@@ -473,17 +473,27 @@ export class CodeEditorSurface {
       options,
     );
     focusOnRightPress(this.#frame, this.#input, this.#abort.signal);
+    onContextPress(
+      this.#text,
+      (x, y) => {
+        // A held finger began a selection with its press: that ends here.
+        if (this.#drag !== null) {
+          this.#stopDrag();
+          this.#apply({ type: "pointer", phase: "cancel", offset: 0, extend: false, add: false });
+        }
+        this.#apply({
+          type: "pointer",
+          phase: "context",
+          offset: this.#hit(x, y),
+          extend: false,
+          add: false,
+        });
+      },
+      this.#abort.signal,
+    );
     this.#text.addEventListener(
       "pointerdown",
       (event) => {
-        if (event.button === 2)
-          this.#apply({
-            type: "pointer",
-            phase: "context",
-            offset: this.#hit(event.clientX, event.clientY),
-            extend: false,
-            add: false,
-          });
         if (event.button !== 0) return;
         this.#pointerEpoch++;
         event.preventDefault();

@@ -15,6 +15,7 @@ export const SyncShare = defineValue("SyncShare", {
     name: t.string,
     localRoot: t.string,
     paused: t.bool,
+    online: t.bool,
     lastSyncAt: t.optional(t.num),
     isOwner: t.bool,
     role: t.string,
@@ -27,6 +28,8 @@ export const SyncShare = defineValue("SyncShare", {
     name: "Its name.",
     localRoot: "The folder kept in step.",
     paused: "Whether syncing is paused here.",
+    online:
+      "Whether this desktop is on YoreNet; while it is not, the share waits, and goes on by itself.",
     lastSyncAt: "When it last synced, in milliseconds since 1970, or null.",
     isOwner: "Whether this desktop started it.",
     role: 'Access role on this desktop: `"read-write"` or `"read-only"`.',

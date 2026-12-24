@@ -342,6 +342,9 @@ export interface WebEngineOptions {
    *  computer, which other pages cannot reach. */
   readonly schemes: readonly { readonly name: string; readonly local?: boolean }[];
   readonly languages: readonly string[];
+  /** Where nothing can play a film or a sound (playsMedia): pages have none,
+   *  and this style sheet says what stands in the place of one. */
+  readonly noMedia?: string | undefined;
   request(request: WebRequest): Promise<WebAnswer>;
   /** Text a page put on the clipboard. */
   copied(text: string): void;
@@ -676,6 +679,7 @@ export function startWebEngine(options: WebEngineOptions): WebEngine {
       options.languages.join("\n"),
       "",
       count ? devicePath : "",
+      options.noMedia ?? "",
     ]),
     formats,
     count,

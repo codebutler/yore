@@ -276,6 +276,37 @@ test("revert: reads the restored file back, without a save or a new step", async
   expect(open.document.value).toBe("two");
 });
 
+test("what another program wrote is shown as one step, and never over an edit", async () => {
+  const files = fakeFiles('{"n":1}');
+  const open = await openDocumentFile(files.deps, { type: "x", content: "json" }, "x", "7", () => {
+    return null;
+  });
+  const heard: unknown[] = [];
+  open.document.onChange((change) => heard.push(change.value));
+  const replacing = () => {
+    open.history.record("File changed");
+    return true;
+  };
+  const show = () => open.revert.apply({ ifUnedited: true, replacing });
+  await show(); // the same
+  files.setBody("");
+  await show(); // on its way
+  files.setBody("{");
+  expect(await show().catch(() => "not read")).toBe("not read");
+  expect(heard).toEqual([]);
+  files.setBody('{"n":2}');
+  await open.revert.apply({ ifUnedited: true, replacing: () => false });
+  expect(open.document.value).toEqual({ n: 1 });
+  await show();
+  expect([open.document.value, heard]).toEqual([{ n: 2 }, [{ n: 2 }]]);
+  expect(files.writes).toEqual([]);
+  open.document.set({ n: 3 }, "Edit");
+  files.setBody('{"n":4}');
+  await show();
+  expect(open.document.value).toEqual({ n: 3 });
+  expect(open.history.timeline().steps.map((s) => s.label)).toEqual(["File changed", "Edit"]);
+});
+
 describe("sharing (G7.3)", () => {
   const ADA = { pubkey: "a".repeat(64), screenName: "Ada" };
   const BOB = { pubkey: "b".repeat(64), screenName: "Bob" };
@@ -345,6 +376,55 @@ describe("sharing (G7.3)", () => {
     expect(shares.at(-1)).toBe(false);
     host.set("toast and jam", "Typing");
     expect(hostOpen.history.canUndo()).toBe(true);
+  });
+
+  test("closing a shared document leaves the session, then writes what the others changed", async () => {
+    const hub = createTestSessionHub();
+    const files = fakeFiles("eggs");
+    const hostOpen = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Shopping", scheme: "jotter" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(SPEC, hub.sessions(BOB).join(session.invite));
+    await settle();
+    peerOpen.document.set("eggs, milk");
+    await settle();
+    const sharedAtWrite: boolean[] = [];
+    const write = files.deps.writeById.bind(files.deps);
+    files.deps.writeById = async (id, rec, opts) => {
+      sharedAtWrite.push(hostOpen.session() !== null);
+      // Somebody types on while the file is written.
+      if (hostOpen.session()) {
+        peerOpen.document.set("eggs, milk, tea");
+        await settle();
+      }
+      return write(id, rec, opts);
+    };
+    const closing = hostOpen.close();
+    // A program that quits may not wait for the session: what it has is being
+    // written already.
+    expect(sharedAtWrite).toEqual([true]);
+    await closing;
+    expect(sharedAtWrite).toEqual([true, false]);
+    expect(files.writes.map((w) => w.body)).toEqual(["eggs, milk", "eggs, milk, tea"]);
+  });
+
+  test("a session that could not be left still lets the document go on with its history", async () => {
+    const hub = createTestSessionHub();
+    const files = fakeFiles("eggs");
+    const hostOpen = await openDocumentFile(files.deps, SPEC, "x", "7", () => null);
+    const session = hub.sessions(ADA).host({ name: "Shopping", scheme: "jotter" });
+    hostOpen.attachSession(session);
+    const peerOpen = openSharedDocument(SPEC, hub.sessions(BOB).join(session.invite));
+    await settle();
+    peerOpen.document.set("eggs, milk");
+    await settle();
+    session.leave = () => Promise.reject(new Error("no network"));
+    expect(await hostOpen.detachSession().catch((e: unknown) => String(e))).toContain("no network");
+    // The first step after it goes back to what was there then, not to what
+    // was there before the others changed it.
+    hostOpen.document.set("eggs, milk, tea");
+    hostOpen.history.undo();
+    expect(hostOpen.document.value).toBe("eggs, milk");
   });
 
   test("a JSON document is shared by key: two people's keys both stay", async () => {

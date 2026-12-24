@@ -49,8 +49,10 @@ import { dismissOverlay } from "../../../gui/internal/widgets/overlay.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
 import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
+import { isInAsked } from "../../../gui/internal/opened-by.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import {
   beginNativePump,
@@ -86,6 +88,9 @@ export interface NativeWindowPolicy {
   acceptsPointer(win: Window): boolean;
   /** Whether `win` takes keys and text now (not while a modal has them). */
   acceptsInput(win: Window): boolean;
+  /** Whether `win` is a dialog on its way out, whose keys go to the window
+   *  under it already. */
+  isLeaving(win: Window): boolean;
   /** Whether keys go to `win` (it is the window system's input lead). */
   isInputLead(win: Window): boolean;
   /** The app's own quit (⌘Q, the Dock's Quit, a logout): the app runtime's
@@ -132,6 +137,7 @@ export function desktopNativeWindowPolicy(
     ownerOf: (win: Window) => windows().ownerOf(win),
     acceptsPointer: (win: Window) => windows().acceptsWindowPointer(win),
     acceptsInput: (win: Window) => windows().acceptsWindowInput(win),
+    isLeaving: (win: Window) => windows().isTransientLeaving(win),
     isInputLead: (win: Window) => windows().inputLead() === win,
     quit,
     open,
@@ -224,6 +230,9 @@ interface PopupRecord {
   os: NativeSkiaWindow | null;
   /** Where its window is, in `base`'s coordinates. */
   bounds: NativePopupBounds | null;
+  /** Its window is hidden while a question about permission that did not open it
+   *  is asked. */
+  under: boolean;
   disposed: boolean;
 }
 
@@ -364,6 +373,9 @@ export function createNativeWindowHost(
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
   /** The windows that had lent their keyboard to a popup that closed. */
   const lenders = new WeakMap<NativeSkiaWindow, WindowRecord>();
+  /** Read from the OS as a window closed, for the next turn: a window takes
+   *  what waits for it along. */
+  const unread: NativeSkiaAppEvent[] = [];
   /** Ticks left out to drain a window's presentation queue, and the gaps
    *  that windows closed since had left (`drained`). */
   let drainSkipsGone = 0;
@@ -547,7 +559,11 @@ export function createNativeWindowHost(
     try {
       render.release(record.win);
     } finally {
-      record.os.dispose();
+      try {
+        if (!disposed) unread.push(...app.events());
+      } finally {
+        record.os.dispose();
+      }
     }
   }
 
@@ -661,7 +677,7 @@ export function createNativeWindowHost(
   /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
     for (const popup of popups.values())
-      if (popup.base === record && popup.os && popup.takesKeyboard) return true;
+      if (popup.base === record && popup.os && !popup.under && popup.takesKeyboard) return true;
     return false;
   }
 
@@ -690,6 +706,7 @@ export function createNativeWindowHost(
       base,
       os: null,
       bounds: null,
+      under: false,
       disposed: false,
     };
     popups.set(widget, popup);
@@ -770,9 +787,33 @@ export function createNativeWindowHost(
     };
   }
 
+  /** Whether a question about permission is asked now. The OS keeps a popup's
+   *  window over the app's others, so while one is, only its own popups show:
+   *  on a desktop of ours the others lie under it (`Z_LAYERS.asked`). */
+  function isAsking(): boolean {
+    for (const { win } of records.values())
+      if (
+        windowSystem(win).isQuestion() &&
+        (windowSystem(win).authoredGeometry().zIndex ?? 0) >= Z_LAYERS.asked
+      )
+        return true;
+    return false;
+  }
+
   /** Gives a popup root its window once it has a size, and keeps the
    *  window where the root is. */
-  function reconcilePopup(popup: PopupRecord) {
+  function reconcilePopup(popup: PopupRecord, under: boolean) {
+    if (under !== popup.under) {
+      popup.under = under;
+      if (popup.os && popup.bounds) {
+        if (under) popup.os.hide();
+        else {
+          // Drawn again: a hidden window may have lost its picture.
+          render.showPopup(popup.root, popup.os, popup.bounds);
+          popup.os.show();
+        }
+      }
+    }
     const bounds = render.popupBounds(popup.root);
     if (!bounds) return;
     const rect = {
@@ -798,7 +839,7 @@ export function createNativeWindowHost(
       popup.bounds = placed;
       popupsByOs.set(os, popup);
       render.showPopup(popup.root, os, placed);
-      os.show();
+      if (!popup.under) os.show();
       return;
     }
     const was = popup.bounds;
@@ -867,15 +908,25 @@ export function createNativeWindowHost(
     if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
   }
 
-  /** What the OS had sent a popup before it heard that the popup closed: its
-   *  keys and text are its window's, which has the keyboard back. Without the
-   *  release of the key that closed it, that key would count as held, and the
-   *  text after it would go nowhere. */
-  function closedPopupEvent(os: NativeSkiaWindow, event: NativeSkiaAppEvent) {
-    const base = lenders.get(os);
-    const kind = event.values[0];
-    if (!base || base.disposed || !base.key || kind === undefined) return;
-    if (kind >= 6 && kind <= 9) osEvent(base, event);
+  /** What the OS had sent a window before it heard that the window closed: its
+   *  keys and text go where the keyboard went. That is a popup's own window,
+   *  which has it back, and for a dialog the window that the keys go to now.
+   *  Without the release of the key that closed it, that key would count as
+   *  held, and the text after it would go nowhere. */
+  function closedWindowEvent(os: NativeSkiaWindow, event: NativeSkiaAppEvent) {
+    if (!isTyped(event)) return;
+    const lender = lenders.get(os);
+    const base = lender ? !lender.disposed && lender.key && lender : inputLead();
+    if (base) osEvent(base, event);
+  }
+
+  /** Whether it is a key, or text. */
+  function isTyped({ values: [kind = 0] }: NativeSkiaAppEvent): boolean {
+    return kind >= 6 && kind <= 9;
+  }
+
+  function inputLead(): WindowRecord | null {
+    return [...records.values()].find((each) => policy.isInputLead(each.win)) ?? null;
   }
 
   function mountWindow(win: Window, presentation?: WindowManifest) {
@@ -1291,7 +1342,9 @@ export function createNativeWindowHost(
   }
 
   function pumpOnce(): boolean {
-    const events = nativePhase("events", () => coalesceNativeWheels(app.events()));
+    const events = nativePhase("events", () =>
+      coalesceNativeWheels([...unread.splice(0), ...app.events()]),
+    );
     if (events.length)
       noteNativePump((sample) => {
         // The OS's clock (a window's `nativeNow`), read without a window
@@ -1308,11 +1361,13 @@ export function createNativeWindowHost(
           continue;
         }
         const record = byOs.get(event.window);
-        if (record && !record.disposed) osEvent(record, event);
-        else {
+        if (record && !record.disposed) {
+          const isAhead = isTyped(event) && policy.isLeaving(record.win);
+          osEvent((isAhead && inputLead()) || record, event);
+        } else {
           const popup = popupsByOs.get(event.window);
           if (popup) popupEvent(popup, event);
-          else closedPopupEvent(event.window, event);
+          else closedWindowEvent(event.window, event);
         }
       }
     });
@@ -1376,9 +1431,10 @@ export function createNativeWindowHost(
       if (render.draw(record.win, leaveOut)) busy = true;
     }
     nativePhase("popups", () => {
+      const isAsked = popups.size > 0 && isAsking();
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
-        reconcilePopup(popup);
+        reconcilePopup(popup, isAsked && !isInAsked(popup.root));
         if (!popup.os) continue;
         // A popup shows on its window's screen: once per vsync of it, like
         // the window (frame-due.ts), by the window's tick and its own commit.
@@ -1501,7 +1557,8 @@ export function createNativeWindowHost(
     pump,
     pending: () =>
       !disposed &&
-      (app.pending() > 0 ||
+      (unread.length > 0 ||
+        app.pending() > 0 ||
         render.wantsDraw() ||
         [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,

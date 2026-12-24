@@ -388,6 +388,41 @@ describe("OP.GET_WINSIZE (servicer, no worker)", () => {
   });
 });
 
+describe("OP.THROW_AWAY and OP.MAY_REPLACE (servicer, no worker)", () => {
+  const answer = async (
+    op: number,
+    vfs: Parameters<typeof createServicer>[1],
+    opts: Parameters<typeof createServicer>[2] = {},
+  ) => {
+    const sab = createSab(256);
+    const v = viewsOf(sab);
+    encodeRequest(v, op, { path: "/a/b.txt" });
+    await createServicer(sab, vfs, opts).service();
+    return decodeResponse(v);
+  };
+
+  test("an item goes to the Trash where the files have one", async () => {
+    const thrown: string[] = [];
+    const files = {
+      ...toAsyncVfs(new MemVfs()),
+      throwAway: (path: string) => Promise.resolve(void thrown.push(path)),
+    };
+    expect((await answer(OP.THROW_AWAY, files)).status).toBe(0);
+    expect(thrown).toEqual(["/a/b.txt"]);
+    const none = await answer(OP.THROW_AWAY, toAsyncVfs(new MemVfs()));
+    expect(none.status).toBe(ERRNO.ENOSYS);
+  });
+
+  test("the user's answer comes back, and no answer is none", async () => {
+    const files = toAsyncVfs(new MemVfs());
+    for (const [index, said] of (["no", "yes", "all"] as const).entries()) {
+      const mayReplace = () => Promise.resolve(said);
+      expect((await answer(OP.MAY_REPLACE, files, { mayReplace })).wrote).toBe(index);
+    }
+    expect((await answer(OP.MAY_REPLACE, files)).status).toBe(ERRNO.ENOSYS);
+  });
+});
+
 describe("OP.SOCK_* / OP.RESOLVE (servicer marshalling, no worker)", () => {
   // Drive the servicer directly with a spy `net` handler: encode the SAB
   // request the SyncVfsClient would, service it, and assert both the response

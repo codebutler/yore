@@ -29,6 +29,7 @@ import { matchesLiveCommandKey } from "../../../gui/internal/key-hold-policy.ts"
 import { setWindowDrawing, windowDrawing } from "../../../gui/internal/window-drawing.ts";
 import { windowLifetime } from "../../../gui/internal/window-lifetime.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../../../gui/internal/system-layer.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { onAwarenessActivity } from "../../../platform/input.ts";
@@ -143,12 +144,11 @@ export class DesktopLayer {
       throw new Error("A desktop layer needs detached content with no parent.");
     this.#kind = kind;
     const environment = options.environment ?? desktopEnvironment();
-    const root = new Box()
+    const root = systemLayer(new Box(), Z_OF[kind])
       .fixed()
       .inset(0)
       .w("100vw")
       .h("100vh")
-      .z(Z_OF[kind])
       .pointerEvents(kind === "saver" ? "none" : (options.pointer ?? "none"));
     this.#root = root;
     // A saver is black wherever it draws nothing, from its first frame (the

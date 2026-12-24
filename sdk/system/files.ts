@@ -434,8 +434,9 @@ export interface WriteOptions {
   window?: Window | null;
   /** The file as the writer last read or wrote it: its entry then. A
    *  `writeById` or `patchById` of new content is refused with `ECHANGED`
-   *  when another program has changed the file since. Checked where the files
-   *  are the computer's own; Yore's own disk keeps every version instead. */
+   *  when another program has changed the file since. On Yore's own disk only
+   *  a window's write is checked; every other one keeps a version of what it
+   *  replaces. */
   base?: FileBase;
 }
 
@@ -452,6 +453,10 @@ export interface FileBase {
   readonly modifiedAt?: number | undefined;
   /** How long it is. */
   readonly size?: number | undefined;
+  /** Which of the files that had its place it is, where another program put a
+   *  new one there while a window had it open: that one may be as long, and
+   *  changed at the same time. */
+  readonly generation?: number | undefined;
 }
 
 /** How `Files.patch` records a change. */

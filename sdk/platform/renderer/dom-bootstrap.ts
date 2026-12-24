@@ -16,6 +16,7 @@ import { createDomDesktopCapture } from "./dom/desktop-capture.ts";
 import { domDesktopProbe } from "./dom/dom-renderer.ts";
 import type { DesktopProbe } from "../desktop-probe.ts";
 import { decodeDesktopPng } from "./dom/desktop-image.ts";
+import { installHeldText } from "./dom/held-text.ts";
 
 /** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
 export function bootstrapDomUi(): {
@@ -76,6 +77,11 @@ export function bootstrapDomUi(): {
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
   const keyboardOwner = keyboard;
+  const stopHeldText = installHeldText(
+    window,
+    () => keyboardOwner.holdsEveryKey(),
+    () => keyboardOwner.hasOpenMenu(),
+  );
   const loadCanvasKit = createBrowserCanvasKitLoader(document);
   let revealWindows!: () => void;
   const windowsRevealable = new Promise<void>((resolve) => (revealWindows = resolve));
@@ -109,6 +115,7 @@ export function bootstrapDomUi(): {
     },
     dispose() {
       const failures: unknown[] = [];
+      stopHeldText();
       try {
         environment.dispose();
       } catch (error) {

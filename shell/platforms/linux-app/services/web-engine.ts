@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { WebEngine } from "../../../../sdk/platform/native/linux/webkit/engine.ts";
+import { playsMedia } from "../../../../sdk/platform/native/linux/webkit/media.ts";
 import { xdgFolders } from "../../../../sdk/platform/native/linux/xdg.ts";
 import { preferences } from "../../../../sdk/platform/preferences.ts";
 import type { WebHost } from "../../../../sdk/lib/webkit/page-canvas.ts";
@@ -41,12 +42,19 @@ async function start(
     throw new Error(
       "Web pages can't be shown safely on this computer. Surf's Help says how to change that.",
     );
-  const [{ startWebEngine }, { WEB_SCHEMES, answerAddress }, { createNativeWebDocumentHost }] =
-    await Promise.all([
-      import("../../../../sdk/platform/native/linux/webkit/engine.ts"),
-      import("../../../../sdk/lib/webkit/addresses.ts"),
-      import("../../../../sdk/platform/native/web-document-host.ts"),
-    ]);
+  const [
+    { startWebEngine },
+    { WEB_SCHEMES, answerAddress },
+    { createNativeWebDocumentHost },
+    { NO_MEDIA_STYLE },
+    plays,
+  ] = await Promise.all([
+    import("../../../../sdk/platform/native/linux/webkit/engine.ts"),
+    import("../../../../sdk/lib/webkit/addresses.ts"),
+    import("../../../../sdk/platform/native/web-document-host.ts"),
+    import("../../../../sdk/lib/webkit/failure-page.ts"),
+    playsMedia(),
+  ]);
   const read = (path: string) => app.environment.services.assets.read(path);
   const documents = createNativeWebDocumentHost(read, { ownLinks: true });
   const folders = xdgFolders(process.env, homedir());
@@ -62,6 +70,7 @@ async function start(
     languages: [(process.env["LC_ALL"] ?? process.env["LANG"] ?? "").replace(/\..*$/, "")]
       .filter((name) => /^[a-z]{2,3}(_|$)/i.test(name))
       .map((name) => name.replace("_", "-")),
+    noMedia: plays ? undefined : NO_MEDIA_STYLE,
     request: (request) => asker.answer(() => answerAddress(request, documents, read)),
     copied: (text) => {
       void import("../../../../sdk/system/clipboard.ts").then((clipboard) =>

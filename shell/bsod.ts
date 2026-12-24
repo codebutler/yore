@@ -12,6 +12,7 @@ import { setDevHook } from "../sdk/platform/dev-hooks.ts";
 import { hasSelectedText } from "../sdk/platform/input.ts";
 import { pageOrigin, type BrowserFault, type Dispose } from "../sdk/platform/lifecycle.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../sdk/gui/internal/system-layer.ts";
 
 /** Where a host's uncaught faults come from, and how it starts over. */
 export interface FaultHost {
@@ -142,13 +143,12 @@ function showBlueScreen(
   inner.child(prompt);
 
   const surface = widgetKernel(
-    new Surface({ shadow: false })
+    systemLayer(new Surface({ shadow: false }), Z_LAYERS.crash)
       .controlId("bsod")
       .tabIndex(-1)
       .noOutline()
       .fixed()
       .inset(0)
-      .z(Z_LAYERS.crash)
       .background(BSOD_BLUE)
       .foreground(BSOD_WHITE)
       .technicalFont()

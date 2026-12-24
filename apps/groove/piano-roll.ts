@@ -5,7 +5,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { signal } from "../../sdk/std/signal.ts";
-import type { Note } from "./midi-file.ts";
+import type { Note, Song } from "./midi-file.ts";
 import { noteName, type Editor } from "./model.ts";
 import type { Transport } from "./transport.ts";
 
@@ -13,7 +13,15 @@ export const ROLL = { width: 960, height: 456, left: 56, top: 24, rows: 36, row:
 export function createRoll(editor: Editor, transport: Transport) {
   const tool = signal<"select" | "draw">("select");
   const preview = signal<readonly Note[] | null>(null);
-  let drag: { x: number; y: number; notes: Note[]; resize: boolean; moved: boolean } | null = null;
+  let drag: {
+    x: number;
+    y: number;
+    notes: Note[];
+    resize: boolean;
+    moved: boolean;
+    /** The song they are notes of: the window may come to show another. */
+    of: Song;
+  } | null = null;
   function xAt(tick: number) {
     return (
       ROLL.left +
@@ -76,6 +84,7 @@ export function createRoll(editor: Editor, transport: Transport) {
         notes: editor.selected.get().map((n) => ({ ...n })),
         resize: Math.abs(x - xAt(hit.tick + hit.duration)) < 7,
         moved: false,
+        of: editor.song.get(),
       };
     } else if (phase === "move" && drag) {
       if (Math.abs(x - drag.x) + Math.abs(y - drag.y) < 3 && !drag.moved) return;
@@ -101,7 +110,7 @@ export function createRoll(editor: Editor, transport: Transport) {
       );
     } else if (phase === "up" && drag) {
       const changes = preview.get();
-      if (drag.moved && changes)
+      if (drag.moved && changes && drag.of === editor.song.get())
         editor.update(changes, drag.resize ? "Resize notes" : "Move notes");
       drag = null;
       preview.set(null);

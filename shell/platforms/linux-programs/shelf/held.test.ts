@@ -3,7 +3,17 @@ import { closeSync, mkdtempSync, realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { holdFile, holdFolder, isItself, moveInto, putInto, replaceHeld } from "./held.ts";
+import { bindVfsFolders } from "../../../../sdk/system/testing/internal/folders.ts";
+import {
+  holdAnyFolder,
+  holdFile,
+  holdFolder,
+  isItself,
+  moveInto,
+  putInto,
+  removeHeld,
+  replaceHeld,
+} from "./held.ts";
 
 // An open folder is asked where it is through /proc.
 const linux = test.if(process.platform === "linux");
@@ -24,11 +34,30 @@ async function places(work: (it: { guest: string; ours: string }) => Promise<voi
 linux("a folder that became a link is not given to a sandbox", () =>
   places(async ({ guest, ours }) => {
     await mkdir(join(guest, "real/deep"), { recursive: true });
-    closeSync(holdFolder(join(guest, "real/deep")));
+    closeSync(holdFolder(join(guest, "real/deep"), ours));
     await symlink(ours, join(guest, "game"));
     await mkdir(join(ours, "deep"));
-    expect(() => holdFolder(join(guest, "game"))).toThrow("link");
-    expect(() => holdFolder(join(guest, "game/deep"))).toThrow("link");
+    expect(() => holdFolder(join(guest, "game"), ours)).toThrow("link");
+    expect(() => holdFolder(join(guest, "game/deep"), ours)).toThrow("link");
+  }),
+);
+
+linux("a program is not given a folder that came to hold other things", () =>
+  places(async ({ guest, ours }) => {
+    const [game, kept] = [join(guest, "game"), join(ours, "kept")];
+    for (const path of [game, kept]) await mkdir(path);
+    const release = bindVfsFolders({
+      folderKind: (path) => (path === guest || path.startsWith(ours) ? "wide" : null),
+    });
+    try {
+      closeSync(holdFolder(game, ours));
+      expect(() => holdFolder(guest, ours)).toThrow("a folder of its own");
+      // The app's own is in a private place, and a document's folder is wide.
+      closeSync(holdFolder(kept, ours));
+      closeSync(holdAnyFolder(guest));
+    } finally {
+      release();
+    }
   }),
 );
 
@@ -97,5 +126,21 @@ linux("a copy takes the place of a link, and not of what it leads to", () =>
       () => undefined,
     );
     expect((await readdir(ours)).sort()).toEqual(["readme.hlp", "secret"]);
+  }),
+);
+
+linux("what a guest made of a file goes, and not what a link in it leads to", () =>
+  places(async ({ guest, ours }) => {
+    await mkdir(join(guest, "list/deep"), { recursive: true });
+    await symlink(ours, join(guest, "list/deep/link"));
+    await removeHeld(join(guest, "list"));
+    await symlink(ours, join(guest, "list"));
+    // Nothing is reached through it, and it goes itself.
+    const said = await removeHeld(join(guest, "list/secret")).catch(String);
+    expect(said).toContain("link");
+    await removeHeld(join(guest, "list"));
+    await removeHeld(join(guest, "list"));
+    expect(await readdir(guest)).toEqual([]);
+    expect(await readFile(join(ours, "secret"), "utf8")).toBe("secret");
   }),
 );

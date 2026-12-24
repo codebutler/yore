@@ -27,6 +27,7 @@ use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
 };
 use crate::skia::bridge::*;
+use crate::skia::closed_popup;
 pub(super) use crate::skia::input_queue::Event;
 use crate::skia::input_queue::{InputQueue, MOST_EVENTS};
 use crate::skia::sdl::*;
@@ -981,15 +982,21 @@ impl LinuxHost {
         if !window.is_null() {
             let id = unsafe { SDL_GetWindowID(window) };
             self.app.windows.borrow_mut().remove(&id);
-            let gone = f64::from(self.handle.get());
+            let gone = self.handle.get();
+            let heir = self
+                .popup
+                .then(|| self.parent.borrow().upgrade())
+                .flatten()
+                .filter(|parent| !parent.closed.get())
+                .map(|parent| parent.handle.get());
             self.app
                 .events
                 .borrow_mut()
-                .retain(|event| event.values[15] != gone);
+                .retain_mut(|event| closed_popup::stays(&mut event.values, gone, heir));
             self.app
                 .drops
                 .borrow_mut()
-                .retain(|drop| drop.end.values[15] != gone);
+                .retain(|drop| drop.end.values[15] != f64::from(gone));
             unsafe {
                 yore_wayland_drags_forget(wayland_surface(window));
                 SDL_SetWindowHitTest(window, None, ptr::null_mut());

@@ -3418,12 +3418,12 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string-task", value: surface.receiveHtml(action.html) },
       };
-    case "receive-tree":
+    case "receive-over":
       return {
         type: "rich-text",
         result: {
-          type: "string-task",
-          value: surface.receiveTree(action.root, action.adoptEquivalentStructure),
+          type: "nullable-string-task",
+          value: surface.receiveOver(action.content, action.over),
         },
       };
     case "set-html":

@@ -51,6 +51,8 @@ show.
   the Start menu.
 - New stacks start as drafts and survive reloads. Rename a draft (or pick Save
   from the title palette) to file it in your Documents folder.
+- When another program changes the file, Slide shows it. If you have changes
+  that are not saved yet, Slide asks whose version to keep.
 
 ## Scripting
 

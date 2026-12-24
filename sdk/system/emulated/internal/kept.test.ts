@@ -12,7 +12,8 @@ import {
   createTreeUserFsStorage,
 } from "../../files/internal/backends/tree-user-fs.ts";
 import { createVfsInstance } from "../../files/internal/vfs-instance.ts";
-import { JUST_MADE_MS, keptFiles, NAME_BACK_MS, type Trash } from "./kept.ts";
+import { JUST_MADE_MS, NAME_BACK_MS } from "../../files/internal/save-times.ts";
+import { keptFiles, type Trash } from "./kept.ts";
 
 const DIR = "/Home/Letters";
 const LETTER = `${DIR}/Letter`;

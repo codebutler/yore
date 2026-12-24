@@ -520,7 +520,11 @@ async function writeChange(
     next.updatedAt = Date.now();
     try {
       await writeById(slot.inodeId, await recordFor(next, file.path ?? slot.path), {
-        base: { modifiedAt: Number(file.modifiedAt), size: file.size },
+        base: {
+          modifiedAt: Number(file.modifiedAt),
+          size: file.size,
+          generation: file.generation,
+        },
       });
       return { slot, next };
     } catch (error) {

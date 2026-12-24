@@ -39,8 +39,14 @@ export const wrapFileWriter = handleWrapper(D.FileWriter, (o: M.FileWriter) => (
     truncate: async (a, _c) => {
       await o.truncate(a.size);
     },
+    writeAt: async (a, _c) => {
+      await o.writeAt(a.offset, new Uint8Array(a.data));
+    },
     flush: async (_a, _c) => {
       await o.flush();
+    },
+    sync: async (_a, _c) => {
+      await o.sync();
     },
     close: async (_a, _c) => {
       await o.close();

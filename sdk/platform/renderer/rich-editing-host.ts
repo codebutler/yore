@@ -8,6 +8,7 @@ import type { RichWorkerSnapshot } from "./rich-editing-contract.ts";
 import type { EditingSessionId } from "../../gui/internal/editing-session-contract.ts";
 import type {
   RichTextFormatCommand,
+  RichTextReceipt,
   RichTextTreePresentation,
   RichTextTreeNode,
   RichTextTreeSelection,
@@ -41,6 +42,12 @@ export interface RichEditingHost {
   open(source: string): Promise<RichWorkerSnapshot>;
   load(source: string): Promise<RichWorkerSnapshot>;
   loadTree(root: RichTextTreeNode): Promise<RichWorkerSnapshot>;
+  /** Take in what others changed, in the order of accepted input. */
+  receive(content: RichTextReceipt): Promise<RichWorkerSnapshot>;
+  /** Take in what others changed and what was typed here until `over`: null,
+   * with nothing changed, when the document is no longer `over` or text is
+   * being composed in it. */
+  receiveOver(content: RichTextReceipt, over: string): Promise<RichWorkerSnapshot | null>;
   input(command: RichEditingInput): Promise<RichWorkerSnapshot>;
   apply(request: RichEditingRequest): Promise<RichWorkerSnapshot>;
   format(command: RichTextFormatCommand, value?: string): Promise<RichWorkerSnapshot>;

@@ -27,13 +27,15 @@ export function recoveryAction(
 /** The notice for a failed save of the document `name` in `appLabel`.
  *  `formatLabel` names the recovery export's format ("Plain Text"). A
  *  recovery that keeps everything is a copy; one that does not is called an
- *  export, with what it lacks. */
+ *  export, with what it lacks. `sharingEnded`: the window was closing, and has
+ *  left its session. */
 export function saveFailureNotice(
   name: string,
   appLabel: string,
   error: unknown,
   recovery: ExporterCfg["recovery"] | undefined,
   formatLabel: string | undefined,
+  sharingEnded = false,
 ): SaveFailureNotice {
   const code = errorCode(error);
   const why =
@@ -48,7 +50,7 @@ export function saveFailureNotice(
             : code === "EFBIG"
               ? "The document is too large."
               : "Something went wrong.";
-  const kept = "Closing the window loses them.";
+  const kept = `Closing the window loses them.${sharingEnded ? " Sharing has ended." : ""}`;
   if (!recovery || !formatLabel)
     return {
       title: appLabel,

@@ -340,6 +340,29 @@ test("a letter that does not go on from the one before starts a new search in th
   }
 });
 
+test("Space goes on with a name that has one there, and picks the row otherwise", async () => {
+  const host = recordingEnvironment(500, false);
+  const chosen: string[] = [];
+  const item = (label: string) => ({ label, action: () => void chosen.push(label) });
+  const items = [item("Open"), item("Save"), item("Save As…"), item("Save a Copy…")];
+  const type = async (...keys: string[]) => {
+    openMenu({ x: 10, y: 10, items }, host.environment);
+    await settleMenu();
+    for (const key of keys) host.keyboard.dispatch({ ...arrowRight, key, code: key });
+    await settleMenu();
+  };
+  try {
+    await type(..."save a ", "Enter");
+    await type(..."save as", "Enter");
+    // No name has a space there.
+    await type("o", " ");
+    await type(" ");
+    expect(chosen).toEqual(["Save a Copy…", "Save As…", "Open", "Open"]);
+  } finally {
+    host.environment.dispose();
+  }
+});
+
 test("an open menu keeps every key from what is behind it, and type-ahead still works", async () => {
   const host = recordingEnvironment(500, false);
   const chosen: string[] = [];

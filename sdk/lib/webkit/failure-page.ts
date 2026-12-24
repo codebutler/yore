@@ -8,6 +8,15 @@ const escaped = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+/** What stands where a page has a film, or a sound with controls, on a computer
+ *  that has nothing to play them with. To the page they are tags nobody knows. */
+export const NO_MEDIA_STYLE = [
+  ["video", "This video can't play. See Surf's Help."],
+  ["audio[controls]", "This sound can't play. See Surf's Help."],
+]
+  .map(([tag = "", text = ""]) => `${tag}::before { content: ${JSON.stringify(text)}; }`)
+  .join("\n");
+
 /** What the button leads to; only a press gets it to the app. */
 export const RELOAD = "yore-page:reload";
 

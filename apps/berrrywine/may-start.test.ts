@@ -40,6 +40,8 @@ afterAll(() => {
 });
 
 const disk = new Map<string, Blob>();
+/** What files are called that came in under another name. */
+const called = new Map<string, string>();
 const parent = (path: string) => path.slice(0, path.lastIndexOf("/"));
 const files = {
   stat: (path: string) => Promise.resolve(disk.has(path) ? { path, type: "file" } : null),
@@ -51,7 +53,12 @@ const files = {
         names.set(name, rest.length ? "folder" : "file");
       }
     return Promise.resolve(
-      [...names].map(([name, type]) => ({ name, type, path: `${path}/${name}` })),
+      [...names].map(([name, type]) => ({
+        name,
+        type,
+        path: `${path}/${name}`,
+        origName: called.get(`${path}/${name}`),
+      })),
     );
   },
   readBlob: (path: string) => Promise.resolve(required(disk.get(path))),
@@ -78,6 +85,7 @@ const names = (it: Awaited<ReturnType<typeof start>>) =>
 
 beforeEach(() => {
   disk.clear();
+  called.clear();
   saved.clear();
   asked = 0;
   answer = null;
@@ -156,6 +164,24 @@ test.each(["own", "files"] as const)(
     expect(names(whole)).toEqual(["levels/one.dat"]);
   },
 );
+
+test("no name that a file came in under leads out of the copy", async () => {
+  answer = "own";
+  const game = "/Neighbors/ann/Shared/Game";
+  put(`${game}/game.exe`, "MZ game");
+  for (const [name, origName] of Object.entries({
+    a1: "Level One.dat",
+    a2: "../../planted.dll",
+    a3: "..",
+    a4: "data\\..\\..\\planted.dll",
+  })) {
+    put(`${game}/levels/${name}`, name);
+    called.set(`${game}/levels/${name}`, origName);
+  }
+  const it = await start(`${game}/game.exe`);
+  expect(names(it)).toEqual(["Level One.dat", "a2", "a3", "a4"].map((name) => `levels/${name}`));
+  expect([...disk.keys()].filter((path) => path.includes("planted"))).toEqual([]);
+});
 
 test("a program that lies in the home folder itself gets nothing of the Library", async () => {
   answer = "files";

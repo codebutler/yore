@@ -30,10 +30,13 @@ export type PackageKind =
         | { unpublished: true }
         | { unreachable: true }
       >;
-      status(version?: number | string): Promise<PackageStatus>;
+      /** `fetchImpl` is for what it has to ask its host. */
+      status(version?: number | string, fetchImpl?: typeof fetch): Promise<PackageStatus>;
       makeOffline(): Promise<void>;
       remove(): Promise<void>;
       removalNote: string;
+      /** Whether removing it deletes what the user made there. */
+      removalDestroys?: boolean;
     };
 
 /**
@@ -157,6 +160,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
     remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
     removalNote: "Your Linux home folder and installed packages will be lost.",
+    removalDestroys: true,
     channel: true,
     bytes: 0,
     version: "0",
@@ -177,7 +181,8 @@ const PACKAGES: Record<string, PackageEntry> = {
           : { unreachable: true };
       }
     },
-    status: async (version) => (await import("./champagne-root.ts")).champagneRootStatus(version),
+    status: async (version, fetchImpl) =>
+      (await import("./champagne-root.ts")).champagneRootStatus(version, fetchImpl),
     makeOffline: async () => (await import("./champagne-root.ts")).makeChampagneRootOffline(),
     remove: async () => (await import("./champagne-root.ts")).removeChampagneRoot(),
     removalNote: "Your documents and settings stay.",

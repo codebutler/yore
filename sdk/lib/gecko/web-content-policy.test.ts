@@ -6,6 +6,8 @@ import {
   contentPolicy,
   documentUrl,
   formsAllowed,
+  HEED_BRIDGE,
+  HUSH_BRIDGE,
   parseBridgeReports,
   postScript,
   sourcePlan,
@@ -153,7 +155,8 @@ function pressBoth(href: string, options?: FakePage) {
   return here;
 }
 
-function pressBridged(href: string, options?: FakePage, report = true) {
+/** Presses a link in a page with the bridge, once the page has run `after` too. */
+function pressBridged(href: string, options?: FakePage, report = true, after = "") {
   let bridge: { __yoreBridge?: unknown } = {};
   const pressed = press(
     (window, document) => {
@@ -165,12 +168,27 @@ function pressBridged(href: string, options?: FakePage, report = true) {
         dom: unknown,
       ) => unknown;
       run(window, document);
+      // oxlint-disable-next-line typescript/no-implied-eval
+      const runAfter = new Function("window", after) as (host: unknown) => unknown;
+      runAfter(window);
     },
     href,
     options,
   );
   return { ...pressed, told: bridge.__yoreBridge };
 }
+
+test("a page that another takes the place of tells of no link, and still refuses them", () => {
+  const pressed = pressBridged("https://example.com", {}, true, HUSH_BRIDGE);
+  expect(pressed).toMatchObject({ scrolled: [], isPrevented: true });
+  expect(JSON.stringify(pressed.told)).toBe("[]");
+  // The new page is in the same document.
+  const again = pressBridged("https://example.com", {}, true, `${HUSH_BRIDGE};${HEED_BRIDGE}`);
+  expect(again).toMatchObject({
+    isPrevented: true,
+    told: [{ type: "link", href: "https://example.com" }],
+  });
+});
 
 test("a scriptless opaque-origin document cannot navigate Gecko by clicking a link", () => {
   expect(pressBridged("https://example.com", {}, false)).toEqual({

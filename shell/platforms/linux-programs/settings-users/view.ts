@@ -207,6 +207,7 @@ async function remove(on: On, host: ComputerUsersHost, user: ComputerUser) {
     title: `Remove ${user.label}?`,
     body,
     okLabel: "Remove",
+    destructive: true,
     cancelLabel: "Cancel",
   });
   if (!(await dialog.result())) return;

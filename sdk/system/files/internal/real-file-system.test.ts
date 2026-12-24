@@ -40,6 +40,9 @@ import {
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { followById } from "../follow.ts";
+import { bindCallingContext, forProgram } from "../../program/internal/calling.ts";
+import { makeProgram } from "../../program/internal/program.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { brokenLinks } from "../../../platform/native/broken-links.fixture.ts";
 import { isWaiting, sleepingFiles } from "../../../platform/sleeping-files.fixture.ts";
 
@@ -665,6 +668,30 @@ test("openWrite appends to the file", async () => {
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
 });
 
+test("openWrite writes at an offset, in the file as it is", async () => {
+  const path = `${home}/Documents/disk.img`;
+  await writeFile(path, "0123456789");
+  const id = (await fs.stat(path))?.id;
+  const writer = await fs.openWrite(path, { append: true });
+  await writer.writeAt(2, new Uint8Array([97, 98]));
+  expect(writer.size).toBe(10);
+  await writer.writeAt(11, new Uint8Array([99]));
+  expect(writer.size).toBe(12);
+  await writer.write(new Uint8Array([100]));
+  expect(await writer.writeAt(-1, new Uint8Array(1)).catch((e: unknown) => e)).toBeInstanceOf(
+    RangeError,
+  );
+  await writer.sync();
+  await writer.close();
+  expect(await readFile(path, "utf8")).toBe("01ab456789\0cd");
+  expect((await fs.stat(path))?.id).toBe(id);
+  // One that is not there yet is made.
+  const made = await fs.openWrite(`${home}/Documents/new.img`, { append: true });
+  await made.writeAt(1, new Uint8Array([97]));
+  await made.close();
+  expect(await readFile(`${home}/Documents/new.img`, "utf8")).toBe("\0a");
+});
+
 test("openWrite says when a folder did not take what was written", async () => {
   // A server that is full: closing the file fails, and nobody is told.
   const host = testOps(root, home);
@@ -767,28 +794,41 @@ test("another item that the host's Trash took by the name is given back", async 
   const { bindFilePanelHost } = await import("../../../platform/file-panels.ts");
   const trash = `${home}/.Trash`;
   await mkdir(trash, { recursive: true });
-  for (const kind of ["file", "folder"]) {
-    const path = `${home}/Documents/${kind}`;
-    if (kind === "file") await fs.writeText(path, "meant");
-    else await fs.mkdir(path);
-    const release = bindFilePanelHost({
-      embeddable: false,
-      pick: () => Promise.resolve(null),
-      trash: async (item) => {
-        // Another program is quicker.
-        await rename(item, `${item} moved`);
-        await writeFile(item, "another's");
-        await rename(item, `${trash}/${kind}`);
-        return `${trash}/${kind}`;
-      },
-    });
-    try {
-      expect((await failure(() => fs.moveToTrash(path)))?.code).toBe("EBUSY");
-    } finally {
-      release();
-    }
-    expect(await readFile(path, "utf8")).toBe("another's");
-    expect(await readdir(trash)).toEqual([]);
+  // (A script may not open the hidden Trash, and it is not asked about it.)
+  const script = makeProgram({ title: "Script", path: "/work", end() {} });
+  const whoAsks = {
+    desktop: <T>(call: () => T): T => call(),
+    script: <T>(call: () => T): T => forProgram(script, call),
+  };
+  const releaseContext = bindCallingContext(createWorkContext());
+  try {
+    for (const [who, asks] of Object.entries(whoAsks))
+      for (const kind of ["file", "folder"]) {
+        const name = `${kind} of the ${who}`;
+        const path = `${home}/Documents/${name}`;
+        if (kind === "file") await fs.writeText(path, "meant");
+        else await fs.mkdir(path);
+        const release = bindFilePanelHost({
+          embeddable: false,
+          pick: () => Promise.resolve(null),
+          trash: async (item) => {
+            // Another program is quicker.
+            await rename(item, `${item} moved`);
+            await writeFile(item, "another's");
+            await rename(item, `${trash}/${name}`);
+            return `${trash}/${name}`;
+          },
+        });
+        try {
+          expect((await failure(() => asks(() => fs.moveToTrash(path))))?.code).toBe("EBUSY");
+        } finally {
+          release();
+        }
+        expect(await readFile(path, "utf8")).toBe("another's");
+        expect(await readdir(trash)).toEqual([]);
+      }
+  } finally {
+    releaseContext();
   }
 });
 
@@ -1502,13 +1542,16 @@ test("a copy keeps its fields though the folder it is in moves just as it ends",
     await mkdir(into);
     const doc = join("in it", "doc.txt");
     await files.write(join(from, doc), { type: "file", body: "text" });
-    await files.patch(join(from, doc), { icon: "px-note", x: 40 });
-    await files.patch(from, { icon: "px-folder" });
+    await files.patch(join(from, doc), { icon: { base: "px-note" }, x: 40 });
+    await files.patch(from, { icon: { base: "px-folder" } });
 
     const copied = await files.copy(from, join(into, "copy"));
     expect(copied.type).toBe("folder");
-    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: "px-folder" });
-    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({ icon: "px-note", x: 40 });
+    expect(await files.stat(join(moved, "copy"))).toMatchObject({ icon: { base: "px-folder" } });
+    expect(await files.stat(join(moved, "copy", doc))).toMatchObject({
+      icon: { base: "px-note" },
+      x: 40,
+    });
     await rm(from, { recursive: true });
     await rm(moved, { recursive: true });
   }
@@ -1529,18 +1572,20 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     await mkdir(from);
     for (const name of names) {
       await files.write(join(from, name), { type: "file", body: name });
-      await files.patch(join(from, name), { icon: "px-note", x: 40 });
+      await files.patch(join(from, name), { icon: { base: "px-note" }, x: 40 });
       if (name.endsWith("locked")) await chmod(join(from, name), 0o444);
     }
     await files.copy(from, to);
     for (const name of names) {
-      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note", x: 40 });
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" }, x: 40 });
       const isLocked = name.endsWith("locked");
       expect(((await stat(join(to, name))).mode & 0o222) === 0).toBe(isLocked);
     }
     // One alone.
     const alone = join(home, "Documents", "alone");
-    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({ icon: "px-note" });
+    expect(await files.copy(join(from, "2 locked"), alone)).toMatchObject({
+      icon: { base: "px-note" },
+    });
     for (const path of [from, to, alone]) await rm(path, { recursive: true, force: true });
   }
 });
@@ -1575,7 +1620,7 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     await mkdir(from);
     for (const name of ["a", "full", "z"]) {
       await files.write(join(from, name), { type: "file", body: name });
-      await files.patch(join(from, name), { icon: "px-note" });
+      await files.patch(join(from, name), { icon: { base: "px-note" } });
     }
     const warned = spyOn(console, "warn").mockImplementation(() => undefined);
     try {
@@ -1585,10 +1630,10 @@ test("the copy of a file that may not be written to keeps its fields, and so do 
     } finally {
       warned.mockRestore();
     }
-    expect((await files.stat(join(to, "full")))?.icon).not.toBe("px-note");
+    expect((await files.stat(join(to, "full")))?.icon).not.toEqual({ base: "px-note" });
     expect(await readFile(join(to, "full"), "utf8")).toBe("full");
     for (const name of ["a", "z"])
-      expect(await files.stat(join(to, name))).toMatchObject({ icon: "px-note" });
+      expect(await files.stat(join(to, name))).toMatchObject({ icon: { base: "px-note" } });
   },
 );
 
@@ -2729,8 +2774,11 @@ test("what becomes of a link is not told of what it leads to", async () => {
       writeFileSync(at("last"), "");
       report(at("last"));
       await heard.promise;
-      expect(events.filter((event) => event.kind && event.id === id)).toEqual([]);
-      if (kind === "file") expect(events).toContainEqual({ path: target, id });
+      // It hears of its own change alone, and once: where it is, or at the link
+      // while only that is known.
+      const changed = { path: first === "item" ? target : at("renamed"), id };
+      expect(events.filter((event) => event.id === id)).toEqual(kind === "file" ? [changed] : []);
+      if (kind === "file") expect(events.map(({ path }) => path)).toContain(target);
       expect(await files.pathFor(id)).toBe(target);
     }
 });

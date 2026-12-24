@@ -6,6 +6,8 @@
 //! - `sdk/platform/native/skia/paragraph-jobs.cc` (`paragraph_jobs.rs`)
 //! - `sdk/platform/native/webgl/skia-image.mm` (`webgl_image.rs`)
 
+#[cfg(any(feature = "skia", test))]
+pub(crate) mod closed_popup;
 pub mod gpu_time;
 pub mod input_queue;
 pub mod pad_wake;

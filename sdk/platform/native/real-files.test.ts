@@ -78,6 +78,27 @@ test("a save keeps the file's permissions", async () => {
   expect(await readFile(path, "utf8")).toBe("three");
 });
 
+test("a file is written from another one, and is a new file all the same", async () => {
+  const [source, path, fresh] = [join(root, "source"), join(root, "a.txt"), join(root, "b.txt")];
+  await writeFile(source, "as it was", { mode: 0o600 });
+  await utimes(source, 1, 1);
+  await writeFile(path, "now");
+  await chmod(path, 0o640);
+  await writeFile(join(root, "like"), "");
+  const from = { path: source, size: 9 };
+  const { stat: made } = await ops().write(path, from);
+  await ops().write(fresh, from);
+  expect(await readFile(path, "utf8")).toBe("as it was");
+  expect(await readFile(source, "utf8")).toBe("as it was");
+  expect(made.size).toBe(9);
+  expect(made.modifiedAt).toBeGreaterThan(Date.now() - 60_000);
+  const modeOf = async (at: string) => (await stat(at)).mode & 0o777;
+  expect(await modeOf(path)).toBe(0o640);
+  // What any new file here gets, and not what the source had.
+  expect(await modeOf(fresh)).toBe(await modeOf(join(root, "like")));
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt", "like", "source"]);
+});
+
 test("a save through a symlink writes its target and keeps the link", async () => {
   const target = join(root, "target.txt");
   const link_ = join(root, "link.txt");
@@ -501,6 +522,28 @@ test("a file is cut to a length in place, and a volume says what is free", async
   const space = await ops().space?.(join(root, "not", "yet"));
   expect(space?.free).toBeGreaterThan(0);
   expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});
+
+test("a file is written over in place, and past its end with zeros between", async () => {
+  const path = join(root, "drive.img");
+  await ops().write(path, bytes("0123456789"));
+  const before = await stat(path);
+  await ops().writeAt?.(path, 3, bytes("abc"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789");
+  const told = await ops().writeAt?.(path, 12, bytes("z"));
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  expect(told?.size).toBe(13);
+  expect((await stat(path)).ino).toBe(before.ino);
+  await ops().sync?.(path);
+  expect(await readFile(path, "utf8")).toBe("012abc6789\0\0z");
+  const unsynced = await ops()
+    .sync?.(join(root, "none.img"))
+    .catch((error: unknown) => String(error));
+  expect(unsynced).toContain("ENOENT");
+  const none = await ops()
+    .writeAt?.(join(root, "none.img"), 0, bytes("a"))
+    .catch((error: unknown) => String(error));
+  expect(none).toContain("ENOENT");
 });
 
 test("a link that cannot be followed is there, and says why", async () => {

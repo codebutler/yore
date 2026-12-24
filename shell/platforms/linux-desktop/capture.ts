@@ -120,7 +120,8 @@ export function pictureName(at: Date): string {
 
 export function createCapture(options: CaptureOptions): Capture {
   const { pixels } = options;
-  const shares = new Set<Share>();
+  /** What is shared, and the name of the program that reads it. */
+  const shares = new Map<Share, string>();
   /** Ends the pictures that wait for the screen to change. */
   const waiting = new Set<() => void>();
 
@@ -257,15 +258,19 @@ export function createCapture(options: CaptureOptions): Capture {
       options.tray.remove("screen-share");
       return;
     }
+    const [name = "", ...others] = new Set(shares.values());
+    const more = others.length ? `, and ${String(others.length)} more` : "";
+    const windows = [...shares.keys()].every(({ kind }) => kind === "window");
+    const label = `${name} records ${windows ? "a window" : "this screen"}${more}`;
     options.tray.add({
       id: "screen-share",
       icon: "px-video",
-      label: "Your screen is shared",
+      label,
       color: Color.danger,
       attention: true,
-      menu: new Menu("Your screen is shared").add(
+      menu: new Menu(label).add(
         new Menu("Stop Sharing").onClick(() => {
-          for (const share of shares) share.stop();
+          for (const share of shares.keys()) share.stop();
         }),
       ),
     });
@@ -360,7 +365,7 @@ export function createCapture(options: CaptureOptions): Capture {
           ended();
         },
       };
-      shares.add(share);
+      shares.set(share, program.name);
       tell();
       signal.addEventListener(
         "abort",
@@ -392,7 +397,7 @@ export function createCapture(options: CaptureOptions): Capture {
     },
     dispose() {
       for (const stop of waiting) stop();
-      for (const share of shares) share.stop();
+      for (const share of shares.keys()) share.stop();
     },
   };
 }

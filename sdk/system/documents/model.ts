@@ -9,6 +9,7 @@ import {
   authorizeDocumentClose,
   type DocumentClosing,
 } from "./internal/document-close-lifecycle.ts";
+import { lastSave } from "./internal/last-save.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -23,6 +24,8 @@ import {
   setWindowDocumentEdited,
 } from "../windows/internal/window-policy-state.ts";
 import { isSessionEnding } from "../windows/internal/session-end.ts";
+
+export { saveForQuit } from "./internal/last-save.ts";
 
 export type DocWin = Window;
 
@@ -77,6 +80,21 @@ export interface DocumentCfg {
   sources?: readonly DocumentSource[];
   /** The Open dialog's Help button: it closes the dialog, then this runs. */
   help?: () => void;
+  /** Writes what the window holds to its file, an edit still open in it
+   *  included, and resolves once it is there. A closing window runs it last:
+   *  it closes only when that succeeded or the user gave the edits up. Every
+   *  app that writes its documents has one. */
+  save?: (win: DocWin) => Promise<unknown> | undefined;
+  /** Ends the window's YoreLink session, if it is in one, and resolves once
+   *  what the others changed until then is in the window. A closing window runs
+   *  it right before its last `save`. Nothing, or a promise of `false`, says
+   *  that there was no session to end. Every app that shares its documents has
+   *  one. */
+  stopSharing?: (win: DocWin) => Promise<unknown> | undefined;
+  /** Whether the window is in a YoreLink session, as the one whose file it is. */
+  isSharing?: (win: DocWin) => boolean;
+  /** The close is accepted and the document saved: the app ends what the
+   *  window did besides. */
   beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;
   exporter?: ExporterCfg;
 }
@@ -489,6 +507,7 @@ export function installSemanticDocumentPolicy(
         !!path &&
         (await services.confirmDeleteDraft({ appLabel: documentCfg.appLabel, path, edited })) ===
           "confirmed",
+      save: () => lastSave(win, documentCfg),
       beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
       current: () => active,
     });

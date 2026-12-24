@@ -1,7 +1,7 @@
 // Whom a remote shell is opened for: the user is asked about a caller only once it
 // has proven the key it signed with, and the shell is that computer's alone.
 
-import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { bytesToHex } from "../../../std/hex.ts";
 import { required } from "../../../std/testing/required.ts";
 import * as keysModule from "../../identity/internal/keys.ts";
@@ -107,6 +107,13 @@ beforeEach(() => {
   ended = [];
   opening = () => {};
   answer = () => Promise.resolve("allow");
+});
+// Every caller goes, and its shells with it: the next test has none of them.
+afterEach(() => {
+  for (const peerId of proven.keys()) {
+    proven.delete(peerId);
+    hangUpUnproven(peerId);
+  }
 });
 
 let requests = 0;

@@ -4,6 +4,7 @@
 // that folder, and the top of a drive is one before the drives were listed.
 import { accessSync, constants, readdirSync, realpathSync, statfsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isBelow, mayHoldPrograms } from "../../../hidden-links.ts";
 
 /** Where the user's things are. */
 export interface UserPlaces {
@@ -28,16 +29,19 @@ const realOf = (path: string): string | null => {
   }
 };
 
-/** What no program that is given the user's documents sees, by where it really
- *  is: Yore's folders (`library`), and the hidden files of the home folder with
- *  what they are links to. What stays is a place of the system's behind one,
- *  which everybody may read, and the session's sockets (`runtime`), which are
- *  given to none. */
-export function privatePlaces({
+/** A private place, by where it really is. */
+interface PrivatePlace {
+  readonly path: string;
+  /** A folder below it may be a program's own. */
+  readonly holds: boolean;
+}
+
+/** `privatePlaces`, with what may be in them. */
+function placesOf({
   home: spelled,
   library,
   runtime,
-}: Pick<UserPlaces, "home" | "library" | "runtime">): string[] {
+}: Pick<UserPlaces, "home" | "library" | "runtime">): PrivatePlace[] {
   const home = realpathSync(spelled);
   const hidden = readdirSync(home)
     .filter((name) => name.startsWith("."))
@@ -45,9 +49,20 @@ export function privatePlaces({
       const path = realOf(join(home, name));
       // A link to all of the home folder hides itself and no more.
       if (path === null || isIn(path, home) || (runtime !== null && isIn(path, runtime))) return [];
-      return isIn(home, path) || statSync(path).uid === process.getuid?.() ? [path] : [];
+      return isIn(home, path) || statSync(path).uid === process.getuid?.()
+        ? [{ path, holds: mayHoldPrograms(name, path, home) }]
+        : [];
     });
-  return [...new Set([...library.map((path) => realOf(path) ?? path), ...hidden])];
+  return [...library.map((path) => ({ path: realOf(path) ?? path, holds: false })), ...hidden];
+}
+
+/** What no program that is given the user's documents sees, by where it really
+ *  is: Yore's folders (`library`), and the hidden files of the home folder with
+ *  what they are links to. What stays is a place of the system's behind one,
+ *  which everybody may read, and the session's sockets (`runtime`), which are
+ *  given to none. */
+export function privatePlaces(places: Pick<UserPlaces, "home" | "library" | "runtime">): string[] {
+  return [...new Set(placesOf(places).map(({ path }) => path))];
 }
 
 /** What a disc can be written as: ISO 9660, UDF, and HFS and HFS+ for a Mac's. */
@@ -82,9 +97,9 @@ function depthOnMount(path: string): number {
  *  - `disc`: the top of a disc, which is one thing that nobody adds to.
  *  - `wide`: it holds other things, or cannot be told. The top of any other
  *    drive; the home folder, a folder for documents, or one around them; one
- *    where everybody puts things (`/tmp`); one that is private, has something
- *    private in it, or has the session's sockets; what another computer shares,
- *    whole.
+ *    where everybody puts things (`/tmp`); one that is private, but for those of
+ *    `mayHoldPrograms`, has something private in it, or has the session's
+ *    sockets; what another computer shares, whole.
  *  Null: neither. */
 export function folderKind(path: string, places: UserPlaces): "disc" | "wide" | null {
   try {
@@ -105,7 +120,9 @@ export function folderKind(path: string, places: UserPlaces): "disc" | "wide" | 
       if (isIn(runtime, real) && (about.dev === statSync(runtime).dev || depthOnMount(real) <= 2))
         return "wide";
     }
-    return privatePlaces(places).some((it) => isIn(it, real) || isIn(real, it)) ? "wide" : null;
+    const isPrivate = ({ path: it, holds }: PrivatePlace) =>
+      isIn(real, it) || (isIn(it, real) && !(holds && isBelow(it, real)));
+    return placesOf(places).some(isPrivate) ? "wide" : null;
   } catch {
     return "wide";
   }

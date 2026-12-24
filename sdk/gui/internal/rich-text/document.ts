@@ -1,5 +1,6 @@
 import { richEmbedLayoutAttributes } from "../../../platform/renderer/rich-text-style.ts";
 import { isRichEmbed } from "../../../platform/renderer/rich-text-embeds.ts";
+import { movedOffset } from "./moved-offset.ts";
 import { richReplacementRanges } from "../../../platform/renderer/rich-text-replacements.ts";
 import { normalizeRichPasteHtml } from "../../../platform/renderer/rich-paste-normalize.ts";
 import type { RichDocumentSnapshot } from "../../../platform/renderer/rich-editing-contract.ts";
@@ -9,7 +10,12 @@ import type {
   RichTextTreePoint,
 } from "../../../platform/renderer/rich-text-contract.ts";
 import { resolveRichTreePoint } from "../../../platform/renderer/rich-text-selection.ts";
-import { initialRichCaret, richSelectionOffsets, richTreePoint } from "./selection.ts";
+import {
+  initialRichCaret,
+  richSelectionOffsets,
+  richSelectionPoints,
+  richTreePoint,
+} from "./selection.ts";
 import { buildOffsetMap, type OffsetMapOpts } from "../../../platform/text-offsets.ts";
 import { enforceRichFontMark, setRichInlineMark, type RichInlineMark } from "./marks.ts";
 import { replaceRichRange, richTextLeaf, richPasteNodes } from "./range.ts";
@@ -123,8 +129,8 @@ function createRichDocumentFromAdmitted(
 /** Adopt a complete remote snapshot. Coarse collaboration cannot replay local
  * history across an unrelated tree, so an actual change establishes a new
  * history baseline. Equivalent admitted markup preserves the current source.
- * Flat selection direction survives, clamped to the new offset space; old
- * structural paths and bidi geometry do not address the replacement tree. */
+ * The selection stays at the text it was at, in its direction; old structural
+ * paths and bidi geometry do not address the replacement tree. */
 export function receiveRichDocument(
   state: RichDocumentState,
   source: string,
@@ -196,7 +202,21 @@ function receiveAdmittedDocument(
     (!adoptEquivalentStructure || sameRichTree(received.current.root, state.current.root))
   )
     return state;
-  const length = buildOffsetMap(received.current.root, options.offsets).length;
+  const before = buildOffsetMap(state.current.root, options.offsets).text;
+  const after = buildOffsetMap(received.current.root, options.offsets).text;
+  const selection = Object.freeze({
+    anchor: movedOffset(before, after, state.current.selection.anchor),
+    focus: movedOffset(before, after, state.current.selection.focus),
+  });
+  // A caret stands beside the letter before it, in the look that letter has: what
+  // is typed next goes on there, and needs no SPAN of its own for each letter.
+  const isCaret = selection.anchor === selection.focus;
+  const treeSelection =
+    isCaret && selection.anchor === 0
+      ? received.current.treeSelection
+      : isCaret
+        ? richSelectionPoints(received.current.root, selection, options.offsets)
+        : undefined;
   return Object.freeze({
     ...received,
     revision: state.revision + 1,
@@ -204,15 +224,8 @@ function receiveAdmittedDocument(
       html: received.current.html,
       root: received.current.root,
       source: received.current.source,
-      ...(Math.min(state.current.selection.anchor, length) === 0 &&
-      Math.min(state.current.selection.focus, length) === 0 &&
-      received.current.treeSelection
-        ? { treeSelection: received.current.treeSelection }
-        : {}),
-      selection: Object.freeze({
-        anchor: Math.min(state.current.selection.anchor, length),
-        focus: Math.min(state.current.selection.focus, length),
-      }),
+      ...(treeSelection ? { treeSelection } : {}),
+      selection,
     }),
   });
 }
@@ -326,6 +339,21 @@ export function transactRichDocument(
     current,
     undo: Object.freeze([...state.undo.slice(-99), entry]),
     redo: Object.freeze([]),
+  });
+}
+
+/** Makes the last two steps one, which keeps the first one's name: Undo goes
+ * back to before it, Redo to after the last. */
+export function joinRichDocumentSteps(state: RichDocumentState): RichDocumentState {
+  const first = state.undo.at(-2),
+    last = state.undo.at(-1);
+  if (!first || !last) return state;
+  return Object.freeze({
+    ...state,
+    undo: Object.freeze([
+      ...state.undo.slice(0, -2),
+      Object.freeze({ ...first, after: last.after }),
+    ]),
   });
 }
 

@@ -156,7 +156,8 @@ export interface WindowFrameOptions {
   readonly alwaysOnTop?: boolean;
 
   readonly minWidth?: number | "content";
-  /** How wide an alert may get for what is in it: 440 unless it says. */
+  /** How wide an alert may get for what is in it: 440 unless it says, and
+   *  never as wide as the desktop. */
   readonly maxWidth?: number;
   readonly minHeight?: number | "content";
   readonly aspectBody?: string;

@@ -8,6 +8,7 @@ import { richFormatInput } from "./format-command.ts";
 import type { RichTextFormatCommand } from "../../../platform/renderer/rich-text-contract.ts";
 import type { RichSelectionFragment } from "../../../platform/renderer/rich-editing-contract.ts";
 import type {
+  RichTextReceipt,
   RichTextTreeNode,
   RichTextTreePresentation,
 } from "../../../platform/renderer/rich-text-contract.ts";
@@ -114,6 +115,45 @@ export class RichEditingController {
         true,
       );
     });
+  }
+
+  /** What others changed, taken in after the input already accepted. */
+  receive(content: RichTextReceipt): Promise<RichWorkerSnapshot> {
+    return this.#afterOpen(() => this.#receiveNow(content));
+  }
+
+  /** `content` was made from `over`: anything typed since would be lost under
+   * it, so it is refused with null then, and while text is being composed. */
+  async receiveOver(content: RichTextReceipt, over: string): Promise<RichWorkerSnapshot | null> {
+    const receipt = { isTaken: true };
+    const snapshot = await this.#afterOpen(() => {
+      const current = this.#current;
+      if (current && (current.state.composing || current.current.source !== over)) {
+        receipt.isTaken = false;
+        return Promise.resolve(current);
+      }
+      return this.#receiveNow(content);
+    });
+    return receipt.isTaken ? snapshot : null;
+  }
+
+  #receiveNow(content: RichTextReceipt): Promise<RichWorkerSnapshot> {
+    if (!this.#current) throw new Error("Rich receipt requires a presented document");
+    return this.#worker.apply(
+      {
+        session: this.session,
+        baseRevision: this.#current.state.revision,
+        command:
+          "html" in content
+            ? { type: "receive-document", source: content.html }
+            : {
+                type: "receive-tree",
+                root: content.tree,
+                adoptEquivalentStructure: content.adoptEquivalentStructure ?? false,
+              },
+      },
+      true,
+    );
   }
 
   input(command: RichEditingInput, readOnly = false): Promise<RichWorkerSnapshot> {

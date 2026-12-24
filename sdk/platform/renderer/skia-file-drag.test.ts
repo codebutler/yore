@@ -939,7 +939,8 @@ test("files that come later land in the same folder, though its view was drawn a
       const view = new Box().w(100).h(90);
       widgetKernel(view).fileDropTarget(takes(name, into));
       app.target.replaceChildren([new Box().w(100).h(10), view]);
-      app.trees[1].flush();
+      // (As at the end of the turn it was changed in.)
+      app.target.flush();
       return view;
     };
     const first = show("first", "/docs");

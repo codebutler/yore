@@ -59,6 +59,11 @@ export const PdfPages = defineClass("PdfPages", {
       "Opens a document: a `.pdf` file's bytes. A view not on a host yet (an app opens a file while it builds its window) opens it when it joins one.",
       { fluent: true, nowait: true },
     ),
+    reopen: method(
+      { bytes: t.bytes },
+      t.bool,
+      "Shows another version of the open document, as when its file has changed: the place in it, the zoom and what `find` looks for stay, and `onLoad` reports it. Answers false, and goes on showing the version there was, when the bytes are no PDF it can read (a file that is still being written). With no document open it does what `open` does.",
+    ),
     close: method({}, t.void, "Closes the document.", { fluent: true, nowait: true }),
     hasDocument: method({}, t.bool, "Whether a document is open (from `open` until `close`)."),
     empty: method(

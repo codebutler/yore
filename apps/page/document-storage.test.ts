@@ -165,6 +165,14 @@ function nested(letters: number, style: (at: number) => string): string {
   return `<p>${html}</p>`;
 }
 
+test("a web page with a span inside each span opens as a document of its own", () => {
+  const body = nested(400, () => "font-weight: bold");
+  const document = importedBody({ type: "file", mime: "text/html", body }, policy) ?? "";
+  expect(decodeRichTextDocument(document, policy).html).toBe(
+    `<p><span style="font-weight:bold">${"x".repeat(400)}</span></p>`,
+  );
+});
+
 test("text typed in bold, however long, is written and sent as one bold text", async () => {
   const { html, root } = parseRichHtml(
     nested(400, () => "font-weight:bold"),
@@ -183,6 +191,7 @@ test("text typed in bold, however long, is written and sent as one bold text", a
     policy,
   );
   expect(sent.html).toBe(flat);
+  expect(sent.source).toBe(html);
   if (sent.treeBody === undefined) throw new Error("The tree was not sent");
   expect(admittedPagePeerTree({ ...sent, treeBody: sent.treeBody }, flat, policy)).not.toBeNull();
 });
@@ -224,5 +233,5 @@ test("a document that is still too deep fails to be written, and is sent as HTML
       { checkpointDocument: () => fixturePromise(() => ({ html, tree: root })) },
       policy,
     ),
-  ).toEqual({ html });
+  ).toEqual({ source: html, html });
 });

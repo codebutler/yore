@@ -70,6 +70,8 @@ export interface WaylandPopupView extends WaylandCanvasView {
   onOutsidePress?(handler: (x: number, y: number) => void): void;
   /** Where it shows, in desktop pixels. */
   place(rect: WaylandRect): void;
+  /** How high it lies in the desktop's stack from now on. */
+  setZ(z: number): void;
   /** Its picture, at the guest buffer's size. */
   blitPixels(pixels: CanvasPixels, x?: number, y?: number): void;
   onPointer(handler: (sample: WaylandPointerSample) => void): void;

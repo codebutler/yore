@@ -63,9 +63,13 @@ export interface NostrHandle {
   messenger: unknown;
 }
 
-let handlePromise: Promise<NostrHandle> | null = null;
-/** Whether NDK could not start, and the network in memory stands in for it. */
-let fellBack = false;
+interface Session {
+  readonly handle: Promise<NostrHandle>;
+  /** Whether NDK could not start, and the network in memory stands in for it. */
+  readonly fellBack: boolean;
+}
+
+let session: Session | null = null;
 
 function toNote(ev: {
   id: string;
@@ -271,20 +275,28 @@ async function buildNdk(): Promise<NostrHandle> {
 
 /** Lazy NDK (or mock) singleton. Safe to call from Chirp / settings-yorenet. */
 export function ensureNostr(): Promise<NostrHandle> {
-  if (!handlePromise) {
-    fellBack = false;
-    handlePromise = (async () => {
-      if (isMockNostrEnabled()) return buildMock();
-      try {
-        return await buildNdk();
-      } catch (e) {
-        console.warn("[nostr] NDK connect failed, falling back to mock:", e);
-        fellBack = true;
-        return buildMock();
-      }
-    })();
-  }
-  return handlePromise;
+  session ??= startSession();
+  return session.handle;
+}
+
+function startSession(): Session {
+  let fellBack = false;
+  const start = async () => {
+    if (isMockNostrEnabled()) return buildMock();
+    try {
+      return await buildNdk();
+    } catch (e) {
+      console.warn("[nostr] NDK connect failed, falling back to mock:", e);
+      fellBack = true;
+      return buildMock();
+    }
+  };
+  return {
+    handle: start(),
+    get fellBack() {
+      return fellBack;
+    },
+  };
 }
 
 /** Who the user is on Nostr. It is this computer's to answer: no relay hears
@@ -292,15 +304,15 @@ export function ensureNostr(): Promise<NostrHandle> {
 export async function nostrAccount(): Promise<{ pubkey: string; npub: string; mock: boolean }> {
   await loadOrCreate();
   const pubkey = requireCurrent().nostrPubkey;
-  return { pubkey, npub: encodeNpub(pubkey), mock: fellBack || isMockNostrEnabled() };
+  return { pubkey, npub: encodeNpub(pubkey), mock: !!session?.fellBack || isMockNostrEnabled() };
 }
 
 /** Release the lazy NDK singleton before a native profile's cache closes.
  * Browser sessions are page-scoped; native desktops can restart in one Bun
  * process with a different profile. */
 export async function disposeNostrSession(): Promise<void> {
-  const pending = handlePromise;
-  handlePromise = null;
+  const pending = session?.handle;
+  session = null;
   if (!pending) return;
   const handle = await pending;
   const failures: unknown[] = [];
@@ -322,7 +334,7 @@ export async function disposeNostrSession(): Promise<void> {
 
 /** Test helper — drop the singleton so the next ensureNostr() rebuilds. */
 export function _resetNostrForTests(): void {
-  handlePromise = null;
+  session = null;
 }
 
 /**

@@ -98,3 +98,12 @@ sudo sysctl user.max_user_namespaces=15000
 It lasts until the computer restarts. To keep it, put the same line, without
 `sudo sysctl`, into a file in `/etc/sysctl.d/`. Every program can then make
 sandboxes, which some administrators do not want.
+
+## Videos and sounds can't play (Linux)
+
+Surf plays them with a package that is missing on this computer. Install it in
+Terminal, then close Surf and open it again:
+
+```sh
+sudo pacman -S gst-plugins-good
+```

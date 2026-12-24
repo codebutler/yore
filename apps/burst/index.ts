@@ -48,6 +48,7 @@ import type * as Share from "./share.ts";
 import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
 import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
@@ -162,6 +163,14 @@ function flushEntry(entry: BurstEntry): void {
   else observeBurstFailure(saving, "[burst] detached save failed:");
 }
 
+function stopEntrySharing(entry: BurstEntry): void {
+  const owner = mountedEnvironmentOf(entry.win);
+  const stopping = entry.shareMod?.stopSharing(entry);
+  if (!stopping) return;
+  if (owner) owner.retirement.own(stopping);
+  else observeBurstFailure(stopping, "[burst] leaving session failed:");
+}
+
 export function create() {
   const burstDocumentCfg: DocumentCfg = {
     app: "burst",
@@ -171,6 +180,19 @@ export function create() {
     folderIcon: "px-zap",
     draftBody: { type: "burst", creator: "burst", body: "" },
     open: (p: string) => show(p),
+    save: (win) => {
+      const driver = getWindowInstance(win, burstWindowInstanceKey)?.driver;
+      driver?.exitSymbolEdit();
+      return driver?.flushSave();
+    },
+    isSharing: (win) => !!getWindowInstance(win, burstWindowInstanceKey)?.share,
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      if (!entry?.share || !entry.shareMod) return;
+      // The others get the symbol that is still open, too.
+      entry.driver?.exitSymbolEdit();
+      return entry.shareMod.stopSharing(entry);
+    },
     exporter: {
       formats: ["png", "svg"],
       async build(win: BurstWin, format: string) {
@@ -256,7 +278,9 @@ export function create() {
         role: "host",
         link,
         parentWin: entry.win,
-        onStop: () => entry.shareMod?.stopSharing(entry),
+        onStop: () => {
+          stopEntrySharing(entry);
+        },
       });
       await entry.shareInfo.open();
     }
@@ -340,7 +364,9 @@ export function create() {
             secret: descriptor.secret,
             hostPubkey: descriptor.hostPubkey,
           }),
-          onStop: () => entry.shareMod?.stopSharing(entry),
+          onStop: () => {
+            stopEntrySharing(entry);
+          },
         });
         await mod.startPeer(asShareEntry(entry), descriptor, {
           onStatus: (s: BurstShareStatus) => {
@@ -373,7 +399,7 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("burst", (win) => {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       if (!entry) return;
-      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
+      if (entry.share) stopEntrySharing(entry);
       flushEntry(entry);
       entry.unfollow?.();
       if (entry.saveTimer) {
@@ -454,7 +480,7 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !entry.share && entry.path != null && isWritablePath(entry.path),
       flush: () => entry.driver?.flushSave(),
-      apply: () => entry.driver?.revertApply(),
+      apply: (options) => entry.driver?.revertApply(options),
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {
@@ -490,21 +516,8 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
-    for (const win of liveBursts()) {
-      const entry = getWindowInstance(win, burstWindowInstanceKey);
-      if (entry?.share && entry.shareMod) {
-        try {
-          entry.shareMod.stopSharing(entry);
-        } catch {
-          /* ignore */
-        }
-      }
-      if (entry?.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
-      }
-    }
+  async function onQuit(): Promise<void> {
+    const saving = saveForQuit(liveBursts(), burstDocumentCfg);
     try {
       beforeCloseUnsub?.();
     } catch {
@@ -513,6 +526,7 @@ export function create() {
     beforeCloseUnsub = null;
     unbindPageHide?.();
     unbindPageHide = null;
+    await saving;
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

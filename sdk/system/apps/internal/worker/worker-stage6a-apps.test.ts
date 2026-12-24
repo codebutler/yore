@@ -15,6 +15,7 @@ import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
+import { setNotifyWorkerTransport } from "../../../notify/internal/transport.ts";
 import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
 import { createCodeEditorCollaborationBinding } from "../../../../platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../../../platform/renderer/code-editor-contract.ts";
@@ -26,6 +27,7 @@ import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import type { WorkerAppMeta } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import { hasEndedSharing, lastSave } from "../../../documents/internal/last-save.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -53,6 +55,7 @@ const agree = (alert: (message: string) => Promise<void> = () => Promise.resolve
   } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
 
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
+const SHARED_DOCUMENTS_ENTRY = new URL("./shared-documents-app.fixture.ts", import.meta.url).href;
 
 async function until(
   condition: () => boolean | Promise<boolean>,
@@ -106,6 +109,8 @@ class MemoryDocVfs {
   readonly entries = new Map<string, FakeVfsFile>();
   readonly byId = new Map<string, FakeVfsFile>();
   readonly writeWindows: Array<{ idOrPath: string; window: unknown }> = [];
+  /** Why the disk takes no write now. */
+  refusal: Error | null = null;
   #nextId = 1;
 
   constructor(initial: readonly Omit<FakeVfsFile, "id" | "modifiedAt">[] = []) {
@@ -221,6 +226,7 @@ class MemoryDocVfs {
         record: { type?: string; creator?: string; body?: string },
         opts?: { window?: unknown },
       ) => {
+        if (this.refusal) return Promise.reject(this.refusal);
         const found = this.byId.get(id);
         if (!found) {
           return Promise.reject(Object.assign(new Error(`ENOENT: ${id}`), { code: "ENOENT" }));
@@ -394,7 +400,8 @@ function createDesktop(vfs: MemoryDocVfs, longLines?: LongLineLayout) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
+      await cfg?.save?.(win);
+      await cfg?.beforeClose?.(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();
@@ -1040,6 +1047,10 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
   const hostPubkey = "e".repeat(64);
   const joinedRooms: string[] = [];
 
+  const unbindNotices = setNotifyWorkerTransport({
+    show: () => ({ dismiss() {} }),
+    progress: () => ({ update() {}, done() {}, dismiss() {} }),
+  });
   const unbindDialogs = agree();
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
@@ -1150,11 +1161,19 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     expect(revert.enabled?.()).toBe(true);
 
     // 3. Apply a bold formatting command → records history step on main & marks document edited!
+    vfs.refusal = Object.assign(new Error("changed since"), { code: "ECHANGED" });
     const boldCmd = required(win.command("sheet.bold"), "sheet.bold");
     expect(boldCmd.run()).toBe(true);
     await until(() => history.canUndo(), 5_000, "history.canUndo updated on main");
     expect(history.timeline?.().steps.length).toBeGreaterThan(0);
     await until(() => isWindowDocumentEdited(win), 5_000, "sheet marked edited on main");
+
+    // The last save of a close says why it failed: the code crosses with it.
+    const save = required(docCfg?.save, "sheet save");
+    const refused = await Promise.resolve(save(win)).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ message: "changed since", code: "ECHANGED" });
+    vfs.refusal = null;
+    await save(win);
 
     // Undo from main's mirrored WindowHistory!
     history.undo();
@@ -1191,7 +1210,62 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     unbindClip();
     unbindFs();
     unbindStorage();
+    unbindNotices();
     unbindDialogs();
+    desktop.dispose();
+  }
+});
+
+test("a worker app's last save ends the sharing, and the desktop knows it before the save fails", async () => {
+  const vfs = new MemoryDocVfs();
+  const desktop = createDesktop(vfs);
+  const unbindStorage = bindTestStorage(new Map());
+  const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
+  const handle = spawnAppWorker({
+    app: "shared-documents-fixture",
+    label: "Shared Documents",
+    entry: SHARED_DOCUMENTS_ENTRY,
+    context: { ...desktop.context, appId: "shared-documents-fixture" },
+    current: () => true,
+    apps: makeAppsRuntime(desktop),
+    appsCatalog: STAGE6A_CATALOG,
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const app = required(handle.module.create?.(desktop.context), "fixture create") as unknown as {
+      show(): Promise<void>;
+      left(): Promise<string[]>;
+    };
+    await app.show();
+    await until(() => desktop.mountedWindows.length === 2, 10_000, "both windows");
+    const documentOf = (name: string) => {
+      const win = required(
+        desktop.mountedWindows.find((candidate) => candidate.name() === name),
+        name,
+      );
+      return { win, cfg: required(desktop.windowDocs.get(win), `${name}'s document`) };
+    };
+
+    // It has nothing to write, but a session to leave.
+    const shared = documentOf("Shared");
+    await lastSave(shared.win, shared.cfg);
+    expect(await app.left()).toEqual(["Shared"]);
+    expect(hasEndedSharing(shared.win)).toBe(false);
+
+    // The user is told of the failure as soon as it is here, and with it that
+    // the sharing has ended.
+    const refused = documentOf("Refused");
+    const known = await lastSave(refused.win, refused.cfg).then(
+      () => "saved",
+      (error: unknown) => ({ error, ended: hasEndedSharing(refused.win) }),
+    );
+    expect(known).toMatchObject({ error: { code: "ENOSPC" }, ended: true });
+    expect(await app.left()).toEqual(["Shared", "Refused"]);
+  } finally {
+    await handle.terminate();
+    unbindFs();
+    unbindStorage();
     desktop.dispose();
   }
 });

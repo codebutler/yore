@@ -7,6 +7,7 @@
 import { YoreError } from "../../../../std/errors.ts";
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
+import { closeAllMenus } from "../../../../gui/internal/menu-engine.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { UiEnvironment } from "../../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
@@ -86,6 +87,7 @@ interface TestDesktop {
   readonly overlays: WidgetNode[];
   readonly openedLinks: string[];
   readonly context: AppFactoryContext;
+  readonly environment: UiEnvironment;
   hasKeyboardGrab(): boolean;
   /** Whether a worker's open overlay has a claim on keys. */
   overlayHasKeys(): boolean;
@@ -307,6 +309,7 @@ function createTestDesktop(app: string): TestDesktop {
     overlays,
     openedLinks,
     context,
+    environment: env,
     typed,
     hasKeyboardGrab: () => activeRegistrations > 0,
     overlayHasKeys: () => overlayGrabs > 0,
@@ -815,7 +818,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       fixturePromise(() => {
         const input = {
           name: name as string,
-          localRoot: (opts as { localRoot?: string } | undefined)?.localRoot ?? "/Home/Sync",
+          localRoot:
+            (opts as { localRoot?: string } | undefined)?.localRoot ?? `/Home/Sync/${String(name)}`,
         };
         created.push(input);
         const entry = {
@@ -823,6 +827,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           name: input.name,
           localRoot: input.localRoot,
           paused: false,
+          online: true,
           lastSyncAt: null,
           isOwner: true,
           role: "read-write",
@@ -849,6 +854,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           name: "Joined Share",
           localRoot: "/Home/Joined",
           paused: false,
+          online: true,
           lastSyncAt: null,
           isOwner: false,
           role: "read-write",
@@ -898,6 +904,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           name: "Studio Notes",
           localRoot: "/Home/Sync/Studio Notes",
           paused: false,
+          online: true,
           lastSyncAt: null,
           isOwner: true,
           role: "read-write",
@@ -957,7 +964,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     expect(promptParents).toEqual([win, win]);
     expect(folderParents).toEqual([]);
     // No folder was chosen, so it gets one of its own.
-    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync" }]);
+    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync/Project Sync" }]);
 
     // Click "Copy invite" -> sync.invite -> clipboard.writeText.
     const copyBtn = required(
@@ -1267,6 +1274,51 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
     expect(await chosen()).toBe(0);
     expect(menuGone()).toBe(true);
     expect(desktop.overlayHasKeys()).toBe(false);
+
+    // A dialog opens: it closes the desktop's menus, and this is one of them.
+    windowSystem(win).applyFrameState({ active: true });
+    await openMenu();
+    closeAllMenus(desktop.environment);
+    expect(menuGone()).toBe(true);
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual(["z", "w", "a", "b", "c"]);
+    expect(await chosen()).toBe(0);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("what is typed next is held only for who typed in the menu, and until a dialog opens", async () => {
+  const { desktop, chosen, end, menuGone, openMenu, hang } = await menuApp(1_000);
+  try {
+    // A press outside: the user has left the menu that does not answer.
+    await openMenu();
+    let wake = await hang();
+    desktop.renderer.emit({
+      type: "outside-press",
+      id: required(desktop.overlays[0], "menu").id,
+      clientX: 5,
+      clientY: 5,
+      targetWidgets: [],
+    });
+    await until(menuGone);
+    desktop.pressKey("a");
+    expect(desktop.typed).toEqual(["a"]);
+    wake();
+    expect(await chosen()).toBe(0);
+
+    // A dialog on the same window has its keys at once.
+    await openMenu();
+    wake = await hang();
+    desktop.pressKey("Escape");
+    await until(menuGone);
+    desktop.pressKey("b");
+    expect(desktop.typed).toEqual(["a"]);
+    closeAllMenus(desktop.environment);
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual(["a", "c"]);
+    wake();
+    expect(await chosen()).toBe(0);
   } finally {
     await end();
   }

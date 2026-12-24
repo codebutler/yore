@@ -50,6 +50,7 @@ const policy: NativeWindowPolicy = {
   ownerOf: () => null,
   acceptsPointer: () => true,
   acceptsInput: () => true,
+  isLeaving: () => false,
   isInputLead: () => false,
   quit: () => Promise.resolve(true),
   open() {},

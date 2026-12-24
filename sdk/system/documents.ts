@@ -65,6 +65,16 @@ import {
 import { prepareFileDragSnapshot } from "./files/internal/file-transfer.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 import { notify, type Notification } from "./notify.ts";
+import {
+  awaitsAnswer,
+  hasEndedSharing,
+  hasFailedSave,
+  isUnaskedSave,
+  lastSave,
+  noteFailedSave,
+  noteSave,
+  noteSaving,
+} from "./documents/internal/last-save.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   getWindowHistory,
@@ -570,6 +580,15 @@ export function installDocumentWindow(
       return current().canCreate;
     },
     open: (path) => current().open(path),
+    get save() {
+      return current().save;
+    },
+    get stopSharing() {
+      return current().stopSharing;
+    },
+    get isSharing() {
+      return current().isSharing;
+    },
     get beforeClose() {
       return current().beforeClose;
     },
@@ -590,6 +609,7 @@ export function installDocumentWindow(
     },
   };
   windowCfgs.set(win, live);
+  noteSaving(win, live);
   installDocumentClose(win, live, options.ownerClose);
   // The title's first press opens the Command Palette (the Window does it,
   // for every app window); a double-click's second press closes it, and the
@@ -1200,9 +1220,11 @@ async function mayCloseUnsaved(win: DocWin, documentCfg: DocumentCfg): Promise<b
 // Wire the draft-close prompt + delete action onto a yore-window. When the
 // user clicks X on a window whose current path is still inside the drafts
 // folder, ask first — Cancel aborts the close, Save… makes it a document,
-// Delete deletes the file; both go on with the normal hide. Every accepted close also awaits
-// the app's optional beforeClose persistence hook before editor resources are
-// released; windows moved out of Drafts skip only the delete prompt/action.
+// Delete deletes the file; both go on with the normal hide. Every accepted
+// close awaits the end of the document's sharing and its last save, and stays
+// when that save fails, then the app's optional beforeClose hook, before editor
+// resources are released; windows moved out of Drafts skip only the delete
+// prompt/action.
 export function installDocumentClose(
   win: SemanticWindow,
   documentCfg: DocumentCfg,
@@ -1215,13 +1237,25 @@ export function installDocumentClose(
       return await authorizeDocumentClose({
         draft: isDraftPath(documentCfg, path) && !isSessionEnding(),
         edited: isWindowDocumentEdited(win),
-        unsaved: saveFailures.has(win),
+        // (Not while whose version stays is open: the last save asks that.)
+        unsaved: hasFailedSave(win) && !awaitsAnswer(win),
         confirmDiscard: () => mayCloseUnsaved(win, documentCfg),
+        asksAfter: isUnaskedSave,
         confirmDelete: () => mayCloseDraft(win, documentCfg),
+        save: async () => {
+          try {
+            await lastSave(win, documentCfg);
+          } catch (error) {
+            // Also when the app said nothing: the user has to know, and the
+            // next close has to ask, or the window could never be closed.
+            if (!isUnaskedSave(error)) documentSaveFailed(win, error);
+            throw error;
+          }
+        },
         beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
       });
     } catch (error) {
-      // The window stays, as after Cancel. `documentSaveFailed` told the user.
+      // The window stays, as after Cancel.
       console.error("[documents] a window stays open: its last save failed:", error);
       return false;
     }
@@ -1231,7 +1265,12 @@ export function installDocumentClose(
       await ownerClose();
       return;
     }
-    await removeDocumentDraft(win, { ...documentCfg, vfs });
+    try {
+      await removeDocumentDraft(win, { ...documentCfg, vfs });
+    } catch (error) {
+      // It loses nothing: the draft is still there, and opens with the app.
+      console.error("[documents] a closed draft could not be removed:", error);
+    }
     // Keep physical teardown with the close operation that owns authorization.
     // Starting a separate animated destroy here lets native close resolve while
     // the document editor is still mounted.
@@ -1283,7 +1322,7 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     // on its way to the Trash, which is no recent document.
     if (!windowSystem(win).onDesktop()) return;
     const dirty =
-      (isDraftPath(documentCfg, path) && isWindowDocumentEdited(win)) || saveFailures.has(win);
+      (isDraftPath(documentCfg, path) && isWindowDocumentEdited(win)) || hasFailedSave(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
   };
@@ -1305,7 +1344,7 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
     onGone: () => {
       if (active) {
         revision++;
-        setWindowDirty(win, saveFailures.has(win));
+        setWindowDirty(win, hasFailedSave(win));
       }
     },
   });
@@ -1324,19 +1363,21 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 // other file), or it cannot be written. The window keeps the edits — its
 // editor is untouched — says so once, offers to write them to a new file
 // through Export, and asks before it closes, until a save succeeds again.
-const saveFailures = new WeakMap<DocWin, Notification | null>();
+// A save that waits for the user to say whose version stays has no notice:
+// the question was the notice, and the window shows that it is not saved.
+const saveNotices = new WeakMap<DocWin, Notification>();
 
 /** Reports that the window's latest edits could not be saved. Shown once
  *  until `documentSaved`; later failures are quiet. */
 export function documentSaveFailed(win: DocWin, error: unknown): void {
-  if (saveFailures.has(win) || win.isClosed()) return;
-  saveFailures.set(win, null);
+  if (win.isClosed() || !noteFailedSave(win, error)) return;
   const remote = documentsWorkerTransport();
   if (remote) {
     remote.documentSaveFailed(win, error);
     return;
   }
   setWindowDirty(win, true);
+  if (awaitsAnswer(win)) return;
   const cfg = windowCfgs.get(win);
   const recovery = cfg?.exporter?.recovery;
   const notice = saveFailureNotice(
@@ -1345,6 +1386,7 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
     error,
     recovery,
     recovery ? exportFormatLabel(recovery.format) : undefined,
+    hasEndedSharing(win),
   );
   const shown = notify(
     notice.text,
@@ -1353,7 +1395,7 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
       if (cfg && recovery) void runExport(win, cfg, recovery.format);
     },
   );
-  if (saveFailures.has(win)) saveFailures.set(win, shown);
+  if (hasFailedSave(win)) saveNotices.set(win, shown);
   // It is about this window, and its button acts on it: they go together.
   win.own(() => {
     shown.dismiss();
@@ -1362,9 +1404,9 @@ export function documentSaveFailed(win: DocWin, error: unknown): void {
 
 /** The window's save succeeded: a failure reported earlier is over. */
 export function documentSaved(win: DocWin): void {
-  if (!saveFailures.has(win)) return;
-  saveFailures.get(win)?.dismiss();
-  saveFailures.delete(win);
+  if (!noteSave(win)) return;
+  saveNotices.get(win)?.dismiss();
+  saveNotices.delete(win);
   const remote = documentsWorkerTransport();
   if (remote) {
     remote.documentSaved(win);

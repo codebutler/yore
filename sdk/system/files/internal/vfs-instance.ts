@@ -28,6 +28,7 @@ import { withVfsIcon } from "./icons.ts";
 import type { FileRecord, WriteRecord } from "./entries.ts";
 import { partsByteLength } from "./open-write.ts";
 import { toVfsIcon } from "./icons.ts";
+import { answerOf, changeContext } from "./answered-save.ts";
 import { rewordContext } from "./reword.ts";
 import { hasOnlySeen, notAsSeen, type Sight } from "./sight.ts";
 import { hears, vfsWatch, type WatchOptions } from "./file-watch.ts";
@@ -138,6 +139,8 @@ export type VfsEvent = {
   fromId?: string;
   toId?: string;
   bookkeeping?: boolean;
+  /** What was in a removed folder went with it, and no event tells of it. */
+  untold?: boolean;
 };
 // Bivariance hack: listeners annotated with narrower event shapes at
 // their own call sites must stay assignable.
@@ -1036,7 +1039,16 @@ export function createVfsInstance(options: VfsInstanceOptions) {
    *  own. The actual payload (body, type, creator, icon, etc.) stays. */
   function copyFields(record: FileEntry): FileEntry {
     const payload = { ...record };
-    for (const k of ["id", "path", "parent", "parentId", "writable", "modifiedAt", "name"]) {
+    for (const k of [
+      "id",
+      "path",
+      "parent",
+      "parentId",
+      "writable",
+      "modifiedAt",
+      "generation",
+      "name",
+    ]) {
       Reflect.deleteProperty(payload, k);
     }
     return payload;
@@ -1505,7 +1517,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     requireItem(item.id, rec, path);
     if (!backend.fs.remove) throw new TypeError("Backend does not implement remove");
     await backend.fs.remove(sub);
-    notifyChange(path, { kind: "remove", id });
+    notifyChange(path, { kind: "remove", id, untold: true });
   }
 
   // ── Id-keyed facade ──────────────────────────────────────────────────
@@ -1570,8 +1582,14 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!backend.fs.writeById) throw new TypeError("Backend does not implement writeById");
     const result = await backend.fs.writeById(id, normalizeWriteRecord(record), writeCtx(opts));
     const entry = reshapeOne(backend, result);
-    notifyChange(entry.path, { id });
+    notifySaved(entry.path, id, opts);
     return entry;
+  }
+
+  /** A save the user answered with the file's own version leaves the file as it
+   *  is: only its history is another. */
+  function notifySaved(path: string, id: string, opts: WriteOptions | undefined): void {
+    notifyChange(path, answerOf(opts) === "theirs" ? { id, bookkeeping: true } : { id });
   }
 
   // Preserve metadata extensions on record literals without imposing an index signature.
@@ -1607,7 +1625,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (!backend.fs.patchById) throw new TypeError("Backend does not implement patchById");
     const result = await backend.fs.patchById(id, partial, writeCtx(opts));
     const entry = reshapeOne(backend, result);
-    notifyChange(entry.path, { id });
+    notifySaved(entry.path, id, opts);
     return entry;
   }
 
@@ -1622,7 +1640,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const path = backend.path + (rec.path === "/" ? "" : String(rec.path));
     if (!backend.fs.removeById) throw new TypeError("Backend does not implement removeById");
     await backend.fs.removeById(id);
-    notifyChange(path, { kind: "remove", id });
+    notifyChange(path, { kind: "remove", id, untold: true });
   }
 
   // Rename or move within the same backend by id. `name` (and optionally
@@ -2098,6 +2116,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
       ...(source ? { source } : {}),
       ...rewordContext(opts),
+      ...changeContext(opts),
     };
   }
   async function notifyHistory(id: string) {

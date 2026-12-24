@@ -84,7 +84,7 @@ function nodeSocketToTcpConn(sock: net.Socket): TcpConn {
       sock.destroy();
     },
   });
-  return { readable, writable };
+  return { readable, writable, abort: () => sock.destroy() };
 }
 
 function makeMemoryStore() {
@@ -333,6 +333,31 @@ describe("TLS 1.3 real client interop (node:tls)", () => {
         });
         expect(received.length).toBe(payload.length);
         expect(Buffer.compare(received, payload)).toBe(0);
+      },
+    );
+  });
+
+  test("breaking a session off breaks the connection off", async () => {
+    const store = makeMemoryStore();
+    const localCaPem = await store.getCaPem();
+    const servername = `off-${PUBKEY_32}.yore.internal`;
+    await withTlsEchoServer(
+      {
+        store,
+        onSession(session) {
+          session.socket.abort?.();
+          return Promise.resolve();
+        },
+      },
+      async (port) => {
+        // Closed by the server, with nothing said and nothing asked
+        await new Promise<void>((resolve) => {
+          const client = tls.connect({ host: "127.0.0.1", port, ca: localCaPem, servername });
+          client.on("error", () => {});
+          client.on("close", () => {
+            resolve();
+          });
+        });
       },
     );
   });

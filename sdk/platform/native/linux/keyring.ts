@@ -12,7 +12,7 @@ import { errorText } from "../../../std/errors.ts";
 import type { SecretCollection } from "../../secrets.ts";
 import type { DBusConnection } from "./dbus/connection.ts";
 import { busPeer, processStart } from "./bus-peer.ts";
-import type { KeyringGuard } from "./keyring-files.ts";
+import { isFileOf, type KeyringGuard } from "./keyring-files.ts";
 import { list, readProperties, text } from "./dbus/objects.ts";
 import type { SecretAsker } from "./secret-prompter.ts";
 import { SECRETS, SECRETS_PATH, type PasswordTaker, type SecretService } from "./secret-service.ts";
@@ -135,12 +135,49 @@ export async function knownKeyring(
 export const reasonOf = (error: unknown): string =>
   errorText(error).replace(/^(?:[\w.]+\.[\w.]+: )+/, "");
 
+/** Has a keyring write all it has. It does so for any change: one password's
+ *  name is set to what it is. */
+export async function saveKeyringAgain(
+  secrets: Pick<SecretService, "collections" | "items" | "rename">,
+  file: string,
+): Promise<"asked" | "locked" | "nothing"> {
+  const keyring = (await secrets.collections()).find(({ path }) => isFileOf(file, path));
+  if (!keyring?.size) return "nothing";
+  if (keyring.locked) return "locked";
+  const items = await secrets.items(keyring.path);
+  // It is said to be saved now, so it had better be the last one that was.
+  const [last] = items.sort((a, b) => b.modified - a.modified);
+  if (!last) throw new Error("The keyring does not say what it has");
+  await secrets.rename(last.path, last.label);
+  return "asked";
+}
+
+/** What a keyring is saved again with, and what a new password takes. */
+export type PasswordChanger = Pick<
+  SecretService,
+  "lock" | "unlockWith" | "changeWith" | "collections" | "items" | "rename"
+>;
+
+/** Whether all that oo7 has of the collection at `path` is on the disk now
+ *  (`KeyringGuard.settle`). Started again, or given a wrong password, it goes on
+ *  with what the file has. */
+export async function settleKeyring(
+  secrets: Pick<SecretService, "collections" | "items" | "rename">,
+  files: KeyringGuard,
+  { isOo7, startedAt }: PasswordTaker,
+  path: string,
+): Promise<boolean> {
+  if (isOo7) return files.settle(path, startedAt ?? 0, (name) => saveKeyringAgain(secrets, name));
+  files.room();
+  return true;
+}
+
 /** Gives a collection another password; `from` has just opened it. What went
  *  wrong is said with which of the two opens it now, and `opens` is that one:
  *  null when it is not known. Nothing went wrong only when the keyring's file
  *  has the new one. */
 export async function changeKeyringPassword(
-  secrets: Pick<SecretService, "lock" | "unlockWith" | "changeWith">,
+  secrets: PasswordChanger,
   files: KeyringGuard,
   keyring: PasswordTaker,
   renewed: () => Promise<PasswordTaker | null>,
@@ -148,8 +185,10 @@ export async function changeKeyringPassword(
   from: Uint8Array,
   to: Uint8Array,
 ): Promise<{ readonly opens: Uint8Array | null; readonly problem: string }> {
+  // A change that fails has oo7 start again.
   try {
-    files.room();
+    if (!(await settleKeyring(secrets, files, keyring, path)))
+      throw new Error("Your passwords are locked. Unlock them, then try again.");
   } catch (error) {
     return { opens: from, problem: errorText(error) };
   }
@@ -168,10 +207,13 @@ export async function changeKeyringPassword(
   } catch (error) {
     fault = reasonOf(error);
   }
-  const opens = await opening(secrets, files, renewed, path, [from, to]).catch((error: unknown) => {
-    console.warn("[keyring] after a change that failed:", String(error));
-    return null;
-  });
+  const canStartAgain = () => files.mend(path, keyring.startedAt ?? 0);
+  const opens = await opening(secrets, canStartAgain, renewed, path, [from, to]).catch(
+    (error: unknown) => {
+      console.warn("[keyring] after a change that failed:", String(error));
+      return null;
+    },
+  );
   if (opens === to && !fault) return { opens, problem: "" };
   const which =
     opens === from
@@ -185,13 +227,13 @@ export async function changeKeyringPassword(
 /** Which of `passwords` opens it, as it is on the disk. */
 async function opening(
   secrets: Pick<SecretService, "lock" | "unlockWith">,
-  files: KeyringGuard,
+  canStartAgain: () => Promise<boolean>,
   renewed: () => Promise<PasswordTaker | null>,
   path: string,
   passwords: readonly Uint8Array[],
 ): Promise<Uint8Array | null> {
   // It would not come back with a broken file, and has in memory what is lost.
-  if (!(await files.mend())) return null;
+  if (!(await canStartAgain())) return null;
   const keyring = await renewed();
   if (!keyring) return null;
   // An open one takes any.

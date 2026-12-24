@@ -41,6 +41,7 @@ import { lettingGo, type CopyWatch } from "../../../platform/copy-steps.ts";
 import type {
   RealFileOperations,
   RealMoving,
+  RealFileSource,
   RealStat,
   RealWritten,
   RealCopies,
@@ -184,6 +185,8 @@ export interface KeptOperations extends Omit<
   | "write"
   | "append"
   | "truncate"
+  | "writeAt"
+  | "sync"
   | "mkdir"
   | "move"
   | "copy"
@@ -199,13 +202,20 @@ export interface KeptOperations extends Omit<
    *  looked at again when the bytes take the place of `was`. */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     how?: Pick<Use, "was" | "into" | "unchanged"> & {
       readonly holds?: (stat: RealStat) => boolean;
     },
   ): Promise<RealWritten>;
   append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
   truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat>;
+  writeAt?(
+    path: string,
+    offset: number,
+    bytes: Uint8Array,
+    was?: SeenItem | null,
+  ): Promise<RealStat>;
+  sync?(path: string, was?: SeenItem | null): Promise<void>;
   mkdir(path: string, recursive: boolean, into?: SeenItem | null): Promise<void>;
   /** `was` moves into the folder `into`, with `overwrite` over the item
    *  `replaces`. Resolves with what the item is there, and with the copies when
@@ -622,6 +632,27 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               (at) => {
                 if (!ops.truncate) throw new Error("The file operation is gone");
                 return ops.truncate(at, length);
+              },
+              was,
+            )
+        : undefined,
+      writeAt: ops.writeAt
+        ? (path, offset, bytes, was) =>
+            open(
+              path,
+              (at) => {
+                if (!ops.writeAt) throw new Error("The file operation is gone");
+                return ops.writeAt(at, offset, bytes);
+              },
+              was,
+            )
+        : undefined,
+      sync: ops.sync
+        ? (path, was) =>
+            open(
+              path,
+              async (at) => {
+                await ops.sync?.(at);
               },
               was,
             )

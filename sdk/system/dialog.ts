@@ -94,6 +94,8 @@ export interface MessageDialogOptions {
   cancelLabel?: string;
   /** The button Enter presses (confirmDialog): "ok", the default, or "cancel" for a question nobody here asked for, such as one a link raised. */
   defaultButton?: "ok" | "cancel";
+  /** Whether OK destroys something that cannot be brought back (confirmDialog): Enter and the first focus are then Cancel's. */
+  destructive?: boolean;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
@@ -140,13 +142,13 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
  * @example
  * ```wren
  * import "system/dialog" for Dialog
- * if (Dialog.confirm("Delete the draft?")) System.print("gone")
+ * if (Dialog.confirm("Delete the draft?", {"okLabel": "Delete", "destructive": true})) System.print("gone")
  * ```
  *
  * @example
  * ```ts
  * import { confirmDialog } from "../../sdk/system/dialog.ts";
- * const sure = await confirmDialog("Delete the draft?", { okLabel: "Delete" });
+ * const sure = await confirmDialog("Delete the draft?", { okLabel: "Delete", destructive: true });
  * if (sure) console.log("gone");
  * ```
  *
@@ -174,10 +176,16 @@ export interface MessageBoxOptions {
   title?: string;
   /** The buttons, left to right; the first is the default (Enter). ["OK"] when none. */
   buttons?: readonly string[];
+  /** The labels of the buttons that destroy something that cannot be brought
+   *  back: the first of the others is then the default. */
+  destructive?: readonly string[];
   /** The glyph beside the message. */
   icon?: MessageIcon;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** It lies on the sheet that is open on `parent`, instead of closing that
+   *  one and taking its place. */
+  over?: boolean;
   /** An ordinary floating dialog follows this window’s stacking and visibility. */
   owner?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
@@ -230,18 +238,23 @@ export async function messageDialog(
   const body = new Box().flexRow().items("start").gap(12);
   if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
   body.child(text);
-  const answer = await customDialog({
+  const safe = buttons.find((label) => !opts.destructive?.includes(label));
+  const answer = await openDialog({
     ...(opts.title ? { title: opts.title } : {}),
     body,
+    mode: "custom",
     okLabel: buttons[0],
     cancel: false,
+    defaultButton: safe === buttons[0] ? "ok" : "none",
+    defaultExtra: safe === buttons[0] ? undefined : safe,
     extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
     parent: opts.parent ?? null,
+    ...(opts.over ? { over: true } : {}),
     owner: opts.owner,
     signal: opts.signal,
     ...(opts.modal === false ? { modal: false } : {}),
     ...(opts.agree ? { agree: opts.agree } : {}),
-  }).result();
+  });
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;
 }

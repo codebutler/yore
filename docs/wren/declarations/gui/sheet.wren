@@ -79,6 +79,10 @@ class Sheet is Widget {
   // Whether the user can edit the sheet.
   isEditable() as Bool
 
+  // Whether the user is typing in a cell: what is typed is not in the
+  // document yet (`commitEdit`).
+  isEditing() as Bool
+
   // Ends an open cell edit and keeps what was typed (`onCellCommit`), as
   // Enter does without moving.
   commitEdit() as Sheet

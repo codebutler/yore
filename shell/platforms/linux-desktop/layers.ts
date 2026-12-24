@@ -17,6 +17,25 @@ export const LAYER_Z: Readonly<Record<LayerRequest["level"], number>> = {
   overlay: Z_LAYERS.presentation - 1,
 };
 
+/** What two rectangles have in common. */
+export function commonOf(a: WaylandRect, b: WaylandRect): WaylandRect | null {
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+  const width = Math.min(a.left + a.width, b.left + b.width) - left;
+  const height = Math.min(a.top + a.height, b.top + b.height) - top;
+  return width > 0 && height > 0 ? { left, top, width, height } : null;
+}
+
+/** Whether all of `inner` lies in `outer`. */
+export function holds(outer: WaylandRect, inner: WaylandRect): boolean {
+  return (
+    outer.left <= inner.left &&
+    outer.top <= inner.top &&
+    outer.left + outer.width >= inner.left + inner.width &&
+    outer.top + outer.height >= inner.top + inner.height
+  );
+}
+
 export type Edge = "top" | "bottom" | "left" | "right";
 
 export interface PlacedLayer {

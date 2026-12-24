@@ -16,6 +16,7 @@
 //
 // It is about files. Folders are as `removeOne` and `moveOne` leave them.
 
+import { JUST_MADE_MS, NAME_BACK_MS } from "../../files/internal/save-times.ts";
 import { within, type DriveRecord } from "./folder.ts";
 
 type MoveOver = { readonly overwrite: boolean };
@@ -30,12 +31,6 @@ export interface KeptFiles {
   move(from: string, to: string, opts?: MoveOver): Promise<unknown>;
   patch?(path: string, fields: object): Promise<unknown>;
 }
-
-/** How long after a file was deleted a new one of its name is its new form. */
-export const NAME_BACK_MS = 10_000;
-
-/** How long a file the program made is nothing but the program's own. */
-export const JUST_MADE_MS = 60_000;
 
 /** The Trash of this computer, and the history of its files. */
 export interface Trash {

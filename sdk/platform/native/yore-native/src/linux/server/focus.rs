@@ -83,6 +83,8 @@ impl KeyboardTarget<State> for Focus {
             .map(number)
             .filter(|key| !counted.contains(key))
             .collect();
+        // What is left there was typed for another program.
+        state.forget_unread();
         state.method_stops();
         KeyboardTarget::enter(&self.0, seat, state, down, serial);
         let time = state.time();
@@ -251,8 +253,7 @@ impl Dispatch<ZwpInputMethodV2, InputMethodUserData<Self>> for State {
     ) {
         if matches!(request, zwp_input_method_v2::Request::GrabKeyboard { .. }) {
             late::way(|| "the input method takes the keyboard".into());
-            // It is told what is held as it takes it, and all before is over.
-            state.method_let_go();
+            state.method_takes(client.id());
             state.method = grab_asked_for(display, client);
         }
         <InputMethodManagerState as Dispatch<_, _, Self>>::request(

@@ -4,9 +4,8 @@ import { propertyAt } from "../../../std/record.ts";
 // optional encrypted Blossom offline blob & manifest relay.
 
 import { promiseFrom } from "../../../std/promise.ts";
+import { watch as vfsWatch, type FileWatch, folder } from "../../files.ts";
 import {
-  watch as vfsWatch,
-  type FileWatch,
   write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
@@ -16,8 +15,7 @@ import {
   readBlob,
   openWrite,
   stat,
-  folder,
-} from "../../files.ts";
+} from "./own-files.ts";
 import { throughLink } from "../../files/links.ts";
 import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
@@ -25,6 +23,7 @@ import {
   PROTOCOL_VERSION,
   LOCAL_DEBOUNCE_MS,
   DELETION_CONFIRM_MS,
+  HASTY_COUNT_MS,
   MANY_DELETIONS,
   MANY_DELETIONS_PART,
   MAX_FILE_BYTES,
@@ -73,6 +72,7 @@ import {
   saveShare,
   inviteUrlFor,
   stagingPath,
+  type HastyTaken,
   type ShareRecord,
 } from "./store.ts";
 import { StreamingChunkReceiver, sendFileChunks, verifyBlobHash } from "./transfer.ts";
@@ -111,6 +111,7 @@ const RELAY_PEER_PREFIX = "relay:";
 /** How long sync waits before it believes or tries something again. */
 export const syncTimes = {
   deletionConfirmMs: DELETION_CONFIRM_MS,
+  hastyCountMs: HASTY_COUNT_MS,
   stoppedRetryMs: STOPPED_RETRY_MS,
   stoppedRetryMaxMs: STOPPED_RETRY_MAX_MS,
   /** How long somebody may take over the next piece of a file. */
@@ -444,6 +445,8 @@ function peerClockKey(pubkey: string, deviceId?: string): string {
   return pubkey;
 }
 
+const computer = ({ pubkey, deviceId }: PeerInfo): string => peerClockKey(pubkey, deviceId);
+
 function recordPeerClock(
   share: ShareRecord,
   pubkey: string,
@@ -691,7 +694,6 @@ async function applyRemoteEntries(
   if (share.paused || peer.role === "read-only") return;
   if (!(await rootHolds(session))) return;
   const { held } = session;
-  const computer = ({ pubkey, deviceId }: PeerInfo) => peerClockKey(pubkey, deviceId);
   if (held && computer(held.from) === computer(peer)) {
     // Who had deleted them has them again: there is less to ask, or nothing.
     const { size } = held.entries;
@@ -916,7 +918,28 @@ async function applyRemoteDeletions(
   return told;
 }
 
-/** Takes the deletions that waited, or asks the user when they are many. */
+/** Notes how many files of `gone` are lost here, beside what `recent` says:
+ *  one that goes on under another name, or has its like, is not. */
+function noteHastyTaken(
+  share: ShareRecord,
+  recent: readonly HastyTaken[],
+  gone: readonly { ours: SyncEntry; from: PeerInfo }[],
+): void {
+  const here = new Set<string>();
+  for (const { type, hash, deleted } of Object.values(share.synced))
+    if (type === "file" && !deleted) here.add(hash);
+  const lost = new Map<string, number>();
+  for (const { ours, from } of gone)
+    if (ours.type === "file" && !here.has(ours.hash))
+      lost.set(computer(from), (lost.get(computer(from)) ?? 0) + 1);
+  const at = Date.now();
+  share.hastyTaken = [...recent, ...Array.from(lost, ([from, files]) => ({ from, at, files }))];
+  if (!share.hastyTaken.length) delete share.hastyTaken;
+}
+
+/** Takes the deletions that waited, or asks the user when they are many: with
+ *  what the same computers had deleted here a while ago, which nobody was asked
+ *  about. */
 async function takeHastyDeletions(session: Session): Promise<void> {
   if (!(await rootHolds(session))) return;
   const { share } = session;
@@ -929,16 +952,22 @@ async function takeHastyDeletions(session: Session): Promise<void> {
   }
   session.hasty.clear();
   const files = going.filter(({ ours }) => ours.type === "file").length;
+  const since = Date.now() - syncTimes.hastyCountMs;
+  const recent = (share.hastyTaken ?? []).filter(({ at }) => at > since);
+  const by = new Set(going.map(({ from }) => computer(from)));
+  const before = recent.reduce((sum, taken) => sum + (by.has(taken.from) ? taken.files : 0), 0);
+  const known = liveFiles(share, session.ignore) + before;
   const first = going[0];
   if (
     first &&
-    (session.held || manyDeleted(files, liveFiles(share, session.ignore), DELETION_LIMITS))
+    (session.held || (files > 0 && manyDeleted(files + before, known, DELETION_LIMITS)))
   ) {
     const entries = new Map(session.held?.entries);
     for (const { remote } of going) entries.set(remote.path, remote);
     session.held = { question: nextQuestion++, from: session.held?.from ?? first.from, entries };
   } else {
     await trashAll(session, going);
+    noteHastyTaken(share, recent, going);
     await persist(share);
     publishSyncedPaths(session);
   }
@@ -1907,6 +1936,8 @@ async function answerHeld(
   const held = session.held;
   if (held?.question !== question) return;
   session.held = null;
+  // What went before is not asked about again.
+  delete session.share.hastyTaken;
   const told: SyncEntry[] = [];
   const going: { remote: SyncEntry; ours: SyncEntry }[] = [];
   for (const remote of held.entries.values()) {

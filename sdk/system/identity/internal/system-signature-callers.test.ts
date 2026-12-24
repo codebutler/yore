@@ -15,6 +15,8 @@ const RAW_SIGNERS: Record<string, string> = {
   "sdk/system/chat/internal/protocol.ts": "canonical.ts, chat envelope sigv 2",
   "sdk/system/sync/internal/sign.ts": "canonical.ts, sync protocol v2",
   "sdk/system/mail/internal/protocol.ts": "canonical.ts, Mail envelope and proof",
+  "sdk/system/profile-migration/internal/bundle-signature.ts":
+    "a system transcript over a profile archive, signed with the identity that is in it",
   "sdk/net/yorenews/internal/testing.ts":
     "test fixture: signs as Identity.sign with a keypair it just generated, never the desktop identity",
 };

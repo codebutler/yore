@@ -6,7 +6,9 @@ import { basename, join } from "node:path";
 import { mock } from "bun:test";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { bindCallingContext } from "../../program/internal/calling.ts";
 import { plainPath } from "./paths.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 
@@ -65,15 +67,22 @@ const ops = {
 };
 const files = createRealFileSystem({ ops, appDataRoot: join(home, "data"), closed: { yore: [] } });
 
+// Sync says that its own records are its own.
+bindCallingContext(createWorkContext());
 /** @type {Set<(change: FileChange) => unknown>} */
 const watching = new Set();
+/** What the disk's watcher does not report. @type {Set<string>} */
+const unreported = new Set();
 bindFileSystem({
   ...files,
   folder: (which) => (which === "sync" ? join(home, "Sync") : files.folder(which)),
   // What Yore writes itself is reported too, as on a desktop.
   watch: (path, listener) => {
     watching.add(listener);
-    const own = files.watch(path, listener);
+    const own = files.watch(path, (change) => {
+      if (![change.path, change.from, change.to].some((at) => at && unreported.has(at)))
+        listener(change);
+    });
     return {
       cancel: () => {
         own.cancel();
@@ -97,6 +106,28 @@ bindFilePanelHost({
     return to;
   },
 });
+
+/** What is set to be done later here, and is not done: by its timer. @type {Map<unknown, () => void>} */
+const due = new Map();
+const { setTimeout: set, clearTimeout: clear } = globalThis;
+/** @param {(...args: unknown[]) => void} given @param {number} [ms] @param {unknown[]} args */
+const setNoted = (given, ms, ...args) => {
+  const run = () => {
+    given(...args);
+  };
+  const handle = set(() => {
+    due.delete(handle);
+    run();
+  }, ms);
+  due.set(handle, run);
+  return handle;
+};
+/** @param {ReturnType<typeof setTimeout>} handle */
+const clearNoted = (handle) => {
+  due.delete(handle);
+  clear(handle);
+};
+Object.assign(globalThis, { setTimeout: setNoted, clearTimeout: clearNoted });
 
 const me = { signingPubkey: pubkey, signingPrivateKey: new Uint8Array(32), screenName: name };
 await mock.module("../../identity/internal/keys.ts", () => ({
@@ -152,10 +183,11 @@ await mock.module("./lobby.ts", () => ({
 const engine = await import("./engine.ts");
 Object.assign(engine.syncTimes, {
   deletionConfirmMs: 250,
-  stoppedRetryMs: 300,
-  // Always as soon: how long a test takes does not lengthen the next wait.
-  stoppedRetryMaxMs: 300,
-  answerMs: 900,
+  // None between two steps of a test: the one that waits for it sets it.
+  stoppedRetryMs: 60_000,
+  stoppedRetryMaxMs: 60_000,
+  // A slow machine is no computer that does not answer.
+  answerMs: 5_000,
   roomCheckMs: 200,
 });
 const store = await import("./store.ts");
@@ -180,7 +212,21 @@ const root = join(home, "Family");
  *   question: number;
  *   rules: string[];
  *   clock: VectorClock;
+ *   times: Partial<typeof engine.syncTimes>;
  * }} Args */
+
+/** The share's session once the changes it heard of are taken, and those they
+ *  led to: null when it has none. */
+async function changesTaken() {
+  for (;;) {
+    const session = engine.getSessions()[0];
+    if (!session) return null;
+    const { turn } = session;
+    await turn;
+    if (due.has(session.debounce)) await Bun.sleep(10);
+    else if (session.turn === turn && !session.closed) return session;
+  }
+}
 
 /** @type {Record<string, (args: Args) => unknown>} */
 const commands = {
@@ -205,6 +251,10 @@ const commands = {
   stop: () => engine.stopAllSessions(),
   changed({ paths }) {
     for (const path of paths) for (const tell of watching) tell({ path: join(root, path) });
+  },
+  /** Only `changed` tells sync of these. */
+  unreported({ paths }) {
+    for (const path of paths) unreported.add(join(root, path));
   },
   hello: () => ({
     pubkey,
@@ -243,14 +293,33 @@ const commands = {
     const share = engine.getSessions()[0]?.share;
     if (share) share.vectorClock = { ...share.vectorClock, ...clock };
   },
+  times({ times }) {
+    Object.assign(engine.syncTimes, times);
+  },
+  /** Waits until sync has looked at what changed. */
+  async looked() {
+    await changesTaken();
+  },
+  /** Has it look a second time at once, at what is gone and at what it was told is. */
+  async lookAgain() {
+    const session = await changesTaken();
+    for (const handle of [session?.confirm, session?.hastyTimer]) {
+      const run = due.get(handle);
+      if (!handle || !run) continue;
+      clearNoted(handle);
+      run();
+    }
+  },
   /** Whether nothing is under way: no change, no file coming, no second look due. */
   async idle() {
-    const session = engine.getSessions()[0];
-    await session?.turn;
+    const session = await changesTaken();
     return (
-      !session?.downloads.size &&
-      !session?.hasty.size &&
-      !Object.keys(session?.share.missing ?? {}).length
+      !session ||
+      (!session.downloads.size &&
+        !session.hasty.size &&
+        !Object.keys(session.share.missing ?? {}).length &&
+        !due.has(session.confirm) &&
+        !due.has(session.hastyTimer))
     );
   },
   share: () => store.loadShare(SHARE),

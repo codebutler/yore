@@ -65,6 +65,9 @@ export interface SmbTcpConn {
   onData(cb: (bytes: Uint8Array) => void): void;
   write(bytes: Uint8Array): void;
   onClose(cb: () => void): void;
+  /** Reads nothing more, so that the other side has to wait. */
+  pause(): void;
+  resume(): void;
   close(): void;
 }
 
@@ -434,6 +437,10 @@ export class SmbService {
     engine.openConn(connId, port === 445, {
       send: (bytes) => {
         conn.write(bytes);
+      },
+      onFull: (isFull) => {
+        if (isFull) conn.pause();
+        else conn.resume();
       },
       onFatal: () => {
         conn.close();

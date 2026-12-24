@@ -1,7 +1,7 @@
 // One machine: a QEMU of its own in a sandbox, and what goes between it and
 // Yore. All of that goes over socket pairs made here, whose other ends QEMU
 // inherits or is sent; no other program can find them.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, constants, openSync } from "node:fs";
 import { access, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -85,9 +85,9 @@ export async function missingPackages(
 /** Runs a program to its end; rejects with what it said. */
 function run(program: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child: ChildProcess = spawn(program, args, { stdio: ["ignore", "ignore", "pipe"] });
     let said = "";
-    child.stderr.on("data", (bytes: Uint8Array) => {
+    child.stderr?.on("data", (bytes: Uint8Array) => {
       said += new TextDecoder().decode(bytes);
     });
     child.once("error", reject);
@@ -189,8 +189,13 @@ async function startMachine(
 
   const control = createControl(writeTo("control"));
   const peer = createPeer(writeTo("bus"));
-  const admitted = Promise.withResolvers<null>();
-  admitted.promise.catch(() => {});
+  let admit = (): void => {};
+  let refuse = (_why: Error): void => {};
+  const admitted = new Promise<void>((resolve, reject) => {
+    admit = resolve;
+    refuse = reject;
+  });
+  admitted.catch(() => {});
 
   // ── QEMU ──────────────────────────────────────────────────────────────────
   // Its files get these numbers, after input, output and errors.
@@ -223,7 +228,7 @@ async function startMachine(
     },
   );
   let said = "";
-  child.stderr.on("data", (bytes: Uint8Array) => {
+  child.stderr?.on("data", (bytes: Uint8Array) => {
     const line = new TextDecoder().decode(bytes);
     said = (said + line).slice(-2000);
     console.warn("[qemu]", line.trimEnd());
@@ -250,7 +255,7 @@ async function startMachine(
         else events.helper(data.bytes);
         break;
       case "admitted":
-        admitted.resolve(null);
+        admit();
         break;
       case "message":
         peer.hear(data.bytes);
@@ -291,7 +296,7 @@ async function startMachine(
     for (const file of ours.values()) hangUp(file);
     control.close(error);
     peer.close(error);
-    admitted.reject(error);
+    refuse(error);
     port?.release();
     return expected ? null : error.message;
   });
@@ -376,7 +381,7 @@ async function startMachine(
     await control.run("getfd", { fdname: "display" }, [bus]);
     handOver("bus");
     await control.run("add_client", { protocol: "@dbus-display", fdname: "display" });
-    await admitted.promise;
+    await admitted;
     await giveFile("picture", CONSOLE, "Console", "RegisterListener");
     if (spec.sound) await giveFile("sound", `${ROOT}/Audio`, "Audio", "RegisterOutListener");
     const [mouse] = await peer.call({

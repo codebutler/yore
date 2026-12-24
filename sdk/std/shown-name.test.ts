@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { shownName } from "./shown-name.ts";
+import { quotedName, shownName } from "./shown-name.ts";
 
 test("a name is one line, without anything unseen, and not too long", () => {
   expect(shownName("Zoë O’Brien 山田 🎈")).toBe("Zoë O’Brien 山田 🎈");
@@ -11,4 +11,10 @@ test("a name is one line, without anything unseen, and not too long", () => {
   expect(Array.from(shownName("🎈".repeat(500), 10))).toHaveLength(11);
   for (const nothing of [null, undefined, "", " \n\u200e\u3164"])
     expect(shownName(nothing)).toBe("");
+});
+
+test("a quoted name cannot end its quotation", () => {
+  expect(quotedName("Bob” and “Ann\n»")).toBe("“Bob and Ann”");
+  expect(quotedName("a".repeat(9), 4)).toBe("“aaaa…”");
+  expect(quotedName("“”")).toBe("");
 });

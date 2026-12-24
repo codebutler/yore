@@ -103,8 +103,9 @@ test("a picture that takes too long is not waited for", async () => {
 test("the helper ends when nothing is asked for", async () => {
   const { made, drawn } = reader("idle", { idleMs: 20 });
   const first = await drawn(1);
-  await Bun.sleep(200);
-  expect(await drawn(1)).not.toBe(first);
+  // Each picture asked for gives it its while again.
+  do await Bun.sleep(100);
+  while ((await drawn(1)) === first);
   made.close();
   expect(await refusal(drawn(1))).toBe("No pictures are read any more");
 });

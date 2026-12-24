@@ -14,10 +14,11 @@ const until = async (key: PowerKey, held: boolean) => {
 };
 
 test("the key is the desktop's while it says that it runs", async () => {
-  const key = holdPowerKey(logind("poweroff"), { inhibit: [], beatMs: 100, silenceSec: 1 });
+  const key = holdPowerKey(logind("poweroff"), { inhibit: [], beatMs: 100, silenceSec: 3 });
   expect(key.held()).toBe(false);
   await until(key, true);
-  await Bun.sleep(1500);
+  // Longer than one that says nothing would keep it.
+  await Bun.sleep(4000);
   expect(key.held()).toBe(true);
   key.dispose();
   expect(key.held()).toBe(false);

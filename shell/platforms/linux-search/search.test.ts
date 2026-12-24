@@ -1,8 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import {
   chmodSync,
+  closeSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -14,10 +17,11 @@ import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
 import { isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
-import { bytesOf, createReader } from "./reader.ts";
+import { openToRead } from "./open-file.ts";
+import { createReader } from "./reader.ts";
 import { walkFiles, type SeenFile } from "./walk.ts";
 import { openWordsDb, wordsIn } from "./words-db.ts";
-import { fileKind, plainText, unmarked, wordsOf } from "./words-of.ts";
+import { fileKind, MOST_TEXT, plainText, unmarked, wordsOf } from "./words-of.ts";
 
 const folders: string[] = [];
 const temporary = () => {
@@ -105,11 +109,20 @@ test("what is no text has no words, and a private key is left alone", async () =
   ]);
 });
 
+test("no file has more words than are kept", async () => {
+  const pdf = (_: Uint8Array, most: number) => Promise.resolve(`${"a".repeat(most)}\n`);
+  for (const [name, holds] of [
+    ["a.pdf", ""],
+    ["a.txt", "a".repeat(MOST_TEXT + 1)],
+  ] as const)
+    expect(await wordsOf(name, bytes(holds), pdf)).toHaveLength(MOST_TEXT);
+});
+
 test("files are found by the beginnings of their words, the newest first, where they are", () => {
   const path = join(temporary(), "a/words.db");
   let db = openWordsDb(path);
   const put = (name: string, modified: number, words: string | null) => {
-    db.put(name, { modified, size: 1 }, words);
+    db.put(name, { modified, changed: 1, size: 1 }, words);
   };
   put("/h/old.txt", 1, "The Harbour lights, déjà vu");
   put("/h/sub/new.txt", 2, "harbours at night");
@@ -174,8 +187,11 @@ test("a file is not read when a folder above it leads somewhere else by now", ()
   const home = join(top, "home");
   symlinkSync(real, home);
   const read = (path: string) => {
-    const held = bytesOf(join(home, path), home);
-    return held && new TextDecoder().decode(held);
+    const held = openToRead(join(home, path), home);
+    if (!held) return null;
+    const text = readFileSync(held.file, "utf8");
+    closeSync(held.file);
+    return text;
   };
   expect(read("Documents/a.txt")).toBe("Documents");
   expect(read(".ssh/a.txt")).toBeNull();
@@ -184,7 +200,7 @@ test("a file is not read when a folder above it leads somewhere else by now", ()
   expect(read("Documents/a.txt")).toBeNull();
   symlinkSync(join(real, "Old/a.txt"), join(real, "b.txt"));
   expect(read("b.txt")).toBeNull();
-  expect(bytesOf(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
+  expect(openToRead(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
 });
 
 const program = (folder: string, script: string) => {
@@ -197,10 +213,12 @@ const program = (folder: string, script: string) => {
 test("no file is given the words of another, whatever is in them", async () => {
   const home = temporary();
   const reader = createReader(
-    program(
-      home,
-      `exec "${process.execPath}" -e 'import { runReader } from "${join(import.meta.dir, "reader.ts")}"; await runReader(process.env.HOME);'`,
-    ),
+    [
+      program(
+        home,
+        `exec "${process.execPath}" -e 'import { runReader } from "${join(import.meta.dir, "reader.ts")}"; await runReader();'`,
+      ),
+    ],
     home,
   );
   const long = `\u2028third \u2029${"more words ".repeat(80_000)}`;
@@ -214,17 +232,106 @@ test("no file is given the words of another, whatever is in them", async () => {
 test("a reader that answers something else is ended", async () => {
   const home = temporary();
   for (const said of ['[9,"no"]', "words", "[1]", '"words"']) {
-    const reader = createReader(program(home, `while read -r line; do echo '${said}'; done`), home);
+    const reader = createReader([program(home, `echo '[0,null]'; echo '${said}'; cat <&3`)], home);
+    writeFileSync(join(home, "a.txt"), "words ".repeat(200_000));
     expect(await reader.read(join(home, "a.txt"))).toBeNull();
     reader.close();
   }
 });
 
+test("a reader that says more than any file has is ended", async () => {
+  const home = temporary();
+  writeFileSync(join(home, "a.txt"), "words");
+  for (const says of [
+    // Without an end, and an answer that is too long.
+    "exec head -c 50000000 /dev/zero",
+    `printf '[1,"'; head -c 1000001 /dev/zero | tr '\\0' a; echo '"]'; cat <&3`,
+  ]) {
+    const reader = createReader([program(home, `echo '[0,null]'; ${says}`)], home);
+    expect(await reader.read(join(home, "a.txt"))).toBeNull();
+    reader.close();
+  }
+});
+
+test("where the reader cannot be shut in no file is taken for one without words", async () => {
+  const home = temporary();
+  writeFileSync(join(home, "a.txt"), "words");
+  for (const command of [[program(home, "exit 126")], [join(home, "nothing")]]) {
+    const reader = createReader(command, home);
+    const [began, read] = await Promise.allSettled([
+      reader.begin(),
+      reader.read(join(home, "a.txt")),
+    ]);
+    expect(String(began.status === "rejected" && began.reason)).toContain("cannot shut in");
+    expect(read.status).toBe("rejected");
+    // One that is closed only stops.
+    reader.close();
+    expect(await reader.read(join(home, "a.txt"))).toBeNull();
+  }
+});
+
+/** Whether the disk has `word`. */
+const onDisk = (path: string, word: string) =>
+  ["", "-wal"].some((end) => {
+    const file = path + end;
+    // (The list writes only how a word differs from the one before it.)
+    return existsSync(file) && readFileSync(file).includes(word.slice(2));
+  });
+
+test("the words of what is gone are erased from the disk", () => {
+  const path = join(temporary(), "words.db");
+  const db = openWordsDb(path);
+  const has = (word: string) => onDisk(path, word);
+  for (let i = 0; i < 300; i++) {
+    const words = `common word${String(i)} ${i === 7 ? "zebrafinch" : ""}`;
+    db.put(`/h/${String(i)}`, { modified: i, changed: 1, size: 1 }, words);
+  }
+  db.drop("/h/7");
+  expect(db.find(["zebrafinch"], "/h", 9)).toEqual([]);
+  expect(has("zebrafinch")).toBe(true);
+  // Not at once: all of the list is written again for it.
+  expect(db.hasToErase()).toBe(false);
+  setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  expect(db.hasToErase()).toBe(true);
+  while (db.erase());
+  setSystemTime();
+  expect([has("zebrafinch"), db.hasToErase()]).toEqual([false, false]);
+  expect(db.find(["common"], "/h", 999)).toHaveLength(299);
+  db.close();
+});
+
+test("what is dropped while words are erased is not forgotten, nor by a new start", () => {
+  const path = join(temporary(), "words.db");
+  let db = openWordsDb(path);
+  const nextDay = () => setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+  // (Enough that it is not erased in one step.)
+  db.together(() => {
+    for (let i = 0; i < 200; i++) {
+      const words = Array.from({ length: 1000 }, (_, n) => `w${String(i * 1000 + n)}`);
+      db.put(`/h/${String(i)}`, { modified: i, changed: 1, size: 1 }, words.join(" "));
+    }
+    db.put("/h/bird", { modified: 1, changed: 1, size: 1 }, "zebrafinch");
+  });
+  db.drop("/h/8");
+  nextDay();
+  expect([db.erase(), db.erase()]).toEqual([true, true]);
+  db.close();
+  db = openWordsDb(path);
+  db.drop("/h/bird");
+  while (db.erase());
+  nextDay();
+  expect(db.hasToErase()).toBe(true);
+  while (db.erase());
+  setSystemTime();
+  expect([onDisk(path, "zebrafinch"), db.hasToErase()]).toEqual([false, false]);
+  db.close();
+});
+
 test("what is new is read, what is gone forgotten, and nothing while it should wait", async () => {
   const db = openWordsDb(join(temporary(), "words.db"));
   let files: SeenFile[] = [
-    { path: "/h/a", modified: 1, size: 1 },
-    { path: "/h/b", modified: 2, size: 1 },
+    { path: "/h/a", modified: 1, changed: 1, size: 1 },
+    { path: "/h/b", modified: 2, changed: 1, size: 1 },
   ];
   const read: string[] = [];
   let waits: "" | "battery" = "battery";
@@ -257,10 +364,14 @@ test("what is new is read, what is gone forgotten, and nothing while it should w
   expect(read).toEqual(["/h/b", "/h/a"]);
   expect(pauses.filter((ms) => ms >= 1000)).toHaveLength(1);
   expect(indexer.state()).toMatchObject({ files: 2, left: 0, waits: "" });
-  files = [{ path: "/h/a", modified: 9, size: 1 }];
+  files = [{ path: "/h/a", modified: 9, changed: 1, size: 1 }];
   await indexer.look();
   expect(read).toEqual(["/h/b", "/h/a", "/h/a"]);
   expect(db.find(["word"], "/h", 9)).toEqual(["/h/a"]);
+  // Who may read it is another now.
+  files = [{ path: "/h/a", modified: 9, changed: 2, size: 1 }];
+  await indexer.look();
+  expect(read).toHaveLength(4);
   db.close();
 });
 

@@ -18,10 +18,11 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
-import type { RealFileOperations, RealMoveOptions } from "../real-files.ts";
+import type { RealFileAttributes, RealFileOperations, RealMoveOptions } from "../real-files.ts";
 import {
   copyOpenFile,
   modeOfCopy,
@@ -45,8 +46,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const operations = (renameNew: RenameNew | null) =>
-  bunRealFileOperations(() => Promise.resolve(null), { renameNew });
+const operations = (renameNew: RenameNew | null, attributes: RealFileAttributes | null = null) =>
+  bunRealFileOperations(() => Promise.resolve(null), { renameNew, attributes });
 const at = (...names: string[]) => join(root, ...names);
 const text = (path: string) => readFile(path, "utf8");
 const code = (call: Promise<unknown>) =>
@@ -142,16 +143,18 @@ for (const [name, renameNew] of [
 describe("move to another volume", () => {
   const across: RealMoveOptions = { acrossVolumes: true };
   let ops: RealFileOperations;
+  let between: RenameNew;
   beforeEach(async () => {
     await mkdir(at("here"));
     await mkdir(at("there"));
     // The folders `here` and `there` stand for two volumes.
     const real = bunRenameNew();
     const volume = (path: string) => path.slice(root.length + 1).split("/")[0];
-    ops = operations((from, to) => {
+    between = (from, to) => {
       if (volume(from) !== volume(to)) return "EXDEV";
       return real ? real(from, to) : "ENOSYS";
-    });
+    };
+    ops = operations(between);
   });
 
   test("is refused unless it is asked for", async () => {
@@ -216,6 +219,30 @@ describe("move to another volume", () => {
     expect(await names(at("there"))).toEqual([]);
   });
 
+  test("leaves the original when not all of it arrived, and nobody said so", async () => {
+    // A web server that is full: the file is there, and empty. (The attributes
+    // are given to a copy once it is closed.)
+    const attributes: RealFileAttributes = {
+      support: () => Promise.resolve("supported"),
+      list: () => Promise.resolve(["x"]),
+      get: () => Promise.resolve(new Uint8Array([1])),
+      set: (path) => writeFile(path, ""),
+      remove: () => Promise.resolve(),
+    };
+    await writeFile(at("here", "a"), "precious");
+    const full = operations(between, attributes);
+    expect(await code(full.move(at("here", "a"), at("there", "a"), across))).toBe("EIO");
+    expect(await text(at("here", "a"))).toBe("precious");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
+  // Its length is said to be 4096.
+  const seqnum = "/sys/kernel/uevent_seqnum";
+  test.skipIf(!existsSync(seqnum))("leaves what has less than it says", async () => {
+    expect(await code(ops.move(seqnum, at("there", "a"), across))).toBe("EIO");
+    expect(await names(at("there"))).toEqual([]);
+  });
+
   test("leaves a folder with a pipe in it where it is", async () => {
     await mkdir(at("here", "f"));
     await writeFile(at("here", "f", "a"), "a");
@@ -227,6 +254,13 @@ describe("move to another volume", () => {
 });
 
 describe("copy", () => {
+  // Its length is said to be 4096.
+  const seqnum = "/sys/kernel/uevent_seqnum";
+  test.skipIf(!existsSync(seqnum))("copies a file that has less than it says", async () => {
+    await operations(bunRenameNew()).copy(seqnum, at("seqnum"));
+    expect(await text(at("seqnum"))).toMatch(/^\d+\n$/);
+  });
+
   test("copies a folder's links as links, which lead where they led in the copy", async () => {
     const ops = operations(bunRenameNew());
     await writeFile(at("outside"), "outside");

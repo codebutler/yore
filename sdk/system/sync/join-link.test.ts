@@ -19,6 +19,8 @@ let asked: { message: string; opts: MessageDialogOptions }[] = [];
 let joined: { link: string; options: SyncOptions | undefined }[] = [];
 let taken: string[] = [];
 let known: Partial<SyncShare>[] = [];
+/** Folders a join is refused for, though nothing seems to be there. */
+let refusing: string[] = [];
 /** What an answer waits for. */
 let held: Promise<unknown> = Promise.resolve();
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   joined = [];
   taken = [];
   known = [];
+  refusing = [];
   held = Promise.resolve();
   releases = [
     setDialogWorkerTransport({
@@ -41,7 +44,7 @@ beforeEach(() => {
       joinShare: (link: string, options?: SyncOptions) => {
         // As placing.ts does: a folder another share has is refused.
         const localRoot = options?.localRoot ?? "";
-        if (known.some((share) => share.localRoot === localRoot))
+        if (refusing.includes(localRoot) || known.some((share) => share.localRoot === localRoot))
           return Promise.reject(new YoreError("taken", FOLDER_TAKEN));
         known.push({ localRoot });
         joined.push({ link, options });
@@ -50,6 +53,7 @@ beforeEach(() => {
     } as unknown as Parameters<typeof setSyncWorkerTransport>[0]),
     bindFileSystem({
       folder: (name: string) => (name === "sync" ? "/Home/Sync" : `/Home/${name}`),
+      appDataFolder: (id: string) => `/Home/Library/${id}`,
       exists: (path: string) => Promise.resolve(taken.includes(path)),
     } as unknown as FileSystemHost),
   ];
@@ -123,6 +127,16 @@ test("two links with one name, agreed to together, get a folder each, and the qu
   ]);
   expect(asked).toHaveLength(3);
   expect(asked[2]?.message).toContain("/Home/Sync/Photos 2,");
+});
+
+test("a folder that is refused, and is named again, is not asked about again", async () => {
+  refusing = ["/Home/Sync/Photos"];
+  const refused = await joinFromLink(buildSyncJoinUrl("abc", HOST, { name: "Photos" })).catch(
+    (error: unknown) => error,
+  );
+  expect(refused).toMatchObject({ code: FOLDER_TAKEN });
+  expect(asked).toHaveLength(1);
+  expect(joined).toEqual([]);
 });
 
 test("a link that is no invite asks nothing and joins nothing", async () => {

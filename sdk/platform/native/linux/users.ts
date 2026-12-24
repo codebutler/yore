@@ -141,10 +141,12 @@ export function computerUsers(options: {
     follow(changed) {
       let stopped = false;
       let last = "";
+      let looks = 0;
       const stops: (() => void)[] = [];
       let soon: ReturnType<typeof setTimeout> | null = null;
       const look = () => {
         soon = null;
+        const nth = ++looks;
         read()
           .catch((error: unknown) => {
             console.warn("[users]", String(error));
@@ -152,7 +154,8 @@ export function computerUsers(options: {
           })
           .then((users) => {
             const said = JSON.stringify(users);
-            if (stopped || said === last) return;
+            // A slow look does not put back what a later one has seen.
+            if (stopped || nth !== looks || said === last) return;
             last = said;
             changed(users);
           })
@@ -183,7 +186,12 @@ export function computerUsers(options: {
         (bus) => {
           if (stopped) return;
           for (const member of ["SessionNew", "SessionRemoved"])
-            stops.push(bus.subscribe({ path: MANAGER.path, member }, later));
+            stops.push(
+              bus.subscribe(
+                { sender: LOGIN, path: MANAGER.path, interface: MANAGER.interface, member },
+                later,
+              ),
+            );
         },
         () => {},
       );

@@ -271,7 +271,8 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 (`session/yore-login.pam`) is greetd's own login with the module after it, and
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
-that is switched off before the package is removed. `/etc/pam.d/yore` is the
+that is switched off before the package is removed, and a configuration that
+names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -585,7 +586,8 @@ frame reached the screens, and there is something to type or point with
 does not beat for 15 is ended, and what greetd had begun with it is called off
 (`yore-compositor --cancel-login`). A second fault with no login between gives
 the screen to tuigreet, or to greetd's own `agreety`; ten minutes later the next
-login screen is Yore's again, with one try. Ctrl+Alt+Backspace gives the login in
+login screen is Yore's again, with one try. No monitor is no fault: the login in
+text is there until one comes, then Yore's. Ctrl+Alt+Backspace gives the login in
 text at once. PAM's questions are asked one after another, as greetd passes them
 on. Only who was let in is remembered, and it is light or dark as their desktop
 was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
@@ -768,6 +770,15 @@ links to Yore's own pages that the user presses, and the page's console.
   shown: the sandbox is never turned off. A WebView's own `sandbox({…})` is
   enforced on top of that, and an app never sees more of a page than the
   browser's `WebView` would show it.
+- *Held back.* A document whose pictures wait for the user, or whose program may
+  not use the network yet, asks for nothing. WebKit looks at no policy that is
+  written in a page or sent with it once the app gives one for the page, so what
+  holds a document back is in the one it gives, beside the sandbox's
+  (`pagePolicy`). Such a page is offline as well: its connections lead nowhere,
+  whatever WebKit makes of the policy. When the user presses Show Pictures the
+  document gets a page of its own. For the same reason a web page shown by its
+  address in a WebView with a sandbox does not have the policy its own server
+  sends.
 - *Kept.* Surf's cookies and site data are in its folder of the apps' data
   (`Web`), its cache in `~/.cache/yore/surf/web`. What a WebView keeps is its
   own and goes with it.
@@ -928,18 +939,28 @@ on a thread of its own, `files.ts` answers them.
   server has it. WebDAV cannot do that: it takes whole files only, so a file that
   is written to is one of this computer (`~/.cache/yore/sending`) until its program
   closes it or syncs it, and that is where a failure is heard. One that was not
-  taken is kept in Downloads, with a notice. Two programs that write to one file
+  taken is kept in Downloads, with a notice; one that was still open when Yore or
+  the computer stopped is, too, with the next login (`yore-unsent.service`). Yore
+  sends neither again by itself. Yore's own programs do not hear what closing a
+  file says, so a save syncs, and a copy looks whether all of it arrived before
+  the original goes. Two programs that write to one file
   there at once have the same copy; another computer that does is overwritten.
 - **Nothing goes that was not seen to be meant.** A WebDAV server deletes a folder
   with all that is in it, so Yore asks for it only when the server's answer was read
   to its end and names nothing but the folder itself; whatever else it says counts
   as "not empty". A file that came here in part is never sent back.
 - After a lost connection a file that is read goes on, if it is still the same one.
-  One that is written to does not, and its program is told.
+  One that is written to does not, and its program is told. On a web folder it does,
+  as it is a file of this computer until then: closing or syncing it says whether
+  the server took all of it.
 
-SMB is version 2 and 3.0 with every answer's signature checked. A server that
-wants encryption, or offers no more than SMB 1, is refused with a sentence that
-says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
+SMB is version 2 and 3 with every answer's signature checked, and encrypted where
+the server or the share wants that (3.1.1 with AES-128-GCM, which Windows 10,
+Samba and macOS have). An older server is asked again, signed, how the connection
+began, so that nobody between can talk both down to a version without encryption.
+A guest has no password that a signature could be made with: whoever is between
+can read and change what a guest sees. A server that wants another encryption, or
+offers no more than SMB 1, is refused with a sentence that says so. SFTP is spoken over the computer's own `ssh`, so the user's keys, agent,
 `~/.ssh/config` and `known_hosts` count; a server nobody here was on is asked about
 with its key's fingerprint. A password is given to `ssh` through a pipe, never as
 an argument, and only for the user and server that were named: one on the way there
@@ -1094,11 +1115,21 @@ a line of a file that was found, the file is read once more.
   a Find, but not on battery. It reads the newest first, takes at most half of one processor, and waits
   on battery and while programs have to wait for a processor
   (`/proc/pressure/cpu`). It ends when there is nothing to do.
-- **Files are strangers.** They are read in a process of its own (`yore-search
-  read`), which is ended when a file takes over 20 seconds, and which can talk to
-  no network. It has the user's rights otherwise: it is no sandbox.
-- **What is gone** is no longer found, but its words can stay in the database's
-  pages until something else is written there.
+- **Files are strangers.** `yore-search` opens each file, after it looked that it
+  may be read, and gives its name and its bytes to a process of its own
+  (`yore-search read`), which takes the words out. That one is shut in by
+  `yore-keep`, as Butler's models are: it can open no file of the user's, write
+  none, and call nobody, on this computer or another. It is ended when a file takes
+  over 20 seconds, or when it says more than a file may have words; what it writes
+  as an error is not kept, since it may be what is in a file. Only Yore's own
+  programs may look for words, or switch it on and off. On a kernel without Landlock it does not start: Look inside
+  files cannot be switched on there, and says why. Where it was on already, the list
+  stays, and Find and Settings say that new and changed files cannot be read.
+- **What is gone** is no longer found at once. Its words are erased from the disk
+  within a day of use on mains, since the whole list is written anew for that
+  (`PRAGMA secure_delete`, and FTS5's `merge`: FTS5's own `secure-delete` does
+  nothing for a list that keeps no text). Switched off, the whole list is deleted,
+  and switched on again it begins from nothing.
 
 ### Older versions of files
 
@@ -1254,6 +1285,33 @@ given that the desktop has, that are another program's, that would be typing
 one key, which every program has a use for. On a locked screen, and while a
 password is typed into the desktop, no program hears any, and none is asked about.
 
+### How often a program may ask
+
+Every question the portal has the desktop put for a program goes through one
+place (`program-questions.ts`): to use the desktop, to hear keys, to see the
+screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
+Take Screenshots?"). One of a program at a time. After a no the next has Don't
+Ask Again, which Settings ▸ Security lists ("ask you for anything") and forgets.
+After three in a row that were not agreed to, the program is refused for five
+minutes and nobody is asked; the first question after that has Don't Ask Again.
+All programs the portal knows no name of count as one, and their Don't Ask Again
+holds until the user logs off.
+
+Refused so is an error on the bus and no answer: the portal keeps any answer to
+a question of its own but yes as a no for good. So is one the program took away
+before the user answered, one that a visitor's Escape took away, and one that
+failed (`isKept` in `portal-request.ts`).
+
+Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
+on the bus could name whichever one it liked. A question can be agreed to only
+after a second in front of the user (`whenReadable`), which does not pass on a
+locked screen.
+
+What the portal itself remembers, whether a program may take pictures of the
+screen or use the camera, it keeps in its own store. Settings ▸ Security lists
+those answers with the others and changes them there
+(`sdk/platform/native/linux/portal-permissions.ts`).
+
 ### Programs that use the desktop
 
 A program that wants the mouse, the keyboard or the touch screen (help from afar,
@@ -1267,28 +1325,37 @@ What it does comes in where a visitor's input does, by the visitors' gate
 (`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
 while the desktop asks for a password or whether another program may do this. A
 press or a key at the computer takes from it what it holds, and does not end it.
-One program at a time, and none is asked about while someone uses the desktop from
-another computer.
+It is no sign of a user either: the saver, the dark and the lock come as if nobody
+were there (`person` in `remote-input.ts`). The dark ends it too, a minute before
+the lock, and none begins until somebody lights the screen (`createProgramGate`);
+a person's visit from another computer goes on, for what they do lights it. Always
+Allow is no exception to any of it: when nobody is there, such a program begins
+only until the saver, the dark or the lock comes, and its question says so. A program
+that needs the screen to stay on asks for that (`Inhibit`), and the tray shows that
+it does. One program at a time, and none is asked about while someone uses the
+desktop from another computer.
 
 Neither a visitor nor a program answers a question that gives a permission: to
 share the screen, the portal's own ones, a new Bluetooth keyboard, what a script
 may do, the folder a program for another system gets. Such a question is marked
-where it is made (`permissionDialog`, `confirmPermission`, `openDialog`'s `grants`,
-and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
+where it is made (`permissionDialog`, `askToAllow`, `confirmPermission`,
+`openDialog`'s `grants`, and each dialog with `agree`), and `sent-input.ts` lets nothing that was sent
 through to a window with the mark: no press, no key, and not the pointer either. A
 Yore app that asks in a window of its own says so to the desktop first
 (`AskPermission`). Everything else is reached. A visitor's Escape takes such a
-question away, as it does the desktop's question for a password: that is a no for
-this once, and nothing of it is kept. A program's Escape does not. Not marked are
-the panels of Settings, the choice of a file, and what a screen reader presses:
+question away, as it does the desktop's question for a password: whoever asked is
+told no for this once, and nothing of it is kept. For a question whose no would be
+kept (`takenAway`), the asker is told that it was not answered. A program's Escape
+takes nothing away. Not marked are the panels of Settings, the choice of a file, and what a screen reader presses:
 the mark keeps a permission from being given by one press, and does not hold back
 a program that has the keyboard and can type in a terminal.
 
 Always Allow is offered only to a program that asks for it and that the portal
 knows by a name. What makes it so is a secret the portal keeps for that program:
-another that says the same name is asked about. Settings ▸ Security lists it and
-takes it back for the next time; the icon ends the one that lasts. For more than
-was allowed then, the user is asked again, and each time for a window: only a
+another that says the same name is asked about. It is kept with what it was for,
+the devices and the screen, so the portal's store cannot make more of it. Settings
+▸ Security lists it: Never ends the one that lasts too, Ask is for the next time.
+For more than was allowed then, the user is asked again, and each time for a window: only a
 whole screen has a name that stays.
 
 Keys go by the layout in use. What a program types by its sign goes to the key
@@ -1738,6 +1805,11 @@ the older `wlr-screencopy`; one in a sandbox asks the portal, which asks the
 user. `ext_image_copy_capture_v1` offers the screen, with or without the
 pointer, but neither a single window nor the pointer alone.
 
+**Flatpaks.** The desktop knows one by the connection Flatpak makes for it
+(`wp_security_context_v1`), and refuses it what every sandboxed program is
+refused. Flatpak makes such a connection since 1.15.6, when it was built with it:
+the programs of an older one count as programs without a sandbox.
+
 **Programs kept apart.** A program in a sandbox of Yore's own
 (`programs/bubblewrap.ts`: a Windows program the user chose "Run" for) connects
 through a socket that says so (`wayland/apart-socket.ts`,
@@ -1921,7 +1993,7 @@ they saved with what was typed.
   a document that is PostScript, and one that comes through a pipe.
 - Bluetooth that was switched off is on again after a restart of the computer:
   that is BlueZ's `AutoEnable`.
-- File servers: SMB with encryption, Kerberos, a web folder whose certificate the
+- File servers: SMB encrypted as 3.0 had it, Kerberos, a web folder whose certificate the
   computer does not trust or that wants a digest password, and the times of files
   on web servers other than Nextcloud and ownCloud: there `cp -p` and `rsync -a`
   copy everything and end with an error about the times, and a `git clone` from

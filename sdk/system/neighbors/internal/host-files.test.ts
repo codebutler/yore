@@ -178,8 +178,8 @@ test("what a stranger leaves takes of their room, and what fails gives it back",
     room: (bytes) => {
       done.push(bytes);
       return Promise.resolve({
-        kept: (id: string, size: number) => {
-          done.push([typeof id, size]);
+        kept: (id, path, size) => {
+          done.push([typeof id, path, size]);
           return Promise.resolve();
         },
         free: () => void done.push("free"),
@@ -188,7 +188,7 @@ test("what a stranger leaves takes of their room, and what fails gives it back",
   };
   const note = { type: "page", body: "hello" };
   expect(await ask("write", "/Public/room.txt", note, stranger)).toMatchObject({ ok: true });
-  expect(done.splice(0)).toEqual([5, ["string", 5], "free"]);
+  expect(done.splice(0)).toEqual([5, ["string", join(home, "Public/room.txt"), 5], "free"]);
   const path = join(home, "Public/lost.txt");
   meanwhile = async () => {
     meanwhile = async () => {};

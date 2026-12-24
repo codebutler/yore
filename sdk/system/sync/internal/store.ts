@@ -1,18 +1,17 @@
 // Persist share configs + per-share clocks/manifests in sync's data folder.
 
-import {
-  mkdir,
-  write,
-  readBlob,
-  list,
-  remove,
-  moveToTrash,
-  appFolderIcon,
-  folder,
-} from "../../files.ts";
+import { appFolderIcon, folder } from "../../files.ts";
+import { list, mkdir, readBlob, remove, write } from "./own-files.ts";
 import { type ShareRole, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { defaultSyncRoot, libraryRoot } from "./folders.ts";
 import { buildSyncJoinUrl, roomIdForSecret } from "../invite.ts";
+
+export interface HastyTaken {
+  /** Its key in `peerClocks`. */
+  from: string;
+  at: number;
+  files: number;
+}
 
 export interface ShareRecord {
   id: string;
@@ -42,6 +41,9 @@ export interface ShareRecord {
   /** Files that were not there at the last look, and when that was: deleted
    *  only once a second look says the same. */
   missing?: Record<string, number>;
+  /** Files that went to the Trash unasked, by the computer whose Yore told of it
+   *  and does not ask: when, and how many. */
+  hastyTaken?: HastyTaken[];
   /** The text of the folder's `.syncignore` as it was last read. */
   ignoreList?: string;
   /** Lists that were in force here before one from elsewhere that ignores
@@ -201,17 +203,14 @@ export async function saveShare(rec: ShareRecord): Promise<void> {
   });
 }
 
+/** Not to the Trash: the record holds the folder's key, which stays good for
+ *  everybody else who has the folder. The record goes first and by itself: a
+ *  file that is deleted with the folder round it can still be found by its id. */
 export async function deleteShare(id: string): Promise<void> {
-  const path = shareDir(id);
-  try {
-    await moveToTrash(path);
-  } catch {
-    try {
-      await remove(path);
-    } catch {
-      /* gone */
-    }
-  }
+  for (const path of [shareJsonPath(id), shareDir(id)])
+    await remove(path).catch((error: unknown) => {
+      if (!/\bENOENT\b/.test(String(error))) throw error;
+    });
 }
 
 export function shareRoleOf(rec: Pick<ShareRecord, "role">): ShareRole {

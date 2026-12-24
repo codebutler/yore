@@ -7,9 +7,10 @@ import type { VisitAnswer } from "../../../sdk/platform/native/linux/visit-wire.
 import type { PortalCast } from "./capture-portal.ts";
 import type { Share } from "./capture.ts";
 import { createPortalSessions } from "./portal-session.ts";
+import { createProgramQuestions } from "./program-questions.ts";
 import { createProgramControl, type ProgramControl } from "./remote-portal.ts";
 import type { Shown } from "./visit-question.ts";
-import { createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
+import { createProgramGate, createVisitorGate, type VisitorGate } from "./visitor-gate.ts";
 
 const PATH = "/org/freedesktop/portal/desktop";
 const PORTAL = "org.freedesktop.impl.portal.RemoteDesktop";
@@ -17,6 +18,8 @@ const [A, Q, SHIFT, CONTROL, HOME] = [30, 16, 42, 29, 102];
 const [LOWER_A, UPPER_A, AE] = [0x61, 0x41, 0xe4];
 
 let away: boolean;
+let dark: boolean;
+let darkChanged: () => void;
 let visited: boolean;
 let gate: VisitorGate;
 let control: ProgramControl;
@@ -26,6 +29,7 @@ let asked: Shown[];
 let answer: VisitAnswer;
 let answers: () => Promise<VisitAnswer>;
 let saved: Map<string, "always" | "never">;
+let savedChanged: () => void;
 let tray: string[];
 let told: string[];
 let closed: string[];
@@ -52,7 +56,7 @@ const cast: PortalCast = {
 };
 
 beforeEach(async () => {
-  away = visited = sees = false;
+  away = dark = visited = sees = false;
   answer = "once";
   answers = () => Promise.resolve(answer);
   asked = [];
@@ -63,6 +67,8 @@ beforeEach(async () => {
   sharedAgain = [];
   shownId = "screen:A";
   gate = createVisitorGate({ away: () => away });
+  const programs = createProgramGate(gate, () => dark);
+  darkChanged = programs.changed;
   const all = createMemoryBus();
   const desktop = all.connect();
   portal = all.connect();
@@ -70,7 +76,7 @@ beforeEach(async () => {
   await desktop.own("yore");
   await portal.own("org.freedesktop.portal.Desktop");
   control = createProgramControl({
-    gate,
+    gate: programs,
     keyboard: {
       // Shift types a capital, and there is no key for any other sign.
       types: (evdev, held) => ({
@@ -99,11 +105,19 @@ beforeEach(async () => {
       asked.push(question);
       return { answer: answers(), gone: Promise.resolve() };
     },
+    questions: createProgramQuestions({
+      saved: { never: () => Promise.resolve(false), refuse: () => Promise.resolve() },
+    }),
     saved: {
       get: (digest) => Promise.resolve(saved.get(digest) ?? null),
-      allow(digest) {
+      allow(digest, _name, instead) {
+        if (instead !== null) saved.delete(instead);
         saved.set(digest, "always");
         return Promise.resolve();
+      },
+      onChange(listener) {
+        savedChanged = listener;
+        return () => {};
       },
     },
     tray: {
@@ -169,8 +183,11 @@ const heard = () =>
     return `${name} ${String(x)},${String(y)}`;
   });
 
+/** Why it was refused; nothing when it was not. */
+const refusal = (asked: Promise<unknown>) => asked.then(() => "", String);
+
 test("a program uses the desktop once the user allows it, while the icon stands", async () => {
-  await expect(does("NotifyPointerMotion", "dd", 1, 1)).rejects.toThrow();
+  expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).not.toBe("");
   expect((await begin("helper", "/s")).status).toBe(0);
   expect(asked[0]?.message).toContain("helper wants to use your mouse, keyboard and touch screen");
   // It did not ask to come back: nothing is remembered.
@@ -188,21 +205,28 @@ test("a program uses the desktop once the user allows it, while the icon stands"
     member: "Close",
   });
   expect(tray.at(-1)).toBe("no program-control");
-  await expect(does("NotifyPointerMotion", "dd", 1, 1)).rejects.toThrow();
+  expect(await refusal(does("NotifyPointerMotion", "dd", 1, 1))).not.toBe("");
 });
 
 test("a no is a no, and only the portal can ask", async () => {
   answer = "deny";
   expect((await begin("helper", "/s")).status).toBe(1);
   expect(tray).toEqual([]);
-  await expect(
-    call("CreateSession", "oosa{sv}", ["/r/9", "/t", "helper", new Map()], stranger),
-  ).rejects.toThrow("Only the portal");
+  expect(
+    await refusal(call("CreateSession", "oosa{sv}", ["/r/9", "/t", "helper", new Map()], stranger)),
+  ).toContain("Only the portal");
   answer = "once";
   await begin("other", "/u");
-  await expect(
-    call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger),
-  ).rejects.toThrow();
+  expect(
+    await refusal(call("NotifyPointerMotion", "oa{sv}dd", ["/u", new Map(), 1, 1], stranger)),
+  ).not.toBe("");
+});
+
+test("one that is refused again and again is refused unasked", async () => {
+  answer = "deny";
+  for (let turn = 0; turn < 5; turn++)
+    expect((await begin("helper", `/s${String(turn)}`)).status).toBe(1);
+  expect(asked.map(({ neverAgain }) => neverAgain !== undefined)).toEqual([false, true, true]);
 });
 
 test("the lock ends it, and a password question makes it wait", async () => {
@@ -226,6 +250,26 @@ test("the lock ends it, and a password question makes it wait", async () => {
   visited = true;
   expect((await begin("helper", "/u")).status).toBe(1);
   expect(asked).toHaveLength(1);
+});
+
+test("the dark ends it, and none begins there, while someone who looks from afar stays", async () => {
+  const visits: string[] = [];
+  gate.onChange((visiting) => void visits.push(visiting));
+  await begin("helper", "/s");
+  // (Its question kept them away for a moment.)
+  visits.length = 0;
+  dark = true;
+  darkChanged();
+  expect(tray.at(-1)).toBe("no program-control");
+  await Promise.resolve();
+  expect(closed).toEqual(["/s"]);
+  expect((await begin("helper", "/t")).status).toBe(1);
+  expect(asked).toHaveLength(1);
+  expect(visits).not.toContain("no");
+  expect(gate.visiting()).not.toBe("no");
+  dark = false;
+  darkChanged();
+  expect((await begin("helper", "/u")).status).toBe(0);
 });
 
 test("what the user does lets go of what the program holds, and ends nothing", async () => {
@@ -290,10 +334,10 @@ test("what is no number stops at the door, and a huge one is no farther than an 
   sees = true;
   await begin("helper", "/s");
   for (const none of [Number.NaN, -Number.NaN]) {
-    await expect(does("NotifyPointerMotion", "dd", none, 0)).rejects.toThrow("no number");
-    await expect(does("NotifyPointerAxis", "dd", 0, none)).rejects.toThrow("no number");
-    await expect(does("NotifyPointerMotionAbsolute", "udd", 7, none, 1)).rejects.toThrow();
-    await expect(does("NotifyTouchDown", "uudd", 7, 0, 1, none)).rejects.toThrow();
+    expect(await refusal(does("NotifyPointerMotion", "dd", none, 0))).toContain("no number");
+    expect(await refusal(does("NotifyPointerAxis", "dd", 0, none))).toContain("no number");
+    expect(await refusal(does("NotifyPointerMotionAbsolute", "udd", 7, none, 1))).not.toBe("");
+    expect(await refusal(does("NotifyTouchDown", "uudd", 7, 0, 1, none))).not.toBe("");
   }
   expect(heard()).toEqual([]);
   expect(tray).toEqual(["program-control"]);
@@ -395,4 +439,43 @@ test("Always is offered to one that asks for it, and holds for what was allowed"
   saved.clear();
   await begin("helper", "/x", again);
   expect(asked).toHaveLength(4);
+});
+
+test("what a program brings back is good only as it was given", async () => {
+  answer = "always";
+  const lasting = { types: new Variant("u", 2), persist_mode: new Variant("u", 2) };
+  const { results } = await begin("helper", "/s", lasting);
+  const [maker, form, held] = results["restore_data"] as [string, number, Variant];
+  const [secret, , seen] = held.value as [string, number, string];
+  await portal.call({
+    destination: "yore",
+    path: "/s",
+    interface: "org.freedesktop.impl.portal.Session",
+    member: "Close",
+  });
+  // The program's settings say now that it was the keyboard too, and a screen.
+  answer = "deny";
+  for (const [at, [devices, screen]] of [[7, seen] as const, [2, "screen:A"] as const].entries()) {
+    const widened = new Variant("(sus)", [secret, devices, screen]);
+    const { status } = await begin("helper", `/again${String(at)}`, {
+      ...lasting,
+      types: new Variant("u", devices),
+      restore_data: new Variant("(suv)", [maker, form, widened]),
+    });
+    expect(status).toBe(1);
+  }
+  expect(asked).toHaveLength(3);
+});
+
+test("Never in Settings ends the one that uses the desktop now", async () => {
+  answer = "always";
+  await begin("helper", "/s", { persist_mode: new Variant("u", 2) });
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual([]);
+  for (const digest of saved.keys()) saved.set(digest, "never");
+  savedChanged();
+  await Bun.sleep(0);
+  expect(closed).toEqual(["/s"]);
+  expect(tray.at(-1)).toBe("no program-control");
 });

@@ -19,6 +19,7 @@ afterEach(() => {
 function plug(...devices: PluggedDevice[]) {
   let list = devices;
   const mounted: string[] = [];
+  const said: string[] = [];
   const nothing = () => Promise.reject(new Error("no protocol is asked"));
   const protocol = {
     open: () => {
@@ -29,7 +30,10 @@ function plug(...devices: PluggedDevice[]) {
   const remote: RemoteFolder = {
     volume: {} as FileVolume,
     check: () => Promise.resolve(),
-    close: () => Promise.resolve(),
+    close: () => {
+      said.push("closed");
+      return Promise.resolve();
+    },
   };
   const folder = temporary();
   const kept: unknown[] = [];
@@ -48,7 +52,12 @@ function plug(...devices: PluggedDevice[]) {
       const ended = new Promise<void>((resolve) => (end = resolve));
       return Promise.resolve({
         ended,
+        finish: () => {
+          said.push("finished");
+          return Promise.resolve();
+        },
         unmount: () => {
+          said.push("unmounted");
           end();
           return Promise.resolve();
         },
@@ -62,6 +71,7 @@ function plug(...devices: PluggedDevice[]) {
     servers,
     folder,
     mounted,
+    said,
     kept,
     unplug: () => {
       list = [];
@@ -88,6 +98,14 @@ test("a phone is there while it is plugged in, and no longer", async () => {
   expect(servers.isIdle()).toBe(true);
   // Only servers are kept.
   expect(kept).toEqual([]);
+});
+
+test("what is open in a folder that goes is sent before its server is let go", async () => {
+  const { servers, said } = plug({ id: "x", name: "Pixel" });
+  await servers.connect("x", null);
+  await servers.dispose();
+  // The mount's own end asks for all of it once more, at the same time.
+  expect([...new Set(said)]).toEqual(["unmounted", "finished", "closed"]);
 });
 
 test("no name a device gives itself leads out of the folder for them", async () => {

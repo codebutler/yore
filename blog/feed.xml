@@ -5,7 +5,57 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-23T17:05:00Z</updated>
+  <updated>2026-12-23T21:20:00Z</updated>
+  <entry>
+    <title>The drive that was not a deletion</title>
+    <id>2026-12-23-the-drive-that-was-not-a-deletion</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-drive-that-was-not-a-deletion.md"/>
+    <published>2026-12-23T21:20:00Z</published>
+    <updated>2026-12-23T21:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="sync"/>
+    <category term="yorenet"/>
+    <category term="files"/>
+    <category term="data-loss"/>
+    <category term="testing"/>
+    <summary>Folder sync took an unplugged drive for a wish to delete everything, on every computer. Looking for that one fault turned up a quieter one: a computer that had been away for a day brought back yesterday&#39;s files.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-drive-that-was-not-a-deletion.md"/>
+  </entry>
+  <entry>
+    <title>Nothing was saved, and nobody said so</title>
+    <id>2026-12-23-nothing-was-saved-and-nobody-said-so</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-nothing-was-saved-and-nobody-said-so.md"/>
+    <published>2026-12-23T18:00:00Z</published>
+    <updated>2026-12-23T18:00:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="files"/>
+    <category term="neighbors"/>
+    <category term="smb"/>
+    <category term="linux"/>
+    <category term="data-loss"/>
+    <summary>Adding a line to a file on a Windows share emptied it. Copying a picture to a neighbor made an empty picture. Moving a file to a share from the Linux app removed the original too. Three faults with one cause: a record of a form the receiver did not know was taken for a record of nothing.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2982" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-nothing-was-saved-and-nobody-said-so.md"/>
+  </entry>
+  <entry>
+    <title>A name is not a proof</title>
+    <id>2026-12-23-a-name-is-not-a-proof</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-name-is-not-a-proof.md"/>
+    <published>2026-12-23T17:53:54Z</published>
+    <updated>2026-12-23T17:53:54Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="webrtc"/>
+    <category term="identity"/>
+    <category term="security"/>
+    <category term="neighbors"/>
+    <category term="remote-desktop"/>
+    <summary>Computers on YoreNet now prove whose they are on the connection itself, by signing over both ends&#39; certificates. The signature is the short part. The rest is what to believe, for how long, and what to say about a computer that cannot do it yet.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-name-is-not-a-proof.md"/>
+  </entry>
   <entry>
     <title>The question that waits</title>
     <id>2026-12-23-the-question-that-waits</id>
@@ -38,6 +88,23 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/2974" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
     <content type="text/markdown" src="2026-12-23-the-editor-that-kept-putting-back-the-past.md"/>
+  </entry>
+  <entry>
+    <title>Ask the neighbor to draw it</title>
+    <id>2026-12-23-ask-the-neighbor-to-draw-it</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-ask-the-neighbor-to-draw-it.md"/>
+    <published>2026-12-23T15:28:33Z</published>
+    <updated>2026-12-23T15:28:33Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="filer"/>
+    <category term="thumbnails"/>
+    <category term="pdfium"/>
+    <category term="workers"/>
+    <category term="e2e"/>
+    <summary>A neighbor&#39;s shared folder showed only glyphs, because an icon is no reason to fetch a file from another computer. Now the computer that has the file draws it. That was the easy half: making sure nothing else read the file whole turned up a picture that had never opened at all.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-ask-the-neighbor-to-draw-it.md"/>
   </entry>
   <entry>
     <title>The archiver that asked the library</title>

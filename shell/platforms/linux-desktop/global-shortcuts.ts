@@ -10,6 +10,7 @@ import { list, properties, text } from "../../../sdk/platform/native/linux/dbus/
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import { plainText } from "../../../sdk/platform/native/linux/plain-text.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import {
   onShortcutProgramsChange,
   setShortcutProgram,
@@ -24,7 +25,8 @@ import {
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import { createPortalSessions } from "./portal-session.ts";
+import { createPortalSessions, fromPortal } from "./portal-session.ts";
+import type { ProgramQuestions } from "./program-questions.ts";
 import { chordOf, chordOfTrigger, chordText, whyNot } from "./shortcut-chords.ts";
 
 const PORTAL = "org.freedesktop.impl.portal.GlobalShortcuts";
@@ -41,10 +43,14 @@ export interface ShortcutQuestion {
   whyNot(keys: string): string | null;
   /** The next keys pressed, which do nothing else. Rejects at `signal`. */
   next(signal: AbortSignal): Promise<string>;
+  readonly neverAgain?: NeverAgain | undefined;
 }
 
 interface Session {
   readonly path: string;
+  /** The portal's connection: the only one it is used over, and that hears of
+   *  its keys. */
+  readonly by: string;
   readonly app: string;
   readonly ended: AbortSignal;
   /** What it asked to hear; null before it did. */
@@ -75,13 +81,12 @@ export function createGlobalShortcuts(options: {
   nameOf(app: string): string;
   /** Whether the user can be asked something: the screen is not locked. */
   mayAsk(): boolean;
+  /** When a program may have the user asked. */
+  readonly questions: ProgramQuestions;
   /** Whether what is typed now is nobody's to hear. */
   isSecret(): boolean;
   /** The user's keys for the program; null when it may have none. */
-  ask(
-    question: ShortcutQuestion,
-    signal: AbortSignal,
-  ): Promise<readonly ProgramShortcut[] | null>;
+  ask(question: ShortcutQuestion, signal: AbortSignal): Promise<readonly ProgramShortcut[] | null>;
   /** A key went down or up that programs do not hear. */
   keyTaken(evdev: number, down: boolean, time: number): void;
   /** Lets the program bring its window forward. */
@@ -123,22 +128,37 @@ export function createGlobalShortcuts(options: {
         return options.nameOf("");
     return null;
   };
-  /** Asks one question after the other. */
-  const ask = (
+  const ask = async (
     session: Session,
     shortcuts: readonly ProgramShortcut[],
     closed: AbortSignal,
   ): Promise<readonly ProgramShortcut[] | null> => {
     const signal = AbortSignal.any([closed, session.ended]);
-    const mine = last.then(() => {
+    const name = options.nameOf(session.app);
+    const given = await options.questions.ask({ app: session.app, name }, signal, (neverAgain) =>
+      inTurn(session, name, shortcuts, signal, neverAgain),
+    );
+    return given || null;
+  };
+  /** Asks one question after the other, whichever program's: one of them waits
+   *  for the next keys. */
+  const inTurn = (
+    session: Session,
+    name: string,
+    shortcuts: readonly ProgramShortcut[],
+    signal: AbortSignal,
+    neverAgain: NeverAgain | undefined,
+  ): Promise<readonly ProgramShortcut[] | false | null> => {
+    const mine = last.then(async () => {
       if (signal.aborted || !options.mayAsk()) return null;
       const refusal = (keys: string) => {
         const other = usedBy(keys, session);
         return whyNot(keys) ?? (other === null ? null : `${chordText(keys)} is ${other}’s.`);
       };
-      return options.ask(
+      const given = await options.ask(
         {
-          name: options.nameOf(session.app),
+          name,
+          neverAgain,
           shortcuts: shortcuts.map((each) =>
             each.keys && refusal(each.keys) ? { ...each, keys: "" } : each,
           ),
@@ -158,6 +178,7 @@ export function createGlobalShortcuts(options: {
         },
         signal,
       );
+      return given ?? false;
     });
     // One that is taken away is never answered; the next still has its turn.
     last = Promise.race([
@@ -182,23 +203,33 @@ export function createGlobalShortcuts(options: {
 
   const tell = (member: "Activated" | "Deactivated", { session, id }: Told, time: number) => {
     if (session.ended.aborted) return;
-    bus?.emit(PATH, PORTAL, member, {
-      signature: "osta{sv}",
-      body: [
-        session.path,
-        id,
-        Math.max(0, Math.round(time)),
-        new Map([["activation_token", new Variant("s", options.activationToken())]]),
-      ],
-    });
+    const token = new Variant("s", options.activationToken());
+    bus?.emit(
+      PATH,
+      PORTAL,
+      member,
+      {
+        signature: "osta{sv}",
+        body: [
+          session.path,
+          id,
+          Math.max(0, Math.round(time)),
+          new Map([["activation_token", token]]),
+        ],
+      },
+      session.by,
+    );
   };
   const changed = () => {
     for (const session of sessions.values())
       if (session.ids)
-        bus?.emit(PATH, PORTAL, "ShortcutsChanged", {
-          signature: "oa(sa{sv})",
-          body: [session.path, said(boundOf(session))],
-        });
+        bus?.emit(
+          PATH,
+          PORTAL,
+          "ShortcutsChanged",
+          { signature: "oa(sa{sv})", body: [session.path, said(boundOf(session))] },
+          session.by,
+        );
   };
 
   /** What the program can do, and the keys it would like for each. */
@@ -256,6 +287,10 @@ export function createGlobalShortcuts(options: {
       bus = from;
       const opened = createPortalSessions(from);
       const unfollow = onShortcutProgramsChange(changed);
+      const of = (path: DBusValue | undefined, by: string | undefined) => {
+        const session = sessions.get(text(path));
+        return session && session.by === by ? session : null;
+      };
       const run = (
         handle: DBusValue | undefined,
         work: (closed: AbortSignal) => Promise<PortalAnswer>,
@@ -274,12 +309,14 @@ export function createGlobalShortcuts(options: {
               CreateSession: {
                 in: "oosa{sv}",
                 out: "ua{sv}",
-                call([, path, app]) {
+                async call([, path, app], { sender }) {
+                  const by = await fromPortal(from, sender);
                   const made = opened.open(text(path), text(app));
                   if (!made) return [FAILED, NOTHING];
                   const { ended } = made;
                   sessions.set(made.path, {
                     path: made.path,
+                    by,
                     app: made.app,
                     ended,
                     ids: null,
@@ -295,8 +332,8 @@ export function createGlobalShortcuts(options: {
               BindShortcuts: {
                 in: "ooa(sa{sv})sa{sv}",
                 out: "ua{sv}",
-                call([handle, path, shortcuts]) {
-                  const session = sessions.get(text(path));
+                call([handle, path, shortcuts], { sender }) {
+                  const session = of(path, sender);
                   const all = wanted(shortcuts);
                   // Once for a session, as the portal has it.
                   if (!session || session.ids || !all.length || all.length > MOST)
@@ -321,8 +358,8 @@ export function createGlobalShortcuts(options: {
               ListShortcuts: {
                 in: "oo",
                 out: "ua{sv}",
-                call([, path]) {
-                  const session = sessions.get(text(path));
+                call([, path], { sender }) {
+                  const session = of(path, sender);
                   if (!session) return [FAILED, NOTHING];
                   return [...answer(session.ids ? boundOf(session) : allOf(session))];
                 },
@@ -330,8 +367,8 @@ export function createGlobalShortcuts(options: {
               ConfigureShortcuts: {
                 in: "osa{sv}",
                 out: "",
-                call([path]) {
-                  const session = sessions.get(text(path));
+                call([path], { sender }) {
+                  const session = of(path, sender);
                   if (!session?.ids || session.configuring) return undefined;
                   session.configuring = true;
                   ask(session, boundOf(session), session.ended)

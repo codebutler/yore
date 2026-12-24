@@ -3,7 +3,7 @@ title: "A game is somebody else's program"
 date: 2026-12-23T23:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/2949
+pr: https://github.com/codebutler/pc/pull/3042
 tags: [linux, emulators, sandbox, landlock, desktop]
 summary: >
   On Linux, Retro, Doom, WASM-4, Flash and MilkDrop stop being WebAssembly and
@@ -122,13 +122,18 @@ failed. The box held; the faults were elsewhere.
 
 The last of these was found by accident: a container has no sound card.
 
+The build after that passed all but one of those lines; the one was Doom's music.
+The build after _that_ played it, and every engine was seen in its own app's
+window: Doom in its first level, a WASM-4 game going back to a saved state, a
+Flash movie, MilkDrop in Amp. Each engine was then killed under its app, and
+every app stayed up and said so.
+
 ## What is not known yet
 
-The next build passed all but one of those lines; the one was Doom's music. The
-cures for the music and for the missing sound card have not been played since.
-WASM-4, Flash and MilkDrop have not been seen in their apps' windows on Linux,
-only alone, and Doom's window has been seen as far as its first page. Nobody has
-held a real controller.
+All of that was in a container, with software for a graphics card and no sound
+card. Two of MilkDrop's presets drew more slowly there than the check allows,
+most likely because the machine was busy. Nobody has heard these engines through
+a loudspeaker yet, or held a real controller.
 
 ## Worth keeping
 

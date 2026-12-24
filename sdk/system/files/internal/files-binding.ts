@@ -4,6 +4,7 @@ import type { AppVfs, VfsInstance } from "./vfs-instance.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { callingProgram, forDesktop } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
+import { closeRecords } from "./closed-records.ts";
 
 /** The top of a disc, or a folder that holds other things than one program. */
 export type FolderKind = "disc" | "wide";
@@ -31,12 +32,13 @@ export type FileSystemHost = AppVfs &
 let current: FileSystemHost | null = null;
 export function bindFileSystem(host: FileSystemHost): () => void {
   if (current) throw new Error("Desktop filesystem is already bound");
-  current = host;
+  const bound = closeRecords(host);
+  current = bound;
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    if (current === host) current = null;
+    if (current === bound) current = null;
   };
 }
 /** Capture the selected filesystem for a policy operation, retaining its

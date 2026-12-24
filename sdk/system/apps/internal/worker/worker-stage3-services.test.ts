@@ -5,7 +5,7 @@
 // across a real worker boundary.
 
 import { YoreError } from "../../../../std/errors.ts";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { UiEnvironment } from "../../../../platform/ui-environment.ts";
@@ -318,6 +318,22 @@ function defaultApps(): AppWorkerOptions["apps"] {
   };
 }
 
+/** What the tests that have not ended leave to undo. */
+const ends = new Set<() => Promise<void>>();
+
+/** Undoes what a test set up, once: when it calls this at its end, or after it
+ *  when it ran out of time, so that the next one starts from nothing. */
+function atEnd(undo: () => Promise<void>): () => Promise<void> {
+  const end = async () => {
+    if (ends.delete(end)) await undo();
+  };
+  ends.add(end);
+  return end;
+}
+afterEach(async () => {
+  for (const end of ends) await end();
+});
+
 test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, and parks/unparks", async () => {
   const storage = bindTestStorage();
   const desktop = createTestDesktop("glyphs");
@@ -349,6 +365,11 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
       }),
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "glyphs create").create(desktop.context);
@@ -387,9 +408,7 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
     await requiredProperty(app, "show", "glyphs reshow").show();
     await until(() => textOf(win).includes("1 of 3 icons"));
   } finally {
-    await handle.terminate();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -421,6 +440,12 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releasePerms();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "security create").create(
@@ -464,10 +489,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     );
     expect(saved.size).toBe(0);
   } finally {
-    await handle.terminate();
-    releasePerms();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -519,6 +541,13 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseSaver();
+    releasePage();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "screensaver create").create(
@@ -561,11 +590,7 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     expect(configCalls[0]).toEqual({ timeoutSec: 300 });
     expect(previewCalls).toHaveLength(0);
   } finally {
-    await handle.terminate();
-    releaseSaver();
-    releasePage();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -639,6 +664,14 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releasePersist();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "packages create").create(
@@ -678,12 +711,7 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     await until(() => removedIds.includes("sample-disc") && textOf(win).includes("Install"));
     expect(confirmParents).toEqual([win]);
   } finally {
-    await handle.terminate();
-    releaseDesktopServices();
-    releaseDialogs();
-    releasePersist();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -840,6 +868,14 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releaseClipboard();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "sync create").create(desktop.context);
@@ -932,12 +968,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
     ]);
   } finally {
-    await handle.terminate();
-    releaseDesktopServices();
-    releaseDialogs();
-    releaseClipboard();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -985,6 +1016,12 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseSpeech();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "speech create").create(desktop.context);
@@ -1018,9 +1055,6 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
     desktop.pressKey("Enter");
     await until(() => desktop.overlays.length === 0 && textOf(win).includes("Speak the phrase:"));
   } finally {
-    await handle.terminate();
-    releaseSpeech();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);

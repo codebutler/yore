@@ -181,7 +181,7 @@ async function look(
   const ids = new Set<string>();
   for (const item of items.values()) {
     if (item.type === "folder" || !isInHome(item)) continue;
-    const place = placeOf(item, items, places, true);
+    const place = placeOf(item, items, places, "own");
     const bytes = sizes.get(item.id) ?? 0;
     if (place.kind === "document" || (place.kind === "aside" && !place.apps)) {
       documents.files++;

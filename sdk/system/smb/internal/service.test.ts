@@ -76,6 +76,7 @@ function makeFakeLan(initial: SmbLanState) {
   const listeners = new Set<() => void>();
   const tcpHandlers = new Map<number, (conn: SmbTcpConn) => void>();
   const udpHandlers = new Map<number, (d: SmbUdpDatagram) => void | Promise<void>>();
+  const reading: string[] = [];
   const broadcasts: Array<{ host: string; port: number; data: Uint8Array }> = [];
 
   const hooks: SmbLanHooks = {
@@ -140,6 +141,8 @@ function makeFakeLan(initial: SmbLanState) {
       onClose: (cb) => {
         srvOnClose = cb;
       },
+      pause: () => void reading.push("paused"),
+      resume: () => void reading.push("goes on"),
       close: () => {
         queueMicrotask(() => {
           client.onClose?.(false);
@@ -155,6 +158,8 @@ function makeFakeLan(initial: SmbLanState) {
     tcpHandlers,
     udpHandlers,
     broadcasts,
+    /** What was done with the connections because too much waited. */
+    reading,
     dialTcp,
     setState(next: SmbLanState) {
       state = next;
@@ -288,6 +293,14 @@ describe("SmbService & SmbPeerGateway", () => {
 
     await docs.disconnect();
     await peerClient.close();
+
+    // A client that asks faster than it is answered has to wait.
+    const flood = lan.dialTcp(445);
+    // The smallest messages there are, as many as may wait and one more.
+    flood.send(new Uint8Array(1024 * 1024 + 8));
+    while (lan.reading.length < 2) await new Promise((r) => setTimeout(r));
+    expect(lan.reading).toEqual(["paused", "goes on"]);
+    flood.close();
 
     // Turning File Sharing off stops server cleanly
     sharingState = { ...sharingState, on: false };

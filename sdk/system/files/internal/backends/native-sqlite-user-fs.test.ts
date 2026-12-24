@@ -120,6 +120,8 @@ test("a write there is no room for says so, and what was there stays", async () 
       ...bunSqliteFileHost,
       open(path, options) {
         const database = bunSqliteFileHost.open(path, options);
+        // Not the database that only says whose the store is.
+        if (!path.endsWith(NATIVE_SQLITE_USER_FS_DATABASE_FILE)) return database;
         full = () => {
           const pages = Number(database.query("PRAGMA page_count").get()?.page_count);
           database.exec(`PRAGMA max_page_count = ${String(pages + 2)}`);

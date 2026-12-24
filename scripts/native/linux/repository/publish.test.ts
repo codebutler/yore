@@ -725,7 +725,10 @@ signing("what changes while the question stands there is not published", async (
   expect(entriesOf(join(www, "yore.db"))[0]?.version).toBe("6-1");
 });
 
-test("one run at a time", async () => {
+// How a run that goes on is told from one that was broken off.
+const listed = spawnSync("ps", ["-p", String(process.pid)]).status === 0;
+
+test.skipIf(!listed)("one run at a time", async () => {
   const state = join(folder, "state");
   let runs = 0;
   await alone(state, async () => {

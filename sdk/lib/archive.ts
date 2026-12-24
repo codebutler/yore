@@ -46,6 +46,8 @@
 
 import { YoreError } from "../std/errors.ts";
 import { readBlob } from "../system/files.ts";
+import { checkMayOpen } from "../system/files/internal/files-binding.ts";
+import { keepCaller } from "../system/program/internal/calling.ts";
 import { entryType } from "./archive/internal/entry-type.ts";
 import type { ExtractJob } from "./archive/internal/extract.ts";
 import { provideReaderMaker, type ReaderOptions } from "./archive/internal/make-reader.ts";
@@ -337,8 +339,10 @@ export class ArchiveReader {
     return entries.filter((e) => wanted.has(e));
   }
 
-  /** Runs `extraction` over `entries` until it is done, `cancel` or `close`. */
+  /** Runs `extraction` over `entries`, for who `asked`, until it is done,
+   *  `cancel` or `close`. */
   async #extract(
+    asked: ReturnType<typeof keepCaller>,
     entries: readonly ArchiveEntry[],
     onProgress: ((progress: ArchiveProgress) => void) | undefined,
     extraction: (job: ExtractJob) => Promise<ArchiveExtraction>,
@@ -372,6 +376,10 @@ export class ArchiveReader {
           if (locked === null) return;
           this.#locked = locked;
           throw new YoreError("The archive needs its password.", "ENCRYPTED");
+        },
+        admit: async (path) => {
+          // (A test's files are nobody's.)
+          if (!this.#options.target) await asked(() => checkMayOpen(path));
         },
       });
     } finally {
@@ -410,9 +418,10 @@ export class ArchiveReader {
     options: ArchiveExtractOptions = {},
     onProgress?: (progress: ArchiveProgress) => void,
   ): Promise<ArchiveExtraction> {
+    const asked = keepCaller();
     const entries = await this.#chosen(options.paths);
     const { extractInto } = await import("./archive/internal/extract.ts");
-    return this.#extract(entries, onProgress, (job) =>
+    return this.#extract(asked, entries, onProgress, (job) =>
       extractInto(folder, job, this.#options.target),
     );
   }
@@ -431,9 +440,10 @@ export class ArchiveReader {
     archivePath: string,
     onProgress?: (progress: ArchiveProgress) => void,
   ): Promise<ArchiveExtraction> {
+    const asked = keepCaller();
     const entries = await this.entries();
     const { extractBeside } = await import("./archive/internal/extract.ts");
-    return this.#extract(entries, onProgress, (job) =>
+    return this.#extract(asked, entries, onProgress, (job) =>
       extractBeside(archivePath, job, this.#options.target),
     );
   }

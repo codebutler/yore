@@ -62,7 +62,7 @@ async function desktop(focused: number) {
     },
     {
       notices: createNoticeLog(),
-      restart: () => void restarts++,
+      restart: () => {},
       visits: {
         claim: (secret) => secret === "said on the line",
         trusts: (_bus, sender) => Promise.resolve(sender === ":1.5"),

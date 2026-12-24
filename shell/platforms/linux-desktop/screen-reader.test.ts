@@ -54,7 +54,7 @@ beforeEach(async () => {
         IsEnabled: {
           signature: "b",
           read: () => true,
-          write: (value) => calls.push(`read: ${String(value)}`),
+          write: (value) => calls.push(`read: ${String(value === true)}`),
         },
       },
     },

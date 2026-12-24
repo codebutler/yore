@@ -322,7 +322,7 @@ echo ended >> "${root}/order"
     // The image is there by half, and then it takes its time.
     put(
       "bin/cp",
-      `#!/bin/sh\ncase $2 in *linux.img.yore-new) echo half > "$2"; echo x > "${root}/order"; sleep 1 ;; *) exec /bin/cp "$@" ;; esac\n`,
+      `#!/bin/sh\ncase $2 in *linux.img.yore-new) echo half > "$2"; echo x > "${root}/order"; sleep 3 ;; *) exec /bin/cp "$@" ;; esac\n`,
       0o755,
     );
     const args = [...shell.slice(1), join(START_UP, "yore-start-up"), "on"];

@@ -362,6 +362,17 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindPortalPermissionsHost",
+    module: "sdk/platform/portal-permissions.ts",
+    owner: {
+      yoreos: "unavailable",
+      "macos-app": "unavailable",
+      "ios-app": "unavailable",
+      "linux-app": "platform",
+    },
+    unbound: PROBED,
+  },
+  {
     seam: "bindSystemClockHost",
     module: "sdk/platform/system-clock.ts",
     owner: {
@@ -1315,18 +1326,17 @@ export const SEAMS = [
   {
     seam: "bindCallingContext",
     module: "sdk/system/program/internal/calling.ts",
-    // Where files are the computer's own, the file system asks which program
-    // opens one (kept-files.ts), and refuses what is hidden while nobody can
-    // say: in every program made over real files, and so in YoreOS as a Linux
-    // desktop and in yore-netd. YoreOS's other hosts have a VFS of their own,
-    // which does not ask.
+    // The file system asks which program opens a file. Where files are the
+    // computer's own (kept-files.ts) it refuses what is hidden while nobody can
+    // say; in a VFS of Yore's own the services' records are closed to a
+    // stranger's program (closed-records.ts).
     owner: {
       yoreos: "platform",
       "macos-app": "platform",
       "ios-app": "platform",
       "linux-app": "platform",
     },
-    adapters: [LINUX_DESKTOP],
+    adapters: ["shell/bootstrap-files.ts", BUN_DESKTOP, IOS_DESKTOP, LINUX_DESKTOP],
   },
   {
     seam: "bindSerializationHost",

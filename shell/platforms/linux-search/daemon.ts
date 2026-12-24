@@ -19,7 +19,7 @@ import type { XdgFolders } from "../../../sdk/platform/native/linux/xdg.ts";
 import type { TextHit } from "../../../sdk/platform/text-index.ts";
 import { wordsAround } from "./around.ts";
 import { createIndexer, type Indexer } from "./indexer.ts";
-import { createReader, runReader, type Reader } from "./reader.ts";
+import { createReader, type Reader } from "./reader.ts";
 import { walkFiles } from "./walk.ts";
 import { deleteWords, openWordsDb, wordsIn, type WordsDb } from "./words-db.ts";
 
@@ -51,13 +51,13 @@ const pressure = (): string | null => {
 
 export interface SearchOptions {
   readonly folders: XdgFolders;
-  /** What runs `read` (reader.ts). */
-  readonly program: string;
+  /** What runs `read` (reader.ts), shut in. */
+  readonly reader: readonly string[];
   readonly ended: AbortSignal;
 }
 
 /** Runs until `ended` aborts, or there is nothing to do. */
-export async function runSearch({ folders, program, ended }: SearchOptions): Promise<void> {
+export async function runSearch({ folders, reader: command, ended }: SearchOptions): Promise<void> {
   const file = searchSwitchFile(folders.config);
   const words = join(folders.cache, "yore/search/words.db");
   const { home } = folders;
@@ -100,6 +100,18 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
       })
     : () => {};
 
+  /** Whether it can read no files at all, as far as was seen. */
+  let isStuck = false;
+  const stuck = (is: boolean) => {
+    if (is === isStuck) return;
+    isStuck = is;
+    served?.changed();
+  };
+  const tryReader = () => {
+    open?.reader.begin().catch(() => {
+      if (open) stuck(true);
+    });
+  };
   let lookedAt = 0;
   /** On battery the folder is not even walked through, but once when it is
    *  switched on: then the user hears how much there is to read. */
@@ -108,8 +120,12 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
     lookedAt = Date.now();
     open.indexer
       .look()
+      .then(() => {
+        stuck(false);
+      })
       .catch((error: unknown) => {
         console.error("[yore-search] the files are not read:", String(error));
+        stuck(true);
       })
       .finally(rest);
     rest();
@@ -117,7 +133,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
   const begin = () => {
     if (open) return;
     const db = openWordsDb(words);
-    const reader = createReader(program, home);
+    const reader = createReader(command, home);
     open = {
       db,
       reader,
@@ -160,6 +176,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
       state: () => ({
         isOn: open !== null,
         ...(open?.indexer.state() ?? { files: 0, left: 0, bytes: 0, waits: "" }),
+        ...(open && isStuck ? { waits: "stuck" as const } : {}),
       }),
       find: (typed, folder, most) =>
         counted(async () => {
@@ -177,24 +194,39 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
           return hits;
         }),
       switchOn: (on) =>
-        counted(() => {
-          if (on) {
-            replaceFile(file, "");
-            begin();
-            look(true, true);
-          } else {
+        counted(async () => {
+          const wasOn = open !== null;
+          const off = () => {
             rmSync(file, { force: true });
             finish();
             deleteWords(words);
+          };
+          try {
+            if (!on) {
+              off();
+              return;
+            }
+            replaceFile(file, "");
+            begin();
+            await open?.reader.begin();
+            stuck(false);
+            look(true, true);
+          } catch (error) {
+            // (What was on stays so, with its list.)
+            if (wasOn) stuck(true);
+            else off();
+            throw error;
+          } finally {
+            served?.changed();
           }
-          served?.changed();
-          return Promise.resolve();
         }),
       look: () => {
         look();
       },
     });
     if (!served) throw new Error("Another yore-search runs in this session");
+    // Who asks how it goes hears that it cannot read, too.
+    tryReader();
     // (On, and its words are gone or old: a timer or a question says when.)
     rest();
     if (ended.aborted) over();
@@ -213,7 +245,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
 /** A found file's text, if it is there in time. */
 const shown = (reader: Reader, path: string, until: number): Promise<string | null> =>
   Promise.race([
-    reader.read(path),
+    reader.read(path).catch(() => null),
     new Promise<null>((late) =>
       setTimeout(() => {
         late(null);
@@ -221,12 +253,8 @@ const shown = (reader: Reader, path: string, until: number): Promise<string | nu
     ),
   ]);
 
-/** `yore-search`, and `yore-search read`, its reader. */
-export async function main(folders: XdgFolders, program: string): Promise<void> {
-  if (process.argv.includes("read")) {
-    await runReader(folders.home);
-    return;
-  }
+/** `yore-search`. (`yore-search read` is `runReader`.) */
+export async function main(folders: XdgFolders, reader: readonly string[]): Promise<void> {
   const ended = new AbortController();
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
     process.on(signal, () => {
@@ -234,7 +262,7 @@ export async function main(folders: XdgFolders, program: string): Promise<void> 
     });
   let status = 0;
   try {
-    await runSearch({ folders, program, ended: ended.signal });
+    await runSearch({ folders, reader, ended: ended.signal });
   } catch (error) {
     console.error("[yore-search]", error instanceof Error ? error.message : error);
     status = 1;

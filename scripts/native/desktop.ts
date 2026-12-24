@@ -75,12 +75,14 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { createWorkContext } from "../../sdk/platform/native/work-context.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
 import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
 import {
   bindProgramDiscInstaller,
   hasProgramDiscInstaller,
 } from "../../sdk/system/program/internal/disc-installer.ts";
+import { bindCallingContext } from "../../sdk/system/program/internal/calling.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
@@ -892,6 +894,7 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
+    cleanups.push(bindCallingContext(createWorkContext()));
     cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
     let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = options.linked
@@ -1320,6 +1323,7 @@ export async function startNativeDesktop(options: {
       { desktopHostServices },
       { DESKTOP_BACKGROUND_SERVICES },
       { DESKTOP_BOOT_SERVICES },
+      { bindWebEngines },
       { endSession },
       { nativeFaultHost },
     ] = await Promise.all([
@@ -1328,6 +1332,7 @@ export async function startNativeDesktop(options: {
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
       import("../../shell/boot-services-full.ts"),
+      import("../../shell/platforms/engines/all.ts"),
       import("../../sdk/platform/session.ts"),
       import("./faults.ts"),
     ]);
@@ -1336,6 +1341,7 @@ export async function startNativeDesktop(options: {
       backgroundServices: DESKTOP_BACKGROUND_SERVICES,
       services: desktopHostServices(),
       bundledWaps: SHIPPED_WRAP_PROJECTS,
+      bindEngines: bindWebEngines,
       environment: renderer.host.environment,
       vfs,
       platform: {

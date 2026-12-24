@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
-import { bindInputObservers, onIdleResetActivity } from "../../../sdk/platform/input.ts";
+import {
+  bindInputObservers,
+  onGlobalPointerPosition,
+  onIdleResetActivity,
+} from "../../../sdk/platform/input.ts";
 import { screenReaderOn, setScreenReader } from "../../../sdk/system/screen-reader.ts";
 import { observeInput } from "../observed-input.ts";
 import { createRemoteInput } from "./remote-input.ts";
@@ -14,6 +18,8 @@ let asked: { who: string; why: string } | null;
 let calls: string[];
 let options: ScreenOptions;
 let dark: boolean;
+/** What it said of the dark, each time that changed. */
+let darks: boolean[];
 /** Whether the keys are a screen reader's. */
 let read: boolean;
 
@@ -30,6 +36,7 @@ beforeEach(() => {
   asked = null;
   calls = [];
   dark = false;
+  darks = [];
   read = false;
   setScreenReader(false);
   options = {
@@ -67,6 +74,7 @@ beforeEach(() => {
       lockChanged: (on) => calls.push(on ? "no keyboard" : "the keyboard back"),
       keyTaken: (evdev, down) => calls.push(`${String(evdev)} ${down ? "down" : "up"}, unheard`),
     },
+    darkChanged: () => void darks.push(screen.isDark()),
     power: (over) => calls.push(over ? "power, locked" : "power"),
     now: () => Date.now(),
   };
@@ -237,6 +245,36 @@ test("whoever uses the desktop from afar keeps the saver away, as whoever sits h
   }
 });
 
+test("a program that uses the desktop does not keep the saver away, nor lights the screen", () => {
+  const observed = observeInput({ background: () => true, inText: () => false });
+  const unbind = bindInputObservers(observed.observers);
+  let resets = 0;
+  let moves = 0;
+  const unwatch = [
+    onIdleResetActivity(() => void resets++),
+    onGlobalPointerPosition(() => void moves++),
+  ];
+  const mine = createScreen({ ...options, observed });
+  const move = { ...event(2, 80), person: false };
+  try {
+    calls = [];
+    mine.take(move);
+    mine.take({ ...event(6), person: false });
+    expect(resets).toBe(0);
+    expect(calls).not.toContain("active");
+    // It is seen like any other: a wallpaper follows the pointer.
+    expect(moves).toBe(1);
+    mine.take({ ...move, person: true });
+    expect(resets).toBe(1);
+    mine.take(event(2, 80));
+    expect(resets).toBe(2);
+  } finally {
+    mine.dispose();
+    for (const stop of unwatch) stop();
+    unbind();
+  }
+});
+
 test("a held key types only where it was pressed: on the locked screen, or off it", () => {
   const key = (kind: number, evdev: number, repeat = 0) => {
     const made = event(kind);
@@ -354,6 +392,15 @@ test("the power key is the desktop's: no program hears it, and one that woke it 
   jest.advanceTimersByTime(600_000);
   key(6);
   expect(said()).toHaveLength(4);
+});
+
+test("the dark is told of as it comes and goes, and a program does not end it", () => {
+  jest.advanceTimersByTime(600_000);
+  expect(darks).toEqual([true]);
+  screen.take({ ...event(6), person: false });
+  expect(darks).toEqual([true]);
+  screen.take({ ...event(6), person: true });
+  expect(darks).toEqual([true, false]);
 });
 
 test("so with a press, and with a locked screen's password", () => {

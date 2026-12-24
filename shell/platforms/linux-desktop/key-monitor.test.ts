@@ -50,6 +50,8 @@ function press(
   values[13] = evdev;
   return monitor.take({ values });
 }
+/** Why it was refused; nothing when it was not. */
+const refusal = (asked: Promise<unknown>) => asked.then(() => "", String);
 const told = async () => {
   await Promise.resolve();
   return heard.splice(0);
@@ -76,7 +78,7 @@ beforeEach(async () => {
   ] as const)
     listener.subscribe({ interface: MONITOR, member: "KeyEvent" }, ({ body = [] }) => {
       const [up, , , , code] = body;
-      heard.push(`${who}${String(code)} ${up ? "up" : "down"}`);
+      heard.push(`${who}${String(Number(code))} ${up ? "up" : "down"}`);
     });
 });
 afterEach(() => {
@@ -84,7 +86,7 @@ afterEach(() => {
 });
 
 test("only Orca hears the keys, and only while it is on", async () => {
-  await expect(ask(other, "WatchKeyboard")).rejects.toThrow("Only for the screen reader");
+  expect(await refusal(ask(other, "WatchKeyboard"))).toContain("Only for the screen reader");
   await ask(orca, "WatchKeyboard");
   expect(press(H, true)).toBe(false);
   expect(press(H, false)).toBe(false);
@@ -93,7 +95,7 @@ test("only Orca hears the keys, and only while it is on", async () => {
   on = false;
   expect(press(H, true)).toBe(false);
   expect(await told()).toEqual([]);
-  await expect(ask(orca, "WatchKeyboard")).rejects.toThrow("Only for the screen reader");
+  expect(await refusal(ask(orca, "WatchKeyboard"))).toContain("Only for the screen reader");
 });
 
 test("its own key and what is pressed with it are nobody else's", async () => {

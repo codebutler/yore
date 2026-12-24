@@ -374,6 +374,16 @@ describe("a guest session", () => {
     refuses((call) => (call.op === OP.forkWrite && ++writes > 3 ? AFP.diskFull : null));
     expect(await code(replace(large))).toBe("ENOSPC");
     expect(await code(fs.write(`${at}/New`, { blob: large }))).toBe("ENOSPC");
+    // One that says it took more than it was sent is not believed.
+    const boasts = spyOn(AfpSession.prototype, "forkWrite").mockImplementation(
+      (_fork, offset, bytes) => Promise.resolve(offset + bytes.length + 1),
+    );
+    try {
+      expect(await code(replace(large))).toBe("EIO");
+    } finally {
+      boasts.mockRestore();
+    }
+    expect(text("Letter")).toBe("by its id");
     let renames = 0;
     refuses((call) => (call.op === OP.volumeRename && ++renames === 2 ? AFP.accessDenied : null));
     expect(await code(replace(large))).toBe("EACCES");

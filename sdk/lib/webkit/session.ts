@@ -279,6 +279,7 @@ export async function startWebSession(
   const shown = pageCanvas(host, canvas, owner);
   shown.open(page, { asks: true, heard });
   const go = (to: EngineSurfaceLoad) => {
+    host.opened();
     changes.sent();
     shown.sent();
     page.load(engineAddress(to.url, to.pubkey));

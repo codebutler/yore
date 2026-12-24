@@ -37,7 +37,9 @@ export async function joinFromLink(link: string): Promise<SyncShare | null> {
     try {
       return await joinShare(link, { localRoot });
     } catch (error) {
-      if (!isFolderTaken(error)) throw error;
+      // Asked again, the same question would have the same end.
+      if (!isFolderTaken(error) || (await newShareRoot(name, await shares())) === localRoot)
+        throw error;
     }
   }
 }

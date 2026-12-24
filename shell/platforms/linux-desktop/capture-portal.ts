@@ -7,16 +7,19 @@ import type {
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
 import { number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type { AskedToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { Capture, Share } from "./capture.ts";
 import {
   CANCELLED,
   DONE,
   FAILED,
   NOTHING,
+  refused,
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import type { PortalSession, PortalSessions } from "./portal-session.ts";
+import { fromPortal, type PortalSession, type PortalSessions } from "./portal-session.ts";
+import type { AskingProgram, ProgramQuestions } from "./program-questions.ts";
 
 const SCREENS = 1;
 const WINDOWS = 2;
@@ -26,16 +29,10 @@ const POINTER_DRAWN = 2;
 export interface CapturePortalOptions {
   readonly capture: Pick<Capture, "picture" | "color" | "share">;
   readonly sessions: PortalSessions;
+  readonly questions: ProgramQuestions;
   /** What the user knows program `app` as. */
   nameOf(app: string): string;
-  confirm(options: {
-    readonly title: string;
-    readonly message: string;
-    readonly okLabel: string;
-    readonly cancelLabel: string;
-    /** Takes the question away; it is then never answered. */
-    readonly signal: AbortSignal;
-  }): Promise<boolean>;
+  confirm(asked: AskedToAllow & { readonly signal: AbortSignal }): Promise<boolean>;
 }
 
 /** What a program would like to see in a session. */
@@ -69,13 +66,28 @@ export function capturePortal(
   options: CapturePortalOptions,
 ): { readonly interfaces: readonly DBusInterface[]; readonly cast: PortalCast } {
   const { sessions } = options;
+  const programOf = (app: string): AskingProgram => ({ app, name: options.nameOf(app) });
   const wanted = new WeakMap<PortalSession, Wanted>();
   const started = new WeakSet<PortalSession>();
 
+  /** One thing the portal asks for a program. */
   const run = (
+    sender: string | undefined,
     handle: DBusValue | undefined,
     work: (closed: AbortSignal) => Promise<PortalAnswer>,
-  ) => runRequest(bus, handle, "the screen", work);
+    how?: { readonly isKept: boolean },
+  ) =>
+    // (It can be closed from the start.)
+    runRequest(
+      bus,
+      handle,
+      "the screen",
+      async (closed) => {
+        await fromPortal(bus, sender);
+        return closed.aborted ? [CANCELLED, NOTHING] : work(closed);
+      },
+      how,
+    );
 
   const cast: PortalCast = {
     wants: (session) => wanted.has(session),
@@ -85,7 +97,7 @@ export function capturePortal(
         pointer: POINTER_HIDDEN,
       };
       const share = await options.capture.share({
-        app: name,
+        program: { app: session.app, name },
         screens: (types & SCREENS) !== 0,
         windows: (types & WINDOWS) !== 0,
         pointer: pointer === POINTER_DRAWN,
@@ -120,7 +132,8 @@ export function capturePortal(
         CreateSession: {
           in: "oosa{sv}",
           out: "ua{sv}",
-          call([, path, app]) {
+          async call([, path, app], { sender }) {
+            await fromPortal(bus, sender);
             if (!sessions.open(text(path), text(app))) return [FAILED, NOTHING];
             return [DONE, new Map([["session_id", new Variant("s", text(path))]])];
           },
@@ -128,7 +141,8 @@ export function capturePortal(
         SelectSources: {
           in: "oosa{sv}",
           out: "ua{sv}",
-          call([, path, , given]) {
+          async call([, path, , given], { sender }) {
+            await fromPortal(bus, sender);
             const session = sessions.get(text(path));
             if (!session || started.has(session)) return [FAILED, NOTHING];
             const asked = properties(given);
@@ -142,12 +156,15 @@ export function capturePortal(
         Start: {
           in: "oossa{sv}",
           out: "ua{sv}",
-          call([handle, path, app]) {
-            const session = sessions.get(text(path));
-            if (!session || started.has(session)) return [FAILED, NOTHING];
-            started.add(session);
-            return run(handle, async (closed) => {
-              const shown = await cast.start(session, { name: options.nameOf(text(app)), closed });
+          call([handle, path], { sender }) {
+            return run(sender, handle, async (closed) => {
+              const session = sessions.get(text(path));
+              if (!session || started.has(session)) return [FAILED, NOTHING];
+              started.add(session);
+              const shown = await cast.start(session, {
+                name: options.nameOf(session.app),
+                closed,
+              });
               if (!shown) return [CANCELLED, NOTHING];
               return [
                 DONE,
@@ -169,12 +186,12 @@ export function capturePortal(
         Screenshot: {
           in: "ossa{sv}",
           out: "ua{sv}",
-          call: ([handle, app, , given]) =>
-            run(handle, async (signal) => {
+          call: ([handle, app, , given], { sender }) =>
+            run(sender, handle, async (signal) => {
               const path = await options.capture.picture({
                 signal,
                 choose: properties(given)["interactive"] === true,
-                app: options.nameOf(text(app)),
+                program: programOf(text(app)),
               });
               if (path === null) return [CANCELLED, NOTHING];
               const uri = `file://${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -184,9 +201,9 @@ export function capturePortal(
         PickColor: {
           in: "ossa{sv}",
           out: "ua{sv}",
-          call: ([handle]) =>
-            run(handle, async (signal) => {
-              const color = await options.capture.color({ signal });
+          call: ([handle, app], { sender }) =>
+            run(sender, handle, async (signal) => {
+              const color = await options.capture.color({ program: programOf(text(app)), signal });
               return color
                 ? [DONE, new Map([["color", new Variant("(ddd)", [...color])]])]
                 : [CANCELLED, NOTHING];
@@ -200,20 +217,37 @@ export function capturePortal(
         AccessDialog: {
           in: "osssssa{sv}",
           out: "ua{sv}",
-          call: ([handle, , , title, subtitle, body, given]) =>
-            run(handle, async (signal) => {
-              const asked = properties(given);
-              const label = (name: string, otherwise: string) =>
-                text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
-              const yes = await options.confirm({
-                title: text(title),
-                message: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
-                okLabel: label("grant_label", "Allow"),
-                cancelLabel: label("deny_label", "Don't Allow"),
-                signal,
-              });
-              return [yes ? DONE : CANCELLED, NOTHING];
-            }),
+          call: ([handle, app, , title, subtitle, body, given], { sender }) =>
+            run(
+              sender,
+              handle,
+              async (signal) => {
+                const asked = properties(given);
+                const label = (name: string, otherwise: string) =>
+                  text(asked[name]).replaceAll(/_(.)/g, "$1") || otherwise;
+                // A visitor may take it away, and the portal is to keep nothing of that.
+                const away = new AbortController();
+                const over = AbortSignal.any([signal, away.signal]);
+                // (Not offered here not to be asked again: the portal keeps a no.)
+                const yes = await options.questions.ask(programOf(text(app)), over, () =>
+                  options.confirm({
+                    title: text(title),
+                    body: [text(subtitle), text(body)].filter(Boolean).join("\n\n"),
+                    agree: label("grant_label", "Allow"),
+                    refuse: label("deny_label", "Don't Allow"),
+                    signal: over,
+                    takenAway() {
+                      away.abort();
+                    },
+                  }),
+                );
+                if (away.signal.aborted)
+                  throw refused("It was taken away before the user answered");
+                if (yes === null) throw refused("The user is not asked now");
+                return [yes ? DONE : CANCELLED, NOTHING];
+              },
+              { isKept: true },
+            ),
         },
       },
     },

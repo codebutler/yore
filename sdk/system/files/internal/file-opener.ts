@@ -133,8 +133,8 @@ async function systemOpeners(entry: OpenableEntry): Promise<string[]> {
     const mime = (await sniffEntry(entry))?.mime ?? entry.mime;
     if (mime) ids = host.openers({ name, mime });
   }
-  const creator = typeof entry.creator === "string" ? [entry.creator] : [];
-  return [...new Set([...creator, ...ids])].filter((id) => propertyAt(APPS, id));
+  const creator = creatorOf(entry);
+  return [...new Set([...(creator ? [creator] : []), ...ids])].filter((id) => propertyAt(APPS, id));
 }
 
 // One asynchronous default decision for both double-click and Open With.

@@ -2,8 +2,8 @@
 // (`org.freedesktop.impl.portal.RemoteDesktop`): the user is asked by the
 // program's name, an icon stands in the tray for as long as it lasts, and what
 // the program does comes in where a visitor's input does, by the visitors' gate
-// (visitor-gate.ts): never on a locked screen, under a saver, or while a
-// password is asked for. One program at a time.
+// (visitor-gate.ts): never on a locked or a dark screen, under a saver, or while
+// a password is asked for. One program at a time.
 import { createHash, randomBytes } from "node:crypto";
 import { Color, Menu } from "../../../sdk/gui/toolkit.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
@@ -12,16 +12,11 @@ import {
   type DBusConnection,
   type DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import {
-  list,
-  nameOwner,
-  number,
-  properties,
-  text,
-} from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { list, number, properties, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
 import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { NeverAgain } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
 import type { PortalCast } from "./capture-portal.ts";
 import type { Share } from "./capture.ts";
@@ -30,11 +25,13 @@ import {
   DONE,
   FAILED,
   NOTHING,
+  refused,
   runRequest,
   type PortalAnswer,
 } from "./portal-request.ts";
-import { FRONTEND, type PortalSession, type PortalSessions } from "./portal-session.ts";
+import { fromPortal, type PortalSession, type PortalSessions } from "./portal-session.ts";
 import { areaOf, createProgramInput } from "./program-input.ts";
+import type { ProgramQuestions } from "./program-questions.ts";
 import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
 import { chordOf } from "./shortcut-chords.ts";
 import type { AskedVisit, Shown } from "./visit-question.ts";
@@ -91,6 +88,8 @@ interface Session {
   lasts: boolean;
   before: Remembered | null;
   started: boolean;
+  /** What stands for it in Settings, when it was allowed for good. */
+  kept: string | null;
   /** What it sees, by the number of the stream. */
   readonly streams: Map<number, Share>;
 }
@@ -142,11 +141,15 @@ export function createProgramControl(options: {
    *  user who sits here. */
   visited(): boolean;
   ask(question: Shown, signal: AbortSignal): AskedVisit;
-  /** What the user allowed for good, by the digest of the program's secret;
-   *  Settings may have made a "never" of it, or have forgotten it (null). */
+  /** When a program may have the user asked. */
+  readonly questions: ProgramQuestions;
+  /** What the user allowed for good, by the digest of what the program brings
+   *  back; Settings may have made a "never" of it, or have forgotten it (null). */
   readonly saved: {
     get(digest: string): Promise<"always" | "never" | null>;
-    allow(digest: string, name: string): Promise<void>;
+    /** `instead`: the one it takes the place of. */
+    allow(digest: string, name: string, instead: string | null): Promise<void>;
+    onChange(listener: () => void): () => void;
   };
   readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
   notify(text: string): void;
@@ -182,7 +185,25 @@ export function createProgramControl(options: {
     pointer: () => options.pointer(),
   });
 
-  const digestOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
+  /** Of all of it: what it may use and see is not for the program's settings to
+   *  say, wherever they are kept. */
+  const digestOf = ({ secret, devices, seen }: Remembered) =>
+    createHash("sha256")
+      .update(JSON.stringify([secret, devices, seen]))
+      .digest("hex");
+  // Never, in Settings, is for the one that uses the desktop now too.
+  const unfollow = options.saved.onChange(() => {
+    const session = current;
+    if (!session?.kept) return;
+    options.saved.get(session.kept).then(
+      (saved) => {
+        if (saved === "never") session.opened.close();
+      },
+      (error: unknown) => {
+        console.warn("[portal] what is allowed for good:", String(error));
+      },
+    );
+  });
   /** Without a name of its own a program cannot be told from another. */
   const canLast = (session: Session) => session.lasts && session.opened.app !== "";
 
@@ -209,8 +230,16 @@ export function createProgramControl(options: {
     });
   }
 
-  /** The user's answer; null when nobody could be asked. */
-  async function ask(session: Session, name: string, sees: boolean, over: AbortSignal) {
+  /** The user's answer; false for a no, null when nobody could be asked. */
+  async function ask(
+    session: Session,
+    name: string,
+    sees: boolean,
+    over: AbortSignal,
+    neverAgain: NeverAgain | undefined,
+  ) {
+    // It may have waited for another question of the program's.
+    if (options.visited() || gate.visiting() === "no") return null;
     const away = new AbortController();
     const signal = AbortSignal.any([over, away.signal]);
     // Whoever sees the desktop from elsewhere does not see this, nor answer it;
@@ -226,16 +255,17 @@ export function createProgramControl(options: {
           `${name} wants to use your ${wordsFor(session.devices)}.`,
           `Whoever uses them ${WHAT_THEY_CAN}`,
           ...(sees ? ["What it may see of the screen is asked next."] : []),
-          "It ends when the screen locks or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
+          "It ends when the screen locks or goes dark or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
           ...(lasts
             ? [
-                `Always Allow lets it in from now on without asking, also when nobody is here.${
+                `Always Allow lets it in from now on without asking. When nobody is here, it can begin only until the screen saver starts or the screen goes dark or locks.${
                   sees ? " If it sees a window and not a whole screen, it asks each time." : ""
                 }`,
               ]
             : []),
         ].join("\n\n"),
         lasting: { always: lasts, block: false },
+        neverAgain,
       },
       signal,
     );
@@ -245,7 +275,8 @@ export function createProgramControl(options: {
       });
     });
     try {
-      return await Promise.race([answer, taken]);
+      const said = await Promise.race([answer, taken]);
+      return said === "once" || said === "always" ? said : false;
     } finally {
       letGo(gone);
     }
@@ -257,8 +288,8 @@ export function createProgramControl(options: {
     const sees = cast.wants(opened);
     const signal = AbortSignal.any([closed, opened.ended]);
     const { before } = session;
-    const saved =
-      before && canLast(session) ? await options.saved.get(digestOf(before.secret)) : null;
+    const brought = before && canLast(session) ? digestOf(before) : null;
+    const saved = brought && (await options.saved.get(brought));
     if (saved === "never") return null;
     // Not for more than was allowed then.
     const known =
@@ -266,8 +297,12 @@ export function createProgramControl(options: {
       saved === "always" &&
       (session.devices & ~before.devices) === 0 &&
       (!sees || before.seen !== "");
-    const answer = known ? "always" : await ask(session, name, sees, signal);
-    if (answer !== "once" && answer !== "always") return null;
+    const answer = known
+      ? "always"
+      : await options.questions.ask({ app: opened.app, name }, signal, (neverAgain) =>
+          ask(session, name, sees, signal, neverAgain),
+        );
+    if (!answer) return null;
     const shown = sees
       ? await cast.start(opened, { name, closed, ...(known ? { again: before.seen } : {}) })
       : null;
@@ -281,11 +316,15 @@ export function createProgramControl(options: {
     let lasting: Remembered | null = null;
     if (answer === "always") {
       const secret = before && saved ? before.secret : randomBytes(32).toString("hex");
-      if (!known) await options.saved.allow(digestOf(secret), name);
-      if (over()) return null;
       const devices = known ? before.devices : session.devices;
       const seen = shown ? lastingId(shown.share.id) : known ? before.seen : "";
       lasting = { secret, devices, seen };
+      const digest = digestOf(lasting);
+      // (Another screen may have been chosen, though it was known.)
+      if (!known || digest !== brought)
+        await options.saved.allow(digest, name, saved ? brought : null);
+      session.kept = digest;
+      if (over()) return null;
     }
     if (shown) session.streams.set(shown.share.node, shown.share);
     if (known) options.notify(`${name} uses your ${wordsFor(session.devices)} now.`);
@@ -327,8 +366,6 @@ export function createProgramControl(options: {
     },
     portal(bus, { sessions, cast }) {
       const known = new Map<string, Session>();
-      const refused = (why: string) =>
-        new DBusError("org.freedesktop.DBus.Error.AccessDenied", why);
       const of = (path: DBusValue | undefined, by: string | undefined) => {
         const session = known.get(text(path));
         return session && session.by === by ? session : null;
@@ -384,17 +421,17 @@ export function createProgramControl(options: {
               in: "oosa{sv}",
               out: "ua{sv}",
               async call([, path, app], { sender }) {
-                if (!sender || (await nameOwner(bus, FRONTEND)) !== sender)
-                  throw refused("Only the portal may ask");
+                const by = await fromPortal(bus, sender);
                 const opened = sessions.open(text(path), text(app));
                 if (!opened) return [FAILED, NOTHING];
                 known.set(opened.path, {
                   opened,
-                  by: sender,
+                  by,
                   devices: DEVICES,
                   lasts: false,
                   before: null,
                   started: false,
+                  kept: null,
                   streams: new Map(),
                 });
                 opened.ended.addEventListener("abort", () => {
@@ -492,6 +529,7 @@ export function createProgramControl(options: {
       ];
     },
     dispose() {
+      unfollow();
       remote.dispose();
     },
   };

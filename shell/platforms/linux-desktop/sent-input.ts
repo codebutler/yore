@@ -13,11 +13,13 @@ const [DOWN, UP, CANCEL] = [1, 3, 4];
 export interface SentInputOptions {
   /** What a press there goes to; null for nothing, and undefined while that
    *  cannot be told. */
-  rootAt(x: number, y: number): WidgetId | null | undefined;
+  readonly rootAt: (x: number, y: number) => WidgetId | null | undefined;
   /** What has the keyboard. */
-  keyboardRoot(): WidgetId | null;
+  readonly keyboardRoot: () => WidgetId | null;
   /** Whether that asks for a permission. */
-  asks(root: WidgetId): boolean;
+  readonly asks: (root: WidgetId) => boolean;
+  /** Takes that away unanswered; false when only a no closes it. */
+  readonly takeAway: (root: WidgetId) => boolean;
 }
 
 /** Whether an event goes on. What was kept back is let go unheard too; what
@@ -25,7 +27,7 @@ export interface SentInputOptions {
 export function createSentInput(
   options: SentInputOptions,
 ): (event: Pick<SentEvent, "values" | "person"> | null) => boolean {
-  const { rootAt, keyboardRoot, asks } = options;
+  const { rootAt, keyboardRoot, asks, takeAway } = options;
   /** The buttons, keys and fingers nobody heard go down. */
   const buttons = new Set<number>();
   const keys = new Set<number>();
@@ -34,9 +36,10 @@ export function createSentInput(
     const root = rootAt(x, y);
     return root === undefined || (root !== null && asks(root));
   };
-  const keptKeys = () => {
+  /** The question that has the keyboard. */
+  const asking = () => {
     const root = keyboardRoot();
-    return root !== null && asks(root);
+    return root !== null && asks(root) ? root : null;
   };
   return (event) => {
     if (!event) {
@@ -62,7 +65,8 @@ export function createSentInput(
         const again = values[9] !== 0;
         // By itself, and pressed now: one held on was meant for something else.
         const takesAway = event.person === true && key === ESCAPE && !values[8] && !again;
-        if (!takesAway && keptKeys()) {
+        const root = asking();
+        if (root !== null && (!takesAway || takeAway(root))) {
           if (!again) keys.add(key);
           return false;
         }
@@ -74,7 +78,7 @@ export function createSentInput(
         return !keys.delete(values[13] ?? 0);
       case TEXT:
       case PREEDIT:
-        return !keptKeys();
+        return asking() === null;
       case FINGER:
         if (which === DOWN && keptAt(x, y)) fingers.add(finger);
         else if (which === UP || which === CANCEL) return !fingers.delete(finger);

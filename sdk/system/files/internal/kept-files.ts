@@ -32,6 +32,7 @@ import type { RealFileOperations, RealMoving } from "../../../platform/real-file
 import { caller } from "../../program/internal/calling.ts";
 import type { Program } from "../../program/internal/program.ts";
 import { checkProgramMay } from "../../scripting/internal/permissions.ts";
+import { notOpen } from "./closed-records.ts";
 
 /** Two spellings of one name (a volume may not tell case, nor how an accent
  *  is written) as one text. */
@@ -58,9 +59,6 @@ export interface KeptPlaces {
   /** The services' records in the app data. */
   readonly records?: readonly string[];
 }
-
-/** The app data folders that are no app's, but hold a service's keys. */
-export const SERVICE_RECORDS: readonly string[] = ["sync"];
 
 type PlaceKind = "kept" | "records" | "hidden";
 
@@ -91,11 +89,12 @@ export function placeKind(places: KeptPlaces, place: string): PlaceKind | null {
   return top.startsWith(".") || holds(`${home}/${top}`, root) ? "hidden" : null;
 }
 
-/** What the folder `place` has in it, somewhere: the more closed of the two. */
-export function placeHolds(places: KeptPlaces, place: string): "kept" | "hidden" | null {
+/** What the folder `place` is or has in it, somewhere: the most closed of it. */
+export function placeHolds(places: KeptPlaces, place: string): PlaceKind | null {
   const at = folded(place);
   const inside = (folder: string) => holds(at, folded(folder));
-  if (inside(places.appDataRoot) || places.yore.some(inside)) return "kept";
+  if ([places.appDataRoot, "/proc", ...places.yore].some(inside)) return "kept";
+  if (places.records?.some(inside)) return "records";
   return inside(places.home) || places.asked?.some(inside) ? "hidden" : null;
 }
 
@@ -205,8 +204,6 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
     return { home, appDataRoot, yore, asked, open, records };
   };
   const chosen = new WeakMap<Program, Set<string>>();
-  const refused = (path: string) =>
-    new YoreError(`EACCES: ${path} is Yore's own, and not open to programs`, "EACCES");
 
   /** The real places of `use`, the one to work on first. */
   async function placesOf({ path, as }: Use): Promise<readonly [string, ...string[]]> {
@@ -225,11 +222,14 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
   ): Promise<void> {
     const all = await places();
     for (const place of found) {
-      const inside = as === "itself" || as === "whole" ? placeHolds(all, place) : null;
-      const kind = placeKind(all, place) ?? inside;
-      if (kind === "kept" || (kind === "records" && (give || program !== null)))
-        throw refused(path);
-      if (kind !== "hidden" || program === null) continue;
+      // A hidden folder may have Yore's own in it: the more closed counts.
+      const kinds = [
+        placeKind(all, place),
+        as === "itself" || as === "whole" ? placeHolds(all, place) : null,
+      ];
+      if (kinds.includes("kept") || (kinds.includes("records") && (give || program !== null)))
+        throw notOpen(path);
+      if (!kinds.includes("hidden") || program === null) continue;
       if (!program)
         throw new YoreError(`EACCES: ${path}: which program asks is not known`, "EACCES");
       const picked = chosen.get(program);
@@ -318,7 +318,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Omit<KeptPlaces, "
     const read = <T>(path: string, run: (at: string) => Promise<T>) =>
       open(path, async (at) => {
         const result = await run(at);
-        if ((await ops.placeOf(at)) !== at) throw refused(path);
+        if ((await ops.placeOf(at)) !== at) throw notOpen(path);
         return result;
       });
     const { attributes } = ops;

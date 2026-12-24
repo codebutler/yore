@@ -86,7 +86,16 @@ import {
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose, Rect, RenderResult, WidgetNode } from "../../../../gui/widget-kernel.ts";
-import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
+import {
+  bindFileSystem,
+  boundFileSystem,
+  type FileSystemHost,
+} from "../../../files/internal/files-binding.ts";
+import {
+  bindCallingContext,
+  callContextUntilWait,
+  onStranger,
+} from "../../../program/internal/calling.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { setScriptingTellTransport } from "../../../scripting/internal/tell-transport.ts";
@@ -1049,9 +1058,10 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     }),
     files: Object.freeze({
-      fileUrl: (path: string) => context.vfs.readURL(path),
+      // By the bound file system, which knows what is closed to a program.
+      fileUrl: (path: string) => boundFileSystem().readURL(path),
       listFolder: async (path: string) => {
-        const rows = (await context.vfs.list(path)) as ReadonlyArray<{
+        const rows = (await boundFileSystem().list(path)) as ReadonlyArray<{
           readonly name: string;
           readonly type?: string;
         }>;
@@ -1122,6 +1132,12 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   });
   setShortcutPlatform(environment.shortcutPlatform, environment.browserTab);
   const vfs = context.vfs as unknown as Record<string, unknown>;
+  // A program that runs here is known here alone: main sees the app, and is
+  // told of the first one from elsewhere.
+  bindCallingContext(callContextUntilWait());
+  onStranger(() => {
+    post({ kind: "stranger" });
+  });
   bindFileSystem(
     new Proxy({} as FileSystemHost, {
       get: (_target, name) => {

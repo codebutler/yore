@@ -135,9 +135,7 @@ export function createNativeAccessibilityTree(
       seen = null;
       publishedRevision = revision;
       const shown = source.roots();
-      const reading = marksReading
-        ? accessibleReadingFocus(shown.map((root) => root.nodes))
-        : null;
+      const reading = marksReading ? accessibleReadingFocus(shown.map((root) => root.nodes)) : null;
       const roots = shown.map((root) => ({
         root: root.rootId,
         nodes: root.nodes.map((node) =>

@@ -147,6 +147,7 @@ test("a neighbor's file is asked for its picture, by whatever link, and never re
   const options = {
     ops: testOps(root, home),
     appDataRoot: appData,
+    closed: { yore: [] },
     neighbors: () => neighbors,
   };
   const files = createRealFileSystem({
@@ -173,7 +174,12 @@ test("a file whose place cannot be told is not read for its picture either", asy
     ...testOps(root, home),
     realPath: () => Promise.reject(new Error("the neighbor does not answer")),
   };
-  const files = createRealFileSystem({ ops, appDataRoot: appData, neighbors: () => `${root}/far` });
+  const files = createRealFileSystem({
+    ops,
+    appDataRoot: appData,
+    closed: { yore: [] },
+    neighbors: () => `${root}/far`,
+  });
   const ask = { type: "image", px: 32, signal: new AbortController().signal };
   expect(await files.thumbnail?.(`${home}/Bob/cat.jpg`, ask)).toBeNull();
   expect(await files.readHead?.(`${home}/Bob/cat.jpg`, 10)).toBeNull();
@@ -515,6 +521,14 @@ test("openWrite appends to the file", async () => {
   await more.write(new Uint8Array([4]));
   await more.close();
   expect([...(await readFile(path))]).toEqual([1, 2, 3, 4]);
+});
+
+test("openWrite says when a folder did not take what was written", async () => {
+  // A server that is full: closing the file fails, and nobody is told.
+  const ops = { ...testOps(root, home), append: () => Promise.resolve() };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, closed: { yore: [] } });
+  const writer = await files.openWrite(`${home}/Documents/log.bin`);
+  expect((await failure(() => writer.write(new Uint8Array([1, 2]))))?.code).toBe("EIO");
 });
 
 test("mutations made through the backend notify its watchers", async () => {

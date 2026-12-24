@@ -69,7 +69,7 @@ beforeEach(async () => {
   files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: join(home, ".local/share/yore/apps"),
-    closed: { yore: [] },
+    closed: { yore: [join(home, ".config/yore")] },
   });
   releaseFiles = bindFileSystem(files);
   saved.clear();
@@ -252,6 +252,58 @@ test("a service's records are the service's, and are never given away", async ()
     expect(await rejection(checkMayGive(folder))).toMatchObject({ code: "EACCES" });
   await checkMayGive(join(home, "Documents"));
   await checkMayGive(join(home, ".ssh"));
+  expect(asked).toEqual([]);
+});
+
+test("a hidden folder with Yore's own in it goes nowhere whole, whatever the answer", async () => {
+  const documents = join(home, "Documents");
+  await mkdir(join(home, ".config", "yore"), { recursive: true });
+  await writeFile(join(home, ".config", "yore", "settings.sqlite3"), "the switches");
+  await writeFile(join(home, ".config", "other"), "another program's");
+  await mkdir(files.appDataFolder("text"), { recursive: true });
+  const program = script();
+  answer = true;
+  const folders = [".config", ".local", ".local/share"].map((name) => join(home, name));
+  await forProgram(program, () => userPicked(() => Promise.resolve(folders)));
+  for (const folder of folders) {
+    const ways = [
+      () => files.move(folder, join(documents, "taken")),
+      () => files.copy(folder, join(documents, "taken")),
+      () => files.remove(folder),
+      () => checkMayGive(folder),
+    ];
+    for (const go of ways) {
+      expect(await rejection(forProgram(program, go))).toMatchObject({ code: "EACCES" });
+      // Nor for the desktop.
+      expect(await rejection(go())).toMatchObject({ code: "EACCES" });
+    }
+    expect(
+      await rejection(forProgram(program, () => files.mkAlias(join(documents, "link"), folder))),
+    ).toMatchObject({ code: "EACCES" });
+  }
+  expect(asked).toEqual([]);
+  expect((await files.list(documents)).map(({ name }) => name)).toEqual(["letter.txt"]);
+  // What is beside Yore's own there is the question's, as before.
+  const other = join(home, ".config", "other");
+  expect(await forProgram(script(), () => files.readText(other))).toBe("another program's");
+  expect(asked.map(({ title }) => title)).toEqual(["Open Hidden Files"]);
+});
+
+test("a folder with a service's records in it is moved by the desktop alone", async () => {
+  const gecko = files.appDataFolder("gecko");
+  const taken = join(home, "Documents", "taken");
+  await mkdir(join(gecko, "Profile"), { recursive: true });
+  answer = true;
+  for (const program of [script(), script({ shipped: true })])
+    for (const go of [
+      () => files.move(gecko, taken),
+      () => files.copy(gecko, taken),
+      () => files.remove(gecko),
+    ])
+      expect(await rejection(forProgram(program, go))).toMatchObject({ code: "EACCES" });
+  expect(await rejection(checkMayGive(gecko))).toMatchObject({ code: "EACCES" });
+  await files.move(gecko, taken);
+  expect((await files.list(taken)).map(({ name }) => name)).toEqual(["Profile"]);
   expect(asked).toEqual([]);
 });
 

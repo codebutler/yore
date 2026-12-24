@@ -7,8 +7,10 @@ const FILTER = "/proc/self/coredump_filter";
 /** Private memory: a program's own, of files, of huge pages and of DAX. */
 const PRIVATE = 0x01 | 0x04 | 0x20 | 0x80;
 
-/** Dumps leave private memory out until every returned function has run. */
-export function createDumpGuard(filter: string): () => () => void {
+/** Dumps leave private memory out until every returned function has run, or
+ *  what it was called with is aborted: a question that is called off never
+ *  answers. */
+export function createDumpGuard(filter: string): (until?: AbortSignal) => () => void {
   let holds = 0;
   let before = "";
   const write = (value: string) => {
@@ -18,7 +20,8 @@ export function createDumpGuard(filter: string): () => () => void {
       // No such kernel, or none that lets it be changed.
     }
   };
-  return () => {
+  return (until) => {
+    if (until?.aborted) return () => {};
     if (holds++ === 0)
       try {
         before = readFileSync(filter, "utf8").trim();
@@ -27,11 +30,14 @@ export function createDumpGuard(filter: string): () => () => void {
         before = "";
       }
     let held = true;
-    return () => {
+    const release = () => {
       if (!held) return;
       held = false;
+      until?.removeEventListener("abort", release);
       if (--holds === 0 && before) write(`0x${before}`);
     };
+    until?.addEventListener("abort", release);
+    return release;
   };
 }
 

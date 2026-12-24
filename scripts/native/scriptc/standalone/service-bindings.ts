@@ -307,6 +307,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/camera.ts",
     linuxOnly: true,
   },
+  // What the portal remembers of other programs, for the panel that lists it.
+  {
+    service: "sdk/platform/portal-permissions.ts",
+    binding: "shell/platforms/linux-app/services/portal-permissions.ts",
+    linuxOnly: true,
+  },
   // The passwords other programs keep, for the panel that shows them.
   {
     service: "sdk/platform/secrets.ts",

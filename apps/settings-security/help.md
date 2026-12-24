@@ -10,6 +10,8 @@ When a script first tries to control an app — launching it, quitting it, or se
 - **Never** — scripts are always denied for the app.
 - **Ask** — forgets the saved choice; the next attempt prompts again.
 
+**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you told **Don't Ask Again**. **Ask** lets such a program ask again.
+
 ## File History
 
 Yore keeps older versions of files as they change: see **Version History** on a file, or **History** in the app that has it open. This page shows the space they take, and the files whose versions take most.
@@ -46,6 +48,14 @@ Yore's own settings, your key, your answers here and the kept versions of your f
 A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder without its Library and hidden files, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.
 
 On Linux, Windows programs run in the system's Wine. There **Run** gives one no sound either, and one that runs with your files can do whatever you can: Wine is no wall. Everything you open in Yore is asked about, wherever it came from. A terminal does not ask: a program you start there by its name, or with `wine`, runs with all your files.
+
+## Hidden files
+
+On a computer of your own, the hidden files at the top of your home folder (those whose names begin with a dot, and on a Mac the Library folder) start programs when you log in, and hold the passwords and keys of other programs. A program that did not come with Yore is asked about once before it opens one, for reading as for changing, and the question names the file. The answer is good for all of them and is a row of its own in the list; no other yes covers it. A file you pick yourself in an Open or Save dialog is not asked about, and a program may see that the files are there.
+
+Yore's own settings, your key and your answers here are open to no program at all, and there is no question about them.
+
+The records that hold the keys of your synced folders are closed in the same way, in a browser too, to every program that did not come with Yore. Sync asks you before it gives a program such a key. In a browser no other app opens these records either once such a program has run, until Yore is reloaded.
 
 ## Profile Transfer
 

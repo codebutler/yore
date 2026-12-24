@@ -6,25 +6,38 @@ import type { Widget } from "../../../gui/toolkit.ts";
 import { askingPermission } from "../../../platform/permission-questions.ts";
 import type { WidgetId } from "../../../platform/renderer/widget-id-contract.ts";
 
-const marked = new Set<WidgetId>();
+/** Each, and what takes it away unanswered where whoever asked wants to know. */
+const marked = new Map<WidgetId, (() => void) | undefined>();
 
 /** Whether what `root` shows gives a permission. */
 export const asksPermission = (root: WidgetId): boolean => marked.has(root);
 
+/** Someone who does not sit here takes away what `root` asks, unanswered. False
+ *  when whoever asked makes no difference between that and a no. */
+export function takeQuestionAway(root: WidgetId): boolean {
+  const takenAway = marked.get(root);
+  takenAway?.();
+  return takenAway !== undefined;
+}
+
 /** Marks `root`, which `shown` is or has, for as long as that lives. It shows
  *  once this resolves: whoever has to know, knows then. */
-export async function markPermission(shown: Widget, root: WidgetId): Promise<void> {
-  let gone = false;
+export async function markPermission(
+  shown: Widget,
+  root: WidgetId,
+  takenAway?: () => void,
+): Promise<void> {
+  const life = { gone: false };
   let over = () => {};
-  marked.add(root);
+  marked.set(root, takenAway);
   shown.own(() => {
-    gone = true;
+    life.gone = true;
     marked.delete(root);
     over();
   });
   const told = askingPermission();
   if (!told) return;
   const release = await told;
-  if (gone) release();
+  if (life.gone) release();
   else over = release;
 }

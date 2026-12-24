@@ -15,6 +15,7 @@ export interface DropletWorkerTransport {
     id: string,
     project: string,
     libraries: Readonly<Record<string, string>>,
+    from: ProgramSource,
   ): Promise<void>;
   wasWrittenHere(source: ProgramSource): Promise<boolean>;
 }

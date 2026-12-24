@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use accesskit::{
     Action, ActionData, ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Live,
@@ -148,11 +148,22 @@ impl DeactivationHandler for Ends {
     }
 }
 
+/// How many requests wait for the main thread. Any program on the bus may ask,
+/// as fast as it likes; a person's reader never has this many waiting.
+const MOST_WAITING: usize = 64;
+
 struct Asks(Arc<Shared>);
 
 impl ActionHandler for Asks {
     fn do_action(&mut self, request: ActionRequest) {
         if let Ok(mut requests) = self.0.requests.lock() {
+            if requests.len() >= MOST_WAITING {
+                static SAID: Once = Once::new();
+                SAID.call_once(|| {
+                    eprintln!("[a11y] {MOST_WAITING} requests wait for a window: more are dropped");
+                });
+                return;
+            }
             requests.push(request);
         }
         self.0.signal.raise();
@@ -722,6 +733,25 @@ mod tests {
             target_node: node,
             data,
         }
+    }
+
+    #[test]
+    fn what_is_asked_faster_than_it_is_heard_is_dropped() {
+        let shared = Arc::new(Shared {
+            signal: Signal::new().unwrap(),
+            reader: AtomicI32::new(1),
+            begun: AtomicI32::new(1),
+            requests: Mutex::new(Vec::new()),
+        });
+        let mut asks = Asks(Arc::clone(&shared));
+        for node in 0..10_000 {
+            asks.do_action(request(Action::Click, NodeId(node), None));
+        }
+        let waiting = std::mem::take(&mut *shared.requests.lock().unwrap());
+        assert_eq!(waiting.len(), MOST_WAITING);
+        assert_eq!(waiting[0].target_node, NodeId(0));
+        asks.do_action(request(Action::Click, NodeId(7), None));
+        assert_eq!(shared.requests.lock().unwrap().len(), 1);
     }
 
     #[test]

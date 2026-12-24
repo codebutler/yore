@@ -24,6 +24,7 @@ async function login(options: {
 }) {
   const { breaks } = options;
   const asked: SecretQuestion[] = [];
+  const onlyLocked: boolean[] = [];
   const told: string[] = [];
   const checked: string[] = [];
   // As oo7 has it: in memory, read from the file when it starts.
@@ -56,8 +57,9 @@ async function login(options: {
           : Promise.resolve();
       },
     },
-    ask(question) {
+    ask(question, whenLocked) {
       asked.push(question);
+      onlyLocked.push(whenLocked);
       const typed = options.typed.shift();
       if (typed === undefined) throw new Error("asked too often");
       return Promise.resolve(
@@ -79,10 +81,16 @@ async function login(options: {
     file,
     checked,
     asked,
+    onlyLocked,
     told,
     warnings: asked.map(({ warning }) => warning),
   };
 }
+
+test("only the question for the password that opens the keyring goes once it is open", async () => {
+  const { onlyLocked } = await login({ gavePassword: true, typed: ["old", "new"] });
+  expect(onlyLocked).toEqual([true, false]);
+});
 
 test("an unlocked keyring is not asked about", async () => {
   expect(await login({ open: true, typed: [] })).toMatchObject({ now: null, asked: [] });

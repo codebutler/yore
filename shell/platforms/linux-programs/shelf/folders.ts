@@ -20,12 +20,15 @@ export async function freshFolder(parent: string, name: string): Promise<string>
 }
 
 /** Copies what is in the folder `from` into `to`, which is there. Links stay
- *  out: what they lead to is not in the folder. */
-export const copyInto = (from: string, to: string): Promise<void> =>
-  cp(from, to, {
+ *  out, also one that somebody puts there meanwhile: what they lead to is not in
+ *  the folder. */
+export async function copyInto(from: string, to: string): Promise<void> {
+  await cp(from, to, {
     recursive: true,
     filter: async (path) => !(await lstat(path)).isSymbolicLink(),
   });
+  await onlyFiles(to);
+}
 
 /** A copy of the folder `from` in `parent`, by where it really is. */
 export async function copyFolder(from: string, parent: string): Promise<string> {

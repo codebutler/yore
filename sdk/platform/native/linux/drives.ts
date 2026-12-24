@@ -1,6 +1,6 @@
 // Removable drives and disc images, as UDisks2 keeps them.
 import { execFile } from "node:child_process";
-import type { DriveHost, MountedDrive } from "../../drives.ts";
+import { driveLeaving, type DriveHost, type MountedDrive } from "../../drives.ts";
 import { DBusError, type DBusConnection } from "./dbus/connection.ts";
 import { followObjects, list, number, text, type ManagedObjects } from "./dbus/objects.ts";
 import type { DBusValue } from "./dbus/wire.ts";
@@ -13,6 +13,15 @@ const NONE = "/";
 const IMAGE_TIMEOUT_MS = 15_000;
 /** An administrator may have to type a password first. */
 const ASKED_TIMEOUT_MS = 180_000;
+/** How often, and after how long, a drive in use is asked for again: the other
+ *  programs of Yore's let go of its files meanwhile. */
+const BUSY = { tries: 5, waitMs: 200 };
+/** What says on the session's bus that a drive is about to be ejected. */
+const LEAVING = {
+  path: "/computer/yore/Drives",
+  interface: "computer.yore.Drives",
+  member: "Leaving",
+};
 
 /** A removable volume, mounted or not. */
 export interface Volume {
@@ -61,10 +70,20 @@ export function readVolumes(objects: ManagedObjects, uid: number): Volume[] {
   return volumes;
 }
 
+/** Lets go of the files of a drive that another program of Yore's ejects. */
+export function hearDrivesLeave(session: DBusConnection): () => void {
+  return session.subscribe(LEAVING, ({ body }) => {
+    const folder = text(body?.[0]);
+    if (folder) void driveLeaving(folder);
+  });
+}
+
+const isBusy = (error: unknown) => error instanceof DBusError && error.code.endsWith(".DeviceBusy");
+
 /** Why UDisks2 refused, for the user. */
 function refusal(error: unknown, label: string): Error {
   const code = error instanceof DBusError ? error.code : "";
-  if (code.endsWith(".DeviceBusy"))
+  if (isBusy(error))
     return new Error(`“${label}” is in use. Close the programs that use it, then try again.`);
   if (code.includes("NotAuthorized"))
     return new Error(`You don’t have permission to eject “${label}”.`);
@@ -73,9 +92,11 @@ function refusal(error: unknown, label: string): Error {
 
 /** `automount` mounts what is plugged in, while it says so: the desktop's to
  *  do, once. What was not mounted waits for `mountWaiting`. The bus is asked
- *  for by the first that reads the drives. */
+ *  for by the first that reads the drives. On `session`'s the other programs
+ *  of Yore's hear of a drive that is ejected (`hearDrivesLeave`). */
 export function openDrives(options: {
   readonly bus: () => Promise<DBusConnection>;
+  readonly session?: () => Promise<DBusConnection>;
   readonly uid: number;
   readonly automount?: () => boolean;
 }): DriveHost & { mountWaiting(): void; dispose(): void } {
@@ -108,6 +129,27 @@ export function openDrives(options: {
       await call(volume.object, FILES, "Mount");
     } catch (error) {
       if (!(error instanceof DBusError && error.code.endsWith(".AlreadyMounted"))) throw error;
+    }
+  };
+  /** Unmounts it once nobody at Yore holds a file there only to find it again.
+   *  What a program really uses keeps it, and is said to. */
+  const unmount = async (volume: Volume) => {
+    const session = await options.session?.().catch(() => null);
+    for (let tries = 1; ; tries++) {
+      for (const folder of volume.folders) {
+        session?.emit(LEAVING.path, LEAVING.interface, LEAVING.member, {
+          signature: "s",
+          body: [folder],
+        });
+        await driveLeaving(folder);
+      }
+      try {
+        await call(volume.object, FILES, "Unmount");
+        return;
+      } catch (error) {
+        if (!isBusy(error) || tries >= BUSY.tries) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, BUSY.waitMs));
     }
   };
   const mountWaiting = () => {
@@ -219,7 +261,7 @@ export function openDrives(options: {
         for (const each of volumes)
           if (each.holder === holder) {
             met.add(each.object);
-            if (each.folders.length) await call(each.object, FILES, "Unmount");
+            if (each.folders.length) await unmount(each);
           }
         const held = objects.get(holder);
         const drive = held?.[`${UD}.Drive`];

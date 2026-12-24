@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import type { DBusConnection } from "./dbus/connection.ts";
-import type { DBusValue } from "./dbus/wire.ts";
-import { openDrives } from "./drives.ts";
+import { driveLeaving, onDriveLeaving } from "../../drives.ts";
+import { DBusError, type DBusConnection } from "./dbus/connection.ts";
+import type { DBusMessage, DBusValue } from "./dbus/wire.ts";
+import { hearDrivesLeave, openDrives } from "./drives.ts";
 
 const UD = "org.freedesktop.UDisks2";
 const bytes = (value: string) => new TextEncoder().encode(`${value}\0`);
@@ -12,7 +13,7 @@ const until = async (done: () => boolean) => {
 };
 
 /** UDisks2 with the sticks in `plugged`, by device. */
-function udisks(plugged: Map<string, string | null>) {
+function udisks(plugged: Map<string, string | null>, isBusy = (_folder: string) => false) {
   const heard = new Set<(message: object) => void>();
   const mounts: string[] = [];
   const changed = () => {
@@ -46,7 +47,11 @@ function udisks(plugged: Map<string, string | null>) {
         const device = path.slice(1);
         mounts.push(device);
         plugged.set(device, `/media/${device}`);
-      } else if (member === "Unmount") plugged.set(path.slice(1), null);
+      } else if (member === "Unmount") {
+        if (isBusy(plugged.get(path.slice(1)) ?? ""))
+          return Promise.reject(new DBusError(`${UD}.Error.DeviceBusy`, "target is busy"));
+        plugged.set(path.slice(1), null);
+      }
       changed();
       return Promise.resolve([]);
     },
@@ -90,4 +95,75 @@ test("an app mounts nothing by itself", async () => {
   drives.mountWaiting();
   expect(mounts).toEqual([]);
   drives.dispose();
+});
+
+/** A session's bus with one connection on it. */
+function sessionBus() {
+  const heard = new Set<(message: DBusMessage) => void>();
+  return {
+    subscribe(_match: unknown, listener: (message: DBusMessage) => void) {
+      heard.add(listener);
+      return () => heard.delete(listener);
+    },
+    emit(path: string, iface: string, member: string, { body }: { body: readonly DBusValue[] }) {
+      for (const each of heard) each({ type: 4, serial: 1, path, interface: iface, member, body });
+    },
+  } as unknown as DBusConnection;
+}
+
+test("a drive is ejected once what Yore holds there is let go of, here and elsewhere", async () => {
+  const folder = "/media/sda1";
+  // Closing takes a moment.
+  const held = new Set(["here", "elsewhere"]);
+  const { bus } = udisks(new Map([["sda1", folder]]), () => held.size > 0);
+  const session = sessionBus();
+  const stops = [
+    onDriveLeaving((at) => {
+      expect(at).toBe(folder);
+      held.delete("here");
+      return Promise.resolve();
+    }),
+    session.subscribe({ interface: "computer.yore.Drives" }, () => {
+      setTimeout(() => held.delete("elsewhere"), 50);
+    }),
+  ];
+  const drives = openDrives({
+    bus: () => Promise.resolve(bus),
+    session: () => Promise.resolve(session),
+    uid: 1000,
+  });
+  drives.mounted();
+  await until(() => drives.mounted().length === 1);
+  await drives.eject(folder);
+  await until(() => drives.mounted().length === 0);
+  for (const stop of stops) stop();
+  drives.dispose();
+});
+
+test("a drive that a program uses is not ejected, and is said to be in use", async () => {
+  const { bus } = udisks(new Map([["sda1", "/media/HOLIDAY"]]), () => true);
+  const drives = openDrives({ bus: () => Promise.resolve(bus), uid: 1000 });
+  drives.mounted();
+  await until(() => drives.mounted().length === 1);
+  const refused = await drives.eject("/media/HOLIDAY").catch((error: unknown) => error);
+  expect(String(refused)).toContain("“HOLIDAY” is in use");
+  expect(drives.mounted()).toHaveLength(1);
+  drives.dispose();
+});
+
+test("a drive that another program ejects is let go of here", async () => {
+  const session = sessionBus();
+  const asked: string[] = [];
+  const stop = onDriveLeaving((folder) => {
+    asked.push(folder);
+    return folder === "/media/bad" ? Promise.reject(new Error("no")) : Promise.resolve();
+  });
+  const quiet = hearDrivesLeave(session);
+  session.emit("/", "computer.yore.Drives", "Leaving", { signature: "s", body: ["/media/a"] });
+  await until(() => asked.length === 1);
+  // One that cannot let go stops nobody.
+  await driveLeaving("/media/bad");
+  expect(asked).toEqual(["/media/a", "/media/bad"]);
+  quiet();
+  stop();
 });

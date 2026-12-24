@@ -35,3 +35,24 @@ export function bindDriveHost(host: DriveHost): () => void {
 export function driveHost(): DriveHost | null {
   return current;
 }
+
+type LetGo = (folder: string) => Promise<void>;
+const holders = new Set<LetGo>();
+
+/** Asks `letGo` to close what it holds open under a folder whose drive is about
+ *  to be ejected, all but what somebody still uses; returns its stop. */
+export function onDriveLeaving(letGo: LetGo): () => void {
+  holders.add(letGo);
+  return () => {
+    holders.delete(letGo);
+  };
+}
+
+/** The drive at `folder` is about to be ejected: once this resolves, whoever
+ *  holds its files here has been asked to let them go. */
+export async function driveLeaving(folder: string): Promise<void> {
+  for (const letGo of [...holders])
+    await letGo(folder).catch((error: unknown) => {
+      console.warn(`[drives] files on ${folder} were not let go of:`, String(error));
+    });
+}

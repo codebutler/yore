@@ -13,11 +13,20 @@
 // there, and never another file that has the number now.
 //
 // Bun only: it is injected into bunRealFileOperations (real-files.ts).
-import { fstatSync, mkdtempSync, openAsBlob, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import {
+  fstatSync,
+  mkdtempSync,
+  openAsBlob,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { YoreError } from "../../std/errors.ts";
 import { noteBlobFile } from "../blob-files.ts";
+import { onDriveLeaving } from "../drives.ts";
 import { checkJoinedBlobs } from "./joined-blobs.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
 import type { HeldDescriptor } from "./real-files.ts";
@@ -121,6 +130,18 @@ export function createFileBlobs(
     timer = setInterval(ask, idleMs / 2);
     timer.unref();
   };
+
+  // A drive that is ejected cannot wait to be asked about: what nobody wants is
+  // looked for at once, in a turn of its own, which has none of them in hand.
+  onDriveLeaving(async (folder) => {
+    const there = [...files.values()].filter(({ file }) =>
+      readlinkSync(`/proc/self/fd/${String(file.fd)}`).startsWith(`${folder}/`),
+    );
+    if (!there.length) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    Bun.gc(true);
+    for (const held of there) if (files.get(held.key) === held) settle(held);
+  });
 
   /** `blob` is one that reads `held`, and so is every part of it. */
   const reading = (blob: Blob, held: Held): Blob => {

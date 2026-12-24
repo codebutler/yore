@@ -3,6 +3,7 @@ import { mkdtempSync, readlinkSync, readdirSync, renameSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBlobSpanReader } from "../blob-span-reader.ts";
+import { driveLeaving } from "../drives.ts";
 import { createFileBlobs } from "./real-file-blobs.ts";
 
 const root = mkdtempSync(join(tmpdir(), "file-blobs-"));
@@ -62,6 +63,24 @@ linuxTest("a file goes some time after the last that read it, and not before", a
   kept.length = 0;
   expect(await until(() => files.held() === 0)).toBe(true);
   expect(isOpen(path)).toBe(false);
+});
+
+linuxTest("a file on a drive that is ejected goes at once, when nobody wants it", async () => {
+  const files = createFileBlobs();
+  const path = join(root, "film.mkv");
+  writeFileSync(path, "a long film");
+  const kept: Blob[] = [];
+  const keep = async () => {
+    kept.push(await files.open(path, ""));
+  };
+  await keep();
+  await driveLeaving(root);
+  expect(files.held()).toBe(1);
+  expect(await kept[0]?.text()).toBe("a long film");
+  kept.length = 0;
+  // What had it in hand a moment ago may keep it for one more look.
+  for (let tries = 0; files.held() && tries < 5; tries++) await driveLeaving(root);
+  expect(files.held()).toBe(0);
 });
 
 linuxTest("a copy in a worker finds nothing once the file went, and never another", async () => {

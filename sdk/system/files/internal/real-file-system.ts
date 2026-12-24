@@ -71,7 +71,8 @@ import {
 } from "./kept-files.ts";
 import { mimeForName } from "./mime.ts";
 import { hasOnlySeen, notAsSeen, type Sight } from "./sight.ts";
-import { driveHost } from "../../../platform/drives.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import { driveHost, onDriveLeaving } from "../../../platform/drives.ts";
 import { fileServersHost } from "../../../platform/file-servers.ts";
 import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
@@ -703,12 +704,42 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     kept.set(id, hold);
     for (const [oldest] of kept) {
       if (kept.size <= HOLD_LIMIT) break;
-      // Let go, it proves nothing: its id names nothing from now on, but
-      // for a file whose birth time still does.
-      if (bound.has(oldest)) retire(oldest);
-      else letGo(oldest);
+      release(oldest);
     }
   }
+
+  /** `id`'s file is held no more. That proves nothing then: the id names
+   *  nothing from now on, but for a file whose birth time still does. */
+  function release(id: string): void {
+    if (bound.has(id)) retire(id);
+    else letGo(id);
+  }
+
+  // The files that document windows have open, and how many each.
+  const inWindows = new Map<string, number>();
+  function openIn(win: Window, id: string): void {
+    inWindows.set(id, (inWindows.get(id) ?? 0) + 1);
+    win.own(() => {
+      const left = (inWindows.get(id) ?? 1) - 1;
+      if (left > 0) inWindows.set(id, left);
+      else inWindows.delete(id);
+    });
+  }
+
+  // A file that is held only to be found again keeps its drive from being
+  // ejected. One that a window has open stays: the drive is in use.
+  onDriveLeaving(async (folder) => {
+    await opening;
+    const top = await ops.stat(folder).catch(() => null);
+    for (const id of new Set([...kept.keys(), ...urls.keys()])) {
+      const isThere =
+        (seen.get(id)?.path.startsWith(`${folder}/`) ?? false) ||
+        (top !== null && kept.get(id)?.stat()?.device === top.device);
+      if (!isThere || inWindows.has(id)) continue;
+      dropUrl(id);
+      if (kept.has(id)) release(id);
+    }
+  });
 
   function letGo(id: string): void {
     kept.get(id)?.close();
@@ -1673,6 +1704,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   async function openSession(id: string, opts?: SessionOptions): Promise<FileSession> {
     const win = opts?.window ?? null;
+    // Also where no history is kept.
+    if (win) openIn(win, id);
     const { sid } = await withMoment(id, (file) =>
       historyHere().begin(file, {
         app: opts?.app ?? win?.app() ?? "script",

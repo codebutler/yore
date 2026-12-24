@@ -126,6 +126,67 @@ Chat.on("text") { System.print(Chat.text) }
   }
 }, 30_000);
 
+test.each([
+  ["an alias that fails", 'Chat.alias("bad")', 'Fiber.abort("it fails")'],
+  ["an alias the user ended", 'Chat.alias("bad")', "while (true) {}"],
+  ["an event whose block fails", 'Chat.on("text")', 'Fiber.abort("it fails")'],
+])(
+  "%s leaves its channel to nothing that runs later",
+  async (_what, begins, body) => {
+    const lines: string[] = [];
+    /** Told when the script answers again; null while it is not to be ended. */
+    let over: (() => void) | null = null;
+    const spies = [
+      spyOn(chatConsole, "append").mockImplementation((_name, line) => {
+        lines.push(line);
+      }),
+      spyOn(chatConsole, "noteNotResponding").mockImplementation((_name, end) => {
+        if (end) {
+          if (over) end();
+        } else over?.();
+      }),
+    ];
+    const script = await loadScript(
+      "left-over",
+      `
+import "buzz" for Chat, Sys
+${begins} {
+  ${body}
+}
+Chat.transform {|text|
+  Sys.timer(1) { System.print("a timer has [%(Chat.chan)]") }
+  var asked = Fiber.new { Chat.chan }.call()
+  return "%(Chat.chan) %(asked) [%(Chat.nick)] %(Chat.argCount)"
+}
+`,
+      () => {},
+      "",
+      quick(300),
+    );
+    try {
+      await script.loaded;
+      if (begins.includes("alias")) {
+        const answers = new Promise<void>((resolve) => {
+          over = resolve;
+        });
+        await script.runAlias("bad", "#old", ["a"]);
+        if (body.startsWith("while")) await answers;
+        over = null;
+      } else emit("buzz.text", { chan: "#old", nick: "ada", text: "hello" });
+      expect(await script.applyTransform("#new", "hello")).toBe("#new #new [] 0");
+      for (let i = 0; i < 500 && !lines.some((line) => line.startsWith("a timer")); i++)
+        await Bun.sleep(10);
+      expect(lines).toContain("a timer has []");
+      // It did begin, and ended as it was to.
+      expect(lines.some((line) => line.includes("it fails") || line.includes("Ended"))).toBe(true);
+    } finally {
+      await script.dispose();
+      for (const spy of spies) spy.mockRestore();
+    }
+  },
+  30_000,
+);
+
 test("a script that loops while it loads does not hold up its caller", async () => {
   const spy = spyOn(chatConsole, "noteNotResponding").mockImplementation(() => {});
   const script = await loadScript("stuck", "while (true) {}", () => {});

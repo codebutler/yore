@@ -53,7 +53,7 @@ export async function confirmSmbWritesStop(action: string): Promise<boolean> {
   const { confirmDialog } = await import("./dialog.ts");
   const what = writing === 1 ? "a file" : `${String(writing)} files`;
   return confirmDialog(
-    `A networked computer is copying ${what} to “${String(status.serverName)}”. If you go on, the copy stops and the unfinished file is removed.`,
+    `Another computer is still copying ${what} to “${String(status.serverName)}”. Stop the copy?`,
     { title: action, okLabel: action, cancelLabel: "Cancel" },
   );
 }

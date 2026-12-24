@@ -190,10 +190,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
           // would destroy the half-filled profile form to show an error about it.
           if (err instanceof MediaTooLargeError) {
             await alertDialog(
-              `That image is too large. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
+              `This image is too large. Choose one under ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
             );
           } else {
-            await alertDialog("That file isn't a supported image.");
+            await alertDialog("This is not a picture Chirp can use.");
           }
         }
       })().catch((error: unknown) => {

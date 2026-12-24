@@ -1006,12 +1006,12 @@ test.skipIf(!onMac)(
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
       // Quitting asks before losing the edits; Cancel keeps the window.
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 1), ...ESCAPE);
+      press(s, await promptTitled(s, "Unsaved Changes", 1), ...ESCAPE);
       await Bun.sleep(500);
       expect(s.returned()).toBe(false);
       expect(textWindows()).toHaveLength(1);
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 2), ...RETURN);
+      press(s, await promptTitled(s, "Unsaved Changes", 2), ...RETURN);
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");

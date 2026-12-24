@@ -174,7 +174,9 @@ export function create() {
       const busy = inst.driver.busyTabs();
       if (n <= 1 && !busy) return true;
       const running =
-        busy > 1 ? `Commands are still running in ${String(busy)} tabs.` : "A command is running.";
+        busy > 1
+          ? `Commands in ${String(busy)} tabs will be stopped.`
+          : "The running command will be stopped.";
       const tabs = n > 1 ? ` ${String(n)} tabs will be closed.` : "";
       return confirmDialog(`Close this terminal?${busy ? ` ${running}` : ""}${tabs}`, {
         parent: win,

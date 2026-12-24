@@ -149,7 +149,7 @@ export function createCatalog<P extends ListedProgram = never>(options: CatalogO
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       view.handle.setStatus(`Failed: ${msg}`);
-      await alertDialog(`Couldn’t get “${program.label}” — ${msg}`, {
+      await alertDialog(`Couldn’t get “${program.label}”: ${msg}`, {
         parent: from,
         title: "Berrrywine",
       });
@@ -165,7 +165,7 @@ export function createCatalog<P extends ListedProgram = never>(options: CatalogO
       const ok = await confirmDialog(`Move “${program.label}” to the Trash?`, {
         parent: from,
         title: "Berrrywine",
-        okLabel: "Remove",
+        okLabel: "Move to Trash",
       });
       if (!ok) return;
       await removeDemo(program).catch(() => {});

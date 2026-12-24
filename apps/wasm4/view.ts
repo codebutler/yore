@@ -247,9 +247,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
   };
   const clearDisk = async () => {
     if (
-      !(await confirmDialog("Clear this cartridge's saved disk?", {
-        title: "Clear WASM-4 Disk",
-        okLabel: "Clear Disk",
+      !(await confirmDialog("Erase what this cartridge saved?", {
+        title: "Erase Disk",
+        okLabel: "Erase",
         cancelLabel: "Cancel",
         parent: cx.window,
       }))
@@ -287,8 +287,8 @@ function wasm4View(cx: ViewCx): Wasm4View {
     }
   };
   const joinNetplay = async () => {
-    const code = await promptDialog("Enter a WASM-4 netplay room code:", {
-      title: "Join Netplay Room",
+    const code = await promptDialog("Room code:", {
+      title: "Join Room",
       okLabel: "Join",
       cancelLabel: "Cancel",
       trim: true,

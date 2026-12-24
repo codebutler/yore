@@ -256,7 +256,7 @@ async function switchEngine(label, mode) {
   const row = ["Debian (aarch64)", "nix-wasm (MMU)", "nix-wasm (NOMMU)"].indexOf(label);
   for (let i = 0; i < row; i++) browser("press", "ArrowDown");
   browser("press", "Enter");
-  await find("role", "button", "click", "--name", "Shut Down & Switch");
+  await find("role", "button", "click", "--name", "Switch");
   await until("localStorage.getItem('yore.linux.mode') === " + JSON.stringify(mode), 120_000);
   // Reload after shutting down the previous engine so Chromium releases its
   // multi-GiB Wasm/SharedArrayBuffer memory before allocating the next engine

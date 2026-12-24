@@ -414,11 +414,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       items.push(
         new Menu().separator(),
         new Menu("Delete…").icon("trash").onClick(async () => {
-          const ok = await confirmDialog(
-            "Publish a deletion request (NIP-09)?\n\n" +
-              "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
-            { parent: cx.window, title: "Request deletion", okLabel: "Request delete" },
-          );
+          const ok = await confirmDialog("Delete this note? Other servers may keep a copy.", {
+            parent: cx.window,
+            title: "Delete Note",
+            okLabel: "Delete",
+          });
           if (!ok) return;
           try {
             await netDelete([target.id]);
@@ -1036,7 +1036,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       if (items.length) items.push(new Menu().separator());
       items.push(
         new Menu("New List…").icon("plus").onClick(async () => {
-          const listName = await promptDialog("Name the new list:", {
+          const listName = await promptDialog("Name:", {
             parent: cx.window,
             title: "New List",
           });
@@ -1231,7 +1231,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   );
 
   async function newList(): Promise<void> {
-    const name = await promptDialog("Name the new list:", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New List",
     });
@@ -1357,7 +1357,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         const id = openListId.get();
         if (!id) return;
         const list = (await getLists()).find((l) => l.id === id);
-        const name = await promptDialog("Rename list:", {
+        const name = await promptDialog("Name:", {
           parent: cx.window,
           title: "Rename List",
           defaultValue: list ? list.name : "",
@@ -1372,7 +1372,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         if (!id) return;
         const list = (await getLists()).find((l) => l.id === id);
         const ok = await confirmDialog(
-          `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+          `Delete the list “${list ? list.name : ""}”? You still follow the people in it.`,
           { parent: cx.window, title: "Delete List", okLabel: "Delete" },
         );
         if (!ok) return;

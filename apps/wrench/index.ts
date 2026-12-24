@@ -609,12 +609,14 @@ export function create() {
         const copyName = selectedPath.slice(selectedPath.lastIndexOf("/") + 1);
         const stem = copyName.replace(/\.wrench$/i, "");
         if (!stem || stem === "." || stem === "..") {
-          await alertDialog("Choose a valid file name.", { title: "Save a Copy" });
+          await alertDialog("Choose another file name.", { title: "Save a Copy" });
           return false;
         }
         const copyFolder = selectedPath.slice(0, -copyName.length - 1) || "/";
         if ((await vfsStat(copyFolder))?.writable === false) {
-          await alertDialog("Choose a writable folder for the copy.", { title: "Save a Copy" });
+          await alertDialog("Choose another folder. This one is read-only.", {
+            title: "Save a Copy",
+          });
           return false;
         }
         let copyPath = `${selectedPath.slice(0, -copyName.length)}${stem}.wrench`;
@@ -744,7 +746,7 @@ export function create() {
           await trashUnreadableDraft(startPath, loaded.message);
           return false;
         }
-        await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
+        await alertDialog(`Wrench can’t open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
           title: "Wrench",
           signal: proc.signal,
         });
@@ -1215,16 +1217,13 @@ export function create() {
       },
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
-        promptDialog(
-          `A method of the form that handles ${event}. It gets the event: e.source is the control.`,
-          {
-            title: "New Handler",
-            defaultValue: suggestion,
-            okLabel: "Create",
-            trim: true,
-            parent: winOf(),
-          },
-        ),
+        promptDialog(`Method name for ${event}:`, {
+          title: "New Handler",
+          defaultValue: suggestion,
+          okLabel: "Create",
+          trim: true,
+          parent: winOf(),
+        }),
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
         const win = winOf();
@@ -1276,7 +1275,7 @@ export function create() {
       const blob = await vfsReadBlob(path);
       return await blob.text();
     } catch (error) {
-      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${errorText(error)}`, {
+      await alertDialog(`Wrench can’t read ${pathLabel(path)}.\n\n${errorText(error)}`, {
         title: "Insert File",
         parent,
       });
@@ -1321,8 +1320,9 @@ export function create() {
   async function removeResource(entry: WrenchEntry, name: string): Promise<void> {
     if (isRunning(entry) || entry.store.readOnly.get()) return;
     if (
-      await confirmDialog(`Remove ${name} from the project's resources?`, {
+      await confirmDialog(`Remove “${name}” from the project?`, {
         title: "Remove Resource",
+        okLabel: "Remove",
         parent: entry.win,
       })
     )
@@ -1363,7 +1363,7 @@ export function create() {
     if (ok !== true) return;
     printWhat = dialog.value();
     if (!printsSomething(printWhat)) {
-      await alertDialog("Choose what to print: the form image, the code, or both.", {
+      await alertDialog("Choose the form, the code, or both.", {
         title: "Print",
         parent: win,
       });
@@ -1623,10 +1623,11 @@ export function create() {
     const mod = project.modules.find((m) => m.id === unit);
     const record = project.records.find((r) => r.id === unit);
     if (record) {
-      const ok = await confirmDialog(
-        `Remove the Record ${record.name} from the project? Code that names it is marked until it changes.`,
-        { title: "Remove", okLabel: "Remove", parent: entry.win },
-      );
+      const ok = await confirmDialog(`Remove the Record ${record.name} from the project?`, {
+        title: "Remove",
+        okLabel: "Remove",
+        parent: entry.win,
+      });
       if (ok) entry.store.removeRecord(unit);
       return;
     }
@@ -1643,14 +1644,14 @@ export function create() {
       : 0;
     const ok = await confirmDialog(
       form
-        ? `Remove the form ${name} from the project? Its controls and its code go with it.`
+        ? `Remove the form ${name} and its code from the project?`
         : control
-          ? `Remove the UserControl ${name} from the project? Its controls and its code go with it.${
+          ? `Remove the UserControl ${name} and its code from the project?${
               placed
-                ? ` The ${String(placed === 1 ? "one" : placed)} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
+                ? ` Forms still use it in ${String(placed)} ${placed === 1 ? "place" : "places"}.`
                 : ""
             }`
-          : `Remove the module ${name} from the project? Its code goes with it.`,
+          : `Remove the module ${name} and its code from the project?`,
       { title: "Remove", okLabel: "Remove", parent: entry.win },
     );
     if (!ok) return;
@@ -1702,7 +1703,7 @@ export function create() {
           entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else
-          await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
+          await alertDialog(`Wrench can’t read that version.\n\n${loaded.message}`, {
             title: "Wrench",
           });
       },

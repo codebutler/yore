@@ -417,9 +417,8 @@ export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
         // computer) raised from the log-on panel, with no application window it
         // could belong to.
         const ok = await confirmDialog(
-          "This permanently erases your identity and ALL local data — every " +
-            "document, app setting, and saved file. This cannot be undone.\n\n" +
-            "Reset to factory defaults?",
+          "Erase everything? Your account, files and settings will be lost. " +
+            "This cannot be undone.",
           { title: "Factory Reset", okLabel: "Erase Everything" },
         );
         if (ok) await endSession("reset");

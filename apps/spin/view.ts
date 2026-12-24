@@ -243,8 +243,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .child(
           storeBtn("Clear all", "trash", async () => {
             if (
-              await confirmDialog("Clear the preview store? (The live store is untouched.)", {
+              await confirmDialog("Erase the preview data?", {
                 parent: cx.window,
+                title: "Preview Data",
+                okLabel: "Erase",
               })
             ) {
               if (!isLive()) return;
@@ -721,7 +723,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   async function newFolder(dir = siteRoot()): Promise<void> {
     if (!isLive()) return;
-    const name = await promptDialog("Folder name", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New Folder",
       okLabel: "Create",
@@ -744,7 +746,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive() || !path) return;
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
-    const next = await promptDialog("New name", {
+    const next = await promptDialog("Name:", {
       parent: cx.window,
       title: "Rename",
       defaultValue: oldName,
@@ -785,10 +787,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive() || !path) return;
     const name = path.slice(path.lastIndexOf("/") + 1);
     const ok = await confirmDialog(
-      isFolder
-        ? `Move folder "${name}" and everything in it to the Trash?`
-        : `Move "${name}" to the Trash?`,
-      { parent: cx.window },
+      isFolder ? `Move the folder “${name}” to the Trash?` : `Move “${name}” to the Trash?`,
+      { parent: cx.window, title: "Move to Trash", okLabel: "Move to Trash" },
     );
     if (!ok || !isLive()) return;
     if (!(await deletePath(path)) || !isLive()) return;

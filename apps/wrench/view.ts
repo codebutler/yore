@@ -783,7 +783,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const p0 = untrack(() => project.project.get());
     let n = 1;
     while (validateModuleName(p0, "", `UserControl${String(n)}`)) n++;
-    const name = await promptDialog("Name the new UserControl (its class):", {
+    const name = await promptDialog("Name:", {
       title: "Make UserControl",
       defaultValue: `UserControl${String(n)}`,
       okLabel: "Next",
@@ -799,21 +799,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       name.trim(),
     );
     if (!result.ok) {
-      await alertDialog(`It cannot be made:\n\n${result.reasons.map((r) => `• ${r}`).join("\n")}`, {
-        title: "Make UserControl",
-        parent: window,
-      });
+      await alertDialog(
+        `This can’t become a UserControl:\n\n${result.reasons.map((r) => `• ${r}`).join("\n")}`,
+        {
+          title: "Make UserControl",
+          parent: window,
+        },
+      );
       return;
     }
     const formName = p.forms.find((f) => f.id === formId)?.doc.form.name ?? "The form";
     const lines = [
       `${result.plan.name} gets ${result.plan.controls.join(", ")}.`,
       result.plan.handlers.length
-        ? `Its handlers, and what only they use, move with them: ${result.plan.handlers.join(", ")}.`
+        ? `Its handlers move too: ${result.plan.handlers.join(", ")}.`
         : "",
-      result.plan.forwarded.length
-        ? `${formName}'s code goes through ${result.plan.instanceName}, by these properties (rename any of them):`
-        : "",
+      result.plan.forwarded.length ? `Properties ${formName} uses:` : "",
     ].filter(Boolean);
     // Each forwarded property's name is a field: the plan is made again as
     // it is typed, so a name the class cannot have says why and Make waits.
@@ -4236,7 +4237,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // looks like it half-worked.
     onSkipped: (skipped, label, undo) =>
       void notify(
-        `${undo ? "Undo" : "Redo"} of "${label}" left ${skipped.join(", ")} as ${skipped.length === 1 ? "it is" : "they are"}: ${skipped.length === 1 ? "it was" : "they were"} edited since.`,
+        `${undo ? "Undo" : "Redo"} of “${label}” skipped ${skipped.join(", ")}, edited since.`,
         { title: "Wrench" },
       ),
   });

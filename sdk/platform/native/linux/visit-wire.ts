@@ -39,13 +39,21 @@ export type VisitAnswer = "once" | "always" | "deny" | "block";
 export type VisitOrder =
   /** Everyone who is here now. Nobody named here gets no picture, and only one
    *  who has control uses the desktop. */
-  | { readonly type: "visitors"; readonly visitors: readonly Visitor[] }
+  | {
+      readonly type: "visitors";
+      readonly visitors: readonly Visitor[];
+      /** What is copied on the desktop is for whoever has control. */
+      readonly copies: boolean;
+    }
   | { readonly type: "ask"; readonly id: string; readonly question: VisitQuestion }
   | { readonly type: "withdraw"; readonly id: string }
   /** A picture of the desktop as it is now. */
   | { readonly type: "picture" }
   /** What the visitor did, as the protocol between the computers has it. */
   | { readonly type: "input"; readonly input: { readonly type: string; readonly sample: unknown } }
+  /** What the visitor copied, as text in the bytes: it is on the clipboard
+   *  here then. */
+  | { readonly type: "clipboard" }
   /** What the visitor holds is let go. */
   | { readonly type: "cancel" }
   /** The visitor who has control wants the question taken away that the visit
@@ -75,6 +83,8 @@ export type VisitNews =
   | { readonly type: "answer"; readonly id: string; readonly answer: VisitAnswer | null }
   /** The user ended a visit, or takes only the control. */
   | { readonly type: "stop"; readonly visitor: string; readonly what: "control" | "visit" }
+  /** What was copied here, as text in the bytes. */
+  | { readonly type: "clipboard" }
   /** Something else shows than in the last picture; said once. */
   | { readonly type: "changed" }
   /** The picture, as what changed of the one before on this line: each part's
@@ -95,6 +105,9 @@ export type VisitNews =
   /** The visitor does not use the desktop any more; `taken`: whoever is at it
    *  took it back. */
   | { readonly type: "ended"; readonly taken: boolean };
+
+/** The most text of a clipboard that goes over it, as between the computers. */
+export const CLIPBOARD_BYTES = 64 * 1024;
 
 const HEAD = 8;
 const LONGEST_MESSAGE = 64 * 1024;

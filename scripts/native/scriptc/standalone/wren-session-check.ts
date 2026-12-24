@@ -86,6 +86,7 @@ function recordedOps(root: string, home: string) {
     move: at(ops.move.bind(ops)),
     copy: at(ops.copy.bind(ops)),
     remove: at(ops.remove.bind(ops)),
+    placeOf: at(ops.placeOf.bind(ops)),
     pathOfInode: ops.pathOfInode.bind(ops),
     isWritable: at(ops.isWritable.bind(ops)),
     homeDirectory: () => home,
@@ -193,7 +194,11 @@ const releaseWren = bindPackagedWren(() => {
 }, wrenBindings);
 
 const recorded = recordedOps(root, home);
-const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: join(root, "support") });
+const files = createRealFileSystem({
+  ops: recorded.ops,
+  appDataRoot: join(root, "support"),
+  closed: { yore: [] },
+});
 const storage = createNativeStorage(profile);
 const releaseStorage = bindStorageHost(storage);
 const screen = recordingWindowEnvironment(800, 600);

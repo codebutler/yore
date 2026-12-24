@@ -39,6 +39,7 @@ beforeEach(async () => {
     bindTestStorage(new Map()),
     bindFileSystem(
       createRealFileSystem({
+        closed: { yore: [] },
         ops: {
           ...bunRealFileOperations(() => Promise.resolve(null)),
           // A disc is not read whole, to check it either.

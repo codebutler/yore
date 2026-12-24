@@ -8590,6 +8590,9 @@ What a Timer's Tick event carries.
 The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.
 
 - `static desktopPicture` → `system/appearance.Appearance.desktopPicture` — `desktopPicture as DesktopPicture or Null (read-only)`. The picture covering the desktop, or null when the desktop shows its blueprint grid.
+- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
 - `static desktopPictures()` → `system/appearance.Appearance.desktopPictures` — `desktopPictures() as List(of DesktopPictureChoice)`. The pictures that ship with the desktop, in the Appearance panel's order.
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
@@ -8613,9 +8616,6 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
 - `static clearDarkDesktopPicture()` → `system/appearance.Appearance.clearDarkDesktopPicture` — `clearDarkDesktopPicture()`. Shows the same desktop picture in dark mode as in light mode.
 - `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop (in both modes), back to the blueprint grid.
-- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
-- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
-- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
 - `static setDesktopPictureFit(_)` → `system/appearance.Appearance.setDesktopPictureFit` — `setDesktopPictureFit(fit as "fill" or "fit" or "stretch")`. Changes how the desktop picture fits the screen (nothing when there is none).
 - `static onDesktopPictureChange(_)` → `system/appearance.Appearance.onDesktopPictureChange` — `onDesktopPictureChange(fn as Fn(DesktopPictureChangeEvent))`. Fires each time desktopPicture changes, for as long as the program runs.
 

@@ -35,6 +35,12 @@ A program that uses `Http` or `Socket`, joins a YoreNet room, opens Remote Deskt
 
 The answer is a row of its own in the list. With **Never** the program goes on without the network: its calls fail with an error it can handle, and what it would show from the web stays empty. Only you can take a **Never** back, here. If you close the question with Esc, the program goes without the network until you run it again. What you wrote on this computer, what comes with Yore, and Yore's own files are not asked about. Chat rooms, shared documents, news and mail have questions of their own.
 
+## Hidden files
+
+On a computer of your own, the hidden files at the top of your home folder (those whose names begin with a dot, and on a Mac the Library folder) start programs when you log in, and hold the passwords and keys of other programs. A program that did not come with Yore is asked about once before it opens one, for reading as for changing, and the question names the file. The answer is good for all of them and is a row of its own in the list; no other yes covers it. A file you pick yourself in an Open or Save dialog is not asked about, and a program may see that the files are there.
+
+Yore's own settings, your key, your answers here and the kept versions of your files are open to no program at all, and there is no question about them.
+
 ## Windows and Mac programs
 
 A Windows program in Berrrywine or a classic Mac one in Executor that did not come with Yore is asked about before it first runs, and so is a Mac disk image. **Run** gives it one folder and nothing else: no other files, no network, and the clipboard only as you paste into it or copy in it. **Run with My Files** gives it your home folder without its Library and hidden files, the clipboard and the network, chat as you included. The answer is kept for that program together with the programs and libraries beside it; if one of them changes, you're asked again. These answers are in the same list.

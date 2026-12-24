@@ -67,6 +67,8 @@ import { createPdfiumEngine } from "../../../sdk/platform/pdfium/engine.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindPreferences } from "../../../sdk/platform/preferences.ts";
 import { bindRealFileOperations } from "../../../sdk/platform/real-files.ts";
+import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
+import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
 import {
   skiaControlBounds,
   skiaDesktopBackgroundAt,
@@ -423,9 +425,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
     });
     push(bindRealFileOperations(ops));
+    push(bindCallingContext(createWorkContext()));
     const files = createRealFileSystem({
       ops,
       appDataRoot: root.appData,
+      closed: root.closed,
       records: stored.files,
       ...root.present?.files,
     });
@@ -1143,6 +1147,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               pixels,
               tray,
               ask: askAboutVisit,
+              clipboard,
               notify(text) {
                 notify(text, { title: "YoreNet" });
               },

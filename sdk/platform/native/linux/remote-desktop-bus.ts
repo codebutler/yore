@@ -22,6 +22,8 @@ export interface RemoteDesktopServiceState {
   /** As `remoteDesktopAvailability` has it. */
   readonly availability: string;
   readonly maxViewers: number;
+  /** As `ClipboardSyncMode` has it. */
+  readonly clipboard: string;
   readonly trusted: readonly (KnownVisitor & { readonly grants: readonly string[] })[];
   readonly blocked: readonly KnownVisitor[];
   readonly sessions: readonly {
@@ -40,6 +42,7 @@ export interface RemoteDesktopService {
   read(): RemoteDesktopServiceState;
   setEnabled(on: boolean): boolean;
   setMaxViewers(count: number): boolean;
+  setClipboard(mode: string): boolean;
   forget(pubkey: string): boolean;
   invite(): Promise<string>;
   /** Ends a visit; every one without a `sid`. */
@@ -71,6 +74,7 @@ export function serveRemoteDesktop(
         Read: method("", "s", () => JSON.stringify(service.read())),
         SetEnabled: method("b", "b", ([on]) => service.setEnabled(on === true)),
         SetMaxViewers: method("u", "b", ([count]) => service.setMaxViewers(number(count))),
+        SetClipboard: method("s", "b", ([mode]) => service.setClipboard(text(mode))),
         Forget: method("s", "b", ([pubkey]) => service.forget(text(pubkey))),
         Invite: method("", "s", () => service.invite()),
         Stop: method("s", "", ([sid]) => {
@@ -96,6 +100,7 @@ export interface RemoteDesktopClient {
   subscribe(listener: () => void): () => void;
   setEnabled(on: boolean): Promise<boolean>;
   setMaxViewers(count: number): Promise<boolean>;
+  setClipboard(mode: string): Promise<boolean>;
   forget(pubkey: string): Promise<boolean>;
   invite(): Promise<string>;
   stop(sid?: string): Promise<void>;
@@ -173,6 +178,7 @@ export function linuxRemoteDesktop(connection: () => Promise<DBusConnection>): R
     },
     setEnabled: async (on) => (await call("SetEnabled", "b", [on])) === true,
     setMaxViewers: async (count) => (await call("SetMaxViewers", "u", [count])) === true,
+    setClipboard: async (mode) => (await call("SetClipboard", "s", [mode])) === true,
     forget: async (pubkey) => (await call("Forget", "s", [pubkey])) === true,
     invite: async () => text(await call("Invite")),
     async stop(sid) {

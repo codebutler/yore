@@ -3,7 +3,7 @@
 // save is a save whatever becomes of its history.
 
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import {
   appendFile,
@@ -25,6 +25,8 @@ import { dirname, join } from "node:path";
 import { bunRealFileAttributes } from "../../../platform/native/real-file-attributes.ts";
 import { linuxInodePath } from "../../../platform/native/linux/inode-path.ts";
 import { bunRealFileOperations, openHeld } from "../../../platform/native/real-files.ts";
+import { createWorkContext } from "../../../platform/native/work-context.ts";
+import { bindCallingContext } from "../../program/internal/calling.ts";
 import { encodeStream } from "./chunk-codec.ts";
 import { bunSqliteFileHost } from "./backends/bun-sqlite-host.ts";
 import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
@@ -152,6 +154,7 @@ function start({
     },
   });
   fs = createRealFileSystem({
+    closed: { yore: [] },
     ops: {
       ...operations,
       stat: async (path) => {
@@ -202,6 +205,8 @@ async function restart(program?: Program): Promise<void> {
   start(program);
 }
 
+// The tests are the desktop's own work.
+afterAll(bindCallingContext(createWorkContext()));
 beforeEach(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "yore-history-")));
   docs = join(root, "Documents");
@@ -661,8 +666,7 @@ async function saveInProcess(path: string, text: string): Promise<void> {
     const release = bindRealFileVersions(createRealFileVersions({ store, source: "page" }));
     const records = createSqliteRealFileRecords(root + "/files.sqlite3", bunSqliteFileHost);
     const ops = bunRealFileOperations(() => Promise.resolve(null));
-    const fs = createRealFileSystem({
-      ops: {
+    const fs = createRealFileSystem({ closed: { yore: [] }, ops: {
         ...ops,
         homeDirectory: () => root,
         space: () => Promise.resolve({ free: ${String(50 * GB)}, total: ${String(100 * GB)} }),

@@ -119,6 +119,7 @@ async function run(host: Host, root: string): Promise<void> {
     createRealFileSystem({
       ops: withAttributes ? ops : { ...ops, attributes: undefined },
       appDataRoot: appData,
+      closed: { yore: [] },
       records: records(),
     });
   try {
@@ -208,6 +209,7 @@ async function run(host: Host, root: string): Promise<void> {
     const heldSession = createRealFileSystem({
       ops: birthless,
       appDataRoot: appData,
+      closed: { yore: [] },
       records: records(),
     });
     const note = join(docs, "held-doc.txt");
@@ -264,7 +266,7 @@ export async function crossRuntime(host: Host, mode: string, folder: string): Pr
   };
   const records = createSqliteRealFileRecords(join(dir, "files.sqlite3"), host.sqlite);
   try {
-    const fs = createRealFileSystem({ ops, appDataRoot: dir, records });
+    const fs = createRealFileSystem({ ops, appDataRoot: dir, closed: { yore: [] }, records });
     const doc = join(dir, "shared.txt");
     const idFile = join(dir, "id.txt");
     if (mode === "write") {

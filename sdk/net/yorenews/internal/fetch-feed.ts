@@ -12,6 +12,7 @@ import {
   type RssFeed,
   type RssItem,
 } from "../../../lib/rss.ts";
+import { webFetch } from "../../../platform/web-fetch.ts";
 
 function looksLikeMarkdown(type: string, src: string): boolean {
   const t = type.toLowerCase();
@@ -76,7 +77,7 @@ export interface FeedSource {
 }
 
 const webLoad: FeedLoader = (url, options) =>
-  fetch(url, { cache: "no-cache", ...(options?.noRedirects ? { redirect: "error" } : {}) });
+  webFetch(url, { cache: "no-cache", ...(options?.noRedirects ? { redirect: "error" } : {}) });
 
 async function fillOutOfLineContent(item: RssItem, base: URL, load: FeedLoader): Promise<void> {
   const src = item.contentSrc;

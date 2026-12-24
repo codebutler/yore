@@ -30,7 +30,7 @@ export interface VisitorGate {
 
 /** A closed dialog still shows while it leaves, with what was typed in it: by
  *  the longest of the window effects, which may wait a second to begin. */
-const LEAVING_MS = 3000;
+export const LEAVING_MS = 3000;
 
 export function createVisitorGate(options: {
   /** Whether the screen is locked, a saver covers it, or another session

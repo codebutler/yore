@@ -97,6 +97,7 @@ import {
   linuxNamedFolders,
   linuxUserPlaces,
   linuxYoreFolders,
+  linuxClosedFolders,
   mountedNeighbors,
   neighborsFolder,
 } from "./folders.ts";
@@ -506,6 +507,7 @@ export function linuxAppRoot(
     platformName: "linux-app",
     appData: own.appData,
     settings: own.settings,
+    closed: linuxClosedFolders(folders),
     bind: (app) => {
       running = { id: app.id, program: program ?? app.id };
       return bindLinuxAppSeams({

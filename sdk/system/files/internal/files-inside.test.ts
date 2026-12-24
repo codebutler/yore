@@ -19,7 +19,9 @@ beforeAll(async () => {
   await symlink("../Private/new", join(root, "Public/dangling"));
   await symlink("Sub", join(root, "Public/within"));
   const ops = bunRealFileOperations(() => Promise.resolve(null));
-  const release = bindFileSystem(createRealFileSystem({ ops, appDataRoot: join(root, "data") }));
+  const release = bindFileSystem(
+    createRealFileSystem({ ops, appDataRoot: join(root, "data"), closed: { yore: [] } }),
+  );
   unbind = release;
 });
 afterAll(async () => {

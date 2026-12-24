@@ -1,4 +1,5 @@
 import { itemAt } from "../../sdk/std/array.ts";
+import { errorText } from "../../sdk/std/errors.ts";
 // Appearance control panel — a property sheet of three tabs: Theme (the
 // system accent color and monospace font), Desktop (the desktop picture) and Windows (window
 // effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
@@ -79,7 +80,7 @@ import {
   type DesktopPicture,
   type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
-import { openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { stat, folder } from "../../sdk/system/files.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
@@ -292,12 +293,16 @@ function pictureSection(cx: ViewCx): Frame {
     return select;
   }
 
+  /** Says why the desktop does not show it, when it does not. */
+  const shown = (done: Promise<void>) => {
+    done.catch((error: unknown) => alertDialog(errorText(error), { title: "Desktop Picture" }));
+  };
   const lightSelect = pictureSelect(
     "Desktop Picture",
     () => current.get()?.path ?? null,
     true,
     (path) => {
-      if (path) setDesktopPicture(path);
+      if (path) shown(setDesktopPicture(path));
       else clearDesktopPicture();
     },
   );
@@ -307,7 +312,7 @@ function pictureSection(cx: ViewCx): Frame {
     false,
     (path) => {
       if (!path) return path;
-      setDarkDesktopPicture(path);
+      shown(setDarkDesktopPicture(path));
       return undefined;
     },
   );
@@ -318,7 +323,7 @@ function pictureSection(cx: ViewCx): Frame {
     .bindChecked(hasDark)
     .onChange((on) => {
       const picture = current.get();
-      if (on && picture) setDarkDesktopPicture(picture.path);
+      if (on && picture) shown(setDarkDesktopPicture(picture.path));
       else clearDarkDesktopPicture();
     });
 

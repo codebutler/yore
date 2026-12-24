@@ -30,6 +30,7 @@ import { Color } from "../../../std/color.ts";
 import { YoreError } from "../../../std/errors.ts";
 import type { Program } from "../../../system/program/internal/program.ts";
 import { checkProgramMay } from "../../../system/scripting/internal/permissions.ts";
+import { mustBeTurnedOnByUser } from "../../../system/sharing/internal/letting-in.ts";
 import { parseConflictName } from "./conflicts.ts";
 import { serializeEvent } from "./calendars.ts";
 import type { CalendarCore, CoreFolder } from "./core.ts";
@@ -603,10 +604,12 @@ export class CalendarBook {
    * Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
    *
    * `busyOnly` publishes only when the user is busy; `notes` includes the
-   * events' notes.
+   * events' notes. A program that did not come with Yore cannot turn File
+   * Sharing on: publishing is an error while it is off.
    */
   async publish(id: string, busyOnly: boolean, notes: boolean): Promise<string> {
     // Publishing may turn on File Sharing and share a folder.
+    if (!this.#core.publishState().fileSharing) mustBeTurnedOnByUser(this.#program, "file sharing");
     await checkProgramMay(this.#program, "network");
     return this.#core.publish(id, busyOnly, notes);
   }

@@ -361,7 +361,7 @@ export function createExecutorDriver(
           }),
         onUnsaved: ([name = "", ...others], isFull) =>
           confirmDialog(
-            `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${others.length} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,
+            `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${String(others.length)} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,
             {
               title: isFull ? "Storage Full" : "Not Saved",
               okLabel: "Try Again",

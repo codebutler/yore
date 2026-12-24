@@ -35,6 +35,7 @@ import {
   type RealFileOperations,
   type RealMoving,
   type RealName,
+  type RealFileSource,
   type RealStat,
 } from "../../../platform/real-files.ts";
 import { createLateAnswers } from "../../../platform/late-answers.ts";
@@ -83,6 +84,7 @@ import {
   offerVersionedFiles,
   realFileHistory,
   type FileMoment,
+  type FileVersionContent,
   type FolderLists,
   type VersionedFiles,
   type Whereabouts,
@@ -1565,8 +1567,14 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function readVersionById(id: string, vid: number): Promise<VersionRow | null> {
     const version = await (await historyOf(id)).read(id, vid);
     if (!version) return null;
-    const { row, name, mime, bytes } = version;
-    const text = textOf(mime, bytes);
+    const { row, name, mime, content } = version;
+    const text = content instanceof Uint8Array ? textOf(mime, content) : null;
+    const body =
+      text !== null
+        ? { body: text }
+        : content instanceof Uint8Array
+          ? { blob: new Blob([content.slice()], { type: mime }) }
+          : { blob: await content.blob(mime) };
     return {
       ...row,
       recordId: id,
@@ -1578,9 +1586,24 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
         mime,
         size: row.size,
         modifiedAt: row.ts,
-        ...(text === null ? { blob: new Blob([bytes.slice()], { type: mime }) } : { body: text }),
+        ...body,
       },
     };
+  }
+
+  /** Runs `run` with the content of a version, which is there whatever becomes
+   *  of the version meanwhile. */
+  async function withContent<T>(
+    { content }: FileVersionContent,
+    run: (bytes: Uint8Array | RealFileSource) => Promise<T>,
+  ): Promise<T> {
+    if (content instanceof Uint8Array) return run(content);
+    const held = await content.hold();
+    try {
+      return await run(held.source);
+    } finally {
+      held.close();
+    }
   }
 
   async function restoreVersionById(id: string, vid: number, opts?: RestoreOptions) {
@@ -1592,7 +1615,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       force: true,
       reason: "restore",
     };
-    return atIdPath(order, id, async (path, did) => {
+    const restore = async (
+      bytes: Uint8Array | RealFileSource,
+      path: string,
+      did: () => void,
+    ): Promise<FileEntry> => {
       const stat = await documentAt(id, path);
       // What it holds now is replaced only once it can be had back.
       if (opts?.anyway !== true) {
@@ -1604,8 +1631,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
           throw new YoreError(`Couldn’t keep a version of this file: ${why}`, NOT_KEPT);
         }
       }
-      return writeBytes(path, version.bytes, { id, did, context, versioned: true });
-    });
+      return writeBytes(path, bytes, { id, did, context, versioned: true });
+    };
+    return withContent(version, (bytes) =>
+      atIdPath(order, id, (path, did) => restore(bytes, path, did)),
+    );
   }
 
   const beginSessionById = (id: string, opts?: SessionOptions): Promise<FileSession> =>
@@ -1676,14 +1706,15 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const [newest] = await past.versions(id);
     const version = newest && (await past.read(id, newest.vid));
     if (!version) throw notFound(`a version of id ${id}`);
-    return inOrder(order, [path], async () => {
+    const make = async (bytes: Uint8Array | RealFileSource): Promise<FileEntry> => {
       if (await ops.stat(path)) throw new YoreError(`EEXIST: ${path}`, "EEXIST");
-      const { entry, stat } = await writeFile(path, version.bytes, { versioned: false });
+      const { entry, stat } = await writeFile(path, bytes, { versioned: false });
       if (!entry.id) throw notFound(path);
       persistIdentity(path, stat, entry.id);
       await past.give(id, { id: entry.id, path, device: stat.device }, stat);
       return entry;
-    });
+    };
+    return withContent(version, (bytes) => inOrder(order, [path], () => make(bytes)));
   }
 
   const listVersionsById = async (id: string) => (await historyOf(id)).versions(id);
@@ -1950,7 +1981,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
 
   /** Writes `bytes` to `path`, keeping the id the file had (or `how`'s). Only
    *  over the file that was seen there: the document, for one that has an id. */
-  function writeFile(path: string, bytes: Uint8Array, how: WriteHow): Promise<Written> {
+  function writeFile(
+    path: string,
+    bytes: Uint8Array | RealFileSource,
+    how: WriteHow,
+  ): Promise<Written> {
     const now = () => writeNow(path, bytes, how);
     // A document's path is looked for anew by who asked for it.
     return how.id === undefined ? onItsItem(now) : now();
@@ -1960,7 +1995,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const through = (seen: RealStat | null, stat: RealStat): RealStat =>
     seen?.link ? { ...stat, link: seen.link } : stat;
 
-  async function writeNow(path: string, bytes: Uint8Array, how: WriteHow): Promise<Written> {
+  async function writeNow(
+    path: string,
+    bytes: Uint8Array | RealFileSource,
+    how: WriteHow,
+  ): Promise<Written> {
     const { asSeen } = how;
     // A broken link is written through: what it leads to is a new file. (Not
     // where the link was what was seen, see `Sight.write`.)
@@ -2007,8 +2046,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     return { entry, stat: after };
   }
 
-  const writeBytes = async (path: string, bytes: Uint8Array, how: WriteHow): Promise<FileEntry> =>
-    (await writeFile(path, bytes, how)).entry;
+  const writeBytes = async (
+    path: string,
+    bytes: Uint8Array | RealFileSource,
+    how: WriteHow,
+  ): Promise<FileEntry> => (await writeFile(path, bytes, how)).entry;
 
   async function write(path: string, record: WriteRecord, opts?: WriteOptions) {
     path = normalize(path);

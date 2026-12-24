@@ -254,6 +254,10 @@ export const PROGRAM_ACTIONS = {
     doing: "sync your folders with other desktops, and read their invites",
   },
   internet: { title: "Use the Network", doing: "use the network" },
+  control: {
+    title: "Use Your Desktop",
+    doing: "use your mouse and keyboard, and see the screen when it asked to",
+  },
   packages: {
     title: "Install Programs",
     doing: "install and remove packages (large downloads and their data)",
@@ -342,6 +346,13 @@ export function emulatedKey(access: EmulatedAccess, digest: string, name: string
   return `${access === "own" ? "program" : "program-files"}:${digest}/${name}`;
 }
 
+/** The saved-decision key for a program that may use the mouse and keyboard
+ *  without a question: the SHA-256 of the secret it was given for that, and
+ *  its name then. */
+export function controlKey(digest: string, name: string): string {
+  return `control:${digest}/${name}`;
+}
+
 /** Who a saved decision is about: an app scripts control, a program acting as
  *  the user, a script that may run, or an emulated program that may. */
 export type SavedDecisionSubject =
@@ -396,6 +407,13 @@ export interface PermissionsWorkerTransport {
 }
 
 let permissionsTransport: PermissionsWorkerTransport | null = null;
+
+/** What the user saved for the program with this secret's digest, whatever it
+ *  is called now; null when nothing is. */
+export async function savedControl(digest: string): Promise<SavedPermission | null> {
+  const all = await loadPermissions();
+  return all.find(({ appId }) => appId.startsWith(controlKey(digest, "")))?.value ?? null;
+}
 
 /** Install the remote permissions transport for an isolated app worker realm. */
 export function setPermissionsWorkerTransport(next: PermissionsWorkerTransport): () => void {

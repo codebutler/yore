@@ -1058,6 +1058,35 @@ given that the desktop has, that are another program's, that would be typing
 one key, which every program has a use for. On a locked screen, and while a
 password is typed into the desktop, no program hears any, and none is asked about.
 
+### Programs that use the desktop
+
+A program that wants the mouse, the keyboard or the touch screen (help from afar,
+one that types for its user) asks through the portal
+(`org.freedesktop.portal.RemoteDesktop`, `remote-portal.ts`). The desktop asks the
+user by the program's name, and next what of the screen it may see, when it wants
+to see some. An icon stands in the tray while it lasts, which ends it; so does
+Ctrl+Alt+Home, whatever the program does meanwhile.
+
+What it does comes in where a visitor's input does, by the visitors' gate
+(`visitor-gate.ts`): it ends when the screen locks or the saver starts, and waits
+while the desktop asks for a password or whether another program may do this. A
+press or a key at the computer takes from it what it holds, and does not end it.
+One program at a time, and none is asked about while someone uses the desktop from
+another computer.
+
+Always Allow is offered only to a program that asks for it and that the portal
+knows by a name. What makes it so is a secret the portal keeps for that program:
+another that says the same name is asked about. Settings ▸ Security lists it and
+takes it back. For more than was allowed then, the user is asked again.
+
+Keys go by the layout in use. What a program types by its sign goes to the key
+that has it, with Shift or AltGr, and is written where no key has it. What this
+does not do: input over `libei` (`ConnectToEIS`), the clipboard of the session,
+accents that wait for their letter, and keys held in the desktop's own fields do
+not repeat. The pointer a game holds still stops at the edge of the screens. A
+program can not take the keyboard and mouse of this computer for another
+(`InputCapture`).
+
 ## Screen reader
 
 Orca, from the system's packages, with a voice for speech-dispatcher

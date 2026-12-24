@@ -36,7 +36,7 @@ import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas
 import { createLinuxClipboard } from "../../../shell/platforms/linux-desktop/clipboard.ts";
 import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
 import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
-import { installScreens, primaryScreen } from "../../../sdk/platform/screens.ts";
+import { installScreens, primaryScreen, screens } from "../../../sdk/platform/screens.ts";
 import type { LinuxDisplay, LinuxScreen } from "../../../sdk/platform/native/linux/display.ts";
 import { leaveLoginLook } from "../../../sdk/platform/native/linux/login-look.ts";
 import { openKeyboardList } from "../../../sdk/platform/native/linux/bluetooth-keyboards.ts";
@@ -143,6 +143,11 @@ import { startBusServices } from "../../../shell/platforms/linux-desktop/bus-ser
 import { bindDesktopApps } from "../../../shell/platforms/linux-desktop/remote-apps.ts";
 import { showLogOffDialog } from "../../../shell/boot-session.ts";
 import { scaleStep, stepScale } from "../../../shell/platforms/linux-desktop/scale-keys.ts";
+import {
+  controlKey,
+  savedControl,
+  setPermission,
+} from "../../../sdk/system/scripting/internal/permissions.ts";
 import { createGlobalShortcuts } from "../../../shell/platforms/linux-desktop/global-shortcuts.ts";
 import { askForShortcuts } from "../../../shell/platforms/linux-desktop/shortcut-question.ts";
 import { createKeyMonitor } from "../../../shell/platforms/linux-desktop/key-monitor.ts";
@@ -154,7 +159,12 @@ import {
   createCapture,
   type CaptureWindow,
 } from "../../../shell/platforms/linux-desktop/capture.ts";
-import { createRemoteInput } from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import { createPortalSessions } from "../../../shell/platforms/linux-desktop/portal-session.ts";
+import {
+  createRemoteInput,
+  together,
+} from "../../../shell/platforms/linux-desktop/remote-input.ts";
+import { createProgramControl } from "../../../shell/platforms/linux-desktop/remote-portal.ts";
 import {
   openVisitPort,
   type VisitPort,
@@ -1152,6 +1162,32 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             activationToken: () => tokens.make(),
           });
+          const control = createProgramControl({
+            gate,
+            keyboard,
+            screens,
+            pointer: () => surface.pointer(),
+            wake: () => {
+              surface.wake();
+            },
+            nameOf,
+            visited: () => visitor.active(),
+            ask: askAboutVisit,
+            saved: {
+              get: savedControl,
+              allow: (digest, name) => setPermission(controlKey(digest, name), "always"),
+            },
+            tray,
+            notify(text) {
+              notify(text, { title: "Use Your Desktop" });
+            },
+            keyTaken: (evdev, down, time) => {
+              running().key(evdev, down, false, time);
+            },
+          });
+          releases.push(() => {
+            control.dispose();
+          });
           const services = startBusServices({
             system: systemBus,
             computer,
@@ -1163,12 +1199,21 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             },
             portal: {
               more: [
-                (bus) =>
-                  capturePortal(bus, {
+                (bus) => {
+                  const sessions = createPortalSessions(bus);
+                  const { interfaces, cast } = capturePortal(bus, {
                     capture,
+                    sessions,
                     nameOf,
                     confirm: ({ message, ...asked }) => confirmDialog(message, asked),
-                  }),
+                  });
+                  return {
+                    interfaces: [...interfaces, ...control.portal(bus, { sessions, cast })],
+                    dispose() {
+                      sessions.dispose();
+                    },
+                  };
+                },
                 (bus) => shortcuts.portal(bus),
               ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),
@@ -1290,10 +1335,13 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                 gate.changed();
               }
               return (
-                watched.take(event) || shortcuts.take(event) || (strangers?.take(event) ?? false)
+                watched.take(event) ||
+                control.take(event) ||
+                shortcuts.take(event) ||
+                (strangers?.take(event) ?? false)
               );
             },
-            visitor,
+            visitor: together(visitor, control.visitor),
             letGo() {
               made.letGo();
               // What only watches the input forgets the press too.

@@ -62,7 +62,7 @@ import { createAppearancePreferences } from "../../../sdk/system/appearance/inte
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
 import { createSurfaceInput } from "../surface-input.ts";
-import { bothInputs, isComposed, type RemoteInput } from "./remote-input.ts";
+import { bothInputs, isComposed, type VisitorInput } from "./remote-input.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import {
   createDisplayPeriod,
@@ -112,7 +112,7 @@ export interface LinuxSurfaceSession {
    *  keyboard. */
   write(text: string): void;
   /** Someone who uses the desktop from another computer. */
-  readonly visitor: Pick<RemoteInput, "here" | "events" | "end" | "active">;
+  readonly visitor: VisitorInput;
   /** The visitor moved the pointer there; it is one pointer. */
   placePointer(x: number, y: number): void;
   /** Hands files dragged over a program on to it. */

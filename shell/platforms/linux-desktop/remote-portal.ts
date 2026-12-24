@@ -1,0 +1,461 @@
+// Programs that use the desktop for the user, or for someone else
+// (`org.freedesktop.impl.portal.RemoteDesktop`): the user is asked by the
+// program's name, an icon stands in the tray for as long as it lasts, and what
+// the program does comes in where a visitor's input does, by the visitors' gate
+// (visitor-gate.ts): never on a locked screen, under a saver, or while a
+// password is asked for. One program at a time.
+import { createHash, randomBytes } from "node:crypto";
+import { Color, Menu } from "../../../sdk/gui/toolkit.ts";
+import type { DesktopRect } from "../../../sdk/platform/desktop-area.ts";
+import {
+  DBusError,
+  type DBusConnection,
+  type DBusInterface,
+} from "../../../sdk/platform/native/linux/dbus/connection.ts";
+import {
+  list,
+  nameOwner,
+  number,
+  properties,
+  text,
+} from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { Variant, type DBusValue } from "../../../sdk/platform/native/linux/dbus/wire.ts";
+import type { LinuxKeyboard } from "../../../sdk/platform/native/linux/keyboard.ts";
+import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
+import type { TrayIconSpec } from "../../../sdk/system/tray.ts";
+import type { PortalCast } from "./capture-portal.ts";
+import type { Share } from "./capture.ts";
+import {
+  CANCELLED,
+  DONE,
+  FAILED,
+  NOTHING,
+  runRequest,
+  type PortalAnswer,
+} from "./portal-request.ts";
+import type { PortalSession, PortalSessions } from "./portal-session.ts";
+import { areaOf, createProgramInput } from "./program-input.ts";
+import { createRemoteInput, type VisitorInput } from "./remote-input.ts";
+import { chordOf } from "./shortcut-chords.ts";
+import type { AskedVisit, Shown } from "./visit-question.ts";
+import type { VisitorGate } from "./visitor-gate.ts";
+import { WHAT_THEY_CAN } from "./visitors.ts";
+
+const PORTAL = "org.freedesktop.impl.portal.RemoteDesktop";
+/** Who the backend works for; nobody else has a say here. */
+const FRONTEND = "org.freedesktop.portal.Desktop";
+const [KEYBOARD, POINTER, TOUCH] = [1, 2, 4];
+const DEVICES = KEYBOARD | POINTER | TOUCH;
+/** `persist_mode`: until the user takes it back. */
+const FOR_GOOD = 2;
+/** What a program is given to come back without a question, by its maker and
+ *  the version of its form. */
+const [MAKER, FORM] = ["Yore", 1];
+/** Ends it, whatever the program does meanwhile. The Remote Desktop viewer
+ *  has the same keys for leaving its picture. */
+const ENOUGH = "ctrl+alt+home";
+const ICON = "program-control";
+const [MOTION, KEY_DOWN, KEY_UP, TEXT] = [2, 6, 7, 8];
+
+/** What the user allowed for good, as the program brings it back. */
+interface Remembered {
+  /** A secret that only the portal and the program's own settings have. */
+  readonly secret: string;
+  readonly devices: number;
+  /** What of the screen it saw; "" for nothing. */
+  readonly seen: string;
+}
+
+interface Session {
+  readonly opened: PortalSession;
+  /** The portal's connection, the only one it is used over. */
+  readonly by: string;
+  devices: number;
+  /** The program would like to come back without a question. */
+  lasts: boolean;
+  before: Remembered | null;
+  started: boolean;
+  /** What it sees, by the number of the stream. */
+  readonly streams: Map<number, Share>;
+}
+
+export interface ProgramControl {
+  readonly visitor: VisitorInput;
+  /** True: the event was the user's, to end it. */
+  take(event: Pick<NativeSkiaEvent, "values">): boolean;
+  portal(
+    bus: DBusConnection,
+    parts: { readonly sessions: PortalSessions; readonly cast: PortalCast },
+  ): readonly DBusInterface[];
+  dispose(): void;
+}
+
+const uint = (value: number) => new Variant("u", value);
+
+function remembered(value: DBusValue | undefined): Remembered | null {
+  const [maker, form, held] = list(value);
+  if (maker !== MAKER || form !== FORM || !(held instanceof Variant)) return null;
+  const [secret, devices, seen] = list(held.value);
+  return text(secret) ? { secret: text(secret), devices: number(devices), seen: text(seen) } : null;
+}
+
+const wordsFor = (devices: number): string =>
+  [
+    devices & POINTER && "mouse",
+    devices & KEYBOARD && "keyboard",
+    devices & TOUCH && "touch screen",
+  ]
+    .filter((each): each is string => typeof each === "string")
+    .join(", ")
+    .replace(/, ([^,]*)$/, " and $1");
+
+export function createProgramControl(options: {
+  readonly gate: Pick<VisitorGate, "visiting" | "onChange" | "keepPrivate">;
+  readonly keyboard: Pick<LinuxKeyboard, "types" | "place">;
+  screens(): readonly DesktopRect[];
+  pointer(): { readonly x: number; readonly y: number } | null;
+  /** There is something to ask `visitor` for. */
+  wake(): void;
+  /** What the user knows program `app` as. */
+  nameOf(app: string): string;
+  /** Someone at another computer uses the desktop: they do not answer for the
+   *  user who sits here. */
+  visited(): boolean;
+  ask(question: Shown, signal: AbortSignal): AskedVisit;
+  /** What the user allowed for good, by the digest of the program's secret;
+   *  Settings may have made a "never" of it, or have forgotten it (null). */
+  readonly saved: {
+    get(digest: string): Promise<"always" | "never" | null>;
+    allow(digest: string, name: string): Promise<void>;
+  };
+  readonly tray: { add(icon: TrayIconSpec): void; remove(id: string): void };
+  notify(text: string): void;
+  /** A key went down or up that programs do not hear. */
+  keyTaken(evdev: number, down: boolean, time: number): void;
+}): ProgramControl {
+  const { gate } = options;
+  /** The program that uses the desktop. */
+  let current: Session | null = null;
+  let asking = false;
+  /** The key that ended it, until it is up. */
+  let ending = 0;
+  let typed = false;
+
+  const remote = createRemoteInput({
+    gate,
+    area: () => areaOf(options.screens()),
+    wake: () => {
+      options.wake();
+    },
+    ended() {
+      current?.opened.close();
+    },
+    beside: true,
+    released() {
+      input.released();
+    },
+  });
+  const input = createProgramInput({
+    input: remote.input,
+    keyboard: options.keyboard,
+    screens: () => options.screens(),
+    pointer: () => options.pointer(),
+  });
+
+  const digestOf = (secret: string) => createHash("sha256").update(secret).digest("hex");
+  /** Without a name of its own a program cannot be told from another. */
+  const canLast = (session: Session) => session.lasts && session.opened.app !== "";
+
+  function begin(session: Session, name: string) {
+    current = session;
+    session.opened.ended.addEventListener("abort", () => {
+      if (current !== session) return;
+      current = null;
+      remote.stop();
+      options.tray.remove(ICON);
+    });
+    remote.start();
+    options.tray.add({
+      id: ICON,
+      icon: "px-mouse",
+      label: `${name} uses your ${wordsFor(session.devices)}`,
+      color: Color.danger,
+      attention: true,
+      menu: new Menu(`${name} uses your ${wordsFor(session.devices)}`).add(
+        new Menu("Stop It").onClick(() => {
+          session.opened.close();
+        }),
+      ),
+    });
+  }
+
+  /** The user's answer; null when nobody could be asked. */
+  async function ask(session: Session, name: string, sees: boolean, signal: AbortSignal) {
+    // Whoever sees the desktop from elsewhere does not see this, nor answer it.
+    const letGo = gate.keepPrivate();
+    const lasts = canLast(session);
+    const { answer, gone } = options.ask(
+      {
+        title: "Use Your Desktop",
+        message: [
+          `${name} wants to use your ${wordsFor(session.devices)}.`,
+          `Whoever uses them ${WHAT_THEY_CAN}`,
+          ...(sees ? ["What it may see of the screen is asked next."] : []),
+          "It ends when the screen locks or the screen saver starts, with Ctrl+Alt+Home, or from its icon in the tray.",
+          ...(lasts
+            ? ["Always Allow lets it in from now on without asking, also when nobody is here."]
+            : []),
+        ].join("\n\n"),
+        lasting: { always: lasts, block: false },
+      },
+      signal,
+    );
+    const taken = new Promise<null>((resolve) => {
+      signal.addEventListener("abort", () => {
+        resolve(null);
+      });
+    });
+    try {
+      return await Promise.race([answer, taken]);
+    } finally {
+      letGo(gone);
+    }
+  }
+
+  async function start(session: Session, cast: PortalCast, closed: AbortSignal) {
+    const { opened } = session;
+    const name = options.nameOf(opened.app);
+    const sees = cast.wants(opened);
+    const signal = AbortSignal.any([closed, opened.ended]);
+    const { before } = session;
+    const saved =
+      before && canLast(session) ? await options.saved.get(digestOf(before.secret)) : null;
+    if (saved === "never") return null;
+    // Not for more than was allowed then.
+    const known =
+      before !== null &&
+      saved === "always" &&
+      (session.devices & ~before.devices) === 0 &&
+      (!sees || before.seen !== "");
+    const answer = known ? "always" : await ask(session, name, sees, signal);
+    if (answer !== "once" && answer !== "always") return null;
+    const shown = sees
+      ? await cast.start(opened, { name, closed, ...(known ? { again: before.seen } : {}) })
+      : null;
+    // It may have been locked since.
+    if ((sees && !shown) || signal.aborted || gate.visiting() === "no") {
+      shown?.share.stop();
+      return null;
+    }
+    if (shown) session.streams.set(shown.share.node, shown.share);
+    let lasting: Remembered | null = null;
+    if (answer === "always") {
+      const secret = known ? before.secret : randomBytes(32).toString("hex");
+      if (!known) await options.saved.allow(digestOf(secret), name);
+      const devices = known ? before.devices : session.devices;
+      lasting = { secret, devices, seen: shown?.share.id ?? (known ? before.seen : "") };
+    }
+    if (known) options.notify(`${name} uses your ${wordsFor(session.devices)} now.`);
+    begin(session, name);
+    return { streams: shown?.streams ?? null, lasting };
+  }
+
+  return {
+    visitor: {
+      here(event) {
+        if (current && event.values[0] === MOTION) input.forgetPlace();
+        remote.here(event);
+      },
+      events: () => remote.events(),
+      end: () => {
+        remote.end();
+      },
+      active: () => remote.active(),
+    },
+    take({ values }) {
+      const [kind = 0, time = 0] = values;
+      const evdev = values[13] ?? 0;
+      if (kind === TEXT) return typed;
+      if (kind === KEY_UP && ending && evdev === ending) {
+        ending = 0;
+        options.keyTaken(evdev, false, time);
+        return true;
+      }
+      if (kind !== KEY_DOWN) return false;
+      typed = ending !== 0 && evdev === ending;
+      if (typed) return true;
+      if (!current || chordOf(values) !== ENOUGH) return false;
+      typed = true;
+      ending = evdev;
+      options.keyTaken(evdev, true, time);
+      current.opened.close();
+      return true;
+    },
+    portal(bus, { sessions, cast }) {
+      const known = new Map<string, Session>();
+      const refused = (why: string) =>
+        new DBusError("org.freedesktop.DBus.Error.AccessDenied", why);
+      const of = (path: DBusValue | undefined, by: string | undefined) => {
+        const session = known.get(text(path));
+        return session && session.by === by ? session : null;
+      };
+      /** Something the program does with one of `devices`. */
+      const does = (
+        signature: string,
+        devices: number,
+        act: (session: Session, args: readonly DBusValue[]) => void,
+      ) => ({
+        in: `oa{sv}${signature}`,
+        out: "",
+        call(args: readonly DBusValue[], { sender }: { readonly sender?: string }) {
+          const session = of(args[0], sender);
+          if (!session || session !== current || !(session.devices & devices))
+            throw refused("This session does not use the desktop");
+          // While it waits nothing it does counts, nor is remembered as held.
+          if (gate.visiting() === "yes") act(session, args.slice(2));
+          return undefined;
+        },
+      });
+      /** The place on the desktop of one in a stream. */
+      const placed = (
+        session: Session,
+        stream: DBusValue | undefined,
+        x: DBusValue | undefined,
+        y: DBusValue | undefined,
+      ) => {
+        const rect = session.streams.get(number(stream))?.place();
+        if (!rect) return null;
+        const within = (at: number, size: number) => Math.min(Math.max(at, 0), size - 1);
+        return {
+          x: rect.left + within(number(x), rect.width),
+          y: rect.top + within(number(y), rect.height),
+        };
+      };
+      const touched = (session: Session, [stream, slot, x, y]: readonly DBusValue[]) => {
+        const at = placed(session, stream, x, y);
+        if (at) input.finger(number(slot), at);
+      };
+      return [
+        {
+          name: PORTAL,
+          properties: {
+            AvailableDeviceTypes: { signature: "u", read: () => DEVICES },
+            version: { signature: "u", read: () => 2 },
+          },
+          methods: {
+            CreateSession: {
+              in: "oosa{sv}",
+              out: "ua{sv}",
+              async call([, path, app], { sender }) {
+                if (!sender || (await nameOwner(bus, FRONTEND)) !== sender)
+                  throw refused("Only the portal may ask");
+                const opened = sessions.open(text(path), text(app));
+                if (!opened) return [FAILED, NOTHING];
+                known.set(opened.path, {
+                  opened,
+                  by: sender,
+                  devices: DEVICES,
+                  lasts: false,
+                  before: null,
+                  started: false,
+                  streams: new Map(),
+                });
+                opened.ended.addEventListener("abort", () => {
+                  known.delete(opened.path);
+                });
+                return [DONE, new Map([["session_id", new Variant("s", opened.path)]])];
+              },
+            },
+            SelectDevices: {
+              in: "oosa{sv}",
+              out: "ua{sv}",
+              call([, path, , given], { sender }) {
+                const session = of(path, sender);
+                if (!session || session.started) return [FAILED, NOTHING];
+                const asked = properties(given);
+                session.devices = number(asked["types"]) & DEVICES || DEVICES;
+                session.lasts = number(asked["persist_mode"]) === FOR_GOOD;
+                session.before = remembered(asked["restore_data"]);
+                return [DONE, NOTHING];
+              },
+            },
+            Start: {
+              in: "oossa{sv}",
+              out: "ua{sv}",
+              call([handle, path], { sender }) {
+                const session = of(path, sender);
+                if (!session || session.started) return [FAILED, NOTHING];
+                session.started = true;
+                // Nobody is here to answer, or another has the desktop.
+                if (current || asking || options.visited() || gate.visiting() === "no")
+                  return [CANCELLED, NOTHING];
+                asking = true;
+                return runRequest(bus, handle, "the desktop", async (closed) => {
+                  const begun = await start(session, cast, closed);
+                  if (!begun) return [CANCELLED, NOTHING];
+                  const { lasting, streams } = begun;
+                  const results: [string, Variant][] = [
+                    ["devices", uint(session.devices)],
+                    ["clipboard_enabled", new Variant("b", false)],
+                    ["persist_mode", uint(lasting ? FOR_GOOD : 0)],
+                  ];
+                  if (streams) results.push(["streams", streams]);
+                  if (lasting) {
+                    const { secret, devices, seen } = lasting;
+                    const held = new Variant("(sus)", [secret, devices, seen]);
+                    results.push(["restore_data", new Variant("(suv)", [MAKER, FORM, held])]);
+                  }
+                  return [DONE, new Map(results)] satisfies PortalAnswer;
+                }).finally(() => {
+                  asking = false;
+                });
+              },
+            },
+            NotifyPointerMotion: does("dd", POINTER, (_, [dx, dy]) => {
+              input.move(number(dx), number(dy));
+            }),
+            NotifyPointerMotionAbsolute: does("udd", POINTER, (session, [stream, x, y]) => {
+              const at = placed(session, stream, x, y);
+              if (at) input.moveTo(at);
+            }),
+            NotifyPointerButton: does("iu", POINTER, (_, [button, state]) => {
+              input.button(number(button), number(state) === 1);
+            }),
+            NotifyPointerAxis: does("dd", POINTER, (_, [dx, dy]) => {
+              if (number(dx) || number(dy)) input.scroll(number(dx), number(dy));
+            }),
+            NotifyPointerAxisDiscrete: does("ui", POINTER, (_, [axis, steps]) => {
+              const clicks = number(steps);
+              if (number(axis) === 0) input.wheel(0, clicks);
+              else input.wheel(clicks, 0);
+            }),
+            NotifyKeyboardKeycode: does("iu", KEYBOARD, (_, [key, state]) => {
+              input.key(number(key), number(state) === 1);
+            }),
+            NotifyKeyboardKeysym: does("iu", KEYBOARD, (_, [symbol, state]) => {
+              input.symbol(number(symbol) >>> 0, number(state) === 1);
+            }),
+            NotifyTouchDown: does("uudd", TOUCH, touched),
+            NotifyTouchMotion: does("uudd", TOUCH, touched),
+            NotifyTouchUp: does("u", TOUCH, (_, [slot]) => {
+              input.finger(number(slot), null);
+            }),
+            ConnectToEIS: {
+              in: "osa{sv}",
+              out: "h",
+              call() {
+                throw new DBusError(
+                  "org.freedesktop.DBus.Error.NotSupported",
+                  "Yore takes input over D-Bus alone",
+                );
+              },
+            },
+          },
+        },
+      ];
+    },
+    dispose() {
+      remote.dispose();
+    },
+  };
+}

@@ -121,6 +121,7 @@ const DESKTOP_KEYS = [
   "ctrl+alt+backspace",
   "ctrl+alt+delete",
   "ctrl+alt+escape",
+  "ctrl+alt+home",
   "ctrl+alt++",
   "ctrl+alt+-",
   "ctrl+alt+=",

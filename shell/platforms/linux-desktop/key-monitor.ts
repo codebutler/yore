@@ -8,7 +8,7 @@ import {
   DBusError,
   type DBusConnection,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
-import { list, number, text } from "../../../sdk/platform/native/linux/dbus/objects.ts";
+import { list, nameOwner, number } from "../../../sdk/platform/native/linux/dbus/objects.ts";
 import type { NativeSkiaEvent } from "../../../sdk/platform/native/skia/objects.ts";
 
 const NAME = "org.freedesktop.a11y.Manager";
@@ -108,23 +108,9 @@ export function createKeyMonitor(options: {
       return mine;
     },
     async serve(bus) {
-      const ownerOf = (name: string) =>
-        bus
-          .call({
-            destination: BUS,
-            path: "/org/freedesktop/DBus",
-            interface: BUS,
-            member: "GetNameOwner",
-            signature: "s",
-            body: [name],
-          })
-          .then(
-            ([owner]) => text(owner),
-            () => "",
-          );
       /** What `sender` asks from now on; refused to all but Orca. */
       const from = async (sender: string | undefined): Promise<Asked> => {
-        if (!sender || !options.isOn() || (await ownerOf(ORCA)) !== sender)
+        if (!sender || !options.isOn() || (await nameOwner(bus, ORCA)) !== sender)
           throw new DBusError(`${BUS}.Error.AccessDenied`, "Only for the screen reader in use");
         if (asked?.by !== sender)
           asked = { by: sender, all: false, hears: false, own: [], shortcuts: [] };

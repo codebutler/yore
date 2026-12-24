@@ -288,12 +288,15 @@ function chooserView(cx: ViewCx) {
   const open = async (offer: NearbyOffer, { offers, trouble }: NearbyThing) => {
     const where = offers[offer];
     if (where === undefined) return;
+    // Not the one its name says: anybody can call their computer what they
+    // like. Return, which may have asked for it, does not also say yes.
     if (
       trouble !== null &&
       !(await confirmDialog(`${trouble}. Open it anyway?`, {
         ...on,
         title: "Unknown Computer",
         okLabel: "Open",
+        defaultButton: "cancel",
       }))
     )
       return;

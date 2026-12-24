@@ -70,8 +70,9 @@ What it does not offer is grey:
 
 Anybody can give their computer any name. A tick at the end of a row is at the
 computers you have said Always Allow to. A warning sign is at one that has the
-name of such a computer and is another: type no password there. What nobody can
-choose is a computer's key, which **Properties…** shows.
+name of such a computer and is another: you are asked before it opens. Type no
+password there. What nobody can choose is a computer's key, which
+**Properties…** shows.
 
 A crossed circle is at one that cannot be used: it did not prove who it is, or
 is too old to. Hold the pointer over a sign to read what it means.

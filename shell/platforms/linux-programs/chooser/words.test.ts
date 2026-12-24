@@ -148,6 +148,8 @@ test("a computer's row says what it is, and warns of one that only has a known o
   expect(firstOf(server)).toBe("files");
   // A shell is typed into: never opened in passing.
   expect(firstOf(thing({ ...ada, offers: { shell: "k" } }))).toBeNull();
+  // One that only has a known one's name is asked about first, not passed over.
+  expect(firstOf(thing({ ...ada, trouble: "Not the “Ada” you know", offers }))).toBe("files");
   expect(offersOf(thing({ ...ada, offers }))).toEqual(["shell", "files"]);
   expect(switchOnOf("computer").verb).toBe("Connect to YoreNet…");
 });

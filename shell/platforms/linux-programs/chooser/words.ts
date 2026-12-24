@@ -112,10 +112,9 @@ export const offersOf = ({ offers }: NearbyThing): readonly NearbyOffer[] =>
   OFFER_IDS.filter((offer) => offers[offer] !== undefined);
 
 /** What a double-click or Return opens: a computer's files. The rest has its
- *  button, and so have the files of one that is not the one its name says:
- *  anybody can call their computer what they like. */
-export const firstOf = ({ offers, trouble }: NearbyThing): NearbyOffer | null =>
-  offers.files === undefined || trouble !== null ? null : "files";
+ *  button. */
+export const firstOf = ({ offers }: NearbyThing): NearbyOffer | null =>
+  offers.files === undefined ? null : "files";
 
 /** What connecting it, letting it go and forgetting it are called. */
 export function verbsOf(kind: NearbyKindId, thing: NearbyThing | null) {

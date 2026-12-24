@@ -50,7 +50,7 @@ const who = ({ name, key }: Pick<Visitor, "name" | "key">): string => {
 /** The same in few words, for the icon's hint: the key is in its menu. The
  *  quotation marks say that it is a name, whatever word was chosen for one. */
 const named = ({ name, key }: Visitor): string => {
-  const clean = plainText(name, 40);
+  const clean = plainText(name, 40).replaceAll('"', "'");
   return clean ? `"${clean}"` : who({ name, key });
 };
 

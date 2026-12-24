@@ -3,7 +3,14 @@ import { createTestNostrNetwork, type TestNostrAccount } from "../../../wren/run
 import { testRelays } from "../../../wren/runtime/test-microblog.ts";
 import type { MicroblogChange } from "../../microblog.ts";
 import { createBlogCore, type BlogCore, type BlogDeps, type BlogRelays } from "./core.ts";
-import { NIP, buildDelete, buildMetadata, buildTextNote } from "./events.ts";
+import {
+  NIP,
+  buildDelete,
+  buildMetadata,
+  buildReaction,
+  buildRepost,
+  buildTextNote,
+} from "./events.ts";
 import { readerFor } from "./reader.ts";
 import type { BlogStorage } from "./store.ts";
 import { memoryStorage, testBlogDeps } from "./testing.ts";
@@ -194,8 +201,10 @@ test("a note dated far ahead is not taken, so it hides nothing", async () => {
 
 test("a blocked person is nowhere: reposts, messages, what was kept", async () => {
   const d = await desktop();
+  // A repost is heard from somebody followed.
+  await d.core.setFollowing(GRACE, true);
   const note = d.as(EVE).publish(buildTextNote({ text: "bad" }));
-  d.as(GRACE).publish({ kind: NIP.REPOST, content: "", tags: [["e", note.id]] });
+  d.as(GRACE).publish(buildRepost(note.id, EVE, ""));
   d.as(EVE).sendMessage(ME, "psst");
   await d.quiet();
   expect(d.core.feed("network", "")).toHaveLength(2);
@@ -221,9 +230,9 @@ test("likes, replies and reposts count, and are mentions until read", async () =
   const id = await d.core.post("hello", null);
   const grace = d.as(GRACE);
   grace.publish(buildTextNote({ text: "hi!", replyTo: id, mentions: [ME] }));
-  grace.publish({ kind: NIP.REACTION, content: "+", tags: [["e", id]] });
-  grace.publish({ kind: NIP.REACTION, content: "+", tags: [["e", id]] });
-  grace.publish({ kind: NIP.REPOST, content: "this", tags: [["e", id]] });
+  grace.publish(buildReaction(id, ME));
+  grace.publish(buildReaction(id, ME));
+  grace.publish(buildRepost(id, ME, "this"));
   await d.quiet();
   expect(d.core.counts([id])).toEqual([
     { id, replies: 1, reposts: 1, likes: 1, liked: false, bookmarked: false },

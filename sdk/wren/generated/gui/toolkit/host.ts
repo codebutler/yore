@@ -2163,7 +2163,7 @@ export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => 
         return [...r];
       },
       completionTrigger: (a, _c) => {
-        o.completionTrigger(a.character);
+        o.completionTrigger(a.text);
       },
       getCompletionTrigger: (_a, _c) => o.getCompletionTrigger(),
       resizable: (a, _c) => {

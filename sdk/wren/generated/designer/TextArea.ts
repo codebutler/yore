@@ -83,7 +83,7 @@ export const TextAreaDesign: DesignerControl = {
     {
       key: "completionTrigger",
       label: "Completion Trigger",
-      description: 'The character that starts a completion ("@" for people, "#" for tags).',
+      description: 'What starts a completion ("@" for people, "#" for tags).',
       kind: "text",
       setter: "completionTrigger",
       reader: "getCompletionTrigger",

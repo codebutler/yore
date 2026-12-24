@@ -4963,8 +4963,8 @@ A text field for several lines.
 - `autoGrow=(_)` (Wren) — `autoGrow=(value as Num)`. Grows the area with its text, up to maxRows lines.
 - `completions` (Wren) — `completions as List(of String)`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
 - `completions=(_)` (Wren) — `completions=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
-- `completionTrigger` (Wren) — `completionTrigger as String`. The character that starts a completion ("@" for people, "#" for tags).
-- `completionTrigger=(_)` (Wren) — `completionTrigger=(value as String)`. The character that starts a completion ("@" for people, "#" for tags).
+- `completionTrigger` (Wren) — `completionTrigger as String`. What starts a completion ("@" for people, "#" for tags).
+- `completionTrigger=(_)` (Wren) — `completionTrigger=(value as String)`. What starts a completion ("@" for people, "#" for tags).
 - `resizable` (Wren) — `resizable as "both" or "horizontal" or "vertical" or "none" or Null`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable=(_)` (Wren) — `resizable=(value as "both" or "horizontal" or "vertical" or "none" or Null)`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `ruledNote()` → `gui/toolkit.TextArea.ruledNote` — `ruledNote()`. Draws ruled lines behind the text, like a note pad.
@@ -4977,8 +4977,8 @@ A text field for several lines.
 - `completions(_)` → `gui/toolkit.TextArea.completions` — `completions(words as List(of String))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
 - `getCompletions()` → `gui/toolkit.TextArea.getCompletions` — `getCompletions() as List(of String)`. The words offered as completions.
 - `bindCompletions(_)` (Wren) — `bindCompletions(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `completions()` that follows a signal.
-- `completionTrigger(_)` → `gui/toolkit.TextArea.completionTrigger` — `completionTrigger(character as String)`. The character that starts a completion ("@" for people, "#" for tags).
-- `getCompletionTrigger()` → `gui/toolkit.TextArea.getCompletionTrigger` — `getCompletionTrigger() as String`. The character that starts a completion.
+- `completionTrigger(_)` → `gui/toolkit.TextArea.completionTrigger` — `completionTrigger(text as String)`. What starts a completion ("@" for people, "#" for tags).
+- `getCompletionTrigger()` → `gui/toolkit.TextArea.getCompletionTrigger` — `getCompletionTrigger() as String`. What starts a completion.
 - `resizable()` → `gui/toolkit.TextArea.resizable` — `resizable()`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode as "both" or "horizontal" or "vertical" or "none")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `getResizable()` → `gui/toolkit.TextArea.getResizable` — `getResizable() as "both" or "horizontal" or "vertical" or "none" or Null`. Which way the user can resize the area, or null where it never said.

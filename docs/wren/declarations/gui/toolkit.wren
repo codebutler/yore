@@ -3872,10 +3872,10 @@ class TextArea is TextControl {
   // (or a click) put one in.
   completions=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
 
-  // The character that starts a completion ("@" for people, "#" for tags).
+  // What starts a completion ("@" for people, "#" for tags).
   completionTrigger as String
 
-  // The character that starts a completion ("@" for people, "#" for tags).
+  // What starts a completion ("@" for people, "#" for tags).
   completionTrigger=(value as String)
 
   // Sets which way the user can resize the area: "both", "horizontal",
@@ -3920,10 +3920,10 @@ class TextArea is TextControl {
   // `completions()` that follows a signal.
   bindCompletions(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as TextArea
 
-  // The character that starts a completion ("@" for people, "#" for tags).
-  completionTrigger(character as String) as TextArea
+  // What starts a completion ("@" for people, "#" for tags).
+  completionTrigger(text as String) as TextArea
 
-  // The character that starts a completion.
+  // What starts a completion.
   getCompletionTrigger() as String
 
   // Sets which way the user can resize the area: "both", "horizontal",

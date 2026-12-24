@@ -90,13 +90,13 @@ export class TextArea extends TextControl {
   }
 
   /**
-   * The character that starts a completion ("@" for people, "#" for tags).
+   * What starts a completion ("@" for people, "#" for tags).
    *
    * @wren-design label=Completion_Trigger
    * @wren-default "@"
    */
-  completionTrigger(character: string): this {
-    const trigger = character.slice(0, 1) || "@";
+  completionTrigger(text: string): this {
+    const trigger = text || "@";
     if (trigger === untrack(() => this.#trigger.get())) return this;
     this.#trigger.set(trigger);
     if (this.#offering) {
@@ -107,7 +107,7 @@ export class TextArea extends TextControl {
     return this;
   }
 
-  /** The character that starts a completion. */
+  /** What starts a completion. */
   getCompletionTrigger(): string {
     return this.#trigger.get();
   }

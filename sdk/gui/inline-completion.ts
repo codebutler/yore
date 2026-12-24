@@ -22,7 +22,7 @@ import type { Dispose } from "../std/signal.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export interface InlineCompletionOpts<T> {
-  /** The single character that starts a completion fragment (e.g. "@"). */
+  /** What starts a completion fragment (e.g. "@"). */
   trigger: string;
   /** Resolve candidates for the current fragment (already filtered/sorted).
    *  Called on every keystroke inside a fragment. */

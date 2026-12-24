@@ -29,14 +29,10 @@ export const TextArea = defineClass("TextArea", {
         reads: t.list(t.string),
       },
     ),
-    completionTrigger: prop(
-      t.string,
-      'The character that starts a completion ("@" for people, "#" for tags).',
-      {
-        wren: { get: "return this.getCompletionTrigger()", set: "this.completionTrigger(value)" },
-        reads: t.string,
-      },
-    ),
+    completionTrigger: prop(t.string, 'What starts a completion ("@" for people, "#" for tags).', {
+      wren: { get: "return this.getCompletionTrigger()", set: "this.completionTrigger(value)" },
+      reads: t.string,
+    }),
     resizable: prop(
       t.optional(t.enum(["both", "horizontal", "vertical", "none"])),
       'Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".',
@@ -85,12 +81,12 @@ export const TextArea = defineClass("TextArea", {
       },
     ),
     completionTrigger: method(
-      { character: t.string },
+      { text: t.string },
       t.void,
-      'The character that starts a completion ("@" for people, "#" for tags).',
+      'What starts a completion ("@" for people, "#" for tags).',
       { fluent: true, nowait: true },
     ),
-    getCompletionTrigger: method({}, t.string, "The character that starts a completion."),
+    getCompletionTrigger: method({}, t.string, "What starts a completion."),
     resizable: method(
       { mode: t.optional(t.enum(["both", "horizontal", "vertical", "none"])) },
       t.void,

@@ -69,6 +69,8 @@ test("a file that was sent is not kept", async () => {
   await file.write(0, bytes("one"), signal);
   await file.settle?.(true, signal);
   expect(server.get("/a")).toBe("one");
+  // Killed now, the next start has nothing to say of it.
+  expect(readdirSync(scratch).filter((name) => name.endsWith(".unsent"))).toEqual([]);
   await file.close(signal);
   expect(readdirSync(scratch)).toEqual([]);
   expect(await nextStart()).toEqual({});

@@ -176,11 +176,10 @@ export function stageFiles(options: {
     return noting;
   };
   /** One that says too much is only a copy too many. */
-  const noteLater = (held: Held) => {
+  const noteSafely = (held: Held) =>
     note(held).catch((error: unknown) => {
       console.warn("[yore-mounts] a note on an unsent file:", String(error));
     });
-  };
 
   /** Changes the file here by `work`, with a note of it first. */
   const change = async (held: Held, work: () => Promise<void>): Promise<void> => {
@@ -192,7 +191,7 @@ export function stageFiles(options: {
       held.changes++;
     } finally {
       held.writing--;
-      noteLater(held);
+      void noteSafely(held);
     }
   };
 
@@ -206,7 +205,8 @@ export function stageFiles(options: {
         await options.send(held.path, { name, length, modifiedAt });
         held.sent = changes;
       }
-      noteLater(held);
+      // Before the program goes on: the next start would say it was not sent.
+      await noteSafely(held);
     });
     held.sending = sending.catch(() => {});
     return sending;
@@ -300,7 +300,7 @@ export function stageFiles(options: {
               waits = await options.keepUnsent(mine.path, mine.name, error).then(
                 () => false,
                 (why: unknown) => {
-                  noteLater(mine);
+                  void noteSafely(mine);
                   console.warn("[yore-mounts] an unsent file waits in", mine.name, String(why));
                   return true;
                 },
@@ -329,7 +329,7 @@ export function stageFiles(options: {
       for (const held of within(path)) {
         held.isGone = true;
         drop(held);
-        noteLater(held);
+        void noteSafely(held);
       }
     },
     moved(from, to) {
@@ -337,7 +337,7 @@ export function stageFiles(options: {
         drop(held);
         held.path = to + held.path.slice(from.length);
         all.set(held.path, held);
-        noteLater(held);
+        void noteSafely(held);
       }
     },
   };

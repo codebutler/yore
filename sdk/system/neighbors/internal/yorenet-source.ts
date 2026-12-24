@@ -151,7 +151,7 @@ async function readRemote(pubkey: string, remote: string): Promise<NeighborRecor
     if (!rec) return null;
     // An older host names a file that came with Yore instead of sending it.
     if (rec["file"] != null && rec["body"] == null)
-      throw new YoreError("Its computer cannot send this file. Update Yore there.", "ENOTSUP");
+      throw new YoreError("That computer needs a newer Yore to send this file.", "ENOTSUP");
     const target = await targetHere(pubkey, rec);
     return shapeRemoteEntry(
       { ...withContent(rec), ...(target === null ? {} : { target }) },
@@ -260,7 +260,7 @@ async function sendLong(
       : content;
   if (all.size > MAX_FILE_BYTES)
     throw new YoreError(
-      `“${nameIn(remote)}” was not sent: a neighbor takes files of up to ${String(MAX_FILE_BYTES / 1024 ** 3)} GB`,
+      `“${nameIn(remote)}” was not sent: it is over ${String(MAX_FILE_BYTES / 1024 ** 3)} GB`,
       "ETOOBIG",
     );
   const words =
@@ -325,7 +325,7 @@ function unreachableMessage(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (code === "ETIMEDOUT") return "It did not answer in time.";
   if (code === "EOFFLINE") return "It is not online right now.";
-  if (code === "EPROTO") return "It runs a version of Yore this one cannot talk to.";
+  if (code === "EPROTO") return "One of the two needs a newer Yore.";
   return e instanceof Error && e.message ? e.message : "It did not answer.";
 }
 

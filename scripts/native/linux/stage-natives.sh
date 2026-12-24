@@ -17,6 +17,9 @@ mkdir -p "$lib/llama"
 install -m 755 "$native"/llama/llama-server "$native"/llama/*.so* "$lib/llama/"
 # In a folder of its own: WebKit loads every module it finds in one.
 install -Dm 755 "$native/web/libyore-web-process.so" "$lib/web/libyore-web-process.so"
+# Loaded by an app that asks for WebGL, and by no other.
+install -Dm 755 -t "$lib/angle" "$native"/angle/*.so
+install -Dm 644 -t "$root/usr/share/licenses/yore-desktop/angle" "$native"/angle/licenses/*
 strip --strip-unneeded "$lib"/*.so* "$lib"/web/*.so "$lib"/llama/*
 install -Dm 755 -t "$lib/engines" "$native"/engines/*
 strip "$lib"/engines/*

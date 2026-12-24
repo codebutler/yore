@@ -114,7 +114,9 @@ async function startMachine(
 ): Promise<RunningMachine> {
   const missing = await missingPackages(spec.processor);
   if (missing.length)
-    throw new Error(`QEMU is not all here. Install it with: sudo pacman -S ${missing.join(" ")}`);
+    throw new Error(
+      `Parts of QEMU are missing. Install them with: sudo pacman -S ${missing.join(" ")}`,
+    );
   await prepareDisk(spec);
   const keys = keysFolder(spec);
   await rm(keys, { recursive: true, force: true });

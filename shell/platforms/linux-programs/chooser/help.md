@@ -55,7 +55,7 @@ only a hand can change. The line below says what. **Needs a driver** means that
 the printer is too old, or too much of its own kind, to be used without its
 maker's software.
 
-When the Chooser says that printing is switched off, press **Switch On
+When the Chooser says that printing is off, press **Turn On
 Printing…**. It asks for an administrator's password, and printing is on from
 then on.
 

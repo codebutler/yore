@@ -2,6 +2,7 @@
 // and objects of our own under a name others can find.
 import { closeSync } from "node:fs";
 import { connect, type Socket } from "node:net";
+import { promiseFrom } from "../../../../std/promise.ts";
 import {
   encodeMessage,
   MAY_ASK,
@@ -141,6 +142,13 @@ export function systemBusAddress(
 ): string {
   return environment["DBUS_SYSTEM_BUS_ADDRESS"] ?? "unix:path=/run/dbus/system_bus_socket";
 }
+
+/** Opens a bus, the session's unless `address` names another. Outside a login
+ *  session that one has no address: the promise says so, never a throw. */
+export const openBus = (
+  address: () => string = sessionBusAddress,
+  connectTo: (address: string) => Promise<DBusConnection> = connectDBus,
+): Promise<DBusConnection> => promiseFrom(() => connectTo(address()));
 
 function rule(match: DBusMatch): string {
   const parts = [`type='signal'`, `interface='${match.interface}'`];

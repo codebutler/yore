@@ -35,7 +35,7 @@ const STATE: Readonly<Record<NetworkDevice["state"], string>> = {
   connected: "Connected",
   connecting: "Connecting…",
   disconnected: "Not connected",
-  unavailable: "Nothing plugged in, or switched off",
+  unavailable: "Not available",
 };
 const REACH: Readonly<Record<SystemNetworkState["reach"], string>> = {
   full: "On the Internet",
@@ -156,7 +156,6 @@ function connectionsView(cx: ViewCx): { root: Window } {
             .justify("end")
             .child(
               new Button("Chooser…")
-                .tooltip("Join a Wi-Fi network, or leave it")
                 .bindVisible(computed(() => (state.get()?.wifi ?? null) !== null))
                 .onClick(() => void dispatchUrl("chooser:wifi")),
             )
@@ -198,7 +197,7 @@ function connectionsView(cx: ViewCx): { root: Window } {
     .foreground(fg(0.9))
     .child(body)
     .child(
-      new EmptyState("NetworkManager, which sets up the network, is not running.")
+      new EmptyState("NetworkManager is not running")
         .grow()
         .bindVisible(computed(() => !managed.get())),
     )

@@ -42,14 +42,14 @@ const TYPE = { command: 1, data: 2, response: 3 };
 const OK = 0x2001;
 const IS_OPEN = 0x201e;
 const CODES: Readonly<Record<number, readonly [string, string]>> = {
-  0x2005: ["ENOTSUP", "The device cannot do that"],
-  0x2009: ["ENOENT", "It is not on the device any more"],
+  0x2005: ["ENOTSUP", "The device can’t do this"],
+  0x2009: ["ENOENT", "It is no longer on the device"],
   0x200c: ["ENOSPC", "The device is full"],
-  0x200d: ["EROFS", "The device lets nobody change this"],
-  0x200e: ["EROFS", "The device's storage can only be read"],
-  0x200f: ["EACCES", "The device does not allow it"],
-  0x2013: ["ENODEV", "The device's storage is not there"],
-  0x2019: ["EBUSY", "The device is busy"],
+  0x200d: ["EROFS", "This can’t be changed on the device"],
+  0x200e: ["EROFS", "The device’s storage is read-only"],
+  0x200f: ["EACCES", "The device doesn’t allow this"],
+  0x2013: ["ENODEV", "The device’s storage is not available"],
+  0x2019: ["EBUSY", "The device is busy. Try again"],
 };
 
 const PIECE = 64 * 1024;
@@ -221,7 +221,9 @@ export class MtpClient {
       try {
         this.#take();
       } catch (error) {
-        this.close(new YoreError("The device says what is no answer", "EIO", { cause: error }));
+        this.close(
+          new YoreError("The device sent an answer that Yore can’t read", "EIO", { cause: error }),
+        );
       }
     };
     pipes.onClose = () => {
@@ -260,7 +262,7 @@ export class MtpClient {
     return this.#can.has(operation);
   }
 
-  close(why: Error = new YoreError("The device was let go", "ENOTCONN")): void {
+  close(why: Error = new YoreError("The device was disconnected", "ENOTCONN")): void {
     if (this.#ended) return;
     this.#ended = why;
     this.#pipes.onData = null;
@@ -330,7 +332,7 @@ export class MtpClient {
         left -= some.length;
       }
     }
-    if (left !== 0) throw new YoreError("The file changed while it was sent", "EIO");
+    if (left !== 0) throw new YoreError("The file changed while it was copied. Try again", "EIO");
     await this.#pipes.send(held.subarray(0, have), true);
     this.#waiting?.alive();
   }
@@ -361,7 +363,12 @@ export class MtpClient {
         clearTimeout(timer);
         timer = setTimeout(() => {
           // There is no telling what it says next: it is begun anew.
-          this.close(new YoreError("The device does not answer", "ETIMEDOUT"));
+          this.close(
+            new YoreError(
+              "The device isn’t responding. Try again, or unplug it and plug it in",
+              "ETIMEDOUT",
+            ),
+          );
         }, within);
       };
       const waiting = {
@@ -484,7 +491,8 @@ export class MtpClient {
     const { data } = this.can(OP.part64)
       ? await this.#ask(OP.part64, [handle, at % 2 ** 32, Math.floor(at / 2 ** 32), count])
       : await this.#ask(OP.part, [handle, at, count]);
-    if (data.length > count) throw new YoreError("The device gave more than was asked", "EIO");
+    if (data.length > count)
+      throw new YoreError("The device sent an answer that Yore can’t read", "EIO");
     return data;
   }
   /** All of it. */
@@ -547,7 +555,7 @@ export class MtpRefusal extends YoreError {
   constructor(readonly status: number) {
     const [code, message] = CODES[status] ?? [
       "EIO",
-      `The device refused (0x${status.toString(16)})`,
+      `The device reported an error (0x${status.toString(16)})`,
     ];
     super(message, code);
   }

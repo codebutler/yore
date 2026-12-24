@@ -139,9 +139,13 @@ process asks before it does (`checkMayOpen`, `checkMayGive`), since the program 
 not known there. Whoever carries it out asks again, for nobody: a folder that is,
 holds or leads to Yore's own is neither synced nor shared, whatever its record
 says. The keys of the synced folders lie in the app data, as the sync service's
-files; no program opens those. What this does not stop: another
-app that a script was allowed to control opens files as itself, and between the
-look at a path and the opening of it somebody else could change a link.
+files; no program opens those. Between the look at a path and its use another
+program may put a link in the place of a folder in it. So an operation on a file
+holds the folder of the item open, refuses it when a link led there, and reaches
+the item through it (`open-folders.ts`); a copy or a removal of a folder goes on
+in the same way, and so does the Trash. What this does not stop: another app that
+a script was allowed to control opens files as itself, and a path that is handed
+to another process is looked up again there.
 
 **Letting others in.** A program that did not come with Yore can turn file
 sharing, the web site and the remote shell off, not on (`letting-in.ts`). Remote
@@ -272,7 +276,12 @@ Yore's own; no other package's is edited. `/etc/pam.d/yore-login`
 greetd uses it (`service`, under `[general]`) while Yore's login screen is
 switched on. greetd does not start when the file it is told of is missing, so
 that is switched off before the package is removed, and a configuration that
-names it by hand gets `greetd` back. `/etc/pam.d/yore` is the
+names it by hand gets `greetd` back. A login in text that was told to start
+`yore-session` starts another installed desktop then, or a shell, and a login
+without a password becomes one with it
+(`packaging/arch/yore-desktop.install`). The quotes that are there stay as they
+are; a line of a form the script does not know stays whole, and pacman's output
+names it. The file from before is kept beside it, those of earlier removals too. `/etc/pam.d/yore` is the
 lock screen's. The module takes the password with the check there, and does
 nothing with it until the session after it, which the helper opens only once it
 has said that the password was right: a keyring that hangs does not hold the
@@ -314,15 +323,15 @@ changes with the login's; a password that root sets for a user never reaches it.
 desktop's own (`keyring-dialog.ts`), over every window and with the keyboard;
 another program's virtual keyboard does not reach it. One question is up at a
 time, those for an administrator's password (`polkit.ts`) included. What is
-typed crosses the bus encrypted, and is in no log. The first line says who asks,
-which the desktop finds out itself: "the password keyring" is the process that
+typed crosses the bus encrypted, and is in no log. A question of the password keyring has no line of its own
+about who asks, which the desktop finds out itself: "the password keyring" is the process that
 owns `org.freedesktop.secrets` and runs the file a package installed, looked at
 again before it gets the answer. The question at login goes the same way: its
 passwords are sent to that process's own name on the bus, which no other can
 take. Anyone else is named by the path of its
 program, and is said not to be the keyring. Which program wanted the password
 the keyring does not say, so neither does the dialog. A caller's own words stand
-below that line, without control or direction characters, cut to a length and in
+below that, without control or direction characters, cut to a length and in
 a box that scrolls.
 
 *What this does not protect from* is a program of the same user that means
@@ -414,7 +423,13 @@ chose so (Power settings). A program that keeps the screen on (over Wayland,
 `org.freedesktop.ScreenSaver`, the portal, or a logind lock on `idle` of this
 user or the system; Power settings names them) puts the
 dark and the sleep off, but never a lock that is already due, and does not light
-a dark screen. What lights the screen does nothing else. The login screen turns the
+a dark screen. What lights the screen does nothing else. A question from a visitor
+(`visitors.ts`) lights it too, for a minute: nobody has been at the computer for
+that, so a lock that is due comes, and takes the question with it. A key or a press
+from before its picture has been there for a second was meant for the dark, and is
+spent like the one that lights it (`isBlind`). Before there is
+light, the picture is hidden from everyone who looks from another computer, and
+stays so until somebody here has answered. The login screen turns the
 screens off after ten minutes too (`linux-greeter/rest.ts`), and never sleeps. Another user's session at the
 screens is left alone.
 
@@ -593,6 +608,16 @@ on. Only who was let in is remembered, and it is light or dark as their desktop
 was: a session leaves that word in a file of its user's in `/var/lib/yore-looks`
 (`login-look.ts`). It is installed and not switched on (`yore-login-screen`,
 below).
+
+**From the login to the desktop** the display is not switched off. The login
+leaves its last picture on it (`ys_display_stay`, which takes Linux 6.8), and a
+desktop leaves what it finds there until its own first frame. It starts from a
+dark display only where a screen is to be lit another way than it is, or where the
+hardware refuses that first frame. The picture itself does not stay until then:
+greetd gives the session its console as text, cleared, so there is an empty
+console for as long as the desktop takes to draw. Only a program of the system's
+that holds the display meanwhile could hide that, as plymouth does before the
+login.
 
 **The start-up picture** is a theme of plymouth (`scripts/native/linux/start-up/`):
 the ground of the Log On screen and its window, rolled up to the banner, from the
@@ -1293,11 +1318,11 @@ password is typed into the desktop, no program hears any, and none is asked abou
 Every question the portal has the desktop put for a program goes through one
 place (`program-questions.ts`): to use the desktop, to hear keys, to see the
 screen, to pick a colour, to take a picture, and the portal's own ("Allow … to
-Take Screenshots?"). One of a program at a time. After a no the next has Don't
-Ask Again, which Settings ▸ Security lists ("ask you for anything") and forgets.
+Take Screenshots?"). One of a program at a time. After a no the next has Never
+Allow, which Settings ▸ Security lists ("ask you for anything") and forgets.
 After three in a row that were not agreed to, the program is refused for five
-minutes and nobody is asked; the first question after that has Don't Ask Again.
-All programs the portal knows no name of count as one, and their Don't Ask Again
+minutes and nobody is asked; the first question after that has Never Allow.
+All programs the portal knows no name of count as one, and their Never Allow
 holds until the user logs off.
 
 Refused so is an error on the bus and no answer: the portal keeps any answer to
@@ -1308,7 +1333,9 @@ failed (`isKept` in `portal-request.ts`).
 Only the portal is heard (`fromPortal` in `portal-session.ts`): another program
 on the bus could name whichever one it liked. A question can be agreed to only
 after a second in front of the user (`whenReadable`), which does not pass on a
-locked screen.
+locked screen, nor on one that is off or has no picture yet since it was lit
+(`createShown` in `seen.ts`; a program hears of that as a window that is suspended).
+How long a monitor takes to show what it is sent, nobody says.
 
 What the portal itself remembers, whether a program may take pictures of the
 screen or use the camera, it keeps in its own store. Settings ▸ Security lists
@@ -1443,7 +1470,7 @@ pacman's lock is pacman's: while another one runs an update
 says so and does nothing. A lock left behind by a crash is not removed, as nobody
 can be sure of it from here; the window gives the command.
 
-**Restart Yore to finish** ends the desktop with the status `yore-session` starts it
+**Restart Yore** ends the desktop with the status `yore-session` starts it
 again for, by way of the same questions as any Log Off. It is offered when the
 desktop runs a program that was replaced. When the kernel's modules are no longer
 those of the kernel that runs, the window and a notification say that the
@@ -1504,8 +1531,8 @@ runners are shared with jobs that run what pull requests bring.
 **Nothing is published yet, and there is no key.**
 
 When the key that signs is not known to a computer, was revoked or has ended, pacman
-updates nothing at all on it. The taskbar then says that updates have stopped, and the
-window what helps: to install `yore-repository` by hand again, or to take its entry out.
+updates nothing at all on it. The taskbar then says that updates are blocked, and the
+window's Help what to do: install `yore-repository` by hand again, or take its entry out.
 
 **A computer gets the repository** once, by hand. That one package is not checked by
 pacman, which does not know the key yet. Its key is to be compared with the one here,
@@ -1693,11 +1720,13 @@ administrator's alone nothing is listed by itself. A list that is there and
 cannot be read is another matter: what was last read from it holds, and with
 nothing read nobody is on it.
 
-Nobody is locked out by it. The login screen, the lock and the desktop show each
-keyboard that is not listed with a number of its own, the newest three, and it is
-let in once that number is typed on it: whoever types it can read the screen. The
-number is another after each wrong one, and after ten the keyboard gets one try
-every five minutes. Digits are no sign that somebody is there until the whole
+Nobody is locked out by it. Each keyboard that is not listed has a number of its
+own, and is let in once that number is typed on it: whoever types it can read the
+screen. The login screen and the lock show the newest three; on the desktop it is
+in the question about that keyboard. The questions stand beside each other, and
+where there is no room the newest keyboard's is in front. The number is another
+after each wrong one, and after ten the keyboard gets one try every five minutes.
+Digits are no sign that somebody is there until the whole
 number is right: they neither keep the screen from locking nor light it, which
 the power key or another key does. At the login and the lock a keyboard is let in
 only until the user is inside, where the desktop asks again and remembers a yes;
@@ -1717,7 +1746,7 @@ Two services find and drive them, and the package switches neither on:
 sudo systemctl enable --now cups.socket avahi-daemon
 ```
 
-The Chooser does the same with **Switch On Printing…** (`cups/switch-on.ts`):
+The Chooser does the same with **Turn On Printing…** (`cups/switch-on.ts`):
 systemd is asked over D-Bus, and polkit for an administrator's password, once.
 Avahi also tells the network the computer's name, and the Chooser says so.
 
@@ -1766,13 +1795,26 @@ A saved state is the console's own: one that the browser's build made of a NES
 game is not read here, as the core is another (its battery saves are). What a
 Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
+A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
+it) is no engine: a worker of the app draws it on the processor
+(`mesh-raster.ts`). An app that draws with WebGL itself gets it from ANGLE
+([how](native-webgl.md#on-linux)), and each frame is copied to its window.
+
+`YORE_WEBGL_CARD=1 yore-viewer teapot.obj` tries what nobody has seen on a real
+graphics card yet: the solids are drawn with WebGL there, and frames go to the window
+through the card's memory, without a copy. Off by default until somebody has.
+A frame that cannot be shown says why on a `[webgl]` line.
+
+The solids drawn by the processor, as they are now, in a container: 4.5 ms a frame
+and 18 % of a core at 480x372, 12 ms and 28 % at 1278x725.
+
 ## Build
 
 Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines llama`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.

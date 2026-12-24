@@ -636,9 +636,9 @@ function wireMenuKeyboard(
         highlight();
         return true;
       }
-      // A key that finds nothing is left to whoever else wants it.
+      // A letter that finds nothing goes nowhere: the menu has the keyboard.
       const jump = typeAhead.find(e.key, items, active, (it) => it.label);
-      if (jump < 0) return false;
+      if (jump < 0) return true;
       active = jump;
       highlight();
       return true;

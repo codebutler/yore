@@ -57,8 +57,8 @@ export function create(context: AppFactoryContext) {
     const parent = win ? { parent: win } : {};
     const running = shelf.items.get().find(({ id }) => isRunning(id));
     if (running) {
-      const agreed = await confirmDialog(`Install “${basename(path)}”? The Palm restarts.`, {
-        title: "Install",
+      const agreed = await confirmDialog(`“${running.name}” will restart to install it.`, {
+        title: `Install ${basename(path)}?`,
         okLabel: "Install",
         ...parent,
       });

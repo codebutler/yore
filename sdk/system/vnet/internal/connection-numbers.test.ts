@@ -1,0 +1,143 @@
+// Each connection keeps its own number in the stack: one that was refused or
+// reset hears so, and never has to do with the connection made after it.
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { required } from "../../../std/testing/required.ts";
+import { adaptByteStream } from "./host-socket.ts";
+import { heldAddress } from "./own-side.ts";
+import type { Opener } from "./reach.ts";
+import { attachAll, detachAll, registerService, trackOpener, type TcpConn } from "./services.ts";
+import { loadTcpipTestModule, type NetworkStack, type TcpipTestModule } from "./tcpip-test.ts";
+
+const HOST = "127.0.0.1";
+/** `shell` answers the terminal and not a program. */
+const SHELL = 2023;
+const NOBODY = 2001;
+
+const text = (data: Uint8Array) => new TextDecoder().decode(data);
+const bytes = (value: string) => new TextEncoder().encode(value);
+const soon = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+let createStack: TcpipTestModule["createStack"];
+let stack: NetworkStack;
+let accepted: { conn: TcpConn; opener: Opener }[];
+let service: { unregister(): void };
+
+beforeAll(async () => {
+  ({ createStack } = await loadTcpipTestModule());
+});
+
+beforeEach(async () => {
+  stack = await createStack();
+  accepted = [];
+  service = registerService({
+    port: SHELL,
+    label: "shell",
+    service: "shell",
+    onConnection: (conn, opener) => accepted.push({ conn, opener }),
+  });
+  await attachAll(
+    stack,
+    heldAddress(() => []),
+  );
+});
+
+afterEach(async () => {
+  detachAll();
+  service.unregister();
+  await stack.dispose();
+});
+
+/** A connection of this computer's own, opened for `opener`. */
+function connect(opener: Opener, port: number) {
+  const connecting = stack.tcp.connect({ host: HOST, port });
+  trackOpener(stack, opener, connecting);
+  return connecting.then(
+    (conn) => ({ conn, code: "" }),
+    (error: unknown) => ({ conn: null, code: (error as { code?: string }).code }),
+  );
+}
+
+/** One the shell answered: this end of it, and the shell's. */
+async function connected() {
+  const { conn } = await connect("terminal", SHELL);
+  await soon();
+  const served = required(accepted.at(-1), "The shell has the connection");
+  return { client: required(conn, "The connection was made"), server: served.conn };
+}
+
+/** What `conn` receives from now on. */
+function listen(conn: TcpConn) {
+  const heard = { data: "", ended: false };
+  const socket = adaptByteStream(conn);
+  socket.onData = (data) => {
+    heard.data += text(data);
+  };
+  socket.onClose = () => {
+    heard.ended = true;
+  };
+  return { heard, socket };
+}
+
+describe("a refused connection", () => {
+  test("hears that it was refused, and nothing of the next one", async () => {
+    const refused = connect("program", NOBODY);
+    await soon();
+    const next = await connected();
+    expect(await Promise.race([refused, soon()])).toEqual({ conn: null, code: "ECONNREFUSED" });
+
+    const { heard } = listen(next.client);
+    listen(next.server).socket.send(bytes("for the terminal"));
+    await soon();
+    expect(heard).toEqual({ data: "for the terminal", ended: false });
+  });
+
+  test("is not taken for the opener of the next one", async () => {
+    const refused = connect("program", NOBODY);
+    await soon();
+    await connect("terminal", SHELL);
+    await soon();
+    expect(accepted.map(({ opener }) => opener)).toEqual(["terminal"]);
+    expect((await refused).conn).toBeNull();
+  });
+
+  test("does not lend its rights to the next one", async () => {
+    const refused = connect("terminal", NOBODY);
+    await soon();
+    const program = await connect("program", SHELL);
+    await soon();
+    // The shell does not answer a program, whoever was refused before it.
+    expect(accepted).toEqual([]);
+    expect((await refused).conn).toBeNull();
+    if (program.conn) {
+      const { heard } = listen(program.conn);
+      await soon();
+      expect(heard).toEqual({ data: "", ended: true });
+    }
+  });
+});
+
+describe("a reset connection", () => {
+  test("ends, and neither writes into the next one nor closes it", async () => {
+    const old = await connected();
+    const oldClient = listen(old.client);
+    // The shell closes with data it never read: the stack resets the connection.
+    for (let i = 0; i < 3; i++) oldClient.socket.send(new Uint8Array(1448));
+    await soon();
+    const oldServer = adaptByteStream(old.server);
+    oldServer.close();
+    await soon();
+    expect(oldClient.heard.ended).toBe(true);
+
+    const next = await connected();
+    const [client, server] = [listen(next.client), listen(next.server)];
+    for (const socket of [oldClient.socket, oldServer]) {
+      socket.send(bytes("stray"));
+      socket.close();
+    }
+    await soon();
+    client.socket.send(bytes("its own"));
+    await soon();
+    expect(server.heard).toEqual({ data: "its own", ended: false });
+    expect(client.heard).toEqual({ data: "", ended: false });
+  });
+});

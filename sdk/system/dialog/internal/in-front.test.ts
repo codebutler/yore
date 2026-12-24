@@ -13,12 +13,14 @@ import { required } from "../../../std/testing/required.ts";
 import * as timers from "../../../std/timers.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
+import { emit } from "../../bus.ts";
 import { messageDialog } from "../../dialog.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { createDesktopWindowMounts } from "../../windows/internal/browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import { createMountedWindowHost } from "../../windows/internal/mounted-window-host.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../windows/internal/window-system-events.ts";
 import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
 import { bindWindowMounts, mountBuiltWindow } from "../../windows/mount.ts";
 import { READ_MS } from "./in-front.ts";
@@ -30,6 +32,8 @@ let releases: (() => void)[];
 let mounted: Window[];
 let hidden = false;
 let pageShown: (hidden: boolean) => void;
+let onScreen = true;
+let screenChanged: () => void;
 let locked = false;
 let lockChanged: () => void;
 /** The waits that run; the test lets the second pass. */
@@ -37,6 +41,7 @@ let waits: { ms: number; done: () => void }[];
 
 beforeEach(() => {
   hidden = false;
+  onScreen = true;
   locked = false;
   lockChanged = () => {};
   mounted = [];
@@ -52,7 +57,9 @@ beforeEach(() => {
     host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
   });
   system = new DesktopWindowSystem(host.scheduler, {
-    windowsChanged() {},
+    windowsChanged() {
+      emit(TOPIC_WINDOWS_CHANGED);
+    },
     windowOpened() {},
     windowClosing() {},
     windowClosed() {},
@@ -70,6 +77,11 @@ beforeEach(() => {
       onPageHide: () => () => {},
       onVisibilityChange(changed) {
         pageShown = changed;
+        return () => {};
+      },
+      isOnScreen: () => onScreen,
+      onScreenChange(changed) {
+        screenChanged = changed;
         return () => {};
       },
     }),
@@ -262,6 +274,87 @@ test("nobody reads it under a locked screen", async () => {
   expect(enabled(win)).toEqual(["Deny"]);
   pass();
   expect(enabled(win)).toHaveLength(2);
+});
+
+test("on a dark screen it waits for the picture, then for the second", async () => {
+  onScreen = false;
+  void messageDialog("Let in?", { buttons: ["Allow", "Deny"], agree: ["Allow"], modal: false });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  expect(enabled(win)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
+  onScreen = true;
+  screenChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+  // And each time it goes dark.
+  onScreen = false;
+  screenChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
+});
+
+const ask = (text: string) =>
+  messageDialog(text, { buttons: ["Allow", "Deny"], agree: ["Allow"], modal: false });
+const z = (win: Window) => windowSystem(win).authoredGeometry().zIndex ?? 0;
+
+test("a question that opens later neither covers the first nor starts its wait again", async () => {
+  const first = ask("Let Ada in?");
+  await settle();
+  const ada = required(mounted[0], "the first");
+  pass();
+  const second = ask("Let Bob in?");
+  await settle();
+  const bob = required(mounted[1], "the second");
+  await mountBuiltWindow(
+    { app: "a", title: "On Top", width: 300, height: 200, alwaysOnTop: true },
+    new Window(),
+  );
+  await settle();
+  expect(system.windows().every((win) => win === ada || z(win) < z(ada))).toBe(true);
+  expect(system.windows().filter((win) => z(win) >= z(bob))).toHaveLength(2);
+  expect(enabled(ada)).toHaveLength(2);
+  expect(enabled(bob)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
+  button(ada, "Allow").activate();
+  expect(await first).toBe("Allow");
+  await settle();
+  expect(enabled(bob)).toEqual(["Deny"]);
+  pass();
+  button(bob, "Allow").activate();
+  expect(await second).toBe("Allow");
+});
+
+test("a question on a screen modal does not wait for one that the modal keeps from the user", async () => {
+  const outside = ask("Let Ada in?");
+  await settle();
+  const ada = required(mounted[0], "the one that floats");
+  pass();
+  const form = new Window({ frame: { name: "Form", dialog: "alert" } });
+  const shown = form.showDialog(null, null, host.environment);
+  await settle();
+  // It cannot be pressed now, so it is not read either.
+  expect(system.inputWindow(ada)).toBe(form);
+  expect(enabled(ada)).toEqual(["Deny"]);
+  const inside = messageDialog("Send?", {
+    buttons: ["Cancel", "Send"],
+    agree: ["Send"],
+    parent: form,
+  });
+  await settle();
+  const send = required(mounted.at(-1), "the one on the modal");
+  expect(z(send)).toBeGreaterThan(z(ada));
+  pass();
+  button(send, "Send").activate();
+  expect(await inside).toBe("Send");
+  void form.close(null);
+  await shown;
+  await settle();
+  expect(enabled(ada)).toEqual(["Deny"]);
+  pass();
+  button(ada, "Allow").activate();
+  expect(await outside).toBe("Allow");
 });
 
 test("without the option every button works at once", async () => {

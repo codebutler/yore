@@ -332,7 +332,7 @@ test("the user says whether the codes are the same, and types one a device came 
       })
       .then(() => asked);
   };
-  expect(await connect(null).catch(String)).toContain("It refused");
+  expect(await connect(null).catch(String)).toContain("Couldn't pair");
   expect(said).not.toContain("Connect");
   expect(await connect("")).toEqual([
     { kind: "code", digits: true },
@@ -484,7 +484,7 @@ test("headphones that can also type are used only when the user says so", async 
     });
   add();
   await settle();
-  expect(await connect(null).catch(String)).toContain("it can type like a keyboard");
+  expect(await connect(null).catch(String)).toContain("wasn't allowed to type");
   expect(said).toEqual(["Pair", "RemoveDevice"]);
   add();
   await settle();
@@ -558,7 +558,7 @@ test("nothing can type before the user has said that it may", async () => {
   device(BUDS, { ...HEADSET, UUIDs: services }, { pair: look });
   await settle();
   seen.length = 0;
-  expect(await bluetooth.connect(BUDS, help(null)).catch(String)).toContain("can type");
+  expect(await bluetooth.connect(BUDS, help(null)).catch(String)).toContain("allowed to type");
   expect([seen, said]).toEqual([[[...before, false]], []]);
   seen.length = 0;
   await bluetooth.connect(BUDS, help(""));
@@ -581,7 +581,7 @@ test("one that was paired and never said yes to is kept out until it is", async 
         return Promise.resolve(given);
       },
     });
-  expect(await connect(null).catch(String)).toContain("can type");
+  expect(await connect(null).catch(String)).toContain("allowed to type");
   expect(isBlocked()).toBe(true);
   await connect("");
   await settle();
@@ -598,7 +598,9 @@ test("one called off gives way to the next at once", async () => {
   const calledOff = new AbortController();
   const first = bluetooth.connect(BUDS, { ...quietly(), signal: calledOff.signal }).catch(String);
   await settle();
-  expect(await bluetooth.connect(id, quietly()).catch(String)).toContain("being paired");
+  expect(await bluetooth.connect(id, quietly()).catch(String)).toContain(
+    "Another device is connecting",
+  );
   calledOff.abort();
   await bluetooth.connect(id, quietly());
   await first;

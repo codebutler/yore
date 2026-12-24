@@ -65,12 +65,12 @@ function tellOfOthers(
     ...(others.some((file) => file.endsWith(".kwl")) ? ["KWallet"] : []),
   ].join(" and ");
   notify(
-    `There are passwords here from ${whose}. Yore’s password keyring copies them when it starts, so it waits for you to say so. The old files stay.`,
-    { title: "Programs Cannot Save Passwords", actions: ["Copy Them"], timeout: 0 },
+    `Copy your saved passwords from ${whose} to Yore? Until then, programs can’t save passwords.`,
+    { title: "Saved Passwords", actions: ["Copy Passwords"], timeout: 0 },
     () => {
       enableKeyring(bus).catch((error: unknown) => {
         failed(error);
-        notify(`The password keyring did not start: ${errorText(error)}`);
+        notify(`Couldn’t copy your passwords. ${errorText(error)}`);
       });
     },
   );

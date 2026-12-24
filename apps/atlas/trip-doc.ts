@@ -132,9 +132,8 @@ export interface TripBinding {
 
 /** The note when an incoming trip value (a host's) cannot be applied. */
 export function incomingRefusal(err: unknown): string {
-  const why =
-    err instanceof TripFormatError ? err.message : "This trip’s latest change could not be read.";
-  return `${why} This window shows the trip as it was before.`;
+  const why = err instanceof TripFormatError ? err.message : "Couldn’t read the latest change.";
+  return `${why} This is the trip as it was before.`;
 }
 
 /**

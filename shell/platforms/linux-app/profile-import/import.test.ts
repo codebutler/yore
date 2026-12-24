@@ -549,7 +549,7 @@ test("what speaks for other people waits for proof that the archive is the user'
   expect(now).toHaveLength(Object.keys(OF_PEOPLE).length);
   expect(now.filter((at) => !at.startsWith("Documents/Yore Profile/Set Aside/"))).toEqual([]);
   expect(Object.values(kept()).flat()).toEqual([]);
-  expect(report.beside.join("\n")).toContain("speak for other people");
+  expect(report.beside.join("\n")).toContain("may not be yours");
   expect(report.left.join("\n")).toContain("Buddies: Eve evil (abababab…)");
 });
 
@@ -580,7 +580,7 @@ test("an archive of an older Yore is nobody's proof, whatever its passphrase ope
   const report = await opened.bring({ ...ALL, passphrase: PASSPHRASE });
   expect(existsSync(join(home, ".local/share/yore/apps/mail/Inbox/a.json"))).toBe(false);
   expect(Object.values(kept()).flat()).toEqual([]);
-  expect(report.beside.join("\n")).toContain("A new export");
+  expect(report.beside.join("\n")).toContain("export the profile again");
 });
 
 test("the letters of one nobody signed come when its user says so, and nothing given to others", async () => {
@@ -663,8 +663,8 @@ test("the user's keys in somebody else's archive open nothing", async () => {
   // of their own.
   const opened = await openProfileArchive(await archive(OF_PEOPLE, {}, [], ROWS, OURS), to);
   expect(opened.contents.signed).toBe("other");
-  expect(opened.identity(PASSPHRASE)).rejects.toThrow("not those of whoever signed it");
-  expect(opened.bring({ ...ALL, passphrase: PASSPHRASE })).rejects.toThrow("signed it");
+  expect(opened.identity(PASSPHRASE)).rejects.toThrow("don’t match its signature");
+  expect(opened.bring({ ...ALL, passphrase: PASSPHRASE })).rejects.toThrow("its signature");
   expect(everything()).toEqual({});
 });
 
@@ -699,12 +699,12 @@ test("one that is cut off, changed or damaged brings nothing", async () => {
   const opened = await openProfileArchive(path, to);
   const whole = readFileSync(path);
   writeFileSync(path, whole.subarray(0, whole.length - 40));
-  expect(opened.bring(ALL)).rejects.toThrow("changed meanwhile");
-  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(opened.bring(ALL)).rejects.toThrow("The profile changed");
+  expect(openProfileArchive(path, to)).rejects.toThrow("damaged or incomplete");
   const other = Buffer.from(whole);
   const at = other.indexOf("section-chunk") + 40;
   other[at] = other[at] === 65 ? 66 : 65;
   writeFileSync(path, other);
-  expect(openProfileArchive(path, to)).rejects.toThrow("no whole profile archive");
+  expect(openProfileArchive(path, to)).rejects.toThrow("damaged or incomplete");
   expect(everything()).toEqual({});
 });

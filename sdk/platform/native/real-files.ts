@@ -28,6 +28,7 @@ import {
   unlink,
   writeFile,
   constants,
+  type FileHandle,
 } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
@@ -39,6 +40,15 @@ import {
   type RealStat,
 } from "../real-files.ts";
 import { YoreError } from "../../std/errors.ts";
+import {
+  anotherByNow,
+  inFolderMade,
+  isNameInOpen,
+  leadsThroughOpen,
+  sameInode,
+  wayOf,
+  withFolder,
+} from "./open-folders.ts";
 import { copyYoreAttributes } from "./real-file-attribute-copy.ts";
 import {
   copyRealItem,
@@ -46,6 +56,7 @@ import {
   handleOnDisk,
   modeOfCopy,
   moveRealItem,
+  openAsSeen,
   rewriteInPlace,
   temporaryFor,
   type MoveTools,
@@ -80,7 +91,10 @@ async function statOf(path: string): Promise<RealStat> {
   const own = await lstat(path);
   if (!own.isSymbolicLink()) return realStat(own);
   const { device, inode, createdAt } = realStat(own);
-  const target = resolve(dirname(path), await readlink(path));
+  const says = await readlink(path);
+  // (Where its folder is, and not the way that led there.)
+  const folder = leadsThroughOpen(path) ? await realpath(dirname(path)) : dirname(path);
+  const target = resolve(folder, says);
   const found = await stat(path).catch((error: unknown) => {
     // One that leads nowhere, or round to itself.
     if (["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error)))) throw error;
@@ -92,6 +106,26 @@ async function statOf(path: string): Promise<RealStat> {
     ...realStat(found),
     link: { target, device, inode, ...(createdAt === undefined ? {} : { createdAt }) },
   };
+}
+
+/** The items of the folder at `path`. */
+async function listOf(path: string): Promise<{ name: string; stat: RealStat }[]> {
+  const names = await readdir(path);
+  const items = await Promise.all(
+    names.map(async (name) => {
+      try {
+        return { name, stat: await statOf(join(path, name)) };
+      } catch (error) {
+        // Gone between readdir and stat, or a link that leads nowhere
+        // or round to itself. Or an item nothing can be known of (where
+        // a drive or a server was that is gone): the rest are there.
+        if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
+          console.warn(`[real-files] ${join(path, name)} is left out:`, error);
+        return null;
+      }
+    }),
+  );
+  return items.filter((item) => item !== null);
 }
 
 /** How many links a path may lead through (macOS' and Linux' own limit is
@@ -186,6 +220,10 @@ export interface BunRealFileOptions {
    *  (real-file-rename.ts), injected for the same reason; without it a move
    *  claims the new name first. */
   readonly renameNew?: RenameNew | null;
+  /** Opens the folders an operation works in (`withinFolders`, of
+   *  open-folders.ts), injected for the same reason. What is reached through
+   *  one is the item of that name itself: a link there is not followed. */
+  readonly within?: RealFileOperations["within"] | null;
   /** How a file is opened to hold it (`openHeld` when none). */
   readonly openHeld?: (path: string) => Promise<HeldDescriptor | null>;
   /** Large files as Blobs that read them. A Bun host on Linux passes
@@ -209,8 +247,8 @@ export function availableDiskBytes(stats: {
 
 /** Refuses what has no contents to read to the end: a device, a pipe or a
  *  socket, where a read has no end (`/dev/zero`) or waits for ever. */
-async function requireContents(path: string): Promise<void> {
-  const info = await stat(path);
+async function requireContents(path: string, seen?: Stats): Promise<void> {
+  const info = seen ?? (await stat(path));
   if (!info.isFile() && !info.isDirectory())
     throw new YoreError(`${path} is a device or a pipe, not a file`, "ENOTSUP");
 }
@@ -244,10 +282,46 @@ export function bunRealFileOperations(
       };
     });
   const attributes = options.attributes ?? null;
+  const { openBlob } = options;
   const tools: MoveTools = { renameNew: options.renameNew, attributes };
   const openHold = options.openHeld ?? openHeld;
+  /** Whether `path` is an item in a folder that is held open for this: it was
+   *  no link when it was judged, and one that is there now is not followed. */
+  const isExact = (path: string): boolean => Boolean(options.within) && isNameInOpen(path);
+  /** Opens the file at `path`, to read it. */
+  const openToRead = async (path: string): Promise<FileHandle> => {
+    if (!isExact(path)) {
+      await requireContents(path);
+      return open(path, "r");
+    }
+    const was = await lstat(path);
+    if (was.isDirectory()) throw new YoreError(`EISDIR: ${path} is a folder`, "EISDIR");
+    if (!was.isSymbolicLink()) await requireContents(path, was);
+    return openAsSeen(path, was);
+  };
+  /** Runs `use` on the file or folder at `path` itself. */
+  const onItself = async (path: string, use: (at: string) => Promise<void>): Promise<void> => {
+    if (!isExact(path)) return use(path);
+    const was = await lstat(path);
+    if (was.isDirectory()) return withFolder(path, was, use);
+    const file = await openAsSeen(path, was);
+    try {
+      await use((await wayOf(file)) ?? path);
+    } finally {
+      await file.close();
+    }
+  };
   return {
-    ...(attributes ? { attributes } : {}),
+    ...(attributes
+      ? {
+          attributes: {
+            ...attributes,
+            set: (path, name, value) => onItself(path, (at) => attributes.set(at, name, value)),
+            remove: (path, name) => onItself(path, (at) => attributes.remove(at, name)),
+          },
+        }
+      : {}),
+    ...(options.within ? { within: options.within } : {}),
     async stat(path) {
       try {
         return await statOf(path);
@@ -257,30 +331,23 @@ export function bunRealFileOperations(
       }
     },
     async list(path) {
-      const names = await readdir(path);
-      const items = await Promise.all(
-        names.map(async (name) => {
-          try {
-            return { name, stat: await statOf(join(path, name)) };
-          } catch (error) {
-            // Gone between readdir and stat, or a link that leads nowhere
-            // or round to itself. Or an item nothing can be known of (where
-            // a drive or a server was that is gone): the rest are there.
-            if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(String(code(error))))
-              console.warn(`[real-files] ${join(path, name)} is left out:`, error);
-            return null;
-          }
-        }),
-      );
-      return items.filter((item) => item !== null);
+      if (isExact(path)) return withFolder(path, null, listOf);
+      return listOf(path);
     },
     async read(path) {
-      await requireContents(path);
-      return new Uint8Array(await readFile(path));
+      if (!isExact(path)) {
+        await requireContents(path);
+        return new Uint8Array(await readFile(path));
+      }
+      const file = await openToRead(path);
+      try {
+        return new Uint8Array(await file.readFile());
+      } finally {
+        await file.close();
+      }
     },
     async readAt(path, at, count) {
-      await requireContents(path);
-      const file = await open(path, "r");
+      const file = await openToRead(path);
       try {
         const bytes = new Uint8Array(count);
         let length = 0;
@@ -294,7 +361,15 @@ export function bunRealFileOperations(
         await file.close();
       }
     },
-    truncate: (path, length) => truncate(path, length),
+    async truncate(path, length) {
+      if (!isExact(path)) return truncate(path, length);
+      const file = await openAsSeen(path, await lstat(path), constants.O_RDWR);
+      try {
+        await file.truncate(length);
+      } finally {
+        await file.close();
+      }
+    },
     async space(path) {
       for (let at = path; ; at = dirname(at)) {
         try {
@@ -310,7 +385,19 @@ export function bunRealFileOperations(
         }
       }
     },
-    ...(options.openBlob ? { openBlob: options.openBlob } : {}),
+    ...(openBlob
+      ? {
+          async openBlob(path: string, type: string) {
+            if (!isExact(path)) return openBlob(path, type);
+            const file = await openToRead(path);
+            try {
+              return await openBlob((await wayOf(file)) ?? path, type);
+            } finally {
+              await file.close();
+            }
+          },
+        }
+      : {}),
     async realPath(path) {
       try {
         return await realpath(path);
@@ -328,6 +415,7 @@ export function bunRealFileOperations(
       let target = path;
       const link = await lstat(path).catch(() => null);
       if (link?.isSymbolicLink()) {
+        if (isExact(path)) throw anotherByNow(path);
         try {
           target = await realpath(path);
         } catch (error) {
@@ -377,14 +465,31 @@ export function bunRealFileOperations(
       }
     },
     async append(path, bytes) {
-      await appendFile(path, bytes);
+      if (!isExact(path)) return appendFile(path, bytes);
+      const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW, O_NONBLOCK } = constants;
+      const file = await open(
+        path,
+        O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK,
+        0o666,
+      ).catch((error: unknown) => {
+        throw code(error) === "ELOOP" ? anotherByNow(path) : error;
+      });
+      try {
+        await file.appendFile(bytes);
+      } finally {
+        await file.close();
+      }
     },
     async mkdir(path, recursive) {
-      if (recursive) await mkdir(path, { recursive: true });
+      if (recursive) await inFolderMade(path, () => Promise.resolve());
       else await mkdir(path);
     },
-    move: (from, to, how = {}) => moveRealItem(from, to, how, tools),
-    copy: (from, to) => copyRealItem(from, to, tools),
+    async move(from, to, how = {}) {
+      await moveRealItem(from, to, how, tools);
+    },
+    async copy(from, to) {
+      await copyRealItem(from, to, tools);
+    },
     async link(path, target) {
       await symlink(target, path);
     },
@@ -393,22 +498,31 @@ export function bunRealFileOperations(
       if (info.isDirectory()) {
         // Links that lead nowhere are in no listing, so all that is left of a
         // folder that was emptied by one goes with it.
-        const left = await Promise.all(
-          (await readdir(path)).map(async (name) => {
-            const item = join(path, name);
-            const found = await statOf(item).catch(() => null);
-            return found === null && (await lstat(item)).isSymbolicLink() ? item : null;
-          }),
-        );
-        if (left.every((item) => item !== null)) for (const item of left) await unlink(item);
+        await withFolder(path, info, async (inside) => {
+          const left = await Promise.all(
+            (await readdir(inside)).map(async (name) => {
+              const item = join(inside, name);
+              const found = await statOf(item).catch(() => null);
+              return found === null && (await lstat(item)).isSymbolicLink() ? item : null;
+            }),
+          );
+          if (left.every((item) => item !== null)) for (const item of left) await unlink(item);
+        });
         await rmdir(path);
       } else await unlink(path);
     },
     async hold(path): Promise<RealFileHold | null> {
-      const info = await stat(path).catch(() => null);
+      const exact = isExact(path);
+      const info = await (exact ? lstat(path) : stat(path)).catch(() => null);
       if (!info?.isFile()) return null;
       const held = await openHold(path).catch(() => null);
       if (!held) return null;
+      try {
+        if (exact && !sameInode(fstatSync(held.fd), info)) throw anotherByNow(path);
+      } catch {
+        held.close();
+        return null;
+      }
       let closed = false;
       return {
         stat() {

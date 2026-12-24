@@ -288,7 +288,9 @@ test("where the reader cannot be shut in no file is taken for one without words"
       reader.begin(),
       reader.read(join(home, "a.txt")),
     ]);
-    expect(String(began.status === "rejected" && began.reason)).toContain("cannot shut in");
+    expect(String(began.status === "rejected" && began.reason)).toContain(
+      "isn't available on this computer",
+    );
     expect(read.status).toBe("rejected");
     // One that is closed only stops.
     reader.close();

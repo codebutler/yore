@@ -152,7 +152,7 @@ describe("dropletProblem", () => {
   });
   test("any other Main is refused with its line, fixed", () => {
     expect(dropletProblem('import "x" for Y\n\nclass Main {\n  static onRun() {}\n}')).toBe(
-      "Main is not a Droplet, so the droplet did not run. Change line 3 to:\n  class Main is Droplet {\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.",
+      "Main is not a Droplet. Change line 3 to:\n  class Main is Droplet {",
     );
     expect(dropletProblem("class Main is Base {\n}")).toContain("  class Main is Droplet {\n");
     expect(dropletProblem("  class Main{")).toContain(

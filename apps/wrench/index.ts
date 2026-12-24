@@ -600,7 +600,7 @@ export function create() {
         await vfsMkdir(wrenchDocuments);
         const selectedPath = await saveFileDialog({
           title: "Save a Copy",
-          description: `Apps are read only. Choose where to save an editable copy of ${title}.`,
+          description: "Apps are read only. Edit a copy.",
           folder: wrenchDocuments,
           name: `${title}.wrench`,
           okLabel: "Save Copy",
@@ -609,12 +609,14 @@ export function create() {
         const copyName = selectedPath.slice(selectedPath.lastIndexOf("/") + 1);
         const stem = copyName.replace(/\.wrench$/i, "");
         if (!stem || stem === "." || stem === "..") {
-          await alertDialog("Choose a valid file name.", { title: "Save a Copy" });
+          await alertDialog("Choose another file name.", { title: "Save a Copy" });
           return false;
         }
         const copyFolder = selectedPath.slice(0, -copyName.length - 1) || "/";
         if ((await vfsStat(copyFolder))?.writable === false) {
-          await alertDialog("Choose a writable folder for the copy.", { title: "Save a Copy" });
+          await alertDialog("Choose another folder. This one is read-only.", {
+            title: "Save a Copy",
+          });
           return false;
         }
         let copyPath = `${selectedPath.slice(0, -copyName.length)}${stem}.wrench`;
@@ -744,7 +746,7 @@ export function create() {
           await trashUnreadableDraft(startPath, loaded.message);
           return false;
         }
-        await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
+        await alertDialog(`Wrench can’t open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
           title: "Wrench",
           signal: proc.signal,
         });
@@ -1133,7 +1135,7 @@ export function create() {
           if (!entry.run.debug.breakNow())
             entry.view.output({
               kind: "info",
-              text: "// Break: nothing is running — the program is waiting for an event.",
+              text: "// Break: the program is waiting for an event.",
             });
         },
         runToCursor: (unit, line) => {
@@ -1154,9 +1156,9 @@ export function create() {
             if (result === "moved") return;
             const why =
               result === "out-of-scope"
-                ? "that line is inside a block or loop the stopped procedure is not in"
+                ? "that line is in another block"
                 : result === "no-statement"
-                  ? "no statement starts on that line of the stopped procedure"
+                  ? "that line has no statement in this procedure"
                   : "the program is not stopped";
             entry.view.output({ kind: "info", text: `// Set Next Statement: ${why}.` });
             entry.view.dock.show("output");
@@ -1215,16 +1217,13 @@ export function create() {
       },
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
-        promptDialog(
-          `A method of the form that handles ${event}. It gets the event: e.source is the control.`,
-          {
-            title: "New Handler",
-            defaultValue: suggestion,
-            okLabel: "Create",
-            trim: true,
-            parent: winOf(),
-          },
-        ),
+        promptDialog(`Method name for ${event}:`, {
+          title: "New Handler",
+          defaultValue: suggestion,
+          okLabel: "Create",
+          trim: true,
+          parent: winOf(),
+        }),
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
         const win = winOf();
@@ -1276,7 +1275,7 @@ export function create() {
       const blob = await vfsReadBlob(path);
       return await blob.text();
     } catch (error) {
-      await alertDialog(`Wrench can't read ${pathLabel(path)}.\n\n${errorText(error)}`, {
+      await alertDialog(`Wrench can’t read ${pathLabel(path)}.\n\n${errorText(error)}`, {
         title: "Insert File",
         parent,
       });
@@ -1321,8 +1320,9 @@ export function create() {
   async function removeResource(entry: WrenchEntry, name: string): Promise<void> {
     if (isRunning(entry) || entry.store.readOnly.get()) return;
     if (
-      await confirmDialog(`Remove ${name} from the project's resources?`, {
+      await confirmDialog(`Remove “${name}” from the project?`, {
         title: "Remove Resource",
+        okLabel: "Remove",
         parent: entry.win,
       })
     )
@@ -1363,7 +1363,7 @@ export function create() {
     if (ok !== true) return;
     printWhat = dialog.value();
     if (!printsSomething(printWhat)) {
-      await alertDialog("Choose what to print: the form image, the code, or both.", {
+      await alertDialog("Choose the form, the code, or both.", {
         title: "Print",
         parent: win,
       });
@@ -1443,7 +1443,6 @@ export function create() {
         target: project.project.defaultTarget || null,
       },
       {
-        updating: installed,
         validate: (name) => madeAppNameProblem(name, taken),
         targets: project.project.app.entries,
       },
@@ -1490,9 +1489,7 @@ export function create() {
           });
           const { kind } = packaged.project.app;
           if (installer && kind !== "app")
-            throw new Error(
-              "Only apps can be installed here: a wallpaper or a screen saver needs Yore’s own desktop to run it.",
-            );
+            throw new Error("A wallpaper or screen saver can’t be installed here.");
           const path = installer ? null : `${appFolder(category)}/${picked.name}.wap`;
           if (path) {
             if (!path.startsWith("/Apps/"))
@@ -1623,10 +1620,11 @@ export function create() {
     const mod = project.modules.find((m) => m.id === unit);
     const record = project.records.find((r) => r.id === unit);
     if (record) {
-      const ok = await confirmDialog(
-        `Remove the Record ${record.name} from the project? Code that names it is marked until it changes.`,
-        { title: "Remove", okLabel: "Remove", parent: entry.win },
-      );
+      const ok = await confirmDialog(`Remove the Record ${record.name} from the project?`, {
+        title: "Remove",
+        okLabel: "Remove",
+        parent: entry.win,
+      });
       if (ok) entry.store.removeRecord(unit);
       return;
     }
@@ -1643,14 +1641,14 @@ export function create() {
       : 0;
     const ok = await confirmDialog(
       form
-        ? `Remove the form ${name} from the project? Its controls and its code go with it.`
+        ? `Remove the form ${name} and its code?`
         : control
-          ? `Remove the UserControl ${name} from the project? Its controls and its code go with it.${
+          ? `Remove the UserControl ${name} and its code?${
               placed
-                ? ` The ${String(placed === 1 ? "one" : placed)} placed on forms stay${placed === 1 ? "s" : ""}, shown as "${name} (not available)".`
+                ? ` Forms use it in ${String(placed)} ${placed === 1 ? "place" : "places"}.`
                 : ""
             }`
-          : `Remove the module ${name} from the project? Its code goes with it.`,
+          : `Remove the module ${name} and its code?`,
       { title: "Remove", okLabel: "Remove", parent: entry.win },
     );
     if (!ok) return;
@@ -1702,7 +1700,7 @@ export function create() {
           entry.saves.loaded(loaded.file, entry.store.serialize());
           checkProject(entry, loaded.project);
         } else
-          await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
+          await alertDialog(`Wrench can’t read that version.\n\n${loaded.message}`, {
             title: "Wrench",
           });
       },
@@ -1747,7 +1745,7 @@ export function create() {
         onSyncError: (error) => {
           entry.view.output({
             kind: "error",
-            text: `YoreLink: a change from the session could not be read and was not applied — ${
+            text: `YoreLink: couldn’t read a change from the session: ${
               error instanceof Error ? error.message : String(error)
             }`,
           });
@@ -2096,7 +2094,7 @@ export function create() {
       // never ask.
       const made = await (how.onSave ? unaskedRunText(entry) : allowedRunText(entry));
       if (!made) {
-        show({ kind: "info", text: `// The tests did not run on save. ${NOT_AGREED}` });
+        show({ kind: "info", text: `// The tests did not run. ${NOT_AGREED}` });
         return;
       }
       const { project: snapshot } = made;
@@ -2213,7 +2211,7 @@ export function create() {
       if (error instanceof YoreError && error.code === "CANCELLED") return;
       show({
         kind: "error",
-        text: `// The tests could not run: ${error instanceof Error ? error.message : String(error)}`,
+        text: `// Couldn’t run the tests: ${error instanceof Error ? error.message : String(error)}`,
       });
     } finally {
       // Never leave the panel saying "Running…".
@@ -2325,6 +2323,7 @@ export function create() {
             : path.slice(path.lastIndexOf("/") + 1).replace(/\.wrench$/i, ""),
         path: path ?? entry.path,
         ...(path === null ? { changedBy: entry.scripts } : {}),
+        parent: entry.win,
       }),
     );
     agreeTo(entry, made, entry.store.serialize());
@@ -2674,7 +2673,7 @@ export function create() {
         const name = entry.store.storeOf(unit)?.formName.get() ?? "";
         entry.view.output({
           kind: "error",
-          text: `Compile error${line !== null ? ` (${name}, line ${String(line)})` : ""}: ${message} — the program keeps running the old code.`,
+          text: `Compile error${line !== null ? ` (${name}, line ${String(line)})` : ""}: ${message}. The old code keeps running.`,
           ...(line !== null ? { unit, line } : {}),
         });
         if (line !== null) entry.view.showCode(unit, line);
@@ -2692,11 +2691,7 @@ export function create() {
         }
         const choice = await customDialog({
           title: "Edit and Continue",
-          body: new Text(
-            `This edit ${result.reason}.\n\nThis edit requires restarting the program.`,
-          )
-            .preWrap()
-            .maxW(420),
+          body: new Text(`Restart the program? This edit ${result.reason}.`).preWrap().maxW(420),
           okLabel: "Restart",
           cancelLabel: "Keep Editing",
           parent: entry.win,

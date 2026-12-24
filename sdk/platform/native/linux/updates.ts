@@ -172,7 +172,7 @@ export function serviceError(error: unknown): Error {
     return error instanceof Error ? error : new Error(String(error));
   if (error.code.startsWith(UPDATES_ERROR)) return error;
   console.warn("[updates] the update service:", error.code, error.message);
-  return new Error("Yore's update service could not be reached. Nothing was changed.");
+  return new Error("Couldn't reach Yore's update service. Nothing was changed.");
 }
 
 interface Ran {
@@ -535,7 +535,7 @@ export function linuxUpdates(options: {
       }
     },
     async goBack() {
-      if (!previous) throw new Error("No earlier version of Yore is kept on this computer.");
+      if (!previous) throw new Error("No earlier version of Yore is available.");
       await ask((made) => made.start("go-back"));
     },
     answer: (question, answer) => ask((made) => made.answer(question, answer)),

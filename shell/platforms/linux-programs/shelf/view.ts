@@ -89,8 +89,8 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const stop = command("stop", "Stop", "px-stop", async () => {
       const now = item.get();
       if (!now) return;
-      const agreed = await confirmDialog(`Stop “${now.name}”? Unsaved work is lost.`, {
-        title: "Stop",
+      const agreed = await confirmDialog("Unsaved changes will be lost.", {
+        title: `Stop ${now.name}?`,
         okLabel: "Stop",
         parent: win,
       });
@@ -117,7 +117,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       const now = item.get();
       const path = now && options.folder(now);
       const entry = path ? await stat(path) : null;
-      if (!entry) throw new Error("Its folder is not there.");
+      if (!entry) throw new Error("Its folder is gone.");
       await openEntry(entry);
     }).bindVisible(
       computed(() => {
@@ -128,12 +128,9 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const remove = command("remove", "Remove…", "px-trash", async () => {
       const now = item.get();
       if (!now) return;
-      if (shelf.running.get().has(now.id))
-        throw new Error(`“${now.name}” is running. Stop it first.`);
-      const place = options.folder(now);
-      const stays = place ? ` Its files stay in ${place}.` : "";
-      const agreed = await confirmDialog(`Remove “${now.name}”?${stays}`, {
-        title: "Remove",
+      if (shelf.running.get().has(now.id)) throw new Error(`Stop “${now.name}” first.`);
+      const agreed = await confirmDialog(options.folder(now) ? "Its files are kept." : "", {
+        title: `Remove ${now.name}?`,
         okLabel: "Remove",
         parent: win,
       });

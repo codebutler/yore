@@ -51,6 +51,13 @@ export function terminateWorker(worker: Worker): Promise<void> {
   return exited;
 }
 
+/** The address of a module a running worker imports: a host's own way of doing
+ * something, which it names to the worker. A build that carries every worker's
+ * program carries this module beside them. */
+export function workerModule(url: URL): string {
+  return url.href;
+}
+
 export function createModuleWorker(url: string | URL): ModuleWorker {
   return selectedFactory ? selectedFactory(url) : new Worker(url, { type: "module" });
 }

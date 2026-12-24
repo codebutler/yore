@@ -8,6 +8,7 @@ import { propertyAt } from "../../../std/record.ts";
 import { APPS, loadAppModule } from "../../apps.ts";
 import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { reportLaunchFailure } from "../../apps/internal/launch-alert.ts";
+import { startFrom } from "../../apps/internal/start-window.ts";
 import { isLaunchCancellation, launchFailureReported } from "../../apps/internal/launch-failure.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
@@ -54,11 +55,7 @@ export async function openWithApp(
 ) {
   const app = propertyAt(APPS, appId);
   if (!app) {
-    showOpenError(
-      `Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`,
-      entry,
-      parent,
-    );
+    showOpenError(`Can’t open “${entryName(entry)}” — “${appId}” is not installed.`, entry, parent);
     return;
   }
   let mod;
@@ -71,14 +68,14 @@ export async function openWithApp(
   }
   if (typeof mod.openFile !== "function") {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
+      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t open files.`,
       entry,
       parent,
     );
     return;
   }
   try {
-    return await mod.openFile(entry);
+    return await startFrom(parent, appId, () => mod.openFile?.(entry));
   } catch (error) {
     // The app could not open it (unreadable, or a document its editor cannot
     // show here): say so like the two refusals above, rather than letting the

@@ -144,9 +144,7 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       const cur = size > there.size ? await joinableBlob(there) : there;
       await writeBlob(
         path,
-        size > cur.size
-          ? new Blob([cur, new Uint8Array(size - cur.size)])
-          : cur.slice(0, size),
+        size > cur.size ? new Blob([cur, new Uint8Array(size - cur.size)]) : cur.slice(0, size),
       );
     },
     async mkdir(path: string) {

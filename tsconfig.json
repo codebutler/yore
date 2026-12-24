@@ -55,6 +55,7 @@
     "sdk/platform/native/real-file-attributes-core.ts",
     "sdk/platform/native/real-file-blobs.ts",
     "sdk/platform/native/real-file-holds.ts",
+    "sdk/platform/native/open-folders.ts",
     "sdk/platform/native/real-file-move.ts",
     "sdk/platform/native/real-file-rename.ts",
     "sdk/platform/native/foreign-volumes.ts",

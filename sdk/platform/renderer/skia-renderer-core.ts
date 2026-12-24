@@ -10731,6 +10731,11 @@ export class SkiaWidgetRenderer
     return this.#hit(tree, x, y) !== null;
   }
 
+  /** The widget at (x, y) and what it is inside, the root first; empty for none. */
+  pointerPath(tree: SkiaTree, x: number, y: number): readonly WidgetId[] {
+    return this.#targetWidgets(tree, this.#hit(tree, x, y)).reverse();
+  }
+
   #containsSelf(
     tree: SkiaTree,
     node: SceneNode,

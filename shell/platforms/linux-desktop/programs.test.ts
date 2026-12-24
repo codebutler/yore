@@ -254,7 +254,7 @@ test("an address goes to the user's own program for its scheme, whichever is ask
     await programs.openAddress("gopher://example.com").catch((error: unknown) => {
       message = String(error);
     });
-    expect(message).toContain("No program opens “gopher:”");
+    expect(message).toContain("No program can open “gopher:”");
   } finally {
     programs.dispose();
   }

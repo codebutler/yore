@@ -160,10 +160,10 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     (await askPasswords(
       {
         ...on,
-        title: "Is It You?",
-        message: "Type your login password to see or copy what is kept here.",
+        title: "Unlock Passwords",
+        message: "Enter your login password to see saved passwords.",
         fields: ["Login password"],
-        okLabel: "Go On",
+        okLabel: "Unlock",
       },
       async ([typed = ""]) => ({ wrong: await store.trust(typed) }),
     ));
@@ -200,9 +200,9 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
   const rename = act(async () => {
     const item = current.get();
     if (!item) return;
-    const name = await promptDialog("Only the name here changes: programs find it as before.", {
+    const name = await promptDialog("New name:", {
       ...on,
-      title: "Rename",
+      title: `Rename “${nameOf(item)}”`,
       defaultValue: item.label,
       okLabel: "Rename",
     });
@@ -213,7 +213,7 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
     if (!item) return;
     // Enter and Escape are Cancel: it cannot be brought back.
     const answer = await messageDialog(
-      `Remove “${nameOf(item)}”? The program that saved it asks you for the password again.`,
+      `Remove “${nameOf(item)}”?\n\nIts program will ask you for the password again.`,
       { ...on, title: "Remove", buttons: ["Cancel", "Remove"] },
     );
     if (answer === "Remove" && current.get()?.path === item.path) await store.remove();
@@ -226,7 +226,7 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
           {
             ...on,
             title: "Unlock",
-            message: `Type the password of the keyring “${keyring.label}”. It is your login password, unless one of the two was changed.`,
+            message: `Enter the password for “${keyring.label}”.\nUsually it is your login password. If you changed that, enter the old one.`,
             fields: ["Password"],
             okLabel: "Unlock",
           },
@@ -246,8 +246,8 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
         {
           ...on,
           title: "Change Password",
-          message: `Logging in unlocks the keyring “${keyring.label}” only while it has your login password.`,
-          fields: ["Current password", "New password", "New password again"],
+          message: `Use your login password, so “${keyring.label}” unlocks when you log in.`,
+          fields: ["Current password", "New password", "Confirm new password"],
           okLabel: "Change",
         },
         async ([from = "", to = "", again = ""]) => {
@@ -256,8 +256,12 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
             keep,
             ...(offered ? { also } : {}),
           });
-          if (to !== again) return once("The new passwords are not the same.", [from]);
-          if (!to) return once("A keyring without a password would be open to anyone.", [from]);
+          if (to !== again) return once("The new passwords don’t match.", [from]);
+          if (!to)
+            return once(
+              "Enter a new password. Without one, your saved passwords are unprotected.",
+              [from],
+            );
           const { wrong, notLogin } = await store.changePassword(keyring.path, from, to, differs);
           offered ||= notLogin === true;
           return once(wrong, ["", to, again]);
@@ -453,9 +457,9 @@ function secretsView(cx: ViewCx, store: SecretsStore): { root: Window } {
   };
   const nothing = computed(() => {
     if (store.missing.get()) return store.missing.get();
-    if (!open.get()) return "Your passwords are locked. Unlock the keyring to see them.";
-    if (store.query.get() && !store.found.get().length) return "Nothing here has that in it.";
-    return store.found.get().length ? "Choose a password." : "No program has saved a password yet.";
+    if (!open.get()) return "Unlock the keyring to see saved passwords.";
+    if (store.query.get() && !store.found.get().length) return "No passwords found.";
+    return store.found.get().length ? "Choose a password." : "No saved passwords yet.";
   });
   const right = bindWidget(() => {
     const item = current.get();

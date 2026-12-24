@@ -152,7 +152,6 @@ function displaysView(cx: ViewCx): { root: Window } {
   const scale = new Select()
     .w(118)
     .ariaLabel("Scale")
-    .tooltip("Ctrl+Alt with + or - changes it for the display under the pointer")
     .bindEnabled(usable)
     .bindEntries(
       computed(() => {
@@ -236,7 +235,7 @@ function displaysView(cx: ViewCx): { root: Window } {
           .child(pair(row("Resolution", mode).grow(), row("Refresh", rate, 58)))
           .child(pair(row("Scale", scale).grow(), row("Rotation", rotation, 58)))
           .child(
-            note("This computer's graphics cannot turn the picture.").bindVisible(
+            note("This display can’t be rotated.").bindVisible(
               computed(() => current.get()?.cannotTurn === true),
             ),
           )

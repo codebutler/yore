@@ -63,7 +63,7 @@ async function claim(path: string): Promise<() => Promise<void>> {
       }
       const owner = Number(await readFile(lock, "utf8").catch(() => ""));
       if (tries > 0 || (owner && owner !== process.pid && isRunning(owner)))
-        throw new Error("Another Yore program is downloading it now.");
+        throw new Error("Another Yore program is already downloading this.");
       await rm(lock, { force: true });
     }
   } finally {
@@ -113,8 +113,7 @@ async function fetchInto(
     const needed = file.bytes - there + SPARE_BYTES;
     if (free.bavail * free.bsize < needed)
       throw new Error(
-        `There is not enough room on the disk: ${gigabytes(needed)} are needed, ` +
-          `${gigabytes(free.bavail * free.bsize)} are free.`,
+        `Not enough disk space. Free up ${gigabytes(needed - free.bavail * free.bsize)} and try again.`,
       );
     const hash = createHash("sha256");
     const output = await open(part, "a+");
@@ -140,13 +139,16 @@ async function fetchInto(
           signal,
           ...(loaded ? { headers: { Range: `bytes=${String(loaded)}-` } } : {}),
         });
-        if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-        if (!response.body) throw new Error("Response has no body");
+        if (!response.ok)
+          throw new Error(
+            `The server refused the download (${String(response.status)}). Try again later.`,
+          );
+        if (!response.body) throw new Error("The download failed. Try again.");
         // One that sends it all from the start is begun again.
         if (loaded && response.status !== 206) {
           await response.body.cancel();
           await output.truncate(0);
-          throw new Error("The download could not go on where it stopped. Try again.");
+          throw new Error("The download was interrupted. Try again.");
         }
         for await (const piece of response.body as unknown as AsyncIterable<Uint8Array>) {
           signal.throwIfAborted();
@@ -154,22 +156,23 @@ async function fetchInto(
           // No more is written than was asked for, whatever the server sends.
           if (loaded > file.bytes) {
             await output.truncate(0);
-            throw new Error("The download is longer than expected");
+            throw new Error("The download is damaged. Try again.");
           }
           await output.appendFile(piece);
           hash.update(piece);
           onProgress(loaded);
         }
-        if (loaded < file.bytes) throw new Error("The download was cut off. Try again to go on.");
+        if (loaded < file.bytes)
+          throw new Error("The download was interrupted. Try again to resume it.");
       }
       if (hash.digest("hex") !== file.sha256) {
         await output.truncate(0);
-        throw new Error(`${file.key} is not what was asked for (its checksum is another).`);
+        throw new Error("The download is damaged. Try again.");
       }
       // It was added to only here, or it is not what was checked.
       if ((await output.stat()).size !== file.bytes) {
         await output.truncate(0);
-        throw new Error("Something else wrote to the download. Try again.");
+        throw new Error("The download is damaged. Try again.");
       }
       await output.sync();
     } finally {

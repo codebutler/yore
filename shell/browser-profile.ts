@@ -22,7 +22,8 @@ export type BrowserProfileOwnership = ((stop: () => Promise<void>) => void) & {
 /** A blocked document imports no desktop modules. The Web Lock, shared by
  * every path and user name on the origin, is the only authority to boot. */
 export async function enterBrowserProfile(): Promise<BrowserProfileOwnership> {
-  if (!resourceLocksSupported()) throw new Error("Yore needs Web Locks to open this profile.");
+  if (!resourceLocksSupported())
+    throw new Error("Yore can’t start here. It needs an up-to-date browser and https.");
   const channel = new BroadcastChannel(name);
   const requested = browserStorage.session.get(reclaim);
   if (requested) browserStorage.session.delete(reclaim);
@@ -60,14 +61,14 @@ export async function enterBrowserProfile(): Promise<BrowserProfileOwnership> {
           request = crypto.randomUUID();
           channel.postMessage({ type: "request", request });
           timer = setTimeout(() => {
-            notice.retry("The other tab could not be reached. Check it and try again.");
+            notice.retry("The other tab does not answer. Close it and try again.");
           }, 6000);
-        } else notice.retry("Another tab holds the profile. Try again.");
+        } else notice.retry("Yore is open in another tab. Try again.");
       };
       const requestHandoff = () => {
         notice.wait("Contacting the other tab…");
         void attempt(true).catch(() => {
-          notice.retry("Could not check profile ownership. Try again.");
+          notice.retry("Couldn’t open Yore in this tab. Try again.");
         });
       };
       notice.onRequest(requestHandoff);
@@ -78,14 +79,14 @@ export async function enterBrowserProfile(): Promise<BrowserProfileOwnership> {
         if (data.type === "closing") {
           notice.wait("Waiting for the other tab to save and close…");
           timer = setTimeout(() => {
-            notice.retry("The other tab has not finished closing. Check it and try again.");
+            notice.retry("The other tab is still open. Close it and try again.");
           }, 60000);
         } else if (data.type === "closed")
           void attempt(false).catch(() => {
-            notice.retry("Could not check profile ownership. Try again.");
+            notice.retry("Couldn’t open Yore in this tab. Try again.");
           });
         else if (data.type === "failed")
-          notice.retry("The other tab could not finish saving. Check it and try again.");
+          notice.retry("The other tab couldn’t save. Check it and try again.");
       };
     });
   }
@@ -121,8 +122,8 @@ export async function enterBrowserProfile(): Promise<BrowserProfileOwnership> {
         try {
           await stop();
         } catch (error) {
-          notice.title("This session could not close cleanly");
-          notice.wait("The profile is still held by this tab.");
+          notice.title("Couldn’t save everything");
+          notice.wait("Yore stays open in this tab.");
           throw error;
         }
         notice.title("Yore is open in another tab");

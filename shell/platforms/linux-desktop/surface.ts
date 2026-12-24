@@ -21,7 +21,7 @@ import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
 import { createReader, type Readable } from "./reader.ts";
-import { createSeen } from "./seen.ts";
+import { createSeen, createShown } from "./seen.ts";
 import { turnMeterOf } from "./turn-meter.ts";
 import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
@@ -156,6 +156,11 @@ export interface LinuxSurfaceHost {
   /** Whether what is drawn is on the screens: not while they are off, or
    *  another session's. */
   isLit(): boolean;
+  /** Since when a picture is on them, by `performance.now()`: lit again they are
+   *  black until the first one. Null while none is. */
+  shownSince(): number | null;
+  /** Hears when that begins and ends. */
+  onShownChange(listener: () => void): () => void;
   /** Whether anybody sees what is drawn: on the screens, or from elsewhere
    *  (`watch`) while they are off. */
   isSeen(): boolean;
@@ -201,7 +206,10 @@ export interface LinuxSurfaceOptions {
   startSession(host: LinuxSurfaceHost): Promise<LinuxSurfaceSession>;
   /** Whether a frame can be drawn while no screen shows it. */
   drawsInTheDark?(): boolean;
-  /** Ends each turn, after the frame it drew if it drew one. */
+  /** The screens are its own, not another desktop's. */
+  readonly ownScreens?: boolean;
+  /** Ends each turn, after the frame it drew if it drew one. `seen`: somebody sees
+   *  it, which nobody at the screens does before they have a picture. */
   turned?(seen: boolean): void;
 }
 
@@ -270,6 +278,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     inTheDark: () => options.drawsInTheDark?.() ?? false,
     changed: wake.wake,
   });
+  const onScreens = createShown({ ownScreens: options.ownScreens ?? false });
   // A frame the display refused is drawn again once it can take one.
   let unshown = false;
   const takeUnshown = () => {
@@ -384,7 +393,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
     onError: (error) => {
       console.error("[linux-desktop] dropped files:", error);
       notify(
-        `Could not take what was dropped: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read what you dropped: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
   });
@@ -410,6 +419,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         };
       },
       isLit: () => !status.hidden,
+      shownSince: () => onScreens.since(),
+      onShownChange: (listener) => onScreens.onChange(listener),
       isSeen: () => seen.isSeen(status),
       watch: () => seen.watch(),
       shown() {
@@ -609,6 +620,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       preferences.updateOs(app.status());
       const changed = next.revision !== status.revision;
       status = next;
+      onScreens.look(status);
       if (changed) {
         busy = true;
         // The picture starts over, at the same size too: the seat came back,
@@ -714,7 +726,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.(seen.isSeen(status));
+      options.turned?.(status.hidden ? seen.isSeen(status) : onScreens.since() !== null);
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();

@@ -67,7 +67,7 @@ export const MARKDOWN_CSS = `
   li { margin: 0 0 4px; }
   a { color: rgb(var(--c-accent)); }
   strong { color: rgb(var(--c-fg)); font-weight: 600; }
-  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }
+  img { max-width: 100%; height: auto; margin: 0 2px; }
   img[src$=".png"], img[src$=".webp"] { border-radius: 2px; }
   code {
     font-family: var(--font-mono);
@@ -113,9 +113,8 @@ export const MARKDOWN_CSS = `
 
 // Long-form ARTICLE chrome, layered on top of MARKDOWN_CSS by readers that
 // display whole posts rather than inline documentation (Beacon). Two things
-// differ from the base sheet: media are real figures, not inline icons
-// (MARKDOWN_CSS pins `img` to 1.1em so a badge in a Help paragraph sits on
-// the text baseline), and a post's meta header / tag pills get styled.
+// differ from the base sheet: a picture is a framed figure of its own, not a
+// part of its line, and a post's meta header / tag pills get styled.
 //
 // This is READER-side styling and applies to every post whatever backend it
 // came from — a P2P markdown post and an RSS item from any feed are styled by

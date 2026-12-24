@@ -43,8 +43,7 @@ export const guestPrefix = (id: string) =>
   scopeName(id, "", "yoreguest").slice(0, -".scope".length);
 
 /** A name for the scope the program `id` is about to be started in. */
-export const guestUnit = (id: string) =>
-  scopeName(id, randomBytes(4).toString("hex"), "yoreguest");
+export const guestUnit = (id: string) => scopeName(id, randomBytes(4).toString("hex"), "yoreguest");
 
 /** What `systemd-run` itself needs to reach the user's services. */
 export function sessionEnvironment(): Record<string, string> {

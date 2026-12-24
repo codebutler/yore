@@ -234,14 +234,14 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
       }
       if (e instanceof MediaTooLargeError) {
         await alertDialog(
-          `That file is too large to attach. The limit is ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
-          { parent: cx.window, title: "Attachment too large" },
+          `This file is too large. Choose one under ${String(Math.round(MAX_MEDIA_BYTES / (1024 * 1024)))} MB.`,
+          { parent: cx.window, title: "Attach File" },
         );
       } else {
         console.error("[Chirp] media attach failed", e);
-        await alertDialog("Sorry, that file couldn't be attached.", {
+        await alertDialog("Couldn’t attach this file. Try again.", {
           parent: cx.window,
-          title: "Attach failed",
+          title: "Attach File",
         });
       }
     }
@@ -313,9 +313,9 @@ function composeView(cx: ViewCx, opts: ComposeViewOpts) {
       }
       console.error("[Chirp] send failed", e);
       sending.set(false);
-      await alertDialog("Sorry, that couldn't be sent. Check your relays and try again.", {
+      await alertDialog("Couldn’t send this note. Check your relays and try again.", {
         parent: cx.window,
-        title: "Send failed",
+        title: "Not Sent",
       });
     }
     // Keep successful posting separate from asynchronous window-close failure.

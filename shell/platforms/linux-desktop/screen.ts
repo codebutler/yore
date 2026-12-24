@@ -92,6 +92,9 @@ export interface Screen extends DesktopScreen, StayAwake {
   lockChanged(locked: boolean): void;
   /** Somebody is there, though the window heard no key or press of theirs. */
   here(): void;
+  /** Lights the screens for a question to whoever is here, which is no sign
+   *  that somebody is. */
+  light(): void;
   /** Whether the desktop has the screens off, for want of a user. */
   isDark(): boolean;
   /** The computer is about to sleep. */
@@ -234,8 +237,14 @@ export function createScreen(options: ScreenOptions): Screen {
       spentButton = -1;
       return true;
     }
+    // What is pressed before the picture is there, or could be read, was meant
+    // for the dark too, not for what lies under it.
+    const isBlind = () =>
+      kind === 6
+        ? rest?.isBlind("key")
+        : (kind === 3 || kind === FINGER) && rest?.isBlind("pointer");
     // A saver under a dark screen goes too, below.
-    if (touched && touch() && !screensaverActive.get()) {
+    if (touched && (touch() || isBlind()) && !screensaverActive.get()) {
       observed.touched();
       spent = kind === 6;
       if (kind === 6) spentKey = values[13] ?? -1;
@@ -335,6 +344,10 @@ export function createScreen(options: ScreenOptions): Screen {
       limitSaverWait(locked ? LOCKED_WAIT_SEC : null);
     },
     here,
+    light() {
+      rest?.light();
+      heedDark();
+    },
     sleeping() {
       // Whoever says "awake" may be gone by then, and the key with it.
       wokenUntil = now() + FALLING_ASLEEP_MS;

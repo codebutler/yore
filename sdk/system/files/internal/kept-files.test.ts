@@ -5,6 +5,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -14,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindFilePanelHost } from "../../../platform/file-panels.ts";
 import { createXdgTrash } from "../../../platform/native/linux/trash.ts";
+import { withinFolders } from "../../../platform/native/open-folders.ts";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { createWorkContext } from "../../../platform/native/work-context.ts";
 import { bindCallingContext } from "../../program/internal/calling.ts";
@@ -327,6 +329,114 @@ test("nothing takes the place of what was judged before it is used", async () =>
   await fs.writeText(path, "changed");
   await swapped;
   expect(await readFile(join(documents, "away", "identity.sqlite3"), "utf8")).toBe("changed");
+  expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
+});
+
+test("another program that exchanges a folder has nothing done to what it leads to", async () => {
+  const documents = join(home, "Documents");
+  const folder = join(documents, "folder");
+  const away = join(documents, "away");
+  const file = join(folder, "identity.sqlite3");
+  const real = bunRealFileOperations(() => Promise.resolve(null), { within: withinFolders });
+  /** Whether it does so before the folder is opened, or after it. */
+  let early = false;
+  const exchange = async () => {
+    if (await stat(away).catch(() => null)) return;
+    await rename(folder, away);
+    await symlink(appData, folder);
+  };
+  fs = createRealFileSystem({
+    ops: {
+      ...real,
+      homeDirectory: () => home,
+      within: async (places, run) => {
+        if (early) await exchange();
+        return withinFolders(places, async (at) => {
+          if (!early) await exchange();
+          return run(at);
+        });
+      },
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  let read: unknown = null;
+  const works: Record<string, () => Promise<unknown>> = {
+    read: async () => {
+      read = await fs.readText(file);
+    },
+    write: () => fs.writeText(file, "changed"),
+    move: () => fs.move(file, join(documents, "moved")),
+    remove: () => fs.remove(file),
+    mkdir: () => fs.mkdir(join(folder, "text")),
+  };
+  for (early of [false, true])
+    for (const [name, work] of Object.entries(works)) {
+      await mkdir(folder);
+      await writeFile(file, "mine");
+      const done = await work().then(
+        () => true,
+        () => false,
+      );
+      // (What the file system asks after the work may find the link, and say so.)
+      if (early) expect([name, done]).toEqual([name, false]);
+      expect([name, await readFile(join(appData, "identity.sqlite3"), "utf8")]).toEqual([
+        name,
+        "the key",
+      ]);
+      expect(await readdir(join(appData, "text"))).toEqual(["draft.txt"]);
+      if (early) expect(await readFile(join(away, "identity.sqlite3"), "utf8")).toBe("mine");
+      await rm(folder, { recursive: true });
+      await rm(away, { recursive: true });
+      await rm(join(documents, "moved"), { force: true });
+    }
+  expect(read).not.toBe("the key");
+});
+
+test("a second process that exchanges a folder all the time gets nothing either", async () => {
+  const documents = join(home, "Documents");
+  const folder = join(documents, "folder");
+  const file = join(folder, "identity.sqlite3");
+  await mkdir(folder);
+  await writeFile(file, "mine");
+  fs = createRealFileSystem({
+    ops: {
+      ...bunRealFileOperations(() => Promise.resolve(null), { within: withinFolders }),
+      homeDirectory: () => home,
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+  });
+  const [away, link] = [join(documents, "away"), join(documents, "link")];
+  await symlink(appData, link);
+  const program = `
+    const { renameSync } = require("node:fs");
+    const [folder, away, link] = ${JSON.stringify([folder, away, link])};
+    process.stdout.write("begun");
+    for (const end = Date.now() + 1500; Date.now() < end; ) {
+      renameSync(folder, away);
+      renameSync(link, folder);
+      Bun.sleepSync(1);
+      renameSync(folder, link);
+      renameSync(away, folder);
+      Bun.sleepSync(1);
+    }
+  `;
+  const other = Bun.spawn([process.execPath, "--eval", program], { stdout: "pipe" });
+  await other.stdout.getReader().read();
+  const read = new Set<string>();
+  while (other.exitCode === null) {
+    // Each may be refused.
+    await fs.readText(file).then(
+      (text) => read.add(text),
+      () => {},
+    );
+    await fs.writeText(file, "mine").catch(() => {});
+    await fs.remove(file).catch(() => {});
+    await fs.writeText(file, "mine").catch(() => {});
+  }
+  expect(await other.exited).toBe(0);
+  expect(read.has("the key")).toBe(false);
   expect(await readFile(join(appData, "identity.sqlite3"), "utf8")).toBe("the key");
 });
 

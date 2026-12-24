@@ -180,12 +180,15 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // The canonical sheet: a question about ONE window's unsaved work, attached
     // to that window so every other window stays usable while it's up. (Off
     // screen — quitApp on a minimized window — openDialog falls back to modal.)
-    return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
-      parent: win,
-      title: "Unsaved changes",
-      okLabel: "Close",
-      cancelLabel: "Cancel",
-    });
+    return confirmDialog(
+      `Close without saving? Unsaved changes in “${win.label()}” will be lost.`,
+      {
+        parent: win,
+        title: "Unsaved Changes",
+        okLabel: "Close Without Saving",
+        cancelLabel: "Cancel",
+      },
+    );
   }
 
   function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {

@@ -45,8 +45,8 @@ interface Entry extends MtpObject {
 }
 
 const refuse = (code: string, words: string) => new YoreError(words, code);
-const cutShort = () => refuse("EIO", "Only a part of the file came here");
-const theirs = () => refuse("EACCES", "What is on the device already is not changed from here");
+const cutShort = () => refuse("EIO", "The copy is incomplete. Try again");
+const theirs = () => refuse("EACCES", "You can't change files that are already on the device");
 
 /** The names of a folder's objects as files, each one's own. */
 function named(objects: readonly MtpObject[]): Entry[] {
@@ -88,7 +88,7 @@ export function openMtpDevice(
   const listings = new Map<string, { at: number; entries: Promise<readonly Entry[]> }>();
 
   const device = async () => {
-    if (isClosed) throw refuse("ENOTCONN", "The device was let go");
+    if (isClosed) throw refuse("ENOTCONN", "The device was disconnected");
     const had = opening;
     const opened = await had?.catch(() => null);
     // One that stopped answering is connected anew. (It gives its files other
@@ -169,10 +169,9 @@ export function openMtpDevice(
     const folder = await find(parentOf(path));
     if (!folder) throw refuse("ENOENT", path);
     if (folder.is === "file") throw refuse("ENOTDIR", path);
-    if (folder.is === "storages")
-      throw refuse("EACCES", "A file goes into one of the device's storages");
+    if (folder.is === "storages") throw refuse("EACCES", "Choose a folder on the device");
     if (folder.storage.readOnly || !folder.client.can(OP.sendObject))
-      throw refuse("EROFS", "Files can only be copied off this device");
+      throw refuse("EROFS", "You can only copy files from this device");
     if (nameOf(path).length > 254) throw refuse("ENAMETOOLONG", path);
     return folder;
   };
@@ -235,11 +234,11 @@ export function openMtpDevice(
       return at;
     },
     async send(path, { name, length, modifiedAt }) {
-      if (length > MOST) throw refuse("EFBIG", "A file for the device may have 4 GB at most");
+      if (length > MOST) throw refuse("EFBIG", "Files on this device can’t be larger than 4 GB");
       const { client, storage, handle: folder } = await into(path);
       const room = (await client.storages()).find(({ id }) => id === storage.id);
       if (room?.total && length > room.free)
-        throw refuse("ENOSPC", "There is not enough room left on the device");
+        throw refuse("ENOSPC", "Not enough free space on the device");
       // It cannot be written over. The one that is there goes when the new one
       // is; a device that cannot rename has to be rid of it first.
       const old = (await find(path)) && (await own(path)).handle;
@@ -414,7 +413,7 @@ export function openMtpDevice(
       client.close();
       throw refuse(
         "EAGAIN",
-        "It shows no files yet. Unlock it, and allow this computer to see them. An Android phone asks what the cable is for: choose “File transfer”",
+        "Unlock the device. On a phone, choose “File transfer” or allow access",
       );
     },
     async close() {

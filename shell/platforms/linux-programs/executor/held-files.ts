@@ -5,9 +5,8 @@
 // What comes is made whole in a folder no Mac sees, and moved.
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { within } from "../../linux-share/within.ts";
 import { runApart } from "../shelf/apart.ts";
-import { holdAnyFolder, isItself, led } from "../shelf/held.ts";
+import { holdAnyFolder, isItself, led, within } from "../shelf/held.ts";
 
 /** Does `work` in a new folder in `coming`, which goes afterwards. */
 export async function inComing<T>(

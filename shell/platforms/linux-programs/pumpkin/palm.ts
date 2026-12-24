@@ -77,7 +77,9 @@ export const settingsOf = (id: string): readonly PropertySection[] => [
 
 /** The script PumpkinOS starts with. */
 export function startScript(id: string, values: ShelfItem["values"]): string {
-  const screen = SCREENS[String(values["screen"] ?? DEFAULTS.screen)] ?? SCREENS["small"];
+  const wanted = String(values["screen"] ?? DEFAULTS.screen);
+  // (Every object has a "constructor".)
+  const screen = SCREENS[Object.hasOwn(SCREENS, wanted) ? wanted : "small"];
   const scale = Math.min(
     3,
     Math.max(1, Math.trunc(Number(values["scale"] ?? DEFAULTS.scale)) || 1),
@@ -150,8 +152,7 @@ export async function install(
     paths.map(async (path) => ({ name: installName(path), bytes: await read(path) })),
   );
   const wrong = all.findIndex(({ bytes }) => !isPalmFile(bytes));
-  if (wrong >= 0)
-    throw new Error(`${basename(paths[wrong] ?? "")} is no Palm program, and no data of one.`);
+  if (wrong >= 0) throw new Error(`${basename(paths[wrong] ?? "")} is not a Palm program.`);
   await mkdir(comingFolder(data), { recursive: true });
   // One that begins with a dot is not whole yet.
   const made = await mkdtemp(join(comingFolder(data), ".new-"));

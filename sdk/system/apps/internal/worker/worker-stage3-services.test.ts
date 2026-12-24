@@ -18,6 +18,7 @@ import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { bindStoragePersistence } from "../../../storage.ts";
+import type { SyncShare } from "../../../sync.ts";
 import {
   bindSpeechAudio,
   type SpeechAudio,
@@ -454,10 +455,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     await requiredProperty(app, "show", "security show").show();
 
     await until(
-      () =>
-        desktop.windows.length === 1 &&
-        textOf(desktop.windows[0]).includes("1 saved script decision") &&
-        textOf(desktop.windows[0]).includes("Glyphs"),
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("Glyphs"),
     );
 
     // Click the "Always" Select trigger to open the floating menu overlay.
@@ -483,9 +481,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     // Overlay disposes and permission is forgotten through permissions.set RPC.
     await until(
       () =>
-        desktop.overlays.length === 0 &&
-        !saved.has("glyphs") &&
-        textOf(win).includes("No saved script decisions"),
+        desktop.overlays.length === 0 && !saved.has("glyphs") && !textOf(win).includes("Glyphs"),
     );
     expect(saved.size).toBe(0);
   } finally {
@@ -687,12 +683,13 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     );
     const win = desktop.windows[0];
 
-    // Click "Keep my files when storage is low" to invoke storage.persist RPC.
+    // Click "Protect My Files" to invoke storage.persist RPC.
     const keepBtn = required(
       find(
         win,
         (n) =>
-          widgetKernel(n).state.semantics.role === "button" && textOf(n).includes("Keep my files"),
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Protect My Files"),
       ),
       "storage protection button",
     );
@@ -755,16 +752,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     saveFile: () => fixturePromise(() => null),
   });
 
-  const sharesList: Array<{
-    id: string;
-    name: string;
-    localRoot: string;
-    paused: boolean;
-    lastSyncAt: number | null;
-    isOwner: boolean;
-    role: string;
-    offlineRelay: boolean;
-  }> = [];
+  const sharesList: Array<{ -readonly [K in keyof SyncShare]: SyncShare[K] }> = [];
   const created: unknown[] = [];
   const joinedLinks: string[] = [];
   const relayToggles: Array<{ id: string; enabled: boolean }> = [];
@@ -787,6 +775,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -811,6 +801,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: false,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -851,6 +843,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -965,7 +959,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     // Why main could not join crosses to the app, which says so.
     await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
     expect(alerts).toEqual([
-      "The synced folder could not be joined. The folder on this computer is in another synced folder, or holds one.",
+      "Couldn’t join the folder. This folder is in another synced folder, or has one in it.",
     ]);
   } finally {
     await end();

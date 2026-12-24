@@ -48,17 +48,13 @@ export function historyDrawYear(
 }
 
 /** Said wherever a year past the railroad data is shown (the card, the legend). */
-export const RAIL_AS_OF = `Railroads are shown as of ${String(RAIL_LAST_YEAR)}, the last year of the data.`;
+export const RAIL_AS_OF = `Railroads as of ${String(RAIL_LAST_YEAR)}.`;
 
 /** The History overlay's line on the card for a year before the first edition. */
-function overlaysLine(year: number, st: DiscStatus | null): string {
-  const y = String(year);
+function overlaysLine(year: number, st: DiscStatus | null): string | null {
   const installed = st !== null && (st.state === "current" || st.state === "stale");
-  const head = installed
-    ? `History shows railroads, canals, rivers, county lines and Interstates as they were in ${y}.`
-    : `Install History in Overlays to see railroads, canals and county lines for ${y}.`;
-  // The rail rule is about History's layers, so it is said only when they are.
-  return installed && year > RAIL_LAST_YEAR ? `${head} ${RAIL_AS_OF}` : head;
+  if (!installed) return `Install History in Overlays for a map of ${String(year)}.`;
+  return year > RAIL_LAST_YEAR ? RAIL_AS_OF : null;
 }
 
 /** What an edition's map can do, in one line. `directions` false means an

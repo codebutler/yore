@@ -86,9 +86,7 @@ export class WebPictures {
       .flexNone()
       .bindVisible(computed(() => this.#has.get() && this.#waits()))
       .children([
-        new Text(
-          "Pictures from the web are not shown. Showing them tells their sites that you opened this.",
-        )
+        new Text("Showing pictures tells their sites that you opened this.")
           .size(13)
           .lineHeight(1.3)
           .minW(0)

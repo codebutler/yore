@@ -305,6 +305,10 @@ export interface WindowSystem {
   showsInTaskbar(): boolean;
   /** Immutable stacking band selected when the window was built. */
   isAlwaysOnTop(): boolean;
+  /** Whether the window asks the user for permission: no other may cover it. */
+  isQuestion(): boolean;
+  /** Makes it one. Before it is shown. */
+  markQuestion(): void;
   /** Whether this group member currently requests independent raise order. */
   usesIndependentStack(): boolean;
   /** Free-floating group members are excluded from shared dock placement. */
@@ -638,6 +642,10 @@ export class Window extends WindowBody {
         isGroupLead: () => w.isGroupLead(),
         showsInTaskbar: () => w.showsInTaskbar(),
         isAlwaysOnTop: () => w.isAlwaysOnTop(),
+        isQuestion: () => w.#question,
+        markQuestion: () => {
+          w.#question = true;
+        },
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
@@ -833,6 +841,7 @@ export class Window extends WindowBody {
   #independentClose: boolean;
   #independentStack = false;
   #groupDetached = false;
+  #question = false;
   #clientDecorated = false;
   #icon: string | null = null;
   #iconImage: string | null = null;

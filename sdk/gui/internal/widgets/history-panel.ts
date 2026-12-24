@@ -267,10 +267,10 @@ export class HistoryPanel extends Widget {
         }),
     ).semantics({ label: "Saved versions" });
     const unavailable = opts.versionsUnavailable ?? signal(false);
-    const noSaved = note("No saved versions yet.").bindVisible(
+    const noSaved = note("No saved versions").bindVisible(
       computed(() => savedRows.get().length === 0 && !unavailable.get()),
     );
-    const noVersions = note("No versions are kept here.").bindVisible(
+    const noVersions = note("No versions are kept here").bindVisible(
       computed(() => unavailable.get()),
     );
     const versionsNotice = opts.versionsNotice ?? signal(null);
@@ -301,7 +301,6 @@ export class HistoryPanel extends Widget {
         new Button("Take Over")
           .minW(0)
           .flexNone()
-          .tooltip("Make them older versions of this file")
           .onClick(() => opts.onTakeOver?.()),
       )
       .bindVisible(computed(() => earlierOffer.get() !== null));
@@ -313,7 +312,7 @@ export class HistoryPanel extends Widget {
       .mL(6)
       .mR(6)
       .size(13)
-      .text("History is off while this document is shared.")
+      .text("Off while shared")
       .bindVisible(computed(() => !timeline.get().enabled));
     const cleared = note("Earlier steps were cleared.").bindVisible(
       computed(() => timeline.get().reset !== null),
@@ -362,14 +361,12 @@ export class HistoryPanel extends Widget {
 
     // ── The picked version or session ──
     const restore = new Button("Revert")
-      .tooltip("Put this version back (you can undo it)")
       .bindEnabled(computed(() => opts.canRestore.get()))
       .onClick(() => {
         const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
       });
     const nameVersion = new Button("Name…")
-      .tooltip("Name this version so it is kept for good")
       .bindVisible(computed(() => !!opts.onNameVersion))
       .onClick(() => {
         const id = selectedVersion.get();
@@ -389,7 +386,6 @@ export class HistoryPanel extends Widget {
       return sid === null ? null : (saved.get().sessions.find((g) => g.id === sid) ?? null);
     });
     const revertSession = new Button("Revert to Start")
-      .tooltip("Put the file back as this session found it (you can undo it)")
       .bindEnabled(
         computed(() => !(!opts.canRestore.get() || pickedSession.get()?.startVersion == null)),
       )
@@ -447,9 +443,7 @@ export class HistoryPanel extends Widget {
       .children([versionDetails, sessionDetails])
       .bindVisible(savedPicked);
 
-    const nameCurrent = new Button("Name This Version…")
-      .tooltip("Keep the document as it is now as a named version")
-      .onClick(() => opts.onNameCurrent?.());
+    const nameCurrent = new Button("Name This Version…").onClick(() => opts.onNameCurrent?.());
     const footer = new Box()
       .flexRow()
       .flexNone()

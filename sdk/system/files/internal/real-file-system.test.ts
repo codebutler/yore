@@ -2262,14 +2262,12 @@ test("a download is refused only when it does not fit, or nobody can say", async
   const GB = 1024 ** 3;
   const free = space(() => Promise.resolve(2 * GB));
   expect(await free.storageQuotaShortfall(GB)).toBe(null);
-  expect(await free.storageQuotaShortfall(2 * GB)).toContain(
-    "need 2.0 GB but only 1.8 GB is available",
-  );
+  expect(await free.storageQuotaShortfall(2 * GB)).toContain("2.0 GB needed, 1.8 GB free");
   expect(await space().storageQuotaShortfall(0)).toBe(null);
-  expect(await space().storageQuotaShortfall(1)).toContain("unknown on this host");
+  expect(await space().storageQuotaShortfall(1)).toContain("did not start");
   const failing = space(() => Promise.reject(new Error("gone")));
   const logged = spyOn(console, "error").mockImplementation(() => {});
-  expect(await failing.storageQuotaShortfall(1)).toContain("check failed");
+  expect(await failing.storageQuotaShortfall(1)).toContain("Try again");
   logged.mockRestore();
 });
 

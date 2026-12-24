@@ -1,6 +1,6 @@
 # Security
 
-Manage script permissions, see and clear the history kept of files, choose whether Find looks inside files, export a browser profile for the native desktop, and reauthorize imported host folder grants.
+Manage script permissions, see and clear the history kept of files, choose whether Find looks inside files, export a browser profile for the native desktop, and choose imported folders again.
 
 ## Permissions
 
@@ -10,7 +10,7 @@ When a script first tries to control an app — launching it, quitting it, or se
 - **Never** — scripts are always denied for the app.
 - **Ask** — forgets the saved choice; the next attempt prompts again.
 
-**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you told **Don't Ask Again**. **Ask** lets such a program ask again.
+**Programs Acting as You** lists what else you answered for good. On a computer of your own, other programs stand there too: those you gave the mouse and the keyboard with Always Allow (**Never** also ends one that uses them now), those that may or may not take pictures of the screen or use the camera, and those you answered with **Never Allow**, which may not ask you for anything. **Ask** lets such a program ask again.
 
 ## File History
 
@@ -26,7 +26,7 @@ On a computer's own disk no versions are kept of very large files, of keys, pass
 
 ## Words in Files
 
-On a computer of your own, Find in Filer can look inside files. This panel says how many files it has read and how much space the list of their words takes. Switch it off to delete the list. See Filer's help for what is read and what never is.
+On a computer of your own, Find in Filer can look inside files. This panel says how many files it has read and how much space the list of their words takes. The list stays on this computer. Hidden folders and the Library are left out. Switch it off to delete the list. See Filer's help for what is read and what never is.
 
 ## Scripts and apps from elsewhere
 
@@ -71,10 +71,12 @@ It then says what was brought, and what was not: packages and the disks of Linux
 
 One person on two computers at once: mail and messages go to the one that came online last, and only one of them shows its shared folders to neighbors. To have your files on several, use Settings ▸ Sync.
 
+To bring the archive to a Mac, run `bun scripts/native/compose-profile-transfer.ts <archive> <new profile folder>`; add `--defer-host-mounts` before the archive when it names folders of the old computer.
+
 In a web browser, **Export Profile Archive…** writes one verified `.yoreprofile` archive containing preferences, service databases, `/Home` files and version history (whether backed by OPFS or IndexedDB), encrypted identity keys, Linux disk journals, local media uploads, and the NDK cache.
 
 Choose a unique passphrase of 16 to 1024 characters to encrypt your identity keys inside the archive. Keep other apps idle while exporting — if any store changes mid-export, the export cancels cleanly rather than writing an inconsistent snapshot.
 
 The whole archive is signed with your identity, so that an import can tell that nothing in it was changed. An archive that was changed is refused. One from an older Yore has no signature, so nothing proves that it is yours: a new export brings more.
 
-On the native desktop, imported browser folder grants (`yore-host-mounts`) appear under **Imported Folder Grants**. Choose the matching local folder to reauthorize and mount it, or dismiss it.
+A browser’s right to a folder of the computer cannot be carried to another computer. On the native desktop, those folders appear under **Imported Folders**. Choose the matching folder on this computer, or dismiss it.

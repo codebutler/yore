@@ -217,9 +217,9 @@ export type Patience = ReturnType<typeof createPatience>;
 /** Whether the user lets a page that asks again and again go on. */
 export async function mayGoOn({ owner: parent, signal, address }: AskedBy): Promise<boolean> {
   const go = "Keep Asking";
-  const answer = await messageDialog(`${siteName(address)} asks one thing after another.`, {
-    title: "Let This Page Ask?",
-    buttons: ["Stop It", go],
+  const answer = await messageDialog(`Let ${siteName(address)} keep asking?`, {
+    title: "Many Questions",
+    buttons: ["Stop", go],
     parent,
     signal,
   });
@@ -251,21 +251,18 @@ export async function mayOpenApp(
   { address: page, owner: parent, signal }: AskedBy,
 ): Promise<true | string> {
   const whole = wholeAddress(address);
-  if (whole === null)
-    return "This link to an app is too long to be shown whole, so it was not opened.";
+  if (whole === null) return "This link is too long to open.";
   const { site, who } = asker(page);
   const app = APPS[appForScheme(scheme) ?? ""]?.label ?? `“${scheme}:”`;
   const answer = await askForSite(site, {
-    title: "Open in app?",
+    title: "Open in App",
     message: `${who} wants to open ${app} with this address:\n\n${whole}`,
     yes: `Open ${app}`,
     parent,
     signal,
   });
   if (answer === "yes") return true;
-  return answer === "refused"
-    ? "You said no to this site a moment ago. It may ask again in five minutes."
-    : "";
+  return answer === "refused" ? "You said no to this site. It may ask again in five minutes." : "";
 }
 
 /** Asks the user, and resolves with the answer; "no" when `signal` aborts. */
@@ -291,8 +288,8 @@ export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<W
     }
     case "leave":
       return [
-        await confirmDialog("What you entered on this page may be lost.", {
-          title: "Leave Page?",
+        await confirmDialog("Leave this page? What you entered may be lost.", {
+          title: "Leave Page",
           okLabel: "Leave",
           cancelLabel: "Stay",
           parent,
@@ -303,9 +300,9 @@ export async function answerQuestion(about: WebQuestion, by: AskedBy): Promise<W
       // A key meant for the page must not allow it: Enter is the first button.
       const allow = "Allow";
       const answer = await messageDialog(
-        `${siteName(by.address)} asks to use your ${about.what}.`,
+        `Allow ${siteName(by.address)} to use your ${about.what}?`,
         {
-          title: "Allow?",
+          title: "Web Page",
           buttons: ["Don’t Allow", allow],
           agree: [allow],
           parent,

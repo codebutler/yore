@@ -3,7 +3,7 @@
 // shows in any desktop's tray. The model stays the app's: an icon in it
 // keeps the app running, as on every platform.
 import {
-  connectDBus,
+  openBus,
   type DBusConnection,
   type DBusInterface,
 } from "../../../sdk/platform/native/linux/dbus/connection.ts";
@@ -82,8 +82,12 @@ function sample(x: number, y: number): TrayClickSample {
 
 /** An icon needs a connection of its own: an item is found by its owner's
  *  name, at one fixed path. */
-async function showIcon(address: string, icon: TrayIcon, title: string): Promise<DBusConnection> {
-  const bus = await connectDBus(address);
+async function showIcon(
+  opened: Promise<DBusConnection>,
+  icon: TrayIcon,
+  title: string,
+): Promise<DBusConnection> {
+  const bus = await opened;
   let actions: ReadonlyMap<number, () => void> = new Map();
   let revision = 1;
   const state = () => untrack(() => icon.spec.get());
@@ -237,7 +241,7 @@ export function showStatusIcons(address: () => string, title: string): () => voi
         if (!shown.has(icon))
           shown.set(
             icon,
-            showIcon(address(), icon, title).catch((error: unknown) => {
+            showIcon(openBus(address), icon, title).catch((error: unknown) => {
               console.warn(`[tray] ${icon.id} is not shown:`, String(error));
               return null;
             }),

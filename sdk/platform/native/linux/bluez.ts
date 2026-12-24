@@ -140,15 +140,17 @@ export function bluetoothFailure(error: unknown): Error {
   const code = error.code.replace(/^org\.bluez\.Error\./, "");
   const says = `${code} ${error.message}`;
   if (/page-timeout|host is down|no route|ConnectionAttemptFailed|abort-by-local/i.test(says))
-    return new BluetoothReachError("It does not answer. Switch it on and bring it close.");
+    return new BluetoothReachError("It isn't responding. Turn it on and bring it closer.");
   if (/key-missing/i.test(says))
-    return new Error("It has forgotten this computer. Forget it here too, then connect it again.");
+    return new Error("It forgot this computer. Press Forget, then connect it again.");
   if (/^Authentication(Failed|Rejected)/.test(code))
-    return new Error("It refused. The code was not right, or it is not ready to be paired.");
+    return new Error(
+      "Couldn't pair. Check the code, or hold the device's button until its light blinks.",
+    );
   if (/^Authentication(Timeout|Canceled)|NoReply/.test(code))
-    return new Error("It was not connected in time.");
+    return new Error("It took too long to connect. Try again.");
   if (/profile-unavailable|NotAvailable|NotSupported/i.test(says))
-    return new Error("This computer has nothing to use it with.");
+    return new Error("This computer can't use this device.");
   if (code === "NotReady") return new Error("Bluetooth is off.");
   return new Error(error.message);
 }
@@ -231,7 +233,7 @@ export function openBluez(
 
   const pathOf = (id: string) => {
     const path = devicesOf(objects).get(id)?.[0];
-    if (!path) throw new BluetoothReachError("It is no longer there.");
+    if (!path) throw new BluetoothReachError("The device is gone.");
     return path;
   };
 
@@ -379,7 +381,8 @@ export function openBluez(
   const pair = async (path: string, kind: BluetoothKind, help: PairingHelp) => {
     while (pairing) {
       // One called off is over in a moment.
-      if (!pairing.help.signal.aborted) throw new Error("Another device is being paired.");
+      if (!pairing.help.signal.aborted)
+        throw new Error("Another device is connecting. Try again in a moment.");
       await pairing.over;
     }
     let done = () => {};
@@ -400,7 +403,7 @@ export function openBluez(
       if (device["Paired"] === true) await block(true);
       const given = await ask(path, { kind: "also-types" });
       help.signal.throwIfAborted();
-      if (given === null) throw new Error("It is not used, as it can type like a keyboard.");
+      if (given === null) throw new Error("Not connected, because it wasn't allowed to type.");
       pairing.mayType = true;
       if (device["Paired"] === true) await block(false);
     };
@@ -492,7 +495,9 @@ export function openBluez(
         // The kernel lets the radio go a moment after it was told to.
         await wait(againMs);
         await write().catch(() => {
-          throw new Error("Bluetooth stays off. Is there a switch or a key for it?");
+          throw new Error(
+            "Couldn't turn Bluetooth on. Check for a switch or a key on the computer.",
+          );
         });
       }
     },

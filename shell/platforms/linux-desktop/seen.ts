@@ -49,3 +49,49 @@ export function createSeen(options: {
       isInTheDark(status) || (!status.hidden && !status.unseen && status.inFlight < 2),
   };
 }
+
+export type ShownStatus = Pick<NativeSkiaStatus, "hidden" | "inFlight" | "presentedFrame">;
+
+/** Since when the picture is on screens that are on. They begin with a new one
+ *  when they are lit, and until that is there they are black. */
+export interface Shown {
+  /** To be told each status the window has. */
+  look(status: ShownStatus): void;
+  /** On the clock of `now`; null while there is none. */
+  since(): number | null;
+  onChange(changed: () => void): () => void;
+}
+
+export function createShown(options: {
+  /** The screens are this desktop's: in a window of another one's that one shows
+   *  the picture as soon as it shows the window. */
+  readonly ownScreens: boolean;
+  readonly now?: () => number;
+}): Shown {
+  const now = options.now ?? (() => performance.now());
+  const listeners = new Set<() => void>();
+  /** The last picture from before they were lit. */
+  let before: number | null = null;
+  let since: number | null = null;
+  return {
+    look(status) {
+      const was = since;
+      if (status.hidden) {
+        before = null;
+        since = null;
+      } else {
+        before ??= options.ownScreens ? status.presentedFrame + status.inFlight : -1;
+        if (status.presentedFrame > before) since ??= now();
+      }
+      if ((was === null) !== (since === null))
+        for (const listener of Array.from(listeners)) listener();
+    },
+    since: () => since,
+    onChange(changed) {
+      listeners.add(changed);
+      return () => {
+        listeners.delete(changed);
+      };
+    },
+  };
+}

@@ -272,7 +272,10 @@ export async function usersOf(
     const dev = (await devices()).get(mount) ?? (await devicesIn("self")).get(mount);
     return dev === undefined ? null : (nodes.get(nameOf(dev, Number(ino))) ?? null);
   };
-  const pids = (await readdir(proc)).filter((name) => /^\d+$/.test(name));
+  // Always in the same order, which is that of the names the user is shown.
+  const pids = (await readdir(proc))
+    .filter((name) => /^\d+$/.test(name))
+    .sort((a, b) => Number(a) - Number(b));
   const users = await Promise.all(
     pids.map(async (pid) => {
       const folder = `${proc}/${pid}`;

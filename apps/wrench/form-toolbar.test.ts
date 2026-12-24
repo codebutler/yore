@@ -134,7 +134,7 @@ test("a read-only form or a running program refuses the edit with a message", ()
   store.readOnly.set(true);
   model.onChange({ entries: [open, save] });
   expect(said).toHaveLength(1);
-  expect(said[0]).toMatch(/can't be changed/);
+  expect(said[0]).toMatch(/can’t be changed/);
   expect(store.toolbar.get().entries).toEqual([]);
   // Asking for what is already there is not a refusal.
   model.onChange({ entries: [] });

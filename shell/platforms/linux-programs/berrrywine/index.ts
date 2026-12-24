@@ -254,7 +254,7 @@ export function create() {
     const head = await headOf(path);
     if (/\.hlp$/i.test(path)) {
       if (HELP_MARK.every((byte, index) => head[index] === byte)) return true;
-      await say(TITLE, `“${name}” is not a help file of Windows’.`);
+      await say(TITLE, `“${name}” is not a Windows help file.`);
       return false;
     }
     const kind = sniffExeKind(head);
@@ -263,7 +263,7 @@ export function create() {
     // An ARM processor has nothing that Wine could run 16-bit code with.
     else if (kind === "ne")
       await tellApp("berrrywine-classic", "openProgram", { path, ...(demo && { demo: demo.id }) });
-    else await say(TITLE, `“${name}” doesn’t look like a Windows program.`);
+    else await say(TITLE, `“${name}” is not a Windows program.`);
     return false;
   }
 
@@ -376,9 +376,10 @@ export function create() {
   /** Throws a place away, once the user agreed. */
   async function removePlace(place: Place, parent: Window): Promise<void> {
     const names = place.programs.map((program) => program.name);
-    const what = names.length ? `${names.join(", ")} and everything` : "everything";
     const agreed = await confirmDialog(
-      `Its drive C: goes to the Trash, with ${what} it saved there. The file it was started from stays where it is.`,
+      names.length > 1
+        ? `${names.join(", ")} and everything saved in them go to the Trash.`
+        : "Everything saved in it goes to the Trash.",
       { title: `Remove ${place.name}?`, okLabel: "Remove", parent },
     );
     if (agreed) await discard(place.id, place.name);
@@ -473,7 +474,7 @@ export function create() {
         .bindVisible(computed(() => opened?.running.get().has(place.get()?.id ?? "") ?? false))
         .onRun(
           onPlace(async (now) => {
-            const agreed = await confirmDialog(`What was not saved in “${now.name}” is lost.`, {
+            const agreed = await confirmDialog("Unsaved changes will be lost.", {
               title: `Stop ${now.name}?`,
               okLabel: "Stop",
               parent: win,
@@ -493,7 +494,7 @@ export function create() {
       const out = (await isFolder(folder)) ? await wayOut(folder) : null;
       if (out !== null)
         throw new Error(
-          `“${out}” in ${folder} is a link that leads out of the folder. Take it away to install the program again.`,
+          `“${out}” in ${folder} is a link to another folder. Remove it, then install again.`,
         );
     },
     removed: (demo) => discard(catalogPlace(demo), demo.label),

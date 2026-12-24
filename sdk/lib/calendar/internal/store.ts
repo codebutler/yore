@@ -476,7 +476,7 @@ async function writeChange(
       await reloadEvents();
       const found = collapseById(cache.get(id) || []).shown;
       if (!found || attempt === 5)
-        throw new Error("This event was removed or replaced by another program");
+        throw new Error("Another program removed or replaced this event");
       slot = found;
       continue;
     }

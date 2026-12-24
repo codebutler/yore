@@ -52,7 +52,7 @@ function languageView(cx: ViewCx): { root: Window } {
       .set({ language: from.language, formats: from.formats, ...change })
       .catch((error: unknown) => {
         console.error("[language]", error);
-        say(`It was not changed. ${error instanceof Error ? error.message : String(error)}`);
+        say(`Couldn’t change it. ${error instanceof Error ? error.message : String(error)}`);
       })
       .finally(() => {
         busy.set(false);
@@ -85,7 +85,7 @@ function languageView(cx: ViewCx): { root: Window } {
         })
         .catch((error: unknown) => {
           console.error("[language] no list", error);
-          say("The computer's list of languages cannot be read.");
+          say("Couldn’t read the list of languages.");
         });
     });
   };
@@ -112,7 +112,7 @@ function languageView(cx: ViewCx): { root: Window } {
       .flexCol()
       .gap(12)
       .p(12)
-      .child(note("The computer's language cannot be set from here.").bindHidden(has))
+      .child(note("You can’t change the language here.").bindHidden(has))
       .child(
         new Frame()
           .section("languages", "Language")
@@ -126,9 +126,6 @@ function languageView(cx: ViewCx): { root: Window } {
                   const together = language.get() === formats.get();
                   set({ language: id, ...(together ? { formats: id } : {}) });
                 }),
-              ),
-              note(
-                "What your programs speak, where they know it. Yore itself speaks English for now.",
               ),
             ),
           ),
@@ -153,20 +150,15 @@ function languageView(cx: ViewCx): { root: Window } {
                 .bindText(
                   computed(() => (formats.get() ? formatsSample(formats.get(), new Date()) : "")),
                 ),
-              note("Dates, numbers, money, measures and the size of paper."),
             ),
           ),
       )
       .child(
         note("")
-          .bindVisible(has)
+          .bindVisible(computed(() => busy.get() || now.get()?.fromNextLogin === true))
           .bindText(
             computed(() =>
-              busy.get()
-                ? "One moment: a language that was not used here before is set up first."
-                : now.get()?.fromNextLogin
-                  ? "Log off and on again: your programs go by it from then on."
-                  : "Everybody on this computer has the same. A change is there from the next login on.",
+              busy.get() ? "Setting up the language…" : "Log out and in again to use it.",
             ),
           ),
       ),

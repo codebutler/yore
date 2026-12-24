@@ -160,6 +160,7 @@ function screensaverView(
     .p(4)
     .child(
       new ListView<string>()
+        .ariaLabel("Screen savers")
         .noBorder()
         .bindValue(selected)
         .onChange((id) => {
@@ -181,14 +182,13 @@ function screensaverView(
   const poolSection = new Box()
     .flexCol()
     .gap(6)
-    .child(new Text().uppercase().letterSpacing(0.06).size(14).opacity(0.6).text("Screen savers"))
     .child(pool)
     .child(
       new Text()
         .foreground(accent(0.9))
         .opacity(0.85)
         .size(16)
-        .text("Enable at least one saver to run when idle.")
+        .text("No saver chosen")
         .bindVisible(computed(() => !anyEnabled.get())),
     );
 
@@ -233,12 +233,10 @@ function screensaverView(
     .child(timeoutRow);
   if (asksForPassword())
     root.child(
-      new Checkbox("Ask for the password after it has played a minute")
-        .bindChecked(locks)
-        .onChange((on) => {
-          locks.set(on);
-          setSaverLocks(on);
-        }),
+      new Checkbox("Require password after one minute").bindChecked(locks).onChange((on) => {
+        locks.set(on);
+        setSaverLocks(on);
+      }),
     );
 
   return { root, refresh };

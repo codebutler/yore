@@ -50,10 +50,10 @@ export function usersOf(
 /** What `passwd` says went wrong, as a sentence of its own. */
 export function passwordProblem(said: string): string {
   const bad = /BAD PASSWORD: *(.+)/.exec(said)?.[1]?.trim();
-  if (bad) return `Choose another one: ${bad.replace(/\.$/, "")}.`;
-  if (/longer password/i.test(said)) return "Choose a longer one.";
-  if (/unchanged/i.test(said)) return "That is the password you have.";
-  return "The computer did not take it.";
+  if (bad) return `Choose a different password: ${bad.replace(/\.$/, "")}.`;
+  if (/longer password/i.test(said)) return "Choose a longer password.";
+  if (/unchanged/i.test(said)) return "This is already your password.";
+  return "The password wasn’t changed. Try again.";
 }
 
 interface Ended {
@@ -107,7 +107,7 @@ export function computerUsers(options: {
     if (status === 0) return out;
     // 126: the question was closed. 127 is also a question that nobody asked.
     if (status === 126 || (status === 127 && /not authorized/i.test(errors))) return null;
-    throw new Error(errors || "It could not be done.");
+    throw new Error(errors || "Couldn’t make this change. Try again.");
   };
   const done = (answer: string | null) => answer !== null;
 
@@ -223,8 +223,8 @@ export function computerUsers(options: {
       const { right, message } = await checkPassword(uncounted(helper), from, {
         signal: AbortSignal.timeout(60_000),
       });
-      if (!right) throw new Error(message ?? "The current password is not right.");
-      if (!isOneLine(to)) throw new Error("A password is one line.");
+      if (!right) throw new Error(message ?? "Your current password is wrong. Try again.");
+      if (!isOneLine(to)) throw new Error("A password can’t have line breaks.");
       const { status, errors } = await start("passwd", [], `${from}\n${to}\n${to}\n`);
       if (status !== 0) throw new Error(passwordProblem(errors));
     },

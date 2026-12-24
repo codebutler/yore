@@ -56,7 +56,7 @@ export function leftoverLine(item: Leftover, date: (ms: number) => string): stri
 
 /** Where they went: “Left over from deleted folders” in the Trash. */
 export const wentLine = (path: string) =>
-  `They are in the Trash now, in the folder “${path.slice(path.lastIndexOf("/") + 1)}”.`;
+  `They are in the Trash, in “${path.slice(path.lastIndexOf("/") + 1)}”.`;
 
 export function buildLeftoversPanel(window: Window): LeftoversPanel {
   const items = signal<readonly Leftover[]>([]);
@@ -74,7 +74,7 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
       failure.set(null);
     } catch (error) {
       items.set([]);
-      failure.set(`What is left over can't be read: ${messageOf(error)}`);
+      failure.set(`Couldn’t read these files: ${messageOf(error)}`);
     }
   }
 
@@ -103,14 +103,12 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
   async function remove(): Promise<void> {
     const these = ids();
     const sure = await confirmDialog(
-      `Delete ${leftoversLine(items.get())} for good? This cannot be undone.`,
-      { parent: window, title: "Delete What Is Left Over", okLabel: "Delete" },
+      `Delete ${leftoversLine(items.get())} for good? You can’t undo this.`,
+      { parent: window, title: "Delete Files", okLabel: "Delete" },
     );
-    if (sure) await change("Delete What Is Left Over", () => deleteLeftovers(these));
+    if (sure) await change("Delete Files", () => deleteLeftovers(these));
   }
 
-  const hint = (text: string) =>
-    new Text(text).size(13).lineHeight(1.45).padX(10).foreground(fg(0.55));
   const button = (label: string) => new Button(label).bindEnabled(computed(() => !busy.get()));
   const row = (item: Leftover) =>
     new Box()
@@ -184,13 +182,6 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
         .flexCol()
         .gap(8)
         .bindVisible(computed(() => isOpen.get() && items.get().length > 0))
-        .child(
-          hint(
-            "An earlier Yore deleted folders without everything that was in them. These files " +
-              "are in no folder any more, and still take space. In the Trash you can open them, " +
-              "and move what you want to keep to a folder of yours.",
-          ),
-        )
         .child(
           each(
             computed(() => items.get().slice(0, shown.get())),

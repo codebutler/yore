@@ -9,8 +9,9 @@ export class ListTypeAhead {
   constructor(private readonly clock: () => number = now) {}
 
   /** The next item whose label starts with what was typed without a pause, or
-   *  -1. More letters of a label stay on the item that has them already; one
-   *  letter again and again goes through the items that begin with it. */
+   *  -1. More letters of a label stay on the item that has them already; a
+   *  letter that does not go on from the ones before starts a new search, so
+   *  one again and again goes through the items that begin with it. */
   find<T>(
     key: string,
     items: readonly T[],
@@ -32,8 +33,8 @@ export class ListTypeAhead {
     };
     const more = this.#prefix !== letter;
     const found = seek(this.#prefix, more ? Math.max(0, current) : current + 1);
-    return found < 0 && more && this.#prefix === letter.repeat(this.#prefix.length)
-      ? seek(letter, current + 1)
-      : found;
+    if (found >= 0 || !more) return found;
+    this.#prefix = letter;
+    return seek(letter, current + 1);
   }
 }

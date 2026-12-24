@@ -15,7 +15,7 @@ import { DesktopWindowSystem } from "../../../sdk/system/windows/internal/deskto
 import { createMountedWindowHost } from "../../../sdk/system/windows/internal/mounted-window-host.ts";
 import { environmentRootHost } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import { bindWindowMounts } from "../../../sdk/system/windows/mount.ts";
-import { askAboutStrangers, strangerRow } from "./stranger-view.ts";
+import { askAboutStrangers, freePlace, strangerRow } from "./stranger-view.ts";
 import type { Stranger, Strangers } from "./strangers.ts";
 
 const releases: Array<() => void> = [];
@@ -38,23 +38,43 @@ const said = (at: Widget): string =>
 
 const PAD: Stranger = { ...KEYS, address: "AA:00:00:00:00:01", name: "Pad", code: "100007" };
 
-test("the login shows a line for each keyboard, its number and how far it is typed", () => {
+test("the login says one keyboard's number in a sentence, and has a line for each of several", () => {
   const strangers = signal<readonly Stranger[]>([]);
   const row = strangerRow(strangers);
   expect(said(row)).toBe("");
   strangers.set([KEYS]);
-  expect(said(row)).toContain("A new Bluetooth keyboard is not used yet.");
-  expect(said(row)).toContain("Field Keys\n482913");
+  expect(said(row)).toBe("New keyboard? Type\n482913\non it.");
+  strangers.set([{ ...KEYS, code: null, wrong: true }]);
+  expect(said(row)).toBe("New keyboard?\nToo many wrong numbers. Wait five minutes.");
   strangers.set([PAD, { ...KEYS, typed: 2 }]);
-  expect(said(row)).toContain("Pad\n100007\nField Keys\n482913\n••");
+  expect(said(row)).toContain(
+    "To use a new keyboard, type its number on it:\nPad\n100007\nField Keys\n482913\n••",
+  );
   expect(said(row)).not.toContain("more");
   strangers.set([PAD, { ...KEYS, code: "000001", wrong: true }]);
-  expect(said(row)).toContain("Field Keys\n000001\nWrong.");
+  expect(said(row)).toContain("Field Keys\n000001\nWrong number.");
   strangers.set([{ ...PAD, code: null, wrong: true }, KEYS]);
-  expect(said(row)).toContain("Pad\nToo many wrong. Wait five minutes\nField Keys\n482913");
+  expect(said(row)).toContain(
+    "Pad\nToo many wrong numbers. Wait five minutes.\nField Keys\n482913",
+  );
   strangers.set([...Array.from({ length: 4 }, () => PAD), KEYS]);
   expect(said(row)).toContain("and 2 more");
   row.dispose();
+});
+
+test("a question has the middle, then a place of its own beside the others", () => {
+  const area = { left: 0, top: 0, width: 1000, height: 640 };
+  const size = { width: 400, height: 200 };
+  const taken: Array<{ left: number; top: number; width: number; height: number }> = [];
+  for (let at = freePlace(size, taken, area); at; at = freePlace(size, taken, area))
+    taken.push({ ...at, ...size });
+  expect(taken.map(({ left, top }) => [left, top])).toEqual([
+    [300, 220],
+    [300, 430],
+    [300, 10],
+  ]);
+  // One the user moved aside leaves the middle free again.
+  expect(freePlace(size, [{ ...size, left: 0, top: 0 }], area)).toEqual({ left: 300, top: 220 });
 });
 
 test("the desktop asks, Enter is no, and one let in meanwhile is not asked about", async () => {
@@ -116,7 +136,11 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   };
   releases.push(askAboutStrangers(strangers, 5));
   const until = async (so: () => boolean) => {
-    while (!so()) await Bun.sleep(1);
+    while (!so()) {
+      // A window that closes is gone once it has faded away.
+      host.scheduler.advance(50);
+      await Bun.sleep(1);
+    }
   };
   const question = async (): Promise<Window> => {
     for (;;) {
@@ -148,7 +172,9 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   // Typing its number does not ask again.
   asked.set([{ ...KEYS, typed: 3 }]);
   expect(await shown()).toEqual([]);
-  expect(said(first)).toContain("•••");
+  expect(said(first)).toContain(
+    "Allow “Field Keys” to type on this computer?\nOr type\n482913\non it.\n•••",
+  );
   // The button that has the keys, for Enter and for Escape.
   expect(first.pressWindowAction("cancel")).toBe(true);
   await until(() => answers.length > 0 && told.length > 1);
@@ -162,10 +188,11 @@ test("the desktop asks, Enter is no, and one let in meanwhile is not asked about
   asked.set([{ ...PAD, isKeyboard: false }, KEYS]);
   const mouse = await question();
   expect(said(keys)).toContain("482913");
-  // It covers the keyboard's question, for which there may be no other keyboard;
-  // a mouse has no number itself.
-  expect(said(mouse)).toContain("Field Keys\n482913");
-  expect(said(mouse)).not.toContain("100007");
+  expect(said(mouse)).toContain("Allow “Pad” to control this computer?");
+  expect(said(mouse)).not.toMatch(/\d{6}/);
+  // It turns out to have keys as well.
+  asked.set([PAD, KEYS]);
+  expect(said(mouse)).toContain("Allow “Pad” to type on this computer?\nOr type\n100007");
   asked.set([KEYS]);
   await until(() => !mouse.isVisible());
   expect([keys.isVisible(), mouse.isVisible()]).toEqual([true, false]);

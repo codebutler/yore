@@ -102,7 +102,7 @@ export function hangUpUnproven(peerId: string): void {
   for (const row of hostLive.values()) if (over(row)) row.hangup();
   for (const row of hostAsking) if (over(row)) row.withdraw();
   for (const row of clientLive.values())
-    if (over(row)) row.hangup("The connection to this computer has ended.");
+    if (over(row)) row.hangup("The connection to that computer has ended.");
 }
 
 export function onOffer(handler: OfferHandler): () => void {

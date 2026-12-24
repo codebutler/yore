@@ -634,18 +634,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .child(leasesTable),
     )
     .child(
-      groupBox("Router Advertisements")
-        .child(checkRow(raCheck, "Enable Router Advertisements"))
-        .child(
-          new Text()
-            .style("inline")
-            .size(14)
-            .foreground(fg(0.55))
-            .mT(2)
-            .text(
-              "When on, guests SLAAC under this host's IPv6 prefix and install a default route via the gateway.",
-            ),
-        ),
+      groupBox("Router Advertisements").child(checkRow(raCheck, "Enable Router Advertisements")),
     )
     .child(groupBox("DNS records").child(dnsRecordsArea))
     // Attached guest NICs — who's on the LAN, which is this tab's subject.
@@ -683,6 +672,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .value(wanInit.provider)
     .onChange((id) => void onSelectProvider(id));
   const tokenInput = new Input()
+    .password()
     .placeholder("Paste your API token")
     .value(wanInit.credentials?.password ?? "")
     .onInput((v) => {
@@ -711,18 +701,18 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   const wanStatusText = computed(() => {
     const s = vstatus.get();
     const w = s.wan;
-    if (!isEnabled()) return "Enable the virtual network (General tab) to route traffic.";
+    if (!isEnabled()) return "The virtual network is off.";
     if (s.wanError) return s.wanError;
-    if (!w || !w.up) return "Uplink off.";
+    if (!w || !w.up) return "Off";
     const flows = w.tcpFlows + w.udpFlows;
     if (w.connected) return `Connected — ${String(flows)} active flow${flows !== 1 ? "s" : ""}.`;
     if (w.phase === "dialing") return "Connecting to the gateway…";
     if (w.dialFailed) {
       return w.phase === "waiting"
         ? "Couldn't reach the gateway. Trying again…"
-        : "Couldn't reach the gateway. It tries again when a guest goes online.";
+        : "Couldn't reach the gateway.";
     }
-    return "Ready — connects when a guest first goes online.";
+    return "Ready";
   });
   const wanDotColor = computed(() => {
     const s = vstatus.get();
@@ -784,9 +774,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
         .gap(7)
         .cursor("pointer")
         .child(wanCheck)
-        .child(
-          new Text().style("inline").text("Route guest traffic to the internet (Wisp uplink)"),
-        ),
+        .child(new Text().style("inline").text("Let machines reach the Internet")),
     )
     .child(
       groupBox("Gateway")
@@ -847,9 +835,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             .padY(4)
             .padX(8)
             .mT(2)
-            .text(
-              "Off-LAN IPv4 and IPv6 are terminated locally and re-originated as Wisp streams to the selected gateway. The relay carries your traffic; end-to-end TLS keeps content encrypted. Demo servers are best-effort (often IPv4-only egress).",
-            ),
+            .text("The gateway can see which sites your machines visit."),
         ),
     )
     .child(

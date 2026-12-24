@@ -56,7 +56,7 @@ export function create(context: AppFactoryContext) {
       const others = [shipped, ...shelf.items.get().flatMap(({ place }) => place || [])];
       if (item.place && !(await besides(item.place)))
         throw new Error(
-          `ScummVM cannot read ${item.place}. Move the game to your home folder and add it again.`,
+          `ScummVM can’t open ${item.place}. Move the game to your home folder and add it again.`,
         );
       return startApart({
         app: APP,
@@ -118,7 +118,7 @@ export function create(context: AppFactoryContext) {
     );
     await readAgain();
     const added = shelf.items.get().find(({ id }) => !before.has(id));
-    if (!added) throw new Error(`No new game was found in ${folder}.`);
+    if (!added) throw new Error(`No new game found in ${folder}.`);
     return added.id;
   };
 

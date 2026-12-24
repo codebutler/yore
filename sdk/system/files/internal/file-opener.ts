@@ -31,6 +31,7 @@ import { propertyAt } from "../../../std/record.ts";
 
 import { fileOpenersHost } from "../../../platform/file-openers.ts";
 import { APPS, openApp } from "../../apps.ts";
+import { startFrom } from "../../apps/internal/start-window.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import type { DialogParent } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
@@ -270,8 +271,10 @@ async function readyNeighborTarget(path: string, parent: DialogParent): Promise<
 
 import { fileOpenerWorkerTransport } from "./opener-transport.ts";
 
+const startApp = (id: string, parent: DialogParent) => startFrom(parent, id, () => openApp(id));
+
 /** `parent` is the window the open was requested from (a Filer folder), so any
- *  chooser or failure it raises is a sheet on that window. Desktop icons, URL
+ *  chooser, question or failure it raises is a sheet on that window. Desktop icons, URL
  *  dispatch and droplets pass nothing and keep centered screen modals. */
 export async function openEntry(
   entry: OpenableEntry | null | undefined,
@@ -298,11 +301,11 @@ export async function openEntry(
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
-    if (entry.appId) await openApp(entry.appId);
+    if (entry.appId) await startApp(entry.appId, parent);
     return;
   }
   if (entry.launchable) {
-    if (entry.appId) await openApp(entry.appId);
+    if (entry.appId) await startApp(entry.appId, parent);
     return;
   }
   if (entry.type === "wallpaper") {
@@ -384,11 +387,7 @@ export async function openEntry(
     // host provides a chooser (the desktop's Open With dialog).
     const chooser = loadOpenWithChooser();
     if (!chooser) {
-      showOpenError(
-        `Can’t open “${entryName(entry)}” — no app handles this file, and choosing one is not available here.`,
-        entry,
-        parent,
-      );
+      showOpenError(`Can’t open “${entryName(entry)}” — no app opens this file.`, entry, parent);
       return;
     }
     return (await chooser)(entry, parent);
@@ -398,7 +397,7 @@ export async function openEntry(
   const appId = defaultAppFor(entry);
   if (!appId) {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — no app handles files of type “${String(entry.type)}”.`,
+      `Can’t open “${entryName(entry)}” — no app opens this kind of file.`,
       entry,
       parent,
     );

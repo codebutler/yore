@@ -304,7 +304,7 @@ export function create() {
     const folder = start.folder ?? mac;
     for (const { folder: used, access } of inUse.values())
       if (access !== start.access && (isIn(used, folder) || isIn(folder, used)))
-        throw new Error("Another program from this folder is running. Close it first.");
+        throw new Error("Quit the other program from this folder first.");
     inUse.set(id, { folder, access: start.access });
   }
 
@@ -552,7 +552,7 @@ export function create() {
             setExecutorDecorations(mode);
             return Promise.resolve(mode);
           },
-          modeNote: "Applies to programs started later.",
+          modeNote: null,
           running: runs,
           actions: (selected) => [
             new Command("executor.add", "Add…")
@@ -585,10 +585,11 @@ export function create() {
                       const app = selected.get();
                       const id = idOf(app?.key ?? "");
                       if (!app || id === undefined) return;
-                      const agreed = await confirmDialog(
-                        `Stop “${app.name}”? Unsaved work is lost.`,
-                        { title: "Stop", okLabel: "Stop", parent: shown },
-                      );
+                      const agreed = await confirmDialog("Unsaved changes will be lost.", {
+                        title: `Stop ${app.name}?`,
+                        okLabel: "Stop",
+                        parent: shown,
+                      });
                       if (!agreed) return;
                       for (const unit of runningGuests(guestPrefix(entryId(APP, id))))
                         await stopGuest(unit);

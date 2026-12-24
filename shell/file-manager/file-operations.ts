@@ -26,8 +26,8 @@ export async function renameFile(
   name: string,
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
-  if (!name.trim() || name === "." || name === ".." || name.includes("/") || name.includes("\0"))
-    throw new Error("Choose a name without slashes or null characters.");
+  if (name.includes("/") || name.includes("\0")) throw new Error("A name can’t contain “/”.");
+  if (!name.trim() || name === "." || name === "..") throw new Error("Choose another name.");
   // Collision protection is checked inside the Home storage transaction.
   await files.renameById(id, { name, overwrite: false });
 }
@@ -40,7 +40,7 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
     .catch(() => {})
     .then(async () => {
       const entry = await files.stat(path);
-      if (!entry) throw new Error(`File no longer exists: ${path}`);
+      if (!entry) throw new Error(`“${path}” no longer exists.`);
       const parent = path.slice(0, path.lastIndexOf("/")) || "/";
       const basename = path.slice(path.lastIndexOf("/") + 1);
       const dot = entry.type === "folder" ? -1 : basename.lastIndexOf(".");
@@ -80,7 +80,7 @@ export async function confirmEmptyTrash(parent: DialogParent = null): Promise<vo
   if (!items.length) return;
   if (
     !(await confirmDialog(
-      `Permanently delete ${String(items.length)} item${items.length === 1 ? "" : "s"} from Trash? This can’t be undone.`,
+      `Delete ${String(items.length)} item${items.length === 1 ? "" : "s"} for good? This can’t be undone.`,
       { parent, title: "Empty Trash", okLabel: "Empty Trash" },
     ))
   )

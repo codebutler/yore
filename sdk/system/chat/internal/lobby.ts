@@ -264,8 +264,7 @@ function setupLobbyActions(room: LobbyRoom): LobbyActions {
         options?.evenUnproven === true ||
         target === selfPeerId() ||
         (await provenToBe(target, payload.toPubkey));
-      if (!checked)
-        throw new YoreError("That computer has not proven to be the recipient's", "unproven");
+      if (!checked) throw new YoreError("That computer is unverified", "unproven");
       await traceSend("im", sendIm)(payload, target);
     },
     recvIm: traceRecv("im", recvIm),

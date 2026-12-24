@@ -792,14 +792,14 @@ async function promptTitled(s: Awaited<ReturnType<typeof session>>, title: strin
   return sheet;
 }
 
-/** The Close Draft sheet the quit has up, once it shows. */
+/** The Delete Draft sheet the quit has up, once it shows. */
 async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
   await until(
-    () => s.recorded.windows.filter((w) => w.title === "Close Draft").length === count,
-    `Close Draft prompt ${String(count)}`,
+    () => s.recorded.windows.filter((w) => w.title === "Delete Draft").length === count,
+    `Delete Draft prompt ${String(count)}`,
   );
-  const sheet = s.recorded.windows.filter((w) => w.title === "Close Draft").at(-1);
-  if (!sheet || sheet.disposed) throw new Error("no Close Draft prompt");
+  const sheet = s.recorded.windows.filter((w) => w.title === "Delete Draft").at(-1);
+  if (!sheet || sheet.disposed) throw new Error("no Delete Draft prompt");
   s.recorded.focus(sheet);
   await Bun.sleep(100);
   return sheet;
@@ -834,7 +834,7 @@ test.skipIf(!onMac)(
       // The second's: Cancel (Escape). The quit stops; the second stays.
       press(s, await closeDraftPrompt(s, 2), ...ESCAPE);
       await until(
-        () => s.recorded.windows.filter((w) => w.title === "Close Draft").every((w) => w.disposed),
+        () => s.recorded.windows.filter((w) => w.title === "Delete Draft").every((w) => w.disposed),
         "the prompt to go",
       );
       await Bun.sleep(500);
@@ -867,7 +867,7 @@ test.skipIf(!onMac)(
       await until(() => s.recorded.terminateReplies.length === 1, "the answer");
       expect(s.recorded.terminateReplies).toEqual([false]);
       expect(windows.map((win) => win.lifecycle)).toEqual(["mounted", "mounted"]);
-      expect(s.recorded.windows.filter((w) => w.title === "Close Draft")).toHaveLength(1);
+      expect(s.recorded.windows.filter((w) => w.title === "Delete Draft")).toHaveLength(1);
       expect(s.trashed()).toEqual([]);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
       for (const win of textWindows()) setWindowCloseAction(win, () => {});
@@ -1006,12 +1006,12 @@ test.skipIf(!onMac)(
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
       // Quitting asks before losing the edits; Cancel keeps the window.
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 1), ...ESCAPE);
+      press(s, await promptTitled(s, "Unsaved Changes", 1), ...ESCAPE);
       await Bun.sleep(500);
       expect(s.returned()).toBe(false);
       expect(textWindows()).toHaveLength(1);
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 2), ...RETURN);
+      press(s, await promptTitled(s, "Unsaved Changes", 2), ...RETURN);
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");

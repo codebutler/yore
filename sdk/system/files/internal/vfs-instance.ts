@@ -784,11 +784,10 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     checkByteCount(bytesNeeded);
     if (bytesNeeded === 0) return null;
     if (!options.storageEstimate)
-      return "Storage capacity is unknown on this host. The download cannot start safely.";
+      return "Couldn’t check the free space, so the download did not start.";
     try {
       const est = await options.storageEstimate();
-      if (!est)
-        return "Storage capacity is unavailable on this host. The download cannot start safely.";
+      if (!est) return "Couldn’t check the free space, so the download did not start.";
       return storageShortfall(
         bytesNeeded,
         est.available ??

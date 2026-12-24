@@ -20,6 +20,6 @@ to wait before they start.
 
 ## Asking for the password
 
-On Yore for Linux a saver can lock the computer. **Ask for the password after
-it has played a minute** is on to begin with; a saver you interrupt sooner
+On Yore for Linux a saver can lock the computer. **Require password after
+one minute** is on to begin with; a saver you interrupt sooner
 just goes away. To lock at once, choose **Lock** in the Start menu.

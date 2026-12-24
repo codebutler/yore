@@ -48,7 +48,7 @@ test("nothing is lost when it cannot, and the user is told", async () => {
     expect(await replaceByDownload("/home/a.pdf.part", "/home/a.pdf", tell)).toBe(false);
     expect(files()).toEqual({ "/home/a.pdf": "old", "/home/a.pdf.part": "new" });
     expect(told).toEqual([
-      "“a.pdf” was not replaced: EACCES: not allowed. The download is “a.pdf.part”",
+      "“a.pdf” was not replaced: EACCES: not allowed. It is saved as “a.pdf.part”",
     ]);
     release();
   }

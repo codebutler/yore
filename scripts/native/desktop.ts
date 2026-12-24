@@ -1875,11 +1875,8 @@ export async function startNativeDesktop(options: {
         if (pending.length > 0 && lifetime.active) {
           const names = pending.map((grant) => grant.name).join(", ");
           notify({
-            title: "Imported Folder Grants",
-            body:
-              pending.length === 1
-                ? `Reauthorize “${names}” in Settings ▸ Security ▸ Profile Transfer.`
-                : `${String(pending.length)} imported folders (${names}) need reauthorization in Settings ▸ Security ▸ Profile Transfer.`,
+            title: "Imported Folders",
+            body: `Choose them again in Settings ▸ Security ▸ Profile Transfer: ${names}`,
           });
         }
       });

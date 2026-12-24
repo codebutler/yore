@@ -51,18 +51,20 @@ test("the question says what is missing, what for, and what it takes", () => {
     { name: "sdl", version: "1-1", from: null, size: 1_000_000 },
   ];
   const said = installQuestion(["DOSBox"], "DOS programs run in it.", { state: "ready", packages });
-  expect(said).toStartWith("DOSBox is not installed on this computer. DOS programs run in it.");
+  expect(said).toStartWith("Install DOSBox? DOS programs run in it.");
   expect(said).toContain("2 packages");
-  expect(installQuestion(["A", "B"], "", { state: "with-update" })).toContain("every update");
+  expect(installQuestion(["A", "B"], "", { state: "with-update" })).toContain(
+    "All waiting updates",
+  );
   expect(installQuestion(["a newer Bubblewrap"], "", { state: "with-update" })).toStartWith(
-    "A newer Bubblewrap is not installed on this computer.",
+    "Install a newer Bubblewrap?",
   );
   expect(listed(["A", "B", "C"])).toBe("A, B and C");
 });
 
 test("what no repository has is not offered", () => {
   expect(notPublished(["Wine"], "Windows programs run in it.")).toBe(
-    "Wine is not installed. Windows programs run in it.\n\nNot published for this kind of computer yet: the software repositories it uses do not have it.",
+    "Wine is not installed, and not available for this computer yet. Windows programs run in it.",
   );
 });
 

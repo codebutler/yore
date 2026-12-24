@@ -22,6 +22,8 @@ import {
 } from "../../../sdk/system/environment/internal/ui-environment.ts";
 import { promptUplinkConsent } from "../../../sdk/system/vnet/internal/wan/consent.ts";
 import { loadWanPrefs, saveWanPrefs } from "../../../sdk/system/vnet/wan/config.ts";
+import { stat } from "node:fs/promises";
+import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { createDesktopWindowMounts } from "../../../sdk/system/windows/internal/browser-window-mounts.ts";
 import { bindDesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../../sdk/system/windows/internal/desktop-window-system.ts";
@@ -30,6 +32,7 @@ import { environmentRootHost } from "../../../sdk/system/windows/internal/semant
 import { bindWindowMounts, mountBuiltWindow } from "../../../sdk/system/windows/mount.ts";
 import { askWhat, askWhere } from "./capture-view.ts";
 
+let host: ReturnType<typeof recordingWindowEnvironment>;
 let system: DesktopWindowSystem;
 let mounted: Window | undefined;
 let releases: (() => void)[];
@@ -48,7 +51,12 @@ const memory = (): KeyValueStorage => {
 };
 /** Lets what waits for no timer go on. */
 const settle = async () => {
-  for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+  // Real time passes, on whatever clock the test has.
+  const end = Bun.nanoseconds() + 25_000_000;
+  for (let turn = 0; turn < 20 || (turn < 2000 && Bun.nanoseconds() < end); turn++) {
+    await stat(import.meta.path);
+    host.scheduler.flush();
+  }
 };
 const buttons = (node: WidgetNode): Button[] => [
   ...(node instanceof Button ? [node] : []),
@@ -58,7 +66,7 @@ const buttons = (node: WidgetNode): Button[] => [
 beforeEach(() => {
   jest.useFakeTimers();
   mounted = undefined;
-  const host = recordingWindowEnvironment(1024, 720, {
+  host = recordingWindowEnvironment(1024, 720, {
     host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
   });
   system = new DesktopWindowSystem(host.scheduler, {
@@ -74,6 +82,12 @@ beforeEach(() => {
     root: environmentRootHost(host.environment),
   });
   const unbind = [
+    bindLifecycleHost({
+      onUnhandledRejection: () => () => {},
+      isPageHidden: () => false,
+      onPageHide: () => () => {},
+      onVisibilityChange: () => () => {},
+    }),
     bindStorageHost({ local: memory(), session: memory(), onLocalChange: () => () => {} }),
     installDesktopEnvironment(host.environment),
     bindDesktopWindowSystem(system),
@@ -111,8 +125,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     false,
     () =>
       askToAllow({
-        title: "Allow Taking Screenshots?",
-        body: "Cheese wants to take a picture at any time.",
+        title: "Screenshots",
+        body: "Allow Cheese to take screenshots?",
         agree: "Allow",
         refuse: "Don't Allow",
       }),
@@ -124,8 +138,8 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
     null,
     () =>
       askWhat({
-        title: "Share the Screen",
-        message: "Meet wants to see your screen. What may it see?",
+        title: "Share Your Screen",
+        message: "What do you want to share with Meet?",
         okLabel: "Share",
         offered: [{ id: "screen", label: "Whole Screen", icon: "px-monitor", root: null }],
       }),
@@ -190,17 +204,17 @@ describe.each<[string, string, unknown, unknown, () => Promise<unknown>]>([
   });
 });
 
-test("Don't Ask Again is a no that is kept, and is offered only when it is given", async () => {
+test("Never Allow is a no that is kept, and is offered only when it is given", async () => {
   let chosen = 0;
   const answered = askToAllow({
-    title: "Share the Screen",
-    body: "Meet wants to see your screen.",
+    title: "Share Your Screen",
+    body: "Share your screen with Meet?",
     agree: "Share",
     refuse: "Cancel",
-    neverAgain: { note: "It asks no more.", choose: () => void chosen++ },
+    neverAgain: { note: "Refuses whatever Meet asks.", choose: () => void chosen++ },
   });
   await settle();
-  const found = mounted && buttons(mounted).find((each) => each.getText() === "Don't Ask Again");
+  const found = mounted && buttons(mounted).find((each) => each.getText() === "Never Allow");
   // It gives nothing away, so it need not wait.
   found?.activate();
   await settle();
@@ -231,7 +245,8 @@ test("a question that a visitor takes away has no answer, where whoever asked wa
   if (!root) throw new Error("The question does not show");
   expect(takeQuestionAway(root)).toBe(true);
   await settle();
-  jest.advanceTimersByTime(5000);
+  // Its window is gone once it has faded away.
+  host.scheduler.advance(1000);
   await settle();
   expect(asksPermission(root)).toBe(false);
   expect(answer).toBeUndefined();

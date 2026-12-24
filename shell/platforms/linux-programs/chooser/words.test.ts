@@ -84,7 +84,7 @@ test("the line at the bottom is about what is asked, also of a thing that is not
 test("an empty list says how to fill it", () => {
   expect(nothingOf(kind({ radio: { on: false } }))).toEqual([
     "Wi-Fi is off.",
-    "Tick Use Wi-Fi to look for networks.",
+    "Tick Use Wi-Fi to find networks.",
   ]);
   expect(nothingOf(kind({ id: "input" }))[1]).toContain("hold its button");
 });
@@ -108,7 +108,7 @@ test("a printer says what it needs, and what it is to the user", () => {
     printer({ inUse: true, trouble: "It is out of paper." }),
     printer({ state: "out-of-reach" }),
     printer({ state: "new" }),
-    printer({ state: "new", trouble: "It prints only with a driver of its maker." }),
+    printer({ state: "new", trouble: "It needs its maker’s driver." }),
   ]).toEqual(["Default", "Ready", "Needs you", "Not there", "New", "Needs a driver"]);
   expect(verbsOf("printer", thing({ state: "new" })).connect).toBe("Add");
   expect(

@@ -98,6 +98,6 @@ test("no name leads out of the copies", async () => {
   put("game.exe", "MZ three");
   const odd = await bring(join(share, "game.exe"), { folder: `${share}/Game/..` }, top);
   expect(dirname(dirname(dirname(odd)))).toBe(top);
-  expect(readdirSync(top)).toEqual(expect.arrayContaining(before));
+  for (const name of before) expect(readdirSync(top)).toContain(name);
   expect(readdirSync(top).filter((name) => name.startsWith("new-"))).toEqual([]);
 });

@@ -289,12 +289,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       grid.tileWidget(entry.path)?.p(0).w("100%").items("stretch");
     });
     if (!entries.length) {
-      grid.tile(
-        new Text("No games found in Home/Games. Use Open ROM… to choose one.").foreground(
-          hex("#c8c8c8"),
-        ),
-        { id: "empty" },
-      );
+      grid.tile(new Text("No games").foreground(hex("#c8c8c8")), { id: "empty" });
     }
   }
   const gamesWatch = watch(folder("games"), () => {

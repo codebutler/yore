@@ -254,11 +254,11 @@ test("another output is chosen, and one that has gone is said to have", async ()
   sound.subscribeDevices(() => {});
   await sound.chooseOutput(USB);
   expect(output()?.id).toBe(USB);
-  expect(await sound.chooseOutput("gone").catch(String)).toContain("no longer there");
+  expect(await sound.chooseOutput("gone").catch(String)).toContain("no longer connected");
   sound.dispose();
   const deaf = pipewire({ deaf: true }).sound;
   deaf.subscribeDevices(() => {});
-  expect(await deaf.chooseOutput(BUDS).catch(String)).toContain("does not go there");
+  expect(await deaf.chooseOutput(BUDS).catch(String)).toContain("Couldn’t switch to this device");
   deaf.dispose();
 });
 

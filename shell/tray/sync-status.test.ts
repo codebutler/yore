@@ -337,7 +337,7 @@ describe("Sync Status window helpers and actions", () => {
       renderSyncStatusBody(body, { transfers: [], shares: [share], conflicts: [] }, actions);
       const all = nodes(body);
       const texts = all.filter((n): n is Text => n instanceof Text).map((t) => t.getText());
-      expect(texts).toContain("25 of 40 files are gone. The other computers were not told.");
+      expect(texts).toContain("25 of 40 files are gone. Nothing was deleted on other computers.");
       expect(texts).toContain("film.mov is larger than 64 MB and is not synced.");
       const buttons = all.filter((n): n is Button => n instanceof Button);
       for (const label of ["Get Them Back", "Delete Everywhere"])

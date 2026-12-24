@@ -431,6 +431,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     const ops = bunRealFileOperations(platform.inodePath, {
       attributes: platform.attributes,
       renameNew: platform.renameNew ?? null,
+      within: platform.within ?? null,
       openHeld: platform.openHeld,
       ...(platform.openBlob ? { openBlob: platform.openBlob } : {}),
       ...(platform.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
@@ -537,6 +538,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       readAsset: assets,
       size: options.size,
       drawsInTheDark: () => drawsInTheDark(options.display, elsewhere),
+      ownScreens: options.display !== null,
       turned(seen) {
         options.display?.showPointer();
         onSeen?.(seen);
@@ -644,6 +646,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               onPageHide: (callback) => surface.onSuspend(callback),
               isPageHidden: () => false,
               onVisibilityChange: () => () => {},
+              isOnScreen: () => surface.shownSince() !== null,
+              onScreenChange: (callback) => surface.onShownChange(callback),
             }),
           );
           releases.push(
@@ -867,7 +871,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             vmstat: () => readFileSync("/proc/vmstat", "utf8"),
             ending: () => sessionEnd.ending(),
             crashed(entry, why, again) {
-              confirmDialog(why, {
+              confirmDialog(`Open it again?\n\n${why}`, {
                 title: `${entry.name} quit unexpectedly`,
                 okLabel: "Reopen",
                 cancelLabel: "Close",
@@ -1085,8 +1089,11 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   rest: {
                     darken: (dark: boolean) => {
                       display.sleep(dark);
+                      // The loop may be asleep, and is to know at once.
+                      surface.drawFrame();
                     },
                     isLit: () => surface.isLit(),
+                    shownSince: () => surface.shownSince(),
                     isOnBattery: () => battery(),
                     doze() {
                       computer.doze().catch((error: unknown) => {
@@ -1176,6 +1183,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               remote: visitor,
               pixels,
               tray: trayInSight,
+              light: () => {
+                watched.light();
+              },
               ask: askAboutVisit,
               clipboard,
               notify(text) {
@@ -1377,8 +1387,8 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               failed(why) {
                 const text =
                   why === "missing"
-                    ? "Orca, the screen reader, is not installed. Settings ▸ Displays installs it."
-                    : `Orca did not start: ${why.error}`;
+                    ? "The screen reader isn't installed. Install it in Settings ▸ Displays."
+                    : `The screen reader didn't start: ${why.error}`;
                 notify(text, { title: "Screen Reader" });
               },
             },

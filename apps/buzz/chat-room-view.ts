@@ -421,9 +421,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
                     .foreground(warning())
                     .ellipsis()
                     .text(m.unproven)
-                    .tooltip(
-                      `${m.unproven}. The computer that goes by this name has not proven that it is theirs.`,
-                    ),
+                    .tooltip(`${m.unproven}. This computer may be somebody else’s.`),
                 ]
               : [],
           ),

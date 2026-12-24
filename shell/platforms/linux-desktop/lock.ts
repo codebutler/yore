@@ -221,7 +221,7 @@ export function createScreenLock(options: {
         if (checking !== mine) return;
         checked();
         if (right) unlock();
-        else startOver({ mode: "refused", message: message ?? "That password is not right." });
+        else startOver({ mode: "refused", message: message ?? "Wrong password. Try again." });
       },
       (error: unknown) => {
         if (checking !== mine) return;
@@ -250,7 +250,7 @@ export function createScreenLock(options: {
       options.sleep?.act().catch((error: unknown) => {
         if (locked)
           show({
-            message: `The computer did not go to sleep. ${error instanceof Error ? error.message : String(error)}`,
+            message: `Couldn't go to sleep. ${error instanceof Error ? error.message : String(error)}`,
           });
       });
   };

@@ -354,11 +354,9 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
 
   const note = new Text().size(13).foreground(foregroundColor(0.6));
   effect(() => {
-    note.text(
-      card.get().sourceNotice ??
-        "Checking a grey row opens Setup. The arrows step through the years.",
-    );
+    note.text(card.get().sourceNotice ?? "");
   });
+  note.bindVisible(computed(() => card.get().sourceNotice !== undefined));
   return new Box().flexCol().gap(8).p(8).grow().minH(0).children([regionRow, mapRow, tree, note]);
 }
 

@@ -506,9 +506,6 @@ export async function openFiler(
     view.findNoteText.set(
       searched && contents && untrack(() => lookInside.get()) ? insideNote(contents.read()) : "",
     );
-    view.findHintText.set(
-      searched ? "" : `Type a name to find it in ${pathLabel(tab.findRoot)} and its folders.`,
-    );
   }
 
   const matchesOf = (tab: FolderTab): FindEntry[] =>
@@ -532,7 +529,7 @@ export async function openFiler(
     if (!contents) return false;
     if (on && !contents.read().isOn) {
       const sure = await confirmDialog(
-        "Yore reads the texts and documents in your own folder and keeps a list of the words in them, on this computer alone. The first time takes a while, and waits while the computer runs on its battery or is busy. Hidden folders and the Library are left out.\n\nSettings ▸ Security switches it off and deletes the list.",
+        "Look inside your documents too? Yore keeps a list of the words in them on this computer.",
         { parent: win, title: "Look Inside Files", okLabel: "Look Inside Files" },
       );
       if (!sure) return false;

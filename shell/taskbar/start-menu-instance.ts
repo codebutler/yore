@@ -219,7 +219,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
             return true;
           } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
             const jump = typeAhead.find(event.key, items, active, (item) => item.label);
-            if (jump < 0) return false;
+            if (jump < 0) return true;
             active = jump;
           } else return false;
           highlight();

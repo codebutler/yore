@@ -415,13 +415,16 @@ export class SmbService {
   }
 
   async #broadcastAnnouncements(): Promise<void> {
-    if (!this.#engine || !this.#udp138 || !this.#deps.lan) return;
+    const udp = this.#udp138;
+    if (!this.#engine || !udp || !this.#deps.lan) return;
     const lan = this.#deps.lan.state();
     if (!lan.enabled) return;
     const bcast = lan.broadcastIp ?? "10.0.2.255";
     const datagrams = await this.#engine.buildAnnouncements().catch(() => []);
     for (const d of datagrams) {
-      await this.#udp138.send(bcast, 138, d).catch(() => {});
+      // The server may have stopped, or started anew, in the meantime.
+      if (this.#udp138 !== udp) return;
+      await udp.send(bcast, 138, d).catch(() => {});
     }
   }
 

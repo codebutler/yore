@@ -121,7 +121,6 @@ export async function allowed(
   const code = own ? beside : beside.filter((it) => isLibraryName(it.path));
   const all = await digestOfCode([{ path: "", digest }, ...code]);
   const access = await emulatedAccess({
-    system: "Windows",
     name,
     path,
     folder,

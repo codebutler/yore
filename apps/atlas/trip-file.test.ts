@@ -186,7 +186,7 @@ describe("trip file", () => {
 
   test("a newer version is refused", () => {
     expect(() => decodeTrip({ format: TRIP_FORMAT, version: 2 }, d)).toThrow(
-      new TripFormatError("This trip was saved by a newer Atlas (version 2)."),
+      new TripFormatError("This trip needs a newer Atlas."),
     );
     expect(() => decodeTrip({ format: TRIP_FORMAT, version: 2 }, d)).toThrow(TripFormatError);
   });

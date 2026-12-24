@@ -222,9 +222,9 @@ export async function openProfileArchive(
     // (What is in it takes three quarters of the file's size.)
     tell?.({ step, fraction: Math.min(0.99, bytes / (blob.size * 0.75)) });
   };
-  const seen = await look(blob, places, telling("Reading the archive…", onProgress)).catch(
+  const seen = await look(blob, places, telling("Reading the profile…", onProgress)).catch(
     (error: unknown) => {
-      throw new Error(`This is no whole profile archive: ${message(error)}`, { cause: error });
+      throw new Error(`This profile is damaged or incomplete: ${message(error)}`, { cause: error });
     },
   );
   /** Whose word it is that all of it is as it was exported; null where it is
@@ -234,13 +234,11 @@ export async function openProfileArchive(
   const keysOf = async (passphrase: string) => {
     const { identity } = await openIdentityTransfer(seen.envelope, passphrase).catch(
       (error: unknown) => {
-        throw new Error("That is not the passphrase it was exported with.", { cause: error });
+        throw new Error("Wrong passphrase.", { cause: error });
       },
     );
     if (signer !== null && signer !== identity.nostrPubkey)
-      throw new Error(
-        "The keys in this profile are not those of whoever signed it: somebody put it together.",
-      );
+      throw new Error("The keys in this profile don’t match its signature. Don’t use it.");
     return identity;
   };
   /** A path as the user reads it: from their home folder on. */
@@ -383,14 +381,14 @@ export async function openProfileArchive(
     // What speaks for the user comes after this, and as it was read first.
     if (end.sha256 !== seen.end.sha256)
       throw new Error(
-        "The archive was changed while its files were brought. Look at those that came, and open it again.",
+        "The profile changed during the import. Check the files that came, then open it again.",
       );
   }
 
   async function bring(choices: ProfileImportChoices, tell?: Tell) {
     const now = await files.stat(path);
     if (now?.size !== known?.size || now?.modifiedAt !== known?.modifiedAt)
-      throw new Error("The archive was changed meanwhile. Open it again.");
+      throw new Error("The profile changed. Open it again.");
     // The keys first: whoever gave a wrong passphrase has brought nothing yet.
     const theirs = choices.passphrase === null ? null : await keysOf(choices.passphrase);
     const ours = await to.identity.getIdentity();
@@ -400,10 +398,7 @@ export async function openProfileArchive(
       throw new Error("This computer keeps nobody else’s identity.");
     if (choices.apps) {
       const running = await to.running(seen.apps);
-      if (running.length)
-        throw new Error(
-          `Quit ${running.join(", ")} first: what an app keeps is not changed while it runs.`,
-        );
+      if (running.length) throw new Error(`Quit ${running.join(", ")} first.`);
     }
     const { documents, apps } = seen.contents;
     const needed =
@@ -411,7 +406,7 @@ export async function openProfileArchive(
     const free = (await files.space?.(places.home))?.free;
     if (free !== undefined && free < needed)
       throw new Error(
-        `There is too little space: it takes ${String(Math.ceil(needed / 1e6))} MB, and ${String(Math.floor(free / 1e6))} MB are free.`,
+        `Not enough disk space. Free up ${String(Math.ceil((needed - free) / 1e6))} MB.`,
       );
 
     /** The key that signed it, if that is who the user is or is to be. The
@@ -432,7 +427,7 @@ export async function openProfileArchive(
     const whose: Whose = own !== null ? "own" : letters !== null ? "said" : "unproven";
     const tally = new Tally();
     if (choices.documents || choices.apps)
-      await bringFiles(choices, whose, tally, telling("Bringing the files…", tell));
+      await bringFiles(choices, whose, tally, telling("Importing the files…", tell));
     if (choices.apps) {
       const apart = to.appSettings();
       try {

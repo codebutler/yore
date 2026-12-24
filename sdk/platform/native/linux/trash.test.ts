@@ -121,6 +121,23 @@ test("an item goes back only where it may", async () => {
   expect(await trash.restore(trashed, moving)).toBe(path);
 });
 
+test("a record that changes while the user is asked puts the item nowhere", async () => {
+  const path = join(root, "docs/a.txt");
+  await writeFile(path, "mine");
+  const trashed = await trash.trash(path);
+  const info = join(home, "info/a.txt.trashinfo");
+  const other = join(root, "docs/other.txt");
+  const changing: RealMoving = async (from, to, run) => {
+    await writeFile(info, `[Trash Info]\nPath=${other}\n`);
+    return run(from, to);
+  };
+  expect(await failure(() => trash.restore(trashed, changing))).toContain("EBUSY");
+  expect(await readFile(trashed, "utf8")).toBe("mine");
+  expect(await readdir(join(root, "docs"))).toEqual([]);
+  // Asked again, it goes where the record says by now.
+  expect(await trash.restore(trashed, moving)).toBe(other);
+});
+
 test("a link is trashed itself, not what it leads to", async () => {
   await writeFile(join(root, "docs/real.txt"), "kept");
   await symlink(join(root, "docs/real.txt"), join(root, "docs/link"));

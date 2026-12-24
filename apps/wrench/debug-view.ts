@@ -13,7 +13,6 @@ import {
   effect,
   signal,
   untrack,
-  foregroundColor as fg,
   type ReadSignal,
   type Signal,
   type TreeNode,
@@ -114,7 +113,7 @@ export function buildLocalsPanel(opts: DebugPanelOpts): Box {
     computed(() => [opts.pause.get(), opts.frame.get()]),
   );
   const empty = new EmptyState()
-    .text("Locals show here when the program is stopped (Break, a breakpoint, a step).")
+    .text("Not stopped")
     .bindVisible(computed(() => opts.pause.get() === null));
   return new Box().flexCol().grow().minH(0).relative().ariaLabel("Locals").children([tree, empty]);
 }
@@ -240,9 +239,6 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: CodeEditor } 
         .children([input, new Button("Evaluate").onClick(() => void run())]),
       value,
       tree,
-      new Text("Evaluating runs the code: a method or property the expression calls really runs.")
-        .size(12)
-        .foreground(fg(0.55)),
     ]);
   void run();
   return { body, input };

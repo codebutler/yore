@@ -70,7 +70,7 @@ test("a disposed viewer cancels pending approval and closes a late connection", 
     await Promise.resolve();
     expect(requests).toBe(1);
     expect(statuses).toEqual([
-      "Waiting for this desktop to advertise on YoreNet…",
+      "Waiting for this desktop…",
       "Looking for this desktop on YoreNet…",
       "Asking Host to share…",
     ]);

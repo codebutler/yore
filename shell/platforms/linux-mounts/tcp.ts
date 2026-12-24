@@ -7,11 +7,11 @@ const CONNECT_MS = 8000;
 
 /** What a failure to connect means to somebody who does not know the words. */
 const MEANS: Readonly<Record<string, string>> = {
-  ENOTFOUND: "There is no computer of this name here",
-  EAI_AGAIN: "There is no network to look for it on",
-  ECONNREFUSED: "The computer is there, but shares no files this way",
-  EHOSTUNREACH: "The computer does not answer",
-  ENETUNREACH: "There is no network",
+  ENOTFOUND: "No computer with this name was found. Check the name",
+  EAI_AGAIN: "You're not connected to a network",
+  ECONNREFUSED: "This computer doesn't share files this way",
+  EHOSTUNREACH: "The computer isn't responding",
+  ENETUNREACH: "You're not connected to a network",
 };
 
 export function connectTcp(host: string, port: number): Promise<SmbByteStream> {
@@ -19,7 +19,7 @@ export function connectTcp(host: string, port: number): Promise<SmbByteStream> {
     const socket = connect({ host, port });
     const late = setTimeout(() => {
       socket.destroy();
-      reject(new YoreError("The computer does not answer", "ETIMEDOUT"));
+      reject(new YoreError("The computer isn't responding", "ETIMEDOUT"));
     }, CONNECT_MS);
     const failed = (error: Error & { code?: string }) => {
       clearTimeout(late);

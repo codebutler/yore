@@ -148,15 +148,12 @@ async function shareFolderFromMenu(
   defaultName: string,
   parent: DialogParent,
 ): Promise<void> {
-  const name = await promptDialog(
-    `Share “${defaultName}” with Folder Sync.\nName for this synced folder:`,
-    {
-      parent,
-      title: "Share Folder",
-      defaultValue: defaultName,
-      okLabel: "Share",
-    },
-  );
+  const name = await promptDialog("Name:", {
+    parent,
+    title: "Share Folder",
+    defaultValue: defaultName,
+    okLabel: "Share",
+  });
   if (!name) return;
   const trimmed = name.trim();
   if (!trimmed) return;
@@ -348,7 +345,7 @@ export async function openIconMenu(
           // (trailing slot) so plugin actions read as distinct from the
           // shell's own left-icon verbs (Open, Quick Look, …).
           .trailingIcon(a.icon ?? null)
-          .onClick(() => runFileAction(a.appId, a.id, entry)),
+          .onClick(() => runFileAction(a.appId, a.id, entry, parent)),
       );
 
   // Ask the owning backend whether this inode supports version history.
@@ -367,7 +364,7 @@ export async function openIconMenu(
   const runItem =
     isScript(entry) && !inTrash
       ? new Menu("Run").onClick(() =>
-          reportFileOperation("Couldn’t run the script", () => runScript(entry)),
+          reportFileOperation("Couldn’t run the script", () => runScript(entry, parent)),
         )
       : null;
 

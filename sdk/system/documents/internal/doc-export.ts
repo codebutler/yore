@@ -134,7 +134,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
 
   try {
     if (await vfsStat(target)) {
-      const ok = await confirmDialog(`"${basename(target)}" already exists. Replace it?`, {
+      const ok = await confirmDialog(`Replace “${basename(target)}”?`, {
         parent: win,
         title: "Export",
         okLabel: "Replace",
@@ -151,7 +151,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     content = await ex.build(win, formatId);
   } catch (e) {
     console.error("[export] build failed:", e);
-    await alertDialog("Could not prepare the export.", { parent: win, title: "Export failed" });
+    await alertDialog("Couldn’t export this document.", { parent: win, title: "Export" });
     return;
   }
   if (content == null) return;
@@ -160,6 +160,9 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     await vfsWrite(target, recordFor(meta, content, basename(target)));
   } catch (e) {
     console.error("[export] write failed:", e);
-    await alertDialog("Could not save the export.", { parent: win, title: "Export failed" });
+    await alertDialog("Couldn’t save the export. Try another folder.", {
+      parent: win,
+      title: "Export",
+    });
   }
 }

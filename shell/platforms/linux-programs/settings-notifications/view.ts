@@ -127,7 +127,6 @@ function notificationsView(cx: ViewCx): { root: Window } {
     .flexCol()
     .gap(8)
     .h(TAB_HEIGHT)
-    .child(note("Those with a tick may show you something. A program is listed once it has."))
     .child(
       each(
         computed(() => programs.get().map(({ program }) => program)),
@@ -174,7 +173,6 @@ function notificationsView(cx: ViewCx): { root: Window } {
               .onChange((quiet) => {
                 change({ quiet });
               }),
-            note("Only what cannot wait is shown, such as a battery that is almost empty."),
           ),
         ),
       )

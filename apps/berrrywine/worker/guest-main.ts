@@ -13,7 +13,7 @@
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
 // worker/shim.ts), and the old debounced createVfsMirror → a synchronous
-// write-through (#660: wrapVfsWriteThrough over a SyncVfsClient on msg.sab; the
+// write-through (#660: wrapLiveFs over a SyncVfsClient on msg.sab; the
 // shell services each op against the async VFS — see live-fs.ts).
 //
 // Compiled under BOTH the no-DOM gate (webworker lib) and the root tsconfig
@@ -697,13 +697,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function buildExitReason(): string | null {
     if (missingDlls.length) {
-      return `Missing required file${missingDlls.length > 1 ? "s" : ""}: ${missingDlls.join(", ")} — this program can't run without ${missingDlls.length > 1 ? "them" : "it"}.`;
+      return `This program needs ${missingDlls.join(", ")} to run.`;
     }
     if (lastError) return cleanErrorLine(lastError);
     const unimpl = wine?.hostCtx?.lastUnimplemented;
-    if (unimpl) return `The program used a Windows feature that isn't supported yet: ${unimpl}.`;
+    if (unimpl) return `The program needs “${unimpl}”, which is not supported yet.`;
     // A window was seen → clean exit; none → it died before showing anything.
-    return primaryAssigned ? null : "The program exited before opening a window.";
+    return primaryAssigned ? null : "The program ended without opening a window.";
   }
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
@@ -1581,8 +1581,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           exited = true;
           stopIntervals();
           // Persist any file the program left open the moment it exits.
-          liveFs?.flush();
-          post({ type: "exited", reason: buildExitReason(), sawWindow: primaryAssigned });
+          const unsaved = liveFs?.flush() ?? [];
+          post({ type: "exited", unsaved, reason: buildExitReason(), sawWindow: primaryAssigned });
         }
       }, 1000);
     } catch (err) {
@@ -1645,8 +1645,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         wine.running = false;
       }
     }
-    liveFs?.flush();
-    post({ type: "shutdown-done" });
+    post({ type: "shutdown-done", unsaved: liveFs?.flush() ?? [] });
   }
 
   return (data: unknown): void => {

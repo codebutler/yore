@@ -37,6 +37,7 @@ import { goesOnAway } from "../../../sdk/platform/native/linux/yorenet-away.ts";
 import { serveYoreNet, YORENET_BUS_NAME } from "../../../sdk/platform/native/linux/yorenet-bus.ts";
 import { privateFolder } from "../../../sdk/platform/native/private-folder.ts";
 import { createFileBlobs } from "../../../sdk/platform/native/real-file-blobs.ts";
+import { withinFolders } from "../../../sdk/platform/native/open-folders.ts";
 import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { nativePeerConnectionClass } from "../../../sdk/platform/native/rtc/peer-connection.ts";
@@ -309,6 +310,7 @@ export async function runYoreNetDaemon(options: {
     );
     const ops = bunRealFileOperations(linuxInodePath, {
       renameNew: bunRenameNew(),
+      within: withinFolders,
       openBlob: createFileBlobs().open,
       watchPath: watchFolder,
     });
@@ -334,7 +336,7 @@ export async function runYoreNetDaemon(options: {
         bindFilePanelHost({
           embeddable: false,
           pick: () => Promise.reject(new Error("yore-netd has no windows")),
-          trash: (path) => trash.trash(path),
+          trash: (path, at) => (at === undefined ? trash.trash(path) : trash.trash(at, path)),
         }),
       ),
     );
@@ -461,8 +463,8 @@ export async function runYoreNetDaemon(options: {
       console.warn("[yore-netd] a file was not taken:", path, error);
       const name = nameToUser(basename(path));
       const kept = await keepIn(folders.user.downloads, name, file);
-      notices.show(`It is kept as ${kept}.`, {
-        title: `“${name}” could not be put on the other computer`,
+      notices.show(`A copy is in ${basename(folders.user.downloads)}, as “${basename(kept)}”.`, {
+        title: `Couldn’t copy “${name}” to the other computer`,
         timeout: 0,
       });
     };

@@ -62,7 +62,6 @@ import {
   search as netSearch,
   deleteNote as netDelete,
 } from "./service/net.ts";
-import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
 import {
   decodeNpubOrHex,
   directMessages,
@@ -414,11 +413,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       items.push(
         new Menu().separator(),
         new Menu("Delete…").icon("trash").onClick(async () => {
-          const ok = await confirmDialog(
-            "Publish a deletion request (NIP-09)?\n\n" +
-              "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
-            { parent: cx.window, title: "Request deletion", okLabel: "Request delete" },
-          );
+          const ok = await confirmDialog("Delete this note? Other servers may keep a copy.", {
+            parent: cx.window,
+            title: "Delete Note",
+            okLabel: "Delete",
+          });
           if (!ok) return;
           try {
             await netDelete([target.id]);
@@ -731,9 +730,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       computed(() => store.following()),
       emptyPanel(
         "user-plus",
-        SUGGESTED_FOLLOWS.length
-          ? "Nobody on your list yet. Follow a few people and their chirps land here."
-          : "Nobody on your list yet. Find people on Network, open their profile, and Follow.",
+        "Not following anyone",
         new Button("Browse Network…").onClick(() => {
           nav.selectTab("network");
         }),
@@ -745,7 +742,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
   const firehoseView = viewShell("network").child(
     feedWithEmpty(
       computed(() => store.firehose()),
-      emptyPanel("globe", "Listening to the relays… public notes show up here as they arrive."),
+      emptyPanel("globe", "Waiting for notes…"),
       "network",
     ),
   );
@@ -769,10 +766,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         ),
     );
   notificationsBody.child(
-    emptyPanel(
-      "at-sign",
-      "Replies, mentions, likes and reposts of your chirps show up here.",
-    ).bindVisible(computed(() => store.notifications().length === 0)),
+    emptyPanel("at-sign", "No notifications").bindVisible(
+      computed(() => store.notifications().length === 0),
+    ),
   );
   const notificationsView = viewShell("mentions").child(notificationsBody);
 
@@ -868,7 +864,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             .bindText(computed(() => String(profileFeed.get().length))),
         ),
     )
-    .child(feedWithEmpty(profileFeed, "No notes from this author in the cache yet."));
+    .child(feedWithEmpty(profileFeed, "No notes"));
 
   // A profile's name arrives after its notes: follow it into the breadcrumb.
   effect(() => {
@@ -1036,7 +1032,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       if (items.length) items.push(new Menu().separator());
       items.push(
         new Menu("New List…").icon("plus").onClick(async () => {
-          const listName = await promptDialog("Name the new list:", {
+          const listName = await promptDialog("Name:", {
             parent: cx.window,
             title: "New List",
           });
@@ -1150,9 +1146,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         `${String(shown.size)} found · ${String(localCount)} here, ${String(netOnly)} from relays`,
       );
     } else {
-      searchStatus.set(
-        `${String(shown.size)} found here (relays had none, or don't support search)`,
-      );
+      searchStatus.set(`${String(shown.size)} found`);
     }
   }
 
@@ -1182,10 +1176,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
     .child(
       feedWithEmpty(
         computed(() => searchResults.get()),
-        emptyPanel(
-          "search",
-          "Find chirps by word or #tag — this desktop's cache first, then relays.",
-        ),
+        emptyPanel("search", "Search notes"),
       ),
     );
 
@@ -1224,14 +1215,11 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         ),
     );
   listsBody.child(
-    emptyPanel(
-      "bulletlist",
-      "No lists yet. A list groups authors into a timeline of their own.",
-    ).bindVisible(computed(() => listsSig.get().length === 0)),
+    emptyPanel("bulletlist", "No lists").bindVisible(computed(() => listsSig.get().length === 0)),
   );
 
   async function newList(): Promise<void> {
-    const name = await promptDialog("Name the new list:", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New List",
     });
@@ -1297,12 +1285,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .borderBottom(accent(0.2));
     if (!list) return box;
     if (!list.members.length) {
-      return box.child(
-        new Text("No members yet — add people from their profile's ⋯ menu.")
-          .style("inline")
-          .opacity(0.55)
-          .italic(),
-      );
+      return box.child(new Text("No members").style("inline").opacity(0.55).italic());
     }
     for (const mm of list.members) {
       const chip = new Box()
@@ -1362,7 +1345,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         const id = openListId.get();
         if (!id) return;
         const list = (await getLists()).find((l) => l.id === id);
-        const name = await promptDialog("Rename list:", {
+        const name = await promptDialog("Name:", {
           parent: cx.window,
           title: "Rename List",
           defaultValue: list ? list.name : "",
@@ -1377,7 +1360,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
         if (!id) return;
         const list = (await getLists()).find((l) => l.id === id);
         const ok = await confirmDialog(
-          `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
+          `Delete the list “${list ? list.name : ""}”? You still follow the people in it.`,
           { parent: cx.window, title: "Delete List", okLabel: "Delete" },
         );
         if (!ok) return;
@@ -1397,14 +1380,6 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
       .p(10)
       .flexCol()
       .gap(8)
-      .child(
-        new Text(
-          "Private notes to an npub over Nostr relays (NIP-17). They arrive whenever the other side next looks — for live chat, use Buzz.",
-        )
-          .size(12)
-          .opacity(0.65)
-          .lineHeight(1.35),
-      )
       .child(
         new Input()
           .flexNone()
@@ -1487,7 +1462,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
             .filter((ev) => ids.has(ev.id) && ev.kind === "post")
             .sort((a, b) => b.ts - a.ts);
         }),
-        emptyPanel("bookmark", "No bookmarks yet. The bookmark under a chirp saves it here."),
+        emptyPanel("bookmark", "No bookmarks"),
       ),
     );
 

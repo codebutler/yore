@@ -70,9 +70,6 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
       .child(new Icon(name).w(iconSize).h(iconSize).foreground(accent(0.9)));
   }
 
-  const hint = (text: string): Text =>
-    new Text().size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
-
   // Full-bleed panel: Panel window with the horizontal padding moved onto the
   // title/rows/footer, so row hover washes run edge to edge.
   function flushPanel(title: string): Frame {
@@ -123,15 +120,9 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── header band ──
   const summaryLine = computed(() => {
-    const n = perms.get().length + programs.get().length;
     const pending = profileTab.pendingCount.get();
-    const base = !n
-      ? "No saved script decisions"
-      : n === 1
-        ? "1 saved script decision"
-        : `${String(n)} saved script decisions`;
-    if (!pending) return base;
-    return `${base} · ${String(pending)} folder grant${pending === 1 ? "" : "s"} awaiting reauthorization`;
+    if (!pending) return "";
+    return `${String(pending)} imported ${pending === 1 ? "folder" : "folders"} to choose again`;
   });
 
   const header = new Box()
@@ -146,7 +137,13 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
         .minW(0)
         .child(new Text().style("bold").size(19).letterSpacing(0.04).text("Security"))
         .child(
-          new Text().style("inline").size(13).foreground(fg(0.6)).ellipsis().bindText(summaryLine),
+          new Text()
+            .style("inline")
+            .size(13)
+            .foreground(fg(0.6))
+            .ellipsis()
+            .bindText(summaryLine)
+            .bindVisible(computed(() => summaryLine.get() !== "")),
         ),
     );
 
@@ -159,7 +156,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     ),
     (perm) =>
       perm.key === " empty"
-        ? new EmptyState("No scripts have asked for permission.").padY(8)
+        ? new EmptyState("None yet").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -188,15 +185,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .maxH(220)
     .scrollY();
 
-  const permsPanel = flushPanel("Script Permissions")
-    .child(
-      hint(
-        "Apps that scripts have asked to control. The first control verb " +
-          "(launch, quit, tell…) prompts; Always / Never remember the answer, " +
-          "“Ask” forgets the saved choice.",
-      ).padX(10),
-    )
-    .child(permRows);
+  const permsPanel = flushPanel("Script Permissions").child(permRows);
 
   // ── what programs may do as the user (sign, mail, Nostr, chat, share) ──
   const EMPTY_PROGRAM: ProgramDecision = {
@@ -210,7 +199,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     computed(() => (programs.get().length ? programs.get() : [EMPTY_PROGRAM])),
     (grant) =>
       grant.key === " empty"
-        ? new EmptyState("No program has asked to act as you.").padY(8)
+        ? new EmptyState("None yet").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -248,17 +237,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .maxH(220)
     .scrollY();
 
-  const programsPanel = flushPanel("Programs Acting as You")
-    .child(
-      hint(
-        "What programs may do as you: sign, send mail, post to Nostr, chat, " +
-          "share sessions. Each asks the first time; “Ask” makes it ask again. " +
-          "A program with no file yet asks every run. A script or app not written " +
-          "on this computer asks before it first runs, and so does a Windows or " +
-          "classic Mac program that did not come with Yore.",
-      ).padX(10),
-    )
-    .child(programRows);
+  const programsPanel = flushPanel("Programs Acting as You").child(programRows);
 
   const permissionsBody = new Box()
     .flexCol()

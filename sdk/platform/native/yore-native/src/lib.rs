@@ -31,5 +31,8 @@ pub mod rtc;
 
 pub mod skia;
 
-#[cfg(all(feature = "webgl", target_os = "macos"))]
+#[cfg(all(
+    feature = "webgl",
+    any(target_os = "macos", all(target_os = "linux", feature = "skia"))
+))]
 pub mod webgl;

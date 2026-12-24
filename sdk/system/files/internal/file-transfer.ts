@@ -19,8 +19,7 @@ export const ALIAS_EXPORT_REFUSAL = "Aliases can’t be exported. Drag the origi
 /** Why a neighbor's file does not leave Yore by a drag. A drag takes out
  *  bytes made ready before it starts, and a file is not fetched because the
  *  pointer passed over it. */
-export const ELSEWHERE_EXPORT_REFUSAL =
-  "That is on another computer. Copy it to this one first, then drag the copy out.";
+export const ELSEWHERE_EXPORT_REFUSAL = "Copy it to this computer first, then drag the copy.";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",

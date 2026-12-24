@@ -177,6 +177,8 @@ export async function runLinuxLogin(options: LinuxLoginOptions): Promise<Greeter
         const end = (next: GreeterEnd) => {
           if (ended.signal.aborted) return;
           result.how = next;
+          // The desktop's first picture comes after this one.
+          if (next === "started") options.display?.stay();
           // The session waits for this process to be gone.
           setTimeout(() => {
             console.error("[login] it did not end");

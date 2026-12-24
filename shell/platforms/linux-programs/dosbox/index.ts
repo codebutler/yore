@@ -105,11 +105,11 @@ export function create(context: AppFactoryContext) {
     const folder = await realpath(given);
     // A game writes to its disk, and there is one game to a disk.
     if (folderKind(folder) === "wide")
-      throw new Error(`${folder} holds other things too. Choose the folder of one game.`);
+      throw new Error(`${folder} holds other things too. Choose one game’s folder.`);
     const known = copyOf(folder);
     if (known) return known;
     const [program] = await programsIn(folder);
-    if (!program) throw new Error(`No DOS program was found in ${folder}.`);
+    if (!program) throw new Error(`No DOS program found in ${folder}.`);
     // Others write to one that is on another computer.
     if (!isSharedPlace(folder)) return add(basename(given), { folder, program });
     return add(basename(given), {
@@ -133,8 +133,8 @@ export function create(context: AppFactoryContext) {
     const copied = copyOf(file);
     if (copied !== undefined) return copied;
     const found = await diskOf(file, games(), (folder) =>
-      confirmPermission(`Run “${name}”? It can change the files in “${basename(folder)}”.`, {
-        title: "Run",
+      confirmPermission(`It can change the files in “${basename(folder)}”.`, {
+        title: `Run ${name}?`,
         okLabel: "Run",
         ...(win ? { parent: win } : {}),
       }),

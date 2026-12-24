@@ -3,10 +3,7 @@
 // that run. Each has a window of its own, with its own name and icon, and goes
 // on without the app.
 import { homedir } from "node:os";
-import {
-  connectDBus,
-  sessionBusAddress,
-} from "../../../../sdk/platform/native/linux/dbus/connection.ts";
+import { openBus } from "../../../../sdk/platform/native/linux/dbus/connection.ts";
 import { menuCategories } from "../../../../sdk/platform/native/linux/desktop-entry.ts";
 import { requestActivationToken } from "../../../../sdk/platform/native/linux/desktop-bus.ts";
 import {
@@ -165,7 +162,7 @@ export function openShelf(options: ShelfOptions) {
 
   async function start(item: ShelfItem, parent?: DialogParent, file?: string): Promise<void> {
     const name = windowId(item);
-    const bus = await connectDBus(sessionBusAddress()).catch(() => null);
+    const bus = await openBus().catch(() => null);
     const token = bus ? await requestActivationToken(bus) : "";
     bus?.close();
     const names: Record<string, string> = {

@@ -34,7 +34,7 @@ export interface DrawingBufferAttributes {
 
 /** What a WebGL implementation needs from the drawing buffer under it. */
 export interface NativeDrawingBuffer {
-  /** `libGLESv2.dylib` of the verified ANGLE installation the context uses. */
+  /** `libGLESv2` of the verified ANGLE installation the context uses. */
   readonly glesLibrary: string;
   readonly attributes: DrawingBufferAttributes;
   readonly width: number;
@@ -121,7 +121,7 @@ export function openDrawingBuffer(options: {
   const buffer: NativeDrawingBuffer = {
     // An empty ANGLE directory: ANGLE is linked into the bridge library.
     glesLibrary: options.angleDirectory
-      ? `${options.angleDirectory}/libGLESv2.dylib`
+      ? `${options.angleDirectory}/libGLESv2.${runtimeFFI.suffix}`
       : options.library,
     attributes: a,
     get width() {

@@ -8,6 +8,8 @@
 // conflict. (It tells only that two texts are of one secret.)
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { identityPersistence } from "./identity-persistence.ts";
+import { loadOrCreate } from "./keys.ts";
 
 /** A nonce of 12 bytes, and at least the seal's 16. */
 const SEALED = /^(?:[0-9a-f]{2}){28,}$/;
@@ -98,4 +100,62 @@ export async function openOwn(
   } catch {
     return null;
   }
+}
+
+/** One array for each key: what is made of a key is kept by the array. */
+const before = new Map<string, Uint8Array>();
+
+/** The keys of those the user was on this computer before. */
+async function earlierKeys(): Promise<readonly Uint8Array[]> {
+  try {
+    const earlier = (await identityPersistence().earlierIdentities?.()) ?? [];
+    return earlier.map(({ nostrPubkey, nostrPrivKey }) => {
+      const key = before.get(nostrPubkey) ?? nostrPrivKey;
+      before.set(nostrPubkey, key);
+      return key;
+    });
+  } catch {
+    // Nobody keeps them here.
+    return [];
+  }
+}
+
+/** The secret as the user may have it: sealed with their identity, or with one
+ *  they had here before. Null: it was somebody else, or for something else. */
+export async function openForUser(
+  label: string,
+  of: readonly string[],
+  sealed: string,
+): Promise<string | null> {
+  const me = await loadOrCreate().catch(() => null);
+  const secret = me && (await openOwn(me.nostrPrivKey, label, of, sealed));
+  if (secret !== null) return secret;
+  for (const key of await earlierKeys()) {
+    const found = await openOwn(key, label, of, sealed);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** `sealed`, made for the identity `to`: opened with `by` and sealed anew. As it
+ *  is where `to` opens it already, and null where neither does. */
+export async function sealFor(
+  to: Uint8Array,
+  by: Uint8Array | null,
+  label: string,
+  of: readonly string[],
+  sealed: string,
+): Promise<string | null> {
+  if ((await openOwn(to, label, of, sealed)) !== null) return sealed;
+  const secret = by && (await openOwn(by, label, of, sealed));
+  if (secret === null) return null;
+  const anew = await sealOwn(to, label, of, secret);
+  return (await openOwn(to, label, of, anew)) === secret ? anew : null;
+}
+
+/** A file's text for another identity. `closed`: it has something sealed that
+ *  stays so, and the text is as it was. */
+export interface TextFor {
+  readonly text: string;
+  readonly closed: boolean;
 }

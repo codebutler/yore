@@ -66,7 +66,8 @@ import {
   TOPIC_ROSTER,
   TOPIC_SENT,
 } from "./mail/internal/net.ts";
-import { sealOlderLetters } from "./mail/internal/older-letters.ts";
+import { isMailSynced } from "./mail/internal/letter-seal.ts";
+import { settleLetters } from "./mail/internal/older-letters.ts";
 import {
   isForApps,
   isLocked,
@@ -442,14 +443,28 @@ export async function connect(): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.connect();
   await ready();
-  sealing ??= sealOlderLetters().catch((e: unknown) => {
-    console.error("[mail] older letters were not sealed:", e);
-  });
+  settle();
   await startTransport();
 }
 
-/** Older letters are sealed once per session (older-letters.ts). */
-let sealing: Promise<void> | null = null;
+/** Whether mail's folder was synced when its letters were last looked through. */
+let settledFor: boolean | null = null;
+let settling = Promise.resolve();
+
+/** Has the letters that lie there otherwise than they are to written anew: once
+ *  per session, and when mail's folder is synced or no more (older-letters.ts). */
+function settle(): void {
+  settling = settling
+    .then(async () => {
+      const isSynced = await isMailSynced();
+      if (isSynced === settledFor) return;
+      await settleLetters();
+      settledFor = isSynced;
+    })
+    .catch((e: unknown) => {
+      console.error("[mail] older letters were left as they are:", e);
+    });
+}
 
 /** The desktops this one knows a mail address for, from YoreNet and from letters seen. */
 export function peers(): MailPeer[] {

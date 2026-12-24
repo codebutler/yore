@@ -11,11 +11,13 @@ import { bindFileSystem, type FileSystemHost } from "../../files/internal/files-
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { createMemoryRealFileRecords } from "../../files/internal/real-file-records.ts";
 import * as storage from "../../identity/internal/identity-storage.ts";
+import * as persistence from "../../identity/internal/identity-persistence.ts";
 import * as keys from "../../identity/internal/keys.ts";
 import * as mail from "../../mail.ts";
 import { programFor } from "./kinds.ts";
 import type { StoredEnvelope } from "./mail-model.ts";
-import { sealOlderLetters } from "./older-letters.ts";
+import { letterFileFor } from "./letter-seal.ts";
+import { settleLetters } from "./older-letters.ts";
 import * as store from "./store.ts";
 
 let root = "";
@@ -127,7 +129,7 @@ test("a letter that another identity sealed stays as it is until that one is bac
 
   expect(await store.updateEnvelope(inbox.id, { subject: "Mine" })).toBeNull();
   expect((await store.markRead(inbox.id))?.readAt).toBeUndefined();
-  await sealOlderLetters();
+  await settleLetters();
   expect(await textOf(inbox.id)).toBe(file);
   // It does not go out empty, and the same letter sent again is filed.
   expect(await store.findOutboxEnvelopes()).toEqual([]);
@@ -149,7 +151,7 @@ test("a seal opens only the letter it was made for", async () => {
 
 test("an older letter is sealed, and says all that it said", async () => {
   const id = await older("Sent", INVITATION);
-  await sealOlderLetters();
+  await settleLetters();
   expect(await textOf(id)).not.toContain(PASSWORD);
   expect(await store.readEnvelope(id)).toEqual({ ...INVITATION, sealed: "" });
   expect(await letters()).toEqual([...store.FOLDERS].sort());
@@ -159,7 +161,7 @@ test("whatever stops the sealing leaves an older letter whole", async () => {
   const id = await older("Inbox", INVITATION);
   const before = await textOf(id);
   const whole = async () => {
-    await sealOlderLetters();
+    await settleLetters();
     expect(await textOf(id)).toBe(before);
     expect(await store.readEnvelope(id)).toEqual(INVITATION);
   };
@@ -180,15 +182,128 @@ test("whatever stops the sealing leaves an older letter whole", async () => {
   // No identity, or not the one that the computer keeps.
   me = null;
   expect(await textOf(id)).toBe(before);
-  await sealOlderLetters();
+  await settleLetters();
   me = 1;
   for (const other of [null, 2]) {
     kept = other;
     await whole();
   }
   kept = 1;
-  await sealOlderLetters();
+  await settleLetters();
   expect(await textOf(id)).not.toContain(PASSWORD);
+});
+
+/** What the write in the letter's place does, the first time and after that. */
+function writes(...each: ((write: typeof files.writeById) => typeof files.writeById)[]) {
+  const write = files.writeById.bind(files);
+  let made = 0;
+  return spyOn(files, "writeById").mockImplementation((...args) => {
+    const how = each[Math.min(made++, each.length - 1)];
+    return how ? how(write)(...args) : write(...args);
+  });
+}
+const torn: Parameters<typeof writes>[0] = (write) => (id, record, options) =>
+  write(id, { ...record, body: record.body?.slice(0, 40) ?? "" }, options);
+const refused: Parameters<typeof writes>[0] = () => () => Promise.reject(new Error("EIO"));
+
+test("a letter that a write spoiled is put back, now or at a later start", async () => {
+  const id = await older("Inbox", INVITATION);
+  const before = await textOf(id);
+  const once = writes(torn, (write) => write);
+  await settleLetters();
+  once.mockRestore();
+  expect(await textOf(id)).toBe(before);
+  expect(await letters()).toEqual([...store.FOLDERS].sort());
+
+  // Nor could it be put back: the copy is all there is, and stays.
+  const never = writes(torn, refused);
+  await settleLetters();
+  never.mockRestore();
+  expect(await textOf(id)).not.toBe(before);
+  expect(await letters()).toContain("Sealing");
+  await settleLetters();
+  expect(await letters()).toContain("Sealing");
+  const now = Date.now();
+  const later = spyOn(Date, "now").mockImplementation(() => now + 120_000);
+  await settleLetters();
+  later.mockRestore();
+  expect(await store.readEnvelope(id)).toEqual({ ...INVITATION, sealed: "" });
+  expect(await textOf(id)).not.toContain(PASSWORD);
+  expect(await letters()).toEqual([...store.FOLDERS].sort());
+});
+
+test("what somebody wrote meanwhile is not written over", async () => {
+  const id = await older("Outbox", INVITATION);
+  const raced = writes(
+    (write) => async (at, record, options) => {
+      const entry = await write(at, record, options);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await write(at, { ...record, body: JSON.stringify({ ...INVITATION, attempts: 3 }) });
+      return entry;
+    },
+    (write) => write,
+  );
+  await settleLetters();
+  raced.mockRestore();
+  expect(await store.readEnvelope(id)).toMatchObject({ body: INVITATION.body, attempts: 3 });
+});
+
+test("who became somebody else here still has the letters of who they were", async () => {
+  const { id } = await store.writeMessage("Inbox", INVITATION);
+  me = kept = 2;
+  const earlier = spyOn(persistence, "identityPersistence").mockReturnValue({
+    earlierIdentities: () => Promise.resolve([person(1)]),
+  } as never);
+  cleanups.push(() => {
+    earlier.mockRestore();
+  });
+  expect(await store.readEnvelope(id)).toEqual({ ...INVITATION, sealed: "" });
+  expect((await store.markRead(id, 9))?.readAt).toBe(9);
+  me = kept = 1;
+  // (Now it is sealed for who they are.)
+  earlier.mockReturnValue({ earlierIdentities: () => Promise.resolve([]) } as never);
+  expect((await store.readEnvelope(id))?.body).toBeUndefined();
+});
+
+test("while mail's folder is synced nothing in it is sealed", async () => {
+  const { id } = await store.writeMessage("Inbox", INVITATION);
+  const share = `${files.appDataFolder("sync")}/share`;
+  await files.mkdir(files.appDataFolder("sync"));
+  await files.mkdir(share);
+  await files.writeText(
+    `${share}/share.json`,
+    JSON.stringify({ id: "share", localRoot: files.appDataFolder("mail") }),
+  );
+  await settleLetters();
+  expect(JSON.parse(await textOf(id))).toEqual(INVITATION);
+  expect(await store.readEnvelope(id)).toEqual(INVITATION);
+  await store.markRead(id, 9);
+  expect(JSON.parse(await textOf(id))).toEqual({ ...INVITATION, readAt: 9 });
+
+  // While nobody can say, all stay as they are.
+  await files.writeText(`${share}/share.json`, "{");
+  const before = await textOf(id);
+  expect(await rejection(settleLetters())).toBeInstanceOf(Error);
+  expect(await textOf(id)).toBe(before);
+
+  await files.remove(`${share}/share.json`);
+  await settleLetters();
+  expect(await textOf(id)).not.toContain(PASSWORD);
+  expect(await store.readEnvelope(id)).toEqual({ ...INVITATION, readAt: 9, sealed: "" });
+});
+
+test("a letter's file is made another identity's only with the key that sealed it", async () => {
+  const { id } = await store.writeMessage("Inbox", INVITATION);
+  const file = await textOf(id);
+  const key = (byte: number) => new Uint8Array(32).fill(byte);
+  expect(await letterFileFor(file, key(1), null)).toEqual({ text: file, closed: false });
+  expect(await letterFileFor(file, key(2), null)).toEqual({ text: file, closed: true });
+  expect(await letterFileFor(file, key(2), key(3))).toEqual({ text: file, closed: true });
+  const { text, closed } = await letterFileFor(file, key(2), key(1));
+  expect(closed).toBe(false);
+  expect(text).not.toContain(PASSWORD);
+  me = kept = 2;
+  expect(await store.envelopeFromRecord({ body: text })).toEqual({ ...INVITATION, sealed: "" });
 });
 
 test("a program that does not declare the kind sees that there is a letter, not its text", async () => {

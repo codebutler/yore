@@ -26,6 +26,7 @@ import {
 } from "../../../system/files.ts";
 import { rewordById } from "../../../system/files/internal/reword.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
+import { syncedRootOf } from "../../../system/sync/internal/roots.ts";
 import type { CalEvent } from "./event.ts";
 import { shouldAdvanceSequence, stampInvitationSequence } from "./invite-protocol.ts";
 import {
@@ -124,14 +125,24 @@ async function ensureRoot(): Promise<void> {
   }
 }
 
-async function recordFor(event: CalendarEventRecord) {
+/** What the file at `path` is to say of `event`. Where nobody can say whether its
+ *  calendar is shared, a password is sealed in My Calendar only. */
+async function recordFor(event: CalendarEventRecord, path: string) {
+  const isShared =
+    !!event.meeting?.password &&
+    (await syncedRootOf(path).then(
+      (root) => root !== null,
+      () => dirnameOf(path) !== calendarRoot(),
+    ));
   return {
     type: "event",
     creator: "calendar",
     name: event.title || "(untitled)",
-    body: serializeEvent(await withRoomSealed(event)),
+    body: serializeEvent(isShared ? { ...event } : await withRoomSealed(event)),
   };
 }
+
+const dirnameOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 async function uniquePath(base: string): Promise<string> {
   if (!(await vfsStat(base).catch(() => null))) return base;
@@ -450,7 +461,7 @@ export async function createEvent(
     event.attendees = stampInvitationSequence([], event.attendees, event.sequence ?? 0);
   const name = fileNameFor(event.title, id, calendarId !== MINE);
   const path = await uniquePath(`${folder.path}/${name}`);
-  const entry = await vfsWrite(path, await recordFor(event));
+  const entry = await vfsWrite(path, await recordFor(event, path));
   const inodeId = entry.id;
   if (inodeId === undefined) throw new Error("Calendar write returned no inode id");
   cache.set(id, [{ inodeId, path, calendarId, event }]);
@@ -508,7 +519,7 @@ async function writeChange(
     }
     next.updatedAt = Date.now();
     try {
-      await writeById(slot.inodeId, await recordFor(next), {
+      await writeById(slot.inodeId, await recordFor(next, file.path ?? slot.path), {
         base: { modifiedAt: Number(file.modifiedAt), size: file.size },
       });
       return { slot, next };
@@ -535,25 +546,31 @@ export async function updateEvent(
   return getEvent(id);
 }
 
-/** Seals the room passwords that older files of My Calendar say outright
- *  (room-seal.ts). A shared calendar's files are not this desktop's alone. One
- *  that changes meanwhile is left for the next start. No version is kept of what
- *  is sealed, which would say the password again; those there are stay. */
-export async function sealOlderRooms(): Promise<void> {
+/** Puts the room passwords in the events' files as they are to be there
+ *  (room-seal.ts): sealed, or said outright in a calendar that others have too.
+ *  Older files say them outright, and a calendar may be shared, or no more, since
+ *  they were written. A file that changes meanwhile is left for the next time, and
+ *  so is every one while nobody can say what is shared. No version is kept of what
+ *  is replaced, which would say the password; those there are stay. */
+export async function settleRooms(): Promise<void> {
   for (const slot of [...cache.values()].flat()) {
-    if (slot.calendarId !== MINE || !slot.event.meeting) continue;
+    if (!slot.inodeId || !slot.event.meeting) continue;
     try {
       const file = await statById(slot.inodeId);
       const stored = file?.path ? eventFromText(await readText(file.path)) : null;
-      if (!file || !stored) continue;
-      const event = stored as unknown as CalendarEventRecord;
-      if (event.id !== slot.event.id || !tellsPassword(event)) continue;
-      await rewordById(slot.inodeId, await recordFor(event), {
+      if (!file?.path || !stored || stored.id !== slot.event.id) continue;
+      const root = await syncedRootOf(file.path);
+      const isPlain = tellsPassword(stored as unknown as CalendarEventRecord);
+      if (isPlain === (root !== null) || root?.readOnly) continue;
+      const event = await withRoomOpened(stored as unknown as CalendarEventRecord);
+      // (Somebody else's seal is theirs to open.)
+      if (!event.meeting?.password) continue;
+      await rewordById(slot.inodeId, await recordFor(event, file.path), {
         modifiedAt: Number(file.modifiedAt),
         size: file.size,
       });
     } catch (error) {
-      traceCalendar("room not sealed", slot.path, String(error));
+      traceCalendar("room not settled", slot.path, String(error));
     }
   }
 }
@@ -585,6 +602,7 @@ export async function moveEventToCalendar(id: string, calendarId: string): Promi
   await move(slot.path, path);
   slot.path = path;
   slot.calendarId = calendarId;
+  if (slot.event.meeting) await settleRooms();
   busEmit(TOPIC_EVENTS_CHANGED, { kind: "move", id });
 }
 

@@ -2,9 +2,11 @@
 // The night's bookkeeping for .github/workflows/nightly.yml, from GitHub's own
 // run records. Usage, inside a workflow run:
 //
-//   bun scripts/nightly.mjs plan     writes `run` and `since` to $GITHUB_OUTPUT:
-//                                    whether main changed since the last green
-//                                    night, and that night's commit
+//   bun scripts/nightly.mjs plan     writes to $GITHUB_OUTPUT: `run`, whether
+//                                    main changed since the last green night;
+//                                    `since`, that night's commit; `debian` and
+//                                    `persistence`, whether those guest runs
+//                                    have anything new to try
 //   bun scripts/nightly.mjs report   keeps the one "nightly is red" issue: opens
 //                                    or rewrites it on a red night, closes it on
 //                                    a green one
@@ -22,6 +24,9 @@ const runsSchema = z.object({ workflow_runs: z.array(z.object({ head_sha: z.stri
 const compareSchema = z.object({
   total_commits: z.number(),
   commits: z.array(z.object({ sha: z.string(), commit: z.object({ message: z.string() }) })),
+  files: z
+    .array(z.object({ filename: z.string(), previous_filename: z.string().optional() }))
+    .default([]),
 });
 const jobsSchema = z.object({
   jobs: z.array(
@@ -36,6 +41,32 @@ const jobsSchema = z.object({
 });
 const issuesSchema = z.array(z.object({ number: z.number(), body: z.string().nullable() }));
 
+/** GitHub lists no more changed files than this in one comparison. */
+const MAX_COMPARED_FILES = 300;
+
+const GUEST_SHARED = ["apps/linux/", "sdk/lib/linux.ts", "sdk/lib/linux/internal/"];
+/** What each Linux guest run covers: a file, or a folder with its slash. They
+ * take 20 to 35 minutes each, so a night runs one only when these changed. */
+export const GUEST_PATHS = {
+  debian: [
+    ...GUEST_SHARED,
+    ".github/workflows/linux-debian-e2e.yml",
+    "scripts/e2e/linux-debian.mjs",
+    "scripts/e2e/lib/debian-image-mirror.mjs",
+    "scripts/e2e/lib/linux-app.ts",
+    "sdk/platform/vendors/unkernel/",
+    "sdk/system/packages/internal/linux-debian-channel.ts",
+    "vendor/unkernel/",
+  ],
+  persistence: [
+    ...GUEST_SHARED,
+    ".github/workflows/linux-persistence-e2e.yml",
+    "scripts/e2e/linux-persistence.mjs",
+    "sdk/system/packages/internal/linux-channel.ts",
+    "vendor/linux-wasm/",
+  ],
+};
+
 /** @typedef {{ sha: string, title: string }} Commit */
 /** @typedef {{ name: string, url: string, steps: string[], files: string[] }} FailedJob */
 
@@ -46,6 +77,19 @@ const issuesSchema = z.array(z.object({ number: z.number(), body: z.string().nul
  */
 export function shouldRun({ event, head, lastGreen }) {
   return event !== "schedule" || lastGreen !== head;
+}
+
+/**
+ * Whether a guest run has anything new to try. `changed` is null when nobody
+ * can say what changed: a manual start, no green night to compare with, or
+ * more files than GitHub lists.
+ * @param {string[]} paths @param {string[] | null} changed
+ */
+export function covers(paths, changed) {
+  return (
+    changed === null ||
+    changed.some((file) => paths.some((p) => (p.endsWith("/") ? file.startsWith(p) : file === p)))
+  );
 }
 
 /**
@@ -127,11 +171,37 @@ async function plan() {
   } catch (err) {
     console.log(`::warning::Could not read the last green night, so this one runs: ${String(err)}`);
   }
-  const run = shouldRun({ event: env("GITHUB_EVENT_NAME"), head, lastGreen });
+  const event = env("GITHUB_EVENT_NAME");
+  const run = shouldRun({ event, head, lastGreen });
+  const changed =
+    run && lastGreen && event === "schedule" ? await changedSince(lastGreen, head) : null;
+  const debian = run && covers(GUEST_PATHS.debian, changed);
+  const persistence = run && covers(GUEST_PATHS.persistence, changed);
   console.log(
-    `main is at ${head}; last green night ${lastGreen ?? "unknown"}; run: ${String(run)}`,
+    `main is at ${head}; last green night ${lastGreen ?? "unknown"}; run: ${String(run)}; ` +
+      `guests: Debian ${String(debian)}, persistence ${String(persistence)}`,
   );
-  appendFileSync(env("GITHUB_OUTPUT"), `run=${String(run)}\nsince=${lastGreen ?? ""}\n`);
+  appendFileSync(
+    env("GITHUB_OUTPUT"),
+    `run=${String(run)}\nsince=${lastGreen ?? ""}\ndebian=${String(debian)}\npersistence=${String(persistence)}\n`,
+  );
+}
+
+/** The files changed between two commits, or null when that is not known.
+ * @param {string} since @param {string} head */
+async function changedSince(since, head) {
+  try {
+    const res = await github(`/compare/${since}...${head}?per_page=1`);
+    const { files } = compareSchema.parse(await res.json());
+    if (files.length >= MAX_COMPARED_FILES) return null;
+    return files.flatMap((f) => [
+      f.filename,
+      ...(f.previous_filename ? [f.previous_filename] : []),
+    ]);
+  } catch (err) {
+    console.log(`::warning::Could not read what changed, so the guests run: ${String(err)}`);
+    return null;
+  }
 }
 
 /** @returns {Promise<FailedJob[]>} */
@@ -167,7 +237,12 @@ async function report() {
   );
   const issue = open.find((i) => i.body?.startsWith(MARKER));
 
-  if (env("CI_RESULT") === "success" && env("E2E_RESULT") === "success") {
+  const guests = [env("DEBIAN_RESULT"), env("PERSISTENCE_RESULT")];
+  if (
+    env("CI_RESULT") === "success" &&
+    env("E2E_RESULT") === "success" &&
+    guests.every((result) => result === "success" || result === "skipped")
+  ) {
     if (issue) {
       const path = `/issues/${String(issue.number)}`;
       await github(`${path}/comments`, {

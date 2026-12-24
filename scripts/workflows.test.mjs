@@ -100,13 +100,23 @@ describe("nightly.yml", () => {
       expect(nightly.jobs[name]?.uses).toBe(`./.github/workflows/${name}.yml`);
       expect(Object.keys(parse(`${name}.yml`).on)).not.toContain("push");
     }
-    expect(nightly.jobs.report?.needs).toEqual(["plan", "ci", "e2e"]);
+    expect(nightly.jobs.report?.needs).toEqual(["plan", "ci", "e2e", "debian", "persistence"]);
+  });
+
+  test("runs a Linux guest only when the plan says that what it covers changed", () => {
+    const nightly = parse("nightly.yml");
+    for (const name of ["debian", "persistence"]) {
+      const file = `linux-${name}-e2e.yml`;
+      expect(nightly.jobs[name]?.uses).toBe(`./.github/workflows/${file}`);
+      expect(nightly.jobs[name]?.if).toContain(`needs.plan.outputs.${name} == 'true'`);
+      expect(Object.keys(parse(file).on).sort()).toEqual(["workflow_call", "workflow_dispatch"]);
+    }
   });
 
   // GitHub refuses to start a run whose called workflow asks for more.
   test("grants what the workflows it calls ask for", () => {
     const granted = parse("nightly.yml").permissions;
-    for (const name of ["ci.yml", "e2e.yml"]) {
+    for (const name of ["ci.yml", "e2e.yml", "linux-debian-e2e.yml", "linux-persistence-e2e.yml"]) {
       for (const [scope, access] of Object.entries(parse(name).permissions ?? {})) {
         expect(granted?.[scope], `${name}: ${scope}`).toBe(access);
       }

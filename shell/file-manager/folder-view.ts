@@ -785,10 +785,12 @@ export function createFolderView(opts: {
       return;
     }
     clearBody();
-    if (mode === "list" || mode === "columns") {
-      body = buildListBody(entries, listErr);
+    if (listErr) {
+      body = buildErrorBody(listErr);
+    } else if (mode === "list" || mode === "columns") {
+      body = buildListBody(entries);
     } else {
-      body = buildIconBody(entries, listErr);
+      body = buildIconBody(entries);
     }
     root.replaceChildren([body]);
     focusRebuiltList();
@@ -870,7 +872,28 @@ export function createFolderView(opts: {
     onSelectionChange(new Set(selectionSet));
   }
 
-  function buildIconBody(entries: FolderEntry[], listErr: Error | null) {
+  /** Why the folder's files are not shown. */
+  function buildErrorBody(error: Error): Box {
+    const path = currentPath;
+    return new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .child(
+        new Text(notListed(path, error))
+          .p(12)
+          .foreground(dangerColor())
+          .uiFont()
+          .selectable()
+          .normalWhitespace(),
+      )
+      .onRightClick(({ x, y }) => {
+        openFolderMenu(x, y, path, { onRefresh: refresh, parent: sheetParent() });
+        return { type: "consume" };
+      });
+  }
+
+  function buildIconBody(entries: FolderEntry[]) {
     const grid = new IconGrid().tileWidth(fileTileWidth(iconSize));
     iconGrid = grid;
     const tileIconSize = iconSize;
@@ -881,18 +904,6 @@ export function createFolderView(opts: {
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
-
-    if (listErr) {
-      grid.child(
-        new Text()
-          .style("inline")
-          .p(12)
-          .foreground(dangerColor())
-          .uiFont()
-          .selectable()
-          .text(notListed(currentPath, listErr)),
-      );
-    }
 
     const tiles = new Map<string, FileTile>();
     let activeSyncListeners = 0;
@@ -1026,7 +1037,7 @@ export function createFolderView(opts: {
       grid.data([...items.values()], (_id, item) => drawTile(item));
     };
     showIcons(entries);
-    if (!listErr) update = showIcons;
+    update = showIcons;
 
     startRename = (path, onCommit, options) => {
       const tile = grid.revealTile(path) ? tiles.get(path) : undefined;
@@ -1212,25 +1223,13 @@ export function createFolderView(opts: {
     });
   }
 
-  function buildListBody(entries: readonly FolderEntry[], listErr: Error | null) {
+  function buildListBody(entries: readonly FolderEntry[]) {
     const wrap = new Box().flexCol().grow().minH(0).relative();
 
     // See buildIconBody — no drop-into-folder when displaying override
     // entries (search results don't share a parent folder).
     const folderWritable =
       !entriesOverride && isWritablePath(currentPath) && !isUserReadOnly(currentPath) && !readOnly;
-
-    if (listErr) {
-      return wrap.child(
-        new Text()
-          .style("inline")
-          .p(12)
-          .foreground(dangerColor())
-          .uiFont()
-          .selectable()
-          .text(notListed(currentPath, listErr)),
-      );
-    }
 
     // Row selection. Honors `multi` for range/Cmd; single-pick clears on
     // every plain click. Declared before the grid so its onRowClick/

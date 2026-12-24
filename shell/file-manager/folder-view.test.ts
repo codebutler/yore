@@ -568,6 +568,10 @@ function followed(mode: "icons" | "list" | "columns") {
       }
     },
     shown: () => listed.filter(({ path }) => view.getEntry(path)).map(({ name }) => name),
+    texts: () =>
+      descendants(win).flatMap((node) =>
+        node instanceof Text ? [{ id: node.id, text: node.state.content.text ?? "" }] : [],
+      ),
     fields: () => descendants(win).filter((node): node is Input => node instanceof Input),
     close() {
       view.destroy();
@@ -628,6 +632,39 @@ for (const mode of ["icons", "list", "columns"] as const) {
       expect(folder.fields()).toEqual([]);
       expect(folder.shown()).toEqual(["a.txt", "b.txt", "c.txt"]);
     } finally {
+      folder.close();
+    }
+  });
+}
+
+for (const mode of ["icons", "list"] as const) {
+  test(`${mode} say why a folder does not open in place of its files`, async () => {
+    const folder = followed(mode);
+    const menu = spyOn(iconMenu, "openFolderMenu").mockImplementation(() => {});
+    try {
+      await folder.settle();
+      expect(folder.collection()).toBeDefined();
+      folder.list.mockRejectedValue(new Error("Choose another folder."));
+      folder.tell();
+      await folder.settle(500);
+      // Not in a grid or a table, whose columns are narrow.
+      expect(folder.collection()).toBeUndefined();
+      const said = folder.texts().find(({ text }) => text.startsWith("Can’t open “Docs”"));
+      if (!said) throw new Error("nothing is said");
+      folder.host.renderer.emit({
+        type: "context-press",
+        id: said.id,
+        clientX: 5,
+        clientY: 5,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+      expect(menu.mock.calls.map(([, , path]) => path)).toEqual(["/Home/Docs"]);
+      folder.list.mockResolvedValue([folder.entry("a.txt")]);
+      menu.mock.calls[0]?.[3]?.onRefresh?.();
+      await folder.settle(500);
+      expect(folder.collection()).toBeDefined();
+    } finally {
+      menu.mockRestore();
       folder.close();
     }
   });

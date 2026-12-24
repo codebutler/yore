@@ -433,7 +433,7 @@ test("what a question opened itself lies over it, for as long as it is the one a
     const shown = form.showDialog(null, null, host.environment);
     await settle();
     for (const each of own) expect(layer(each)).toBeLessThan(Z_LAYERS.asked);
-    form.close();
+    void form.close();
     await shown;
     await settle();
     for (const each of own) expect(layer(each)).toBeGreaterThan(z(win));

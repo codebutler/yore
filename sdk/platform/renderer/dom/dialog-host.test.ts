@@ -125,7 +125,7 @@ test("hostModal blocks the page, reports a backdrop press, and gives everything 
     expect(prior.inert).toBe(true);
     expect(host.inert).toBe(false);
     backdrop.place({ left: 0, top: 0, width: 800, height: 600, zIndex: 801 });
-    expect(host.children[0].style).toMatchObject({
+    expect(requireFixture(host.children[0], "the backdrop").style).toMatchObject({
       width: "800px",
       height: "600px",
       zIndex: "801",

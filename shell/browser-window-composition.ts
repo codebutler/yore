@@ -24,7 +24,7 @@ import type {
 } from "../sdk/system/windows/internal/desktop-window-system.ts";
 import { clearWindowPolicyState } from "../sdk/system/windows/internal/window-policy-state.ts";
 import { widgetKernel } from "../sdk/gui/internal/widget-kernel-access.ts";
-import { windowSystem } from "../sdk/gui/internal/widgets/window.ts";
+import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { WidgetRenderer } from "../sdk/platform/renderer/types.ts";
 

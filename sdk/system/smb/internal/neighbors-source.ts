@@ -641,10 +641,10 @@ export class SmbNeighbors implements NeighborSource {
 
     openReadSource: async (hostId, remote): Promise<NeighborReadSource> => {
       const { share, relPath } = this.#resolveSharePath(hostId, remote);
-      const st = await share.stat(relPath);
-      if (!st) throw new YoreError(`No such file: ${remote}`, "ENOENT");
+      const size = await share.sizeOf(relPath);
+      if (size === null) throw new YoreError(`No such file: ${remote}`, "ENOENT");
       return {
-        size: st.size,
+        size,
         read: (offset, length) => share.readRange(relPath, offset, length),
         close: () => Promise.resolve(),
       };

@@ -813,7 +813,7 @@ test("a name with a backslash is not sent: there it would be a file in a folder"
 
 test("a file is read whole, or not at all", async () => {
   const share = (size: number, gives: number[]) => ({
-    stat: () => Promise.resolve({ size } as never),
+    sizeOf: () => Promise.resolve(size),
     readRange: () => Promise.resolve(new Uint8Array(gives.shift() ?? 0)),
   });
   expect((await readWhole(share(7, [4, 3]), "a")).map((piece) => piece.length)).toEqual([4, 3]);
@@ -822,7 +822,7 @@ test("a file is read whole, or not at all", async () => {
   // The server's word on the size, before anything is read.
   let reads = 0;
   const claims = (size: number) => ({
-    stat: () => Promise.resolve({ size } as never),
+    sizeOf: () => Promise.resolve(size),
     readRange: () => {
       reads++;
       return Promise.resolve(new Uint8Array(1));
@@ -839,7 +839,7 @@ test("a file is read whole, or not at all", async () => {
   expect(await code(NaN)).toBe("EIO");
   expect(reads).toBe(0);
   expect(await readWhole(share(7, [9]), "a").catch(() => "longer")).toBe("longer");
-  const none = { ...share(0, []), stat: () => Promise.resolve(null) };
+  const none = { ...share(0, []), sizeOf: () => Promise.resolve(null) };
   expect(await readWhole(none, "a").catch((error: unknown) => error)).toMatchObject({
     code: "ENOENT",
   });

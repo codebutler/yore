@@ -1,66 +1,97 @@
 // The Chooser's window: the kinds as Filer's icons at the left, what is found
-// of the chosen one at the right, and under it what can be done with the thing
-// that is picked. What is there and what it is doing is sdk/system/nearby.ts's.
+// of the chosen one in a list at the right, and under it what can be done with
+// the thing that is picked. What is there and what it is doing is
+// sdk/system/nearby.ts's.
 import {
-  accentColor as accent,
   Box,
   Button,
   Checkbox,
-  Color,
   computed,
-  dangerColor as danger,
+  DataTable,
   effect,
   foregroundColor as fg,
   Icon,
   IconGrid,
-  Input,
-  ListView,
+  inputColor,
   signal,
-  StatusBar,
-  Text,
   untrack,
+  warningColor as warning,
+  type DataTableColumn,
   type IconName,
   type Widget,
   type Window,
 } from "../../../../sdk/gui/toolkit.ts";
 import { fileTileWidth } from "../../../../sdk/gui/desktop.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../../sdk/gui/view.ts";
+import { errorText } from "../../../../sdk/std/errors.ts";
+import { alertDialog, confirmDialog } from "../../../../sdk/system/dialog.ts";
 import {
   openNearby,
   type NearbyKind,
   type NearbyKindId,
-  type NearbyQuestion,
+  type NearbyOffer,
   type NearbyThing,
 } from "../../../../sdk/system/nearby.ts";
+import { nextAsk } from "./asks.ts";
 import { openOffer } from "./open.ts";
+import { askQuestion, askToJoin, showProperties, tellWhy } from "./sheets.ts";
 import {
-  batteryIcon,
-  detailOf,
   firstOf,
   iconOf,
   isKind,
+  isUsed,
+  kindOf,
   KINDS,
-  labelOf,
-  markOf,
   nothingOf,
+  OFFER_IDS,
   OFFERS,
-  offersOf,
-  signalLook,
+  signOf,
   statusOf,
   switchOnOf,
   verbsOf,
 } from "./words.ts";
 
 /** Filer's own icon size. */
-const ICON = 48;
-/** Two of its columns, and the rule beside them. */
-const LEFT = 2 * fileTileWidth(ICON) + 8 + 14 + 1;
-const icon = (name: IconName, size = 20) => new Icon(name).w(size).h(size).flexNone();
-const say = (text: string) => new Text(text).size(14).foreground(fg(0.8));
-const joinsByItself = (on: boolean) =>
-  new Checkbox("Join by itself from now on").checked(on).grow();
-const button = (label: string, press: () => void) => new Button(label).minW(0).onClick(press);
-const line = () => new Box().flexRow().items("center").gap(8);
+const ICON = 24;
+const TILE = fileTileWidth(ICON);
+const PAD = 12;
+/** Two columns of tiles, the grid's own margins and the well's border. */
+const LEFT = 2 * TILE + 8 + 2 * 6 + 2;
+/** The row under the icons, and the one under the list. */
+const ROW = 26;
+
+/** The sunken ground a list stands on. */
+const well = (inside: Widget) =>
+  new Box()
+    .flexCol()
+    .grow()
+    .minW(0)
+    .minH(0)
+    .border(fg(0.45))
+    .background(inputColor())
+    .child(inside);
+const button = (press: () => void) => new Button().minW(72).flexNone().onClick(press);
+
+// Together no wider than the list in the smallest window: the sign at the end
+// may be a warning.
+const MARK = { header: "", width: 36, minWidth: 36, resizable: false } as const;
+const NAME = { id: "name", header: "Name", sortable: true, width: 130 } as const;
+function columnsOf(kind: NearbyKindId): readonly DataTableColumn[] {
+  if (kind === "computer")
+    return [
+      { ...MARK, id: "icon" },
+      NAME,
+      { id: "kind", header: "Kind", sortable: true, width: 120 },
+      { ...MARK, id: "sign" },
+    ];
+  return [
+    { ...MARK, id: "used" },
+    { ...MARK, id: "icon" },
+    NAME,
+    { id: "status", header: "Status", sortable: true, width: 120 },
+    ...(kind === "wifi" ? [{ ...MARK, id: "sign" }] : []),
+  ];
+}
 
 export interface ChooserView {
   /** Shows a kind (`wifi`, `sound`, `input`, `printer`, `computer`); any other
@@ -81,10 +112,11 @@ function chooserView(cx: ViewCx) {
   onCleanup(() => {
     ended.abort();
   });
+  const on = { parent: cx.window, signal: ended.signal };
   const nearby = openNearby(ended.signal);
   const wanted = signal<NearbyKindId>("wifi");
-  /** What the user picked of each kind; null: nothing, on purpose. */
-  const picks = signal<Partial<Record<NearbyKindId, string | null>>>({});
+  /** What the user picked of each kind. */
+  const picks = signal<Partial<Record<NearbyKindId, string>>>({});
   const shown = computed<NearbyKind | null>(() => {
     const kinds = nearby.kinds.get();
     return kinds.find((each) => each.id === wanted.get()) ?? kinds[0] ?? null;
@@ -120,16 +152,16 @@ function chooserView(cx: ViewCx) {
     if (kind && isOn.get() && isSeen.get()) onCleanup(untrack(() => nearby.look(kind)));
   });
 
-  const list = new ListView<string>().grow().minH(0).selectOnPress();
+  const table = new DataTable().rowSelection();
 
   const grid = new IconGrid()
-    .tileWidth(fileTileWidth(ICON))
-    .padX(7)
-    .padT(10)
+    .tileWidth(TILE)
+    .padX(6)
+    .padT(8)
     .arrowKeys()
     .ariaLabel("What to choose")
     .onOpen(() => {
-      list.focus();
+      table.focus();
     });
   const ids = computed(() =>
     nearby.kinds
@@ -156,488 +188,313 @@ function chooserView(cx: ViewCx) {
 
   const radio = (name: string, of: (kind: NearbyKind) => boolean) => {
     const kind = computed(() => nearby.kinds.get().find((each) => each.radio && of(each)) ?? null);
-    const box = new Checkbox(`Use ${name}`).bindVisible(computed(() => kind.get() !== null));
+    const box = new Checkbox(name).bindVisible(computed(() => kind.get() !== null));
     // Also when it could not be switched, and is as it was.
     effect(() => {
       nearby.kinds.get();
       box.checked(kind.get()?.radio?.on ?? false);
     });
-    return box.onChange((on) => {
+    const why = computed(() => kind.get()?.why ?? null);
+    effect(() => {
+      const text = why.get();
+      if (text !== null) untrack(() => void alertDialog(text, { ...on, title: name }));
+    });
+    return box.onChange((isTicked) => {
       const { id } = kind.get() ?? {};
-      if (id) nearby.setRadio(id, on);
+      if (id) nearby.setRadio(id, isTicked);
     });
   };
-  const radios = computed(() => {
-    const kinds = nearby.kinds.get().filter((each) => each.radio);
-    return (
-      Number(kinds.some(({ id }) => id === "wifi")) + Number(kinds.some(({ id }) => id !== "wifi"))
-    );
-  });
   // They stand under the icons, and come last for Tab: from the icons it goes
   // to the list.
-  const underIcons = (box: Box) => {
-    effect(() => {
-      box.h(15 + radios.get() * 20);
-    });
-    return box.flexNone().bindVisible(computed(() => radios.get() > 0));
-  };
-  const switches = underIcons(new Box())
-    .flexCol()
-    .gap(6)
-    .padX(12)
-    .padY(10)
-    .borderTop(accent(0.4))
+  const switches = new Box()
+    .flexRow()
+    .items("center")
+    .gap(16)
     .absolute()
-    .left(0)
-    .bottom(0)
-    .w(LEFT - 1)
+    .left(PAD)
+    .bottom(PAD)
+    .h(ROW)
     .children([
-      radio("Wi-Fi", ({ id }) => id === "wifi").h(14),
-      radio("Bluetooth", ({ id }) => id !== "wifi").h(14),
+      radio("Wi-Fi", ({ id }) => id === "wifi"),
+      radio("Bluetooth", ({ id }) => id !== "wifi"),
     ]);
-  const left = new Box()
-    .flexCol()
-    .w(LEFT)
-    .flexNone()
-    .borderRight(accent(0.4))
-    .children([grid, underIcons(new Box())]);
 
-  const marks = new Map<string, Icon>();
+  // The same picture for the same thing: a table lets go of one it no longer
+  // gets.
+  const pictures = new Map<string, Icon>();
+  let columns: NearbyKindId | null = null;
   effect(() => {
     const kind = shown.get();
-    const things = kind?.things ?? [];
-    const used = new Set<string>();
-    const rows = things.map((thing) => {
-      const name = kind ? markOf(kind.id, thing) : iconOf(thing);
-      // The same widget for the same mark: a list compares its rows.
-      const key = `${kind?.id ?? ""} ${name} ${thing.id}`;
-      used.add(key);
-      const leading = marks.get(key) ?? untrack(() => new Icon(name));
-      marks.set(key, leading);
-      return {
-        id: thing.id,
-        label: labelOf(thing),
-        leading,
-        detail: detailOf(kindOf(kind), thing),
+    const selected = picked.get()?.id;
+    untrack(() => {
+      if (kind && kind.id !== columns) {
+        columns = kind.id;
+        table.data([]).columns(columnsOf(kind.id)).ariaLabel(KINDS[kind.id].label);
+        pictures.clear();
+      }
+      const used = new Set<string>();
+      const picture = (id: string, name: IconName, says?: string, warns = false) => {
+        const key = JSON.stringify([id, name, says]);
+        used.add(key);
+        let made = pictures.get(key);
+        if (!made) {
+          made = new Icon(name).w(16).h(16);
+          if (says !== undefined) made.ariaLabel(says).tooltip(says);
+          if (warns) made.foreground(warning());
+          pictures.set(key, made);
+        }
+        return made;
       };
+      const rows = kind
+        ? kind.things.map((thing) => {
+            const sign = signOf(kind.id, thing);
+            const end = sign ? picture(thing.id, sign.icon, sign.says, sign.warns) : "";
+            const look = picture(thing.id, iconOf(thing));
+            const cells =
+              kind.id === "computer"
+                ? [look, thing.label, kindOf(thing), end]
+                : [
+                    isUsed(kind.id, thing) ? picture(thing.id, "px-check", "In use") : "",
+                    look,
+                    thing.label,
+                    statusOf(kind.id, thing),
+                    ...(kind.id === "wifi" ? [end] : []),
+                  ];
+            return { id: thing.id, cells, selected: thing.id === selected };
+          })
+        : [];
+      table.data(rows).empty(nothingOf(kind));
+      for (const key of pictures.keys()) if (!used.has(key)) pictures.delete(key);
     });
-    for (const key of marks.keys()) if (!used.has(key)) marks.delete(key);
-    list.rows(rows).value(picked.get()?.id ?? null);
   });
-  list.bindAriaLabel(
-    computed(() => (shown.get() ? KINDS[kindOf(shown.get())].ask.replace(/:$/, "") : "")),
-  );
   const pick = (id: string) => {
     const kind = kindId.get();
     if (kind) picks.set({ ...picks.get(), [kind]: id });
   };
-  list.onChange((id) => {
-    pick(String(id));
+  table.onRowClick(({ id }) => {
+    pick(id);
   });
 
-  /** The box of an open network that is new. */
-  let again: Checkbox | null = null;
-  const connect = () => {
+  const connect = async (kind: NearbyKindId, thing: NearbyThing) => {
+    if (kind !== "wifi" || thing.known || thing.secure) {
+      nearby.connect(kind, thing.id);
+      return;
+    }
+    const byItself = await askToJoin(thing, on);
+    if (byItself !== null) nearby.connect(kind, thing.id, { byItself });
+    // Also why the last try failed is over with.
+    else nearby.cancel(kind, thing.id);
+  };
+  const open = async (offer: NearbyOffer, { offers, trouble }: NearbyThing) => {
+    const where = offers[offer];
+    if (where === undefined) return;
+    if (
+      trouble !== null &&
+      !(await confirmDialog(`${trouble}. Open it anyway?`, {
+        ...on,
+        title: "Unknown Computer",
+        okLabel: "Open",
+      }))
+    )
+      return;
+    openOffer(offer, where, cx.window);
+  };
+  /** Does something with the thing that is picked. The list has the keyboard
+   *  again: the button may be greyed by it. */
+  const withPicked = (does: (kind: NearbyKindId, thing: NearbyThing) => void) => () => {
     const [kind, thing] = [kindId.get(), picked.get()];
-    if (!kind || !thing) return;
+    table.focus();
+    if (kind && thing) does(kind, thing);
+  };
+  const use = withPicked((kind, thing) => {
     const first = firstOf(thing);
-    if (thing.question) focusField();
-    else if (first) openOffer(...first, cx.window);
+    if (first) void open(first, thing);
     else if (thing.can.includes("connect")) {
       // It stays the one picked when it moves up as the one in use.
       pick(thing.id);
-      nearby.connect(kind, thing.id, { byItself: again?.isChecked() ?? false });
+      void connect(kind, thing);
     }
-  };
-  list.onItemDoubleClick((id) => {
-    pick(String(id));
-    connect();
   });
-  const cancel = () => {
-    const [kind, thing] = [kindId.get(), picked.get()];
-    if (!kind || !thing || !(thing.can.includes("cancel") || thing.why !== null)) return false;
-    nearby.cancel(kind, thing.id);
-    return true;
-  };
+  table.onRowDblClick((id) => {
+    pick(id);
+    use();
+  });
+  const canCancel = () => picked.get()?.can.includes("cancel") ?? false;
+  const letGo = withPicked((kind, { id }) => {
+    if (canCancel()) nearby.cancel(kind, id);
+    else nearby.disconnect(kind, id);
+  });
 
-  /** What the thing that is picked wants typed. */
-  let field: Input | null = null;
-  const focusField = () => {
-    field?.focus();
-    return field !== null;
-  };
-  const bodyOf = (kind: NearbyKindId, thing: NearbyThing): Widget => {
-    const { question, why, can, id, label, trouble, about } = thing;
-    const verbs = verbsOf(kind, thing);
-    const answer = (asked: NearbyQuestion, text: string, options?: { byItself?: boolean }) => {
-      nearby.answer(kind, id, asked, text, options);
-    };
-    const quit = button("Cancel", cancel);
-    const box = new Box().flexCol().gap(8);
-    const ask = (asked: NearbyQuestion, name: string, verb: string, ...more: Widget[]) => {
-      const typed = new Input().ariaLabel(name).placeholder(name).grow().minW(0);
-      const isEmpty = signal(true);
-      // One that is kept stays as it was in this.
-      const isNew = asked.kind === "password" && !can.includes("forget");
-      const byItself = joinsByItself(true);
-      const send = () => {
-        const text = typed.getValue();
-        if (text) answer(asked, text, isNew ? { byItself: byItself.isChecked() } : {});
-      };
-      typed
-        .onInput((text) => {
-          isEmpty.set(text === "");
-        })
-        .onEnter(send);
-      field = typed;
-      return box.children([
-        ...(why === null ? [] : [new Text(why).size(14).foreground(danger()).role("status")]),
-        line().children([typed, ...more]),
-        line().children([
-          isNew ? byItself : new Box().grow(),
-          quit,
-          button(verb, send)
-            .dialog({ primary: true })
-            .bindEnabled(computed(() => !isEmpty.get())),
-        ]),
-      ]);
-    };
-    const yesOrNo = (asked: NearbyQuestion, text: string, no: string, yes: string) =>
-      box.children([
-        say(text).lineHeight(1.3),
-        line().children([
-          new Box().grow(),
-          button(no, cancel),
-          button(yes, () => {
-            answer(asked, "yes");
-          }).dialog({ primary: true }),
-        ]),
-      ]);
-    switch (question?.kind) {
-      case "password": {
-        const show = new Button("Show").minW(0).ariaLabel("Show the password");
-        const body = ask(question, "Password", verbs.connect, show);
-        const typed = field?.type("password");
-        let isShown = false;
-        show.onClick(() => {
-          isShown = !isShown;
-          typed?.type(isShown ? "text" : "password").focus();
-          show.text(isShown ? "Hide" : "Show");
-          show.ariaLabel(isShown ? "Hide the password" : "Show the password");
+  // What a thing waits to be told, and why one failed: a sheet for each, one
+  // after another.
+  let last = "";
+  const ask = computed(() => {
+    const next = nextAsk(nearby.kinds.get(), last);
+    last = next?.key ?? "";
+    return next;
+  });
+  const askKey = computed(() => ask.get()?.key ?? null);
+  effect(() => {
+    if (askKey.get() === null) return;
+    const now = untrack(() => ask.get());
+    if (!now) return;
+    const over = new AbortController();
+    onCleanup(() => {
+      over.abort();
+    });
+    const { kind, thing } = now;
+    const { id, question, why } = thing;
+    const here = { parent: cx.window, signal: over.signal };
+    if (!question) {
+      void untrack(() => tellWhy(thing, why ?? "", here)).then((again) => {
+        if (again) void connect(kind, thing);
+        else nearby.cancel(kind, id);
+      });
+      return;
+    }
+    // The one that is answered: it is another each time a digit is typed.
+    const asked = computed(() => ask.get()?.thing.question ?? null);
+    void untrack(() => askQuestion(thing, question, asked, here)).then((answer) => {
+      if (answer)
+        nearby.answer(kind, id, asked.get() ?? question, answer.text, {
+          byItself: answer.byItself,
         });
-        return body;
-      }
-      case "code":
-        return ask(
-          question,
-          question.digits ? "The number it shows" : "The code it shows, or came with",
-          "OK",
-        );
-      case "type-there": {
-        const { typed } = question;
-        const code = Array.from(question.code);
-        return box.children([
-          say(`Type this on “${label}”, then press Return:`),
-          line()
-            .gap(4)
-            .children([
-              new Box()
-                .flexRow()
-                .gap(4)
-                .role("status")
-                .ariaLabel(`${code.join(" ")}. ${String(typed)} of ${String(code.length)} typed.`)
-                .children(
-                  code.map((digit, i) =>
-                    new Text(digit)
-                      .size(24)
-                      .lineHeight(1)
-                      .textAlign("center")
-                      .w(28)
-                      .padY(4)
-                      .border(accent(0.6))
-                      .background(i < typed ? accent(0.25) : Color.input),
-                  ),
-                ),
-              icon("px-key-return").mL(4),
-              new Box().grow(),
-              quit,
-            ]),
-        ]);
-      }
-      case "same-code":
-        return yesOrNo(question, `Does “${label}” show ${question.code} too?`, "No", "Yes");
-      case "also-types":
-        return yesOrNo(
-          question,
-          `“${label}” can also type like a keyboard. Connect it?`,
-          "Don't Connect",
-          "Connect",
-        );
-      case undefined:
-        break;
-    }
-    if (can.includes("cancel"))
-      return box.child(
-        line().children([
-          say(
-            kind === "wifi"
-              ? "Joining…"
-              : kind === "printer"
-                ? "Asking the printer…"
-                : thing.known
-                  ? "Connecting…"
-                  : "Hold its button until the light blinks. Keep it close.",
-          )
-            .grow()
-            .minW(0),
-          quit,
-        ]),
-      );
-    const row = line();
-    if (why !== null || trouble !== null)
-      row.child(
-        new Text(why ?? (kind === "computer" ? detailOf(kind, thing) : trouble) ?? "")
-          .size(14)
-          .foreground(danger())
-          .grow()
-          .minW(0)
-          .role("status"),
-      );
-    else if (about)
-      row.child(
-        say(kind === "computer" ? detailOf(kind, thing) : about)
-          .ellipsis()
-          .grow()
-          .minW(0),
-      );
-    else if (thing.wired)
-      row.child(say(thing.builtIn ? "It is built in." : "It is plugged in.").grow());
-    else if (kind === "wifi" && thing.state === "new")
-      // Off: anybody can offer an open network of the same name.
-      row.child((again = joinsByItself(false)));
-    else row.child(new Box().grow());
-    for (const [offer, where] of offersOf(thing))
-      row.child(
-        button(OFFERS[offer], () => {
-          openOffer(offer, where, cx.window);
-        }),
-      );
-    if (can.includes("forget"))
-      row.child(
-        button(verbs.forget, () => {
-          nearby.forget(kind, id);
-        }),
-      );
-    if (can.includes("disconnect"))
-      row.child(
-        button(verbs.disconnect, () => {
-          nearby.disconnect(kind, id);
-        }),
-      );
-    if (can.includes("connect"))
-      row.child(button(why === null ? verbs.connect : "Try Again", connect));
-    return box.child(row);
-  };
-
-  const name = new Text().size(18).ellipsis().grow().minW(0);
-  const glyph = icon("px-wifi");
-  const battery = icon("px-battery-full", 18);
-  const level = new Text().size(13).foreground(fg(0.62));
-  const bars = icon("px-cellular-signal-3", 18);
-  /** The focus is in the card: what is built anew there hands it on. */
-  let isInBody = false;
-  const body = new Box().onFocusChange((focused) => {
-    isInBody = focused;
-  });
-  const card = new Box()
-    .flexCol()
-    .gap(8)
-    .p(10)
-    .flexNone()
-    .border(accent(0.4))
-    .background(accent(0.06))
-    .role("group")
-    .bindVisible(computed(() => picked.get() !== null))
-    .children([
-      line().children([
-        glyph,
-        name,
-        line()
-          .flexNone()
-          .foreground(fg(0.75))
-          .children([
-            line()
-              .gap(3)
-              .bindVisible(computed(() => typeof picked.get()?.battery === "number"))
-              .children([battery, level]),
-            bars.bindVisible(computed(() => typeof picked.get()?.signal === "number")),
-          ]),
-      ]),
-      body,
-    ]);
-  effect(() => {
-    const thing = picked.get();
-    if (!thing) return;
-    card.ariaLabel(thing.label);
-    name.text(thing.label);
-    glyph.iconName(iconOf(thing));
-    if (thing.battery !== null) {
-      battery.iconName(batteryIcon(thing.battery));
-      level.text(`${String(thing.battery)}%`).ariaLabel(`Battery ${String(thing.battery)}%`);
-    }
-    if (thing.signal !== null) {
-      const [look, said] = signalLook(thing.signal);
-      bars.iconName(look).ariaLabel(said);
-    }
-  });
-  // What can be done is built anew only when it changes: how strong a signal
-  // is takes nobody's half-typed password away.
-  let built = "";
-  let asked: NearbyQuestion | null = null;
-  effect(() => {
-    const [kind, thing] = [kindId.get(), picked.get()];
-    const { question = null, why = null, can = [], known = false } = thing ?? {};
-    const says = [thing?.trouble, thing?.about, thing?.offers];
-    const key = JSON.stringify([kind, thing?.id, thing?.state, why, says, can, known, question]);
-    if (key === built && question === asked) return;
-    const isNew = question !== null && question !== asked;
-    built = key;
-    asked = question;
-    untrack(() => {
-      const hadFocus = isInBody;
-      field = null;
-      again = null;
-      body.replaceChildren(kind && thing ? [bodyOf(kind, thing)] : []);
-      if (!(isNew && focusField()) && hadFocus) list.focus();
+      else nearby.cancel(kind, id);
     });
   });
 
-  let hasBegun = false;
-  const isEmpty = computed(() => !shown.get()?.things.length);
-  const nothing = computed(() => {
+  const can = (what: NearbyThing["can"][number]) =>
+    computed(() => picked.get()?.can.includes(what) ?? false);
+  const verbs = computed(() => verbsOf(kindId.get() ?? "wifi", picked.get()));
+  const isComputer = computed(() => kindId.get() === "computer");
+  const isOff = computed(() => shown.get()?.isOff ?? false);
+  const isSwitching = signal(false);
+  const switchOn = async () => {
+    const kind = kindId.get();
+    if (!kind) return;
+    const { title, ask, yes } = switchOnOf(kind);
+    if (!(await confirmDialog(ask, { ...on, title, okLabel: yes }))) return;
+    isSwitching.set(true);
+    try {
+      await nearby.switchOn(kind);
+    } catch (error) {
+      void alertDialog(errorText(error), { ...on, title });
+    } finally {
+      isSwitching.set(false);
+    }
+  };
+  /** Why no more are found, where the list is not empty and says it. */
+  const why = computed(() => {
     const kind = shown.get();
-    return kind
-      ? nothingOf(kind)
-      : ([
-          "Nothing to choose here.",
-          "This computer has no Wi-Fi, Bluetooth, printers or network.",
-        ] as const);
+    return kind && !kind.radio && kind.things.length ? kind.why : null;
   });
-  const none = new Box()
-    .flexCol()
+  const problem = new Button()
+    .look("icon")
+    .icon("px-warning-diamond")
+    .bindVisible(computed(() => why.get() !== null))
+    .onClick(() => {
+      const text = why.get();
+      if (text !== null) void alertDialog(text, on);
+    });
+  effect(() => {
+    const text = why.get() ?? "";
+    problem.tooltip(text).ariaLabel(text);
+  });
+  const letGoVerb = computed(() => (can("cancel").get() ? "Cancel" : verbs.get().disconnect));
+  const buttons = new Box()
+    .flexRow()
+    .flexWrap("wrap")
     .items("center")
-    .justify("center")
+    .justify("between")
+    .gap(8)
+    .minH(ROW)
+    .flexNone()
+    .children([
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .children([
+          button(
+            withPicked((kind, thing) => {
+              showProperties(kind, thing, on);
+            }),
+          )
+            .text("Properties…")
+            .bindEnabled(computed(() => picked.get() !== null)),
+          button(() => void switchOn())
+            .bindText(computed(() => switchOnOf(kindId.get() ?? "printer").verb))
+            .bindVisible(isOff)
+            .bindEnabled(computed(() => !isSwitching.get())),
+          problem,
+        ]),
+      new Box()
+        .flexRow()
+        .items("center")
+        .gap(8)
+        .children([
+          ...OFFER_IDS.map((offer) => {
+            const made = button(withPicked((_kind, thing) => void open(offer, thing)))
+              .text(OFFERS[offer])
+              // Without YoreNet only files are found.
+              .bindVisible(computed(() => isComputer.get() && (offer === "files" || !isOff.get())))
+              .bindEnabled(computed(() => picked.get()?.offers[offer] !== undefined));
+            return offer === "files" ? made.dialog({ primary: true }) : made;
+          }),
+          button(
+            withPicked((kind, { id }) => {
+              nearby.forget(kind, id);
+            }),
+          )
+            .bindText(computed(() => verbs.get().forget))
+            .bindVisible(computed(() => !isComputer.get()))
+            .bindEnabled(can("forget")),
+          button(letGo)
+            .bindText(letGoVerb)
+            .bindVisible(computed(() => !isComputer.get() && letGoVerb.get() !== ""))
+            .bindEnabled(computed(() => can("cancel").get() || can("disconnect").get())),
+          button(use)
+            .dialog({ primary: true })
+            .bindText(computed(() => verbs.get().connect))
+            .bindVisible(computed(() => !isComputer.get()))
+            .bindEnabled(can("connect")),
+        ]),
+    ]);
+  const right = new Box()
+    .flexCol()
     .gap(10)
     .grow()
-    .minH(0)
-    .border(accent(0.4))
-    .bindVisible(isEmpty)
-    .children([
-      icon("px-search", 48)
-        .foreground(accent(0.45))
-        .bindIconName(
-          computed(() => (shown.get() ? KINDS[kindOf(shown.get())].icon : "px-search")),
-        ),
-      new Text().size(20).bindText(computed(() => nothing.get()[0])),
-      new Text()
-        .size(14)
-        .foreground(fg(0.65))
-        .maxW(320)
-        .textAlign("center")
-        .bindText(computed(() => nothing.get()[1]))
-        .bindVisible(computed(() => nothing.get()[1] !== "")),
-    ]);
-  // What does not run is switched on from here, also while printers of before
-  // are in the list.
-  const isSwitching = signal(false);
-  const staysOff = signal<string | null>(null);
-  const isOff = computed(() => shown.get()?.isOff ?? false);
-  const offer = new Box()
-    .flexCol()
-    .items("center")
-    .gap(8)
-    .p(10)
-    .flexNone()
-    .bindVisible(isOff)
-    .children([
-      new Text()
-        .size(14)
-        .foreground(danger())
-        .role("status")
-        .bindVisible(computed(() => staysOff.get() !== null))
-        .bindText(computed(() => staysOff.get() ?? "")),
-      new Button()
-        .bindText(computed(() => switchOnOf(kindOf(shown.get())).verb))
-        .bindEnabled(computed(() => !isSwitching.get()))
-        .onClick(() => {
-          const kind = kindId.get();
-          if (!kind) return;
-          isSwitching.set(true);
-          staysOff.set(null);
-          nearby
-            .switchOn(kind)
-            .catch((error: unknown) => {
-              staysOff.set(error instanceof Error ? error.message : String(error));
-            })
-            .finally(() => {
-              isSwitching.set(false);
-            });
-        }),
-      new Text()
-        .bindText(computed(() => switchOnOf(kindOf(shown.get())).note))
-        .size(14)
-        .foreground(fg(0.65))
-        .textAlign("center"),
-    ]);
-  const main = new Box()
-    .flexCol()
-    .grow()
     .minW(0)
-    .minH(0)
-    .p(10)
-    .gap(8)
-    .children([
-      new Text()
-        .size(16)
-        .flexNone()
-        .bindText(computed(() => (shown.get() ? KINDS[kindOf(shown.get())].ask : ""))),
-      list.bindVisible(computed(() => !isEmpty.get())),
-      none,
-      offer,
-      card,
-    ])
-    .onKeyStroke((sample) =>
-      sample.kind === "down" && sample.key === "Escape" && cancel()
-        ? { type: "consume" }
-        : { type: "ignored" },
-    );
+    .children([well(table), buttons])
+    .onKeyStroke((sample) => {
+      if (sample.kind !== "down" || sample.key !== "Escape" || !canCancel())
+        return { type: "ignored" };
+      letGo();
+      return { type: "consume" };
+    });
 
+  let hasBegun = false;
   return {
-    root: cx.window
-      .flexCol()
-      .fill()
-      .foreground(fg(0.92))
-      .children([
-        new Box()
-          .flexRow()
-          .items("stretch")
-          .grow()
-          .minH(0)
-          .relative()
-          .children([left, main, switches]),
-        new StatusBar().statusRegion().child(
-          new Text()
-            .style("inline")
-            .ellipsis()
-            .minW(0)
-            .bindText(
-              computed(() => {
-                const kind = shown.get();
-                return kind ? statusOf(kind, picked.get()) : "";
-              }),
-            ),
-        ),
-      ]),
+    root: cx.window.fill().child(
+      new Box()
+        .flexRow()
+        .items("stretch")
+        .gap(PAD)
+        .p(PAD)
+        .grow()
+        .minH(0)
+        .relative()
+        .children([
+          new Box()
+            .flexCol()
+            .gap(10)
+            .w(LEFT)
+            .flexNone()
+            .children([well(grid), new Box().h(ROW).flexNone()]),
+          right,
+          switches,
+        ]),
+    ),
     choose(kind: string) {
       choose(kind);
       grid.focus();
@@ -649,4 +506,3 @@ function chooserView(cx: ViewCx) {
     },
   };
 }
-const kindOf = (kind: NearbyKind | null): NearbyKindId => kind?.id ?? "wifi";

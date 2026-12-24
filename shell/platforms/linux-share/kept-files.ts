@@ -7,15 +7,15 @@
 // wanted only its owner can tell. One that is missing was deleted or moved since,
 // for a save never removes it. There the old file goes in the Trash, under its
 // name, and the log says so. (A disk that takes no Trash keeps it where it is, under
-// a name that is not looked for.) Either way it is settled at the first look: nothing
+// a name that is not looked for, and the user is told where.) Either way it is settled at the first look: nothing
 // comes back by itself later.
 import type { Stats } from "node:fs";
 import { lstat, opendir, readdir, rmdir, unlink } from "node:fs/promises";
 import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
 import {
+  fillEmpty,
   openAsSeen,
   renameToNew,
-  rewriteInPlace,
   type RenameNew,
 } from "../../../sdk/platform/native/real-file-move.ts";
 import { REAL_WRITE_TEMP_PREFIX } from "../../../sdk/platform/real-files.ts";
@@ -52,6 +52,8 @@ interface Left {
 interface Aside {
   readonly trash: XdgTrash;
   readonly renameNew: RenameNew | null;
+  /** Tells the user what no Trash took: nothing looks for it again. */
+  notify(text: string): void;
 }
 
 /** The left-over folders in `shares`, those nearest to the top first. */
@@ -95,14 +97,14 @@ async function* leftIn(
  *  and answers what the log is told. Both folders are held open: whoever may
  *  write there can give a folder's name to a link meanwhile, and what that leads
  *  to is not ours to move. */
-const settle = ({ root, path }: Left, { trash, renameNew }: Aside): Promise<string | null> =>
+const settle = ({ root, path }: Left, aside: Aside): Promise<string | null> =>
   within(root, path, leadsOut, (by) =>
     within(root, `${path}/.`, leadsOut, async (inside) => {
       // Another user's server looks for its own.
       if ((await lstat(inside)).uid !== process.getuid?.()) return null;
       const folder = folderOf(path);
       const said: string[] = [];
-      let isRefused = false;
+      const refused: string[] = [];
       for (const name of await readdir(inside)) {
         const kept = `${inside}/${name}`;
         const old = await lstat(kept);
@@ -114,8 +116,7 @@ const settle = ({ root, path }: Left, { trash, renameNew }: Aside): Promise<stri
         if (now?.isFile() && !now.size) {
           const file = await openAsSeen(kept, old);
           try {
-            const bytes = new Uint8Array(await file.readFile());
-            await rewriteInPlace(`${folderOf(by)}/${name}`, now, bytes);
+            await fillEmpty(`${folderOf(by)}/${name}`, now, file);
           } finally {
             await file.close();
           }
@@ -123,18 +124,21 @@ const settle = ({ root, path }: Left, { trash, renameNew }: Aside): Promise<stri
           said.push(`${folder}/${name} holds again what it held before`);
         } else {
           try {
-            const went = await trash.trash(kept, `${folder}/${name}`);
+            const went = await aside.trash.trash(kept, `${folder}/${name}`);
             said.push(`what ${folder}/${name} held before is in the Trash (${went})`);
           } catch (error) {
-            isRefused = true;
+            refused.push(name);
             said.push(`the Trash does not take what ${folder}/${name} held: ${String(error)}`);
           }
         }
       }
-      if (isRefused) {
+      if (refused.length) {
         const stays = STAYS + nameOf(path).slice(LEFT.length);
-        await renameToNew(by, `${folderOf(by)}/${stays}`, renameNew);
+        await renameToNew(by, `${folderOf(by)}/${stays}`, aside.renameNew);
         said.push(`it stays in ${folder}/${stays}`);
+        aside.notify(
+          `A save by an old Mac was cut short, and the Trash did not take what ${refused.join(", ")} held before. It is in ${folder}/${stays}`,
+        );
         return said.join("; ");
       }
       // (One that is not empty by now stays.)

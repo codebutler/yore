@@ -396,7 +396,7 @@ describe("the window of a copy", () => {
         close() {},
       } as unknown as dialogs.ProgressDialog;
     });
-    return { log, bars, shown, end: () => spy.mockRestore() };
+    return { log, bars, shown, end: () => void spy.mockRestore() };
   }
 
   test("is there only for one that takes its time, until it is done or has failed", async () => {
@@ -426,19 +426,19 @@ describe("the window of a copy", () => {
   test("says which file it is at, and how far all of them are", async () => {
     const { log, bars, end } = windows();
     try {
-      const work = showWork(
+      const shown = showWork(
         files,
         ["/a", "/b"],
-        async ({ begin }) => {
-          begin("/a", "Copying Files").onProgress?.({ name: "a", done: 100 });
+        async (work) => {
+          work.begin("/a", "Copying Files").onProgress?.({ name: "a", done: 100 });
           await Bun.sleep(250);
-          begin("/b", "Copying Files").onProgress?.({ name: "in b", done: 100 });
+          work.begin("/b", "Copying Files").onProgress?.({ name: "in b", done: 100 });
           await Bun.sleep(250);
           return "done";
         },
         1,
       );
-      expect(await work).toBe("done");
+      expect(await shown).toBe("done");
       expect(log).toEqual(["Copying Files", "a", "in b", "closed"]);
       expect(bars).toContain(0.25);
       expect(bars.at(-1)).toBe(0.5);

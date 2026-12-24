@@ -103,7 +103,8 @@ function run(program: string, words: readonly string[], label: string): Seen {
       seen.last = { width, height, aspect, hash: crc32(data) };
       if (seen.keep !== null) {
         seen.shot = { ...picture, data: data.slice() };
-        seen.colours = new Set(new Uint32Array(data.slice().buffer)).size;
+        // The most there were: a game may be black between two of its pictures.
+        seen.colours = Math.max(seen.colours, new Set(new Uint32Array(data.slice().buffer)).size);
         if (out) writeFileSync(join(out, `${seen.keep}.png`), png(picture));
         seen.keep = null;
       }
@@ -170,7 +171,7 @@ async function consoles(): Promise<void> {
   hold("a core that is not there is said", !!wrong.trouble, String(wrong.trouble));
 }
 
-const ENTER = 40;
+const SPACE = 44;
 const UP = 82;
 const press = async ({ engine }: Seen, usage: number, ms = 60) => {
   const key = { again: false, character: 0, shift: false, ctrl: false, alt: false, meta: false };
@@ -250,7 +251,8 @@ async function doom(): Promise<void> {
     player.keep = `doom-wait-${String(at)}`;
   });
   await sleep(500);
-  for (const player of players) await press(player, ENTER);
+  // The one who has the match begins it.
+  if (players[0]) await press(players[0], SPACE);
   await sleep(5000);
   players.forEach((player, at) => {
     player.keep = `doom-match-${String(at)}`;

@@ -6,7 +6,7 @@ import { connect } from "node:net";
 import { type Connection, listenOn, type ListeningWorker, ownPlace } from "./listening.ts";
 
 const LOOPBACK = [127, 0, 0, 1];
-const [AF_INET, SOCK_STREAM] = [2, 1];
+const [AF_INET, SOCK_STREAM, SHUT_RDWR] = [2, 1, 2];
 
 /** A listening socket by its number, as systemd gives one. */
 function openedElsewhere(): { socket: number; port: number; close(): void } {
@@ -14,6 +14,7 @@ function openedElsewhere(): { socket: number; port: number; close(): void } {
     socket: { args: ["i32", "i32", "i32"], returns: "i32" },
     bind: { args: ["i32", "ptr", "u32"], returns: "i32" },
     listen: { args: ["i32", "i32"], returns: "i32" },
+    shutdown: { args: ["i32", "i32"], returns: "i32" },
     close: { args: ["i32"], returns: "i32" },
   });
   const socket = symbols.socket(AF_INET, SOCK_STREAM, 0);
@@ -22,7 +23,12 @@ function openedElsewhere(): { socket: number; port: number; close(): void } {
   address.set(LOOPBACK, 4);
   expect(symbols.bind(socket, address, address.length)).toBe(0);
   expect(symbols.listen(socket, 8)).toBe(0);
-  return { socket, port: ownPlace(socket)?.port ?? 0, close: () => void symbols.close(socket) };
+  const close = (): void => {
+    // The thread that waits at it is told: a wait has no end of its own.
+    symbols.shutdown(socket, SHUT_RDWR);
+    symbols.close(socket);
+  };
+  return { socket, port: ownPlace(socket)?.port ?? 0, close };
 }
 
 test.skipIf(process.platform !== "linux")(

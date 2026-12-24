@@ -28,8 +28,7 @@ use ruffle_core::loader::Error;
 use ruffle_core::socket::{ConnectionState, SocketAction, SocketHandle};
 use ruffle_core::tag_utils::SwfMovieData;
 use ruffle_core::{
-    Color, FloatDuration, Player, PlayerBuilder, PlayerEvent, ViewportDimensions,
-    impl_audio_mixer_backend,
+    FloatDuration, Player, PlayerBuilder, PlayerEvent, ViewportDimensions, impl_audio_mixer_backend,
 };
 use ruffle_render_wgpu::backend::{
     WgpuRenderBackend, create_wgpu_instance, request_adapter_and_device,
@@ -198,10 +197,6 @@ impl Movie {
             .with_autoplay(true)
             .with_movie(movie)
             .build();
-        player
-            .lock()
-            .expect("nobody else has it")
-            .set_background_color(Some(Color::BLACK));
         Self {
             player,
             futures,

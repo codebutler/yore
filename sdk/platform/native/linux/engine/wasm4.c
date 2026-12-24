@@ -93,10 +93,15 @@ static bool well(wasmtime_error_t *error, wasm_trap_t *trap) {
     wasm_trap_message(trap, &text);
     wasm_trap_delete(trap);
   }
-  // The first line of it: below it is where in the cartridge.
+  // One line of it: the first, or the reason that stands below the places in
+  // the cartridge where it happened.
+  static const char REASON[] = "wasm trap: ";
+  const char *line = text.data, *end = text.data + text.size;
+  const char *reason = memmem(text.data, text.size, REASON, sizeof REASON - 1);
+  if (reason) line = reason + sizeof REASON - 1;
   size_t size = 0;
-  while (size < text.size && text.data[size] && text.data[size] != '\n') size++;
-  trouble(text.data, size);
+  while (line + size < end && line[size] && line[size] != '\n') size++;
+  trouble(line, size);
   wasm_byte_vec_delete(&text);
   return false;
 }

@@ -169,6 +169,7 @@ import { on as busOn } from "../../../sdk/system/bus.ts";
 import { beginLaunch } from "../../../sdk/system/apps/internal/launching.ts";
 import { TOPIC_WINDOW_OPENED } from "../../../sdk/system/windows/internal/index.ts";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
+import { askToAllow } from "../../../sdk/system/dialog/internal/ask-to-allow.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { stat } from "../../../sdk/system/files.ts";
 import { closeAllTaskbarOverlays } from "../../../shell/taskbar/overlay-coordinator.ts";
@@ -1176,7 +1177,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                   capturePortal(bus, {
                     capture,
                     nameOf,
-                    confirm: ({ message, ...asked }) => confirmDialog(message, asked),
+                    confirm: askToAllow,
                   }),
               ],
               pick: (request, asker, closed) => apps.pick(request, asker, closed),

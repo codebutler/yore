@@ -96,6 +96,13 @@ function asData(response) {
   return response;
 }
 
+/** Cloudflare keeps what is there for `seconds`, and no other answer: with
+ *  `cacheTtl` a "not found" is kept as long, whatever its headers say. */
+const keep = (seconds) => ({
+  cacheEverything: true,
+  cacheTtlByStatus: { "200-299": seconds, "300-599": -1 },
+});
+
 const MAX_REDIRECTS = 5;
 
 /** Whether `url` is the Internet Archive or one of its file servers. */
@@ -116,7 +123,7 @@ async function fetchArchive(address, method) {
     const res = await fetch(url.href, {
       method,
       redirect: "manual",
-      cf: { cacheEverything: true, cacheTtl: 86400 },
+      cf: keep(86400),
     });
     const location = res.headers.get("Location");
     if (res.status < 300 || res.status >= 400 || !location) return res;
@@ -246,9 +253,11 @@ async function serve(request, env) {
     // Everything else (nix-cache-info, <hash>.narinfo, nar/<hash>.nar.zst) →
     // proxy Cachix, re-stamped. 404 is normal (nix HEAD-probes narinfo presence)
     // and must NOT be cached (a path can be pushed later); 200 is immutable.
-    const res = await fetch(`https://nix-wasm.cachix.org/${rest}`, {
+    // `v` is only an address of its own: under the old one a 404 may be kept
+    // for a year.
+    const res = await fetch(`https://nix-wasm.cachix.org/${rest}?v=2`, {
       method: isHead ? "HEAD" : "GET",
-      cf: { cacheEverything: true, cacheTtl: 31536000 },
+      cf: keep(31536000),
     });
     const ok = res.status === 200;
     return withHeaders(isHead || !ok ? null : res.body, { status: res.status }, rest, {
@@ -271,7 +280,7 @@ async function serve(request, env) {
     }
     const res = await fetch(`https://wine-assembly.berrry.app/${rest}`, {
       method: isHead ? "HEAD" : "GET",
-      cf: { cacheEverything: true, cacheTtl: 3600 },
+      cf: keep(3600),
     });
     const ok = res.status === 200;
     return withHeaders(isHead || !ok ? null : res.body, { status: ok ? 200 : res.status }, rest, {

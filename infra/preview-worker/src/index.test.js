@@ -43,7 +43,7 @@ test("what is passed on is never a page of the previews", async () => {
   network({
     "https://archive.org/download/item/a.html": page,
     "https://wine-assembly.berrry.app/a.html": page,
-    "https://nix-wasm.cachix.org/nix-cache-info": page,
+    "https://nix-wasm.cachix.org/nix-cache-info?v=2": page,
   });
   for (const path of [
     "/archive/download/item/a.html",
@@ -110,4 +110,43 @@ test("an Archive download never leads to another host, or to another address", a
   ])
     expect([path, (await get(path)).status]).toEqual([path, 404]);
   expect(asked).toEqual([]);
+});
+
+test("a path that was missing is there as soon as it has been pushed", async () => {
+  const name = "0123456789abcdfghijklmnpqrsvwxyz.narinfo";
+  const pushed = new Map();
+  const kept = new Map();
+  // Cloudflare's side: an answer is kept for as long as its status is given.
+  globalThis.fetch = async (address, { cf }) => {
+    expect(cf.cacheTtl).toBeUndefined();
+    const answer = kept.get(address) ?? { status: pushed.has(address) ? 200 : 404 };
+    const range = Object.keys(cf.cacheTtlByStatus).find((statuses) => {
+      const [from, to] = statuses.split("-").map(Number);
+      return answer.status >= from && answer.status <= to;
+    });
+    if (cf.cacheTtlByStatus[range] > 0) kept.set(address, answer);
+    return new Response(answer.status === 200 ? "StorePath: …" : "404", answer);
+  };
+  const missing = await get(`/cachix/1/${name}`);
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("Cache-Control")).toBe("no-store");
+  pushed.set(`https://nix-wasm.cachix.org/${name}?v=2`, true);
+  expect((await get(`/cachix/1/${name}`)).status).toBe(200);
+  expect(kept.size).toBe(1);
+});
+
+test("no answer but a success is kept, whatever it comes from", async () => {
+  const kept = [];
+  globalThis.fetch = async (_address, { cf }) => {
+    kept.push(cf);
+    return new Response("no", { status: 404 });
+  };
+  for (const path of ["/cachix/1/nix-cache-info", "/wine-assembly/a.exe", "/archive/img/item"])
+    await get(path);
+  expect(kept).toHaveLength(3);
+  for (const { cacheTtl, cacheTtlByStatus } of kept) {
+    expect(cacheTtl).toBeUndefined();
+    expect(cacheTtlByStatus["200-299"]).toBeGreaterThan(0);
+    expect(cacheTtlByStatus["300-599"]).toBe(-1);
+  }
 });

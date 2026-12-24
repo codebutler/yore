@@ -34,6 +34,7 @@ import {
 } from "./windows/internal/window-policy-state.ts";
 import type { DesktopWindowRegistration } from "./windows/internal/desktop-window-system.ts";
 import { WINDOW_Z } from "./windows/internal/window-system-constants.ts";
+import { Z_LAYERS } from "../platform/z-bands.ts";
 
 // Window policy is DOM-free: these doubles stand in for the semantic Window
 // only. No renderer frame is involved, as on the native desktop.
@@ -336,7 +337,10 @@ test("questions about permission lie over the windows that stay on top", () => {
       expect(z(parent)).toBeLessThan(WINDOW_Z.alwaysOnTop);
       expect(z(behind)).toBeGreaterThan(z(onTop));
       expect(z(front)).toBeGreaterThan(z(behind));
-      expect(z(front)).toBeLessThan(WINDOW_Z.dialog);
+      // Over menus and popovers too, and under the saver and the lock.
+      expect(z(front)).toBeGreaterThan(Z_LAYERS.menu);
+      expect(z(front)).toBeLessThan(Z_LAYERS.saver);
+      expect(z(behind)).toBeLessThan(Z_LAYERS.dialog);
     }
   } finally {
     windowSystem.frontQuestion(null);

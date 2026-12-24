@@ -1071,6 +1071,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         (over.surface ?? surface).focus();
         if (!keyed) giveKeyboard(over.surface ? over.id : top.id);
         tellCovered();
+        placeAllPopups();
         return;
       }
       // Between two programs' windows the old one goes before the new one
@@ -1080,6 +1081,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         tellCovered();
         for (const other of toplevels.values())
           if (other.win && host.frameState(other.win).active) return;
+        placeAllPopups();
         focusDesktop();
       });
     };
@@ -1095,7 +1097,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     win.onGeometrySettled(() => {
       fit(top);
       sayZoned(top);
-      placePopups(top.id);
+      placeAllPopups();
     });
     win.onContentResize((width, height) => {
       clearTimeout(top.settle);
@@ -1494,11 +1496,36 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       width: popup.size.width,
       height: popup.size.height,
     };
-    popup.view.place(popup.rect);
+    // Out of sight, beside the display.
+    const { width, height } = popup.rect;
+    popup.view.place(
+      coversActive(popup) ? { left: -width, top: -height, width, height } : popup.rect,
+    );
     placePopups(popup.id);
   }
   function placePopups(parent: number) {
     for (const popup of popups.values()) if (popup.parent === parent) place(popup);
+  }
+  /** Whether it lies on the active window, which is another program's. Popups
+   *  are over all windows, and this one may be asking the user something. */
+  function coversActive(popup: Popup): boolean {
+    const own = toplevels.get(windowOf(popup.id));
+    if (!own) return false;
+    const active = [...toplevels.values()].find(
+      (top) => top.win && host.frameState(top.win).active,
+    );
+    if (!active?.win || programOf(active) === programOf(own)) return false;
+    const [a, b] = [popup.rect, active.win.frame()];
+    return (
+      a.left < b.left + b.width &&
+      b.left < a.left + a.width &&
+      a.top < b.top + b.height &&
+      b.top < a.top + a.height
+    );
+  }
+  /** Another window is active, or it lies elsewhere. */
+  function placeAllPopups() {
+    for (const id of toplevels.keys()) placePopups(id);
   }
 
   // --- events ----------------------------------------------------------------

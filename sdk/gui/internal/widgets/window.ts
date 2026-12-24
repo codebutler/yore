@@ -102,6 +102,7 @@ import { keepWindow, markWindowOpening, windowSettled } from "../window-presente
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
+import { PROGRAM_Z_MAX } from "../../../platform/z-bands.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
 import { windowLifetime } from "../window-lifetime.ts";
@@ -3494,7 +3495,13 @@ export class Window extends WindowBody {
   setGeometry(geometry: WindowGeometry): this {
     // A frame size replaces an exact content size (#placeToolbarSlot).
     if (geometry.width !== undefined || geometry.height !== undefined) this.#exactBody = false;
-    return this.#setFrameGeometry(geometry);
+    // Only a question about permission lies where those do.
+    const { zIndex } = geometry;
+    return this.#setFrameGeometry(
+      zIndex != null && zIndex > PROGRAM_Z_MAX && !this.#question
+        ? { ...geometry, zIndex: PROGRAM_Z_MAX }
+        : geometry,
+    );
   }
 
   #setFrameGeometry(geometry: WindowFrameGeometry): this {

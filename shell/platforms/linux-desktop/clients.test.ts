@@ -1667,6 +1667,28 @@ test("the open windows are told with whose they are, and can be asked to close",
   expect(calls.at(-1)).toBe("asked 2 to close");
 });
 
+test("a popup never lies on the active window of another program", async () => {
+  const d = rig();
+  d.appear(1, 1);
+  d.appear(2, 2);
+  await d.make();
+  d.windowOf(2).activate();
+  const at = () => d.calls.filter((call) => call.startsWith("popup at")).at(-1);
+  // Open before the other window asks something, and opened after.
+  d.popup(3, 2);
+  expect(at()).toBe("popup at 10,10");
+  d.windowOf(1).activate();
+  expect(at()).toBe("popup at -50,-50");
+  d.popup(4, 2);
+  expect(at()).toBe("popup at -50,-50");
+  // Its own does, and one beside it.
+  d.popup(5, 1);
+  expect(at()).toBe("popup at 10,10");
+  d.windowOf(2).setFrame({ left: 200, top: 0, width: 100, height: 100 });
+  d.popup(4, 2);
+  expect(at()).toBe("popup at 210,10");
+});
+
 test("a popup that cannot be placed costs itself, never the desktop or its window", async () => {
   const { calls, appear, make, popup, say } = rig();
   appear(1);

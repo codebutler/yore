@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
-import { Box, Button, type Widget, Window } from "../../../gui/toolkit.ts";
+import { Box, Button, openPopover, Surface, Text, type Widget, Window } from "../../../gui/toolkit.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { required } from "../../../std/testing/required.ts";
 import * as timers from "../../../std/timers.ts";
@@ -266,6 +266,47 @@ test("a question that opens later neither covers the first nor starts its wait a
   pass();
   button(bob, "Allow").activate();
   expect(await second).toBe("Allow");
+});
+
+test("no popover lies over the question, opened before it or after, however high it asks to be", async () => {
+  const over = () => [
+    openPopover(
+      {
+        anchor: { left: 10, right: 40, top: 10, bottom: 20 },
+        content: new Text("Press Allow"),
+        band: "menu",
+      },
+      host.environment,
+    ),
+    new Surface().z(1_000_000).open(host.environment),
+  ];
+  const under = (win: Window, floats: Widget[]) => {
+    for (const each of floats) expect(each.getZ() ?? 0).toBeLessThan(z(win));
+  };
+  for (const modal of [false, true]) {
+    const before = over();
+    const answer = messageDialog("Let in?", {
+      buttons: ["Allow", "Deny"],
+      agree: ["Allow"],
+      modal,
+    });
+    await settle();
+    const win = required(mounted.at(-1), "the question");
+    under(win, before);
+    const later = over();
+    const high = await mountBuiltWindow(
+      { app: "a", title: "High", width: 300, height: 200 },
+      new Window(),
+    );
+    high.setGeometry({ zIndex: 1_000_000 });
+    await settle();
+    under(win, [...before, ...later]);
+    expect(z(high)).toBeLessThan(z(win));
+    button(win, "Deny").activate();
+    expect(await answer).toBe("Deny");
+    for (const each of [...before, ...later]) each.close();
+    await settle();
+  }
 });
 
 test("a question on a screen modal does not wait for one that the modal keeps from the user", async () => {

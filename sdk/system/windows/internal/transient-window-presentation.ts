@@ -8,6 +8,7 @@
 // Surface + window-effects peer below that every other host uses.
 
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { systemLayer } from "../../../gui/internal/system-layer.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { captureFocus, restoreFocus } from "../../../gui/internal/focus-restore.ts";
 import { windowEffects } from "../../../platform/renderer/window-effects.ts";
@@ -402,7 +403,11 @@ function retainedPresentation(
     ));
   return {
     backdrop(rect) {
-      dim.left(rect.left).top(rect.top).w(rect.width).h(rect.height).z(rect.zIndex);
+      systemLayer(dim, rect.zIndex)
+        .left(rect.left)
+        .top(rect.top)
+        .w(rect.width)
+        .h(rect.height);
     },
     async appear(motion) {
       if (motion) {

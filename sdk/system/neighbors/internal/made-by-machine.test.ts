@@ -708,6 +708,7 @@ describe("in a folder that machines may change, a Windows guest", () => {
       if (deletes) await guest.remove();
       await guest.rename("~temp", "Letter", !deletes);
       await here.isOwn("today");
+      expect((await here.files.stat("/Home/Shared/Letter"))?.origName).toBe("Letter");
       expect(await here.names()).toEqual(["Letter"]);
       await guest.save("tomorrow");
       await here.isOwn("tomorrow");
@@ -797,9 +798,10 @@ test("a document whose program keeps it as text stays one, however a machine sav
   ];
   for (const save of saves) {
     const here = await withOwn();
-    const page: FileRecord & { creator: string } = {
+    const page: FileRecord & { creator: string; mime: string } = {
       type: "page",
       creator: "page",
+      mime: "text/html",
       body: "<p>one</p>",
     };
     await here.files.write(PAGE, page);

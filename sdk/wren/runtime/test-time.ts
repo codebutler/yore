@@ -27,7 +27,7 @@ export function createTestTime(reader: TimeReader = ENGLISH): TestTime {
       setHourChoice: ({ choice }) => {
         const before = hours();
         chosen = choice;
-        if (choice !== before) for (const handler of [...handlers]) handler();
+        if (choice !== before) for (const handler of Array.from(handlers)) handler();
       },
       usesTwelveHours: () => text.usesTwelveHours(),
       timeText: ({ ms, options }) => text.timeText(ms, { seconds: options?.seconds ?? false }),

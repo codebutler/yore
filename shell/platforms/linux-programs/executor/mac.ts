@@ -101,11 +101,15 @@ export async function privatePlaces(
   return [...new Set([...own, ...hidden.flat()])];
 }
 
-/** What puts nothing in the place of what is at `path`. */
+/** What puts nothing in the place of what is at `path`, for good: what a program
+ *  saved in an empty folder there would be gone when it ends. */
 const cover = async (path: string): Promise<((at: string) => string[])[]> => {
   const info = await stat(path).catch(() => null);
   if (!info) return [];
-  return [(at) => (info.isDirectory() ? ["--tmpfs", at] : ["--ro-bind", "/dev/null", at])];
+  return [
+    (at) =>
+      info.isDirectory() ? ["--tmpfs", at, "--remount-ro", at] : ["--ro-bind", "/dev/null", at],
+  ];
 };
 
 /** What the engine is told of where its things are, by the names it reads. */
@@ -285,7 +289,9 @@ export async function macCommand(options: MacOptions): Promise<MacCommand> {
         ["--ro-bind", options.looks, room.looks, "--ro-bind", empty, room.empty],
         known === null ? ["--bind-fd", "3", `${room.disk}/${on}`] : [],
         options.sound ? ["--bind", sound, room.sound] : [],
-        ["--chdir", "/", "--"],
+        // Last: what comes before still makes folders. Beside those on the disk
+        // nothing can be saved either.
+        ["--remount-ro", ROOM, "--chdir", "/", "--"],
         engine(room, `${on}/${program ?? ""}`),
       ].flat(),
     ),

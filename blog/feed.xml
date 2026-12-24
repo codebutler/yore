@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-24T05:30:00Z</updated>
+  <updated>2026-12-24T06:40:12Z</updated>
+  <entry>
+    <title>Point at it</title>
+    <id>2026-12-24-point-at-it</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-point-at-it.md"/>
+    <published>2026-12-24T06:40:12Z</published>
+    <updated>2026-12-24T06:40:12Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="workers"/>
+    <category term="privacy"/>
+    <category term="design"/>
+    <summary>A mode for design feedback: press a key, click anything on the desktop, type a few words. The hard parts were keeping an open menu open, naming a control that lives in another thread, and not photographing a password.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-point-at-it.md"/>
+  </entry>
   <entry>
     <title>A move is a copy and a promise</title>
     <id>2026-12-24-a-move-is-a-copy-and-a-promise</id>

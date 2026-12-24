@@ -268,7 +268,8 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     mkdir: (...args) => readOnly("create", [args[0]], () => base.mkdir(...args)),
     patch: (...args) => readOnly("change", [args[0]], () => base.patch(...args)),
     remove: (path) => readOnly("remove", [path], () => base.remove(path)),
-    moveToTrash: (path) => readOnly("move to the Trash", [path], () => base.moveToTrash(path)),
+    moveToTrash: (path, was) =>
+      readOnly("move to the Trash", [path], () => base.moveToTrash(path, was)),
     move: (from, to, ...rest) => readOnly("move", [from, to], () => base.move(from, to, ...rest)),
     rename: (from, to, ...rest) =>
       readOnly("rename", [from, to], () => base.rename(from, to, ...rest)),

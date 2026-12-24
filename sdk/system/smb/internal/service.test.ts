@@ -301,4 +301,35 @@ describe("SmbService & SmbPeerGateway", () => {
     expect(NBNS_TYPE.NB).toBe(0x0020);
     await service.dispose();
   });
+
+  test("an announcement that is ready after the server stopped is not sent", async () => {
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    const asked = Promise.withResolvers<undefined>();
+    const ready = Promise.withResolvers<readonly Uint8Array[]>();
+    const service = new SmbService({
+      lan: lan.hooks,
+      sharing: {
+        state: () => ({ on: true, folders: ["/Shared"], home: "/Home", name: "Yore-Box" }),
+        onChange: () => () => {},
+      },
+      vfs: makeMockVfs(),
+      spawnEngine: (backend) =>
+        Promise.resolve({
+          ...createDirectSmbEngine(backend),
+          buildAnnouncements: () => {
+            asked.resolve(undefined);
+            return ready.promise;
+          },
+        }),
+      setStatus: () => {},
+      announceIntervalMs: 60_000,
+    });
+    service.start();
+    await asked.promise;
+    await service.dispose();
+    // An error here has no caller to go to: it would fail the run.
+    ready.resolve([new Uint8Array([1]), new Uint8Array([2])]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lan.broadcasts).toEqual([]);
+  });
 });

@@ -123,12 +123,23 @@ export function* zipParts(bytes: Uint8Array, wanted: RegExp): Generator<Uint8Arr
   }
 }
 
-/** Where a private key comes after some words of its own. */
-const holdsKey = (text: string) => /^-----BEGIN [A-Z ]*PRIVATE KEY/m.test(text.slice(0, 4096));
+/** Whether a private key is anywhere in it: after its certificates, or in the
+ *  settings of a program. (A text that only names how one begins has none.) */
+const holdsKey = (text: string) =>
+  /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:\\[rn]|\s)*[A-Za-z0-9+/]/.test(text);
 
-/** The words of the file `name` that holds `bytes`; null when it has none.
- *  `pdf` reads one of those. */
+/** The words of the file `name` that holds `bytes`; null when it has none, or a
+ *  private key. `pdf` reads one of those. */
 export async function wordsOf(
+  name: string,
+  bytes: Uint8Array,
+  pdf: (bytes: Uint8Array, most: number) => Promise<string | null>,
+): Promise<string | null> {
+  const text = await textOf(name, bytes, pdf);
+  return text === null || holdsKey(text) ? null : text;
+}
+
+async function textOf(
   name: string,
   bytes: Uint8Array,
   pdf: (bytes: Uint8Array, most: number) => Promise<string | null>,
@@ -146,6 +157,6 @@ export async function wordsOf(
   }
   if (isSecret(name, bytes)) return null;
   const text = plainText(bytes);
-  if (text === null || holdsKey(text)) return null;
+  if (text === null) return null;
   return (MARKED.has(kind) ? unmarked(text) : text).slice(0, MOST_TEXT);
 }

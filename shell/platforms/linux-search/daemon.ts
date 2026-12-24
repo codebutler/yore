@@ -27,6 +27,8 @@ const IDLE_MS = 60_000;
 /** Asking again and again, as it is typed, looks for changes only so often. */
 const LOOKS_EACH_MS = 20_000;
 const MOST_HITS = 500;
+/** How long it waits to hear whether it runs on battery. */
+const BATTERY_MS = 2000;
 /** How long the files that are found are read again to show their words. */
 const SHOWS_MS = 400;
 /** Of ten seconds, how much of the time a program had to wait for a processor. */
@@ -84,16 +86,25 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
   };
 
   let onBattery = false;
+  let heard = () => {};
+  const isHeard = new Promise<void>((done) => {
+    heard = done;
+    // (Who does not say is not waited for.)
+    setTimeout(done, BATTERY_MS).unref();
+  });
   const system = await connectDBus(systemBusAddress()).catch(() => null);
   const stopBattery = system
     ? followOnBattery(system, (on) => {
         onBattery = on;
+        heard();
       })
     : () => {};
 
   let lookedAt = 0;
-  const look = (again = true) => {
-    if (!open || (!again && Date.now() - lookedAt < LOOKS_EACH_MS)) return;
+  /** On battery the folder is not even walked through, but once when it is
+   *  switched on: then the user hears how much there is to read. */
+  const look = (again = true, first = false) => {
+    if (!open || (onBattery && !first) || (!again && Date.now() - lookedAt < LOOKS_EACH_MS)) return;
     lookedAt = Date.now();
     open.indexer
       .look()
@@ -141,7 +152,10 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
   };
 
   try {
+    if (system) await isHeard;
     if (existsSync(file)) begin();
+    // (It was switched off, and ended before the list was gone.)
+    else deleteWords(words);
     served = await serveTextIndex(bus, {
       state: () => ({
         isOn: open !== null,
@@ -167,7 +181,7 @@ export async function runSearch({ folders, program, ended }: SearchOptions): Pro
           if (on) {
             replaceFile(file, "");
             begin();
-            look();
+            look(true, true);
           } else {
             rmSync(file, { force: true });
             finish();

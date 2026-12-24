@@ -1,12 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { wordsAround } from "./around.ts";
 import { isBusy } from "./daemon.ts";
 import { createIndexer } from "./indexer.ts";
-import { bytesOf } from "./reader.ts";
+import { bytesOf, createReader } from "./reader.ts";
 import { walkFiles, type SeenFile } from "./walk.ts";
 import { openWordsDb, wordsIn } from "./words-db.ts";
 import { fileKind, plainText, unmarked, wordsOf } from "./words-of.ts";
@@ -77,6 +85,14 @@ test("what is no text has no words, and a private key is left alone", async () =
   expect(plainText(bytes("café").slice(0, -1))).toBe("caf");
   expect(await wordsOf("id", bytes("-----BEGIN OPENSSH PRIVATE KEY-----\nabc"), noPdf)).toBeNull();
   expect(await wordsOf("server.key", bytes("abc"), noPdf)).toBeNull();
+  const key = "-----BEGIN PRIVATE KEY-----";
+  for (const text of [
+    `<cert>\n${"MIIC\n".repeat(3000)}</cert>\n<key>\n${key}\nMIIE\n`,
+    JSON.stringify({ type: "service_account", private_key: `${key}\nMIIE` }),
+  ])
+    expect(await wordsOf("a.ovpn.txt", bytes(text), noPdf)).toBeNull();
+  // One that only names it has none.
+  expect(await wordsOf("a.ts", bytes(`starts("${key}")`), noPdf)).toContain("starts");
   expect(["a.JPG", "a.pdf", "notes", "x.kdbx"].map(fileKind)).toEqual([
     "none",
     "document",
@@ -169,6 +185,39 @@ test("a file is not read when a folder above it leads somewhere else by now", ()
   symlinkSync(join(real, "Old/a.txt"), join(real, "b.txt"));
   expect(read("b.txt")).toBeNull();
   expect(bytesOf(join(top, "real/Old/a.txt"), join(real, ".ssh"))).toBeNull();
+});
+
+const program = (folder: string, script: string) => {
+  const path = join(folder, "program");
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+  return path;
+};
+
+test("no file is given the words of another, whatever is in them", async () => {
+  const home = temporary();
+  const reader = createReader(
+    program(
+      home,
+      `exec "${process.execPath}" -e 'import { runReader } from "${join(import.meta.dir, "reader.ts")}"; await runReader(process.env.HOME);'`,
+    ),
+    home,
+  );
+  const long = `\u2028third \u2029${"more words ".repeat(80_000)}`;
+  const files = { "1.txt": "first", "2.txt": long, "3\u2028.txt": "last\u2028one", "4.txt": "end" };
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(home, name), text);
+  const read = await Promise.all(Object.keys(files).map((name) => reader.read(join(home, name))));
+  expect(read).toEqual(Object.values(files));
+  reader.close();
+});
+
+test("a reader that answers something else is ended", async () => {
+  const home = temporary();
+  for (const said of ['[9,"no"]', "words", "[1]", '"words"']) {
+    const reader = createReader(program(home, `while read -r line; do echo '${said}'; done`), home);
+    expect(await reader.read(join(home, "a.txt"))).toBeNull();
+    reader.close();
+  }
 });
 
 test("what is new is read, what is gone forgotten, and nothing while it should wait", async () => {

@@ -1,6 +1,7 @@
 // Files are read in a process of its own (`yore-search read`): a file is a
 // stranger's, and one that makes a parser hang or fall costs only that process.
-// It gets a path in each line and answers each with a line.
+// It gets a path in each line and answers each with a line. Both have the number
+// of the question, so that no file is ever given the words of another.
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   closeSync,
@@ -72,6 +73,13 @@ export function bytesOf(path: string, home: string): Uint8Array | null {
   }
 }
 
+/** A line of its own. (To `node:readline` these two end one as well, and JSON
+ *  leaves them as they are.) */
+const lineOf = (said: readonly [number, string | null]): string =>
+  `${JSON.stringify(said).replace(/[\u2028\u2029]/g, (each) =>
+    each === "\u2028" ? "\\u2028" : "\\u2029",
+  )}\n`;
+
 /** The other side of `createReader`. */
 export async function runReader(home: string): Promise<void> {
   try {
@@ -84,7 +92,7 @@ export async function runReader(home: string): Promise<void> {
   const pdf = async (bytes: Uint8Array, most: number) =>
     documentWords(await (pdfium ??= loadPdfium(engineWasmHost, () => {})), bytes, most);
   for await (const line of createInterface({ input: process.stdin })) {
-    const path = JSON.parse(line) as string;
+    const [number, path] = JSON.parse(line) as [number, string];
     const bytes = bytesOf(path, home);
     let words: string | null = null;
     if (bytes)
@@ -95,7 +103,7 @@ export async function runReader(home: string): Promise<void> {
         // PDFium may be in any state now.
         pdfium = null;
       }
-    process.stdout.write(`${JSON.stringify(words)}\n`);
+    process.stdout.write(lineOf([number, words]));
   }
 }
 
@@ -105,20 +113,25 @@ export interface Reader {
   close(): void;
 }
 
-/** What a reader said; one that a file has broken may say anything. */
-function wordsSaid(line: string): string | null {
+/** What a reader answers to the question `number`; undefined when it is no
+ *  answer to that. (One that a file has broken may say anything.) */
+function answerTo(number: number, line: string): string | null | undefined {
+  let said: unknown;
   try {
-    const words: unknown = JSON.parse(line);
-    return typeof words === "string" ? words : null;
+    said = JSON.parse(line);
   } catch {
-    return null;
+    return undefined;
   }
+  if (!Array.isArray(said) || said[0] !== number) return undefined;
+  const words: unknown = said[1];
+  return typeof words === "string" || words === null ? words : undefined;
 }
 
 export function createReader(program: string, home: string): Reader {
   let child: ChildProcess | null = null;
   let answer: ((words: string | null) => void) | null = null;
   let count = 0;
+  let number = 0;
   let isClosed = false;
   let last: Promise<unknown> = Promise.resolve();
   const stop = () => {
@@ -142,7 +155,15 @@ export function createReader(program: string, home: string): Reader {
     made.once("close", gone);
     made.stdin.on("error", () => {});
     createInterface({ input: made.stdout }).on("line", (line) => {
-      if (child === made) answer?.(wordsSaid(line));
+      if (child !== made) return;
+      const words = answer ? answerTo(number, line) : undefined;
+      if (words !== undefined) {
+        answer?.(words);
+        return;
+      }
+      // Whatever it says next is no answer either.
+      stop();
+      answer?.(null);
     });
     return made;
   };
@@ -160,7 +181,7 @@ export function createReader(program: string, home: string): Reader {
         clearTimeout(late);
         resolve(words);
       };
-      child.stdin?.write(`${JSON.stringify(path)}\n`);
+      child.stdin?.write(lineOf([++number, path]));
     });
   return {
     read(path) {

@@ -9,6 +9,8 @@ import type { WordsDb } from "./words-db.ts";
 
 const TOLD_EACH_MS = 1000;
 const WAITS_MS = 5000;
+/** The same on battery, where asking often costs something, too. */
+const WAITS_ON_BATTERY_MS = 60_000;
 /** So much is written down at once. */
 const TOGETHER = 100;
 const TOGETHER_MS = 2000;
@@ -55,7 +57,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
         tell(true);
       }
       if (!is) return;
-      await pause(WAITS_MS);
+      await pause(is === "battery" ? WAITS_ON_BATTERY_MS : WAITS_MS);
     }
   };
 
@@ -105,6 +107,7 @@ export function createIndexer(options: IndexerOptions): Indexer {
       if (ready.length >= TOGETHER || Date.now() - since > TOGETHER_MS) write();
       await pause(Math.min(Date.now() - began, 1000));
     }
+    if (isOver) return;
     if (ready.length) write();
     left = 0;
     tell(true);

@@ -11,12 +11,16 @@ import {
 import { choosePageForm } from "./share-form.ts";
 import { htmlForm } from "./share-html.ts";
 import { isTooLarge } from "./share-size.ts";
-import { countedLetters, HeadlessPage, network, pageOf, randomFrom } from "./testing/people.ts";
 import {
-  richInnerHtml,
-  type RichTextTreeNode,
-  type RichTextTreePoint,
-} from "../../sdk/gui/rich-text-codec.ts";
+  after,
+  countedLetters,
+  HeadlessPage,
+  network,
+  pageOf,
+  people,
+  randomFrom,
+} from "./testing/people.ts";
+import { richInnerHtml } from "../../sdk/gui/rich-text-codec.ts";
 
 const NO_TREE = { nodeType: 11, namespace: null, attributes: {}, childNodes: [] };
 
@@ -47,6 +51,9 @@ class Editor implements PageShareEntry {
     treeBody: `${this.tree}${source}`,
   });
   collabAdmit = () => NO_TREE;
+  collabHistory = (): void => {
+    throw new Error("A page that is shared as HTML has no Undo of its own");
+  };
 
   collabReceive = async (content: PageContent, over: PageCheckpoint): Promise<string | null> => {
     const { meanwhile } = this;
@@ -206,6 +213,7 @@ test("a checkpoint that failed is no end: the next one sends", async () => {
     collabReceive: page.collabReceive,
     collabAdmit: page.collabAdmit,
     collabWritten: ({ source }) => ({ html: source }),
+    collabHistory: page.collabHistory,
     collabCheckpointDocument: () =>
       fixturePromise(() => {
         // oxlint-disable-next-line typescript/only-throw-error -- The original failure, not an Error, reaches the caller.
@@ -291,38 +299,6 @@ test("the text and its tree arrive together, and a tree alone is shown too", asy
   expect(both.guest.given).toEqual(["tree:<p>One two</p>", "tree:<p>One two</p>"]);
   await both.end();
 });
-
-/** People who share `html` as a page, the first of them the host. */
-async function people(html: string, count: number, trace?: (...values: unknown[]) => void) {
-  const docs = Array.from({ length: count }, () => new Y.Doc());
-  const net = network(docs);
-  const pages = docs.map((_, index) => new HeadlessPage(index ? "" : html));
-  const all = docs.map((ydoc, index) => {
-    const entry = pages[index] ?? new HeadlessPage("");
-    const binding = createPageBinding({ ydoc, entry, forms: choosePageForm, trace });
-    return { page: entry, push: () => binding.push(), binding };
-  });
-  await all[0]?.binding.seed();
-  for (const { binding } of all) binding.observe();
-  const settle = async () => {
-    do {
-      net.deliverAll();
-      for (const { push } of all) await push();
-    } while (net.waiting.length);
-  };
-  await settle();
-  return {
-    all,
-    docs,
-    net,
-    pages,
-    settle,
-    end: async () => {
-      for (const { binding } of all) await binding.unobserve();
-      for (const doc of docs) doc.destroy();
-    },
-  };
-}
 
 test("two who give the same words other looks at once both keep theirs, and typing goes on", async () => {
   const { pages, settle, end } = await people("<p>one two three</p>", 2);
@@ -454,6 +430,7 @@ test("a page that cannot be said letter by letter is shared as HTML, and the log
   });
   await binding.seed();
   expect(said).toEqual(["shared the old way, as HTML"]);
+  expect(page.historyOwner).toBeNull();
   expect(doc.getText("html").toString()).toBe(page.html);
   await binding.unobserve();
   doc.destroy();
@@ -578,22 +555,6 @@ test("a guest who first sees only the HTML for an older one waits for the page",
   for (const one of [doc, theirs]) one.destroy();
 });
 
-/** The text node and offset after `mark` in a page. */
-function after(root: RichTextTreeNode, mark: string): RichTextTreePoint {
-  const find = (node: RichTextTreeNode, path: readonly number[]): RichTextTreePoint | null => {
-    const at = node.data?.indexOf(mark) ?? -1;
-    if (at >= 0) return { path, offset: at + mark.length };
-    for (const [index, child] of node.childNodes.entries()) {
-      const found = find(child, [...path, index]);
-      if (found) return found;
-    }
-    return null;
-  };
-  const found = find(root, []);
-  if (!found) throw new Error(`The page has no ${mark}`);
-  return found;
-}
-
 test("the caret stays behind its letter, whatever others do around it", async () => {
   const cases: Record<string, readonly [before: string, after: string]> = {
     "typed before it": ["<p>one two</p>", "<p>more one two</p>"],
@@ -613,6 +574,7 @@ test("the caret stays behind its letter, whatever others do around it", async ()
       collabRead: host.collabRead,
       collabAdmit: host.collabAdmit,
       collabWritten: host.collabWritten,
+      collabHistory: host.collabHistory,
       collabCheckpointDocument: async () => ({
         ...(await host.collabCheckpointDocument()),
         selection: caret(),

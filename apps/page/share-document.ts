@@ -230,7 +230,17 @@ export function sharedPage(doc: Y.Doc) {
     }
   }
 
+  /** The place before or after one letter, wherever that goes. */
+  const beside = (letter: number, side: "before" | "after") =>
+    Y.createRelativePositionFromTypeIndex(
+      text,
+      side === "after" ? letter + 1 : letter,
+      side === "after" ? -1 : 0,
+    );
+
   return {
+    /** What the page is kept in. */
+    types: { text, nodes },
     /** Whether the page is shared in this form. */
     isHere: () => nodes.size > 0,
     /** Whether a change is one of the page. */
@@ -246,13 +256,12 @@ export function sharedPage(doc: Y.Doc) {
     read,
     shownAs,
     write,
-    /** The place before or after one letter, wherever that goes. */
-    beside: (letter: number, side: "before" | "after") =>
-      Y.createRelativePositionFromTypeIndex(
-        text,
-        side === "after" ? letter + 1 : letter,
-        side === "after" ? -1 : 0,
-      ),
+    beside,
+    /** The place of a caret at an offset of the page. It stays in its paragraph. */
+    caretAt: (offset: number, { lines }: PageSequence) =>
+      offset === 0 || lines.has(offset - 1)
+        ? beside(offset, "before")
+        : beside(offset - 1, "after"),
     /** Which letter such a place, held in any copy, is before here. */
     letterAt: (place: Y.RelativePosition): number | null =>
       Y.createAbsolutePositionFromRelativePosition(place, doc)?.index ?? null,

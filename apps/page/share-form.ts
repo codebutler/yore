@@ -14,6 +14,7 @@ import type { PageCheckpoint, PageForm, PageFormOptions } from "./share-binding.
 import { sharedPage, type ShownPage } from "./share-document.ts";
 import { editsBetween } from "./share-edits.ts";
 import { htmlForm, sharedHtml } from "./share-html.ts";
+import { pageUndo, TYPED_HERE } from "./share-undo.ts";
 import { type PageSequence, letterAt, pointAt, sequenceOf, treeOf } from "./share-sequence.ts";
 
 /** Whether `tree` is the same page after it was shared. One too deep or too
@@ -31,8 +32,11 @@ export function canBeShared(tree: RichTextTreeNode): boolean {
 export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm {
   const theirs = sharedPage(ydoc);
   const mine = sharedPage(own);
+  const undo = pageUndo(ydoc);
   let source = "";
   let held: ShownPage | null = null;
+  /** Where the last Undo or Redo was, until it is shown. */
+  let acted: Y.RelativePosition | null = null;
   const hold = (html: string, tree: RichTextTreeNode) => {
     source = html;
     held = mine.shownAs(tree);
@@ -65,7 +69,18 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
       ? { from: selection, to: { anchor: to.anchor, focus: to.focus } }
       : null;
   };
+  /** Where the caret goes in `tree` after an Undo or Redo. */
+  const actedAt = (tree: RichTextTreeNode, { text }: PageSequence): RichTextTreePoint | null => {
+    const letter = acted && theirs.letterAt(acted);
+    return letter === null ? null : pointAt(tree, text, letter);
+  };
   return {
+    undo: {
+      ...undo,
+      act(action, until) {
+        acted = undo.act(action, until);
+      },
+    },
     seed(at) {
       mine.seed(sequenceOf(at.tree));
       hold(at.source, at.tree);
@@ -76,9 +91,12 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
       const sequence = sequenceOf(at.tree, before.sequence);
       // Nobody could show one that is too large, so it is not sent.
       checkedRichTextTree(treeOf(sequence));
+      // Who has typed since then stays where they type.
+      acted = null;
+      undo.begin(at.step);
       own.transact(() => {
         mine.write(before, sequence);
-      }, "local");
+      }, TYPED_HERE);
       hold(at.source, at.tree);
       trace("send", () => ({
         letters: held?.sequence.text.length,
@@ -92,10 +110,15 @@ export function pageForm({ ydoc, own, entry, trace }: PageFormOptions): PageForm
       const tree = entry.collabAdmit({ tree: checkedRichTextTree(treeOf(page)) });
       if (richInnerHtml(tree) === richInnerHtml(at.tree)) return null;
       const edits = editsBetween(at.tree, tree);
-      const selection = moved(at, tree, page);
+      const caret = actedAt(tree, page);
+      const selection =
+        caret && at.selection
+          ? { from: at.selection, to: { anchor: caret, focus: caret } }
+          : moved(at, tree, page);
       return selection ? { tree, edits, selection } : { tree, edits };
     },
     shown(html, content, at) {
+      acted = null;
       const given = content && "tree" in content ? content.tree : at.tree;
       // An editor can put something of its own to what it is given. That is not
       // shared: each of the others has it already.

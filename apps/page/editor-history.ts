@@ -28,6 +28,17 @@ export function pageEditorHistory(
     if (!enabled()) return;
     void source.historyAction(action).then(changed, failed);
   };
+  /** One step after the other: in a shared page an Undo passes over the steps
+   *  that no longer show, so one can be more than one. */
+  const jump = async (position: number) => {
+    let at = read().undo.length;
+    while (at !== position && enabled()) {
+      await source.historyAction(at > position ? "undo" : "redo");
+      const now = read().undo.length;
+      if (now === at) return;
+      at = now;
+    }
+  };
   return {
     changed,
     isEnabled: enabled,
@@ -55,8 +66,7 @@ export function pageEditorHistory(
       const { undo, redo } = read();
       if (!Number.isInteger(position) || position < 0 || position > undo.length + redo.length)
         throw new Error("Invalid Page history position");
-      for (let index = undo.length; index > position; index--) run("undo");
-      for (let index = undo.length; index < position; index++) run("redo");
+      void jump(position).then(changed, failed);
     },
     subscribe(listener: () => void) {
       listeners.add(listener);

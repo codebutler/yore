@@ -72,6 +72,16 @@ export interface PageForm {
   shown: (source: string, content: PageContent | null, at: PageCheckpoint) => void;
   /** Whether others changed what is shown. */
   isChangedBy: (transaction: Y.Transaction) => boolean;
+  /** Takes back what was changed here only, in the shared document: what it does
+   *  is shown as others' changes are. A form without it leaves the history to the
+   *  editor. */
+  readonly undo?: Pick<RichTextHistoryOwner, "history" | "onChange"> & {
+    /** The editor's number of the step sent last. */
+    last: () => number;
+    /** What is in a step with a higher number than `until` stays. */
+    act: (action: "undo" | "redo", until: number) => void;
+    stop: () => void;
+  };
 }
 export interface PageFormOptions {
   /** The shared document. */
@@ -211,7 +221,7 @@ export function createPageBinding({
     let lateFor = 0;
     for (;;) {
       const at = await entry.collabCheckpointDocument();
-      form ??= forms(options, null);
+      form ??= shareAs(forms(options, null));
       if (!form) {
         // Nothing is shared yet.
         take(received.length);
@@ -252,6 +262,42 @@ export function createPageBinding({
     return work;
   }
 
+  /** Undoes or redoes a step, in the page as it is by then. */
+  function act(
+    undo: NonNullable<PageForm["undo"]>,
+    action: "undo" | "redo",
+    step: RichTextHistoryStep | undefined,
+  ): Promise<void> {
+    if (retired) return Promise.reject(retiredError);
+    // One that says no step has none yet. There can be some from before, when it
+    // was opened anew.
+    const until = step?.id ?? undo.last();
+    const work = tail.then(async () => {
+      if (fault) throw fault.error;
+      // What is typed by now may be the step. It would leave nothing to do again,
+      // so for that only what was typed before the key goes first.
+      if (action === "undo" || until !== undo.last()) await meet();
+      // The sharing has ended since: nothing more would be shown here.
+      if (retired) return;
+      undo.act(action, until);
+      if (received.length) await meet();
+    });
+    tail = work.catch(() => {});
+    return work;
+  }
+
+  /** The page is shared in `chosen` from now on. */
+  function shareAs(chosen: PageForm | null): PageForm | null {
+    const undo = chosen?.undo;
+    if (undo && !retired)
+      entry.collabHistory({
+        history: undo.history,
+        onChange: undo.onChange,
+        act: (action, step) => act(undo, action, step),
+      });
+    return chosen;
+  }
+
   function showSoon(): void {
     // What could not be shown waits for the next change, here or there; a
     // fault is kept for whoever ends the sharing.
@@ -263,7 +309,7 @@ export function createPageBinding({
   return {
     async seed() {
       const at = await entry.collabCheckpointDocument();
-      form = forms(options, at);
+      form = shareAs(forms(options, at));
       own.transact(() => {
         form?.seed(at);
       }, "local-init");
@@ -289,6 +335,7 @@ export function createPageBinding({
       const isObserved = observing;
       observing = false;
       ydoc.off("update", onUpdate);
+      if (form?.undo) entry.collabHistory(null);
       if (isObserved && received.length) showSoon();
       try {
         await tail;
@@ -296,6 +343,7 @@ export function createPageBinding({
         if (isObserved && received.length)
           throw new Error("Page sharing ended before the last changes could be shown");
       } finally {
+        form?.undo?.stop();
         own.destroy();
       }
     },

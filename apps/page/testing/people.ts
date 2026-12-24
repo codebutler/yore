@@ -10,12 +10,20 @@ import {
   richTextDocumentPolicy,
   type RichTextEdit,
   type RichTextHistoryOwner,
+  type RichTextHistoryStep,
   type RichTextTreeNode,
+  type RichTextTreePoint,
 } from "../../../sdk/gui/rich-text-codec.ts";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
 import { writtenPage } from "../document-storage.ts";
 import { admittedPage } from "../peer-snapshot.ts";
-import type { PageCheckpoint, PageContent, PageShareEntry } from "../share-binding.ts";
+import {
+  createPageBinding,
+  type PageCheckpoint,
+  type PageContent,
+  type PageShareEntry,
+} from "../share-binding.ts";
+import { choosePageForm } from "../share-form.ts";
 
 const policy = richTextDocumentPolicy(() => true);
 
@@ -38,6 +46,8 @@ export class HeadlessPage implements PageShareEntry {
   isRefusing = false;
   /** How often it refused. */
   refused = 0;
+  /** The step the last edit is in, when the editor says one. */
+  step: RichTextHistoryStep | null = null;
   /** Who does Undo and Redo while the page is shared. */
   historyOwner: RichTextHistoryOwner | null = null;
 
@@ -72,7 +82,7 @@ export class HeadlessPage implements PageShareEntry {
   collabRead = (): string => this.html;
   collabCheckpointDocument = async (): Promise<PageCheckpoint> => {
     await Promise.resolve();
-    return { source: this.html, tree: this.tree };
+    return { source: this.html, tree: this.tree, ...(this.step ? { step: this.step } : {}) };
   };
   collabReceive = async (content: PageContent, over: PageCheckpoint): Promise<string | null> => {
     const { meanwhile } = this;
@@ -123,6 +133,54 @@ export function network(docs: readonly Y.Doc[]) {
       while (waiting.length) deliver(0);
     },
   };
+}
+
+/** People who share `html` as a page, the first of them the host. */
+export async function people(html: string, count: number, trace?: (...values: unknown[]) => void) {
+  const docs = Array.from({ length: count }, () => new Y.Doc());
+  const net = network(docs);
+  const pages = docs.map((_, index) => new HeadlessPage(index ? "" : html));
+  const all = docs.map((ydoc, index) => {
+    const entry = pages[index] ?? new HeadlessPage("");
+    const binding = createPageBinding({ ydoc, entry, forms: choosePageForm, trace });
+    return { page: entry, push: () => binding.push(), binding };
+  });
+  await all[0]?.binding.seed();
+  for (const { binding } of all) binding.observe();
+  const settle = async () => {
+    do {
+      net.deliverAll();
+      for (const { push } of all) await push();
+    } while (net.waiting.length);
+  };
+  await settle();
+  return {
+    all,
+    docs,
+    net,
+    pages,
+    settle,
+    end: async () => {
+      for (const { binding } of all) await binding.unobserve();
+      for (const doc of docs) doc.destroy();
+    },
+  };
+}
+
+/** The text node and offset after `mark` in a page. */
+export function after(root: RichTextTreeNode, mark: string): RichTextTreePoint {
+  const find = (node: RichTextTreeNode, path: readonly number[]): RichTextTreePoint | null => {
+    const at = node.data?.indexOf(mark) ?? -1;
+    if (at >= 0) return { path, offset: at + mark.length };
+    for (const [index, child] of node.childNodes.entries()) {
+      const found = find(child, [...path, index]);
+      if (found) return found;
+    }
+    return null;
+  };
+  const found = find(root, []);
+  if (!found) throw new Error(`The page has no ${mark}`);
+  return found;
 }
 
 /** Numbers from 0 to 1, always the same ones for a seed. */

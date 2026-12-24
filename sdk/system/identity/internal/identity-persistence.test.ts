@@ -11,6 +11,7 @@ import {
   getSharedPathsSync,
   getSharingEnabledSync,
   removeSharedPath,
+  setSharingEnabled,
   setSharedPaths,
   type NetFsIdentity,
 } from "../../neighbors/identity.ts";
@@ -205,6 +206,28 @@ test("of two changes another process made, the older is not adopted last", async
     await settled();
     expect(getSharedPathsSync()).toEqual(["/Shared"]);
     expect(getSharingEnabledSync()).toBe(false);
+  } finally {
+    release();
+    disk.release();
+  }
+});
+
+test("sharing is turned off, and a folder unshared, though a shared disk never answers", async () => {
+  const disk = slowDisk();
+  const store = records();
+  store.store(shares(["/slow", "/Music"]));
+  const release = bindIdentityPersistence(store.persistence);
+  try {
+    // The first thing this process does with it.
+    await setSharingEnabled(false);
+    expect(store.neighbor()).toMatchObject(shares(["/slow", "/Music"], false));
+    // Nobody knows whether it may be shared, so it is not.
+    expect(getSharedPathsSync()).toEqual(["/Music"]);
+    await removeSharedPath("/Music");
+    expect(store.neighbor()?.sharedPaths).toEqual(["/slow"]);
+    disk.answer();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(getSharedPathsSync()).toEqual(["/slow"]);
   } finally {
     release();
     disk.release();

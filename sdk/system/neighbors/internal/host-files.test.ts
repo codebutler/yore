@@ -20,7 +20,13 @@ import * as files from "../../files.ts";
 import { bindFileSystem, fileOperation } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
 import { Arrivals } from "./arrivals.ts";
-import { answerFiles, normalizeRemote, sanitizeEntry, type Sender } from "./host-files.ts";
+import {
+  answerFiles,
+  isVisible,
+  normalizeRemote,
+  sanitizeEntry,
+  type Sender,
+} from "./host-files.ts";
 import { MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
 
 let home = "";
@@ -128,6 +134,35 @@ test("a shared folder that is a link is not served once it leads to a hidden fol
   } finally {
     await rm(link, { force: true });
     await rm(join(home, ".keys"), { recursive: true });
+  }
+});
+
+test("a neighbor sees and gets no hidden file, by its name or by a link to it", async () => {
+  const pub = join(home, "Public");
+  await mkdir(join(pub, ".git"));
+  await writeFile(join(pub, ".git/config"), "secret");
+  await writeFile(join(pub, ".env"), "secret");
+  await symlink(".env", join(pub, "settings"));
+  await symlink(".git", join(pub, "history"));
+  try {
+    const names = ((await ask("list", "/Public")).data as { name: string }[]).map((e) => e.name);
+    expect(names.sort()).toEqual(["Sub", "note.txt", "pic.png"]);
+    for (const path of [".env", ".git", ".git/config", "settings", "history", "history/config"]) {
+      for (const kind of ["list", "stat", "read"])
+        expect(await ask(kind, `/Public/${path}`)).toMatchObject({ ok: false, error: "ENOENT" });
+      expect(await ask("bytes", `/Public/${path}`, { at: 0, count: 9 })).toMatchObject({
+        error: "ENOENT",
+      });
+      expect(isVisible(`/Public/${path}`, ["/Public"])).toBe(!path.startsWith("."));
+    }
+    // Nor do they leave one that nobody here would see.
+    expect(await ask("write", "/Public/.new", { type: "page", body: "x" })).toMatchObject({
+      error: "EROFS",
+    });
+    expect(await readdir(pub)).not.toContain(".new");
+  } finally {
+    for (const name of [".git", ".env", "settings", "history"])
+      await rm(join(pub, name), { recursive: true });
   }
 });
 

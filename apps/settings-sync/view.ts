@@ -34,6 +34,7 @@ import {
   type SyncDevice,
   type SyncShare,
 } from "./store.ts";
+import { agreesToSync } from "../../sdk/system/sync/hidden-folder.ts";
 import { parseSyncJoinParams } from "../../sdk/system/sync/invite.ts";
 import { watchShares } from "../../sdk/system/sync/watch.ts";
 import { folder } from "../../sdk/system/files.ts";
@@ -145,7 +146,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       folder: folder("home"),
       okLabel: "Sync This Folder",
     });
-    if (!picked) return;
+    if (!picked || !(await agreesToSync(picked, { parent: cx.window }))) return;
     const name = picked.slice(picked.lastIndexOf("/") + 1);
     await add(name, picked, "Couldn’t sync this folder.");
   }
@@ -232,7 +233,8 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
             folder: folder("home"),
             okLabel: "Sync This Folder",
           });
-          if (picked) await say(() => putShareIn(s.id, picked));
+          if (picked && (await agreesToSync(picked, { parent: cx.window })))
+            await say(() => putShareIn(s.id, picked));
         }),
       );
     return [new Box().foreground(warn()).lineHeight(1.35).text(question.text), answers];

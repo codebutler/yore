@@ -92,6 +92,8 @@ const asking = new Map<string, Promise<boolean | null>>();
 let again: ReturnType<typeof setTimeout> | undefined;
 let pause = 0;
 const [AGAIN_MS, MOST_AGAIN_MS] = [1000, 60_000];
+/** How often it is asked whether what is served may still be. */
+const LOOK_AGAIN_MS = 60_000;
 /** How long a start waits for the disks of what is shared. */
 const LOAD_MS = 1000;
 function syncIdentityLifetime(): void {
@@ -154,6 +156,7 @@ function take(rec: NetFsIdentity, stored: NetFsIdentity): void {
   const heardOf = (isAllowed: boolean | null) => {
     if (!isNewest()) return;
     adopt(rec, stored);
+    if (isAllowed === false) dropNow(rec);
     if (isAllowed !== null || again !== undefined) return;
     again = setTimeout(askEach, pause);
     pause = Math.min(pause * 2, MOST_AGAIN_MS);
@@ -193,6 +196,14 @@ function change(rec: NetFsIdentity, update: (now: NetFsIdentity) => void): Promi
   });
   turn = done.catch(() => {});
   return done;
+}
+
+/** Takes off the stored list what its disk has refused, for good, and leaves
+ *  there what the user is to be told of it. */
+function dropNow(rec: NetFsIdentity): void {
+  change(rec, () => {}).catch((error: unknown) => {
+    console.warn("[net-fs] could not take a refused folder off the list:", error);
+  });
 }
 
 async function readRecord(): Promise<NetFsIdentity | null> {
@@ -401,11 +412,30 @@ function dropRefused(rec: NetFsIdentity, paths: readonly string[]): void {
   if (hidden.length) rec.stopped = [...new Set([...(rec.stopped ?? []), ...hidden])];
 }
 
-/** Has `tell` say, once for each, which hidden folders are not shared any more.
- *  For the one process that serves the list. */
-export function tellOfStoppedShares(tell: (path: string) => void): () => void {
+/** Asks the disk of every folder that is served whether it may still be: a link
+ *  in it may have been changed. One that may not be leaves the list. */
+function lookAgain(): void {
+  const rec = cached;
+  if (!rec || !sharingEnabledProp.get()) return;
+  for (const path of sharedPathsProp.get()) {
+    // (A disk that is silent since the last time is not asked a second time.)
+    if (asking.has(path)) continue;
+    void ask(path).then((isAllowed) => {
+      if (!isAllowed && cached === rec) dropNow(rec);
+    });
+  }
+}
+
+/** Has `tell` say, once for each, which hidden folders are not shared any more:
+ *  those that were when this began, and those a link leads to since, which are
+ *  looked for every `every` ms. For the one process that serves the list. */
+export function tellOfStoppedShares(
+  tell: (path: string) => void,
+  every = LOOK_AGAIN_MS,
+): () => void {
   const told = new Set<string>();
-  return stoppedPathsProp.on((paths) => {
+  const looking = setInterval(lookAgain, every);
+  const stop = stoppedPathsProp.on((paths) => {
     const news = paths.filter((path) => !told.has(path));
     const rec = cached;
     if (!news.length || !rec) return;
@@ -417,10 +447,20 @@ export function tellOfStoppedShares(tell: (path: string) => void): () => void {
       const left = (now.stopped ?? []).filter((path) => !told.has(path));
       if (left.length) now.stopped = left;
       else delete now.stopped;
-    }).catch((error: unknown) => {
-      console.warn("[net-fs] a stopped share may be told of again:", error);
-    });
+    }).then(
+      () => {
+        // Shared once more and stopped once more, it is said once more.
+        for (const path of news) told.delete(path);
+      },
+      (error: unknown) => {
+        console.warn("[net-fs] a stopped share may be told of again:", error);
+      },
+    );
   });
+  return () => {
+    clearInterval(looking);
+    stop();
+  };
 }
 
 /** Asks the disk of the shared folder `path`; null when it cannot say. Never

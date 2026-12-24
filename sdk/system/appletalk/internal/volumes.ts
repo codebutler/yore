@@ -52,7 +52,8 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   round-trip to Macs and never touch the VFS's own `hidden`: a file a Mac
 //   marks invisible is invisible on the Mac and an ordinary file in Filer;
 //   a Mac can neither hide a file from Yore nor reveal one Yore hides
-//   (hidden records are never listed to it).
+//   (hidden records are never listed to it). A name with a dot at its start,
+//   which programs hide a file by, is Invisible to a Mac.
 // - Desktop database: when a `DesktopDb` store is attached, serverStart sets
 //   VOLUME_FLAG.hostsDesktop and dt* calls (0x50–0x57) persist Finder icons,
 //   APPL bindings and Get Info comments keyed by VFS record id in the app
@@ -372,6 +373,7 @@ const USED_MAX_ENTRIES = 20_000;
 const FIRST_CNID = 16;
 /** Finder flags: placed by the Finder (we keep no location); invisible. */
 const HAS_BEEN_INITED = 0x0100;
+const IS_INVISIBLE = 0x4000;
 /** volumeSetInfo bitmap bits (AFP's file and directory bitmaps agree). */
 const SET_FINDER_INFO = 1 << 5;
 
@@ -1821,7 +1823,8 @@ function finderInfo(entry: FileEntry): Uint8Array {
       : null,
     entry.type ?? "",
   );
-  const flags = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
+  const kept = (typeof entry.finderFlags === "number" ? entry.finderFlags : 0) & ~HAS_BEEN_INITED;
+  const flags = entry.name?.startsWith(".") ? kept | IS_INVISIBLE : kept;
   const out = new Uint8Array(32);
   for (let i = 0; i < 4; i++) {
     out[i] = macType.charCodeAt(i) & 0xff;

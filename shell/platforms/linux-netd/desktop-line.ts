@@ -62,7 +62,7 @@ export function createHeldPicture() {
     return {
       pixels: now,
       revision: number,
-      changedSince(last: number) {
+      changedSince: (last: number) => {
         const parts: DesktopCapturePart[] = [];
         for (let each = last + 1; each <= number; each++) {
           const change = changes.get(each);

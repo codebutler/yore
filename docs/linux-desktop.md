@@ -1630,8 +1630,9 @@ stay on the disk but are not found.
 of it, or of a file still being written, in a Linux program or a machine that
 shares Yore's files waits for the real `fsync` of the file and of its folder, and
 gets the error if that fails. Closing the file without one does not wait. A Mac
-program's `fsync` in Champagne does not wait yet: its engine answers without
-asking Yore.
+program's `fsync` or `F_FULLFSYNC` in Champagne saves the file first and then
+waits the same way. (An engine from before it had the `sync` request answers
+without asking Yore.)
 
 **Going back.** Before each update the installed Yore's package is kept from pacman's
 cache in `/var/cache/yore/packages`. Go Back installs it with `pacman -U`, and

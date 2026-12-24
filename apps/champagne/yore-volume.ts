@@ -127,6 +127,8 @@ export interface VolumeWriter {
   readonly size: number;
   writeAt(offset: number, data: Uint8Array<ArrayBuffer>): Promise<void>;
   truncate(size: number): Promise<void>;
+  /** Waits until what was written is on the disk itself. */
+  sync(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -286,6 +288,7 @@ interface Pending {
  *  write goes to where it is, and the guest hears at once when it fails. */
 interface InPlace {
   readonly path: string;
+  readonly id: string;
   readonly writer: VolumeWriter;
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -331,6 +334,7 @@ export function createYoreVolume(
   const pending = new Map<string, Pending>();
   const own = new Map<string, number>(); // path → when the volume last changed it
   const inPlace = new Map<string, InPlace>();
+  const unsynced = new Set<string>(); // ids of files written in place, not yet on the disk itself
   const toldUnsaved = new Map<string, { isChanged: boolean }>(); // by their ids
   let pruned = false;
 
@@ -509,6 +513,7 @@ export function createYoreVolume(
     if (guestTimes(e)) await files.patchById(idOf(e, path), { macTimes: null });
     const open = inPlace.get(path) ?? {
       path,
+      id: idOf(e, path),
       writer: await files.openWrite(path, { append: true }),
       timer: null,
     };
@@ -537,6 +542,7 @@ export function createYoreVolume(
     if ("writer" in file) {
       if (file.timer) clearTimeout(file.timer);
       touched(file.path); // the change is told of while it is made
+      unsynced.add(file.id);
       try {
         await there(file.writer);
       } catch (error) {
@@ -728,6 +734,32 @@ export function createYoreVolume(
         (writer) => resizeInPlace(writer, size),
       ),
 
+    // The guest's fsync: it hears "done" once the bytes are on the disk itself,
+    // or why they are not. (A file saved whole is there when it is saved.)
+    sync: async (raw: string) => {
+      const { path, e } = await entryAt(raw);
+      const writing = pending.get(path);
+      if (writing) await flushOne(writing);
+      const id = str(e.id);
+      if (!id || !unsynced.delete(id)) return;
+      try {
+        const open = inPlace.get(path);
+        if (open) {
+          await open.writer.sync();
+          return;
+        }
+        const writer = await files.openWrite(path, { append: true });
+        try {
+          await writer.sync();
+        } finally {
+          await writer.close();
+        }
+      } catch (error) {
+        unsynced.add(id);
+        throw error;
+      }
+    },
+
     setTimes: async (raw: string, atimeNs: bigint, mtimeNs: bigint) => {
       await settle(raw);
       const { path, e } = await entryAt(raw);
@@ -773,6 +805,7 @@ export function createYoreVolume(
         await files.remove(path);
         // In the Trash, or under its old name again, it keeps its number.
         const id = str(e.id);
+        if (id) unsynced.delete(id);
         if (!id || (await files.pathFor(id)) === null) map.forget(keyFor(e, path));
         touched(path, parentOf(path));
       }),
@@ -968,6 +1001,7 @@ export function createYoreVolume(
     write: (p: string, offset: number, data: Uint8Array) =>
       call("write", p, () => impl.write(p, offset, data)),
     truncate: (p: string, size: number) => call("truncate", p, () => impl.truncate(p, size)),
+    sync: (p: string) => call("sync", p, () => impl.sync(p)),
     setTimes: (p: string, atimeNs: bigint, mtimeNs: bigint) =>
       call("setTimes", p, () => impl.setTimes(p, atimeNs, mtimeNs)),
     create: (p: string) => call("create", p, () => impl.create(p)),

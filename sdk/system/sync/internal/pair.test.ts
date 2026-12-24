@@ -1236,7 +1236,7 @@ test(
     expect(await b.files()).toEqual({});
     expect((await b.status()).shares[0]?.problems).toEqual([{ path: "film.txt", why: "full" }]);
     await b.ask("space", {});
-    await Bun.sleep(300);
+    while ((await b.status()).shares[0]?.problems?.length) await Bun.sleep(20);
     await pair.rest();
     expect(await b.files()).toEqual({ "film.txt": "a film" });
     expect((await b.status()).shares[0]?.problems).toEqual([]);

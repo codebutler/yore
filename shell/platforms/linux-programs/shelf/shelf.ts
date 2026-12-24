@@ -50,9 +50,9 @@ export interface ShelfStart {
   /** Open files it finds as 3, 4, … */
   readonly files?: readonly number[];
   /** Called once it was started, or if it is not. */
-  close?(): void;
+  readonly close?: () => void;
   /** Called once it has ended: whether it ever really ran. */
-  over?(started: boolean): Promise<void>;
+  readonly over?: (started: boolean) => Promise<void>;
 }
 
 export interface ShelfOptions {

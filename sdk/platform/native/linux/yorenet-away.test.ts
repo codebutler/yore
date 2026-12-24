@@ -70,7 +70,7 @@ test("what cannot be switched on leaves nothing behind", async () => {
 test("it is noted that they are kept before they are", async () => {
   const noted: boolean[] = [];
   const ada = computer({ lingers: false });
-  const { call } = ada.bus;
+  const call = ada.bus.call.bind(ada.bus);
   ada.bus.call = (asked) => {
     if (asked.member === "SetUserLinger") noted.push(ada.kept());
     return call(asked);

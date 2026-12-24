@@ -33,7 +33,7 @@ export interface ShelfAdding {
   readonly label: string;
   readonly icon: IconName;
   /** Asks what to add; the id of what was added, or null. */
-  run(win: Window): Promise<string | null>;
+  readonly run: (win: Window) => Promise<string | null>;
 }
 
 export interface ShelfViewOptions {
@@ -73,19 +73,11 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
     const tried = (work: Promise<unknown>) => {
       work.catch((error: unknown) => alertDialog(errorText(error), { parent: win }));
     };
-    const command = (
-      id: string,
-      label: string,
-      icon: IconName,
-      run: () => Promise<unknown> | void,
-    ) =>
+    const command = (id: string, label: string, icon: IconName, run: () => Promise<unknown>) =>
       new Command(`${app}.${id}`, label)
         .icon(icon)
         .group("Game")
-        .onRun(() => {
-          const work = run();
-          if (work) tried(work);
-        });
+        .onRun(() => tried(run()));
     const play = command("play", "Play", "px-play", () => shelf.play(picked.get() ?? "", win))
       .bindVisible(computed(() => !isRunning.get()))
       .bindEnabled(computed(() => item.get() !== null));
@@ -287,7 +279,7 @@ export function buildShelfView(win: Window, options: ShelfViewOptions): ShelfVie
       );
     return {
       root: win,
-      select(id: string) {
+      select: (id: string) => {
         if (shelf.find(id)) picked.set(id);
       },
     };

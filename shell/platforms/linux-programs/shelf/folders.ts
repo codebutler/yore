@@ -79,9 +79,8 @@ export async function unpack(file: string, parent: string): Promise<string> {
   } catch (error) {
     await rm(folder, { recursive: true, force: true });
     const { stderr, message } = error as { stderr?: unknown; message?: unknown };
-    const [why = ""] = String(stderr ?? message ?? "")
-      .trim()
-      .split("\n");
+    const said = [stderr, message].find((each) => typeof each === "string") ?? "";
+    const [why = ""] = said.trim().split("\n");
     throw new Error(`${basename(file)} could not be unpacked${why ? `: ${why}` : "."}`, {
       cause: error,
     });

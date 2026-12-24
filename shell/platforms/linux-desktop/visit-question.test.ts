@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
 import { memoryWidgetState } from "../../../sdk/gui/internal/host-services.ts";
-import { windowFrameNode } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { Button, type Widget, type Window } from "../../../sdk/gui/toolkit.ts";

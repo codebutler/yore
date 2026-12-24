@@ -34,6 +34,13 @@ static int send_all(int fd, const char *data, size_t size) {
   return 0;
 }
 
+static ssize_t receive(int fd, char *byte) {
+  ssize_t got;
+  do got = recv(fd, byte, 1, 0);
+  while (got < 0 && errno == EINTR);
+  return got;
+}
+
 // Whether a running app took the launch. `instance` names its socket.
 static int hand_over(const char *instance, int argc, char **argv) {
   const char *runtime = getenv("XDG_RUNTIME_DIR");
@@ -47,10 +54,15 @@ static int hand_over(const char *instance, int argc, char **argv) {
   struct timeval limit = {.tv_sec = 5};
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
-  char cwd[PATH_MAX], answer[2];
+  char cwd[PATH_MAX], answer = 0;
   int taken = connect(fd, (struct sockaddr *)&address, sizeof address) == 0;
-  // Started only to be asked something over the bus: it runs, and that is all.
-  if (taken && !getenv("YORE_TOLD")) {
+  if (taken) {
+    // Started only to be asked something over the bus: it is to run, and that is all.
+    char only_run[] = "--only-run", *told[] = {argv[0], only_run};
+    if (getenv("YORE_TOLD")) {
+      argc = 2;
+      argv = told;
+    }
     if (!getcwd(cwd, sizeof cwd)) strcpy(cwd, "/");
     const char *token = getenv("XDG_ACTIVATION_TOKEN");
     if (!token) token = "";
@@ -59,10 +71,21 @@ static int hand_over(const char *instance, int argc, char **argv) {
       // An empty argument would end the message early, and opens nothing.
       if (argv[i][0]) taken = send_all(fd, argv[i], strlen(argv[i]) + 1) == 0;
     taken = taken && send_all(fd, "", 1) == 0;
-    // One that is slow to answer has what it was sent, and opens it once it
-    // gets there: a second one would open it too. One that is ending does not.
-    errno = 0;
-    if (taken && recv(fd, answer, 2, MSG_WAITALL) != 2) taken = errno == EAGAIN;
+    if (taken) {
+      ssize_t got = receive(fd, &answer);
+      if (got == 1 && answer == '.') {
+        // It has heard, and says "ok" once it has what it was sent. One that
+        // is asked to quit may first have to ask the user, so this waits; one
+        // that ends says nothing more, and is then started anew.
+        struct timeval none = {0};
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof none);
+        taken = receive(fd, &answer) == 1;
+      } else {
+        // One that is slow to hear opens what it was sent once it gets there:
+        // a second one would open it too.
+        taken = got == 1 || (got < 0 && errno == EAGAIN);
+      }
+    }
   }
   close(fd);
   return taken;

@@ -18,13 +18,18 @@ afterEach(async () => {
 const recorder = () => {
   const calls: string[] = [];
   const app: RunningApp = {
-    open: (request) => void calls.push(`${request.kind} ${request.value}`),
+    open(request) {
+      calls.push(`${request.kind} ${request.value}`);
+      return Promise.resolve();
+    },
+    stays: () => Promise.resolve(),
     quit: () => Promise.resolve(true),
     activate: () => void calls.push("activate"),
   };
   return { calls, app };
 };
 
+/** What the app answers: "." once it has heard, "ok" once it has it all. */
 function launch(runtime: string, id: string, cwd: string, args: string[]): Promise<string> {
   return new Promise((done, fail) => {
     const socket = connect(join(runtime, "yore/apps", `${id}.sock`));
@@ -71,14 +76,17 @@ test("the running app opens what later launches name, and what came before it ra
   const runtime = await runtimeFolder();
   const instance = await openAppInstance(runtime, "text", ["/first"]);
   try {
-    expect(await launch(runtime, "text", "/w", ["second.txt"])).toBe("ok");
+    const early = launch(runtime, "text", "/w", ["second.txt"]);
+    // Heard before there is an app to open it.
+    await Bun.sleep(50);
     const { calls, app } = recorder();
-    const detach = instance.attach(app);
+    instance.attach(app);
+    expect(await early).toBe(".ok");
     expect(calls).toEqual(["file /first", "file /w/second.txt"]);
     await launch(runtime, "text", "/w", []);
     expect(calls.at(-1)).toBe("activate");
-    detach();
-    await launch(runtime, "text", "/w", ["third"]);
+    // One a script asks something is only to run.
+    expect(await launch(runtime, "text", "/w", ["--only-run"])).toBe(".ok");
     expect(calls).toHaveLength(3);
   } finally {
     instance.close();
@@ -90,8 +98,9 @@ test("a killed app's socket does not stop the next one", async () => {
   (await openAppInstance(runtime, "calc", [])).close();
   await writeFile(join(runtime, "yore/apps/calc.sock"), "");
   const instance = await openAppInstance(runtime, "calc", []);
+  instance.attach(recorder().app);
   try {
-    expect(await launch(runtime, "calc", "/", [])).toBe("ok");
+    expect(await launch(runtime, "calc", "/", [])).toBe(".ok");
   } finally {
     instance.close();
   }
@@ -134,3 +143,30 @@ test("of several first launches at once, one has the socket and keeps it", async
   expect(await readdir(join(runtime, "yore/apps"))).toEqual(["calc.sock"]);
   instances[winner ?? 0]?.close();
 });
+
+test("an app that is ending says so by going, and the next start has its place", async () => {
+  const runtime = await runtimeFolder();
+  const fixture = join(import.meta.dir, "ending-app.fixture.ts");
+  const running = Bun.spawn([process.execPath, fixture, runtime, "text", "300"], {
+    stdout: "pipe",
+  });
+  const said = running.stdout.pipeThrough(new TextDecoderStream()).getReader();
+  expect((await said.read()).value).toBe("ready\n");
+  expect(await launch(runtime, "text", "/w", ["a"])).toBe(".ok");
+  expect((await said.read()).value).toBe("file /w/a\n");
+  running.kill("SIGTERM");
+  expect((await said.read()).value).toBe("ending\n");
+  // During the end: heard, never taken, and nothing of it was opened.
+  expect(await launch(runtime, "text", "/w", ["b"])).toBe(".");
+  expect(await running.exited).toBe(0);
+  expect((await said.read()).done).toBe(true);
+  // Just after it: nobody is there.
+  const refused = await launch(runtime, "text", "/w", ["b"]).catch(() => "refused");
+  expect(refused).toBe("refused");
+  const next = await openAppInstance(runtime, "text", ["/w/b"]);
+  const { calls, app } = recorder();
+  next.attach(app);
+  expect(await launch(runtime, "text", "/w", ["c"])).toBe(".ok");
+  expect(calls).toEqual(["file /w/b", "file /w/c"]);
+  next.close();
+}, 15_000);

@@ -53,7 +53,7 @@ beforeEach(() => {
         label: "Player",
         kind: "app",
         packages: ["disk"],
-        load: () => fixturePromise(() => ({ create: () => ({}) })),
+        module: () => fixturePromise(() => ({ create: () => ({}) })),
       },
     },
     events: { processesChanged() {}, servicesChanged() {}, onWindowClosed: () => () => {} },

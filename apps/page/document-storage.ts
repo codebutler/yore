@@ -38,7 +38,7 @@ export function importedBody(
           .map((line) => `<p>${escapeHtml(line) || "<br>"}</p>`)
           .join("");
   // As the tree, so that nothing takes the copy for such a file again.
-  return encodeRichTextDocument(decodeRichTextDocument(html, policy).root, policy);
+  return encodeRichTextDocument(compactRichTree(decodeRichTextDocument(html, policy).root), policy);
 }
 
 /** Establish the persisted comparison from the tree the editor actually

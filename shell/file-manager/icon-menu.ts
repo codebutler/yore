@@ -207,6 +207,19 @@ export function renameEntry(entry: IconEntry, edit: EditName) {
   );
 }
 
+/** The Eject row for the volume at `path`. */
+export const ejectRow = (path: string, parent: DialogParent): Menu =>
+  new Menu("Eject").icon("eject").onClick(() =>
+    import("../../sdk/system/files/internal/mounters.ts")
+      .then(({ ejectVolume }) => ejectVolume(path))
+      .catch((error: unknown) =>
+        alertDialog(error instanceof Error ? error.message : String(error), {
+          title: "Eject",
+          parent,
+        }),
+      ),
+  );
+
 // Build the dynamic "New ▸" submenu items from the registry's
 // `creates:` entries — same source the desktop right-click menu uses.
 function newItemsFor(parentPath: string): Menu[] {
@@ -407,18 +420,7 @@ export async function openIconMenu(
   }
 
   const ejectItem =
-    isVolumeRoot || (sessionVolume && entry.mounted === true)
-      ? new Menu("Eject").icon("eject").onClick(() =>
-          import("../../sdk/system/files/internal/mounters.ts")
-            .then(({ ejectVolume }) => ejectVolume(entry.path))
-            .catch((error: unknown) =>
-              alertDialog(error instanceof Error ? error.message : String(error), {
-                title: "Eject",
-                parent,
-              }),
-            ),
-        )
-      : null;
+    isVolumeRoot || (sessionVolume && entry.mounted === true) ? ejectRow(entry.path, parent) : null;
 
   const syncItems = buildSyncMenuItems(
     {

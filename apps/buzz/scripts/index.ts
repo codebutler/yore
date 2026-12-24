@@ -156,6 +156,8 @@ export async function setEnabled(name: string, enabled: boolean) {
 const scripts = new Map<string, Awaited<ReturnType<typeof loadScript>>>(); // filename -> ScriptInstance
 
 let initialized = false;
+/** Grows when the scripts are let go: a scan under way then stops. */
+let generation = 0;
 
 export async function init(
   scriptStorage: ScriptsStorage,
@@ -174,6 +176,7 @@ export async function init(
 }
 
 export async function dispose() {
+  generation++;
   const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
@@ -193,6 +196,7 @@ export async function dispose() {
 }
 
 export async function reload() {
+  const mine = ++generation;
   const retirements: Promise<void>[] = [];
   for (const s of scripts.values()) {
     try {
@@ -206,6 +210,8 @@ export async function reload() {
   setScriptVMs(scripts);
   resetForReload();
   await Promise.all(retirements);
+  // Another reload, or Buzz quitting, came meanwhile.
+  if (mine !== generation) return;
   try {
     await scan();
   } catch (e) {
@@ -232,7 +238,9 @@ async function ensureSeedScripts() {
 }
 
 async function scan() {
+  const mine = generation;
   for (const { name, path, source, state } of await scriptFiles()) {
+    if (mine !== generation) return;
     if (state === "off") {
       consoleAppend(name, "(disabled)");
       continue;
@@ -249,10 +257,20 @@ async function scan() {
     try {
       const folder = path.slice(0, path.lastIndexOf("/"));
       const inst = await loadScript(name, source, requestAttentionForChannel, folder);
+      if (mine !== generation) {
+        await inst.dispose();
+        return;
+      }
       scripts.set(name, inst);
       setScriptVMs(scripts);
       noteLoaded();
-      consoleAppend(name, "(loaded)");
+      // Not waited for: one that loops here does not hold up the next.
+      void inst.loaded.then(
+        () => {
+          if (scripts.get(name) === inst) consoleAppend(name, "(loaded)");
+        },
+        () => {}, // Its VM ended first, which has been said.
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       consoleAppend(name, `load failed: ${msg}`, true);

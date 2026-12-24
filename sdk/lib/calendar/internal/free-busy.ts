@@ -37,6 +37,10 @@ import {
 const debug = (...args: unknown[]) => {
   if (storage.get("yore.calendar.fbDebug") === "1") console.debug("[calendar-fb]", ...args);
 };
+/** How long somebody has to answer, and how long at least once they are asked:
+ *  a computer that has just come online first proves whose it is. */
+const ANSWER_MS = 8000;
+const REPLY_MS = 3000;
 const AUDIENCE_TOPIC = "yore.calendar.free-busy.audience";
 export type Answer = {
   status: "ok" | "refused" | "no-answer" | "cached";
@@ -86,6 +90,8 @@ function observeProtocolFailure(completion: Promise<void>, phase: string): void 
 export function createFreeBusy(opts: {
   getEvents: () => CalendarEventRecord[];
   audience?: () => Audience;
+  /** ANSWER_MS, unless a test cannot wait. */
+  answerMs?: number;
 }) {
   let room: Room | null = null;
   let joining: Promise<Room | null> | null = null;
@@ -317,15 +323,23 @@ export function createFreeBusy(opts: {
       const finish = (end = false) => {
         // A computer that only says it is theirs is not enough.
         const peer = provenPeer(pubkey);
-        if (!peer && !end) return;
+        if ((!peer && !end) || !waiters.delete(finish)) return;
         clearTimeout(timer);
-        waiters.delete(finish);
         if (!waiters.size) helloWaiters.delete(pubkey);
         resolve(peer);
       };
       const timer = setTimeout(
         () => {
-          finish(true);
+          // One that is there still has the time a proof takes: then it is
+          // asked, or it is known why not.
+          const proofs = keys;
+          if (!proofs) {
+            finish(true);
+            return;
+          }
+          void Promise.all(peersOf(pubkey).map((peer) => proofs.proves(peer, pubkey))).then(() => {
+            finish(true);
+          });
         },
         Math.max(0, deadline - Date.now()),
       );
@@ -342,7 +356,7 @@ export function createFreeBusy(opts: {
     if (!targets.length) return result;
     start = Math.floor(start / QUARTER_MS) * QUARTER_MS;
     end = Math.ceil(end / QUARTER_MS) * QUARTER_MS;
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + (opts.answerMs ?? ANSWER_MS);
     const fallback = (pubkey: string) =>
       cachedAnswer(pubkey, start, end) ?? {
         status: "no-answer" as const,
@@ -360,7 +374,7 @@ export function createFreeBusy(opts: {
       await Promise.all(
         targets.map(async (pubkey) => {
           const peerId = await waitForPeer(pubkey, deadline);
-          if (!peerId || Date.now() >= deadline) {
+          if (!peerId) {
             result[pubkey] = fallback(pubkey);
             return;
           }
@@ -407,7 +421,7 @@ export function createFreeBusy(opts: {
                 item.resolve(fallback(pubkey));
               }
             },
-            Math.max(0, deadline - Date.now()),
+            Math.max(REPLY_MS, deadline - Date.now()),
           );
           result[pubkey] = await answer;
           clearTimeout(timeout);

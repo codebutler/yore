@@ -73,6 +73,14 @@ are blocked if you try to add them. Only share folders you're comfortable
 letting other people see and write to. While off, peers can't browse your
 shared folders and you won't see yourself under Neighbors either.
 
+How much somebody may put here depends on whether this computer knows them.
+Your own other computers and the people on your Buddy List in Buzz can send
+files of up to 1 GB. This goes by the key their computer proves to hold, not by
+its name; somebody you blocked counts as not known. Anybody else can send files
+of up to 1 MB, and all of them together 100 MB. Deleting files they sent (and
+emptying the Trash) makes room again, and so does turning File Sharing off and
+on.
+
 ### Macs on the Yore LAN
 
 The same shared folders are offered to classic Macs running in Machines: this

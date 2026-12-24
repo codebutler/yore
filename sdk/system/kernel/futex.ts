@@ -1202,7 +1202,8 @@ export function createServicer(
       const req = decodeRequest(v);
       switch (req.op) {
         case OP.READ_STDIN: {
-          if (stdinBuf.length === 0 && !stdinEof) {
+          // An empty chunk is a write of nothing, not the end: only null is.
+          while (stdinBuf.length === 0 && !stdinEof) {
             const chunk = readStdin ? await readStdin() : null;
             if (chunk == null) stdinEof = true;
             else stdinBuf = chunk;
@@ -1217,7 +1218,7 @@ export function createServicer(
         case OP.READ_TTY: {
           if (!opts.terminal) throw new VfsError("ENXIO");
           if (opts.stdinIsTty) {
-            if (stdinBuf.length === 0 && !stdinEof) {
+            while (stdinBuf.length === 0 && !stdinEof) {
               const chunk = await opts.terminal.read();
               if (chunk == null) stdinEof = true;
               else stdinBuf = chunk;
@@ -1226,7 +1227,7 @@ export function createServicer(
             result = { bytes: stdinBuf.slice(0, n) };
             stdinBuf = stdinBuf.subarray(n);
           } else {
-            if (ttyBuf.length === 0 && !ttyEof) {
+            while (ttyBuf.length === 0 && !ttyEof) {
               const chunk = await opts.terminal.read();
               if (chunk == null) ttyEof = true;
               else ttyBuf = chunk;

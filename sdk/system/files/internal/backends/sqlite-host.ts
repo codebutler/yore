@@ -23,4 +23,6 @@ export interface SqliteFileHost {
   exists(path: string): Promise<boolean>;
   remove(path: string): Promise<void>;
   isBusy(error: unknown): boolean;
+  /** Whether a write failed because the disk, or the database, is full. */
+  isFull(error: unknown): boolean;
 }

@@ -11,7 +11,13 @@ import {
   resolvePeerForYore6,
   setNetFsProxyFacadeForTests,
 } from "./proxy.ts";
-import { bodyToBytes, type NetFsProxyEntry, type NetFsProxyFacade } from "./proxy-vfs.ts";
+import { MAX_BYTES } from "./protocol.ts";
+import {
+  bodyToBytes,
+  createPeerNinePVfs,
+  type NetFsProxyEntry,
+  type NetFsProxyFacade,
+} from "./proxy-vfs.ts";
 
 const KEY_SELF = "1111111111111111111111111111111111111111111111111111111111111111";
 const KEY_ALICE = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
@@ -271,6 +277,52 @@ describe("net-fs 9P proxy plugin (M8.1)", () => {
 
     expect(listDnsNames().some((n) => n.pubkey === KEY_ALICE)).toBe(true);
     await client.close();
+  });
+
+  test("what is not text is refused at the write, not sent as other bytes", async () => {
+    const { facade, writes } = makeMemoryFacade({ [KEY_ALICE]: {} });
+    const vfs = createPeerNinePVfs(facade, KEY_ALICE);
+    const open = async (path: string) => {
+      const writer = await vfs.openWrite?.(path, {
+        append: false,
+        versioning: false,
+        deferPersistence: true,
+      });
+      if (!writer) throw new Error("no writer");
+      return writer;
+    };
+    const code = (work: Promise<unknown>) =>
+      work.then(
+        () => "",
+        (error: unknown) => (error as { code?: string }).code,
+      );
+    const enc = new TextEncoder();
+
+    // A letter may be cut between two writes.
+    const text = await open("/Shared/a.txt");
+    const bytes = enc.encode("\uFEFFdrôle");
+    for (const byte of bytes) await text.write(Uint8Array.of(byte));
+    expect(text.size).toBe(bytes.length);
+    await text.close();
+    expect(writes.map((one) => one.body)).toEqual(["\uFEFFdrôle"]);
+
+    for (const [content, why] of [
+      [Uint8Array.of(0x89, 0x50, 0x4e, 0x47), "ENOTSUP"],
+      [Uint8Array.of(65, 0, 66), "ENOTSUP"],
+      [enc.encode("data:,x"), "ENOTSUP"],
+      [new Uint8Array(MAX_BYTES + 1).fill(65), "ETOOBIG"],
+    ] as const) {
+      const writer = await open("/Shared/b");
+      expect(await code(writer.write(content))).toBe(why);
+      expect(await code(writer.write(enc.encode("more")))).toBe(why);
+      expect(await code(writer.close())).toBe(why);
+      const blob = new Blob([content]);
+      expect(await code(Promise.resolve(vfs.write("/Shared/c", { type: "file", blob })))).toBe(why);
+    }
+    const cut = await open("/Shared/d");
+    await cut.write(bytes.slice(0, 6));
+    expect(await code(cut.close())).toBe("ENOTSUP");
+    expect(writes).toHaveLength(1);
   });
 
   test("yore6 Tattach verifies explicit pubkey aname and rejects mismatch with EACCES", async () => {

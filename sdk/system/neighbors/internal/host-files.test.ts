@@ -15,10 +15,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
 import { base64ToBytes, bytesToBase64 } from "../../../std/internal/base64.ts";
-import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import * as files from "../../files.ts";
+import { bindFileSystem, fileOperation } from "../../files/internal/files-binding.ts";
 import { createRealFileSystem } from "../../files/internal/real-file-system.ts";
-import { answerFiles, normalizeRemote, sanitizeEntry } from "./host-files.ts";
-import { MAX_PART_BYTES } from "./protocol.ts";
+import { Arrivals } from "./arrivals.ts";
+import { answerFiles, normalizeRemote, sanitizeEntry, type Sender } from "./host-files.ts";
+import { MAX_LABEL, MAX_PART_BYTES } from "./protocol.ts";
 
 let home = "";
 let unbind = () => {};
@@ -50,8 +52,23 @@ afterAll(async () => {
   await rm(home, { recursive: true });
 });
 
-async function ask(kind: string, path: string, payload?: unknown) {
-  const answer = await answerFiles(kind, path, payload, ["/Public"]);
+/** Files on their way into the real folders. */
+const arrivals = new Arrivals(
+  {
+    ...files,
+    list: (path) => files.list(path),
+    renameById: (id, to) => fileOperation("renameById")(id, to),
+  },
+  () => join(home, "data/Arriving"),
+  { take: () => Promise.reject(new Error("no stranger")) },
+);
+const friend: Sender = {
+  room: () => Promise.resolve(null),
+  makeEmpty: (path, file) => arrivals.makeEmpty("friend", path, file),
+};
+
+async function ask(kind: string, path: string, payload?: unknown, from = friend) {
+  const answer = await answerFiles(kind, path, payload, ["/Public"], from);
   if (!answer) throw new Error("no answer");
   return answer.ok ? answer : { ...answer, data: undefined };
 }
@@ -107,7 +124,9 @@ test("a file that is no text is given as its bytes, whole or in parts", async ()
 test("a new file is taken as it was sent, and never over another", async () => {
   const bytes = new Uint8Array([1, 0, 0xfe]);
   const body = `data:application/octet-stream;base64,${bytesToBase64(bytes)}`;
-  expect(await ask("write", "/Public/new.bin", { type: "file", body })).toMatchObject({ ok: true });
+  expect(await ask("write", "/Public/new.bin", { type: "file", body })).toMatchObject({
+    data: { size: 3 },
+  });
   expect([...(await readFile(join(home, "Public/new.bin")))]).toEqual([1, 0, 0xfe]);
   expect(await ask("write", "/Public/new.bin", { type: "page", body: "x" })).toMatchObject({
     error: "EEXIST",
@@ -137,4 +156,67 @@ test("what took the name while a file came is not written over", async () => {
   });
   expect(await readFile(path, "utf8")).toBe("mine");
   expect((await readdir(join(home, "Public"))).filter((name) => name.startsWith("."))).toEqual([]);
+});
+
+test("a name, a type or a creator has an end", async () => {
+  const long = "x".repeat(MAX_LABEL + 1);
+  expect(await ask("write", `/Public/${long}`, { type: "page", body: "x" })).toMatchObject({
+    error: "ENAMETOOLONG",
+  });
+  for (const says of [{ type: long }, { type: "page", creator: long }])
+    expect(await ask("write", "/Public/long", { ...says, body: "x" })).toMatchObject({
+      error: "EINVAL",
+    });
+});
+
+test("what a stranger leaves takes of their room, and what fails gives it back", async () => {
+  const done: unknown[] = [];
+  const stranger: Sender = {
+    ...friend,
+    room: (bytes) => {
+      done.push(bytes);
+      return Promise.resolve({
+        kept: (id, path, size) => {
+          done.push([typeof id, path, size]);
+          return Promise.resolve();
+        },
+        free: () => void done.push("free"),
+      });
+    },
+  };
+  const note = { type: "page", body: "hello" };
+  expect(await ask("write", "/Public/room.txt", note, stranger)).toMatchObject({ ok: true });
+  expect(done.splice(0)).toEqual([5, ["string", join(home, "Public/room.txt"), 5], "free"]);
+  const path = join(home, "Public/lost.txt");
+  meanwhile = async () => {
+    meanwhile = async () => {};
+    await writeFile(path, "mine");
+  };
+  expect(await ask("write", "/Public/lost.txt", note, stranger)).toMatchObject({ ok: false });
+  expect(done).toEqual([5, "free"]);
+});
+
+test("an empty file is filled in pieces, on a real disk too", async () => {
+  expect(await ask("write", "/Public/film.bin", { type: "file", body: "" })).toMatchObject({
+    data: { size: 0 },
+  });
+  const path = join(home, "Public/film.bin");
+  const send = (piece: object) =>
+    arrivals.take("friend", "peer", path, { id: "0123456789abcdef", ...piece }, () =>
+      Promise.resolve(true),
+    );
+  expect(await send({ at: 0, bytes: "", size: 4, type: "file" })).toEqual({ at: 0 });
+  expect(await send({ at: 0, bytes: bytesToBase64(new Uint8Array([1, 0, 2])) })).toEqual({ at: 3 });
+  expect((await readFile(path)).length).toBe(0);
+  const last = { at: 3, bytes: bytesToBase64(new Uint8Array([3])), size: 4, end: true };
+  expect(await send(last)).toEqual({ size: 4 });
+  expect([...(await readFile(path))]).toEqual([1, 0, 2, 3]);
+  expect(await readdir(join(home, "data/Arriving"))).toEqual([]);
+});
+
+test("nothing but a file comes in pieces either", async () => {
+  const start = { id: "0123456789abcdef", at: 0, bytes: "", size: 1, type: "alias", text: true };
+  const path = join(home, "Public/odd");
+  const come = arrivals.take("friend", "peer", path, start, () => Promise.resolve(true));
+  expect(await come.catch((error: unknown) => error)).toMatchObject({ code: "EINVAL" });
 });

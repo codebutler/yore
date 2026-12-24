@@ -7897,7 +7897,7 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.
 - `onClose(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onClose` — `onClose(fn as Fn(RemoteDesktopViewerCloseEvent))`. Reports a finished or rejected connection.
 - `onChange(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onChange` — `onChange(fn as Fn(RemoteDesktopViewerChangeEvent))`. Reports toolbar-relevant state changes.
-- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports the local Escape route or a revoked control grant.
+- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports that control has ended, whichever side ended it.
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 

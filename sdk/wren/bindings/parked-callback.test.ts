@@ -195,3 +195,38 @@ ParkedProbe.keep { ParkedProbe.see("after") }`),
 
 const resumeSchema = z.looseObject({ __wren_resume: z.number() });
 const queuedSchema = z.looseObject({ run: z.array(z.array(z.unknown())) });
+
+test("the calls that wait for a busy script are limited, and the next ones are run again after it", async () => {
+  const queued: string[] = [];
+  const ran: Array<() => void> = [];
+  let dropped = 0;
+  const binding = bindHost([], {
+    interpretLibrary: (source) => {
+      queued.push(source);
+      return new Promise<number>((resolve) => {
+        ran.push(() => {
+          resolve(0);
+        });
+      });
+    },
+    waitingBlocks: { limit: 3, onDropped: () => dropped++ },
+  });
+  try {
+    for (let i = 0; i < 5; i++) await binding.fire(1, []);
+    expect([queued.length, dropped]).toEqual([3, 2]);
+    // One the host waits for is not dropped, nor the only one of its block.
+    const awaited = binding.fire(1, [], true).catch(() => {});
+    await binding.fire(2, []);
+    expect([queued.length, dropped]).toEqual([5, 2]);
+    await binding.fire(2, []);
+    expect([queued.length, dropped]).toEqual([5, 3]);
+    for (const done of ran.splice(0)) done();
+    await Bun.sleep(0);
+    await binding.fire(1, []);
+    expect([queued.length, dropped]).toEqual([6, 3]);
+    binding.dispose();
+    await awaited;
+  } finally {
+    binding.dispose();
+  }
+});

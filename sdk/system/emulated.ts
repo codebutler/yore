@@ -227,9 +227,9 @@ export function programView<F extends DriveFiles>(files: F, dir: string): F {
   return {
     ...files,
     stat: async (path: string) => (above(path) || (await inside(path)) ? files.stat(path) : null),
-    list: async (path: string) => {
+    list: async (path: string, options?: { hidden?: boolean }) => {
       if (!above(path) && !(await inside(path))) throw notThere(path);
-      const entries = await files.list(path);
+      const entries = await files.list(path, options);
       const there = await Promise.all(
         entries.map(async ({ name = "" }) => {
           const child = `${path === "/" ? "" : path}/${name}`;

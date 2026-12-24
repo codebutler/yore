@@ -47,6 +47,8 @@ import {
 } from "./emit-wren.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../gui/internal/key-hold.ts";
 import { currentLoads, withLoadContext } from "../../gui/internal/load-context.ts";
+import { withWebAccess } from "../../gui/internal/web-access.ts";
+import { programWebAccess } from "./program-web.ts";
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
@@ -112,6 +114,14 @@ export interface BindContext {
     readonly idle: boolean;
     readonly early?: boolean;
   }) => void;
+  /** The most block calls that may wait while the script is busy, for a
+   *  program whose events do not stop coming (a chat room's). One more is not
+   *  run, and `onDropped` is told, unless its block has none waiting: a timer
+   *  or an answer comes once, and would be waited for forever. A call that
+   *  merges into a waiting one is never dropped, nor is one the host waits for
+   *  (an awaited event's).
+   *  Absent: no limit. */
+  readonly waitingBlocks?: { readonly limit: number; readonly onDropped: () => void };
   /** Test harnesses: a waited host call (`wire`, `<module>.<Class>.<member>`)
    *  starts waiting, each time it does — as `park`'s `onWait` for an
    *  embedder's own call. `answered` reports whether that wait was answered
@@ -398,7 +408,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   /** The run each entry of `running` is: the token its fire was given
    *  (`fireCallback`), so what settles a run is that run's own posts. */
   const runningRuns: number[] = [];
-  const queuedRuns = new Set<number>();
+  /** The runs whose interpret is queued or running, and the block of each. */
+  const queuedRuns = new Map<number, number>();
   let nextDispatch = 0;
   const failedDispatches = new Map<number, number>();
   let inflight = 0;
@@ -461,6 +472,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       ...supplied,
     };
   };
+  /** Whose the widgets a host call makes are: read only when it makes one. */
+  const webAccess = () => programWebAccess(suppliedCaller()?.program ?? program);
   let nextId = 0;
   const ids = new Map<object, string>();
   interface LiveEntry {
@@ -630,7 +643,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function queueBlock([id, json, run]: Call): Promise<void> {
     const dispatch = ++nextDispatch;
-    queuedRuns.add(run);
+    queuedRuns.set(run, id);
     return queue(
       `Callbacks_.fireQueue_(${String(dispatch)}, ${String(id)}, ${wrenString(json)}, ${String(run)})`,
       "fire",
@@ -808,6 +821,19 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       runDropped(run);
       return settled;
     }
+    const most = ctx.waitingBlocks;
+    if (
+      most &&
+      awaited === undefined &&
+      !merge?.match &&
+      waitingCalls() >= most.limit &&
+      hasWaiting(id)
+    ) {
+      if (answer !== undefined) resolveAnswer(answer, "default", "dropped");
+      runDropped(run);
+      most.onDropped();
+      return settled;
+    }
     lastFired = { block: id, serial: ++fireSerial, run };
     const call: Call = [id, JSON.stringify(list), run, answer, borrowed, awaited !== undefined];
     deliver(call, awaited === undefined ? merge : undefined);
@@ -817,6 +843,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let lastFired: { readonly block: number; readonly serial: number; readonly run: number } | null =
     null;
   let fireSerial = 0;
+
+  /** The calls that have not reached the script yet. */
+  function waitingCalls(): number {
+    let count = firesInflight + nextWait.length;
+    for (const lists of [due, held, backlogs]) {
+      for (const list of lists.values()) count += list.length;
+    }
+    return count;
+  }
+  /** Whether a call of block `id` waits already, or runs. */
+  function hasWaiting(id: number): boolean {
+    if ([...queuedRuns.values()].includes(id)) return true;
+    return [nextWait, ...due.values(), ...held.values(), ...backlogs.values()].some((list) =>
+      list.some((call) => call[0] === id),
+    );
+  }
 
   function deliver(call: Call, merge: CallMerge | undefined): void {
     const [id, , run, token] = call;
@@ -1406,7 +1448,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         throw new Error(
           `${refused.cls}.${wire.slice(wire.lastIndexOf(".") + 1)} ${refused.reason}`,
         );
-      return allowed(raw, a);
+      return withWebAccess(webAccess, () => allowed(raw, a));
     };
     const run = (raw: Record<string, unknown>, a: Record<string, unknown>) => {
       try {

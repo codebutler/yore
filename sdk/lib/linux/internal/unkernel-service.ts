@@ -15,6 +15,7 @@ import { pageVsockDevice } from "../../../platform/vendors/unkernel/vsock-bridge
 import { serveCtlVsock } from "../../emulator/internal/guest-ctl/vsock.ts";
 import { serveGuestFs } from "./guest-fs.ts";
 import { serveGuestTray } from "./guest-tray.ts";
+import { openReadSource } from "../../../system/files/internal/open-read-source.ts";
 import { mount } from "../../../system/files/internal/mount-table.ts";
 import { unmount } from "../../../system/files.ts";
 import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
@@ -99,7 +100,14 @@ const defaultAttaches: DebianAttaches = {
     return attachUnkernelWayland(port);
   },
   files: (port) =>
-    serveFsOverPort(ninePVfs(files), port, ["/Linux", linuxBootDir()], files.isWritablePath),
+    serveFsOverPort(
+      ninePVfs({ ...files, openReadSource }, (text) => {
+        notify(text, { title: "Linux", timeout: 8000 });
+      }),
+      port,
+      ["/Linux", linuxBootDir()],
+      files.isWritablePath,
+    ),
 };
 const defaults = {
   identity: async () => ({

@@ -25,7 +25,6 @@ import type {
   TypingEnvelope,
 } from "./protocol.ts";
 import { log, dbg, warn, payloadSize } from "./debug.ts";
-import { leaveAllChatRooms } from "./room-transport.ts";
 
 const LOBBY_ID = "yore-buzz-lobby";
 const APP_ID = "yore-buzz";
@@ -220,6 +219,8 @@ function stopPeerSetPoll() {
   }
 }
 
+/** Leaves the lobby. A chat room is left by whoever holds it: another program may
+ *  still be in one. */
 export function signOff() {
   stopPeerSetPoll();
   if (lobby) {
@@ -231,7 +232,6 @@ export function signOff() {
     lobby = null;
     lobbyActions = null;
   }
-  leaveAllChatRooms();
   stopPresence();
 }
 

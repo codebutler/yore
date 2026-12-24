@@ -1019,6 +1019,7 @@ export function installWorkerServiceProxies(options: {
     setWebStorageWorkerTransport({
       kvGet: (key) => call("webStorage", "kvGet", [key]),
       kvSet: (key, value) => callVoid("webStorage", "kvSet", [key, value]),
+      kvKeep: (writes) => callVoid("webStorage", "kvKeep", [writes]),
       kvDelete: (key) => callVoid("webStorage", "kvDelete", [key]),
       kvClear: () => callVoid("webStorage", "kvClear", []),
       kvSnapshot: () => call<Record<string, unknown>>("webStorage", "kvSnapshot", []),

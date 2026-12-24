@@ -46,6 +46,10 @@ export interface AppRuntimeEvents {
    *  cancellations and a failure it has already shown. Fired before the
    *  launch rejects, so a launcher that drops the rejection still shows it. */
   launchFailed?(app: Readonly<{ id: string; label: string }>, error: unknown): void;
+  /** Someone started the screen saver `id`: the host plays it as the idle wait
+   *  would, with the part that ends it on a key or a click, which starts the
+   *  program itself with `startVisual`. */
+  playSaver?(id: string): void;
 }
 
 export interface AppRuntimeScheduling {
@@ -1875,6 +1879,7 @@ export function createAppRuntime({
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
+      if (playedByHost(entry, id)) return;
       mod = await raceOperation(operation, loadApp(id, operation));
       trace("loaded", { worker: processes.get(id)?.worker != null });
       if (entry.kind === "app") {
@@ -1922,6 +1927,7 @@ export function createAppRuntime({
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
+      if (!isAppActive(id) && playedByHost(entry, id)) return;
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
         if (mod.isVisible?.()) await raceOperation(operation, mod.hide?.());
@@ -1971,6 +1977,21 @@ export function createAppRuntime({
   // target is already running, this is a no-op.
   const visualStarts = new Map<string, Set<RuntimeOperation>>();
   async function startApp(id: string, ...args: unknown[]) {
+    const entry = manifestOf(id);
+    if (entry && playedByHost(entry, id)) return null;
+    return startVisual(id, ...args);
+  }
+
+  /** A saver lies over everything and takes no input, so only the host's
+   *  runner may put one up: whoever else starts one asks the host to. */
+  function playedByHost(entry: AppManifest, id: string): boolean {
+    if (entry.kind !== "saver" || !events.playSaver) return false;
+    events.playSaver(id);
+    return true;
+  }
+
+  /** What `startApp` does, for the host's own saver runner too. */
+  async function startVisual(id: string, ...args: unknown[]) {
     const operation = beginOperation();
     let starts = visualStarts.get(id);
     if (!starts) visualStarts.set(id, (starts = new Set()));
@@ -2296,6 +2317,7 @@ export function createAppRuntime({
     toggleAppVisibility,
     isAppActive,
     startApp,
+    startVisual,
     stopApp,
     currentVisualId,
     eligibleSaverIds,

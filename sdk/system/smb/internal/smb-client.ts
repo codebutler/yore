@@ -7,6 +7,7 @@
 // timeout, pagination cap) and never logging credentials or hashes.
 
 import { YoreError } from "../../../std/errors.ts";
+import type { OpenedFile } from "../../neighbors/internal/replace.ts";
 import {
   concatBytes,
   encodeOem,
@@ -132,9 +133,21 @@ export interface SmbShareClient {
   stat(relPath: string): Promise<SmbFileStat | null>;
   readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
   readAll(relPath: string): Promise<Uint8Array>;
-  writeAll(relPath: string, data: Uint8Array, opts?: { readonly mtimeMs?: number }): Promise<void>;
+  /** Opens a file for writing: one that is there, or a new one, which must not
+   *  be there. `mtimeMs` is the date it gets when it is closed. */
+  openWriter(
+    relPath: string,
+    how: "there" | "new",
+    opts?: { readonly mtimeMs?: number },
+  ): Promise<OpenedFile>;
   mkdir(relPath: string): Promise<void>;
   rename(fromRel: string, toRel: string, replaceIfExists?: boolean): Promise<void>;
+  /** Whether `rename` can put a file at the place of another, in one step. SMB1
+   *  cannot. */
+  readonly oneStepReplace: boolean;
+  /** A rename that takes no other file's place, to a name whose letters are
+   *  plain or those of a name this server gave: it gets them as it gave them. */
+  renameBack(fromRel: string, toRel: string): Promise<void>;
   remove(relPath: string, isDir?: boolean): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -672,17 +685,54 @@ async function handshakeSmb2(
                 }),
               );
               const hdr = parseSmb2Header(resp);
-              if (!hdr || hdr.status === NTSTATUS.END_OF_FILE) break;
-              if (hdr.status !== NTSTATUS.SUCCESS) {
-                throw new SmbStatusError(hdr.status, "SMB2 read failed");
-              }
+              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              // Anything else that brings no bytes is no end: whoever took it
+              // for one would believe that it has the whole file.
+              if (hdr?.status !== NTSTATUS.SUCCESS)
+                throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB2 read failed");
               const data = parseSmb2ReadResponse(resp);
-              if (!data || data.length === 0) break;
+              if (!data || data.length > take)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 read response");
+              if (data.length === 0) break;
               chunks.push(data);
               pos += data.length;
               rem -= data.length;
             }
             return concatBytes(...chunks);
+          } finally {
+            await closeFid(fileId);
+          }
+        };
+
+        const rename = async (fromRel: string, toRel: string, replaceIfExists = true) => {
+          const { fileId } = await openPath(
+            fromRel,
+            ACCESS_MASK.DELETE | ACCESS_MASK.FILE_READ_ATTRIBUTES,
+            CREATE_DISP.OPEN,
+            0,
+          );
+          try {
+            const target = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const targetBytes = encodeUtf16Le(target);
+            const buf = new Uint8Array(Math.max(24, 20 + targetBytes.length));
+            buf[0] = replaceIfExists ? 1 : 0;
+            new DataView(buf.buffer).setUint32(16, targetBytes.length, true);
+            buf.set(targetBytes, 20);
+            const resp = await sendSigned(
+              buildSmb2SetInfoRequest({
+                messageId: nextId(),
+                sessionId,
+                treeId,
+                fileId,
+                infoType: SMB2_INFO_TYPE.FILE,
+                infoClass: FILE_INFO_CLASS.RENAME,
+                buffer: buf,
+              }),
+            );
+            const hdr = parseSmb2Header(resp);
+            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB2 rename failed");
+            }
           } finally {
             await closeFid(fileId);
           }
@@ -758,58 +808,73 @@ async function handshakeSmb2(
             return concatBytes(...(await readWhole(this, relPath)));
           },
 
-          async writeAll(relPath: string, data: Uint8Array, wOpts) {
+          async openWriter(relPath, how, wOpts) {
             const { fileId } = await openPath(
               relPath,
               ACCESS_MASK.GENERIC_WRITE | ACCESS_MASK.FILE_WRITE_ATTRIBUTES,
-              CREATE_DISP.OVERWRITE_IF,
+              how === "new" ? CREATE_DISP.CREATE : CREATE_DISP.OPEN,
               CREATE_OPT.NON_DIRECTORY_FILE,
             );
-            try {
-              let pos = 0;
-              while (pos < data.length) {
-                const slice = data.subarray(pos, Math.min(data.length, pos + maxWrite));
-                const resp = await sendSigned(
-                  buildSmb2WriteRequest({
-                    messageId: nextId(),
-                    sessionId,
-                    treeId,
-                    fileId,
-                    offset: BigInt(pos),
-                    data: slice,
-                  }),
-                );
-                const hdr = parseSmb2Header(resp);
-                if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
-                  throw new SmbStatusError(
-                    hdr?.status ?? NTSTATUS.ACCESS_DENIED,
-                    "SMB2 write failed",
+            const setInfo = async (infoClass: number, buffer: Uint8Array) => {
+              const resp = await sendSigned(
+                buildSmb2SetInfoRequest({
+                  messageId: nextId(),
+                  sessionId,
+                  treeId,
+                  fileId,
+                  infoType: SMB2_INFO_TYPE.FILE,
+                  infoClass,
+                  buffer,
+                }),
+              );
+              const status = parseSmb2Header(resp)?.status ?? NTSTATUS.ACCESS_DENIED;
+              if (status !== NTSTATUS.SUCCESS)
+                throw new SmbStatusError(status, "SMB2 set info failed");
+            };
+            return {
+              async write(at, data) {
+                for (let pos = 0; pos < data.length; ) {
+                  const slice = data.subarray(pos, Math.min(data.length, pos + maxWrite));
+                  const resp = await sendSigned(
+                    buildSmb2WriteRequest({
+                      messageId: nextId(),
+                      sessionId,
+                      treeId,
+                      fileId,
+                      offset: BigInt(at + pos),
+                      data: slice,
+                    }),
                   );
+                  const hdr = parseSmb2Header(resp);
+                  if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                    throw new SmbStatusError(
+                      hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                      "SMB2 write failed",
+                    );
+                  }
+                  const count = parseSmb2WriteResponse(resp) ?? slice.length;
+                  if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
+                  pos += count;
                 }
-                const count = parseSmb2WriteResponse(resp) ?? slice.length;
-                if (count <= 0) throw new YoreError("The server stopped taking the file", "EIO");
-                pos += count;
-              }
-              if (wOpts?.mtimeMs !== undefined) {
-                const basic = new Uint8Array(40);
-                new DataView(basic.buffer).setBigUint64(16, unixMsToFiletime(wOpts.mtimeMs), true);
-                await sendSigned(
-                  buildSmb2SetInfoRequest({
-                    messageId: nextId(),
-                    sessionId,
-                    treeId,
-                    fileId,
-                    infoType: SMB2_INFO_TYPE.FILE,
-                    infoClass: FILE_INFO_CLASS.BASIC,
-                    buffer: basic,
-                  }),
-                ).catch(() => {});
-              }
-            } catch (error) {
-              await closeFid(fileId);
-              throw error;
-            }
-            await closeWritten(fileId);
+              },
+              async setLength(size) {
+                const end = new Uint8Array(8);
+                new DataView(end.buffer).setBigUint64(0, BigInt(size), true);
+                await setInfo(FILE_INFO_CLASS.END_OF_FILE, end);
+              },
+              async close() {
+                if (wOpts?.mtimeMs !== undefined) {
+                  const basic = new Uint8Array(40);
+                  new DataView(basic.buffer).setBigUint64(
+                    16,
+                    unixMsToFiletime(wOpts.mtimeMs),
+                    true,
+                  );
+                  await setInfo(FILE_INFO_CLASS.BASIC, basic).catch(() => {});
+                }
+                await closeWritten(fileId);
+              },
+            };
           },
 
           async mkdir(relPath: string) {
@@ -822,42 +887,10 @@ async function handshakeSmb2(
             await closeFid(fileId);
           },
 
-          async rename(fromRel: string, toRel: string, replaceIfExists = true) {
-            const { fileId } = await openPath(
-              fromRel,
-              ACCESS_MASK.DELETE | ACCESS_MASK.FILE_READ_ATTRIBUTES,
-              CREATE_DISP.OPEN,
-              0,
-            );
-            try {
-              const target = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-              const targetBytes = encodeUtf16Le(target);
-              const buf = new Uint8Array(Math.max(24, 20 + targetBytes.length));
-              buf[0] = replaceIfExists ? 1 : 0;
-              new DataView(buf.buffer).setUint32(16, targetBytes.length, true);
-              buf.set(targetBytes, 20);
-              const resp = await sendSigned(
-                buildSmb2SetInfoRequest({
-                  messageId: nextId(),
-                  sessionId,
-                  treeId,
-                  fileId,
-                  infoType: SMB2_INFO_TYPE.FILE,
-                  infoClass: FILE_INFO_CLASS.RENAME,
-                  buffer: buf,
-                }),
-              );
-              const hdr = parseSmb2Header(resp);
-              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
-                throw new SmbStatusError(
-                  hdr?.status ?? NTSTATUS.ACCESS_DENIED,
-                  "SMB2 rename failed",
-                );
-              }
-            } finally {
-              await closeFid(fileId);
-            }
-          },
+          rename,
+
+          oneStepReplace: true,
+          renameBack: (fromRel, toRel) => rename(fromRel, toRel, false),
 
           async remove(relPath: string, isDir = false) {
             const { fileId } = await openPath(
@@ -1278,18 +1311,16 @@ async function handshakeSmb1(
 
         const openFile = async (
           relPath: string,
-          writeMode: boolean,
-          create: boolean,
+          how: "read" | "there" | "new",
         ): Promise<number> => {
           const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
           const w = new Uint8Array(30);
           const path = pathBytes(clean, bytesAt(w));
-          // Under a name that its listing has, the file is there already.
-          if (create && getsAnotherName(clean) && !(await stat(relPath))) refuseName(clean);
+          if (how === "new" && getsAnotherName(clean)) refuseName(clean);
           w[0] = SMB1_CMD.NO_ANDX_COMMAND;
           const dv = new DataView(w.buffer);
-          dv.setUint16(6, writeMode ? 2 : 0, true); // AccessMode: 0=R, 2=RW
-          dv.setUint16(16, create ? 0x12 : 0x01, true); // Create+Truncate or OpenExisting
+          dv.setUint16(6, how === "read" ? 0 : 2, true); // AccessMode: 0=R, 2=RW
+          dv.setUint16(16, how === "new" ? 0x10 : 0x01, true); // CreateOnly or OpenExisting
           const resp = await transport.roundTrip(
             buildSmb1Packet(
               encodeSmb1Header({
@@ -1397,7 +1428,7 @@ async function handshakeSmb1(
           offset: number,
           length: number,
         ): Promise<Uint8Array> => {
-          const fid = await openFile(relPath, false, false);
+          const fid = await openFile(relPath, "read");
           try {
             const chunks: Uint8Array[] = [];
             let pos = offset;
@@ -1425,11 +1456,18 @@ async function handshakeSmb1(
                 ),
               );
               const hdr = parseSmb1Header(resp);
-              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) break;
+              if (hdr?.status === NTSTATUS.END_OF_FILE) break;
+              // (As in SMB2: an error is no end.)
+              if (hdr?.status !== NTSTATUS.SUCCESS)
+                throw new SmbStatusError(hdr?.status ?? NTSTATUS.INVALID_SMB, "SMB1 read failed");
+              if (resp.length < 47)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 read response");
               const rdv = new DataView(resp.buffer, resp.byteOffset + 33);
               const dLen = rdv.getUint16(10, true);
               const dOff = rdv.getUint16(12, true);
-              if (dLen === 0 || dOff + dLen > resp.length) break;
+              if (dLen === 0) break;
+              if (dLen > take || dOff + dLen > resp.length)
+                throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB1 read response");
               chunks.push(resp.slice(dOff, dOff + dLen));
               pos += dLen;
               rem -= dLen;
@@ -1438,6 +1476,56 @@ async function handshakeSmb1(
             return concatBytes(...chunks);
           } finally {
             await closeFid(fid);
+          }
+        };
+
+        const rename = async (fromRel: string, toRel: string) => {
+          const fromClean = fromRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const toClean = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const w = new Uint8Array(2);
+          new DataView(w.buffer).setUint16(0, 0x16, true);
+          const from = pathBytes(fromClean, bytesAt(w) + 1);
+          const to = pathBytes(toClean, bytesAt(w) + 1 + from.length + 1);
+          const resp = await transport.roundTrip(
+            buildSmb1Packet(
+              encodeSmb1Header({
+                command: SMB1_CMD.RENAME,
+                flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
+                uid,
+                tid,
+                mid: mid(),
+              }),
+              w,
+              concatBytes(Uint8Array.from([0x04]), from, Uint8Array.from([0x04]), to),
+            ),
+          );
+          const hdr = parseSmb1Header(resp);
+          if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+            throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 rename failed");
+          }
+        };
+
+        const remove = async (relPath: string, isDir = false) => {
+          const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const cmd = isDir ? SMB1_CMD.DELETE_DIRECTORY : SMB1_CMD.DELETE;
+          const w = isDir ? new Uint8Array(0) : Uint8Array.from([0x06, 0x00]);
+          const path = pathBytes(clean, bytesAt(w) + 1);
+          const resp = await transport.roundTrip(
+            buildSmb1Packet(
+              encodeSmb1Header({
+                command: cmd,
+                flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
+                uid,
+                tid,
+                mid: mid(),
+              }),
+              w,
+              concatBytes(Uint8Array.from([0x04]), path),
+            ),
+          );
+          const hdr = parseSmb1Header(resp);
+          if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+            throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 remove failed");
           }
         };
 
@@ -1453,50 +1541,52 @@ async function handshakeSmb1(
             return concatBytes(...(await readWhole(this, relPath)));
           },
 
-          async writeAll(relPath: string, data: Uint8Array) {
-            const fid = await openFile(relPath, true, true);
-            try {
-              let pos = 0;
-              while (pos < data.length) {
-                const slice = data.subarray(pos, Math.min(data.length, pos + 16384));
-                const w = new Uint8Array(28);
-                w[0] = SMB1_CMD.NO_ANDX_COMMAND;
-                const dv = new DataView(w.buffer);
-                dv.setUint16(4, fid, true);
-                dv.setUint32(6, pos >>> 0, true);
-                dv.setUint16(20, slice.length, true);
-                dv.setUint16(22, 32 + 1 + 28 + 2, true);
-                dv.setUint32(24, Math.floor(pos / 0x100000000) >>> 0, true);
-                const resp = await transport.roundTrip(
-                  buildSmb1Packet(
-                    encodeSmb1Header({
-                      command: SMB1_CMD.WRITE_ANDX,
-                      flags2: SMB1_FLAGS2.NT_STATUS,
-                      uid,
-                      tid,
-                      mid: mid(),
-                    }),
-                    w,
-                    slice,
-                  ),
-                );
-                const hdr = parseSmb1Header(resp);
-                if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
-                  throw new SmbStatusError(
-                    hdr?.status ?? NTSTATUS.ACCESS_DENIED,
-                    "SMB1 write failed",
+          // It has no setLength: SMB1's own way to cut a file is a request that
+          // this client does not speak.
+          async openWriter(relPath, how) {
+            const fid = await openFile(relPath, how);
+            return {
+              async write(at, data) {
+                for (let sent = 0; sent < data.length; ) {
+                  const slice = data.subarray(sent, Math.min(data.length, sent + 16384));
+                  const pos = at + sent;
+                  const w = new Uint8Array(28);
+                  w[0] = SMB1_CMD.NO_ANDX_COMMAND;
+                  const dv = new DataView(w.buffer);
+                  dv.setUint16(4, fid, true);
+                  dv.setUint32(6, pos >>> 0, true);
+                  dv.setUint16(20, slice.length, true);
+                  dv.setUint16(22, 32 + 1 + 28 + 2, true);
+                  dv.setUint32(24, Math.floor(pos / 0x100000000) >>> 0, true);
+                  const resp = await transport.roundTrip(
+                    buildSmb1Packet(
+                      encodeSmb1Header({
+                        command: SMB1_CMD.WRITE_ANDX,
+                        flags2: SMB1_FLAGS2.NT_STATUS,
+                        uid,
+                        tid,
+                        mid: mid(),
+                      }),
+                      w,
+                      slice,
+                    ),
                   );
+                  const hdr = parseSmb1Header(resp);
+                  if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                    throw new SmbStatusError(
+                      hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                      "SMB1 write failed",
+                    );
+                  }
+                  // How much of it was taken: all, unless the disk is full.
+                  const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+                  if (count === 0)
+                    throw new SmbStatusError(NTSTATUS.DISK_FULL, "The server has no room");
+                  sent += count;
                 }
-                // How much of it was taken: all, unless the disk is full.
-                const count = new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
-                if (count === 0) throw new YoreError("The server stopped taking the file", "EIO");
-                pos += count;
-              }
-            } catch (error) {
-              await closeFid(fid);
-              throw error;
-            }
-            await closeWritten(fid);
+              },
+              close: () => closeWritten(fid),
+            };
           },
 
           async mkdir(relPath: string) {
@@ -1524,55 +1614,15 @@ async function handshakeSmb1(
           },
 
           async rename(fromRel: string, toRel: string) {
-            const fromClean = fromRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-            const toClean = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-            const w = new Uint8Array(2);
-            new DataView(w.buffer).setUint16(0, 0x16, true);
-            const from = pathBytes(fromClean, bytesAt(w) + 1);
-            const to = pathBytes(toClean, bytesAt(w) + 1 + from.length + 1);
-            if (getsAnotherName(toClean)) refuseName(toClean);
-            const resp = await transport.roundTrip(
-              buildSmb1Packet(
-                encodeSmb1Header({
-                  command: SMB1_CMD.RENAME,
-                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
-                  uid,
-                  tid,
-                  mid: mid(),
-                }),
-                w,
-                concatBytes(Uint8Array.from([0x04]), from, Uint8Array.from([0x04]), to),
-              ),
-            );
-            const hdr = parseSmb1Header(resp);
-            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
-              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 rename failed");
-            }
+            for (const name of [fromRel, toRel]) pathBytes(name, 0); // or it is refused
+            if (getsAnotherName(toRel)) refuseName(toRel);
+            await rename(fromRel, toRel);
           },
 
-          async remove(relPath: string, isDir = false) {
-            const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
-            const cmd = isDir ? SMB1_CMD.DELETE_DIRECTORY : SMB1_CMD.DELETE;
-            const w = isDir ? new Uint8Array(0) : Uint8Array.from([0x06, 0x00]);
-            const path = pathBytes(clean, bytesAt(w) + 1);
-            const resp = await transport.roundTrip(
-              buildSmb1Packet(
-                encodeSmb1Header({
-                  command: cmd,
-                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS | nameFlags,
-                  uid,
-                  tid,
-                  mid: mid(),
-                }),
-                w,
-                concatBytes(Uint8Array.from([0x04]), path),
-              ),
-            );
-            const hdr = parseSmb1Header(resp);
-            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
-              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 remove failed");
-            }
-          },
+          oneStepReplace: false,
+          renameBack: rename,
+
+          remove,
 
           async disconnect() {
             await transport

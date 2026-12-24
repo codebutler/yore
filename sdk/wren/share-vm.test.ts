@@ -248,3 +248,45 @@ var items = Store.new(Item).share(share, "items")
     ).length,
   ).toBe(1);
 });
+
+test("a Store that joins somebody else's session leaves its own file as it is", async () => {
+  const hub = createTestSessionHub();
+  const host = await boot(hub, "a");
+  await host.interpret(`
+var share = Share.host("Shopping")
+var items = Store.new(Item).share(share, "items")
+items.add(Item.new("Milk"))
+`);
+  const invite = JSON.stringify(await print(host, `System.print(share.invite)`));
+  const mine = JSON.stringify([{ id: "n1", text: "My own note" }]);
+  const orders = [
+    `.persist("/Home/items.json").share(share, "items")`,
+    `.share(share, "items").persist("/Home/items.json")`,
+  ];
+  for (const [n, order] of orders.entries()) {
+    const files = new Map([["/Home/items.json", mine]]);
+    const peer = await boot(hub, String(n + 1), files);
+    await peer.interpret(`
+var ready = []
+var share = Share.join(${invite})
+var items = Store.new(Item)${order}.onReady { ready.add(true) }
+`);
+    await settle();
+    await peer.interpret(`items.add(Item.new("Bread %(items.items.value.count)"))`);
+    expect(peer.errors()).toEqual([]);
+    expect(
+      await print(
+        peer,
+        `System.print([ready, items.state.value, items.items.value[0].text.value, items.items.value.any {|i| i.text.value == "My own note" }])`,
+      ),
+    ).toBe("[[true], ready, Milk, false]");
+    // A save would land 400 ms after a change, or as the Store lets go.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await peer.interpret(`items.dispose()`);
+    expect(files.get("/Home/items.json")).toBe(mine);
+  }
+  // What was changed there is the host's.
+  expect(await print(host, `System.print(items.items.value.map {|i| i.text.value }.toList)`)).toBe(
+    "[Milk, Bread 1, Bread 2]",
+  );
+});

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { markdownDocument } from "../styled-document.ts";
 import { isWebAddress } from "../../platform/web-address.ts";
-import { hasWebPictures, heldPage, mentionsWebContent } from "./web-pictures.ts";
+import { heldPage, mentionsWebContent } from "./web-page.ts";
+import { hasWebPictures } from "./web-pictures.ts";
 import { Button } from "./widgets/button.ts";
 import { Image } from "./widgets/image.ts";
 import { MarkdownView } from "./widgets/markdown-view.ts";
@@ -83,7 +84,7 @@ test("a page's text is held by a policy read before anything else in it", () => 
   const page = `<!doctype html><link rel=preconnect href="${WEB}"><img src="${WEB}">`;
   const held = heldPage(page);
   expect(held).toStartWith(
-    `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; default-src data: blob: 'unsafe-inline' ">`,
+    `<!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; default-src data: blob: 'unsafe-inline' ">`,
   );
   expect(held).not.toContain("<link");
   const ours = '<link rel="stylesheet" href="sdk/platform/fonts.css">';
@@ -140,13 +141,15 @@ test("a designer loads nothing from the web, and says what is set", () => {
   const image = new Image(WEB);
   const film = new VideoPlayer().source(WEB);
   const page = new WebView().source(WEB);
+  const local = new WebView().source("data:text/html,a");
   const text = new WebView().document(`<img src="${WEB}">`);
   const words = new MarkdownView().markdown(`![a](${WEB})`);
-  for (const it of [image, film, page, text, words]) setWidgetDesignMode(it, true);
+  for (const it of [image, film, page, local, text, words]) setWidgetDesignMode(it, true);
   expect([image.getSource(), film.getSource(), page.getSource()]).toEqual([WEB, WEB, WEB]);
   expect(content(image).imageSource).toBeUndefined();
   expect(content(film).mediaSource).toBeUndefined();
   expect(content(page).webSource).toBeUndefined();
+  expect(content(local).webSource).toBeUndefined();
   expect(content(text).webDocument).toBe(heldPage(`<img src="${WEB}">`));
   expect(loads(words)).toEqual([]);
   image.source(LOCAL);

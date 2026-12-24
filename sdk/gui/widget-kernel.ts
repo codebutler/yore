@@ -4,6 +4,14 @@ import { RichEditingController } from "./internal/rich-text/controller.ts";
 import { ownsPointer } from "./internal/pointer-ownership.ts";
 import { DragGestures } from "./internal/drag-gesture.ts";
 import { composeStateLayers } from "./internal/state-layers.ts";
+import {
+  currentWebAccess,
+  heldContent,
+  heldPaint,
+  WEB_CONTENT,
+  WEB_PAINT,
+  type WebAccess,
+} from "./internal/web-access.ts";
 import type {
   PrepareRichEditingHost,
   RichEditingHost,
@@ -678,6 +686,10 @@ function mergeStatePatch(state: WidgetState, patch: StatePatch): void {
   }
 }
 
+function copyField<T>(to: Partial<T>, from: T, key: keyof T): void {
+  to[key] = from[key];
+}
+
 function renderStatePatch(id: WidgetId, patch: StatePatch): StateRenderPatch {
   return Object.assign({ type: patch.type, id }, patch);
 }
@@ -1003,6 +1015,10 @@ export class WidgetNode {
   #declaredInteractions = new Set<keyof InteractionState>();
   /** Whether `#on("drag")` set `dragBlock` (rather than the widget itself). */
   #declaredDragBlock = false;
+  /** Whether the program it belongs to may use the network
+   *  (internal/web-access.ts); null where nobody has to be asked. */
+  #webAccess: WebAccess | null = currentWebAccess();
+  #webAnswer: Dispose | null = null;
 
   protected constructor(readonly kind: WidgetKind) {
     if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
@@ -1104,14 +1120,74 @@ export class WidgetNode {
       kind: this.kind,
       state: {
         layout: { ...this.state.layout },
-        paint: { ...this.state.paint },
-        content: { ...this.state.content },
+        paint: { ...this.#paintBeforeWebAccess(this.state.paint) },
+        content: { ...this.beforeWebAccess(this.state.content) },
         control: { ...this.state.control },
         semantics: this.#tooltipSemantics(),
         interactions: { ...this.state.interactions },
       },
       children: this.childNodes.map((child) => child.snapshot()),
     });
+  }
+
+  /** Content changes as they are shown: without what is on the web while the
+   *  program may not use the network. It is asked about, and what was held is
+   *  shown when it may (`webAccessAnswered`). */
+  protected beforeWebAccess(changes: Partial<ContentState>): Partial<ContentState> {
+    const access = this.#webAccess;
+    if (!access || access.granted) return changes;
+    const held = heldContent(access, this.state.content, changes);
+    if (held.changes !== changes) this.#awaitWebAccess(access, held.waits);
+    return held.changes;
+  }
+
+  #paintBeforeWebAccess(changes: Partial<PaintState>): Partial<PaintState> {
+    const access = this.#webAccess;
+    if (!access || access.granted) return changes;
+    const held = heldPaint(changes);
+    if (held.changes !== changes) this.#awaitWebAccess(access, held.waits);
+    return held.changes;
+  }
+
+  #awaitWebAccess(access: WebAccess, ask: boolean): void {
+    this.#webAnswer ??= access.onAnswer(() => {
+      this.webAccessAnswered();
+    });
+    if (ask) void access.check().catch(() => {});
+    else access.look();
+  }
+
+  /** The user answered about the program this widget held something for. */
+  protected webAccessAnswered(): void {
+    if (this.#webAccess?.granted) {
+      this.#webAnswer?.();
+      this.#webAnswer = null;
+    }
+    this.#staleSnapshot();
+    const { content, paint } = this.state;
+    const shown: Partial<ContentState> = {};
+    for (const key of WEB_CONTENT) if (content[key] !== undefined) copyField(shown, content, key);
+    const look: Partial<PaintState> = {};
+    for (const key of WEB_PAINT) if (paint[key] !== undefined) copyField(look, paint, key);
+    const root = this._root;
+    if (!root) return;
+    root.queue({ type: "content", id: this.id, changes: this.beforeWebAccess(shown) });
+    root.queue({ type: "paint", id: this.id, changes: this.#paintBeforeWebAccess(look) });
+  }
+
+  /** Whether the program this widget belongs to may use the network now; when it
+   *  has to be asked about, `then` runs once it may. For what a widget loads
+   *  without its renderer. */
+  protected webAccessAllows(then: () => void): boolean {
+    return this.#webAccess?.allows(then) ?? true;
+  }
+
+  /** A widget put in a program's is that program's, unless it is another's. */
+  #joinWebAccess(access: WebAccess): void {
+    if (this.#webAccess) return;
+    this.#webAccess = access;
+    this.#staleSnapshot();
+    for (const child of this.childNodes) child.#joinWebAccess(access);
   }
 
   // Tooltip text remains accessible even before its floating surface opens.
@@ -2035,6 +2111,7 @@ export class WidgetNode {
     if (at === this.childNodes.length) this.childNodes.push(child);
     else this.childNodes.splice(at, 0, child);
     child.parent = this;
+    if (this.#webAccess) child.#joinWebAccess(this.#webAccess);
     if (oldParent !== this) {
       child.#resolveSizing();
       // Whether the child is sized from outside depends on this box.
@@ -2261,7 +2338,12 @@ export class WidgetNode {
       handlers,
       declared: new Set(this.#declaredInteractions),
       declaredDragBlock: this.#declaredDragBlock,
-      state: this.snapshot().state,
+      // As it is, not as it is shown before the program may use the network.
+      state: {
+        ...this.snapshot().state,
+        paint: { ...this.state.paint },
+        content: { ...this.state.content },
+      },
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
       ownStates: this.#ownStates,
@@ -2777,6 +2859,8 @@ export class WidgetNode {
     this.#mountedActions = [];
     this._environmentHooks = null;
     this._absentHooks = null;
+    this.#webAnswer?.();
+    this.#webAnswer = null;
     this.#handlers.clear();
     this.#declaredInteractions.clear();
     this.#declaredDragBlock = false;
@@ -2811,6 +2895,13 @@ export class WidgetNode {
     this.parent?.descendantChanged(node, area);
   }
 
+  #shownPatch(patch: StatePatch): StatePatch {
+    if (patch.type === "content") return { ...patch, changes: this.beforeWebAccess(patch.changes) };
+    if (patch.type === "paint")
+      return { ...patch, changes: this.#paintBeforeWebAccess(patch.changes) };
+    return patch;
+  }
+
   #update(patch: StatePatch): this {
     if (this.lifecycle === "disposed") {
       // Hosted trees drop leftover paints after disconnect. Headless mounts
@@ -2832,7 +2923,7 @@ export class WidgetNode {
         patch.changes.selected,
         this._root ? "mounted" : "no root",
       );
-    this._root?.queue(renderStatePatch(this.id, patch));
+    this._root?.queue(renderStatePatch(this.id, this.#shownPatch(patch)));
     this._root?.checkEligibilityChanged(this, patch);
     if (patch.type === "layout" || patch.type === "paint" || patch.type === "content")
       this.descendantChanged(this, patch.type);
@@ -7259,9 +7350,27 @@ const NATURAL_TAB_STOP_KINDS: ReadonlySet<WidgetKind> = new Set<WidgetKind>([
   "web-view",
 ]);
 
-/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
- *  semantics, or as a capability with a private focusable peer. The caller
- *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
+/** The first Tab stop in a subtree that can take the focus: nothing hidden,
+ *  inert or disabled. Its window's own state is not asked. */
+export function firstTabStop(node: WidgetNode): WidgetNode | null {
+  const { control, layout, paint, semantics } = widgetKernel(node).state;
+  if (
+    control.enabled === false ||
+    layout.hidden === true ||
+    paint.visibility === "hidden" ||
+    semantics.disabled === true ||
+    semantics.hidden === true ||
+    semantics.inert === true
+  )
+    return null;
+  if (sequentialTabStop(node)) return node;
+  for (const child of node.childNodes) {
+    const found = firstTabStop(child);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Whether Tab stops on the widget by its own declaration — a natural stop
  *  or a declared one, not removed (`tabIndex < 0`, `focusable: false`) —
  *  whatever its window's state. */
@@ -7270,6 +7379,9 @@ function sequentialTabStop(node: WidgetNode): boolean {
   return (semantics.tabIndex ?? 0) >= 0 && semantics.focusable !== false && declaresTabStop(node);
 }
 
+/** Whether a widget declares itself a Tab stop: by its kind, by focusable or tab-index
+ *  semantics, or as a capability with a private focusable peer. The caller
+ *  applies the exclusions (eligibility, disabled, hidden, opt-outs). */
 function declaresTabStop(node: WidgetNode): boolean {
   const { semantics, control } = widgetKernel(node).state;
   return (

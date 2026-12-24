@@ -276,8 +276,8 @@ export function createDoomDriver(
 
   // Dev hooks — useful for devtools testing without going through the UI.
   setDevHook("doomHost", (matchId?: string) => hostMatch(matchId));
-  setDevHook("doomJoin", (matchId: string, routerPubkey?: string) =>
-    joinMatch(matchId, routerPubkey),
+  setDevHook("doomJoin", (matchId: string, routerPubkey?: string, hostPeerId?: string) =>
+    joinMatch(matchId, routerPubkey, hostPeerId),
   );
 
   function setModesState(modesState: string): void {
@@ -295,9 +295,9 @@ export function createDoomDriver(
     modesPlaceholder.display("flex");
   }
 
-  async function onJoinPick(matchId: string, hostPubkey: string): Promise<void> {
+  async function onJoinPick(match: net.ListedMatch): Promise<void> {
     stopJoinScan();
-    await joinMatch(matchId, hostPubkey);
+    await joinMatch(match.matchId, match.hostPubkey, match.hostPeerId);
   }
 
   // ── Netplay entry points ────────────────────────────────────────────────
@@ -328,17 +328,21 @@ export function createDoomDriver(
     return m;
   }
 
-  function joinMatch(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+  function joinMatch(...match: Parameters<typeof join>): Promise<unknown> {
     if (!isLive()) return Promise.resolve(null);
-    return returned(join(matchId, routerPubkey));
+    return returned(join(...match));
   }
-  async function join(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+  async function join(
+    matchId: string,
+    routerPubkey?: string | null,
+    hostPeerId?: string | null,
+  ): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] joinMatch: engine already booted as", bootMode);
       return null;
     }
     if (!matchId) throw new Error("joinMatch: matchId required");
-    const m = await net.joinMatch(matchId, routerPubkey);
+    const m = await net.joinMatch(matchId, routerPubkey, hostPeerId);
     if (!isLive()) return m;
     startEngine("join");
     return m;
@@ -491,7 +495,7 @@ export function createDoomDriver(
         row
           .cursor("pointer")
           .hover(new Style().background(rgb(216, 59, 44, 0.25)))
-          .onClick(() => onJoinPick(m.matchId, m.hostPubkey));
+          .onClick(() => onJoinPick(m));
       matchRows.push(row);
       matches.child(row);
     }

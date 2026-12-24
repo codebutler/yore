@@ -1197,7 +1197,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
    *  replaced. (That the disk is almost full is said once for all files.) */
   async function tellNoneKept(id: string, path: string): Promise<void> {
     if ((await isLow()) || !(await store.run((tx) => tx.firstTold(id)))) return;
-    options.tell?.(`No earlier version of “${nameOf(path)}” was kept.`);
+    options.tell?.(`“${nameOf(path)}” is too large to keep its earlier version.`);
   }
 
   /** Keeps the file as it is now, or says why that cannot be. */

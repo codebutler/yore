@@ -1953,7 +1953,7 @@ test("a clone over the limit goes, pushes no other out, and that is said once", 
   expect((await fs.listVersions(path)).filter(({ size }) => size === LARGE)).toEqual([]);
   expect(await kept(other)).toEqual(["old"]);
   expect(await cloned()).toEqual([]);
-  expect(told).toEqual(["No earlier version of “disk.img” was kept."]);
+  expect(told).toEqual(["“disk.img” is too large to keep its earlier version."]);
 });
 
 test.each([
@@ -1976,7 +1976,7 @@ test.each([
   await fs.writeText(other, "small");
   await restart(program);
   expect(await cloned()).toEqual([]);
-  const none = (name: string) => `No earlier version of “${name}” was kept.`;
+  const none = (name: string) => `“${name}” is too large to keep its earlier version.`;
   expect(told).toEqual([none("disk.img"), none("other.img")]);
 });
 

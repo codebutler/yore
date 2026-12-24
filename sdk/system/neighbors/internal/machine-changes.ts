@@ -78,6 +78,8 @@ export class MachineChanges {
   readonly #wasMachines = new Map<string, boolean>();
   /** When the user's files that this server wrote to were last changed by it. */
   readonly #left = new Map<string, unknown>();
+  /** The user's files that are to be written anew, by id: they are empty still. */
+  readonly #begun = new Set<string>();
   #joined: { readonly path: string; readonly old: string; readonly made?: string } | null = null;
 
   /** Without `folders` every folder is one to add files to, and what a machine
@@ -91,19 +93,22 @@ export class MachineChanges {
     this.#folders = folders;
     this.#machines = machines;
     this.#kept =
-      folders?.keep(folders.files, {
-        isItsOwn: async (path, file) => {
-          const entry = file as FileEntry;
-          return !server.isOpen(entry.id ?? "") && (await server.isMachines(entry, path));
+      folders?.keep(
+        { ...folders.files, write: (path, record) => this.#fill(path, record) },
+        {
+          isItsOwn: async (path, file) => {
+            const entry = file as FileEntry;
+            return !server.isOpen(entry.id ?? "") && (await server.isMachines(entry, path));
+          },
+          joined: (path, old, made) => {
+            this.#joined = {
+              path,
+              old: String(old),
+              ...(typeof made === "string" ? { made } : {}),
+            };
+          },
         },
-        joined: (path, old, made) => {
-          this.#joined = {
-            path,
-            old: String(old),
-            ...(typeof made === "string" ? { made } : {}),
-          };
-        },
-      }) ?? null;
+      ) ?? null;
   }
 
   /** Whether what is deleted can come back: then an older file that a machine made
@@ -122,7 +127,15 @@ export class MachineChanges {
 
   /** A user's file has been written to, and `entry` is it now. */
   left(entry: FileEntry): void {
-    if (entry.id) this.#left.set(entry.id, entry.modifiedAt);
+    if (!entry.id) return;
+    this.#left.set(entry.id, entry.modifiedAt);
+    this.#begun.delete(entry.id);
+  }
+
+  /** Whether a machine has made this file of the user's anew and not written to it
+   *  yet. What the user had in it is in its history. */
+  isBegun(id: string): boolean {
+    return this.#begun.has(id);
   }
 
   /** Whether a user's file is as this server wrote it last. Where it isn't, what it
@@ -138,6 +151,7 @@ export class MachineChanges {
       : await this.#server.write(path, record);
     const joined = this.#take();
     if (!joined || this.#wasMachines.get(joined.old)) this.#machines.stored(entry);
+    else if (entry.id) this.#begun.add(entry.id);
     return entry;
   }
 
@@ -192,6 +206,14 @@ export class MachineChanges {
     if (this.#folders) await mustBeEmpty(this.#folders.files, path);
   }
 
+  /** Writes a file that is new, or that gets the contents of one: then it stays of
+   *  its kind, and its program's. */
+  async #fill(path: string, record: object): Promise<unknown> {
+    const files = this.#folders?.files;
+    const entry = (await files?.stat(path)) as FileEntry | null;
+    return files?.write(path, entry ? await asKindOf(entry, record as FileEntry) : record);
+  }
+
   async #do<T>(work: (kept: KeptFiles) => Promise<T>): Promise<T> {
     this.#joined = null;
     if (!this.#kept) throw new Error("no kept files");
@@ -232,6 +254,25 @@ const LOOKS = ["icon", "x", "y"];
 /** Files with bytes that the desktop has a kind of its own for. */
 const KINDS = ["image", "music", "movie"];
 
+/** Whether a program here keeps the file as text in its record, where it looks for
+ *  it. (An image's is a data URL.) */
+const isInBody = (entry: FileEntry | null): boolean =>
+  typeof entry?.body === "string" && !entry.body.startsWith("data:");
+
+const isKindOfBytes = (entry: FileEntry | null) => KINDS.includes(entry?.type ?? "");
+
+/** `record`, which is to be written over `entry`, as `withBytes` has it. */
+async function asKindOf(entry: FileEntry, record: FileEntry): Promise<object> {
+  const own = typeof entry.creator === "string" ? { creator: entry.creator } : {};
+  if (!isInBody(entry) && !isKindOfBytes(entry)) return { ...record, ...own };
+  const { type: _type, size: _size, blob, body, mime, ...rest } = record;
+  const bytes =
+    blob instanceof Blob
+      ? new Uint8Array(await blob.arrayBuffer())
+      : new TextEncoder().encode(typeof body === "string" ? body : "");
+  return { ...rest, ...withBytes(entry, bytes, typeof mime === "string" ? mime : ""), ...own };
+}
+
 /** What a record is with `bytes` from a machine in the place of `entry`'s: its looks
  *  and its kind stay. (`null`: it had none.) */
 export function withBytes(
@@ -242,15 +283,15 @@ export function withBytes(
   const stays: Record<string, unknown> = {};
   for (const field of LOOKS)
     if (entry?.[field] !== undefined && entry[field] !== null) stays[field] = entry[field];
-  if (entry?.type === "note") {
+  if (isInBody(entry)) {
     try {
       const body = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-      return { ...stays, type: "note", body };
+      if (!body.startsWith("data:")) return { ...stays, type: entry?.type, body };
     } catch {
-      // Not text as a note has it: a file from now on.
+      // Not text as a record has it: a file from now on.
     }
   }
-  const isKind = KINDS.includes(entry?.type ?? "");
+  const isKind = isKindOfBytes(entry);
   const own = isKind && typeof entry?.mime === "string" ? entry.mime : mime;
   return {
     ...stays,

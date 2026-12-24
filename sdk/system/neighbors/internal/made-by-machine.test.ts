@@ -627,6 +627,23 @@ describe("in a folder that machines may change, an old Mac", () => {
     }
   });
 
+  test("replaces it by one that is too long to save again", async () => {
+    const here = await withOwn();
+    const now = mac(here);
+    expect(await now.remove("Letter")).toBe(0);
+    expect(await now.create("Letter")).toBe(0);
+    const { fork } = await now.open("Letter");
+    expect(await now.write(fork, HALF)).toBe(0);
+    expect(await now.write(fork, HALF, HALF.length)).toBe(0);
+    expect(await now.close(fork)).toBe(0);
+    expect((await here.has()).length).toBe(2 * HALF.length);
+    expect((await here.files.stat(LETTER))?.id).toBe(here.id);
+    // Now it is like any other: the next save would push the old text out.
+    expect(await now.save("Letter", "again")).not.toBe(0);
+    expect((await here.has()).length).toBe(2 * HALF.length);
+    expect(await here.versions()).toContain("mine");
+  });
+
   test("puts what it deletes in the Trash, and a new file later is a new one", async () => {
     const here = await withOwn();
     const now = mac(here);
@@ -751,6 +768,46 @@ describe("in a folder that machines may change, a Windows guest", () => {
     expect((await here.files.stat("/Home/Shared/List"))?.type).toBe("note");
     expect(await here.has("/Home/Shared/List")).toBe("milk, bread");
   });
+});
+
+test("a document whose program keeps it as text stays one, however a machine saves it", async () => {
+  const PAGE = "/Home/Shared/Page";
+  type Save = (here: Desktop, text: string) => Promise<unknown>;
+  const saves: Save[] = [
+    (here, text) => mac(here).save("Page", text),
+    async (here, text) => {
+      const now = mac(here);
+      await now.remove("Page");
+      await now.create("Page");
+      return now.save("Page", text);
+    },
+    async (here, text) => {
+      const now = mac(here);
+      await now.create("Temp");
+      await now.save("Temp", text);
+      await now.remove("Page");
+      return now.rename("Temp", "Page");
+    },
+    (here, text) => windows(here).save(text, CREATE_DISP.OPEN, "Page"),
+    async (here, text) => {
+      const guest = windows(here);
+      await guest.save(text, CREATE_DISP.CREATE, "~temp");
+      await guest.rename("~temp", "Page", true);
+    },
+  ];
+  for (const save of saves) {
+    const here = await withOwn();
+    const page: FileRecord & { creator: string } = {
+      type: "page",
+      creator: "page",
+      body: "<p>one</p>",
+    };
+    await here.files.write(PAGE, page);
+    const id = (await here.files.stat(PAGE))?.id ?? "";
+    await save(here, "<p>two</p>");
+    expect(await here.files.stat(PAGE)).toMatchObject({ ...page, id, body: "<p>two</p>" });
+    expect(await here.names()).toEqual(["Letter", "Page"]);
+  }
 });
 
 describe("in a folder that machines may only add to", () => {

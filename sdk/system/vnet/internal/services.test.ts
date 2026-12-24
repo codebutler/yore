@@ -803,7 +803,9 @@ describe("connSurface", () => {
     const readable = new ReadableStream<Uint8Array>(
       {
         pull(c) {
-          c.enqueue(Uint8Array.of(++taken));
+          // It ends some time: a connection that is closed is read to its end.
+          if (taken === 9) c.close();
+          else c.enqueue(Uint8Array.of(++taken));
         },
       },
       { highWaterMark: 0 },

@@ -348,6 +348,17 @@ export function wrapLiveFs(
   const refresh = (norm: string, toWrite?: boolean, dataOnly?: boolean): Uint8Array | null =>
     isChanged(norm) ? null : fetchFile(norm, toWrite, dataOnly);
 
+  // Before a file is opened or written to: 0, or the Win32 error. Access is denied to
+  // code on C:\ that the guest does not have.
+  const refreshData = (norm: string, toWrite?: boolean): number => {
+    try {
+      return refresh(norm, toWrite, !isHostPath(norm)) ? ERROR_ACCESS_DENIED : 0;
+    } catch (e) {
+      console.warn("[wine] live-fs read failed:", e);
+      return ERROR_READ_FAULT;
+    }
+  };
+
   // Before a file is copied or moved off by its bytes. Gives those of code the guest
   // does not get.
   const refreshSource = (norm: string): Uint8Array | null => {
@@ -479,12 +490,10 @@ export function wrapLiveFs(
     const needed = isGiven ? toWrite || stale.has(norm) : creation === OPEN_ALWAYS || !lacks(norm);
     if (opens && (onHost || needed)) {
       // Opened all the same it would read as empty, and be saved as that.
-      const read = safe("read", () => {
-        refresh(norm, toWrite || undefined, !onHost && !(isGiven && toWrite));
-      });
-      if (!read) return { handle: 0, error: ERROR_READ_FAULT };
-      if (!onHost && !isKnown(norm) && look(norm) === "file")
-        return { handle: 0, error: ERROR_ACCESS_DENIED }; // code
+      const error = refreshData(norm, toWrite || undefined);
+      // (What it has of a file that is other code by now, it may go on reading.)
+      const readsItsOwn = error === ERROR_ACCESS_DENIED && isGiven && !toWrite;
+      if (error && !readsItsOwn) return { handle: 0, error };
     }
     if (creation === CREATE_NEW && !isKnown(norm)) {
       const there = look(norm);
@@ -511,17 +520,17 @@ export function wrapLiveFs(
 
   // A save writes the whole file, so the first change to an open one is made to
   // the bytes the desktop has now, not to those of when it was opened.
-  const renewed = (h: number): boolean => {
+  // Gives 0, or the Win32 error.
+  const renew = (h: number): number => {
     const fh = vfs.handles.get(h >>> 0);
-    if (!fh || fh.closed || !vfs.files.has(fh.path)) return true; // (the engine answers)
-    return safe("read", () => {
-      refresh(fh.path);
-    });
+    if (!fh || fh.closed || !vfs.files.has(fh.path)) return 0; // (the engine answers)
+    return refreshData(fh.path);
   };
 
   const oWrite = vfs.writeFile.bind(vfs);
   vfs.writeFile = (h, d, n) => {
-    if (!renewed(h)) return { ok: false, bytesWritten: 0, error: ERROR_READ_FAULT };
+    const error = renew(h);
+    if (error) return { ok: false, bytesWritten: 0, error };
     const r = oWrite(h, d, n);
     if (r.ok) {
       const fh = vfs.handles.get(h >>> 0);
@@ -532,8 +541,7 @@ export function wrapLiveFs(
 
   const oSetEnd = vfs.setEndOfFileResult.bind(vfs);
   vfs.setEndOfFileResult = (h) => {
-    if (!renewed(h)) return ERROR_READ_FAULT;
-    const error = oSetEnd(h);
+    const error = renew(h) || oSetEnd(h);
     const fh = error ? null : vfs.handles.get(h >>> 0);
     if (fh) dirty.add(fh.path);
     return error;

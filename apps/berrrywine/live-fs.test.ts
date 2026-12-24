@@ -989,6 +989,25 @@ test("C: code put in the place of the program's own is copied as it is now", () 
   expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
 });
 
+test("C: the program does not write over code put in the place of its own", () => {
+  const vfs = loadVirtualFs();
+  const exe = makeClient();
+  wrapLiveFs(vfs, { exe });
+  vfs.files.set("c:\\plug.dll", { data: CODE, attrs: 0x20 });
+  exe.seedFile("plug.dll", CODE);
+  const own = vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3).handle;
+  expect(vfs.writeFile(own, new Uint8Array([0x4d]), 1).ok).toBe(true);
+  expect(vfs.flushFileBuffers(own)).toBe(0);
+
+  exe.seedFile("plug.dll", OTHER_CODE);
+  expect(vfs.writeFile(own, new Uint8Array([0x5a]), 1)).toMatchObject({ ok: false, error: 5 });
+  expect(vfs.closeHandle(own)).toBe(true);
+  expect(vfs.createFileResult("C:\\plug.dll", READ_WRITE, 3)).toEqual({ handle: 0, error: 5 });
+  expect(vfs.createFileResult("C:\\plug.dll", 0x80000000, 3).handle).not.toBe(0);
+  expect(vfs.files.get("c:\\plug.dll")?.data).toEqual(CODE);
+  expect(exe.store.get("plug.dll")).toEqual(OTHER_CODE);
+});
+
 test("C: a file changed on the desktop is read anew, code excepted", () => {
   const vfs = loadVirtualFs();
   const exe = makeClient();

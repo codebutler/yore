@@ -87,6 +87,7 @@ import {
   type VersionedFiles,
   type Whereabouts,
 } from "./real-file-versions.ts";
+import { answerOf, asideKey, besideName, type SaveAnswer } from "./answered-save.ts";
 import { createWindowSessions } from "./window-sessions.ts";
 import type { FolderKind } from "./files-binding.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
@@ -2065,26 +2066,137 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  be coarser, and what it is there. */
   const rebased = new Map<string, { readonly was: string; readonly now: string }>();
 
-  /** Refuses new content for a file that is not as its writer knew it. */
-  async function unchangedSince(
+  /** The refusal of new content for a file that is not as its writer knew it. */
+  async function contestedSince(
     base: FileBase | undefined,
     path: string,
     id: string,
-  ): Promise<void> {
-    if (base?.modifiedAt === undefined || base.size === undefined) return;
+  ): Promise<YoreError | null> {
+    if (base?.modifiedAt === undefined || base.size === undefined) return null;
     const now = await documentAt(id, path);
     const known = `${String(base.modifiedAt)}:${String(base.size)}`;
     const moved = rebased.get(id);
-    if (signatureOf(now) !== (moved?.was === known ? moved.now : known))
-      throw new YoreError(`${path} was changed by another program`, "ECHANGED");
+    if (signatureOf(now) === (moved?.was === known ? moved.now : known)) return null;
+    // What the user did in another window is no other program's change.
+    if (await history()?.isOwn(id, now)) return null;
+    return new YoreError(`${path} was changed by another program`, "ECHANGED");
+  }
+
+  /** What comes before a save of the document `id`. It is refused over another
+   *  program's change, once what the window was to write is kept; when the user
+   *  has said to replace that, that is kept. An entry: the file stays as it is,
+   *  and the save is done. */
+  async function aheadOfSave(
+    id: string,
+    path: string,
+    record: FileRecord,
+    opts?: WriteOptions,
+  ): Promise<FileEntry | null> {
+    const answer = answerOf(opts);
+    if (answer === "theirs" || answer === "open") return keepMine(id, path, record, opts);
+    if (answer === undefined) {
+      const contested = await contestedSince(opts?.base, path, id);
+      if (!contested) return null;
+      if (opts?.window) await keepMine(id, path, record, opts);
+      throw contested;
+    }
+    for (let turn = 1; ; turn++) {
+      const stat = await documentAt(id, path);
+      await keepTheirs(id, path, stat);
+      // (It may go on changing: what is kept is what is replaced.)
+      if (signatureOf(await documentAt(id, path)) === signatureOf(stat)) return null;
+      if (turn === TURNS)
+        throw new YoreError(`${path} goes on being changed by another program`, "ECHANGED");
+    }
+  }
+
+  /** The window's text is in the file: what was kept of it meanwhile goes. */
+  async function mineSaved(id: string, opts?: WriteOptions): Promise<void> {
+    if (answerOf(opts) !== "mine") return;
+    const context = windowSessions.context(opts);
+    const key = asideKey(id, context);
+    const beside = key === null ? undefined : besides.get(key);
+    if (key !== null) besides.delete(key);
+    try {
+      await history()?.asideSaved(id, context);
+      const stat = beside && (await ops.stat(beside.path));
+      if (beside && stat && signatureOf(stat) === beside.signature)
+        await ops.remove(beside.path, stat);
+    } catch (error) {
+      console.warn("[files] the version kept meanwhile stays:", error);
+    }
+  }
+
+  /** The files beside a document that hold a window's text while the user is
+   *  asked whose version stays, where no versions of it are kept. */
+  const besides = new Map<string, { readonly path: string; readonly signature: string }>();
+
+  async function keepTheirs(id: string, path: string, stat: RealStat): Promise<void> {
+    const past = history();
+    try {
+      if (past && (await past.keeps(path, stat))) {
+        persistIdentity(path, stat, id);
+        await past.secure(await past.moment(id, path, stat));
+        return;
+      }
+    } catch (error) {
+      console.warn("[files] no version was kept of", path, error);
+    }
+    await keepBeside(path, "theirs", await ops.read(path));
+  }
+
+  /** Leaves the document `id` as another program has it, and keeps the
+   *  window's own version of it. */
+  async function keepMine(
+    id: string,
+    path: string,
+    record: FileRecord,
+    opts?: WriteOptions,
+  ): Promise<FileEntry> {
+    const stat = await documentAt(id, path);
+    const bytes = await recordBytes(record, path);
+    const context = windowSessions.context(opts);
+    const key = asideKey(id, context);
+    const before = key === null ? undefined : besides.get(key);
+    try {
+      if (before) throw new YoreError("It has a file beside it", NOT_KEPT);
+      const past = historyHere();
+      persistIdentity(path, stat, id);
+      await past.aside({ id, path, stat }, bytes, context);
+    } catch (error) {
+      if (!before) console.warn("[files] no version was kept for", path, error);
+      const now = before && (await ops.stat(before.path));
+      const kept =
+        now && signatureOf(now) === before.signature
+          ? await writeFile(before.path, bytes, UNVERSIONED)
+          : await keepBeside(path, "mine", bytes);
+      if (key !== null) {
+        if (answerOf(opts) === "theirs") besides.delete(key);
+        else
+          besides.set(key, {
+            path: kept.entry.path ?? path,
+            signature: signatureOf(kept.stat),
+          });
+      }
+    }
+    return entryFor(path, stat);
+  }
+
+  async function keepBeside(path: string, kept: SaveAnswer, bytes: Uint8Array) {
+    const folder = dirname(path);
+    const name = await uniqueName(folder, besideName(basename(path), kept));
+    return writeFile(join(folder, name), bytes, UNVERSIONED);
   }
 
   async function writeById(id: string, record: FileRecord, opts?: WriteOptions) {
     return atIdPath(order, id, async (path, did) => {
       if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-      await unchangedSince(opts?.base, path, id);
+      const left = await aheadOfSave(id, path, record, opts);
+      if (left) return left;
       const bytes = await recordBytes(record, path);
-      return withReceipt(path, record, await writeFile(path, bytes, howOf(record, opts, id, did)));
+      const saved = await writeFile(path, bytes, howOf(record, opts, id, did));
+      await mineSaved(id, opts);
+      return withReceipt(path, record, saved);
     });
   }
 
@@ -2134,8 +2246,11 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       order,
       id,
       async (path, did) => {
-        if (hasContent(partial)) await unchangedSince(opts?.base, path, id);
-        return patchAt(path, partial, opts, id, did);
+        const left = hasContent(partial) ? await aheadOfSave(id, path, partial, opts) : null;
+        if (left) return left;
+        const saved = await patchAt(path, partial, opts, id, did);
+        await mineSaved(id, opts);
+        return saved;
       },
       (path) => Promise.resolve(patchTarget(path, partial)),
     );

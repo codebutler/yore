@@ -71,7 +71,7 @@ import {
   getWindowInstance,
   setWindowInstance,
 } from "../../sdk/system/windows/state.ts";
-import { setWindowHistory } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { noteScriptEdited, wasWrittenHere } from "../../sdk/system/scripting.ts";
@@ -448,6 +448,24 @@ export function create() {
     // and its History panel, from the editor's own history.
     entry.history = editorHistory(entry.view.editor, () => true);
     setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
+      enabled: () => isWritablePath(entry.path),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        const now = await readFileBody(entry);
+        if (!entryIsLive(entry)) return;
+        if (entry.saveTimer) clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+        entry.view.mountEditor(now.body, !isWritablePath(entry.path));
+        if (now.file) entry.saves.loaded(now.file, entry.view.getEditorValue());
+        else entry.saves.unreadable(entry.view.getEditorValue(), now.failure);
+        entry.saved = now.body;
+        entry.typed = false;
+        entry.diagnostics.edit(now.body);
+        // Setting the text is no change the editor reports.
+        entry.history?.changed();
+      },
+    });
     setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 

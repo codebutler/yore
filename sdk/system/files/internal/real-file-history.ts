@@ -25,6 +25,7 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import type { RealStat } from "../../../platform/real-files.ts";
+import { asideKey, isOwnWrite } from "./answered-save.ts";
 import { encodeStreams, disposeChunkWorker } from "./chunk-client.ts";
 import { decodeChunk, encodeStream, sha256Hex, type EncodedChunk } from "./chunk-codec.ts";
 import { fastcdcCuts } from "./fastcdc.ts";
@@ -53,7 +54,9 @@ import {
   beginSession,
   captureLive,
   clearVersions,
+  dropAside,
   endSession,
+  keepAside,
   labelVersion,
   pruneRecord,
   recordWrite,
@@ -439,6 +442,25 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     failed = null;
     if (file) filesOf().changed(file.id);
     return { answer, kept };
+  }
+
+  /** The versions that hold a window's text while the user is asked whose
+   *  stays (`asideKey`). */
+  const asides = new Map<string, number>();
+
+  async function replaceAside(
+    id: string,
+    context: WriteCtx | undefined,
+    vid: number | null,
+  ): Promise<void> {
+    const key = asideKey(id, context);
+    if (key === null) return;
+    const before = asides.get(key);
+    if (vid === null) asides.delete(key);
+    else asides.set(key, vid);
+    if (before === undefined) return;
+    await store.run((tx) => dropAside(tx, id, before));
+    filesOf().changed(id);
   }
 
   // ── Which file is it ─────────────────────────────────────────────────
@@ -924,7 +946,10 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
     }
   }
 
-  async function countSave(save: FileSave, sid: string | null, now: number): Promise<void> {
+  async function countSave(
+    save: FileSave,
+    { sid, own, now }: { sid: string | null; own: boolean; now: number },
+  ): Promise<void> {
     const { id, path, before, after, bytes, context } = save;
     await adopt({ id, path, stat: before?.stat ?? after });
     if (before && before.stat.size === bytes.length && bytes.length <= COMPARE_MOST) {
@@ -947,6 +972,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       await recordWrite(tx, prior, recordOf({ id, path, stat: after }, true), {
         session,
         now,
+        own,
         ...(context?.force ? { force: true } : {}),
         ...(context?.reason ? { reason: context.reason } : {}),
       });
@@ -986,6 +1012,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       const now = Date.now();
       const { context } = save;
       const sid = context?.session ?? context?.sessionFor?.(save.id) ?? null;
+      const own = isOwnWrite(context, save.id);
       if (waiting >= WAITING_MOST) {
         save.before?.content?.close();
         failed = "the store of versions does not answer.";
@@ -993,7 +1020,7 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
       }
       waiting++;
       enqueue(() =>
-        closing(save.before, () => countSave(save, sid, now)).finally(() => {
+        closing(save.before, () => countSave(save, { sid, own, now })).finally(() => {
           waiting--;
         }),
       );
@@ -1165,6 +1192,34 @@ export function createRealFileVersions(options: RealFileHistoryOptions): RealFil
         });
         return kept;
       }),
+    aside: (file, bytes, context) =>
+      asked(async () => {
+        if (bytes.length >= LARGEST || !(await keeps(file.path, file.stat)))
+          throw new YoreError(notKept(file.stat), "ENOTSUP");
+        await adopt(file);
+        const mine = { ...file.stat, size: bytes.length, modifiedAt: Date.now() };
+        const content = { read: () => Promise.resolve(bytes), close() {} };
+        const session = context?.session ?? context?.sessionFor?.(file.id) ?? null;
+        const { kept, answer: vid } = await keep({ ...file, content }, async (tx) => {
+          if (!tx.file(file.id)) tx.putFile(fileRow(file.id, file.path, file.stat));
+          const text = recordOf({ ...file, stat: mine }, true);
+          return keepAside(tx, text, session, mine.modifiedAt);
+        });
+        if (!kept) throw new YoreError(LOW_SPACE, "ENOSPC");
+        await store.sync();
+        await replaceAside(file.id, context, context?.answer === "theirs" ? null : vid);
+      }),
+    asideSaved: (id, context) => asked(() => replaceAside(id, context, null)),
+    async isOwn(id, stat) {
+      await Promise.race([tail, pause(LIST_WAIT_MS)]);
+      return store
+        .run(
+          async (tx) =>
+            tx.file(id)?.signature === signatureOf(stat) &&
+            (await tx.getState(id))?.lastOwn === true,
+        )
+        .catch(() => false);
+    },
     begin: (file, { app, participants }) =>
       asked<SessionInfo>((answer) =>
         closing(file, async () => {

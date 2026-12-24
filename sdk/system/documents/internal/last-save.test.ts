@@ -2,7 +2,16 @@
 // others changed until then is in the file too, in a close and in a quit.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "../../../gui/internal/widgets/window.ts";
-import { lastSave, noteFailedSave, noteSave, saveForQuit } from "./last-save.ts";
+import {
+  awaitsAnswer,
+  endDocumentSharing,
+  hasFailedSave,
+  lastSave,
+  noteFailedSave,
+  noteSave,
+  noteSaving,
+  saveForQuit,
+} from "./last-save.ts";
 
 let quiet: ReturnType<typeof spyOn>;
 beforeEach(() => {
@@ -90,4 +99,24 @@ test("a quit saves every window and says that one could not be saved", async () 
   }).catch((error: unknown) => error);
   expect(failure).toBe(full);
   expect(good.document.file).toBe("mine");
+});
+
+test("a save that waits for the user's answer is unsaved, and no failure yet", () => {
+  const win = new Window({ frame: { name: "asked" } });
+  const undecided = Object.assign(new Error("whose?"), { code: "EUNDECIDED" });
+  expect(noteFailedSave(win, undecided)).toBe(true);
+  expect([hasFailedSave(win), awaitsAnswer(win)]).toEqual([true, true]);
+  // It is told when it comes to a real one, once.
+  expect(noteFailedSave(win, new Error("no room"))).toBe(true);
+  expect([noteFailedSave(win, undecided), awaitsAnswer(win)]).toEqual([false, false]);
+  expect([noteSave(win), hasFailedSave(win)]).toEqual([true, false]);
+});
+
+test("the window leaves its session before it shows another version", async () => {
+  const { win, cfg, order } = sharedDocument("theirs");
+  await endDocumentSharing(win);
+  expect(order).toEqual([]);
+  noteSaving(win, cfg);
+  await endDocumentSharing(win);
+  expect(order).toEqual(["left"]);
 });

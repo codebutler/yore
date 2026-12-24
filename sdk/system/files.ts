@@ -434,8 +434,9 @@ export interface WriteOptions {
   window?: Window | null;
   /** The file as the writer last read or wrote it: its entry then. A
    *  `writeById` or `patchById` of new content is refused with `ECHANGED`
-   *  when another program has changed the file since. Checked where the files
-   *  are the computer's own; Yore's own disk keeps every version instead. */
+   *  when another program has changed the file since. On Yore's own disk only
+   *  a window's write is checked; every other one keeps a version of what it
+   *  replaces. */
   base?: FileBase;
 }
 

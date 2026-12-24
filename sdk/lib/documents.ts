@@ -40,6 +40,7 @@
  */
 
 import { documentSaved, documentSaveFailed } from "../system/documents.ts";
+import { changedFile } from "../system/documents/internal/changed-file.ts";
 import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
@@ -119,6 +120,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     saveFailed: (win, error) => {
       documentSaveFailed(win, error);
     },
+    changedFile,
     pathFor: (id) => files.pathFor(id),
     follow: (id, on) =>
       followById(files, id, {

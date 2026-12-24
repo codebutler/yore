@@ -151,6 +151,16 @@ export interface RealFileHistory {
    *  versions are kept of the file, or there is no space for this one beside
    *  what was kept here: none of that goes for it. */
   bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
+  /** Keeps `bytes`, which the file never held, with its versions, and waits
+   *  until they are safely on the disk. Rejects when they cannot be kept. A
+   *  window's text while the user is asked whose version stays takes the place
+   *  of the one before it (`asideKey`). */
+  aside(file: FileAt, bytes: Uint8Array, context: WriteCtx | undefined): Promise<void>;
+  /** The file holds the window's text now: the version kept meanwhile goes. */
+  asideSaved(id: string, context: WriteCtx | undefined): Promise<void>;
+  /** Whether what the file holds is the user's own doing in Yore (a document
+   *  window's save, an older version put back), not another program's. */
+  isOwn(id: string, stat: RealStat): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,

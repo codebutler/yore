@@ -3,6 +3,7 @@
 
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WriteOptions } from "../../files.ts";
+import { changeContext } from "./answered-save.ts";
 import type { WriteCtx } from "./file-records.ts";
 import { rewordContext } from "./reword.ts";
 
@@ -20,6 +21,7 @@ export function createWindowSessions() {
         ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
         ...(source ? { source } : {}),
         ...rewordContext(opts),
+        ...changeContext(opts),
       };
     },
     begin(win: Window, id: string, sid: string): void {

@@ -31,3 +31,18 @@ test("every app that writes its documents saves them as the window closes", () =
     .map((config) => config.app);
   expect(without).toEqual([]);
 });
+
+test("every app that writes documents can show the file again, as another program left it", () => {
+  const sources = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+    .map((file) => ({
+      app: file.split(/[\\/]/)[0],
+      text: readFileSync(join(import.meta.dir, file), "utf8"),
+    }));
+  const having = (pattern: RegExp) =>
+    [...new Set(sources.filter(({ text }) => pattern.test(text)).map(({ app }) => app))].sort();
+  const saving = having(/\bdocumentSaves\(/);
+  expect(saving).toContain("brush");
+  const showing = having(/\bset(Window|Document)Revert\(/);
+  expect(saving.filter((app) => !showing.includes(app))).toEqual([]);
+});

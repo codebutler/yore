@@ -4,6 +4,7 @@
 // realm (the desktop, an app's worker) keeps its own record, so the save of an
 // app in a worker is judged where it ran. It shows nothing.
 import type { DocWin, DocumentCfg } from "../model.ts";
+import { isUndecidedSave } from "./save-queue.ts";
 
 const failures = new WeakMap<DocWin, { readonly error: unknown }>();
 
@@ -12,9 +13,16 @@ export function hasFailedSave(win: DocWin): boolean {
   return failures.has(win);
 }
 
-/** Records a failed save; false when the one before it had failed too. */
+/** Whether they are unsaved only because the user has not said whose version of
+ *  the file stays: the window's next save asks again. */
+export function awaitsAnswer(win: DocWin): boolean {
+  return isUndecidedSave(failures.get(win)?.error);
+}
+
+/** Records a failed save; false when the one before it had failed too. (One
+ *  that waits for the user's answer has failed at nothing yet.) */
 export function noteFailedSave(win: DocWin, error: unknown): boolean {
-  if (failures.has(win)) return false;
+  if (failures.has(win) && !(awaitsAnswer(win) && !isUndecidedSave(error))) return false;
   failures.set(win, { error });
   return true;
 }
@@ -25,6 +33,20 @@ export function noteSave(win: DocWin): boolean {
 }
 
 type Saving = Pick<DocumentCfg, "save" | "stopSharing">;
+
+const savings = new WeakMap<DocWin, Saving>();
+
+/** Says how `win` saves and leaves its session, in the realm of its app. */
+export function noteSaving(win: DocWin, cfg: Saving): void {
+  savings.set(win, cfg);
+}
+
+/** Ends the window's sharing, before it shows the file as another program has
+ *  it: the others must not go on with the version that went. */
+export async function endDocumentSharing(win: DocWin): Promise<void> {
+  const cfg = savings.get(win);
+  if (cfg?.stopSharing) await endSharing(win, cfg);
+}
 
 /** Writes what the window holds to its file. Rejects when that failed, also
  *  when the app only reported it (`documentSaveFailed`) and went on. */

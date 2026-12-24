@@ -2,8 +2,7 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
-import type { FileBase } from "../../sdk/system/files.ts";
-import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
+import { documentSaveFailed } from "../../sdk/system/documents.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
@@ -24,7 +23,7 @@ import {
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import { documentUnreadable } from "../../sdk/system/documents/saves.ts";
+import { documentSaves, documentUnreadable } from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import {
@@ -415,7 +414,15 @@ export function createBrushDriver(
 
   // ── persistence ───────────────────────────────────────────────────────
   /** The file as this window last read or wrote it. */
-  let onDisk: FileBase | undefined;
+  const saves = documentSaves(entry.win, (bytes: Uint8Array, to) => {
+    if (!entry.id) throw new TypeError("Brush document has no file id");
+    const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
+    return vfs.writeById(
+      entry.id,
+      { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
+      to,
+    );
+  });
   /** The file holds something Brush cannot show: it is left as it is. */
   let unreadable = false;
 
@@ -439,7 +446,11 @@ export function createBrushDriver(
     if (entry.id == null) return;
     try {
       const rec = await vfs.readById(entry.id);
-      onDisk = rec;
+      // What was still due is of the picture that goes.
+      if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+      acceptedSaveRevision = saveRevision;
+      saves.loaded(rec, new Uint8Array());
       body = rec.body || "";
       let blob = rec.blob instanceof Blob ? rec.blob : null;
       // A file on a real disk says what it is, not what is in it.
@@ -492,7 +503,6 @@ export function createBrushDriver(
     const revision = saveRevision;
     acceptedSaveRevision = revision;
     if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
-    const id = entry.id;
     let bytes: Uint8Array;
     try {
       // Snapshot and PNG encoding complete synchronously before the
@@ -516,27 +526,15 @@ export function createBrushDriver(
       saveTail = failed;
       return failed;
     }
-    const previous = saveTail.catch(() => {});
-    const accepted = previous
-      .then(async () => {
-        const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-        onDisk = await vfs.writeById(
-          id,
-          { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
-          { window: entry.win, ...(onDisk ? { base: onDisk } : {}) },
-        );
-      })
-      .then(
-        () => {
-          if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
-          documentSaved(entry.win);
-        },
-        (error: unknown) => {
-          recordSaveFailure(revision, error);
-          documentSaveFailed(entry.win, error);
-          throw error;
-        },
-      );
+    const accepted = saves.save(bytes).then(
+      () => {
+        if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
+      },
+      (error: unknown) => {
+        recordSaveFailure(revision, error);
+        throw error;
+      },
+    );
     // Debounce callbacks cannot return their promise to the timer host. Keep
     // the exact rejection on saveTail for close/quit while observing it here
     // so it never becomes an ambient unhandled rejection.

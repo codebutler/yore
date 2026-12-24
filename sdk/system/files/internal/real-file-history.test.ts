@@ -33,6 +33,8 @@ import { createSqliteVersionStore } from "./backends/sqlite-versions.ts";
 import { createRealFileVersions, leastFree } from "./real-file-history.ts";
 import { createSqliteRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
+import { Window } from "../../../gui/internal/widgets/window.ts";
+import { answered, type AskedSave } from "./answered-save.ts";
 import { rewordById } from "./reword.ts";
 import { clearAllHistory, clearFileHistory, historyUsage, restoreGoneFile } from "../history.ts";
 import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
@@ -318,6 +320,85 @@ test("a file that is only put in another form keeps no version of the old one", 
   );
   expect(refused).toBe("ECHANGED");
   expect(await readFile(path, "utf8")).toBe("changed");
+});
+
+/** A window that shows the file at `path`, as it is on the disk. */
+async function showing(path: string) {
+  const win = new Window({ frame: { name: path } });
+  const id = await idOf(path);
+  const session = await fs.beginSessionById(id, { app: "text", window: win });
+  let base = await fs.statById(id);
+  const save = async (body: string, answer?: AskedSave) => {
+    const options = { window: win, ...(base ? { base } : {}) };
+    base = await fs.writeById(
+      id,
+      { type: "note", body },
+      answer ? answered(options, answer) : options,
+    );
+  };
+  return { id, save, close: () => session.end() };
+}
+
+test("a window's save over another program's change is kept, and waits for an answer", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const { save, close } = await showing(path);
+  await save("mine 1");
+  await writeFile(path, "theirs 1");
+  expect(await refusal(save("mine 2"))).toBe("ECHANGED");
+  await save("mine 3", "open");
+  expect(await readFile(path, "utf8")).toBe("theirs 1");
+  expect(await kept(path)).toContain("mine 3");
+  expect(await kept(path)).not.toContain("mine 2");
+
+  await save("mine 4", "theirs");
+  expect(await readFile(path, "utf8")).toBe("theirs 1");
+  const versions = await kept(path);
+  expect(versions).toContain("mine 4");
+  expect(versions).not.toContain("mine 3");
+  await save("both");
+
+  await writeFile(path, "theirs, once more");
+  expect(await refusal(save("wanted"))).toBe("ECHANGED");
+  await save("wanted", "mine");
+  expect(await readFile(path, "utf8")).toBe("wanted");
+  expect(await kept(path)).toContain("theirs, once more");
+  expect(await readdir(docs)).toEqual(["a.txt"]);
+  await close();
+});
+
+test("another window's save of the same file is no other program's change", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  const first = await showing(path);
+  const second = await showing(path);
+  await first.save("from the first");
+  await second.save("from the second one");
+  await first.save("from the first again");
+  expect(await readFile(path, "utf8")).toBe("from the first again");
+  await first.close();
+  await second.close();
+});
+
+test("where no version can be kept, the one that loses is a file beside it", async () => {
+  const path = join(docs, "a.txt");
+  await fs.writeText(path, "start");
+  // Too little room for versions.
+  await restart({ free: 1 });
+  const { save, close } = await showing(path);
+  await writeFile(path, "theirs 1");
+  expect(await refusal(save("mine 1"))).toBe("ECHANGED");
+  await save("mine 2", "open");
+  const beside = join(docs, "a (your version).txt");
+  expect([await readFile(path, "utf8"), await readFile(beside, "utf8")]).toEqual([
+    "theirs 1",
+    "mine 2",
+  ]);
+  await save("mine 3", "mine");
+  expect((await readdir(docs)).sort()).toEqual(["a (other version).txt", "a.txt"]);
+  expect(await readFile(path, "utf8")).toBe("mine 3");
+  expect(await readFile(join(docs, "a (other version).txt"), "utf8")).toBe("theirs 1");
+  await close();
 });
 
 test("a named version stays when the others go", async () => {

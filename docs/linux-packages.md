@@ -166,6 +166,12 @@ are. So a change to a recipe needs a higher `pkgver` or `pkgrel`, or nobody gets
   a folder of its own, away from `yore-desktop`, and only its one package is taken from
   there. `add-packages.sh` names the folders each may have files in. Another one, which a
   new version of an engine may bring, has to be added there first.
+- An engine's package speaks for itself alone. The database takes `replaces`, `provides` and
+  `conflict` out of the package, and with `replaces = yore-desktop` pacman would offer an engine
+  to every computer in the desktop's place. So `engine-says.sh` takes no line of its `.PKGINFO`
+  that is not known there and written as makepkg does, and only Wine may stand for another
+  package, `wine`. Before anything is signed, `publish.ts` reads both databases again and holds
+  them to the same.
 
 Without publishing, `scripts/native/linux/build-wine.sh <folder>` and
 `build-emulators.sh <folder> executor pumpkin` build them.

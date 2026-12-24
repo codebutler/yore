@@ -271,6 +271,53 @@ export function entriesOf(db: string): Entry[] {
     });
 }
 
+/** What a package may stand for, and may not be there beside. */
+const STANDS_FOR: Readonly<Record<string, RegExp>> = { "yore-wine": /^wine(=[0-9][0-9a-z.]*)?$/ };
+
+/** Refuses databases (yore.db and yore.files) in which a package is not ours, or
+ *  an engine speaks for another package: `replaces` would have pacman offer it to
+ *  every computer in that one's place. What is read here is what is signed,
+ *  whatever the packages said and repo-add made of it. */
+export function checkDatabases(files: readonly string[]): void {
+  const [first = "", ...others] = files.map((file, at) => {
+    const entries = run("tar", ["-xzOf", file])
+      .toString()
+      .split(/^(?=%FILENAME%$)/m);
+    const descs = entries
+      .map((entry) => {
+        const [desc = "", ...listed] = entry.split(/^%FILES%$/m);
+        // Only yore.files lists any, and pacman reads a field after them, too.
+        if (listed.length && (at === 0 || listed.some((paths) => /^%/m.test(paths))))
+          throw new Error("The database has a field that makes no sense: %FILES%");
+        return desc.trim();
+      })
+      .filter(Boolean)
+      .sort();
+    const names = descs.map((desc) => {
+      const fields = new Map<string, string[]>();
+      for (const field of desc.split(/\n{2,}/)) {
+        const [title = "", ...values] = field.split("\n");
+        const reads = /^%[A-Z0-9]+%$/.test(title) && !values.some((value) => value.startsWith("%"));
+        if (!reads || !values.length || fields.has(title))
+          throw new Error(`The database has a field that makes no sense: ${title}`);
+        fields.set(title, values);
+      }
+      const [name = "", ...more] = fields.get("%NAME%") ?? [];
+      if (more.length || !isOurs(name)) throw new Error(`The database has ${name || "no name"}`);
+      if (isEngine(name))
+        for (const title of ["%REPLACES%", "%CONFLICTS%", "%PROVIDES%"])
+          for (const value of fields.get(title) ?? [])
+            if (title === "%REPLACES%" || !STANDS_FOR[name]?.test(value))
+              throw new Error(`${name} is not to say ${title} ${value}`);
+      return name;
+    });
+    if (new Set(names).size !== names.length) throw new Error("The database has a package twice");
+    return descs.join("\n\n");
+  });
+  if (others.some((other) => other !== first))
+    throw new Error("yore.db and yore.files do not say the same");
+}
+
 interface Served extends Signed {
   readonly entries: readonly Entry[];
   /** Why it may be a stranger's, though it was accepted: then it is only compared
@@ -580,6 +627,7 @@ export async function publish(publishing: Publishing): Promise<void> {
       added.map(({ file }) => file),
       db,
     );
+    checkDatabases(["yore.db", "yore.files"].map((name) => join(db, `${name}.tar.gz`)));
     const after = entriesOf(join(db, "yore.db.tar.gz"));
     const release =
       Math.max(served?.release ?? 0, state.published?.release ?? 0, state.begun?.release ?? 0) + 1;

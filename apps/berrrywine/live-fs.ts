@@ -27,6 +27,7 @@
 // `sub/f`, MIRROR_EXCLUDE win98-tree/exe-alias filter) is shared with mirror.ts.
 
 import { guestPathToRel, type GuestFs } from "./mirror.ts";
+import type { UnsavedFile } from "./worker/protocol.ts";
 
 type Listing = Array<{ name: string; type: "file" | "dir" }>;
 
@@ -45,6 +46,8 @@ export interface DriveClient {
   remove(rel: string): unknown;
   mkdir(rel: string): unknown;
   move(src: string, dst: string): unknown;
+  /** Saves what `write` and `truncate` made of a file, all of it or nothing. */
+  sync(): unknown;
 }
 
 /** GuestFs plus the members the live adapter wraps beyond the outbound-mirror
@@ -56,6 +59,9 @@ export interface LiveGuestFs extends GuestFs {
   /** 0, or the Win32 error. */
   setEndOfFileResult(handle: number): number;
   copyFile(src: string, dst: string, failIfExists?: number | boolean): boolean;
+  /** MoveFile: 0, or the Win32 error (183 where the new name is taken and is not
+   *  to be replaced). It moves through `moveFile`. */
+  moveFileResult(src: string, dst: string, replace: boolean): number;
   getFileAttributes(path: string): number;
   findFirstFile(pattern: string): { handle: number; entry: unknown };
   /** SHFileOperation (1 move, 2 copy, 3 delete, 4 rename): 0, or the shell's
@@ -79,8 +85,8 @@ export interface LiveGuestFs extends GuestFs {
 export interface LiveFsHandle {
   /** Persist every still-dirty file — call on guest exit / teardown so a file
    *  the program left open (installers keep the source EXE handle open) still
-   *  lands on disk. Gives the guest paths of those that could not be saved. */
-  flush(): string[];
+   *  lands on disk. Gives those that could not be saved. */
+  flush(): UnsavedFile[];
 }
 
 const EMPTY = new Uint8Array(0);
@@ -97,6 +103,7 @@ const TRUNCATE_EXISTING = 5;
 const ERROR_WRITE_FAULT = 29;
 const ERROR_READ_FAULT = 30;
 const ERROR_FILE_EXISTS = 80;
+const ERROR_ALREADY_EXISTS = 183;
 const DE_FAILED = 0x402; // SHFileOperation's "an unknown error occurred"
 const FOF_FILESONLY = 0x80;
 const FOF_NORECURSION = 0x1000;
@@ -215,11 +222,9 @@ export function wrapLiveFs(
     return true;
   };
 
-  // Replace the whole on-disk file with the entry's current bytes. Chunked to
-  // stay under the client's per-round capacity; the trailing truncate only runs
-  // when the file actually shrank (the backing write is a read-modify-write, so
-  // a shrink would leave a stale tail) — so a new / same-size / grown save is a
-  // single write (one version snapshot), not two.
+  // Replace the whole on-disk file with the entry's current bytes. They go over
+  // in rounds of the client's capacity, and `sync` saves them in one write: when
+  // that fails, or the program is ended before it, the desktop has the old file.
   // False when it could not be written: it then stays dirty, and is tried again
   // at the next close and at the end.
   const flushPath = (norm: string): boolean => {
@@ -244,6 +249,7 @@ export function wrapLiveFs(
       // (Asked again, as a size noted down before may have been an old one.)
       if (there && (r.client.stat(r.rel)?.size ?? 0) > data.length)
         r.client.truncate(r.rel, data.length);
+      r.client.sync();
       note(norm, data);
     });
     if (!written) dirty.add(norm);
@@ -518,6 +524,16 @@ export function wrapLiveFs(
     });
   };
 
+  // The engine asks the guest's names, so what it goes by has to be there: the
+  // source, and whether the desktop has a file of the new name.
+  const oMoveResult = vfs.moveFileResult.bind(vfs);
+  vfs.moveFileResult = (src, dst, replace) => {
+    lookIn(resolve(src));
+    const to = resolve(dst);
+    const taken = !replace && isKnown(resolve(src)) && !isKnown(to) && look(to) !== null;
+    return taken ? ERROR_ALREADY_EXISTS : oMoveResult(src, dst, replace);
+  };
+
   // Put a file at `norm` and write it; when it cannot be written, all is as it was.
   const writtenAs = (norm: string, put: () => unknown, undo: () => unknown): boolean => {
     const was = vfs.files.get(norm);
@@ -673,9 +689,13 @@ export function wrapLiveFs(
 
   return {
     flush: () =>
-      Array.from(new Set([...dirty, ...same.keys()])).filter(
-        (norm) => isChanged(norm) && !flushPath(norm),
-      ),
+      Array.from(new Set([...dirty, ...same.keys()]))
+        .filter((norm) => isChanged(norm) && !flushPath(norm))
+        .map((norm) => {
+          const lower = relOf(norm) ?? "";
+          const drive = isHostPath(norm) ? hostDrive : exeDrive;
+          return { drive: isHostPath(norm) ? "z" : "c", path: drive?.names.find(lower) ?? lower };
+        }),
   };
 }
 

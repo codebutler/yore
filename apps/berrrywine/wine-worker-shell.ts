@@ -107,6 +107,7 @@ import {
   type TrayIconState,
   type ViewOpenMessage,
   type WorkerToMain,
+  type UnsavedFile,
 } from "./worker/protocol.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
@@ -245,6 +246,7 @@ export function createWineWorkerDriver(
   let exited = false;
   let tornDown = false;
   let exeName = "program.exe";
+  let programFolder = ""; // what C:\ is on the desktop, where it is kept
   // What the program may have. "own" until boot() says otherwise.
   let access: EmulatedAccess = "own";
   // The names its registry and INI values are kept under in localStorage.
@@ -1002,12 +1004,12 @@ export function createWineWorkerDriver(
 
   // A program is told that a save failed, and may not say so; one that left the
   // file open is gone before the last try.
-  function tellUnsaved(paths: string[]): void {
-    if (!paths.length) return;
-    void alertDialog(
-      `${exeName} has ended, and its last changes to these files could not be saved:\n\n${paths.join("\n")}`,
-      { title: "Berrrywine" },
-    );
+  function tellUnsaved(files: UnsavedFile[]): void {
+    if (!files.length) return;
+    const names = files.map(({ drive, path }) => `${drive === "c" ? programFolder : ""}/${path}`);
+    void alertDialog(`${exeName} could not save:\n\n${names.join("\n")}`, {
+      title: "Changes Not Saved",
+    });
   }
 
   function onExited(m: ExitedMessage): void {
@@ -1359,6 +1361,7 @@ export function createWineWorkerDriver(
     if (booted) return;
     booted = true;
     exeName = input.name;
+    programFolder = input.mirrorDir ?? "";
     access = input.access;
     registryPrefix = input.registry === undefined ? "" : `${access}:${input.registry}:`;
     try {
@@ -1397,7 +1400,9 @@ export function createWineWorkerDriver(
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
-        const backing = vfsSyncBacking(programView(vfs, input.mirrorDir), input.mirrorDir);
+        const backing = vfsSyncBacking(programView(vfs, input.mirrorDir), input.mirrorDir, {
+          deferred: true,
+        });
         servicer = createServicer(sab, backing);
         // Evict the read-cache when the exe folder changes under us (another app
         // editing the same file); the guest's own writes stay self-consistent.
@@ -1413,7 +1418,9 @@ export function createWineWorkerDriver(
       let hostSab: SharedArrayBuffer | undefined;
       if (access === "files") {
         hostSab = createSab();
-        const hostBacking = vfsSyncBacking(programView(vfs, vfs.folder("home")), "/");
+        const hostBacking = vfsSyncBacking(programView(vfs, vfs.folder("home")), "/", {
+          deferred: true,
+        });
         hostServicer = createServicer(hostSab, hostBacking);
         unsubHostCache = vfs.watch("/", (e) => {
           if (e.path) hostBacking.invalidatePath(e.path);

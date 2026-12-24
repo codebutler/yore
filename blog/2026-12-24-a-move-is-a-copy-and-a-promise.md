@@ -112,10 +112,22 @@ one, which is the only reason the folder move shows up in them.
 Few programs ask. So the last try is made when the program ends, and what still
 cannot be saved is named in a message to the person at the desk.
 
-The engine's `MoveFile` replaces a file that has the new name, where Windows
-refuses. That belongs in the engine and comes separately. Moving a whole folder
-with `MoveFile` is still refused, and a new file on Z: gets its name in lower
-case.
+The engine's own `MoveFile` was a fault of the same family. It took whatever
+had the new name out of the way and answered success, where Windows refuses. A
+name nobody knew to be taken was a file nobody knew was lost. The fork now
+answers "already exists", and the adapter asks the desktop as well, since the
+guest's table may never have heard of the file that is there. `RemoveDirectory`
+got the same treatment: it used to remove a folder with files in it, and
+uninstallers try every folder they ever made and count on being refused.
+
+The refusal then turned on our own work. A file larger than a megabyte went to
+the desktop in pieces, each one saved as it came. On a full disk the first piece
+stayed under the file's name, and the next try was refused because the name was
+taken, by our own half of a file. The pieces are now put together in memory and
+saved in one write, so the name holds the whole old file or the whole new one.
+
+Moving a whole folder with `MoveFile` is still not possible, and a new file on
+Z: gets its name in lower case.
 
 The faults had one shape: an operation in two steps, where the second step
 destroys something and does not ask how the first one went. It is worth

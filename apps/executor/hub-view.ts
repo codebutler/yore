@@ -14,7 +14,7 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -368,6 +368,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .grow()
     .minH(0)
     .alignContent("start")
+    .arrowKeys()
+    // The icons stay when another is chosen: a double-click is two presses on one.
+    .bindValue(computed(() => [selectedId.get()].filter((id) => id !== null)))
     .onSelectionChange((ids) => {
       selectedId.set(ids[0] ?? null);
     })
@@ -378,7 +381,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .bindHidden(computed(() => viewMode.get() !== "icons"));
   effect(() => {
     const visible = filtered.get();
-    const currentId = selectedId.get();
+    const currentId = untrack(() => selectedId.get());
     const running = opts.running?.get();
     grid.clear();
     for (const app of visible) {

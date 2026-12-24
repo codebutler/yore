@@ -701,7 +701,10 @@ leads. Code that walks a tree must stop at one (it may lead back up: the seeded
 Filer, the file picker and the desktop show a file's content as its icon. The
 pictures are drawn by the native library in a worker of each process
 (`sdk/platform/native/thumbnails.ts`), and are not kept: the freedesktop cache
-(`~/.cache/thumbnails`) is neither read nor written.
+(`~/.cache/thumbnails`) is neither read nor written. A neighbor's file is not read
+for its icon: its owner's computer makes the picture, which `yore-netd` asks for
+(`linux-app/neighbor-pictures.ts`), and other programs, which know those files only
+as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
 when one is prepared.
@@ -961,6 +964,13 @@ QEMU's packages are optional; without them the app says which to install.
 Settings ▸ YoreNet ▸ File Sharing lists the folders this computer shares. Neighbors
 get them over YoreNet; two switches below give the same folders to others, over
 SMB, from Yore's own server (`yore-share`, no Samba):
+
+Neighbors also get small pictures of the files in them. `yore-netd` draws none
+itself: each is drawn by a process of its own (`yore-netd draw`,
+`linux-netd/drawer.ts`), which is given the file's bytes and has nothing else, no
+file, no network and no other process (bubblewrap), and is ended after 15 seconds.
+Not of films, and of no picture or PDF over 20 MB. Where no such sandbox can be
+started, neighbors hear that this computer makes none.
 
 - **Computers on this network** (Windows, macOS, Linux): SMB 2.0.2 to 3.1.1, never
   SMB1. Nobody is a guest: there is one name and one password, chosen there, of
@@ -1684,9 +1694,6 @@ they saved with what was typed.
   of a browser's profile.
 
 **YoreNet**
-- Small pictures of files between neighbors: `yore-netd` shares the files and
-  draws nothing, so it says it has none, and the neighbors' folders here are
-  files like any other, which cannot ask for one.
 - Remote Desktop's clipboard and sound, a size the visitor chooses, and a held
   pointer. A sign of the visitor's keyboard that the key at its place does not
   type here is written where a program says it has a text field; elsewhere (X11

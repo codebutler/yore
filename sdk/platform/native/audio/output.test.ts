@@ -407,3 +407,36 @@ test("who waits for an output hears of it once, when the system tells", async ()
   expect(heard).toBe(1);
   host.dispose();
 });
+
+test("a timer that is early looks again, and one taken back late is not told", async () => {
+  const { state, host, beep } = silentComputer();
+  expect(beep).toThrow(NoSoundOutputError);
+  state.there = true;
+  state.time = 1.99;
+  let heard = 0;
+  host.whenOutput(() => heard++);
+  const late = host.whenOutput(() => (heard += 10));
+  await Bun.sleep(40);
+  expect([heard, state.asked]).toEqual([0, [0]]);
+  state.time = 2.01;
+  beep();
+  // The sound just found it; this one no longer waits.
+  late();
+  await Bun.sleep(0);
+  expect(heard).toBe(1);
+  host.dispose();
+});
+
+test("an early timer finds the output by itself", async () => {
+  const { state, host, beep } = silentComputer();
+  expect(beep).toThrow(NoSoundOutputError);
+  state.there = true;
+  state.time = 1.99;
+  let heard = 0;
+  host.whenOutput(() => heard++);
+  await Bun.sleep(40);
+  state.time = 2.01;
+  await Bun.sleep(60);
+  expect(heard).toBe(1);
+  host.dispose();
+});

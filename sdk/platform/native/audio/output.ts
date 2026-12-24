@@ -26,6 +26,9 @@ export interface AudioDriver {
  *  and then does not. */
 const NONE_FOR = 2;
 const NONE_FOR_MOST = 30;
+/** For how many seconds after the last try the system is asked to tell of an
+ *  output: longer than the longest pause between two tries. */
+const FOLLOWED_FOR = 60;
 
 /** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
 /** A native audio output: SDL streams the device consumes on its own
@@ -82,6 +85,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   const waiting = new Set<() => void>();
   let looking: ReturnType<typeof setTimeout> | null = null;
   let unfollow: (() => void) | null = null;
+  let following: ReturnType<typeof setTimeout> | null = null;
   function known() {
     if (none && now() < none.until) throw none.error;
   }
@@ -116,11 +120,19 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   function rest() {
     if (looking !== null) clearTimeout(looking);
     looking = null;
+    stopFollowing();
+  }
+  function stopFollowing() {
+    if (following !== null) clearTimeout(following);
+    following = null;
     unfollow?.();
     unfollow = null;
   }
-  /** The system tells when an output comes, where it can (Linux). */
+  /** The system tells when an output comes, where it can (Linux). To follow it
+   *  costs a program of its own, so not for one who gave up. */
   function follow() {
+    if (following !== null) clearTimeout(following);
+    following = setTimeout(stopFollowing, FOLLOWED_FOR * 1000);
     let had = false;
     unfollow ??=
       systemSoundHost()?.subscribeDevices(() => {
@@ -132,12 +144,19 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   function schedule() {
     if (looking !== null) clearTimeout(looking);
     looking =
-      waiting.size && none ? setTimeout(look, Math.max(0, none.until - now()) * 1000) : null;
+      waiting.size && none
+        ? setTimeout(look, Math.ceil(Math.max(0, none.until - now()) * 1000))
+        : null;
   }
   /** Looks for whoever waits, with a stream that plays nothing. */
   function look() {
     looking = null;
     if (disposed || !none || !waiting.size) return;
+    // A timer may be a little early.
+    if (now() < none.until) {
+      schedule();
+      return;
+    }
     try {
       driver.close(open(48000, 1));
     } catch (error) {
@@ -328,12 +347,14 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     whenOutput(listener: () => void) {
       alive();
       // One of its own: the same listener may wait twice.
+      let over = false;
       const heard = () => {
-        listener();
+        if (!over) listener();
       };
       waiting.add(heard);
       schedule();
       return () => {
+        over = true;
         if (waiting.delete(heard)) schedule();
       };
     },

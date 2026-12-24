@@ -2,6 +2,7 @@
 // into other test files. Prints nothing; a failed assertion ends it with 1.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
 
 const mode = process.argv[2];
 
@@ -68,6 +69,14 @@ await mock.module("../../identity/internal/keys.ts", () => ({
   generateKeypair: () => ({ nostrPrivKey: new Uint8Array(32), nostrPubkey: "bb".repeat(32) }),
   publicKeyForPrivateKey: () => "bb".repeat(32),
 }));
+
+// What asks for the files bound (whether a folder may be given away)
+// gets these.
+bindFileSystem(
+  /** @type {import("../../files/internal/files-binding.ts").FileSystemHost} */ (
+    /** @type {unknown} */ (await import("../../files.ts"))
+  ),
+);
 
 const { createShare, joinShare, listShares, moveShare } = await import("./shares.ts");
 /** @param {string} secret

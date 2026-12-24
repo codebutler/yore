@@ -21,6 +21,7 @@ import {
 import type { SkiaSurface as Surface } from "../../../sdk/platform/renderer/skia-api.ts";
 import type { KeyStroke } from "./clients.ts";
 import type { LinuxClipboard } from "./clipboard.ts";
+import { createSeen } from "./seen.ts";
 import { turnMeterOf } from "./turn-meter.ts";
 import type { OutputDamage } from "../../../sdk/platform/renderer/output-damage.ts";
 import type { SkiaLayoutProvider } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
@@ -251,14 +252,10 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
   const preferences = createAppearancePreferences(storageHost(), app.status());
   const scheme = () => (preferences.read().colorScheme === "dark" ? "dark" : "light");
   const workerSurfaces = options.workerSurfaces(app, peer);
-  /** How many look at the desktop from elsewhere. */
-  let watchers = 0;
-  /** No screen shows it, and somebody sees it all the same. */
-  const isInTheDark = ({ hidden }: typeof status) =>
-    hidden && watchers > 0 && options.drawsInTheDark?.() === true;
-  /** In the dark no screen says when it had the last frame. */
-  const canDraw = (now: typeof status) =>
-    isInTheDark(now) || (!now.hidden && !now.unseen && now.inFlight < 2);
+  const seen = createSeen({
+    inTheDark: () => options.drawsInTheDark?.() ?? false,
+    changed: wake.wake,
+  });
   // A frame the display refused is drawn again once it can take one.
   let unshown = false;
   const takeUnshown = () => {
@@ -314,7 +311,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       geometry: status.geometry,
       acquireFrame(geometry) {
         const now = peer.poll();
-        if (!canDraw(now)) {
+        if (!seen.canDraw(now)) {
           unshown = true;
           return null;
         }
@@ -334,7 +331,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
             try {
               // In the dark it is only for those who hear of each frame. (A
               // screen that is on again begins with a whole one.)
-              unshown = !frame.present(damage) && !isInTheDark(now);
+              unshown = !frame.present(damage) && !seen.isInTheDark(now);
             } catch (error) {
               if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
               unshown = true;
@@ -399,18 +396,8 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
         };
       },
       isLit: () => !status.hidden,
-      isSeen: () => !status.hidden || isInTheDark(status),
-      watch() {
-        watchers++;
-        wake.wake();
-        let watching = true;
-        return () => {
-          if (!watching) return;
-          watching = false;
-          watchers--;
-          wake.wake();
-        };
-      },
+      isSeen: () => seen.isSeen(status),
+      watch: () => seen.watch(),
       shown() {
         // Those on their way were drawn before now.
         const after = status.presentedFrame + status.inFlight;
@@ -652,7 +639,7 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       parts?.mark("input");
       const before = performance.now();
       // With the screens another session's, or off and nobody looking, it waits.
-      if (canDraw(status) && takeUnshown()) host.drawNow();
+      if (seen.canDraw(status) && takeUnshown()) host.drawNow();
       parts?.mark("drawing");
       advance();
       parts?.mark("the desktop's own work");
@@ -684,12 +671,14 @@ export async function presentLinuxSurface(options: LinuxSurfaceOptions): Promise
       // Answers written this turn go out before the loop sleeps.
       running.pump();
       parts?.mark("programs");
-      options.turned?.(!status.hidden || isInTheDark(status));
+      options.turned?.(seen.isSeen(status));
       parts?.mark("the desktop's own work");
       parts?.end();
       const now = performance.now();
       const nextDueMs = scheduler.nextDue();
-      busy ||= nextDueMs === 0 || (unshown && (isInTheDark(status) || (!status.hidden && !status.unseen)));
+      busy ||=
+        nextDueMs === 0 ||
+        (unshown && (seen.isInTheDark(status) || (!status.hidden && !status.unseen)));
       if (busy) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         const delay = Math.max(0, due - now);

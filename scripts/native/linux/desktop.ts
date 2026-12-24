@@ -160,6 +160,7 @@ import { askAboutVisit } from "../../../shell/platforms/linux-desktop/visit-ques
 import { visitSocket } from "../../../sdk/platform/native/linux/visit-wire.ts";
 import { createVisitorGate } from "../../../shell/platforms/linux-desktop/visitor-gate.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver/internal/active.ts";
+import { drawsInTheDark } from "../../../shell/platforms/linux-desktop/seen.ts";
 import { createScreenPixels } from "../../../shell/platforms/linux-desktop/screen-pixels.ts";
 import { openPipeWireCast } from "../../../sdk/platform/native/linux/cast.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -493,8 +494,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
       layout: platform.layout,
       readAsset: assets,
       size: options.size,
-      // (In another desktop's window it is that one that decides.)
-      drawsInTheDark: () => options.display !== undefined && !elsewhere,
+      drawsInTheDark: () => drawsInTheDark(options.display, elsewhere),
       turned(seen) {
         options.display?.showPointer();
         onSeen?.(seen);

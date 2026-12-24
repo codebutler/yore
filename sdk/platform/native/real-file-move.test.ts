@@ -164,7 +164,7 @@ for (const [name, renameNew] of [
     });
   });
 
-describe("a folder of a server", () => {
+describe("onto what is there", () => {
   const onServer = {
     renameNew: bunRenameNew(),
     volumeKind: () => Promise.resolve("server" as const),
@@ -176,10 +176,21 @@ describe("a folder of a server", () => {
     // (The link stands for another spelling of the folder.)
     await symlink("Plans", at("plans-too"));
     const [from, to] = [at("plans-too", "a"), at("Plans", "a")];
-    for (const how of [{}, { overwrite: true }])
-      expect(await code(moveRealItem(from, to, how, onServer))).toBe("ENOTSUP");
+    // On a disk of this computer too: there it would be offered as its own
+    // replacement.
+    const onDisk = { ...onServer, volumeKind: () => Promise.resolve("disk" as const) };
+    for (const tools of [onServer, onDisk])
+      for (const how of [{}, { overwrite: true }])
+        expect(await code(moveRealItem(from, to, how, tools))).toBe("ENOTSUP");
     expect(await names(at("Plans"))).toEqual(["a"]);
     expect(await text(at("Plans", "a"))).toBe("a");
+  });
+
+  test("another name of it in another folder is another item", async () => {
+    await mkdir(at("Plans"));
+    await writeFile(at("a"), "a");
+    await link(at("a"), at("Plans", "a"));
+    expect(await code(moveRealItem(at("a"), at("Plans", "a"), {}, onServer))).toBe("EEXIST");
   });
 
   test("another item is replaced when it is told to, and only then", async () => {

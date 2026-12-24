@@ -15,7 +15,10 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
+import { dirname } from "node:path";
 import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
+import { areTwoEntries } from "../../../sdk/platform/native/two-entries.ts";
+import { volumeKind } from "../../../sdk/platform/native/volume-kind.ts";
 import {
   matchSmbPattern,
   parseSmbRelativePath,
@@ -507,6 +510,13 @@ export function realShares(options: RealSharesOptions): SmbServerBackend {
           for (const other of opens.values())
             if (other.key === key && (other.removed || !(other.lets & DELETE)))
               throw refuse(NTSTATUS.ACCESS_DENIED, "somebody has the other one open");
+          // A folder of another server may give one file a number for each
+          // spelling of its name, and would delete it for the other.
+          if (
+            (await volumeKind(dirname(path))) !== "disk" &&
+            !(await areTwoEntries(from, path, readdir))
+          )
+            throw refuse(NTSTATUS.OBJECT_NAME_COLLISION, "it may be the same file");
         }
         await at(open.share, from, async (old) => {
           if (keyOf(await lstat(old)) !== open.key)

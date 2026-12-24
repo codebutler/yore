@@ -87,30 +87,29 @@ async function itemAt(path: string): Promise<Stats | null> {
 }
 
 /** What there is at `to`, seen from `from`: nothing or another item; `from`
- *  itself under another spelling of its name, on a disk that takes the two for
- *  one; perhaps that, where a rename could lose it; or it can't be told. */
+ *  itself, which a disk gives the other spelling of its name; perhaps `from`
+ *  itself, where a rename could lose it; or it can't be told. */
 type Meant = "another" | "itself" | "perhaps" | "unknown";
 
 async function whatIsAt(from: string, to: string, kindOf = volumeKind): Promise<Meant> {
   const [a, b] = [await itemAt(from), await itemAt(to)];
   if (a === null || b === null) return "another";
-  const [around, folder] = [dirname(from), dirname(to)];
-  const isDisk = (await kindOf(folder)) === "disk";
+  const isDisk = (await kindOf(dirname(to))) === "disk";
   const isSame = sameInode(a, b);
   if (isDisk && !isSame) return "another";
-  // (A Mac's own rename is for a Mac's volumes to do right.)
-  if (isDisk || (isSame && around === folder && process.platform === "darwin")) {
-    const names = await readdir(folder).catch(() => null);
-    // Two hard links are two items.
-    return names !== null && !names.includes(basename(to)) ? "itself" : "another";
-  }
+  const [old, now] = [basename(from), basename(to)];
   try {
+    // (The folders may be known by a way through them that says no names.)
+    const [around, folder] = [await realpath(dirname(from)), await realpath(dirname(to))];
+    // (A Mac's own rename is for a Mac's volumes to do right.)
+    if (isSame && old !== now && around === folder && (isDisk || process.platform === "darwin"))
+      // Two hard links are two items.
+      return (await readdir(folder)).includes(now) ? "another" : "itself";
     // Their sizes and times would not do: the system keeps what a server said
     // of them for a while, of each name by itself.
-    // (The folders may be known by a way through them that says no names.)
-    const [old, now] = [await realpath(around), await realpath(folder)];
-    const isTwo = await areTwoEntries(join(old, basename(from)), join(now, basename(to)), readdir);
-    return isTwo ? "another" : "perhaps";
+    return (await areTwoEntries(join(around, old), join(folder, now), readdir))
+      ? "another"
+      : "perhaps";
   } catch {
     // The folder can't be listed. Two that look alike are taken for one.
     const looks = (item: Stats) => [item.isDirectory(), item.size, item.mtimeMs].join();
@@ -118,10 +117,15 @@ async function whatIsAt(from: string, to: string, kindOf = volumeKind): Promise<
   }
 }
 
+// (Neither is EEXIST: that is another item, which may be replaced.)
 const onlyRespelled = () =>
   new YoreError(
     "Only the spelling would change, which doesn’t work in this folder. Choose another name first.",
-    // (Not EEXIST: that is another item, which may be replaced.)
+    "ENOTSUP",
+  );
+const cannotList = () =>
+  new YoreError(
+    "This folder can’t be read, so nothing in it was replaced. Choose another name.",
     "ENOTSUP",
   );
 
@@ -668,7 +672,8 @@ export async function moveRealItem(
     if (options.overwrite) {
       // (Before it is asked for: a server might replace the item with itself.)
       const there = await whatIsAt(from, to, tools.volumeKind);
-      if (there === "perhaps" || there === "unknown") throw onlyRespelled();
+      if (there === "perhaps") throw onlyRespelled();
+      if (there === "unknown") throw cannotList();
       await rename(from, to);
     } else await renameToNew(from, to, tools.renameNew, tools.volumeKind);
   } catch (error) {

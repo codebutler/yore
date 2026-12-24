@@ -318,7 +318,10 @@ export async function runYoreNetDaemon(options: {
     push(bindSeam("bindPeerConnectionProvider", () => bindPeerConnectionProvider(peerConnection)));
 
     // Of two that were started at once, one ends here.
-    const connecting = Promise.withResolvers<ReturnType<typeof stayConnected>>();
+    let begun!: (connection: ReturnType<typeof stayConnected>) => void;
+    const connecting = new Promise<ReturnType<typeof stayConnected>>((done) => {
+      begun = done;
+    });
     const served = await serveYoreNet(bus, {
       read: () => {
         const { peerCount, roomCount, txBytes, rxBytes } = peerStats.get();
@@ -332,8 +335,8 @@ export async function runYoreNetDaemon(options: {
           rxBytes,
         };
       },
-      connect: async () => (await connecting.promise).connect(),
-      disconnect: async () => (await connecting.promise).disconnect(),
+      connect: async () => (await connecting).connect(),
+      disconnect: async () => (await connecting).disconnect(),
     });
     if (!served) throw new Error(ANOTHER_RUNS);
     push(() => {
@@ -363,7 +366,7 @@ export async function runYoreNetDaemon(options: {
         : () => {};
     push(unpublish);
     const connection = stayConnected(away);
-    connecting.resolve(connection);
+    begun(connection);
     push(() => {
       connection.stop();
     });

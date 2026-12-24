@@ -60,6 +60,7 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
         toName: me.screenName,
         subject: "",
         body: "",
+        bodyState: "open",
         sentAt: seq,
         readAt: null,
         kind: null,

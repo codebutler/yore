@@ -26,7 +26,9 @@ class Mail {
   static read(id as String) as MailItem or Null
 
   // The signed proof stored with a letter, if it has one. Drafts and the
-  // welcome letter are unsigned. The inspector verifies this again on open.
+  // welcome letter are unsigned. The inspector verifies this again on open. A
+  // proof has the letter's text in it, so a program that may not have the one
+  // (`bodyState` "withheld") is refused the other: `PERMISSION_DENIED`.
   static proofFor(id as String) as SignedProof or Null
 
   // Marks the message `id` read (a message already read keeps its first
@@ -194,8 +196,14 @@ class MailEnvelope {
   // The subject line.
   subject as String
 
-  // The body text.
+  // The body text; empty unless `bodyState` is "open".
   body as String
+
+  // Whether `body` is the letter's text: "open"; "withheld" for a letter
+  // between apps (it has a `kind`), whose text only an app that declares the
+  // kind is given; "sealed" when it was sealed with another identity and
+  // cannot be opened here.
+  bodyState as "open" or "withheld" or "sealed"
 
   // When it was sent (a draft: when it was last saved), in milliseconds since
   // 1970.

@@ -1808,6 +1808,8 @@ export interface IncomingLetter {
   readonly body?: string;
   /** What it is, for the program that will read it (Calendar's "calendar-invite"). */
   readonly kind?: string;
+  /** Whether its text is there: "open" when left out. */
+  readonly bodyState?: "open" | "withheld" | "sealed";
 }
 
 /**

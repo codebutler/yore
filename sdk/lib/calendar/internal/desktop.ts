@@ -73,7 +73,7 @@ import {
   newId,
   refreshSubscription,
   resolveConflict,
-  sealOlderRooms,
+  settleRooms,
   setCalendarInfo,
   TOPIC_EVENTS_CHANGED,
   updateEvent,
@@ -200,7 +200,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     if (running) return;
     running = true;
     await loadAll();
-    observe(sealOlderRooms(), "[calendar] meeting rooms were not sealed:");
+    observe(settleRooms(), "[calendar] meeting rooms were not settled:");
     await readShares();
     watchVfs();
     offs.push(
@@ -282,6 +282,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     const existing = (await shares()).find((share) => share.localRoot === target.path);
     if (existing) return existing;
     const made = await createShare(target.name, { localRoot: target.path });
+    await settleRooms();
     await readShares();
     return made;
   }

@@ -535,7 +535,8 @@ export const manifest = {
       payload: {
         from:    { type: "string" },
         subject: { type: "string" },
-        body:    { type: "string" },
+        body:    { type: "string", optional: true }, // a letter between apps has none,
+        kind:    { type: "string", optional: true }, // and says what kind it is
       },
       // The actual bus topic; defaults to "<appId>.<eventName>"
       topic: "mail.received",
@@ -885,7 +886,7 @@ Mail.app                                          ▾
     Mail.windows()                           →  list<AppWindow>  [standard]
 
   Events
-    Bus.on("mail.received", ...)             {from, subject, body}
+    Bus.on("mail.received", ...)             {from, subject, body, kind}
     Bus.on("mail.sent", ...)                 {draftId, to}
 ```
 

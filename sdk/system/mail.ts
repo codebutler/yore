@@ -15,6 +15,10 @@
  * first time a program sends, the user is asked whether it may send mail
  * as them (Always, Once or Never).
  *
+ * Apps send each other letters too: a calendar's invitation has a `kind`.
+ * Every program sees who sent one, when, and what kind it is, but its text
+ * is given only to an app that declares that kind (`bodyState`).
+ *
  * @example
  * ```wren
  * import "system/mail" for Mail
@@ -30,6 +34,7 @@ import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "./identity/internal/keys.ts";
+import { YoreError } from "../std/errors.ts";
 import type { Program } from "./program/internal/program.ts";
 import type { SignedProof } from "./proof.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
@@ -61,7 +66,11 @@ import {
   TOPIC_ROSTER,
   TOPIC_SENT,
 } from "./mail/internal/net.ts";
+import { isMailSynced } from "./mail/internal/letter-seal.ts";
+import { settleLetters } from "./mail/internal/older-letters.ts";
 import {
+  isForApps,
+  isLocked,
   isMailPubkey,
   publicEnvelope,
   type MailFolder,
@@ -81,6 +90,9 @@ import {
   checkLetterKind,
   draftDigest,
   type KindSources,
+  type KindsOf,
+  kindUser,
+  mayUseKind,
   vouchedKind,
 } from "./mail/internal/kinds.ts";
 import { moveToTrash as vfsMoveToTrash } from "./files.ts";
@@ -129,6 +141,14 @@ export interface DraftOptions {
   readonly program?: Program;
 }
 
+/** How the mailbox is read. */
+export interface MailReadOptions {
+  /** The program asking: the text of a letter between apps is given only to
+   *  one whose app declares its kind. A Wren program's call supplies its own;
+   *  the desktop's own code passes none. */
+  readonly program?: Program;
+}
+
 /** A letter queued for delivery. */
 export interface SentMail {
   /** Its id in the mailbox (now in the Outbox). */
@@ -163,6 +183,8 @@ export interface MailChange {
 export interface MailWatchOptions {
   /** Cancels the watch when aborted (its program ended). */
   readonly signal?: AbortSignal;
+  /** The program watching (see `MailReadOptions`). */
+  readonly program?: Program;
 }
 
 /** Folders exist and the welcome letter is in, once per session. */
@@ -185,8 +207,39 @@ const kindSources: KindSources = {
   verify: verifyMailProof,
 };
 
-async function item(id: string, envelope: StoredEnvelope): Promise<MailItem> {
-  const letter = publicEnvelope(envelope);
+/** The kinds of letters each app declares. */
+async function declaredKinds(): Promise<KindsOf> {
+  const { APPS } = await import("./apps.ts");
+  return (app) => APPS[app]?.mailKinds ?? [];
+}
+
+/** Whether `program` may have the text of a letter. What its file says it is
+ *  decides, whether or not the service vouches for that. */
+async function mayRead(program: Program | undefined, envelope: StoredEnvelope): Promise<boolean> {
+  if (!program || !isForApps(envelope)) return true;
+  return mayUseKind(program, envelope.kind || "", await declaredKinds());
+}
+
+/** Whether `program` may write another letter over the one it names. One that
+ *  cannot be opened, or whose text it was not given, stays: the new letter gets
+ *  a file of its own. */
+async function mayReplace(id: string, program: Program | undefined): Promise<boolean> {
+  const envelope = await readEnvelope(id);
+  return !!envelope && !isLocked(envelope) && (await mayRead(program, envelope));
+}
+
+/** What a letter written over another says of what it is: only its own kind
+ *  counts, for that and for whether its file is sealed. */
+const kindOnly = (kind: string | undefined): Pick<StoredEnvelope, "kind" | "sealed"> => ({
+  kind: kind || undefined,
+  sealed: undefined,
+});
+
+async function item(id: string, envelope: StoredEnvelope, program?: Program): Promise<MailItem> {
+  let letter = publicEnvelope(envelope);
+  // (Nothing vouches for the kind of one that cannot be opened. It says it.)
+  if (letter.bodyState === "sealed") return { id, envelope: letter };
+  if (!(await mayRead(program, envelope))) letter = { ...letter, body: "", bodyState: "withheld" };
   if (letter.kind === null) return { id, envelope: letter };
   const kind = await vouchedKind(id, envelope, kindSources);
   return { id, envelope: kind === letter.kind ? letter : { ...letter, kind: null } };
@@ -201,29 +254,41 @@ async function item(id: string, envelope: StoredEnvelope): Promise<MailItem> {
  * for (m in Mail.list("Inbox")) System.print("%(m.envelope.fromName): %(m.envelope.subject)")
  * ```
  */
-export async function list(folder: MailFolder): Promise<MailItem[]> {
+export async function list(folder: MailFolder, options: MailReadOptions = {}): Promise<MailItem[]> {
   const remote = mailWorkerTransport();
-  if (remote) return remote.list(folder);
+  if (remote) return remote.list(folder, kindUser(options.program));
   await ready();
-  return Promise.all((await listFolder(folder)).map((m) => item(m.id, m.envelope)));
+  return Promise.all(
+    (await listFolder(folder)).map((m) => item(m.id, m.envelope, options.program)),
+  );
 }
 
 /** The message with mailbox id `id`, or null when there is none. */
-export async function read(id: string): Promise<MailItem | null> {
+export async function read(id: string, options: MailReadOptions = {}): Promise<MailItem | null> {
   const remote = mailWorkerTransport();
-  if (remote) return remote.read(id);
+  if (remote) return remote.read(id, kindUser(options.program));
   await ready();
   const envelope = await readEnvelope(id).catch(() => null);
-  return envelope?.msgId ? await item(id, envelope) : null;
+  return envelope?.msgId ? await item(id, envelope, options.program) : null;
 }
 
 /** The signed proof stored with a letter, if it has one. Drafts and the
- *  welcome letter are unsigned. The inspector verifies this again on open. */
-export async function proofFor(id: string): Promise<SignedProof | null> {
+ *  welcome letter are unsigned. The inspector verifies this again on open.
+ *  A proof has the letter's text in it, so a program that may not have the
+ *  one (`bodyState` "withheld") is refused the other: `PERMISSION_DENIED`. */
+export async function proofFor(
+  id: string,
+  options: MailReadOptions = {},
+): Promise<SignedProof | null> {
   const remote = mailWorkerTransport();
-  if (remote) return remote.proofFor(id);
+  if (remote) return remote.proofFor(id, kindUser(options.program));
   await ready();
   const envelope = await readEnvelope(id).catch(() => null);
+  if (envelope && !(await mayRead(options.program, envelope)))
+    throw new YoreError(
+      "Mail.proofFor: this letter is for the apps that declare its kind.",
+      "PERMISSION_DENIED",
+    );
   return envelope?.proof && (await verifyMailProof(envelope)) ? envelope.proof : null;
 }
 
@@ -277,10 +342,8 @@ export async function saveDraft(
 ): Promise<string> {
   const remote = mailWorkerTransport();
   if (remote && !options.program) return remote.saveDraft(draft, id);
-  if (draft.kind && options.program) {
-    const { APPS } = await import("./apps.ts");
-    checkLetterKind(options.program, draft.kind, (app) => APPS[app]?.mailKinds ?? []);
-  }
+  if (draft.kind && options.program)
+    checkLetterKind(options.program, draft.kind, await declaredKinds());
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -293,10 +356,12 @@ export async function saveDraft(
     subject: draft.subject || "",
     body: draft.body || "",
     sentAt: Date.now(),
-    ...(draft.kind ? { kind: draft.kind } : {}),
+    ...kindOnly(draft.kind),
   };
   const saved =
-    id && (await updateEnvelope(id, envelope)) ? id : (await writeMessage("Drafts", envelope)).id;
+    id && (await mayReplace(id, options.program)) && (await updateEnvelope(id, envelope))
+      ? id
+      : (await writeMessage("Drafts", envelope)).id;
   recordDraftKind(saved, draft.kind || null, draft.kind ? await draftDigest(envelope) : "");
   return saved;
 }
@@ -325,10 +390,8 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
   const msgId = letter.msgId || mintMsgId();
   if (msgId.length > 128) throw new Error("Mail.send: `msgId` must be at most 128 characters.");
   await checkProgramMay(options.program, "mail");
-  if (letter.kind && options.program) {
-    const { APPS } = await import("./apps.ts");
-    checkLetterKind(options.program, letter.kind, (app) => APPS[app]?.mailKinds ?? []);
-  }
+  if (letter.kind && options.program)
+    checkLetterKind(options.program, letter.kind, await declaredKinds());
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -343,12 +406,16 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
     sentAt: Date.now(),
     attempts: 0,
     lastAttemptAt: 0,
-    ...(letter.kind ? { kind: letter.kind } : {}),
+    ...kindOnly(letter.kind),
   };
   envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
   envelope.proof = await createMailProof(envelope, me.signingPrivateKey);
   let id: string;
-  if (options.draftId && (await updateEnvelope(options.draftId, envelope))) {
+  if (
+    options.draftId &&
+    (await mayReplace(options.draftId, options.program)) &&
+    (await updateEnvelope(options.draftId, envelope))
+  ) {
     await moveMessage(options.draftId, "Outbox");
     id = options.draftId;
     forgetDraftKind(id);
@@ -376,7 +443,27 @@ export async function connect(): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.connect();
   await ready();
+  settle();
   await startTransport();
+}
+
+/** Whether mail's folder was synced when its letters were last looked through. */
+let settledFor: boolean | null = null;
+let settling = Promise.resolve();
+
+/** Has the letters that lie there otherwise than they are to written anew: once
+ *  per session, and when mail's folder is synced or no more (older-letters.ts). */
+function settle(): void {
+  settling = settling
+    .then(async () => {
+      const isSynced = await isMailSynced();
+      if (isSynced === settledFor) return;
+      await settleLetters();
+      settledFor = isSynced;
+    })
+    .catch((e: unknown) => {
+      console.error("[mail] older letters were left as they are:", e);
+    });
 }
 
 /** The desktops this one knows a mail address for, from YoreNet and from letters seen. */
@@ -418,7 +505,7 @@ export function newMsgId(): string {
   return mintMsgId();
 }
 
-let makeWatch: (fn: (change: MailChange) => void, signal?: AbortSignal) => MailWatch;
+let makeWatch: (fn: (change: MailChange) => void, options: MailWatchOptions) => MailWatch;
 
 /**
  * A watch on the mailbox that `watch` made: `cancel` stops it.
@@ -436,10 +523,10 @@ export class MailWatch {
   #active = true;
 
   static {
-    makeWatch = (fn, signal) => new MailWatch(fn, signal);
+    makeWatch = (fn, options) => new MailWatch(fn, options);
   }
 
-  private constructor(fn: (change: MailChange) => void, signal?: AbortSignal) {
+  private constructor(fn: (change: MailChange) => void, { signal, program }: MailWatchOptions) {
     const tell = (change: MailChange) => {
       if (this.#active) fn(change);
     };
@@ -451,7 +538,7 @@ export class MailWatch {
           tell({ kind: "received", item: null, msgId: null });
           return;
         }
-        void item(id, envelope).then(
+        void item(id, envelope, program).then(
           (letter) => {
             tell({ kind: "received", item: letter, msgId: null });
           },
@@ -508,5 +595,5 @@ export class MailWatch {
  * @wren-callback fn cancel
  */
 export function watch(fn: (change: MailChange) => void, options: MailWatchOptions = {}): MailWatch {
-  return makeWatch(fn, options.signal);
+  return makeWatch(fn, options);
 }

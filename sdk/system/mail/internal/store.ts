@@ -1,4 +1,5 @@
-import { inboxLetterKey, type StoredEnvelope } from "./mail-model.ts";
+import { letterForFile, letterFromFile } from "./letter-seal.ts";
+import { inboxLetterKey, isLocked, type StoredEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
@@ -78,22 +79,29 @@ async function uniquePath(path: string) {
   return path;
 }
 
-function recordFor(envelope: StoredEnvelope) {
+export async function recordFor(envelope: StoredEnvelope) {
   return {
     type: "mail",
     creator: "mail",
-    body: JSON.stringify(envelope),
+    body: JSON.stringify(await letterForFile(envelope)),
   };
 }
 
-export function envelopeFromRecord(
-  rec: { body?: string } | null | undefined,
-): StoredEnvelope | null {
+/** What a letter's file says, as it stands there. */
+export function storedEnvelope(rec: { body?: string } | null | undefined): StoredEnvelope | null {
   try {
     return JSON.parse(rec?.body || "{}") as StoredEnvelope;
   } catch {
     return null;
   }
+}
+
+/** The letter in a file, opened where it is sealed. */
+export async function envelopeFromRecord(
+  rec: { body?: string } | null | undefined,
+): Promise<StoredEnvelope | null> {
+  const stored = storedEnvelope(rec);
+  return stored && letterFromFile(stored);
 }
 
 export async function listFolder(folder: string) {
@@ -105,7 +113,7 @@ export async function listFolder(folder: string) {
     let env = null;
     try {
       const rec = await readById(entry.id);
-      env = envelopeFromRecord(rec);
+      env = await envelopeFromRecord(rec);
     } catch {
       continue;
     }
@@ -125,7 +133,7 @@ export async function writeMessage(folder: string, envelope: StoredEnvelope) {
   await ensureFolder(folder);
   const name = sanitizeName(envelope.subject);
   const path = await uniquePath(`${folderPath(folder)}/${name}`);
-  const entry = await vfsWrite(path, recordFor(envelope));
+  const entry = await vfsWrite(path, await recordFor(envelope));
   const id = entry.id;
   if (id == null) throw new Error("Mail write returned no inode id");
   return { id, path: entry.path };
@@ -137,11 +145,13 @@ export async function readEnvelope(id: string) {
   return envelopeFromRecord(rec);
 }
 
+/** Null, and the file as it was, when there is no letter to change: one that
+ *  cannot be opened would lose what is sealed in it. */
 export async function updateEnvelope(id: string, patch: StoredEnvelope) {
   const env = await readEnvelope(id);
-  if (!env) return null;
+  if (!env || isLocked(env)) return null;
   const next = { ...env, ...patch };
-  await writeById(id, recordFor(next));
+  await writeById(id, await recordFor(next));
   return next;
 }
 
@@ -161,7 +171,7 @@ export async function deleteMessage(id: string) {
 
 export async function markRead(id: string, ts = Date.now()) {
   const env = await readEnvelope(id);
-  if (!env || env.readAt) return env;
+  if (!env || env.readAt || isLocked(env)) return env;
   return updateEnvelope(id, { readAt: ts });
 }
 
@@ -169,6 +179,9 @@ export async function findInboxLetters(): Promise<Map<string, StoredEnvelope>> {
   const items = await listFolder("Inbox");
   const found = new Map<string, StoredEnvelope>();
   for (const item of items) {
+    // (Whether one that cannot be opened is the same letter as one that comes
+    // now, nobody can say: that one is filed too.)
+    if (isLocked(item.envelope)) continue;
     const { from, msgId } = item.envelope;
     if (typeof from === "string" && typeof msgId === "string")
       found.set(inboxLetterKey(from, msgId), item.envelope);
@@ -235,6 +248,8 @@ export async function seedDefaultsIfNeeded(
   }
 }
 
+/** The letters to deliver. One that cannot be opened waits in the Outbox: it
+ *  would go out empty. */
 export async function findOutboxEnvelopes() {
-  return listFolder("Outbox");
+  return (await listFolder("Outbox")).filter((item) => !isLocked(item.envelope));
 }

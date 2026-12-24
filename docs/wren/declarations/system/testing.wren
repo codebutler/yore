@@ -16,6 +16,7 @@ record IncomingLetter {
   subject as String or Null
   body as String or Null
   kind as String or Null
+  bodyState as "open" or "withheld" or "sealed" or Null
 }
 
 // Starts the project under test and opens its windows.

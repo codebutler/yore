@@ -110,10 +110,14 @@ keyboard() {
 }
 
 screen="" watcher=""
-# Asks it to end; one that does not is ended.
+# Asks it to end; one that does not is ended. Not a second longer than it: turning
+# off waits for every program here.
 end_screen() {
   kill -TERM "$screen" 2>/dev/null
-  sleep 4
+  for _ in 1 2 3 4; do
+    sleep 1
+    kill -0 "$screen" 2>/dev/null || return 0
+  done
   kill -KILL "$screen" 2>/dev/null
 }
 # Ends a login screen that shows nothing, hangs, or does not leave. It compares

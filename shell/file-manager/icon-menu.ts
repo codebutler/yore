@@ -205,9 +205,7 @@ export function mayRename(entry: IconEntry): boolean {
 }
 
 export function renameEntry(entry: IconEntry, edit: EditName) {
-  edit((next) =>
-    reportFileOperation("Couldn’t rename file", () => renameItem(entry, next)),
-  );
+  edit((next) => reportFileOperation("Couldn’t rename file", () => renameItem(entry, next)));
 }
 
 /** The Eject row for the volume at `path`. */

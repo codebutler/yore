@@ -317,11 +317,7 @@ export class ColumnBrowser extends Widget {
 
   /** Gives a column's list the entries there are now. Only the rows of those that
    *  are not as they were are filled again. */
-  #update(
-    column: BuiltColumn,
-    list: ListView<string>,
-    before: readonly ColumnBrowserItem[],
-  ): void {
+  #update(column: BuiltColumn, list: ListView<string>, before: readonly ColumnBrowserItem[]): void {
     const rows = new Map(column.rows);
     this.#give(column, list);
     if (this.#rowNeeded.get()) return;

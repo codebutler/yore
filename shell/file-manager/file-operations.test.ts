@@ -18,10 +18,7 @@ import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
 import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
 import * as dialogs from "../../sdk/system/dialog.ts";
 import * as notices from "../../sdk/system/notify.ts";
-import {
-  bindFileSystem,
-  boundFileSystem,
-} from "../../sdk/system/files/internal/files-binding.ts";
+import { bindFileSystem, boundFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
 import { createRealFileSystem } from "../../sdk/system/files/internal/real-file-system.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
@@ -427,7 +424,8 @@ test("a link is renamed and duplicated itself, wherever it leads", async () => {
       "plan.txt",
     ]);
     for (const [name, to] of Object.entries(leads))
-      for (const now of ["copy", "too"]) expect(await readlink(join(docs, `${name} ${now}`))).toBe(to);
+      for (const now of ["copy", "too"])
+        expect(await readlink(join(docs, `${name} ${now}`))).toBe(to);
     expect(await readFile(join(docs, "plan.txt"), "utf8")).toBe("plan");
     // Another item that has the link's place by now keeps its name.
     const link = await listed("gone too");

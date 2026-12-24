@@ -91,7 +91,7 @@ export interface ListedItem {
   /** The link's own id: `id` is that of what it leads to. */
   readonly linkId?: unknown;
 }
-const isLink = ({ linkTarget }: Pick<ListedItem, "linkTarget">) => typeof linkTarget === "string";
+const isLink = (linkTarget: unknown) => typeof linkTarget === "string";
 
 /** Gives the item another name: of a symbolic link the link, and not what it
  *  leads to. */
@@ -101,7 +101,7 @@ export async function renameItem(
   files: AppVfs = boundFileSystem(),
 ): Promise<void> {
   const { path } = item;
-  if (!isLink(item)) {
+  if (!isLink(item.linkTarget)) {
     await renameFile(item.id || path, name, files);
     return;
   }
@@ -138,7 +138,7 @@ export function duplicateFile(path: string, files: AppVfs = boundFileSystem()): 
         try {
           const id = copy.id;
           if (id === undefined) throw new Error("Duplicated staging entry lost its file id");
-          const isThere = isLink(copy)
+          const isThere = isLink(copy["linkTarget"])
             ? (await files.stat(staging))?.linkId === copy["linkId"]
             : (await files.pathFor(id)) === staging;
           if (isThere) await files.remove(staging);

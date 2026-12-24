@@ -2,6 +2,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Input } from "../../sdk/gui/toolkit.ts";
 import type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 import { desktopIconSurface } from "./surface.ts";
@@ -81,7 +82,9 @@ test("an icon given another name is still the selected one", () => {
   const other = { ...f.model, id: "/b", name: "b" };
   f.surface.render([f.model, other]);
   f.surface.root.flush();
-  const tile = f.surface.root.childNodes.find((node) => node.state.paint.recipe === "desktop-icon");
+  const tile = f.surface.root.childNodes.find(
+    (node) => widgetKernel(node).state.paint.recipe === "desktop-icon",
+  );
   if (!tile) throw new Error("no icon is drawn");
   f.renderer.emit({
     type: "press",

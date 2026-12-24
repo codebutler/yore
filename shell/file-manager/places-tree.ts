@@ -666,7 +666,9 @@ export function createTreeStore(opts: {
   // The loaded forest as one line per expanded node: what the tree is given.
   function describe(): string {
     return [...expanded]
-      .map((id) => `${id}→[${(forest.nodes.get(id)?.children ?? []).map((c) => c.label).join(",")}]`)
+      .map(
+        (id) => `${id}→[${(forest.nodes.get(id)?.children ?? []).map((c) => c.label).join(",")}]`,
+      )
       .join(" ");
   }
 

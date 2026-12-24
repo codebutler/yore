@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import * as iconMenu from "./icon-menu.ts";
 import * as operations from "./file-operations.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
@@ -571,7 +572,9 @@ function followed(mode: "icons" | "list" | "columns") {
     shown: () => listed.filter(({ path }) => view.getEntry(path)).map(({ name }) => name),
     texts: () =>
       descendants(win).flatMap((node) =>
-        node instanceof Text ? [{ id: node.id, text: node.state.content.text ?? "" }] : [],
+        node instanceof Text
+          ? [{ id: node.id, text: widgetKernel(node).state.content.text ?? "" }]
+          : [],
       ),
     fields: () => descendants(win).filter((node): node is Input => node instanceof Input),
     close() {

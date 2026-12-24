@@ -46,6 +46,7 @@ import {
   onWindowViewportResize,
 } from "../../sdk/system/windows.ts";
 import {
+  isAppQuitting,
   isSessionEnding,
   setWindowClosePrompt,
   setWindowRevert,
@@ -221,6 +222,9 @@ export function create() {
   }
   let quitting = false;
   const isQuitting = (): boolean => quitting;
+  /** Whether the notes are closed by the end of the app or of the session: they
+   *  are kept then, and shown again the next time. */
+  const isLeaving = (): boolean => isAppQuitting("stickies") || isSessionEnding();
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
@@ -303,6 +307,8 @@ export function create() {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
+          // (The last save of a note that just closed would bring it back.)
+          if (isLeaving()) return;
           retirement.own(
             syncAllStickies().catch((e: unknown) => console.error("[stickies] watch sync:", e)),
           );
@@ -827,15 +833,15 @@ export function create() {
   // What the note holds is saved by then (`mayClose`).
   // Closing a managed sticky deletes (trashes) it; closing an external file
   // opened via Open With flushes any pending edits and closes the window
-  // without deleting the user's file on disk; so does any at the end of the
-  // session, which finds them here again.
+  // without deleting the user's file on disk; so does any as Stickies quits or
+  // the session ends: the next one finds them here again.
   async function handleClose(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
       return;
     }
-    if (entry.external || isSessionEnding()) {
+    if (entry.external || isLeaving()) {
       tearDownWindow(win);
       refreshTray();
       return;

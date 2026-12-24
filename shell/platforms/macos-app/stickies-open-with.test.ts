@@ -9,7 +9,7 @@ import { recordingWindowEnvironment } from "../../../sdk/gui/test-environment.ts
 import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
 import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
-import { appWindows, loadAppModule } from "../../../sdk/system/apps.ts";
+import { appWindows, loadAppModule, quitApp } from "../../../sdk/system/apps.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import {
   list,
@@ -264,6 +264,10 @@ function answering(answer: string | null) {
         asked.push(message);
         return Promise.resolve(user.answer);
       },
+      confirm: (message: string) => {
+        asked.push(message);
+        return Promise.resolve(true);
+      },
     } as Parameters<typeof setDialogWorkerTransport>[0]),
   );
   return user;
@@ -310,6 +314,21 @@ test("a sticky stays open until it is said whose version stays", async () => {
   expect(await closeWindow(win)).toBe(true);
   expect(await readFile(notePath, "utf8")).toBe("typed by the user");
   expect(await textsIn(documents)).toContain("theirs");
+});
+
+test("quitting Stickies keeps its notes and asks nothing", async () => {
+  const { renderer } = await stickiesSession();
+  const mod = (await loadAppModule("stickies")) as { show: (path?: string) => Promise<void> };
+  await mod.show();
+  const [note] = await list(stickiesDir());
+  if (!note?.path) throw new Error("Expected a note");
+  const user = answering(null);
+  renderer.emit({ type: "input", id: findTextArea(requireStickyWindow(0)).id, value: "keep me" });
+
+  await quitApp("stickies");
+  expect(appWindows("stickies")).toHaveLength(0);
+  expect(user.asked).toEqual([]);
+  expect(await readFile(note.path, "utf8")).toBe("keep me");
 });
 
 test("folders and binary files are refused cleanly instead of opening garbled stickies", async () => {

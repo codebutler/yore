@@ -97,6 +97,10 @@ function isWinVisible(win: PageWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
+function notReady(): never {
+  throw new Error("Page editor is not ready");
+}
+
 function newEntry(path: string | null | undefined, win: PageWin, view: PageViewHandle): PageEntry {
   return {
     win,
@@ -113,16 +117,10 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpointDocument: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
-    collabReceive: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
+    collabCheckpointDocument: () => promiseFrom(notReady),
+    collabReceive: () => promiseFrom(notReady),
+    collabAdmit: notReady,
+    collabWritten: notReady,
   };
 }
 

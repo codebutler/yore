@@ -17,14 +17,10 @@ import { pageEditorHistory } from "./editor-history.ts";
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
 import { documentSaves } from "../../sdk/system/documents/saves.ts";
-import {
-  checkpointPageDocument,
-  checkpointPagePeerSnapshot,
-  loadPageDocument,
-} from "./document-storage.ts";
+import { checkpointPageDocument, loadPageDocument, writtenPage } from "./document-storage.ts";
 import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
-import { pageReceipt } from "./peer-snapshot.ts";
-import type { PageCheckpoint, PageReceipt } from "./share-binding.ts";
+import { admittedPage, pageReceipt } from "./peer-snapshot.ts";
+import type { PageShareEntry } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
@@ -112,7 +108,7 @@ const STATE_CMDS: readonly RichTextFormatCommand[] = [
   "insertOrderedList",
 ];
 
-export interface PageEntry {
+export interface PageEntry extends PageShareEntry {
   win: PageWin;
   view: PageViewHandle;
   driver: PageDriver | null;
@@ -126,10 +122,7 @@ export interface PageEntry {
   shareMod: PageShareModule | null;
   shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
-  // Consumed by share.ts / find.ts / float.ts:
-  collabRead: () => string;
-  collabCheckpointDocument: () => Promise<PageCheckpoint>;
-  collabReceive: (content: PageReceipt, over: string) => Promise<string | null>;
+  // Consumed by find.ts / float.ts:
   scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
 }
@@ -780,7 +773,12 @@ export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriv
     updateStatus();
   };
   entry.collabRead = () => surface.getHtml();
-  entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
+  entry.collabCheckpointDocument = async () => {
+    const { html, tree } = await surface.checkpointDocument();
+    return { source: html, tree };
+  };
+  entry.collabAdmit = (content) => admittedPage(content, documentPolicy);
+  entry.collabWritten = (at) => writtenPage(at, documentPolicy);
   entry.collabReceive = async (content, over) => {
     let html: string | null;
     try {

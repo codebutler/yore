@@ -7,7 +7,7 @@ import {
   wholeRichText,
 } from "../../sdk/gui/rich-text-codec.ts";
 import { escapeHtml } from "../../sdk/lib/markdown.ts";
-import type { PageCheckpoint } from "./share-binding.ts";
+import type { PageCheckpoint, PageReceipt } from "./share-binding.ts";
 
 interface PageDocumentSurface {
   loadHtml(html: string): Promise<string>;
@@ -62,22 +62,20 @@ export async function checkpointPageDocument(
   return encodeRichTextDocument(compactRichTree(await surface.checkpointTree()), policy);
 }
 
-/** What a shared document sends of itself. The HTML goes as the editor has it:
+/** A shared document as older Yore writes it. The HTML goes as the editor has it:
  * the others edit that text too, so one written anew here would replace what
  * they are writing. Only a document too large for that is sent like the file,
  * in as few nodes and levels as it can, and without its tree where even that is
  * too large. */
-export async function checkpointPagePeerSnapshot(
-  surface: { checkpointDocument(): Promise<{ html: string; tree: RichTextTreeNode }> },
+export function writtenPage(
+  { source, tree }: PageCheckpoint,
   policy: RichTextHtmlPolicy,
-): Promise<PageCheckpoint> {
-  const { html, tree } = await surface.checkpointDocument();
-  const source = html;
+): PageReceipt {
   const whole = encodeIfItFits(wholeRichText(tree), policy);
-  if (whole !== null) return { source, html, treeBody: whole };
+  if (whole !== null) return { html: source, treeBody: whole };
   const treeBody = encodeIfItFits(compactRichTree(tree), policy);
-  if (treeBody === null) return { source, html };
-  return { source, html: decodeRichTextDocument(treeBody, policy).html, treeBody };
+  if (treeBody === null) return { html: source };
+  return { html: decodeRichTextDocument(treeBody, policy).html, treeBody };
 }
 
 /** The written tree, null where it is too large to be written. */

@@ -9,6 +9,8 @@ import { pageContextMenu } from "./context-menu.ts";
 import { createPageDriver, type PageEntry } from "./driver.ts";
 import { buildPageView, type PageViewOpts } from "./view.ts";
 
+const EMPTY_PAGE = { nodeType: 11, namespace: null, attributes: {}, childNodes: [] };
+
 function setup(calls: string[] = []) {
   const host = recordingEnvironment(800);
   const win = new Window({ frame: { name: "page-context" } });
@@ -246,8 +248,7 @@ test("a right-click in the page, through the driver, focuses the editor first", 
       shareInfo: null,
       unfollow: null,
       collabRead: () => "",
-      collabCheckpointDocument: () =>
-        fixturePromise(() => ({ source: "", html: "", treeBody: "" })),
+      collabCheckpointDocument: () => fixturePromise(() => ({ source: "", tree: EMPTY_PAGE })),
       collabReceive: () => Promise.resolve(null),
     } as unknown as PageEntry;
     const driver = createPageDriver(entry);
@@ -311,6 +312,8 @@ test("embed failures retain the mounted owner and original error through reentra
     collabRead: () => "",
     collabCheckpointDocument: () => Promise.reject(new Error("uninitialized document checkpoint")),
     collabReceive: () => Promise.reject(new Error("uninitialized receiver")),
+    collabAdmit: () => EMPTY_PAGE,
+    collabWritten: ({ source }) => ({ html: source }),
   };
   // Supply the semantic editor-query port; the real controller and event
   // dispatch still run, while no rendering engine is needed for an empty peer.

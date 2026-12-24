@@ -1,22 +1,20 @@
 import { Y } from "../../vendor/yjs/yjs.mjs";
+import type { RichTextTreeNode } from "../../sdk/gui/rich-text-codec.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
-/** Optional structural projection beside the authoritative legacy HTML channel. */
-export interface PagePeerSnapshot {
-  readonly html: string;
-  readonly treeBody: string;
-}
-
-/** The document as the shared text has it, with its tree where one says the same. */
+/** A document as HTML, with its tree where one says the same. */
 export interface PageReceipt {
   readonly html: string;
   readonly treeBody?: string;
 }
+/** What an editor is given to show. */
+export type PageContent = PageReceipt | { readonly tree: RichTextTreeNode };
 
-/** What this side sends: the tree where it can be written. */
-export interface PageCheckpoint extends PageReceipt {
-  /** The editor's own HTML, which `html` can say in fewer nodes. */
+/** What the editor holds. */
+export interface PageCheckpoint {
+  /** Its HTML. */
   readonly source: string;
+  readonly tree: RichTextTreeNode;
 }
 
 // Structural slice of PageEntry (apps/page/driver.ts) this binding
@@ -27,7 +25,35 @@ export interface PageShareEntry {
   collabCheckpointDocument: () => Promise<PageCheckpoint>;
   /** Shows `content`, made from the editor's own HTML `over`. Answers with the
    *  editor's HTML then, or null when the user has typed since. */
-  collabReceive: (content: PageReceipt, over: string) => Promise<string | null>;
+  collabReceive: (content: PageContent, over: string) => Promise<string | null>;
+  /** `content` as the editor would take it: only what a page may be made of. */
+  collabAdmit: (content: PageContent) => RichTextTreeNode;
+  /** What is held, as older Yore writes it. */
+  collabWritten: (at: PageCheckpoint) => PageReceipt;
+}
+
+/** The form a page is shared in: what is sent of what the editor holds, and what
+ *  it is to show. */
+export interface PageForm {
+  /** Shares what the host holds, before anybody else is there. */
+  seed: (at: PageCheckpoint) => void;
+  /** Writes what was changed here since the last time into `own`. */
+  send: (at: PageCheckpoint) => void;
+  /** What the editor is to show in the place of `at`, null where it is that. */
+  next: (at: PageCheckpoint) => PageContent | null;
+  /** The editor holds `source`: `content`, or `at` where there was none to
+   *  show. `own` has what the others sent of it. */
+  shown: (source: string, content: PageContent | null, at: PageCheckpoint) => void;
+  /** Whether others changed what is shown. */
+  isChangedBy: (transaction: Y.Transaction) => boolean;
+}
+export interface PageFormOptions {
+  /** The shared document. */
+  readonly ydoc: Y.Doc;
+  /** The document as this window last had it: edits are made in it. */
+  readonly own: Y.Doc;
+  readonly entry: PageShareEntry;
+  readonly trace: (...values: unknown[]) => void;
 }
 
 /** How long to wait until the user pauses: longer each time, up to the last. */
@@ -42,29 +68,33 @@ const pause = (ms: number) =>
   });
 
 /**
- * Page's document as shared text. Every meeting of the two sends what was
+ * Page's document as a shared one. Every meeting of the two sends what was
  * typed here first, as an edit of the document this window last had, and then
  * shows what the others made of theirs. Typed text is never written over: when
  * the user types on while a change is on its way in, they meet again.
  */
-export function createPageBinding(
-  ydoc: Y.Doc,
-  entry: PageShareEntry,
-  applyTextDiff: (text: Y.Text, previous: string, next: string) => void,
-  trace: (...values: unknown[]) => void = () => {},
+export function createPageBinding({
+  ydoc,
+  entry,
+  forms,
+  trace = () => {},
+  onFault = () => {},
+}: {
+  ydoc: Y.Doc;
+  entry: PageShareEntry;
+  /** Chooses the form: by what the host holds, or for a guest by what is shared
+   *  already, null while nothing is. */
+  forms: (options: PageFormOptions, at: PageCheckpoint | null) => PageForm | null;
+  trace?: ((...values: unknown[]) => void) | undefined;
   /** A change cannot be shown: nothing is sent or shown any more. */
-  onFault: () => void = () => {},
-) {
-  const yText = ydoc.getText("html");
-  // Older Yore ignores this sibling. Its HTML key says which text it is of.
-  const trees = ydoc.getMap<PagePeerSnapshot>("page-tree-v1");
-
+  onFault?: (() => void) | undefined;
+}) {
   // The document as this window last had it. An edit is made in it, so that Yjs
   // knows which text the user was typing in, and goes on from there.
   const own = new Y.Doc();
   Y.applyUpdate(own, Y.encodeStateAsUpdate(ydoc), "received");
-  const ownText = own.getText("html");
-  const ownTrees = own.getMap<PagePeerSnapshot>("page-tree-v1");
+  const options: PageFormOptions = { ydoc, own, entry, trace };
+  let form: PageForm | null = null;
   let isSending = false;
   own.on("update", (update: Uint8Array, origin: unknown) => {
     if (origin === "received") return;
@@ -78,12 +108,6 @@ export function createPageBinding(
 
   /** What the others sent that is not shown here yet. */
   const received: Uint8Array[] = [];
-  let hasNewTree = false;
-  /** What the editor held at the last meeting; after a change from the others
-   *  its tree is not known until it is read again. */
-  let shown: { readonly source: string; readonly treeBody?: string } = {
-    source: entry.collabRead(),
-  };
   let observing = false;
   let retired = false;
   let fault: { readonly error: unknown } | null = null;
@@ -99,62 +123,41 @@ export function createPageBinding(
   ) => {
     if (isSending || fault) return;
     received.push(update);
-    const changed: ReadonlyMap<unknown, unknown> = transaction.changedParentTypes;
-    const isTree = changed.has(trees);
-    hasNewTree ||= isTree;
-    if (!observing || (!isTree && !changed.has(yText))) return;
-    trace("received", { waiting: received.length, length: yText.length });
+    if (!observing || (form && !form.isChangedBy(transaction))) return;
+    trace("received", { waiting: received.length });
     showSoon();
   };
   ydoc.on("update", onUpdate);
 
-  function send(at: PageCheckpoint, origin: string): void {
-    const isTyped = at.source !== shown.source;
-    const isNewTree = shown.treeBody !== undefined && at.treeBody !== shown.treeBody;
-    shown = at;
-    if (!isTyped && !isNewTree) return;
-    trace("send", { from: ownText.length, to: at.html.length });
+  /** `own` catches up with the first `count` changes of the others. */
+  function take(count: number): void {
+    const taken = received.splice(0, count);
     own.transact(() => {
-      if (isTyped) applyTextDiff(ownText, ownText.toString(), at.html);
-      if (at.treeBody !== undefined)
-        ownTrees.set("snapshot", { html: at.html, treeBody: at.treeBody });
-    }, origin);
+      for (const update of taken) Y.applyUpdate(own, update, "received");
+    }, "received");
   }
 
   /** Shows the shared document in the editor, which holds `at`; false when the
    *  user has typed since. */
-  async function show(at: PageCheckpoint): Promise<boolean> {
+  async function show(at: PageCheckpoint, form: PageForm): Promise<boolean> {
     const taking = received.length;
-    const html = yText.toString();
-    const tree = hasNewTree ? trees.get("snapshot") : undefined;
-    const treeBody = tree?.html === html ? tree.treeBody : undefined;
     let source: string | null = at.source;
-    if (html !== at.html || treeBody !== undefined) {
-      hasNewTree = false;
-      try {
-        source = await entry.collabReceive(
-          { html, ...(treeBody === undefined ? {} : { treeBody }) },
-          at.source,
-        );
-      } catch (error) {
-        // The window is closing: nobody is to be told of an error.
-        if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;
-        fault = { error };
-        console.error("[page] a shared change cannot be shown:", error);
-        onFault();
-        throw error;
-      }
-      trace("shown", { taken: source !== null, length: html.length });
-      if (source === null) {
-        hasNewTree ||= tree !== undefined;
-        return false;
-      }
-      shown = { source };
+    let content: PageContent | null;
+    try {
+      content = form.next(at);
+      if (content) source = await entry.collabReceive(content, at.source);
+    } catch (error) {
+      // The window is closing: nobody is to be told of an error.
+      if (error instanceof YoreError && error.code === "EDITOR_RETIRED") throw error;
+      fault = { error };
+      console.error("[page] a shared change cannot be shown:", error);
+      onFault();
+      throw error;
     }
-    const taken = received.splice(0, taking);
-    own.transact(() => {
-      for (const update of taken) Y.applyUpdate(own, update, "received");
-    }, "received");
+    if (content) trace("shown", { taken: source !== null });
+    if (source === null) return false;
+    take(taking);
+    form.shown(source, content, at);
     return true;
   }
 
@@ -163,9 +166,15 @@ export function createPageBinding(
     let lateFor = 0;
     for (;;) {
       const at = await entry.collabCheckpointDocument();
-      send(at, "local");
+      form ??= forms(options, null);
+      if (!form) {
+        // Nothing is shared yet.
+        take(received.length);
+        return;
+      }
+      form.send(at);
       if (!received.length) return;
-      if (await show(at)) {
+      if (await show(at, form)) {
         wait = FIRST_WAIT_MS;
         if (!received.length) return;
         continue;
@@ -204,12 +213,10 @@ export function createPageBinding(
   return {
     async seed() {
       const at = await entry.collabCheckpointDocument();
+      form = forms(options, at);
       own.transact(() => {
-        if (at.html) ownText.insert(0, at.html);
-        if (at.treeBody !== undefined)
-          ownTrees.set("snapshot", { html: at.html, treeBody: at.treeBody });
+        form?.seed(at);
       }, "local-init");
-      shown = at;
     },
     /** Sends what is typed here; resolves once it is sent and what the others
      *  sent until then is shown. */
@@ -221,7 +228,8 @@ export function createPageBinding(
       if (retired) throw retiredError;
       if (observing) return;
       observing = true;
-      if (received.length) showSoon();
+      // Also what was typed since the document was shared goes out now.
+      if (received.length || form) showSoon();
     },
     /** Ends the binding once what is typed here is sent and everything the
      *  others sent is in the editor. */

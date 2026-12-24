@@ -742,6 +742,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
           // One started again after a crash finds its programs running.
           const firstOfLogin = login.begin();
           const helper = join(dirname(process.execPath), "yore-pam-helper");
+          const lockListeners = new Set<() => void>();
           const lock = createScreenLock({
             mark: login.lock,
             open: () => openLockScreen(surface.environment, userName(), strangers?.typing),
@@ -778,6 +779,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               gate.changed();
               // Whoever let a keyboard in there may not have been the user.
               if (!locked) strangers?.forgetGuests();
+              for (const listener of Array.from(lockListeners)) listener();
             },
           });
           isLocked = () => lock.locked();
@@ -786,7 +788,18 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             lock.dispose();
           });
           releases.push(
-            bindScreenLockHost(lock),
+            bindScreenLockHost({
+              lock: () => {
+                lock.lock();
+              },
+              locked: () => lock.locked(),
+              onLockedChange(listener) {
+                lockListeners.add(listener);
+                return () => {
+                  lockListeners.delete(listener);
+                };
+              },
+            }),
             surface.environment.services.keyboard.push("lock-screen", (key) => {
               if (!isLockKey(key)) return false;
               lock.lock();

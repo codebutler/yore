@@ -7,6 +7,7 @@ import { windowSystem } from "../../../gui/internal/window-system.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { Box, Button, type Widget, Window } from "../../../gui/toolkit.ts";
 import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
+import { bindScreenLockHost } from "../../../platform/screen-lock.ts";
 import { required } from "../../../std/testing/required.ts";
 import * as timers from "../../../std/timers.ts";
 import { bindAppRuntime } from "../../apps.ts";
@@ -28,11 +29,15 @@ let releases: (() => void)[];
 let mounted: Window[];
 let hidden = false;
 let pageShown: (hidden: boolean) => void;
+let locked = false;
+let lockChanged: () => void;
 /** The waits that run; the test lets the second pass. */
 let waits: { ms: number; done: () => void }[];
 
 beforeEach(() => {
   hidden = false;
+  locked = false;
+  lockChanged = () => {};
   mounted = [];
   waits = [];
   const waiting = spyOn(timers, "after").mockImplementation((ms, fn) => {
@@ -64,6 +69,14 @@ beforeEach(() => {
       onPageHide: () => () => {},
       onVisibilityChange(changed) {
         pageShown = changed;
+        return () => {};
+      },
+    }),
+    bindScreenLockHost({
+      lock() {},
+      locked: () => locked,
+      onLockedChange(listener) {
+        lockChanged = listener;
         return () => {};
       },
     }),
@@ -231,6 +244,23 @@ test("one that floats waits when it is put away, not for being the active window
   pass();
   button(win, "Deny").activate();
   expect(await answer).toBe("Deny");
+});
+
+test("nobody reads it under a locked screen", async () => {
+  void messageDialog("Let in?", { buttons: ["Allow", "Deny"], agree: ["Allow"], modal: false });
+  await settle();
+  const win = required(mounted[0], "the dialog");
+  pass();
+  expect(enabled(win)).toHaveLength(2);
+  locked = true;
+  lockChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  expect(waits).toEqual([]);
+  locked = false;
+  lockChanged();
+  expect(enabled(win)).toEqual(["Deny"]);
+  pass();
+  expect(enabled(win)).toHaveLength(2);
 });
 
 test("without the option every button works at once", async () => {

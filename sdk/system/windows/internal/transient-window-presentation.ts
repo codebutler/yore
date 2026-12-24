@@ -31,6 +31,7 @@ import {
   sheetLayout,
   SHEET_SLIDE_MS,
 } from "../../../platform/renderer/sheet-layout.ts";
+import { windowFramePartPresentation } from "../../../platform/renderer/window-frame-contract.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import type {
@@ -71,6 +72,13 @@ function sameBackdrop(a: TransientBackdropRect | null, b: TransientBackdropRect)
 function titlebarHeight(win: Window): number {
   const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
   if (!frame) throw new Error("Window presentation requires a window frame");
+  // Paper shows its titlebar only while it is active.
+  const { hidden } = windowFramePartPresentation(
+    frame,
+    { active: win.isActive() },
+    "window-titlebar",
+  );
+  if (hidden) return 0;
   return windowTitlebarHeight(frame) || (windowAnimationState(win).client?.titlebar ?? 0);
 }
 

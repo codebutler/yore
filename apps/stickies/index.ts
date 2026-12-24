@@ -780,8 +780,8 @@ export function create() {
   // its own; this sticky stays behind as the pad, a fresh blank sheet of
   // the same colour. Its old text stays in the file's Version History.
   // Where the torn sheet will land is decided at once, so the view can fly
-  // the sheet there; the files are written once it has landed, so that
-  // work does not stall the flight.
+  // the sheet there once its writing is saved; the files are written once it
+  // has landed, so that work does not stall the flight.
   function tearOff(entry: StickyEntry, at: { x: number; y: number }): TearOff | null {
     if (entry.external || !isWritablePath(entry.path) || isQuitting()) return null;
     const geom = readGeom(entry.win);
@@ -795,8 +795,12 @@ export function create() {
     const y = snap(clamp(at.y - h / 2, area.top, area.top + area.height - h));
     // The new note opens with the focus: its frame is the full rect, a
     // one-pixel border around the titlebar and the body.
+    const text = entry.body.handle.getValue();
     return {
       body: { x: x + 1, y: y + TITLEBAR_H + 1, w: w - 2, h: h - TITLEBAR_H - 1 },
+      saved: flushSave(entry).then(
+        (outcome) => outcome === "saved" && entry.body.handle.getValue() === text,
+      ),
       land: () => track(finishTearOff(entry, { x, y, w, h })),
     };
   }

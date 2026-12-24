@@ -14,8 +14,8 @@ patches are applied.
 
 Linux builds the same commit over the system's OpenGL ES with
 `scripts/native/linux/build-angle.sh`: `linux.json` pins what it needs beside this, and
-`native-linux.gn` chooses the backend. Only its `--probe` has run
-([the plan](../../docs/native-webgl.md)).
+`native-linux.gn` chooses the backend ([more](../../docs/native-webgl.md#on-linux)).
+The package has the notices of what is linked in: ANGLE, Abseil and zlib.
 
 ## Build
 

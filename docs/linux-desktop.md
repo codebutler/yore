@@ -1768,7 +1768,8 @@ Famicom Disk System game writes to its disk (`.fds`) is not kept.
 
 A shaded solid (`MeshView`: Viewer's OBJ models, Wrench's Teapot, an app made with
 it) is no engine: a worker of the app draws it on the processor
-(`mesh-raster.ts`), wherever the app has no WebGL. There is none on Linux yet.
+(`mesh-raster.ts`), wherever no graphics card draws WebGL for it. An app that draws
+with WebGL itself gets it from ANGLE ([how](native-webgl.md#on-linux)).
 Measured in a container without a card: 4.5 ms a frame and 18 % of a core at
 480x372, 12 ms and 28 % at 1278x725.
 
@@ -1778,7 +1779,7 @@ Everything is built in a container (`Containerfile`), nothing in the guest.
 `build.sh` does it all, over Arch Linux ARM's own root filesystem
 (`base-image.sh` checks its signature):
 
-1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines llama`: the
+1. `build-skia.sh`, then `build-natives.sh sdl yoga ffi rtc cast media web engines angle llama`: the
    native libraries, from sources fetched at pinned commits.
 2. `vendor/bun/build-linux.sh`: the Bun that compiles Yore and runs it, from the
    pinned commit of our fork.

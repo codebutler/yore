@@ -9,7 +9,11 @@
 // longer than most pictures.
 import { spawn, type ChildProcess } from "node:child_process";
 import { openBareSandbox } from "../../../sdk/platform/native/linux/programs/bubblewrap.ts";
-import { DRAWING_LIMIT_MS, DrawingOverrun } from "../../../sdk/platform/thumbnails.ts";
+import {
+  DRAWING_LIMIT_MS,
+  DrawingOverrun,
+  NoRoomToDraw,
+} from "../../../sdk/platform/thumbnails.ts";
 import { readAskedFile } from "../../../sdk/system/icons/internal/asked-file.ts";
 import type {
   ThumbnailMaker,
@@ -27,6 +31,8 @@ const IDLE_MS = 15_000;
 const RETRY_MS = 5 * 60_000;
 /** How long the memory of one that was ended may take to come back. */
 const MEMORY_MS = 1000;
+/** How long its end itself may take: one that is in the swap takes a while. */
+const END_MS = 10_000;
 /** How much is kept of what one says before it draws. */
 const MAX_COMPLAINT = 2000;
 
@@ -54,7 +60,13 @@ function settled<Value>() {
 
 /** Whether there is too little memory still, once what drew has given its own
  *  back: then something else has it, and no file is to blame. */
-async function wasShort(isShort: () => boolean): Promise<boolean> {
+async function wasShort(isShort: () => boolean, gone: Promise<unknown>): Promise<boolean> {
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise((resolve) => {
+    limit = setTimeout(resolve, END_MS);
+  });
+  await Promise.race([gone, late]);
+  clearTimeout(limit);
   for (let waited = 0; isShort(); waited += 100) {
     if (waited >= MEMORY_MS) return true;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -71,6 +83,7 @@ function startDrawer(
 ): Drawer {
   const ready = settled<true>();
   const picture = settled<Uint8Array | null>();
+  const gone = settled<true>();
   const sandbox = open(command);
   const [program = "", ...args] = sandbox.command;
   let child: ChildProcess;
@@ -94,8 +107,8 @@ function startDrawer(
       picture.reject(error);
       return;
     }
-    void wasShort(isShort).then((short) => {
-      picture.reject(short ? new Error("There was too little memory to draw in") : error);
+    void wasShort(isShort, gone.promise).then((short) => {
+      picture.reject(short ? new NoRoomToDraw() : error);
     });
   };
   const allow = (ms: number, error: () => Error) => {
@@ -105,6 +118,7 @@ function startDrawer(
     }, ms);
   };
   child.once("error", (error) => {
+    gone.resolve(true);
     fail(error);
     ended();
   });
@@ -152,6 +166,7 @@ function startDrawer(
   // It may end before it has read everything.
   stdin.on("error", () => {});
   child.once("close", (code) => {
+    gone.resolve(true);
     const drawn = new Uint8Array(Buffer.concat(parts));
     if (code !== 0 || signs.length) fail(broken(`ended (${String(code)}) ${complaint}`.trim()));
     else if (length && !isJpeg(drawn)) fail(broken("gives no picture"));

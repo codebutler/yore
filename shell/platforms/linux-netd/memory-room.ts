@@ -3,7 +3,10 @@
 // all of them down, and then ends one that draws, whoever filled it.
 import { readFileSync } from "node:fs";
 
-/** What a picture may rightly take while it is drawn. */
+/** What a picture may rightly take while it is drawn. (A large PDF may take
+ *  twice that, and is then blamed where less than that is left.) At rest the
+ *  service has to stay well below its limit less this: else no file is ever
+ *  blamed. */
 const ROOM = 256 * 2 ** 20;
 
 const readText = (path: string): string => readFileSync(path, "utf8");
@@ -25,8 +28,11 @@ export function isShortOfMemory(read: (path: string) => string = readText): bool
     if (!own) return Infinity;
     const at = (name: string) => read(`/sys/fs/cgroup${own}/memory.${name}`);
     // What it has read of files is given back when it is needed: that is no use.
+    const stat = at("stat");
+    const part = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1] ?? 0);
     const swapped = attempt(() => Number(at("swap.current")), 0);
-    const held = Number(/^anon (\d+)$/m.exec(at("stat"))?.[1] ?? 0) + swapped;
+    // What came back from the swap and still has its place there is in both.
+    const held = part("anon") + Math.max(0, swapped - part("swapcached"));
     return Math.min(most(at("high")), most(at("max"))) - held;
   }, Infinity);
   const free = attempt(() => {

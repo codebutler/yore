@@ -47,6 +47,15 @@ export class DrawingOverrun extends Error {
   }
 }
 
+/** A drawing was ended while something else had the memory it needed: the file
+ *  may be drawn another time. */
+export class NoRoomToDraw extends Error {
+  constructor() {
+    super("There was too little memory to draw in");
+    this.name = "NoRoomToDraw";
+  }
+}
+
 export interface RenderOptions {
   /** The file may be made to do harm (somebody else left it here, or wants to
    *  see it). A picture is unpacked only once its whole structure says how

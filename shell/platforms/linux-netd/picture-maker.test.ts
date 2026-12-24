@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { DrawingOverrun } from "../../../sdk/platform/thumbnails.ts";
+import { DrawingOverrun, NoRoomToDraw } from "../../../sdk/platform/thumbnails.ts";
 import type { openBareSandbox } from "../../../sdk/platform/native/linux/programs/bubblewrap.ts";
 import { bindFileSystem } from "../../../sdk/system/files/internal/files-binding.ts";
 import { createPictureMaker } from "./picture-maker.ts";
@@ -88,8 +88,7 @@ test("a file with no picture has none, and one that breaks its process costs onl
 test("a file is not blamed where something else has the memory", async () => {
   const ends = `${HEARS} process.kill(process.pid, "SIGKILL");`;
   const other = await failure(maker(ends, undefined, () => true).make("/cat"));
-  expect(String(other)).toContain("too little memory");
-  expect(other).not.toBeInstanceOf(DrawingOverrun);
+  expect(other).toBeInstanceOf(NoRoomToDraw);
   releases.shift()?.();
   // It was the drawing's own: it comes back with its end.
   let looks = 0;

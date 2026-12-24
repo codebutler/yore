@@ -30,6 +30,15 @@ test("the files it has read take no room, what it holds does, in the swap too", 
   expect(
     isShortOfMemory(files({ [`${GROUP}/memory.swap.current`]: `${String(600 * MB)}\n` })),
   ).toBe(true);
+  // What came back from it is counted once.
+  expect(
+    isShortOfMemory(
+      files({
+        [`${GROUP}/memory.stat`]: `anon ${String(400 * MB)}\nswapcached ${String(390 * MB)}\n`,
+        [`${GROUP}/memory.swap.current`]: `${String(400 * MB)}\n`,
+      }),
+    ),
+  ).toBe(false);
   // A kernel that counts no swap.
   expect(isShortOfMemory(files({ [`${GROUP}/memory.swap.current`]: "" }))).toBe(false);
 });

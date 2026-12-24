@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { findRows, findStatus, walkFind, type FindEntry } from "./store.ts";
+import {
+  findRows,
+  findStatus,
+  insideNote,
+  joinMatches,
+  walkFind,
+  type FindEntry,
+} from "./store.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import {
   createMemoryByteTree,
@@ -26,6 +33,29 @@ test("a match's row marks the query in its name and says which folder it is in",
     ["/Home/Documents/Work/To Do.txt", "To Do.txt", [3, 5], "Documents/Work"],
     ["/Home/Pictures/odd", "Shown Name", null, "Pictures"],
   ]);
+});
+
+test("files that are found by what is in them come after those found by name, each once", () => {
+  const file = (name: string, around?: string): FindEntry => ({
+    path: `/Home/${name}`,
+    type: "note",
+    name,
+    ...(around ? { around } : {}),
+  });
+  expect(
+    joinMatches(
+      [file("tea.txt"), file("teapot.txt")],
+      [file("list.txt", "…buy tea"), file("tea.txt", "tea at five")],
+    ),
+  ).toEqual([file("tea.txt", "tea at five"), file("teapot.txt"), file("list.txt", "…buy tea")]);
+});
+
+test("Find says how many files it did not look into yet, and why", () => {
+  expect(insideNote({ left: 0, waits: "battery" })).toBe("");
+  expect(insideNote({ left: 1, waits: "" })).toBe("1 file still to read");
+  expect(insideNote({ left: 2100, waits: "battery" })).toBe(
+    "2,100 files still to read, when plugged in",
+  );
 });
 
 test("matches under the computer root are placed from the root", () => {

@@ -1,0 +1,8 @@
+[Unit]
+Description=Has Yore look for files that changed, now and then
+Documentation=https://yore.computer/
+PartOf=yore-session.target
+
+[Timer]
+OnActiveSec=3min
+OnUnitInactiveSec=30min

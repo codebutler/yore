@@ -879,8 +879,16 @@ the middle of one of them (`followScreen` in `sdk/platform/screens.ts`): Quick
 Look, the window switcher and the list of keys to the one with the window the user
 is in, or to the main one from the bare desktop; Run, the start-up picture's bar
 and the crash screen's report to the main one. What dims or covers the desktop
-still does so on all of them. A wallpaper and a saver are one window over all
-monitors, and draw across the edges between them.
+still does so on all of them.
+
+Each monitor has its own background, whole and at its size: a picture is fitted to
+each (`shell/desktop/blueprint.ts`), and the darkening at the edges goes round each
+(`vignette.ts`). A wallpaper or a saver of Yore's runs once for each monitor
+(`shell/platforms/linux-desktop/visuals.ts`), a process each. It knows of no other
+monitor: what stands on the desktop and the pointer come to it in its own places,
+and only when they are there. It hears the keys of the bare desktop where the
+pointer is. One that ends, on any monitor, ends on all. Monitors that show the same
+have one.
 
 What an app shows over the whole screen (Slide's Present, a film's Full Screen,
 Amp's picture, a web page's own full screen) is a layer in its window

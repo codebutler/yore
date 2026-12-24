@@ -975,7 +975,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
                     visual: (kind, launch) =>
                       createVisual(
                         {
-                          showAs: (pid, layer) => shown().showAs(pid, layer),
+                          showAs: (pid, layer, screen) => shown().showAs(pid, layer, screen),
+                          screens,
+                          onScreensChange,
                           obstacles: getObstacleRects,
                           isSeen: () => surface.isSeen(),
                           taken: roomTaken,

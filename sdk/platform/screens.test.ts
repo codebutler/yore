@@ -3,6 +3,7 @@ import {
   followScreen,
   installScreens,
   onScreensChange,
+  ownScreens,
   primaryScreen,
   screenOf,
   screens,
@@ -54,6 +55,12 @@ test("a rectangle is on the screen that shows the most of it", () => {
   expect(screenOf({ left: 1400, top: 10, width: 200, height: 100 })).toBe(short);
   // A menu's anchor may have no size.
   expect(screenOf({ left: 1500, top: 10, width: 0, height: 0 })).toBe(short);
+});
+
+test("of screens that show the same, one counts", () => {
+  const part = { left: 100, top: 100, width: 800, height: 600 };
+  expect(ownScreens([wide, short])).toEqual([wide, short]);
+  expect(ownScreens([part, wide, { ...wide }, short])).toEqual([wide, short]);
 });
 
 test("one in the space no screen shows is on the nearest", () => {

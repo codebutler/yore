@@ -37,6 +37,9 @@ function partial<T extends object>(name: string, given: Partial<T>): T {
 /** The process X11 programs' windows are of. */
 const X11 = 600;
 
+/** The one screen there is. */
+const WHOLE = { left: 0, top: 0, width: 1000, height: 700 };
+
 function rig(
   free: Parameters<typeof createLinuxClients>[0]["free"] = () => ({
     left: 0,
@@ -1508,7 +1511,7 @@ test("a program asked for on a window's behalf opens over it, while it is asked"
 
 test("a wallpaper draws again once its picture was shown, and no sooner than it is let", async () => {
   const { say, draw, clients, drawing, slow, pictureShown } = rig();
-  clients.showAs(9, "wallpaper");
+  clients.showAs(9, "wallpaper", () => WHOLE);
   say({ type: "created", id: 1, client: 1, pid: 9 });
   draw(1, 1000, 700);
   pictureShown();
@@ -1540,9 +1543,9 @@ test("while the screens are off no program is seen", async () => {
   expect([...unseen]).toEqual([]);
 });
 
-test("Yore's own wallpaper is no window: it shows once it fills the display, and hears no pointer", () => {
+test("Yore's own wallpaper is no window: it shows once it fills its screen, and hears no pointer", () => {
   const { calls, say, draw, clients } = rig();
-  const release = clients.showAs(9, "wallpaper");
+  const release = clients.showAs(9, "wallpaper", () => WHOLE);
   say({ type: "created", id: 1, client: 1, pid: 9 });
   draw(1, 960, 600);
   expect(calls).toEqual(["size 1 1000x700"]);
@@ -1554,6 +1557,27 @@ test("Yore's own wallpaper is no window: it shows once it fills the display, and
   say({ type: "destroyed", id: 1 });
   expect(calls).toEqual(["layer gone"]);
   release();
+});
+
+test("a wallpaper keeps to its own screen, and the keys are the one's that is pressed on", () => {
+  const { calls, say, draw, clients } = rig();
+  let right = { left: 600.4, top: 0, width: 399.6, height: 500 };
+  clients.showAs(8, "wallpaper", () => ({ left: 0, top: 0, width: 600.4, height: 700 }));
+  clients.showAs(9, "wallpaper", () => right);
+  say({ type: "created", id: 1, client: 1, pid: 8 });
+  say({ type: "created", id: 2, client: 2, pid: 9 });
+  // Side by side with no gap, in whole pixels.
+  expect(calls).toEqual(["size 1 600x700", "size 2 400x500"]);
+  draw(1, 600, 700);
+  draw(2, 400, 500);
+  calls.length = 0;
+  clients.moved({ x: 700, y: 100 }, { x: 1, y: 1 });
+  clients.press(() => {});
+  expect(calls).toContain("keyboard 2");
+  calls.length = 0;
+  right = { ...right, top: 200 };
+  clients.displayChanged();
+  expect(calls).toContain("at 600,200 400x500");
 });
 
 test("a launcher has the keyboard while it is up, and gives it back to the window", async () => {

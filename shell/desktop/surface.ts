@@ -20,6 +20,7 @@ import {
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
 import { SelectionMarquee } from "../../sdk/gui/desktop.ts";
+import { ownScreens, primaryScreen, screenOf } from "../../sdk/platform/screens.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type {
   DesktopArea,
@@ -119,15 +120,20 @@ export function desktopIconSurface(
     if (!picture || failedPicturePath === requestedPicturePath)
       return appearance.colorScheme === "dark";
     if (!sampledPicture || sampledPicture.path !== requestedPicturePath) return true;
-    const viewport = environment.services.geometry.read();
     const area = options.workingArea();
+    // The picture as it is on the icons' screen, where there are several.
+    const own = ownScreens();
+    const screen =
+      own.length > 1
+        ? screenOf(primaryScreen(), own)
+        : { left: 0, top: 0, ...environment.services.geometry.read() };
     return lightInkForPicture(
       sampledPicture.image,
       picture.fit,
-      viewport,
+      screen,
       {
-        left: area.left + area.width - position.x - 88,
-        top: area.top + position.y,
+        left: area.left + area.width - position.x - 88 - screen.left,
+        top: area.top + position.y - screen.top,
         width: 88,
         height: 64,
       },

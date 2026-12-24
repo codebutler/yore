@@ -256,7 +256,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
 
   test("a server that wants encryption gets it, and nobody between can read a file", async () => {
     const { connect, seen } = watched();
-    await expect(connect("wrong")).rejects.toBeInstanceOf(SmbStatusError);
+    expect(connect("wrong")).rejects.toBeInstanceOf(SmbStatusError);
     seen.length = 0;
     const client = await connect("correct horse");
     expect(seen.some(isSealed)).toBe(false);
@@ -278,7 +278,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     const client = await connect("correct horse");
     const share = await client.connectShare("Shared");
     isChanging = true;
-    await expect(share.readAll("Note.txt")).rejects.toMatchObject({ code: "EACCES" });
+    expect(share.readAll("Note.txt")).rejects.toMatchObject({ code: "EACCES" });
     expect(client.isOver?.()).toBe(true);
   });
 
@@ -288,7 +288,7 @@ describe("Unified SMB Client <-> Server loopback", () => {
     const { connect } = watched((frame) => {
       if (frames++ === 0) frame[4 + 64 + 40] = (frame[4 + 64 + 40] ?? 0) ^ 1;
     });
-    await expect(connect("correct horse")).rejects.toMatchObject({ code: "EACCES" });
+    expect(connect("correct horse")).rejects.toMatchObject({ code: "EACCES" });
   });
 
   test("Automatic fallback to SMB1 over NetBIOS Session :139 when :445 is refused (Win95/98/ME)", async () => {

@@ -461,6 +461,7 @@ export function desktopIconSurface(
       }
       if (model.folderDropPath || model.onDrop) {
         widgetKernel(tile).fileDropTarget({
+          into: model.folderDropPath ?? model.id,
           accepts: (paths) =>
             // Not itself, moved by less than its own width.
             paths.length > 0 && !paths.includes(model.id),

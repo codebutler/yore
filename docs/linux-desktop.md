@@ -824,7 +824,16 @@ for its icon: its owner's computer makes the picture, which `yore-netd` asks for
 as files, have none.
 
 A drag to another program hands on paths (`dragPaths`), so nothing is read
-when one is prepared.
+when one is prepared. One that comes over a window is asked for its files at
+once (`client-drag.cc`), and a drop waits up to 10 seconds for them without
+holding the app: SDL would give up after 14 ms, and never hears a drag from
+another window of the same app. They go to what they were let go on (event 43,
+`holdFileDrop`), whatever is under the pointer when they come. A folder's view is
+told by its folder (`FileDropTarget.into`), so it may have been drawn anew by then;
+when that is gone or shows another folder, nothing is moved and the app says so.
+Event 43 and the drop's end have the same number, and a drop that waits holds up
+no other. SDL tells of the end of every drag that it takes, of text too, and
+`client-drag.cc` keeps one entry for each, so that the two are never mixed up.
 
 **Web pages.** Surf's tabs and every app's `WebView` are WPE WebKit, drawn in
 the app's own window. `libyore-web.so` (`webkit/web.c` in

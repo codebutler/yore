@@ -1056,9 +1056,7 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             identify: (appId, pid) => installed().identify(appId, pid),
             processAge,
             starting: (app) => watch.waiting(app),
-            dropped: (paths, at, own) => {
-              surface.drop(paths, at, own);
-            },
+            drop: (at) => surface.drop(at),
           });
           clients = made;
           onSeen = (seen) => {

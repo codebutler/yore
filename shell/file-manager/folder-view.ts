@@ -498,6 +498,8 @@ export function createFolderView(opts: {
   // reports a blur, which would otherwise clear listFocused first.
   let refocusList = !!opts.focusList;
   let body: Widget | null = null;
+  /** The folder and mode `body` shows. */
+  let bodyShows = "";
   let renderGeneration = 0;
   let endOpening = () => {};
   root.own(() => {
@@ -607,14 +609,20 @@ export function createFolderView(opts: {
       columnStrip !== null &&
       body === columnStrip &&
       columnStripReusable(columns[0]?.path ?? null, currentPath);
-    if (!keepStrip) {
+    const clear = () => {
+      if (keepStrip) return;
       refocusList ||= listFocused;
       iconGrid = null;
       resetColumns();
       body?.dispose();
       body = null;
       root.clearChildren();
-    }
+    };
+    // The same folder stays as it is until it is listed anew: it does not
+    // blink, and what is let go on it meanwhile has where to go.
+    const shows = `${mode} ${currentPath}`;
+    if (shows !== bodyShows || showingColumns()) clear();
+    bodyShows = shows;
     let entries: FolderEntry[] = [];
     let listErr: Error | null = null;
     if (entriesOverride) {
@@ -623,7 +631,7 @@ export function createFolderView(opts: {
       entries = entriesOverride;
     } else {
       endOpening();
-      if (!keepStrip) endOpening = sayOpening();
+      if (!body) endOpening = sayOpening();
       const ended = endOpening;
       try {
         entries = await listFolderEntries(currentPath);
@@ -637,6 +645,7 @@ export function createFolderView(opts: {
     lastEntries = entries;
     onListChange(entries);
     if (readDestroyed() || generation !== renderGeneration) return;
+    clear();
     // A neighbor host with nothing to list says why instead of showing an
     // empty folder: read after the listing, which is what sets an always-
     // usable host's "could not be reached".
@@ -972,6 +981,7 @@ export function createFolderView(opts: {
         : null;
     if (targetPath) {
       widgetKernel(tile).fileDropTarget({
+        into: targetPath,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (srcPaths, point) => {
           for (const sp of srcPaths) await dropOnFolder(sp, targetPath, dropKeys(point));
@@ -992,6 +1002,7 @@ export function createFolderView(opts: {
       // dropped path dispatches to the droplet's Main.onOpen(path)
       // handler.
       widgetKernel(tile).fileDropTarget({
+        into: entry.path,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: openDropped,
       });
@@ -1000,6 +1011,7 @@ export function createFolderView(opts: {
 
   function configureFolderDropTarget(widget: Widget, targetPath: string): void {
     widgetKernel(widget).fileDropTarget({
+      into: targetPath,
       onDrop: async (paths, point) => {
         for (const path of paths) await dropOnFolder(path, targetPath, dropKeys(point));
       },
@@ -1348,6 +1360,7 @@ export function createFolderView(opts: {
       !readOnly
     ) {
       widgetKernel(row).fileDropTarget({
+        into: entry.path,
         accepts: (paths) => paths.every((path) => path !== entry.path),
         onDrop: async (paths, point) => {
           for (const path of paths) await dropOnFolder(path, entry.path, dropKeys(point));

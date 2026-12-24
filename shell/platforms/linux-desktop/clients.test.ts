@@ -295,8 +295,10 @@ function rig() {
         ? { app: appId, label: appId, unknown: true }
         : { app: appId || "program", label: "Program" },
     starting: (app) => starts.find((each) => app === null || each.id === app) ?? null,
-    dropped: (paths, at, own) =>
-      calls.push(`dropped ${paths.join()} ${String(at.x)},${String(at.y)} ${own ? "own" : "copy"}`),
+    drop: (at) => {
+      calls.push(`let go at ${String(at.x)},${String(at.y)}`);
+      return (paths, own) => calls.push(`dropped ${paths.join()} ${own ? "own" : "copy"}`);
+    },
   });
 
   const say = (...events: WaylandServerEvent[]) => {
@@ -1177,8 +1179,9 @@ test("a program's files are asked for before the drop is told, and land where th
     "over 1 10,10",
     "over nothing",
     "routed",
+    "let go at 300,10",
     "asked for the files",
-    "dropped /a b 300,10 copy",
+    "dropped /a b copy",
   ]);
 });
 
@@ -1397,6 +1400,8 @@ test("a drop nothing came of does not keep the next drag from ending", async () 
     say({ type: "drag-ended", taken: false });
     if (answered) say({ type: "dropped", list: "", own: false });
   }
+  // What it was let go on hears at last that nothing comes.
+  expect(calls.filter((call) => call.startsWith("dropped"))).toEqual(["dropped  copy"]);
   calls.length = 0;
   say({ type: "drag-started", files: false });
   clients.moved({ x: 10, y: 10 });
@@ -1437,7 +1442,7 @@ test("files of the desktop's own go to the program under the pointer, or back to
   calls.length = 0;
   clients.dragFiles(["/a"]);
   clients.release({ x: 300, y: 10 }, () => undefined);
-  expect(calls).toEqual(["offered file:///a", "dropped /a 300,10 own", "button 0 up"]);
+  expect(calls).toEqual(["offered file:///a", "let go at 300,10", "dropped /a own", "button 0 up"]);
 });
 
 test("a program asked for on a window's behalf opens over it, while it is asked", async () => {

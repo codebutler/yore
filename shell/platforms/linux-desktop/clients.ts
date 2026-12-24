@@ -164,13 +164,13 @@ export interface LinuxClientsOptions {
   starting?(
     app: string | null,
   ): { readonly id: string; readonly label: string; readonly at: number } | null;
-  /** Files a program dragged were let go on the desktop; `own` when it is a
-   *  Yore app. */
-  dropped?(
-    paths: readonly string[],
-    at: { readonly x: number; readonly y: number },
-    own: boolean,
-  ): void;
+  /** Files a program dragged are let go on the desktop. What it answers hears
+   *  which, once that is known (none: nothing came of it); `own` when they are a
+   *  Yore app's. */
+  drop?(at: {
+    readonly x: number;
+    readonly y: number;
+  }): (paths: readonly string[], own: boolean) => void;
   /** A program copied something, or (null) left with what it had copied. */
   copied?(types: readonly string[] | null): void;
   /** A program wants a picture of the screen (`server.captured`). */
@@ -476,7 +476,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
   let dragging: { readonly files: boolean; readonly own?: readonly string[] } | null = null;
   /** Its picture, at the pointer. */
   let dragIcon = 0;
-  let droppedAt: { readonly x: number; readonly y: number } | null = null;
+  /** They were let go on the desktop, and which they are is asked for. */
+  let dropping: { readonly told: ReturnType<NonNullable<typeof options.drop>> | undefined } | null =
+    null;
   let heard = false;
   /** Where the pointer last was over a program's surface. */
   const pointer = { x: 0, y: 0 };
@@ -1686,7 +1688,8 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         return;
       case "drag-started":
         dragging ??= { files: event.files };
-        droppedAt = null;
+        dropping?.told?.([], false);
+        dropping = null;
         // `release` tells of the button that drags.
         letGo(0);
         // It goes to whatever is under the pointer from here on.
@@ -1696,10 +1699,9 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
         dragging = null;
         return;
       case "dropped": {
-        const at = droppedAt;
-        droppedAt = null;
-        const paths = pathsOf(event.list);
-        if (at && paths.length) options.dropped?.(paths, at, event.own);
+        const told = dropping?.told;
+        dropping = null;
+        told?.(pathsOf(event.list), event.own);
         return;
       }
       case "place-popup": {
@@ -1918,12 +1920,12 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     },
     release(at, route) {
       asUser(route);
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       if (!programAt(at.x, at.y)) {
         // On the desktop, or on a window of its own.
-        if (dragging.own) options.dropped?.(dragging.own, at, true);
+        if (dragging.own) options.drop?.(at)(dragging.own, true);
         else if (dragging.files) {
-          droppedAt = at;
+          dropping = { told: options.drop?.(at) };
           server.dropHere();
           return;
         }
@@ -1931,7 +1933,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       server.button(0, true);
     },
     letGo() {
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       server.leave();
       server.button(0, true);
     },
@@ -1939,7 +1941,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
       pointer.x = at.x;
       pointer.y = at.y;
       if (by && hovered && !dragging && !grab) server.went(by.x, by.y);
-      if (!dragging || droppedAt) return;
+      if (!dragging || dropping) return;
       const id = programAt(at.x, at.y);
       const rect = id ? rectOf(id) : null;
       if (rect) server.motion(id, at.x - rect.left, at.y - rect.top);

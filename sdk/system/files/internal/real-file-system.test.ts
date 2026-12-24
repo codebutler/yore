@@ -155,6 +155,17 @@ test("a neighbor's file is asked for its picture, by whatever link, and never re
   expect(asked).toHaveLength(2);
 });
 
+test("a file whose place cannot be told is not read for its picture either", async () => {
+  const ops: RealFileOperations = {
+    ...testOps(root, home),
+    realPath: () => Promise.reject(new Error("the neighbor does not answer")),
+  };
+  const files = createRealFileSystem({ ops, appDataRoot: appData, neighbors: () => `${root}/far` });
+  const ask = { type: "image", px: 32, signal: new AbortController().signal };
+  expect(await files.thumbnail?.(`${home}/Bob/cat.jpg`, ask)).toBeNull();
+  expect(await files.readHead?.(`${home}/Bob/cat.jpg`, 10)).toBeNull();
+});
+
 test("a note record becomes a plain file", async () => {
   const path = `${home}/Documents/n.txt`;
   await fs.write(path, { type: "note", body: "x" });

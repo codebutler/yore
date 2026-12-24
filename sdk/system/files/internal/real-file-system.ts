@@ -1606,7 +1606,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     (fileServersHost()?.read() ?? []).flatMap(({ path }) => (path === null ? [] : [path]));
 
   /** Where the file at `path` is when it is a neighbor's or a file server's, or
-   *  a link on the way leads to one: reading it sends it over the network. */
+   *  a link on the way leads to one: reading it sends it over the network. So
+   *  may one that cannot be followed: a neighbor may not answer. */
   async function farPlace(path: string): Promise<{ path: string; isNeighbors: boolean } | null> {
     const shared = options.neighbors?.();
     const folders = [...(shared ? [shared] : []), ...serverFolders()];
@@ -1618,8 +1619,12 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     // By name first: following a neighbor's path would ask the neighbor.
     const named = placeOf(path);
     if (named) return named;
-    const real = await ops.realPath?.(path).catch(() => null);
-    return real ? placeOf(real) : null;
+    try {
+      const real = await ops.realPath?.(path);
+      return real ? placeOf(real) : null;
+    } catch {
+      return { path, isNeighbors: false };
+    }
   }
 
   async function readText(path: string): Promise<string> {
